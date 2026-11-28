@@ -275,12 +275,18 @@ public final class ExecutionJumpGraphBuilder {
     }
 
     private static void collectSchemaValues(SchemaDTO schema, List<String> result) {
-        if (schema == null) {
+        // a literal value is sent as written, so it reads no other method
+        if (schema == null || schema.isLiteral()) {
             return;
         }
 
         if (schema.getValue() != null) {
             result.add(schema.getValue());
+        }
+
+        // the attribute values of an XML element
+        if (schema.getXml() != null) {
+            result.addAll(schema.getXml().getAttributes().values());
         }
 
         if (schema.getItems() != null) {

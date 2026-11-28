@@ -2,6 +2,7 @@ package com.becon.opencelium.backend.resource.execution;
 
 import com.becon.opencelium.backend.enums.execution.DataType;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeType;
@@ -11,16 +12,23 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 
 public class SchemaDTOUtil {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    // the 'Name' production of XML 1.0: https://www.w3.org/TR/xml/#NT-Name
+    private static final String XML_NAME_START_CHARS = ":A-Z_a-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF"
+            + "\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF"
+            + "\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\x{10000}-\\x{EFFFF}";
+    private static final Pattern XML_NAME = Pattern.compile("[" + XML_NAME_START_CHARS + "]"
+            + "[" + XML_NAME_START_CHARS + "\\-.0-9\\u00B7\\u0300-\\u036F\\u203F-\\u2040]*");
 
     public static SchemaDTO copy(SchemaDTO schema) {
         if (schema == null) {
@@ -30,10 +38,12 @@ public class SchemaDTOUtil {
         SchemaDTO result = new SchemaDTO();
         result.setType(schema.getType());
         result.setValue(schema.getValue());
+        result.setLiteral(schema.isLiteral());
 
         Map<String, SchemaDTO> properties = schema.getProperties();
         if (properties != null) {
-            Map<String, SchemaDTO> temp = new HashMap<>();
+            // keeps the order: XML elements, unlike JSON fields, are read in the order they are sent
+            Map<String, SchemaDTO> temp = new LinkedHashMap<>();
 
             properties.forEach((s, schemaDTO) -> {
                 temp.put(s, SchemaDTOUtil.copy(schemaDTO));
@@ -133,7 +143,7 @@ public class SchemaDTOUtil {
 
             // loop through each property and convert it to JSON string recursively
             String object = properties.entrySet().stream()
-                    .map(entry -> "\"" + entry.getKey() + "\": " + SchemaDTOUtil.toJSON(entry.getValue()))
+                    .map(entry -> quoteJson(entry.getKey()) + ": " + SchemaDTOUtil.toJSON(entry.getValue()))
                     .collect(Collectors.joining(", "));
 
             return "{" + object + "}";
@@ -163,8 +173,34 @@ public class SchemaDTOUtil {
             return null;
         }
 
-        // for STRING primitive we need to add double quote
-        return type == DataType.STRING ? "\"" + value + "\"" : value;
+        // a STRING primitive is quoted, and its quotes, backslashes and control characters are
+        // escaped: a value from a reference or a global variable may hold any of them
+        return type == DataType.STRING ? quoteJson(value) : value;
+    }
+
+    /** Returns {@code text} as a JSON string literal, quoted and escaped. */
+    private static String quoteJson(String text) {
+        return "\"" + new String(JsonStringEncoder.getInstance().quoteAsString(text)) + "\"";
+    }
+
+    /**
+     * Escapes {@code text} for XML character data, or for an attribute value in double quotes
+     * when {@code attribute} is true. A value from a reference or a global variable is data, so
+     * a {@code &} or a {@code <} in it must not be read as markup.
+     */
+    private static String escapeXml(String text, boolean attribute) {
+        StringBuilder result = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '&' -> result.append("&amp;");
+                case '<' -> result.append("&lt;");
+                case '>' -> result.append("&gt;");
+                case '"' -> result.append(attribute ? "&quot;" : "\"");
+                default -> result.append(c);
+            }
+        }
+        return result.toString();
     }
 
     public static String toText(SchemaDTO schema) {
@@ -198,7 +234,7 @@ public class SchemaDTOUtil {
 
 
     private static void writeTag(StringBuilder collector, String name, SchemaDTO value) {
-        String tagName = getName(name, value);
+        String tagName = requireXmlName(getName(name, value));
         String attributes = getAttributes(value);
         String tagValue = getValue(name, value);
 
@@ -242,15 +278,19 @@ public class SchemaDTOUtil {
             return "";
         }
 
-        List<String> attributes = new ArrayList<>();
-        attributes.add("");
+        StringBuilder attributes = new StringBuilder();
 
         // check if we have 'xml/namespace'
         XmlObjectDTO xml = schema.getXml();
         if (xml != null && xml.getNamespace() != null) {
             String prefix = xml.getPrefix() == null ? "" : ":" + xml.getPrefix();
 
-            attributes.add("xmlns" + prefix + "=\"" + xml.getNamespace() + "\"");
+            appendAttribute(attributes, "xmlns" + prefix, xml.getNamespace());
+        }
+
+        // the attributes stored on the element, in stored order
+        if (xml != null) {
+            xml.getAttributes().forEach((name, value) -> appendAttribute(attributes, name, value));
         }
 
         if (schema.getProperties() != null) {
@@ -258,16 +298,40 @@ public class SchemaDTOUtil {
             String prefix = (xml == null || xml.getPrefix() == null) ? "" : xml.getPrefix() + ":";
 
             schema.getProperties().forEach((name, value) -> {
-                if (value.getXml() != null && value.getXml().isAttribute()) {
-                    String attributeName = getName(name, value);
-
-                    attributes.add(prefix + attributeName + "=\"" + value.getValue() + "\"");
+                if (isAttribute(value)) {
+                    appendAttribute(attributes, prefix + getName(name, value), value.getValue());
                 }
             });
 
         }
 
-        return String.join(" ", attributes);
+        return attributes.toString();
+    }
+
+    private static void appendAttribute(StringBuilder attributes, String name, String value) {
+        attributes.append(' ')
+                .append(requireXmlName(name))
+                .append("=\"")
+                .append(value == null ? "" : escapeXml(value, true))
+                .append('"');
+    }
+
+    private static boolean isAttribute(SchemaDTO schema) {
+        return schema != null && schema.getXml() != null && schema.getXml().isAttribute();
+    }
+
+    /**
+     * Returns {@code name} if it is an XML name, which an element or an attribute can be called.
+     * A name may come from data, such as the keys of a referenced object, and is written as it is,
+     * so a name like {@code a><b} would change the markup around it.
+     *
+     * @throws IllegalArgumentException if {@code name} is not an XML name
+     */
+    private static String requireXmlName(String name) {
+        if (name == null || !XML_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException("Not a valid XML element or attribute name: " + name);
+        }
+        return name;
     }
 
     private static String getValue(String name, SchemaDTO value) {
@@ -278,7 +342,7 @@ public class SchemaDTOUtil {
         DataType type = value.getType();
 
         if (type.isPrimitive()) {
-            return value.getValue() == null ? "" : value.getValue();
+            return value.getValue() == null ? "" : escapeXml(value.getValue(), false);
         }
 
         if (type == DataType.ARRAY) {
@@ -302,7 +366,7 @@ public class SchemaDTOUtil {
             StringBuilder object = new StringBuilder();
             value.getProperties().forEach((propertyName, propertyValue) -> {
                 // skip attributes
-                if (propertyValue.getXml() == null || !propertyValue.getXml().isAttribute()) {
+                if (!isAttribute(propertyValue)) {
                     writeTag(object, propertyName, propertyValue);
                 }
             });

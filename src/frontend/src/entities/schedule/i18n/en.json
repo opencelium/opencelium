@@ -7,7 +7,7 @@
       "executions": "Executions",
       "status": "Status",
       "connection": "Workflow",
-      "cronExp": "Cron",
+      "cronExp": "Schedule",
       "lastSuccessExecution": "Last Success",
       "lastFailExecution": "Last failure",
       "lastDuration": "Avg Duration",
@@ -36,7 +36,8 @@
     "success": "Schedule execution started",
     "error": {
       "concurrentForbidden": "Another schedule for this workflow is already running. Wait for it to finish before starting this one.",
-      "failed": "Could not start the schedule execution"
+      "failed": "Could not start the schedule execution",
+      "busy": "The workflow is still running and does not start again now. {{detail}}"
     }
   },
   "terminate": {
@@ -201,5 +202,76 @@
       "byConnectionTitle": "Delete schedule for workflow \"{{connectionTitle}}\"?",
       "byId": "Delete schedule #{{id}}?"
     }
+  },
+  "preview": {
+    "title": "Schedule Preview",
+    "zone": "Times in {{zone}}",
+    "previousMonth": "Previous month",
+    "nextMonth": "Next month",
+    "nextRuns": "Next 5 runs",
+    "alsoRuns": "Also runs",
+    "invalid": "Invalid or unsupported cron expression",
+    "empty": "No upcoming runs"
+  },
+  "calendar": {
+    "list": "List",
+    "day": "Day",
+    "week": "Week",
+    "month": "Month",
+    "agenda": "Agenda",
+    "title": "Calendar",
+    "views": "View",
+    "today": "Today",
+    "prev": "Previous week",
+    "next": "Next week",
+    "prev_day": "Previous day",
+    "next_day": "Next day",
+    "prev_month": "Previous month",
+    "next_month": "Next month",
+    "prev_agenda": "Previous 7 days",
+    "next_agenda": "Next 7 days",
+    "every": "Every {{count}} min",
+    "quietHours_one": "{{count}} quiet hour · no schedule",
+    "quietHours_other": "{{count}} quiet hours · no schedule",
+    "runsOnDay_one": "{{count}} run on this day",
+    "runsOnDay_other": "{{count}} runs on this day",
+    "moreRuns": "+{{count}} more",
+    "moreFailed": "Includes a schedule whose last run failed",
+    "clash": "Starts less than 5 minutes apart",
+    "noRuns": "No runs in this period",
+    "card": {
+      "title": "Schedule",
+      "window": "24 h",
+      "hourRuns_one": "{{time}} · {{count}} run",
+      "hourRuns_other": "{{time}} · {{count}} runs",
+      "all": "All schedules →",
+      "count_one": "{{count}} schedule",
+      "count_other": "{{count}} schedules",
+      "failed": "{{count}} failed",
+      "inDuration": "in {{duration}}",
+      "avgDuration": "Ø {{duration}}"
+    }
+  },
+  "cronText": {
+    "everyMinutes_one": "Every minute",
+    "everyMinutes_other": "Every {{count}} minutes",
+    "daily": "Daily at {{times}}",
+    "weekdays": "Weekdays at {{times}}",
+    "weekly": "Every {{days}} at {{times}}",
+    "monthly": "Monthly on day {{day}} at {{times}}"
+  },
+  "run": {
+    "nextIn": "Next run in {{duration}}",
+    "noNext": "No upcoming run",
+    "lastRun": "Last run",
+    "lastFailure": "Last failure",
+    "duration": "Duration",
+    "debug": "Debug mode active",
+    "cron": "Cron expression",
+    "cronHint": "Shown only here, in case you want to copy it.",
+    "runNow": "Run now",
+    "lastOk": "last run ok",
+    "lastFailed": "last run failed",
+    "statusFailed": "Could not change the schedule status"
   }
 }

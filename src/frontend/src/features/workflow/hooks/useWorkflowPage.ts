@@ -23,6 +23,9 @@ import { useWorkflowNodeUpdates } from './useWorkflowNodeUpdates';
 import { evaluateJointTargets } from '../utils/jumpValidator';
 import { useJointDeadEndNodeId } from './useJointDeadEndNodeId';
 import { useWorkflowUndoHistory } from './useWorkflowUndoHistory';
+import { prepareClipboardPaste } from '../clipboard/clipboardGraph';
+import type { WorkflowClipboard } from '../clipboard/workflowClipboard';
+import { cleanInvalidWorkflowReferences } from '../utils/graph.invalidReferenceCleanup';
 import { copyWorkflowNodeGroup, moveOrCopyWorkflowNodes } from '../utils/graph.dragDrop';
 import { useDeleteWorkflowNodes } from './useDeleteWorkflowNodes';
 import { useBindingLensState } from '../lens/useBindingLensState';
@@ -36,8 +39,8 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     isAnyNodeDragging, setIsAnyNodeDragging, sidebarAction, setSidebarAction,
     contextMenu, setContextMenu, historyOpen, setHistoryOpen, methodEditor,
     setMethodEditor, responseNodeId, setResponseNodeId, conditionEditor,
-    setConditionEditor, aggregatorEditor, setAggregatorEditor, connectorEditor,
-    setConnectorEditor, restoredViewport,
+    setConditionEditor, aggregatorEditor, setAggregatorEditor, globalWritesEditor, setGlobalWritesEditor, connectorEditor,
+    setConnectorEditor, notificationEditor, setNotificationEditor, restoredViewport,
     setRestoredViewport, viewportRestoreVersion, setViewportRestoreVersion,
     centerStartVersion, setCenterStartVersion, bindingLensOpen,
     setBindingLensOpen, bindingLensExpanded, setBindingLensExpanded,
@@ -72,7 +75,8 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     setNodes, setEdges, onFieldBindingsChange: options.onFieldBindingsChange });
   const nodeUpdates = useWorkflowNodeUpdates(setNodes,
     () => setMethodEditor(null), () => setConditionEditor(null),
-    () => setAggregatorEditor(null), () => setConnectorEditor(null));
+    () => setAggregatorEditor(null), () => setConnectorEditor(null),
+    () => setNotificationEditor(null));
 
   const [jointSourceId, setJointSourceId] = useState<string | null>(null);
   const jointVerdicts = useMemo(
@@ -93,8 +97,16 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     setNodes,
     centerOnNode,
     hasOpenDialog: methodEditor !== null || conditionEditor !== null ||
-      aggregatorEditor !== null || connectorEditor !== null || responseNodeId !== null || historyOpen,
+      aggregatorEditor !== null || globalWritesEditor !== null || connectorEditor !== null || notificationEditor !== null
+      || responseNodeId !== null || historyOpen,
   });
+
+  // Stable: only state setters inside, so the notification opener built on it stays stable too.
+  const closeNodeEditors = useCallback(() => {
+    setSidebarAction(null); setContextMenu(null); setHistoryOpen(false); setMethodEditor(null);
+    setConditionEditor(null); setAggregatorEditor(null); setConnectorEditor(null);
+  }, [setSidebarAction, setContextMenu, setHistoryOpen, setMethodEditor, setConditionEditor,
+    setAggregatorEditor, setConnectorEditor]);
 
   const deleteNodes = useDeleteWorkflowNodes({ nodes, edges, options, setNodes, setEdges,
     onDeleted: () => setContextMenu(null) });
@@ -113,7 +125,9 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     responseNodeId,
     conditionEditor,
     aggregatorEditor,
+    globalWritesEditor,
     connectorEditor,
+    notificationEditor,
     restoredViewport,
     viewportRestoreVersion,
     centerStartVersion,
@@ -137,7 +151,10 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     setMethodEditor,
     setConditionEditor,
     setAggregatorEditor,
+    setGlobalWritesEditor,
     setConnectorEditor,
+    setNotificationEditor,
+    closeNodeEditors,
     setWorkflowGraph: (
       nextNodes: WorkflowNodeModel[],
       nextEdges: WorkflowEdgeModel[],
@@ -160,7 +177,7 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     onNodeDragStop: handleNodeDragStop,
     onShowResponse: (nodeId: string) => { setResponseNodeId(nodeId); setContextMenu(null); },
     onCloseResponse: () => setResponseNodeId(null),
-    onOpenAddStep: (action: WorkflowAction) => { setSidebarAction(action); setContextMenu(null); setHistoryOpen(false); setMethodEditor(null); setConditionEditor(null); setAggregatorEditor(null); setConnectorEditor(null); },
+    onOpenAddStep: (action: WorkflowAction) => { setSidebarAction(action); setContextMenu(null); setHistoryOpen(false); setMethodEditor(null); setConditionEditor(null); setAggregatorEditor(null); setGlobalWritesEditor(null); setConnectorEditor(null); setNotificationEditor(null); },
     onStartJoint: (sourceNodeId: string) => {
       setSidebarAction(null);
       setContextMenu(null);
@@ -209,6 +226,9 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
       setNodes(result.nodes);
       setEdges(result.edges);
       setSidebarAction(null);
+      // A new notification step is unusable until a tool is picked, so its guided dialog opens right away.
+      const created = kind === 'notification' ? result.nodes.find((node) => !nodes.some((item) => item.id === node.id)) : undefined;
+      if (created) setNotificationEditor({ nodeId: created.id, target: { kind: 'step', step: 1 } });
     },
     // A note is an annotation, not a step: it belongs to the node it is added
     // from, gets no edge, and never enters the executed graph — which is why it
@@ -253,8 +273,13 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
       options.onFieldBindingsChange?.(result.fieldBindings);
       return true;
     },
+    onApplyPastedGraph: (nextNodes: WorkflowNodeModel[], nextEdges: WorkflowEdgeModel[], bindings: unknown[]) => {
+      setNodes(nextNodes);
+      setEdges(nextEdges);
+      options.onFieldBindingsChange?.(bindings);
+    },
     onPasteNodes: async (sourceNodeIds: string[], targetNodeId: string,
-      direction: 'right' | 'bottom') => {
+      direction: 'right' | 'bottom', snapshot?: WorkflowClipboard) => {
       const target = nodes.find((node) => node.id === targetNodeId);
       if (sourceNodeIds.length === 0 || !target || target.type === 'comment') return false;
       const args = {
@@ -264,11 +289,15 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
         edges,
         fieldBindings: options.fieldBindings,
       };
-      let result = copyWorkflowNodeGroup(args);
+      let result = snapshot ? prepareClipboardPaste(snapshot, nodes, edges, options.fieldBindings,
+        args.target, new Map(), new Set(), false) : copyWorkflowNodeGroup(args);
       if (result.invalidReferences.length > 0) {
         const accepted = await options.confirmDependencyDrop?.(result.invalidReferences);
         if (!accepted) return false;
-        result = copyWorkflowNodeGroup({ ...args, cleanInvalid: true });
+        if (snapshot) {
+          const cleaned = cleanInvalidWorkflowReferences(result.nodes, result.invalidReferences, result.fieldBindings);
+          result = {...result, ...cleaned, invalidReferences: []};
+        } else result = copyWorkflowNodeGroup({ ...args, cleanInvalid: true });
       }
       const pastedIds = new Set(result.idMap?.values());
       setNodes(result.nodes.map((node) => ({ ...node, selected: pastedIds.has(node.id) })));

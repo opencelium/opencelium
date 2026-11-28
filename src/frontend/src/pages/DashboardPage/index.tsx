@@ -1,3 +1,5 @@
+import { hasComponentPermission } from '@/engine/policy'
+import { useAuth } from '@features/auth/useAuth'
 import { Typography } from '@shared/ui/primitives/Typography'
 import { Input } from '@shared/ui/primitives/Input'
 import { Icon } from '@shared/ui/primitives/Icon'
@@ -6,16 +8,18 @@ import PageWrapper from '@pages/PageWrapper/PageWrapper'
 import { MetricTiles } from './components/MetricTiles'
 import { AttentionRequiredCard } from './components/AttentionRequiredCard'
 import { RecentActivityCard } from './components/RecentActivityCard'
-import { SystemHealthCard } from './components/SystemHealthCard'
 import { ExecutionsChartCard } from './components/ExecutionsChartCard'
 import { ResourceUsageCard } from './components/ResourceUsageCard'
 import { TopConnectorsCard } from './components/TopConnectorsCard'
 import { ComingSoonOverlay } from './components/ComingSoonOverlay'
+import { ScheduleCalendarCard } from './components/ScheduleCalendarCard'
 import { DashboardCardBoundary } from './components/DashboardCardBoundary'
 import { useSocketConnectionNotifications } from './useSocketConnectionNotifications'
 
 export default function DashboardPage() {
     const { t } = useI18n('dashboard')
+    const { normalizedUser } = useAuth()
+    const canReadSchedules = hasComponentPermission(normalizedUser?.permissions ?? [], 'SCHEDULE', 'READ')
 
     useSocketConnectionNotifications()
 
@@ -70,14 +74,16 @@ export default function DashboardPage() {
                         gap: 16,
                     }}
                 >
+                    {canReadSchedules && (
+                        <DashboardCardBoundary>
+                            <ScheduleCalendarCard />
+                        </DashboardCardBoundary>
+                    )}
                     <ComingSoonOverlay>
                         <AttentionRequiredCard />
                     </ComingSoonOverlay>
                     <ComingSoonOverlay>
                         <RecentActivityCard />
-                    </ComingSoonOverlay>
-                    <ComingSoonOverlay>
-                        <SystemHealthCard />
                     </ComingSoonOverlay>
                 </div>
             </div>

@@ -6,13 +6,20 @@ import com.becon.opencelium.backend.scriptengine.ex.ScriptExecutionException;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import org.openjdk.nashorn.api.scripting.JSObject;
+import org.openjdk.nashorn.api.scripting.NashornScriptEngineFactory;
 import org.openjdk.nashorn.api.scripting.ScriptObjectMirror;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import javax.script.Compilable;
+import javax.script.ScriptContext;
 import javax.script.ScriptEngineManager;
 import javax.script.ScriptException;
+import java.io.Writer;
+import java.time.Duration;
 import java.util.AbstractMap;
 import java.util.HashMap;
 import java.util.List;
@@ -29,10 +36,56 @@ public class NashornEngine implements ScriptEngine {
 
     private static final Pattern arrayPattern = Pattern.compile("\\[(.*?)]", Pattern.MULTILINE);
 
+    /**
+     * Engine options for sandboxed runs: no access to Java packages or classes.
+     */
+    private static final String[] SANDBOX_OPTIONS = {"--no-java"};
+
+    /**
+     * Removes the globals that reach outside a sandboxed script: loading local or remote code
+     * and terminating the JVM.
+     */
+    private static final String SANDBOX_CLEANUP =
+            "delete this.load; delete this.loadWithNewGlobal; delete this.quit; delete this.exit;";
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(NashornEngine.class);
+
+    /**
+     * Uses what scripts commonly use - loops, functions, strings, regular expressions, numbers,
+     * exceptions, JSON and dates - with an object binding and an object result, so that {@link
+     * #warmUp()} runs through the same Nashorn and conversion code as a real script.
+     */
+    private static final String WARM_UP_SCRIPT = """
+            var names = [];
+            var total = 0;
+            for (var i = 0; i < data.length; i++) {
+              names.push(String(data[i].name).trim().toUpperCase().replace(/\\s+/g, '-'));
+              total += Math.round(parseFloat(data[i].price) * data[i].amount);
+            }
+            try {
+              JSON.parse('{');
+            } catch (e) {
+              names.push(typeof e.message);
+            }
+            ({names: names.filter(function (name) { return name.length > 0; }), total: total,
+              day: new Date(Date.UTC(2026, 0, 2)).toISOString().substring(0, 10)});
+            """;
+
+    private static final Map<String, Object> WARM_UP_BINDINGS =
+            Map.of("data", List.of(Map.of("name", " warm up ", "price", "1.5", "amount", 2)));
+
+    private static final Map<String, Object> WARM_UP_RESULT =
+            Map.of("names", List.of("WARM-UP", "string"), "total", 3, "day", "2026-01-02");
+
     private final ObjectMapper mapper = new ObjectMapper();
 
     /**
-     * Used for creating engine instances
+     * Used for creating sandboxed engine instances
+     */
+    private final NashornScriptEngineFactory sandboxFactory = new NashornScriptEngineFactory();
+
+    /**
+     * Used only for creating the compiling engine; scripts are executed in sandboxed engines
      */
     private final ScriptEngineManager engineManager = new ScriptEngineManager();
 
@@ -45,6 +98,31 @@ public class NashornEngine implements ScriptEngine {
 
         // Initialize 'compilator' engine
         this.compilable = initCompilatorEngine();
+    }
+
+    /**
+     * Runs a script once, the way an execution runs one, while the application starts.
+     *
+     * <p>A script that runs too long is stopped with {@link Thread#stop()}. Nashorn initialises
+     * most of its classes during the first script it runs, and a stop that falls into the static
+     * initialiser of one of them leaves that class failed for the whole JVM: every later script
+     * fails with {@link NoClassDefFoundError} until a restart. Nothing stops the thread that
+     * starts the application, so the classes this script needs are initialised safely here. A
+     * built-in that no script has used yet is still initialised by the first script that uses it.
+     */
+    @PostConstruct
+    public void warmUp() {
+        long start = System.nanoTime();
+        try {
+            Object result = executeSandboxed(WARM_UP_SCRIPT, WARM_UP_BINDINGS, Writer.nullWriter());
+            if (!WARM_UP_RESULT.equals(result)) {
+                LOGGER.warn("The Nashorn warm-up script gave {} instead of {}", result, WARM_UP_RESULT);
+                return;
+            }
+            LOGGER.debug("Nashorn warmed up in {} ms", Duration.ofNanos(System.nanoTime() - start).toMillis());
+        } catch (ScriptExecutionException | InvalidScriptException e) {
+            LOGGER.warn("The Nashorn warm-up script failed; JavaScript enhancements may fail too", e);
+        }
     }
 
     /**
@@ -66,17 +144,27 @@ public class NashornEngine implements ScriptEngine {
     }
 
     /**
-     * Executes a script with optional bindings.
+     * Executes a script with optional bindings in the same sandbox as
+     * {@link #executeSandboxed(String, Map, Writer)}, discarding what the script prints.
      * Handles primitives, Strings, and JSON-serializable Maps/Lists.
      */
     @Override
     public Object execute(String script, Map<String, Object> bindings) throws ScriptExecutionException, InvalidScriptException {
+        return executeSandboxed(script, bindings, Writer.nullWriter());
+    }
+
+    /**
+     * Resolves each binding through {@code referenceExtractor} and executes the script in the same
+     * sandbox as {@link #executeSandboxed(String, Map, Writer)}, discarding what the script prints.
+     */
+    @Override
+    public Object execute(String script, Map<String, String> bindings, Function<String, Object> referenceExtractor) throws ScriptExecutionException, InvalidScriptException {
         try {
 
             // Creates new engine for each execution
-            javax.script.ScriptEngine engine = engineManager.getEngineByName("nashorn");
+            javax.script.ScriptEngine engine = createSandboxEngine(Writer.nullWriter());
 
-            bindArgs(engine, bindings);
+            bindArgs(engine, bindings, referenceExtractor);
 
             Object result = evaluate(engine, script);
 
@@ -88,14 +176,23 @@ public class NashornEngine implements ScriptEngine {
         }
     }
 
-    @Override
-    public Object execute(String script, Map<String, String> bindings, Function<String, Object> referenceExtractor) throws ScriptExecutionException, InvalidScriptException {
+    /**
+     * Executes a script in a sandbox: the script cannot reach Java classes, load other code or
+     * terminate the JVM. Bindings and the result are converted exactly as in
+     * {@link #execute(String, Map)}, so a script yields the same result here as in an execution.
+     *
+     * @param script the script to execute
+     * @param bindings variable names and values to inject; may be {@code null}
+     * @param output receives what the script writes with {@code print}
+     * @return the result of the script
+     * @throws ScriptExecutionException if the script fails or its result cannot be converted
+     */
+    public Object executeSandboxed(String script, Map<String, Object> bindings, Writer output)
+            throws ScriptExecutionException, InvalidScriptException {
         try {
+            javax.script.ScriptEngine engine = createSandboxEngine(output);
 
-            // Creates new engine for each execution
-            javax.script.ScriptEngine engine = engineManager.getEngineByName("nashorn");
-
-            bindArgs(engine, bindings, referenceExtractor);
+            bindArgs(engine, bindings);
 
             Object result = evaluate(engine, script);
 
@@ -226,6 +323,17 @@ public class NashornEngine implements ScriptEngine {
         } catch (JsonProcessingException e) {
             throw new ScriptExecutionException("Cannot read a result of nashorn: " + stringifiedResult, e);
         }
+    }
+
+    private javax.script.ScriptEngine createSandboxEngine(Writer output) throws ScriptException {
+        javax.script.ScriptEngine engine = sandboxFactory.getScriptEngine(
+                SANDBOX_OPTIONS, NashornEngine.class.getClassLoader(), className -> false);
+        engine.eval(SANDBOX_CLEANUP);
+
+        ScriptContext context = engine.getContext();
+        context.setWriter(output);
+        context.setErrorWriter(output);
+        return engine;
     }
 
     private Compilable initCompilatorEngine() {

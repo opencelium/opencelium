@@ -3,6 +3,7 @@ package com.becon.opencelium.backend.unit.resource.execution;
 import com.becon.opencelium.backend.enums.execution.DataType;
 import com.becon.opencelium.backend.resource.execution.SchemaDTO;
 import com.becon.opencelium.backend.resource.execution.SchemaDTOUtil;
+import com.becon.opencelium.backend.resource.execution.XmlObjectDTO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -22,11 +24,15 @@ import java.util.stream.Stream;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.array;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.bool;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.integer;
+import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.literal;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.number;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.object;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.primitive;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.string;
+import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.withXmlAttributes;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 @DisplayName("SchemaDTOUtil — unit")
 class SchemaDTOUtilTest {
@@ -519,6 +525,173 @@ class SchemaDTOUtilTest {
                 SchemaDTOUtil.fromObject(input),
                 expected
         );
+    }
+
+    // ── copy ──────────────────────────────────────────────────────────────────
+
+    @Test
+    @DisplayName("copy — a literal value stays literal, so the request builder still sends it as written")
+    void copyKeepsLiteralFlagWhenNestedPropertyIsLiteral() {
+        SchemaDTO body = object("query", literal("query { items {url} }"));
+
+        SchemaDTO copy = SchemaDTOUtil.copy(body);
+
+        assertThat(copy.getProperties().get("query").isLiteral()).isTrue();
+    }
+
+    @Test
+    @DisplayName("copy — properties keep their order, which XML elements are read in")
+    void copyKeepsPropertyOrderWhenSchemaHasManyProperties() {
+        SchemaDTO schema = object(
+                "first", string("1"),
+                "second", string("2"),
+                "third", string("3"),
+                "fourth", string("4"),
+                "fifth", string("5"));
+
+        SchemaDTO copy = SchemaDTOUtil.copy(schema);
+
+        assertThat(copy.getProperties().keySet()).containsExactly("first", "second", "third", "fourth", "fifth");
+    }
+
+    @Test
+    void copyKeepsAttributesWhenElementHasAttributes() {
+        SchemaDTO element = withXmlAttributes(string("x"), "z", "1", "a", "2");
+
+        SchemaDTO copy = SchemaDTOUtil.copy(element);
+
+        assertThat(copy.getXml().getAttributes()).containsExactly(entry("z", "1"), entry("a", "2"));
+    }
+
+    // ── toJSON ────────────────────────────────────────────────────────────────
+
+    @Test
+    void toJsonEscapesQuotesBackslashesAndControlCharactersInStringValues() throws Exception {
+        // GIVEN
+        String text = "a \"quoted\" \\path\\ line1\nline2\ttab";
+        SchemaDTO schema = object("v", string(text));
+
+        // WHEN
+        String json = SchemaDTOUtil.toJSON(schema);
+
+        // THEN
+        assertThat(OBJECT_MAPPER.readTree(json).get("v").asText())
+                .isEqualTo(text);
+    }
+
+    @Test
+    void toJsonKeepsCompactJsonTextAsStringWhenMapIsPartOfText() throws Exception {
+        // GIVEN
+        SchemaDTO schema = object("cfg", string("cfg={\"limits\":{\"maxPerPage\":50}}"));
+
+        // WHEN
+        String json = SchemaDTOUtil.toJSON(schema);
+
+        // THEN
+        assertThat(OBJECT_MAPPER.readTree(json).get("cfg").asText())
+                .isEqualTo("cfg={\"limits\":{\"maxPerPage\":50}}");
+    }
+
+    @Test
+    void toJsonEscapesPropertyNames() throws Exception {
+        // GIVEN
+        SchemaDTO schema = object("say \"hi\"", string("x"));
+
+        // WHEN
+        String json = SchemaDTOUtil.toJSON(schema);
+
+        // THEN
+        assertThat(OBJECT_MAPPER.readTree(json).has("say \"hi\""))
+                .isTrue();
+    }
+
+    @Test
+    void toJsonLeavesNonStringPrimitivesAndNonAsciiTextUnchanged() {
+        // GIVEN
+        SchemaDTO schema = object(
+                "n", integer("42"),
+                "d", number("3.5"),
+                "b", bool("true"),
+                "s", string("é<t>&")
+        );
+
+        // WHEN-THEN
+        assertThat(SchemaDTOUtil.toJSON(schema))
+                .isEqualTo("{\"n\": 42, \"d\": 3.5, \"b\": true, \"s\": \"é<t>&\"}");
+    }
+
+    // ── toXML ─────────────────────────────────────────────────────────────────
+
+    @Test
+    void toXmlEscapesMarkupCharactersInElementText() {
+        // GIVEN
+        SchemaDTO schema = object("root", object("v", string("a&b <t> \"q\" 'x'")));
+
+        // WHEN-THEN
+        assertThat(SchemaDTOUtil.toXML(schema))
+                .isEqualTo("<root><v>a&amp;b &lt;t&gt; \"q\" 'x'</v></root>");
+    }
+
+    @Test
+    void toXmlEscapesQuotesAndMarkupCharactersInAttributeValues() {
+        // GIVEN
+        SchemaDTO attribute = string("say \"hi\" & <bye>");
+        XmlObjectDTO xml = new XmlObjectDTO();
+        xml.setAttribute(true);
+        attribute.setXml(xml);
+        SchemaDTO schema = object("root", object("note", object("title", attribute, "v", string("x"))));
+
+        // WHEN-THEN
+        assertThat(SchemaDTOUtil.toXML(schema))
+                .isEqualTo("<root><note title=\"say &quot;hi&quot; &amp; &lt;bye&gt;\"><v>x</v></note></root>");
+    }
+
+    @Test
+    void toXmlWritesStoredAttributesInOrderWhenElementHasAttributes() {
+        SchemaDTO schema = object("root", withXmlAttributes(object("b", string("x")), "z", "1", "a", "2"));
+
+        String xml = SchemaDTOUtil.toXML(schema);
+
+        assertThat(xml).isEqualTo("<root z=\"1\" a=\"2\"><b>x</b></root>");
+    }
+
+    @Test
+    void toXmlEscapesStoredAttributeValueWhenValueHoldsMarkup() {
+        SchemaDTO schema = object("root", withXmlAttributes(string("x"), "title", "say \"hi\" & <bye>"));
+
+        String xml = SchemaDTOUtil.toXML(schema);
+
+        assertThat(xml).isEqualTo("<root title=\"say &quot;hi&quot; &amp; &lt;bye&gt;\">x</root>");
+    }
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {"", "1a", "a b", "x><admin/", "!--"})
+    @DisplayName("toXML — an element name that is no XML name is refused, so data cannot add markup")
+    void toXmlThrowsIllegalArgumentExceptionWhenNameIsNotXmlName(String name) {
+        SchemaDTO schema = object("root", object(name, string("x")));
+
+        assertThatThrownBy(() -> SchemaDTOUtil.toXML(schema))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Not a valid XML element or attribute name: " + name);
+    }
+
+    @Test
+    void toXmlThrowsIllegalArgumentExceptionWhenAttributeNameIsNotXmlName() {
+        SchemaDTO schema = object("root", withXmlAttributes(string("x"), "a\"b", "1"));
+
+        assertThatThrownBy(() -> SchemaDTOUtil.toXML(schema))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Not a valid XML element or attribute name: a\"b");
+    }
+
+    @Test
+    @DisplayName("toXML — prefixed, non-ASCII and punctuated names are XML names and are written")
+    void toXmlAcceptsNameWhenNameIsPrefixedOrNonAscii() {
+        SchemaDTO schema = object("ns1:élément", withXmlAttributes(string("x"), "_a-b.c", "1"));
+
+        String xml = SchemaDTOUtil.toXML(schema);
+
+        assertThat(xml).isEqualTo("<ns1:élément _a-b.c=\"1\">x</ns1:élément>");
     }
 
 
