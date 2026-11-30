@@ -8,6 +8,7 @@ import java.util.Set;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
@@ -26,11 +27,12 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param oidcLinks          the accounts at an IdP that log in as this user; none for a user that logs in with a
  *                           password only. A pair of issuer and subject is the link of 1 user of the tenant
  *                           ({@link UserIndexes}).
+ * @param totp               the TOTP second factor of the user, or {@code null} when the user has no TOTP data
  */
 @Document(UserDocument.COLLECTION)
 public record UserDocument(@Id String id, String tenantId, String username, String email, String passwordHash,
 		Set<String> roles, boolean mustChangePassword, Instant passwordIssuedAt, boolean temporary, boolean locked,
-		Instant createdAt, List<OidcLink> oidcLinks) implements TenantDocument {
+		Instant createdAt, List<OidcLink> oidcLinks, Totp totp) implements TenantDocument {
 
 	/** The collection; {@link AdminLookup} reads it with the plain driver, and {@link UserRepository} queries it. */
 	static final String COLLECTION = "users";
@@ -73,6 +75,21 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 				locked, createdAt, List.of());
 	}
 
+	/** A user without TOTP data. */
+	public UserDocument(String id, String tenantId, String username, String email, String passwordHash,
+			Set<String> roles, boolean mustChangePassword, Instant passwordIssuedAt, boolean temporary, boolean locked,
+			Instant createdAt, List<OidcLink> oidcLinks) {
+		this(id, tenantId, username, email, passwordHash, roles, mustChangePassword, passwordIssuedAt, temporary,
+				locked, createdAt, oidcLinks, null);
+	}
+
+	/**
+	 * Whether the user is a local OpenCelium user: it has a password in core, and no OIDC link.
+	 */
+	public boolean isLocal() {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
 	/**
 	 * The account of a person at an IdP: the claims {@code iss} and {@code sub} of its ID tokens.
 	 *
@@ -80,6 +97,24 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	 * @param subject the account of the person at the IdP
 	 */
 	public record OidcLink(String issuer, String subject) {
+
+	}
+
+	/**
+	 * The TOTP second factor of a user. It holds the secret reference of the TOTP secret, never the TOTP secret.
+	 *
+	 * @param state  the state of the TOTP second factor
+	 * @param secret the secret reference of the TOTP secret, a secret of the tenant of the user
+	 */
+	public record Totp(TotpState state, SecretReference secret) {
+
+	}
+
+	/** The states of the TOTP second factor of a user. */
+	public enum TotpState {
+
+		/** A TOTP setup started with a new TOTP secret, and the user did not confirm it. */
+		SETUP
 
 	}
 
