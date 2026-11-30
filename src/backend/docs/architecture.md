@@ -116,8 +116,9 @@ The module `core` has one package for each feature (modular monolith, decision 1
 | **Security filter chain** | 3 security filter chains authenticate the tokens that core issues (decisions 18, 28). The refresh chain applies to the refresh and the logout, and it accepts only a refresh token. The login-code chain applies to the exchange of a login code, and it accepts only a login code. The main chain applies to each other request, and it accepts only a session JWT. The session service starts, refreshes, and ends the sessions. The login strategies are plug-ins and depend on the deployment mode: local (with 2FA/TOTP), LDAP, OIDC, and Service Portal (decision 10). | `core.auth` |
 | **OIDC login** | The OIDC login strategy keeps 1 login record for each OIDC login (decision 29). The OIDC client reads the discovery document of an IdP, sends the authorization request with PKCE and the token request, and examines the ID token. The OIDC client has no endpoint, no database access, and no setting. | The login strategy in `core.auth`. The OIDC client in `core.auth.oidc`. |
 | **LDAP login** | The LDAP login strategy reads the LDAP configuration at each LDAP login. The LDAP client binds to an LDAP server and searches the LDAP directory, with a time limit for each request. The LDAP client has no endpoint, no database access, and no setting. | The login strategy in `core.auth`. The LDAP client in `core.auth.ldap`. |
+| **TOTP of the local login** | The TOTP layer of the local login strategy (decision 10). After a correct password, it gives a TOTP challenge to a local OpenCelium user with TOTP on. It keeps 1 challenge record for each TOTP challenge (decision 35). Its endpoints start and confirm the TOTP setup, complete the local login, and turn off TOTP. It generates the recovery codes and declares the setting `totp.max-wrong-codes`. The TOTP building block makes a TOTP secret, gives its otpauth URI 1 time, and compares a TOTP code with a TOTP secret (decision 34). | The TOTP layer in `core.auth`. The TOTP building block in `core.secrets`. |
 | **Access control** | RBAC and ACL enforcement, with one authorization manager (decision 7). The method security of Spring Security applies a permission rule to an endpoint, for example the rule "installation admin" (decision 22). | `core.authz` |
-| **Users** | The OpenCelium users of a tenant, with the password hash and never the password. Password changes, the first-admin command, generated passwords, and the lock of a user whose generated password is older than 24 h. The lock runs in the self-host mode only, because the Service Portal owns the users in the cloud mode (decision 10). The OIDC links of an OpenCelium user, and the rules that find or make the OpenCelium user of an OIDC login. The LDAP link of an OpenCelium user, and the rules that find or make the OpenCelium user of an LDAP account. The user repository is on the tenant-document access (decision 16). | `core.user` |
+| **Users** | The OpenCelium users of a tenant, with the password hash and never the password. Password changes, the first-admin command, generated passwords, and the lock of a user whose generated password is older than 24 h. The lock runs in the self-host mode only, because the Service Portal owns the users in the cloud mode (decision 10). The OIDC links of an OpenCelium user, and the rules that find or make the OpenCelium user of an OIDC login. The LDAP link of an OpenCelium user, and the rules that find or make the OpenCelium user of an LDAP account. The TOTP field of the user document (decisions 34, 35). It holds the state of TOTP, the secret references, and the last accepted time step. It also holds the wrong-code count and the end of the TOTP block. The user repository is on the tenant-document access (decision 16). | `core.user` |
 | **Current tenant** | The tenant runner binds the current tenant of a request or a background task (decision 15). The request filter, the task decorator and each background task call it. The principal contract gives the tenant of a principal. The tenant-document access is the 1 path from a repository to its tenant documents. | `core.tenant` |
 | **Tenant catalog** | The system database and the per-tenant Mongo connections (decision 11). | `core.tenant` |
 | **Management** | CRUD of workflows, connectors, and invokers. The invoker XML parser and importer. | `core.workflow`, `core.connector`, `core.invoker` |
@@ -131,8 +132,8 @@ The module `core` has one package for each feature (modular monolith, decision 1
 | **Admin status** | Service and worker status, and the queued jobs. | `core.admin` |
 | **Audit** | Append-only storage and a query API. | `core.audit` |
 | **Settings** | The setting registry collects the setting definitions of the features. The settings service reads and changes the installation settings in the `settings` collection. The settings API `GET/PATCH /api/settings` gives them to an installation admin (decisions 13, 19, 22, 24). A setting can hold a list of items, and each item can hold 1 secret (decisions 30, 31). The rule of a feature can examine a change at another system with the secret of the change (decision 32). | `core.settings` |
-| **Keys** | The root key, the DEK wrap and unwrap, the generation guard, and the start canary (decision 14). The system DEK of the first start and the signing key of the installation (decision 17). The token signature: it signs each token that core issues and examines each signature. | `core.secrets.keys` |
-| **Secret storage** | The secret provider implementation (decision 14). It keeps each secret of the installation as a ciphertext in the `secrets` collection (decision 24). | `core.secrets` |
+| **Keys** | The root key, the DEK wrap and unwrap, the generation guard, and the start canary (decision 14). The system DEK of the first start and the signing key of the installation (decision 17). The DEK of a tenant from its first secret (decision 14). The DEK access reads and writes it through the tenant-document access (decision 33). The token signature: it signs each token that core issues and examines each signature. | `core.secrets.keys` |
+| **Secret storage** | The secret provider implementation (decision 14). It keeps each secret of the installation as a ciphertext in the `secrets` collection (decision 24). It keeps each secret of a tenant as a ciphertext in the `tenant_secrets` collection, as a tenant document on the tenant-document access (decision 33). | `core.secrets` |
 | **Bootstrap configuration** | The `opencelium.*` bootstrap properties, the defaults, the env file reader (decision 26), and the failure analyzer. | `core.config` |
 | **MongoDB connection** | The connection resolver (decision 11), the client factory, and the start ping. | `core.config.mongo` |
 | **Setup** | The launcher selects the wizard or the normal start, and it finds the configuration file. The wizard asks the bootstrap values in the terminal, before Spring, and writes the yml file and the env file (decision 26). The admin marker and the completion runner make the first admin (decision 27). | `core.setup` |
@@ -282,6 +283,8 @@ A secret is kept in the database, but encrypted through the secret provider SPI.
 - Plaintext is only in memory, only at the moment of use. The code does not cache plaintext.
 - No API returns a secret value. A write endpoint accepts a value, and its response shows masked output. A read endpoint returns masked output. A lost credential is entered again. It is not recovered.
 
+**The 1 exception.** The setup response of TOTP shows a new TOTP secret 1 time, and the confirm response shows the new recovery codes 1 time. No other response shows them (decision 34).
+
 **3. Not 1 and not 2?** Then: **runtime setting (database).**
 
 A runtime setting is declared in the code. A feature declares a setting definition in its own package: the setting key, the type, the default value, and the rule for a valid value. The setting registry collects the setting definitions at the start (decision 24).
@@ -319,6 +322,8 @@ Secrets use envelope encryption with 2 key layers (decision 14). One **root key*
 Each installation has 1 **system DEK** from the first start, in the 2 deployment modes. The system DEK is kept wrapped in the database that the yml file names. This is the system database in the cloud mode and the 1 database in the self-host mode. The system DEK encrypts the **signing key** of the tokens of core (decision 17). The rules and the guards are in decisions 14 and 17.
 
 The system DEK also encrypts the **secrets of the installation**, for example the broker password (decision 20). The secret storage keeps the secrets of the installation in the `secrets` collection of the database that the yml file names (decision 24).
+
+Core makes the DEK of a tenant at the first secret of that tenant (decision 14). The wrapped DEK of a tenant is a tenant document of the `keys` collection. Each secret of a tenant is a tenant document of the `tenant_secrets` collection (decision 33). In the self-host mode, the `keys` collection of the 1 database holds the wrapped DEKs of the 2 owners. For example, the TOTP secret and the recovery codes of a local OpenCelium user are secrets of the tenant (decision 34).
 
 ```mermaid
 flowchart LR
@@ -419,10 +424,10 @@ The intended result: most product logic (the graph walk, IF, LOOP, data mapping)
 
 ### 6.9 Build checks
 
-ArchUnit rules make these 5 rules build failures. Decisions 21, 25 and 29 give the limits of the rules.
+ArchUnit rules make these 5 rules build failures. Decisions 21, 25, 29, 33 and 34 give the limits of the rules.
 
 1. No class uses `@Value`.
-2. Only `core.secrets` uses key material for cryptography (decision 21).
+2. Only `core.secrets` uses key material for cryptography (decision 21). Only `core.secrets` calculates a TOTP code with a TOTP secret (decision 34).
 3. A `@Document` class has no plaintext field with a secret word in its name (decision 25).
 4. Only the settings service reads and writes the `settings` collection.
 5. A class reads and writes a tenant document only through the tenant-document access of `core.tenant` (decisions 15, 25).
@@ -433,7 +438,12 @@ The rule for the tenant documents does not apply to the data of the installation
 
 - the tenant-document access of `core.tenant`
 - the MongoDB connection of `core.config.mongo`: the client, the client factory, and the start-up ping. They read no document.
-- the data of the installation: the settings repository of `core.settings`, the secret storage of `core.secrets`, and the DEK access of `core.secrets.keys`
+- the data of the installation:
+  - the settings repository of `core.settings`
+  - the part of the secret storage of `core.secrets` that keeps the secrets of the installation
+  - the part of the DEK access of `core.secrets.keys` that keeps the system DEK
+
+The parts that keep the secrets and the DEK of a tenant are in the rule (decision 33).
 
 The index operations of a feature are also outside the rule.
 
@@ -535,7 +545,7 @@ The decisions are recorded so that they are not discussed again without a reason
     - **Credentials are database values with 2 more rules.** They are encrypted through the secret provider SPI. The default is a Mongo storage with AES-256-GCM, a new IV for each secret, and key versions. The master key is found outside the yml file and the database (decision 14). No API can read a credential back. Domain documents hold a secret reference. The value is decrypted only at the moment of use. It is not cached in plaintext.
     - The build checks of [6.9](#69-build-checks) enforce this.
 
-    *(The master-key clause is in decision 14. The path rule of the REST API is in decision 19. The env file of a bootstrap secret is in decision 26. The placement questions and the examples are in [6.4 Configuration placement](#64-configuration-placement).)*
+    *(The master-key clause is in decision 14. The path rule of the REST API is in decision 19. The env file of a bootstrap secret is in decision 26. The response that shows a new TOTP secret or new recovery codes is in decision 34. The placement questions and the examples are in [6.4 Configuration placement](#64-configuration-placement).)*
 
 14. **Envelope encryption: one root key for each installation, one DEK for each tenant.** *(Changes the master-key clause of decision 13 and extends its secret storage. Diagram: [6.5 Secrets and keys](#65-secrets-and-keys).)*
 
@@ -594,7 +604,7 @@ The decisions are recorded so that they are not discussed again without a reason
     - **The refresh.** A refresh gives a new session JWT and a new refresh token, and the old refresh token stops. A second use of a refresh token ends the session, also when 2 refreshes come at the same time. A refresh for a locked or deleted OpenCelium user also ends the session.
     - **The end of a session.** A refresh does not move the end of the session, and no token expires after that end. A logout ends the session, but core accepts a session JWT of that session until it expires. The times of a session are values of the code, not bootstrap values and not runtime settings (decision 13).
 
-    *(The login code of a redirect login and the login-code chain are in decision 28.)*
+    *(The login code of a redirect login and the login-code chain are in decision 28. The TOTP challenge of a local login is in decision 35.)*
 
 19. **An error response of the REST API has the problem-details form with an error code. Each path of the REST API starts with `/api`.** *(Changes the path of the settings endpoint of decision 13.)*
 
@@ -618,7 +628,7 @@ The decisions are recorded so that they are not discussed again without a reason
     - **The tenant settings and the secrets of a tenant.** A tenant setting is a tenant document in the database of its tenant, on the tenant-document access (decisions 15, 16). The DEK of a tenant encrypts the secrets of that tenant (decision 14).
     - **The build rules.** The rule for the tenant documents does not apply to the data of the installation, so [6.9](#69-build-checks) gets no new exception. Code reads each setting only through the settings service (decision 13).
 
-    *(Who changes an installation setting in the cloud mode is on the [open decisions](#open-decisions) list. The collection of the tenant settings and of the secrets of a tenant in the self-host mode is also on that list.)*
+    *(Who changes an installation setting in the cloud mode is on the [open decisions](#open-decisions) list. The collection of the tenant settings in the self-host mode is also on that list. The collection of the secrets of a tenant is in decision 33.)*
 
 21. **The cryptography rule of the build applies to key material. A password hash and a random value that is not a key are outside the rule.** *(Extends decisions 13 and 17.)*
 
@@ -629,7 +639,7 @@ The decisions are recorded so that they are not discussed again without a reason
     - **Random values.** A random value that is not key material is outside the rule. Examples are a generated password, a session ID and a token ID.
     - **Other packages.** For an operation with key material, a package calls a building block of `core.secrets`. It holds no key (decision 17).
 
-    *(A public key of an IdP is in decision 29.)*
+    *(A public key of an IdP is in decision 29. The calculation of a TOTP code with a TOTP secret is in decision 34.)*
 
 22. **Core examines a permission in 1 place, the access control. The roles of a session JWT are authorities for it.** *(Extends decisions 7, 10 and 18.)*
 
@@ -664,7 +674,7 @@ The decisions are recorded so that they are not discussed again without a reason
     - **The ciphertext.** The secret storage keeps each secret of the installation as 1 document of the `secrets` collection. The collection is in the database that the yml file names.
     - **The associated data.** The associated data of a secret has the owner, the secret ID, and the DEK version. Thus a ciphertext under another secret ID or another owner does not decrypt.
 
-    *(The form of a setting with a list of items is in decision 30. The collection of the secrets of a tenant is on the [open decisions](#open-decisions) list. The change notifications of the settings service and how a change reaches another core instance are also on that list.)*
+    *(The form of a setting with a list of items is in decision 30. The collection of the secrets of a tenant is in decision 33. The change notifications of the settings service and how a change reaches another core instance are on the [open decisions](#open-decisions) list.)*
 
 25. **The build rule for the secret fields examines the name and the type of a field. The build rule for the tenant documents examines each read and each write of a collection.** *(Extends decisions 13, 15, 16, 20 and 21.)*
 
@@ -774,6 +784,50 @@ The decisions are recorded so that they are not discussed again without a reason
 
     *(The encryption of a connection that carries a secret stays on the [open decisions](#open-decisions) list.)*
 
+33. **Core keeps each secret of a tenant in 1 document of the `tenant_secrets` collection, as a tenant document. The wrapped DEK of a tenant is a tenant document of the `keys` collection.** *(Extends decisions 14, 15, 16, 17, 20, 24 and 25.)*
+
+    *Why:* Decision 24 gives a collection to the secrets of the installation, but no decision gives one to the secrets of a tenant. With 1 secret provider for the 2 owners, a feature uses the same SPI for each secret. The building block for the secrets of the installation reads the `secrets` collection without a tenant (decision 20). In 1 collection for the 2 owners, its permit also passes the secrets of a tenant (decision 25). The start checks already read the `keys` collection without a tenant and take each document as a wrapped DEK (decisions 14, 17). Thus the DEK of a tenant in that collection needs no new exception to [6.9](#69-build-checks), and the wrap keeps the 2 owners apart.
+
+    - **1 secret provider.** 1 secret provider keeps the secrets of the 2 owners. It selects the collection from the owner of the secret reference (decision 24). The secret provider SPI does not change.
+    - **The collection of each owner.** The secrets of the owner `system` stay in the `secrets` collection (decision 24). Each secret of a tenant is 1 document of the `tenant_secrets` collection. The `tenant_secrets` collection holds only tenant documents.
+    - **The tenant-document access.** The secret storage reads, writes, and deletes a secret of a tenant only through the tenant-document access (decisions 15, 16). Thus the secret is in the database of its tenant, and it does not exist for another tenant.
+    - **The DEK of a tenant.** Core makes the DEK of a tenant at the first secret of that tenant (decision 14). The wrapped DEK is a tenant document of the `keys` collection, on the tenant-document access.
+    - **1 collection for the wrapped DEKs of the 2 owners.** In the self-host mode, the `keys` collection of the 1 database holds the wrapped system DEK and the wrapped DEK of `self-host-tenant` (decision 17). The wrap authenticates the tenant ID, so a wrapped DEK of 1 owner does not unwrap for another owner (decision 14).
+    - **1 DEK for all core instances.** A unique index accepts only 1 DEK of a tenant for each version. When the index does not accept the DEK of a core instance, that instance reads the DEK in the collection (decision 17).
+    - **The build rules.** The secret storage and the DEK access each have a part for the data of the installation. Of these 2 building blocks, only those parts are outside the rule for the tenant documents (decision 25). The 3 exceptions of [6.9](#69-build-checks) do not change: the start checks already read the `keys` collection without a tenant.
+
+    *(The TOTP secret and the recovery codes are in decision 34. The collection of the tenant settings in the self-host mode stays on the [open decisions](#open-decisions) list. The database of the indexes of a tenant collection in the cloud mode is also on that list.)*
+
+34. **A TOTP secret and each recovery code are secrets of the tenant. Only `core.secrets` calculates a TOTP code, and 1 response shows each of these secrets 1 time.** *(Extends decisions 10, 14, 20, 24 and 33. Changes the clause of decision 13 that no API reads a credential back, for a new TOTP secret and new recovery codes only. Changes the clause of decision 21 on a random value that is not key material, for a TOTP secret only.)*
+
+    *Why:* Core must read a TOTP secret to calculate a TOTP code, so core cannot keep only a hash of it. The authenticator app must get the TOTP secret, and the person must get the recovery codes, so 1 response shows each value. The calculation uses the TOTP secret as the key of HMAC-SHA1, and the build rule for cryptography already finds each key type (decisions 21, 29). A recovery code of 10 digits has 10,000,000,000 values, so a person with a copy of the database can try each value against a hash. A ciphertext under the DEK of the tenant gives that person nothing to try, because the root key is outside each database (decision 14). With 10 recovery codes, 1 guess in 1,000,000,000 is correct, compared with 3 in 1,000,000 for a TOTP code, so more digits add no protection.
+
+    - **A secret, not key material.** A TOTP secret is a secret of the tenant and not key material. The secret rules of decision 13 apply to it, with the 1 exception of this decision.
+    - **The storage.** A TOTP secret is 1 secret of the tenant, and each recovery code is 1 secret of the tenant (decisions 20, 33). The DEK of the tenant encrypts each of them (decision 14), and core keeps no hash of them. After core removes a secret reference from the user document, core deletes that secret (decision 30).
+    - **The user document.** The user document holds the state of TOTP, the secret references, and the last accepted time step. It holds no TOTP secret and no recovery code (decisions 13, 25).
+    - **The 2 responses.** The setup response shows a new TOTP secret 1 time, as text and in the otpauth URI. The confirm response shows the new recovery codes 1 time. No other response and no log line shows them, and core does not recover a lost value.
+    - **The calculation of a TOTP code.** The calculation uses a TOTP secret as the key of HMAC-SHA1 (RFC 6238). The cryptography rule applies to this calculation, and only a building block of `core.secrets` does it (decision 21).
+    - **Other packages.** The package `core.auth` gives a TOTP code to that building block and gets only the result. It gets a TOTP secret only as the text for the setup response.
+    - **The recovery codes.** A recovery code has 10 digits and 1 use. It is a random value and not a key, so it is outside the cryptography rule (decision 21). The TOTP block limits the wrong recovery codes of an OpenCelium user (decision 35).
+    - **The plaintext.** Core reads a TOTP secret or a recovery code through the secret provider SPI at the moment of use. It zeroes the bytes after use and keeps no copy (decisions 13, 24).
+
+    *(The TOTP challenge, the wrong-code count, and the TOTP block are in decision 35.)*
+
+35. **Core keeps 1 challenge record for each TOTP challenge, as a tenant document. The user document holds the wrong-code count for the TOTP block.** *(Extends decisions 10, 15, 16, 20, 21, 24, 29 and 34. Changes the clause of decision 18 on the 2 tokens in the response to a login, for a local login with TOTP on only.)*
+
+    *Why:* After a correct password, core must keep the state of the local login until the HTTP client gives a TOTP code. A server session is against decision 18, and a signed token of a fourth type cannot stop after 1 use without a record. A record in the database lets each core instance complete the local login, and a delete of the record gives the TOTP challenge 1 use. TOTP is only in the self-host mode, which binds `self-host-tenant` on an open endpoint (decision 15), so the record is a tenant document. A count on the challenge record starts again at 0 with each new TOTP challenge, so the user document holds the count. The limit of the wrong codes gives no access, and the self-host mode has 1 tenant, so it is an installation setting (decisions 13, 20).
+
+    - **The TOTP challenge.** When TOTP is on, the response to a correct password holds a TOTP challenge and no token (decision 18). The TOTP challenge is a random value. It is not a token, so the 3 security filter chains do not change (decision 28).
+    - **The challenge record.** Core keeps 1 challenge record for each TOTP challenge in the `totp_challenges` collection, as a tenant document (decision 16). The record holds the hash of the TOTP challenge, the ID of the OpenCelium user, and the end. The TOTP challenge is not key material, and its hash uses no key (decisions 21, 29).
+    - **1 use.** After a correct TOTP code or recovery code, core deletes the record in 1 operation of the tenant-document access (decision 15). Then the session service starts the session (decision 18). Thus a TOTP challenge starts 1 session at most, and each core instance can complete the local login.
+    - **The life of a TOTP challenge.** A TTL index deletes the record of a local login that the person does not complete. Core also refuses a TOTP challenge after its end. The time is a fixed value, not a bootstrap value and not a runtime setting (decision 13).
+    - **The tenant.** Only a local OpenCelium user of the self-host mode can have TOTP on (decision 10). The open endpoint of the TOTP challenge runs with the current tenant `self-host-tenant` (decisions 15, 29).
+    - **The wrong-code count.** The user document holds the wrong-code count and the end of the TOTP block. Thus the count applies to each TOTP challenge of the OpenCelium user and on each core instance. A wrong code in a request that turns off TOTP also counts.
+    - **The limit.** The installation setting `totp.max-wrong-codes` gives the limit of the wrong codes (decision 20). The TOTP layer declares the setting definition, and an installation admin changes the setting through the settings API (decisions 22, 24). Core reads the setting through the settings service at each wrong code, and core keeps no copy of the value.
+    - **The TOTP block.** At the limit, core refuses each code of that OpenCelium user for a fixed time (decision 13). The open sessions of that OpenCelium user continue (decision 18).
+
+    *(The change notifications of the settings service stay on the [open decisions](#open-decisions) list.)*
+
 ### Open decisions
 
 These decisions are open on purpose. The first feature that needs one closes it:
@@ -789,7 +843,7 @@ These decisions are open on purpose. The first feature that needs one closes it:
 - **REST API contract style:** the OpenAPI file of a feature, and the error response that no feature writes. Examples: a request to an unknown path, and an error that no feature handles (decision 19).
 - **The change notifications of the settings service:** how a component gets a changed setting, and how a change reaches another core instance (decision 24).
 - **Who changes an installation setting in the cloud mode.** No OpenCelium user passes the rule "installation admin" in the cloud mode (decision 22), so the operator of a cloud installation must have another path.
-- **The collection of the tenant settings and of the secrets of a tenant in the self-host mode.** In the self-host mode the tenant documents and the data of the installation are in 1 database (decision 20).
+- **The collection of the tenant settings in the self-host mode.** In the self-host mode the tenant documents and the data of the installation are in 1 database (decision 20).
 - **The database of the indexes of a tenant collection in the cloud mode.** At the start, core makes the indexes of a tenant collection, for example `sessions`, in the database that the yml file names. In the cloud mode the tenant documents are in the database of each tenant (decision 11).
 - **The login record of a Service Portal login.** A login record is a tenant document (decision 29). A Service Portal login has no tenant before the Service Portal answers, so its login record must have another place.
 - **The encryption of a connection that carries a secret.** Core sends a secret to another system, for example the bind password to an LDAP server and the broker password to the broker. No decision says if core permits such a connection without TLS (decision 13).
@@ -813,7 +867,7 @@ These decisions are open on purpose. The first feature that needs one closes it:
 | **OCEL** | The OpenCelium Expression Language. Users write OCEL expressions in node parameters, for example to map data from one node to another node. |
 | **Global Params** | Variables that a workflow can read and write during an execution. Core keeps them between executions. |
 | **Secret** | A value that gives access to something, for example a password, an API token, or a private key. |
-| **Key material** | A key that core finds or generates for its own cryptography: the root key, a DEK, or the signing key. The secret rules of decision 13 do not apply to it (decisions 14, 17). |
+| **Key material** | A key that core finds or generates for its own cryptography: the root key, a DEK, or the signing key. The secret rules of decision 13 do not apply to it (decisions 14, 17). A TOTP secret is a secret and not key material (decision 34). |
 | **Runtime setting** | A configuration value in the database. An administrator can change it through the API, without a restart. |
 | **Job message** | The self-contained message that core sends to a worker: a workflow snapshot, the credentials, and the parameters. |
 | **Event** | A message that a worker sends back to core. Examples: a result, a log line, a state change, a variable update, a heartbeat, an audit record. |

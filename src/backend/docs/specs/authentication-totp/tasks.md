@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: docs(architecture): record the TOTP challenge and the tenant secrets
-- **Criteria:** none. The task records plan decisions 5, 6 and 7 in the architecture document.
-- **Read:** plan: decisions 5, 6, 7, Definition of done; architecture: 3.4, 6.4, 6.5, 6.9, decisions 13, 14, 20, 21, 24, 25, 29, Open decisions
-- **Function:** Section 7 of the architecture document has decisions 33 to 35 from the drafts of gate 2. The open-decision entry, the notes below decisions 20 and 24, and sections 3.4, 6.4, 6.5 and 6.9 agree with the 3 records.
-- **Tests:** none, because the task changes documents only.
-- **Hand test:** 1. Open section 7: decisions 33 to 35 are in the order that the reviewer selects. 2. In the record of plan decision 6, the reviewer confirms the reason on the 10 digits of a recovery code. 3. In the record of plan decision 7, the reviewer confirms the reason on 1 collection for the 2 owners. 4. Open the open decisions: the entry names only the collection of the tenant settings in the self-host mode. 5. Open sections 3.4, 6.4, 6.5 and 6.9: each section agrees with the 3 records.
-- **Size:** approximately 0 lines of code and 90 lines of documents
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** none. **Status:** done
 
 ## Task 2: feat(core): keep the secrets of a tenant under the DEK of the tenant
 - **Criteria:** none. The task gives plan decision 7, the first part that the TOTP setup of task 3 uses.
