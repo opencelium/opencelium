@@ -30,7 +30,7 @@ These terms apply in this specification:
   5. The **plain-LDAP option**. It permits a server URL with `ldap`, and it is off by default.
 - The LDAP configuration also has **advanced items**. An advanced item changes the behaviour of the LDAP login, and it has a default value. When an admin gives no value, core uses the default value. These are the advanced items:
   1. The **timeout**. It is the maximum time that core waits for 1 answer of an LDAP server. It is a whole number of seconds from 1 to 30, and 5 seconds by default. Core refuses a timeout outside this range. When an LDAP server gives no answer in this time, core uses the next server URL.
-- An LDAP login waits 30 seconds or less in total for the LDAP servers. The LDAP bind at the save uses the timeout of the change.
+- An LDAP login waits 30 seconds or less in total for the LDAP servers. After this time, core gives the response of AL-07. The LDAP bind at the save uses the timeout of the change.
 - An installation has 1 LDAP configuration or none.
 - These rules apply to the server URLs:
   1. Core refuses a server URL with `ldap` when the plain-LDAP option is off.
