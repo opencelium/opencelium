@@ -23,11 +23,12 @@ These terms apply in this specification:
 - An **LDAP directory** is the service of the customer that keeps the accounts of its staff, for example Microsoft Active Directory or OpenLDAP.
 - An **LDAP account** is the entry of 1 person in the LDAP directory. Its **LDAP password** is the password that the LDAP directory examines.
 - The **LDAP configuration** is the configuration of the LDAP directory in core. It has these items:
-  1. 1 or more server URLs. When a server does not answer, core uses the next server URL.
+  1. 1 or more server URLs. When an LDAP server gives no answer before the timeout, core uses the next server URL.
   2. The **bind DN** (distinguished name) and the **bind password**. Core uses them to search the LDAP directory.
   3. The user search base and the user search filter. They find the LDAP account of a username.
   4. The username attribute and the email attribute of an LDAP account. A new LDAP OpenCelium user gets its username and its email from them.
   5. The **plain-LDAP option**. It permits a server URL with `ldap`, and it is off by default.
+  6. The **timeout**. It is the maximum time that core waits for an answer of an LDAP server. It is 1 to 60 seconds, and 5 seconds by default. Core refuses a timeout outside this range.
 - An installation has 1 LDAP configuration or none.
 - These rules apply to the server URLs:
   1. Core refuses a server URL with `ldap` when the plain-LDAP option is off.
