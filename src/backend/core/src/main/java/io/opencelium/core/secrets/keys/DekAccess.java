@@ -11,40 +11,51 @@ import io.opencelium.common.tenant.TenantId;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
- * Gives the data key (DEK) of an owner for 1 operation: it reads the wrapped DEK from the {@code keys} collection of
- * the database that the yml file names, unwraps it with the root key, runs the operation, and zeroes the DEK, also
- * when the operation fails. No caller keeps a DEK.
+ * Gives the data key (DEK) of an owner for 1 operation: it reads the wrapped DEK, unwraps it with the root key, runs
+ * the operation, and zeroes the DEK, also when the operation fails. No caller keeps a DEK.
  * <p>
- * The only owner is the installation, the reserved tenant {@code system}: the DEK of a tenant belongs to the database
- * of that tenant and its tenant-document access, which this class does not use. Another owner stops the operation.
+ * The owner selects where the wrapped DEK is. The installation, the reserved tenant {@code system}, keeps its wrapped
+ * DEK in the {@code keys} collection of the database that the yml file names, and this class reads it with its own
+ * template, because it belongs to no tenant. The wrapped DEK of a tenant is a tenant document; {@link TenantDeks}
+ * reads it through the tenant-document access, and makes it at the first use of the tenant. An owner other than the
+ * installation and the current tenant stops the operation.
  */
 public final class DekAccess {
 
 	private static final String TENANT_ID = "tenantId";
 
-	private static final String DEK_VERSION = "dekVersion";
-
 	private final MongoTemplate mongo;
+
+	private final TenantDeks tenantDeks;
 
 	private final DekWrapper wrapper;
 
 	private final RootKey rootKey;
 
-	/** @param mongo the template of the database that the yml file names */
-	DekAccess(MongoTemplate mongo, DekWrapper wrapper, RootKey rootKey) {
+	/**
+	 * @param mongo      the template of the database that the yml file names, for the DEK of the installation
+	 * @param tenantDeks the part that keeps the DEK of a tenant
+	 */
+	DekAccess(MongoTemplate mongo, TenantDeks tenantDeks, DekWrapper wrapper, RootKey rootKey) {
 		this.mongo = mongo;
+		this.tenantDeks = tenantDeks;
 		this.wrapper = wrapper;
 		this.rootKey = rootKey;
 	}
 
 	/**
-	 * Runs the operation with the newest DEK of the owner.
+	 * Runs the operation with the newest DEK of the owner. A tenant that has no DEK gets its first DEK here; the
+	 * installation has its DEK from the first start.
 	 *
-	 * @throws IllegalStateException when the owner is not the installation, or has no DEK
+	 * @throws IllegalStateException    when the installation has no DEK
+	 * @throws IllegalArgumentException when the owner is a tenant other than the current tenant
+	 * @throws io.opencelium.core.tenant.NoCurrentTenantException when the owner is a tenant and no tenant is bound
 	 */
 	public <T> T use(TenantId owner, DekUse<T> operation) {
-		requireInstallation(owner);
-		WrappedDek wrapped = newestWrapped(owner);
+		if (!TenantId.SYSTEM.equals(owner)) {
+			return use(tenantDeks.newestOrMade(owner), operation);
+		}
+		WrappedDek wrapped = newestSystemWrapped();
 		if (wrapped == null) {
 			throw new IllegalStateException("No data key exists for the owner " + owner.value() + ".");
 		}
@@ -52,14 +63,18 @@ public final class DekAccess {
 	}
 
 	/**
-	 * Runs the operation with the DEK of the owner in the given version.
+	 * Runs the operation with the DEK of the owner in the given version. It makes no DEK.
 	 *
-	 * @throws IllegalStateException when the owner is not the installation, or has no DEK in that version
+	 * @throws IllegalStateException    when the owner has no DEK in that version
+	 * @throws IllegalArgumentException when the owner is a tenant other than the current tenant
+	 * @throws io.opencelium.core.tenant.NoCurrentTenantException when the owner is a tenant and no tenant is bound
 	 */
 	public <T> T use(TenantId owner, int version, DekUse<T> operation) {
-		requireInstallation(owner);
-		WrappedDek wrapped = mongo.findOne(
-				Query.query(where(TENANT_ID).is(owner.value()).and(DEK_VERSION).is(version)), WrappedDek.class);
+		if (!TenantId.SYSTEM.equals(owner)) {
+			return use(tenantDeks.ofVersion(owner, version), operation);
+		}
+		WrappedDek wrapped = mongo.findOne(Query.query(
+				where(TENANT_ID).is(owner.value()).and(WrappedDek.DEK_VERSION).is(version)), WrappedDek.class);
 		if (wrapped == null) {
 			throw new IllegalStateException(
 					"No data key of version " + version + " exists for the owner " + owner.value() + ".");
@@ -67,18 +82,14 @@ public final class DekAccess {
 		return use(wrapped, operation);
 	}
 
-	/** The newest wrapped DEK of the owner, or {@code null} when the owner has none. */
-	WrappedDek newestWrapped(TenantId owner) {
-		return mongo.findOne(Query.query(where(TENANT_ID).is(owner.value()))
-			.with(Sort.by(Sort.Direction.DESC, DEK_VERSION))
+	/**
+	 * The newest wrapped system DEK, or {@code null} when the installation has none. It reads only the DEK of the
+	 * installation: the wrapped DEK of a tenant is read through the tenant-document access.
+	 */
+	WrappedDek newestSystemWrapped() {
+		return mongo.findOne(Query.query(where(TENANT_ID).is(TenantId.SYSTEM.value()))
+			.with(Sort.by(Sort.Direction.DESC, WrappedDek.DEK_VERSION))
 			.limit(1), WrappedDek.class);
-	}
-
-	private static void requireInstallation(TenantId owner) {
-		if (!TenantId.SYSTEM.equals(owner)) {
-			throw new IllegalStateException("No data key of the owner " + owner.value()
-					+ " is available here: only the data key of the installation is.");
-		}
 	}
 
 	private <T> T use(WrappedDek wrapped, DekUse<T> operation) {
