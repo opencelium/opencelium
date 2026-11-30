@@ -25,9 +25,14 @@ These terms apply in this specification:
 - A **TOTP code** has 6 digits and changes each 30 seconds, with SHA-1. Core accepts the code of the current time step and of the 1 time step before and after it. Core accepts each TOTP code 1 time for an OpenCelium user, and a used TOTP code is a wrong TOTP code.
 - The **TOTP setup** starts with a new TOTP secret. It ends when the OpenCelium user confirms it with a correct TOTP code.
 - The **otpauth URI** holds the TOTP secret, the username and the issuer `OpenCelium` in the `otpauth://totp/` form. The frontend shows it as a QR code.
-- A **recovery code** replaces a TOTP code when the person does not have the authenticator app. Each recovery code has 1 use.
+- A **recovery code** replaces a TOTP code when the person does not have the authenticator app. Each recovery code has 10 digits and 1 use.
 - The **TOTP data** of an OpenCelium user is its TOTP secret and its recovery codes.
 - A **TOTP challenge** is a value that core gives after a correct password when TOTP is on. The HTTP client gives it back with the TOTP code.
+- The **TOTP block** stops the login of 1 OpenCelium user after too many wrong codes. These rules apply:
+  1. The installation setting `totp.max-wrong-codes` gives the limit. Its default is 5, and a valid value is 1 to 10.
+  2. Each wrong TOTP code or recovery code of the OpenCelium user counts, in each TOTP challenge and in each request to turn off TOTP. A correct code sets the count to 0.
+  3. At the limit, core refuses each code of that OpenCelium user for 15 minutes, with the status code 429. The wrong code that reaches the limit also gets 429, and the count is 0 after the 15 minutes.
+  4. The open sessions of the OpenCelium user continue.
 
 ## Acceptance criteria
 Each criterion has an ID and the form "Given ..., when ..., then ...".
@@ -50,9 +55,11 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - **AT-04** Given a TOTP challenge, when the HTTP client gives a correct TOTP code, then core must start a session. These rules apply:
   1. The response holds the session JWT and the refresh token.
   2. Core starts no session for a locked OpenCelium user.
+  3. The TOTP challenge stops.
 - **AT-05** Given a TOTP challenge, when the HTTP client gives a wrong TOTP code, then core must start no session. These rules apply:
   1. The response has the status code 401.
-  2. A TOTP challenge stops after 5 wrong codes or after 5 minutes.
+  2. A TOTP challenge stops after 5 minutes.
+  3. The wrong code counts for the TOTP block.
 - **AT-06** Given a TOTP challenge, when the HTTP client gives an unused recovery code, then core must start a session. A used recovery code gets the response of AT-05.
 
 ### The end of TOTP
@@ -77,7 +84,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - The setup screen with the QR code and the TOTP step of the login page of the frontend.
 
 ## Decisions that apply
-Decisions 10, 13, 14, 15, 16, 18, 19, 20, 21, 22, 24, 25 and 29 of the architecture document.
+Decisions 10, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25 and 29 of the architecture document.
 
 A new decision is necessary for the TOTP challenge: its form, and the place of the state between the password and the TOTP code. Each core instance must complete the login. The architect agent drafts it.
 
@@ -86,6 +93,4 @@ A new decision is necessary for the TOTP secret. Core must read its plaintext to
 The feature closes the open decision on the collection of the secrets of a tenant, for the secrets only. The architect agent drafts it.
 
 ## Open questions
-1. What can an OpenCelium user do after the loss of the authenticator app and of all recovery codes? Assumption until the answer comes: this feature gives no path. The user-management feature gives a reset by an admin (assumption).
-2. Must core lock an OpenCelium user after many wrong TOTP codes? The limit of AT-05 applies to 1 TOTP challenge, and a person with the password can start a new TOTP challenge without a limit. Assumption until the answer comes: no. A proxy in front of core can limit the rate (assumption).
-3. Must a recovery code have a fixed form, for example groups of characters with a hyphen? Assumption until the answer comes: each recovery code has 10 random characters, the letters a to z and the digits (assumption).
+None.
