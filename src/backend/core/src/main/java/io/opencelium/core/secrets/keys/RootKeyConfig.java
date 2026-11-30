@@ -9,6 +9,8 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 
 import io.opencelium.core.config.DataDirectory;
 import io.opencelium.core.config.OpenCeliumProperties;
+import io.opencelium.core.tenant.CurrentTenant;
+import io.opencelium.core.tenant.TenantDocuments;
 
 /**
  * The root key and its startup checks, the signing key of the installation, and the signature of the tokens of core
@@ -37,8 +39,14 @@ public final class RootKeyConfig {
 	}
 
 	@Bean
-	DekAccess dekAccess(MongoTemplate mongo, DekWrapper wrapper, RootKey rootKey) {
-		return new DekAccess(mongo, wrapper, rootKey);
+	TenantDeks tenantDeks(CurrentTenant currentTenant, TenantDocuments documents, DekWrapper wrapper, RootKey rootKey,
+			Clock clock) {
+		return new TenantDeks(currentTenant, documents, wrapper, rootKey, clock);
+	}
+
+	@Bean
+	DekAccess dekAccess(MongoTemplate mongo, TenantDeks tenantDeks, DekWrapper wrapper, RootKey rootKey) {
+		return new DekAccess(mongo, tenantDeks, wrapper, rootKey);
 	}
 
 	@Bean

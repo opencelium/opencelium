@@ -219,6 +219,17 @@ class BuildRulesTest {
 			type -> OUTSIDE_THE_TENANT_RULE.contains(type.getName().replaceFirst("\\$.*", "")));
 
 	/**
+	 * The parts of the secret storage and of the DEK access that keep the secrets and the DEK of a tenant. They are in
+	 * the rule: only the parts for the data of the installation are named outside it.
+	 */
+	private static final List<String> TENANT_PARTS_OF_THE_SECRETS = List.of(
+			"io.opencelium.core.secrets.TenantSecretStorage", "io.opencelium.core.secrets.keys.TenantDeks");
+
+	/** The parts of the secret storage and of the DEK access that keep the data of the installation. */
+	private static final List<String> INSTALLATION_PARTS_OF_THE_SECRETS = List.of(
+			"io.opencelium.core.secrets.MongoSecretStorage", "io.opencelium.core.secrets.keys.DekAccess");
+
+	/**
 	 * The Mongo template, its fluent operations and its bulk operations. A fluent operation is a supertype of the
 	 * template, and Spring gives the template bean to a field of that type.
 	 */
@@ -413,6 +424,18 @@ class BuildRulesTest {
 	@Test
 	void tenantDocumentsOnlyThroughTheAccessPassesWhenTheCodeOfCoreIsImported() {
 		TENANT_DOCUMENTS_ONLY_THROUGH_THE_ACCESS.check(CORE);
+	}
+
+	@Test
+	void tenantDocumentsOnlyThroughTheAccessExaminesTheTenantPartsOfTheSecretsWhenTheCodeOfCoreIsImported() {
+		for (String tenantPart : TENANT_PARTS_OF_THE_SECRETS) {
+			assertThat(CORE.contain(tenantPart)).as("%s in the code of core", tenantPart).isTrue();
+			assertThat(NAMED.test(CORE.get(tenantPart))).as("%s named outside the rule", tenantPart).isFalse();
+		}
+		for (String installationPart : INSTALLATION_PARTS_OF_THE_SECRETS) {
+			assertThat(NAMED.test(CORE.get(installationPart))).as("%s named outside the rule", installationPart)
+				.isTrue();
+		}
 	}
 
 	@Test

@@ -95,7 +95,7 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 	 */
 	SigningKey load() {
 		createIndexes();
-		readOrInsert(() -> dekAccess.newestWrapped(TenantId.SYSTEM), this::newSystemDek);
+		readOrInsert(dekAccess::newestSystemWrapped, this::newSystemDek);
 		try {
 			return dekAccess.use(TenantId.SYSTEM, (version, systemDek) -> {
 				EncryptedSigningKey stored = readOrInsert(this::storedSigningKey, () -> newSigningKey(systemDek));
