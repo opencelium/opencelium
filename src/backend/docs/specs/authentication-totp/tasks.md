@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core on a new database, and complete the setup wizard. 2. Run `./gradlew :core:test --tests '*TenantSecretStorageTest'`: the tests pass. 3. Give the tenant part of the secret storage a field of the Mongo template. 4. Run `./gradlew :core:test --tests '*BuildRulesTest'`: the report names rule 5 and the tenant part.
 - **Size:** approximately 180 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): start the TOTP setup of a local OpenCelium user
 - **Criteria:** AT-01 (rules 1 and 2; the test of rule 3 is in task 4), AT-08

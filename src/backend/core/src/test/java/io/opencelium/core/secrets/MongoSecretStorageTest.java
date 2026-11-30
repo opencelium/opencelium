@@ -16,15 +16,18 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.secrets.keys.DekAccess;
+import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.Bytes;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.TenantTasks;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The secret storage keeps a secret of the installation as 1 ciphertext in the {@code secrets} collection, gives the
- * value back only through the provider, and deletes it.
+ * value back only through the provider, and deletes it. A secret of a tenant goes to the {@code tenant_secrets}
+ * collection instead: the owner of the secret selects its collection.
  */
 @MongoIntegrationTest
 class MongoSecretStorageTest {
@@ -47,6 +50,9 @@ class MongoSecretStorageTest {
 
 	@Autowired
 	DekAccess dekAccess;
+
+	@Autowired
+	TenantRunner tenantRunner;
 
 	@Test
 	void storeKeepsOnlyTheCiphertextWhenItStoresASecret() {
@@ -92,6 +98,24 @@ class MongoSecretStorageTest {
 		secrets.delete(new SecretReference(TenantId.SYSTEM, "no-such-secret"));
 
 		assertThat(mongo.getCollection("secrets").countDocuments(new Document("_id", kept.id()))).isOne();
+	}
+
+	@Test
+	void storeKeepsEachSecretInTheCollectionOfItsOwnerWhenATenantIsBound() {
+		SecretReference installation = TenantTasks.call(tenantRunner, TenantId.SELF_HOST,
+				() -> secrets.store(TenantId.SYSTEM, VALUE.getBytes(StandardCharsets.UTF_8)));
+		SecretReference tenant = TenantTasks.call(tenantRunner, TenantId.SELF_HOST,
+				() -> secrets.store(TenantId.SELF_HOST, VALUE.getBytes(StandardCharsets.UTF_8)));
+
+		assertThat(countIn("secrets", installation)).as("the secret of the installation in secrets").isOne();
+		assertThat(countIn("tenant_secrets", installation)).as("the secret of the installation in tenant_secrets")
+				.isZero();
+		assertThat(countIn("tenant_secrets", tenant)).as("the secret of the tenant in tenant_secrets").isOne();
+		assertThat(countIn("secrets", tenant)).as("the secret of the tenant in secrets").isZero();
+	}
+
+	private long countIn(String collection, SecretReference reference) {
+		return mongo.getCollection(collection).countDocuments(new Document("_id", reference.id()));
 	}
 
 }
