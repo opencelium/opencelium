@@ -72,7 +72,8 @@ export const useViewElements = ({ mode, custom, nodes, edges, fieldBindings, dif
 		}
 
 		const { nodes: stepNodes, edges: viewEdges } = buildViewElements({
-			steps: allSteps, positions, edges, shapeOf: shapeFor(preferredShape),
+			steps: allSteps, positions, edges, removedEdges: mode === 'versions' ? diff?.removedEdges ?? [] : [],
+			shapeOf: shapeFor(preferredShape),
 			content: isCustom ? custom.content : mode === 'detail' ? ALL_CONTENT : NO_CONTENT,
 			coloring: isCustom ? custom.coloring : mode === 'versions' ? 'none' : 'system',
 			isCompact: density === 'compact', direction, isLaneRouting: mode === 'swimlanes',

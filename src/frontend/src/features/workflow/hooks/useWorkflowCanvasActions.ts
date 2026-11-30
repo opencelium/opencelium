@@ -18,11 +18,12 @@ type Params = {
 
 export const useWorkflowCanvasActions = ({ setSidebarAction, setContextMenu,
 	setHistoryOpen, setMethodEditor, setConditionEditor, setNotificationEditor, cancelJoint }: Params) => {
-	const closeCanvasPanels = () => {
+	/** `keepEditors`: a pane click with a docked editor open must not throw away its unsaved condition. */
+	const closeCanvasPanels = (options?: { keepEditors?: boolean }) => {
 		setSidebarAction(null);
 		setContextMenu(null);
 		setHistoryOpen(false);
-		setConditionEditor(null);
+		if (!options?.keepEditors) setConditionEditor(null);
 		cancelJoint();
 	};
 

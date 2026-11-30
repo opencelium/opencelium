@@ -10,6 +10,7 @@ import { useTestRun } from '../../test-run/useTestRun';
 import { useTestRunModePromptStore } from '../../test-run/testRunModePromptStore';
 import { useMethodLabels } from '../WorkflowLogs/useMethodLabels';
 import { WorkflowViewHost } from '../../views/WorkflowViewHost';
+import { EditorWindowHost } from '../../editor-window/EditorWindowHost';
 
 export const WorkflowMain = ({ loading, canvas, views }: WorkflowMainProps) => {
 	const testRun = useTestRun();
@@ -48,6 +49,7 @@ export const WorkflowMain = ({ loading, canvas, views }: WorkflowMainProps) => {
 		<WorkflowViewHost nodes={canvas.nodes} edges={canvas.edges} fieldBindings={canvas.fieldBindings}
 			onNodesChange={canvas.onNodesChange} onNodeDoubleClick={canvas.onNodeDoubleClick}
 			onOpenContextMenu={canvas.onOpenContextMenu} hasOverlaidLogsBar={panel !== 'normal'} {...views} />
+		<EditorWindowHost hasOverlaidLogsBar={panel !== 'normal'} />
 	</div>;
 	const logsElement = <WorkflowLogs panel={panel} onPanelChange={setLogsPanel}
 		resolveMethodLabel={resolveMethodLabel} />;

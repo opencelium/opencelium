@@ -7,6 +7,14 @@ import { assignConnectorToNode } from '../components/template/templateConnectorM
 import type { NotificationConfig } from '../notification/model/notification.types';
 import { buildNotificationMethodConfig } from '../notification/model/notificationMethodConfig';
 
+const applyMethodConfig = (nodeId: string, methodConfig: WorkflowMethodConfig) =>
+	(nodes: WorkflowNodeModel[]) => nodes.map((node) => node.id === nodeId ? { ...node, data: {
+		...node.data,
+		methodConfig: { ...methodConfig,
+			name: methodConfig.name ?? node.data.methodConfig?.name },
+		hasError: false, errorMessage: undefined,
+	} } : node);
+
 export const useWorkflowNodeUpdates = (
 	setNodes: Dispatch<SetStateAction<WorkflowNodeModel[]>>,
 	closeMethodEditor: () => void,
@@ -21,13 +29,12 @@ export const useWorkflowNodeUpdates = (
 			hasError: false, errorMessage: undefined,
 		} } : node)),
 	onSaveMethodConfig: (nodeId: string, methodConfig: WorkflowMethodConfig) => {
-		setNodes((nodes) => nodes.map((node) => node.id === nodeId ? { ...node, data: {
-			...node.data,
-			methodConfig: { ...methodConfig,
-				name: methodConfig.name ?? node.data.methodConfig?.name },
-			hasError: false, errorMessage: undefined,
-		} } : node));
+		setNodes(applyMethodConfig(nodeId, methodConfig));
 		closeMethodEditor();
+	},
+	/** Saves without closing — a docked editor moving on to another step or tab. */
+	onCommitMethodConfig: (nodeId: string, methodConfig: WorkflowMethodConfig) => {
+		setNodes(applyMethodConfig(nodeId, methodConfig));
 	},
 	onSaveConditionConfig: (nodeId: string, conditionConfig: ConditionConfig) => {
 		setNodes((nodes) => nodes.map((node) => node.id === nodeId ? { ...node, data: {

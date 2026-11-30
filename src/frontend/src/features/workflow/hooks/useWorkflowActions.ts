@@ -221,13 +221,14 @@ export const useWorkflowActions = ({ connectionId, readOnly,
 		onChooseOperatorPlacement: (sourceNodeIds, targetNodeId) =>
 			setPasteOperatorTarget({ sourceNodeIds, targetNodeId, snapshot: clipboard.snapshot }),
 	});
+	const duplicateNode = async (nodeId: string) => {
+		const duplicated = await workflow.onPasteNode(nodeId, nodeId, 'right');
+		if (duplicated) message.success(t('messages.nodeDuplicated'));
+	};
 	useDuplicateSelectedNodeShortcut({
 		disabled: isEditLocked || isEditorDialogOpen || !!workflow.responseNodeId,
 		nodes: workflow.nodes,
-		onDuplicateNode: async (nodeId) => {
-			const duplicated = await workflow.onPasteNode(nodeId, nodeId, 'right');
-			if (duplicated) message.success(t('messages.nodeDuplicated'));
-		},
+		onDuplicateNode: (nodeId) => void duplicateNode(nodeId),
 	});
 
 	// When a run starts, close the non-modal edit surfaces that may already be
@@ -266,6 +267,9 @@ export const useWorkflowActions = ({ connectionId, readOnly,
 		jsonEditorOpen, setJsonEditorOpen, jsonEditorValue,
 		schedulesOpen, setSchedulesOpen, changeHistoryOpen, setChangeHistoryOpen,
 		copiedNodeIds, pasteOperatorTarget,
+		duplicateNodeFromMenu: (id: string) => {
+			if (!isEditLocked && !isEditorDialogOpen) void duplicateNode(id);
+		},
 		copyNodeFromMenu: (id: string) => {
 			if (isEditorDialogOpen) return;
 			copyNodes(workflow.nodes.some((node) => node.id === id && node.selected)

@@ -3,31 +3,33 @@ import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { Button } from '@shared/ui/primitives/Button';
 import { Loading } from '@shared/ui/primitives/Loading/Loading';
 import { Select } from '@shared/ui/primitives/Select';
-import type { HistoryVersionItem } from '../../types/history.types';
 import type { WorkflowNodeModel } from '../../types/workflow.types';
 import type { VersionDiff } from '../model/versionDiff';
 import { ViewDiffBadge } from '../canvas/ViewStepBadges';
+import type { NumberedVersion } from './useVersionDiff';
+
+// The newest few are one click away; anything older is in the select.
+const QUICK_PICK_COUNT = 3;
 
 type Props = {
-	candidates: HistoryVersionItem[];
+	candidates: NumberedVersion[];
+	currentNumber: number;
 	snapshotId: string | null;
 	onSnapshotChange: (snapshotId: string) => void;
 	diff: VersionDiff | null;
 	isLoading: boolean;
 	hasFailed: boolean;
-	/** Current steps plus the ghosts of removed ones, to name every changed step. */
 	nodes: WorkflowNodeModel[];
 	onSelectNode: (nodeId: string) => void;
 };
 
-const versionLabel = (version: HistoryVersionItem, language: string) => {
-	const when = new Date(version.createdAt).toLocaleString(language, { dateStyle: 'short', timeStyle: 'short' });
-	return [when, version.author, version.comment].filter(Boolean).join(' · ');
-};
+const whenOf = (version: NumberedVersion, language: string) =>
+	new Date(version.createdAt).toLocaleString(language, { dateStyle: 'short', timeStyle: 'short' });
 
-export function VersionComparePanel({ candidates, snapshotId, onSnapshotChange, diff, isLoading, hasFailed,
-	nodes, onSelectNode }: Props) {
+export function VersionComparePanel({ candidates, currentNumber, snapshotId, onSnapshotChange, diff, isLoading,
+	hasFailed, nodes, onSelectNode }: Props) {
 	const { t, lang } = useI18n('workflow');
+	const base = candidates.find((version) => version.snapshotId === snapshotId) ?? null;
 	const changes = diff ? [...diff.statusById.entries()] : [];
 	const nodeById = new Map([...nodes, ...(diff?.removed ?? [])].map((node) => [node.id, node]));
 	const labelOf = (nodeId: string) => {
@@ -57,16 +59,27 @@ export function VersionComparePanel({ candidates, snapshotId, onSnapshotChange, 
 
 	return <Panel position='bottom-right' className='workflowViewPanel' data-testid='workflow-view-versions-panel'>
 		<div className='workflowViewPanelHead'>
-			<span>{t('views.versions.title')}</span>
+			<span>{base ? t('views.versions.range', { from: base.number, to: currentNumber }) : t('views.versions.title')}</span>
 			{!!changes.length && <span className='workflowViewBadge'>{t('views.versions.changeCount', { count: changes.length })}</span>}
 		</div>
 		<div className='workflowViewPanelBody'>
+			{base && <p className='workflowViewPanelHint'>
+				{[whenOf(base, lang), base.author, base.comment].filter(Boolean).join(' · ')}
+			</p>}
 			{!!candidates.length && <div className='workflowViewOption'>
 				<span className='workflowViewOptionLabel'>{t('views.versions.compareWith')}</span>
-				<Select<string> value={snapshotId ?? undefined} sortOptions={false} testId='workflow-view-version-select'
-					onChange={onSnapshotChange}
+				<div className='workflowViewPresets'>
+					{candidates.slice(0, QUICK_PICK_COUNT).map((version) =>
+						<Button key={version.snapshotId} type={version.snapshotId === snapshotId ? 'primary' : 'default'}
+							testId={`workflow-view-version-quick-${version.number}`}
+							onClick={() => onSnapshotChange(version.snapshotId)}>
+							{t('views.versions.versionLabel', { number: version.number })}
+						</Button>)}
+				</div>
+				{candidates.length > QUICK_PICK_COUNT && <Select<string> value={snapshotId ?? undefined} sortOptions={false}
+					testId='workflow-view-version-select' onChange={onSnapshotChange}
 					options={candidates.map((version) => ({ value: version.snapshotId,
-						label: versionLabel(version, lang) }))} />
+						label: `${t('views.versions.versionLabel', { number: version.number })} · ${whenOf(version, lang)}` }))} />}
 			</div>}
 			{body()}
 		</div>

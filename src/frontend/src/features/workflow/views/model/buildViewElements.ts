@@ -12,6 +12,8 @@ export type ViewElementsInput = {
 	steps: ViewStep[];
 	positions: ReadonlyMap<string, ViewPoint>;
 	edges: WorkflowEdgeModel[];
+	/** An older version's edges to steps it alone has, drawn dashed in the error colour. */
+	removedEdges: WorkflowEdgeModel[];
 	shapeOf: (step: ViewStep) => ViewNodeShape;
 	content: Record<ViewNodeContent, boolean>;
 	coloring: ViewColoring;
@@ -50,17 +52,18 @@ const handlesOf = (edge: WorkflowEdgeModel, direction: ViewDirection, isLaneRout
 };
 
 const flowEdgesOf = (input: ViewElementsInput, visible: ReadonlySet<string>): ViewEdgeModel[] =>
-	input.edges
-		.filter((edge) => !edge.data?.joint && visible.has(edge.source) && visible.has(edge.target))
-		.map((edge) => ({
-			id: `view-${edge.id}`,
+	[...input.edges.map((edge) => ({ edge, isRemoved: false })),
+		...input.removedEdges.map((edge) => ({ edge, isRemoved: true }))]
+		.filter(({ edge }) => !edge.data?.joint && visible.has(edge.source) && visible.has(edge.target))
+		.map(({ edge, isRemoved }) => ({
+			id: `view-${isRemoved ? 'removed-' : ''}${edge.id}`,
 			source: edge.source,
 			target: edge.target,
 			type: 'smoothstep',
 			...handlesOf(edge, input.direction, input.isLaneRouting),
 			label: edge.sourceHandle === 'true' ? input.branchLabels.true
 				: edge.sourceHandle === 'false' ? input.branchLabels.continue : undefined,
-			className: 'workflowViewEdge',
+			className: isRemoved ? 'workflowViewEdge workflowViewRemovedEdge' : 'workflowViewEdge',
 			selectable: false,
 		}));
 
@@ -93,6 +96,9 @@ export const buildViewElements = (input: ViewElementsInput): { nodes: ViewNodeMo
 			selected: input.selectedIds.has(step.id),
 			draggable: false,
 			connectable: false,
+			// xyflow marks only draggable nodes `nopan`; without it a press on a step
+			// starts a pane pan, which swallows the double-click that opens it.
+			className: 'nopan',
 			data: {
 				step,
 				shape: input.shapeOf(step),

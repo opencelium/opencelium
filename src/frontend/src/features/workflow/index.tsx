@@ -31,7 +31,9 @@ import { useFocusElementFromUrl } from './hooks/useFocusElementFromUrl';
 import { NotificationEditorContext } from './notification/ui/NotificationEditorContext';
 import { useNotificationEditorOpener } from './notification/ui/useNotificationEditorOpener';
 import { WorkflowViewSwitcher } from './views/switcher/WorkflowViewSwitcher';
-import { useViewEditorOpener } from './views/useViewEditorOpener';
+import { EditorWindowStyleSelect } from './editor-window/EditorWindowStyleSelect';
+import { EditorWindowContext } from './editor-window/EditorWindowContext';
+import { useEditorWindows } from './editor-window/useEditorWindows';
 
 type WorkflowProps = {
   readOnly?: boolean;
@@ -94,9 +96,6 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
   const openNotificationEditor = useNotificationEditorOpener({ setNotificationEditor: workflow.setNotificationEditor,
     closeOtherEditors: workflow.closeNodeEditors });
   const isGraphLocked = readOnly || isTestRunLocked;
-  const openViewEditor = useViewEditorOpener({ setMethodEditor: workflow.setMethodEditor,
-    setConditionEditor: workflow.setConditionEditor, onShowResponse: workflow.onShowResponse,
-    openNotificationEditor });
   const actions = useWorkflowActions({ connectionId, readOnly, isTestRunLocked,
     page: { connection, workflow, connectors, invokers, view, changes, derived,
       isLoading, retryLoad } });
@@ -108,6 +107,11 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     pasteOperatorInScope, pasteOperatorAfter } = actions;
   const { validateTitle, resolveAndHighlightError: resolveAndHighlightWorkflowError } = validation;
   const { closeCanvasPanels, handleNodeDoubleClick } = canvas;
+  const editorWindows = useEditorWindows({ nodes: hydratedNodes, methodEditor: workflow.methodEditor,
+    responseNodeId: workflow.responseNodeId, setMethodEditor: workflow.setMethodEditor,
+    setConditionEditor: workflow.setConditionEditor, onShowResponse: workflow.onShowResponse,
+    onCloseResponse: workflow.onCloseResponse, onCommitMethodConfig: workflow.onCommitMethodConfig,
+    setFieldBindings: setLoadedFieldBindings, openNotificationEditor, onNodeDoubleClick: handleNodeDoubleClick });
   const canvasNodes = useMemo(() => applyProblemFocus(hydratedNodes, problems.focus.nodeId, problems.focus.tone),
     [hydratedNodes, problems.focus.nodeId, problems.focus.tone]);
   const { selectMenuItem: handleHeaderMenuSelect, showHistory: handleOpenHistory } = header;
@@ -134,8 +138,10 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     <div className="page" data-testid="workflow-page">
       <WorkflowPageHeader connectionId={schedulesConnectionId} schedulesOpen={schedulesOpen}
         runPolicy={runPolicy}
-        viewSwitcher={<WorkflowViewSwitcher isLensOpen={workflow.bindingLens.open}
-          onToggleLens={workflow.bindingLens.onToggle} />}
+        viewSwitcher={<>
+          <WorkflowViewSwitcher isLensOpen={workflow.bindingLens.open} onToggleLens={workflow.bindingLens.onToggle} />
+          <EditorWindowStyleSelect />
+        </>}
         onToggleSchedules={() => setSchedulesOpen((open) => {
           if (!open) {
             workflow.setHistoryOpen(false);
@@ -213,7 +219,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
         onConnect: workflow.onConnect, onNodeDragStart: workflow.onNodeDragStart,
         onNodeDrag: workflow.onNodeDrag, onNodeDragStop: workflow.onNodeDragStop,
         onOpenAddStep: workflow.onOpenAddStep, onOpenContextMenu: workflow.setContextMenu,
-        onNodeDoubleClick: handleNodeDoubleClick, onDeleteNode: workflow.onDeleteNode,
+        onNodeDoubleClick: editorWindows.onNodeDoubleClick, onDeleteNode: workflow.onDeleteNode,
         onOpenAggregatorEditor: (nodeId) => workflow.setAggregatorEditor({ nodeId }),
         onChangeCommentText: workflow.onChangeCommentText,
         onToggleComment: workflow.onToggleComment,
@@ -223,10 +229,10 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
         bindingLens: workflow.bindingLens,
         onFocusProblemNode: problems.setFocus,
         onPaneClick: () => {
-          closeCanvasPanels();
+          closeCanvasPanels({ keepEditors: editorWindows.isDocked });
           problems.clearFocus();
         } }}
-        views={{ onOpenEditor: openViewEditor,
+        views={{ onOpenEditor: editorWindows.openEditor,
           versions: { connectionId: isSimulatedHistory ? null : activeConnectionId ?? null,
             items: displayedHistoryVersions } }} />
       </NotificationEditorContext.Provider>
@@ -288,11 +294,16 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
           onOpenGlobalWritesEditor: (nodeId) => workflow.setGlobalWritesEditor({ nodeId }),
           onOpenConnectorEditor: (nodeId, kind) => workflow.setConnectorEditor({ nodeId, kind }),
           onOpenNotificationEditor: openNotificationEditor,
+          onDuplicateNode: actions.duplicateNodeFromMenu,
+          onDeleteNode: workflow.onDeleteNode,
+          onAddComment: isGraphLocked ? undefined : workflow.onAddComment,
+          canEditGraph: !isGraphLocked,
           onClose: () => workflow.setContextMenu(null) }} />
+      <EditorWindowContext.Provider value={editorWindows.openEditor}>
       <WorkflowNodeEditors
-        response={{ open: !!workflow.responseNodeId,
-          node: hydratedNodes.find((node) => node.id === workflow.responseNodeId) ?? null,
-          nodeIndexById, loopAncestorsByIndexPath,
+        response={{ open: !!editorWindows.shownResponseNodeId,
+          node: hydratedNodes.find((node) => node.id === editorWindows.shownResponseNodeId) ?? null,
+          nodeIndexById, loopAncestorsByIndexPath, isAside: editorWindows.isResponseAside,
           onClose: workflow.onCloseResponse }}
         method={{ open: !!workflow.methodEditor, node: editorNode,
           mode: workflow.methodEditor?.mode ?? null, nodes: hydratedNodes,
@@ -302,7 +313,8 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
           onSave: (nodeId, config, nextBindings) => {
             if (Array.isArray(nextBindings)) setLoadedFieldBindings(nextBindings);
             workflow.onSaveMethodConfig(nodeId, config);
-          } }}
+          },
+          onCommit: editorWindows.commitMethodConfig }}
         condition={{ open: !!workflow.conditionEditor, node: conditionNode,
           nodes: hydratedNodes, edges: workflow.edges, connection: conditionConnection,
           onClose: () => workflow.setConditionEditor(null),
@@ -336,6 +348,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
             if (nextBindings) setLoadedFieldBindings(nextBindings);
             workflow.onSaveNotification(nodeId, label, config);
           } }} />
+      </EditorWindowContext.Provider>
     </div>
     </TestRunProvider>
     </GlobalPickerScopeProvider>

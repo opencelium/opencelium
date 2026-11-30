@@ -552,3 +552,56 @@
 .workflowViewListRowSelected > td {
   background: var(--color-action-primary-subtle) !important;
 }
+
+/* List toolbar */
+
+.workflowViewListToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.workflowViewListSearch {
+  width: 280px;
+}
+
+.workflowViewListCount,
+.workflowViewListHint {
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-sm);
+}
+
+.workflowViewListHint {
+  margin-left: auto;
+}
+
+.workflowViewList:focus-visible {
+  outline: 2px solid var(--color-action-primary);
+  outline-offset: -2px;
+}
+
+.workflowViewRemovedEdge .react-flow__edge-path {
+  stroke: var(--color-status-error-fg);
+  stroke-dasharray: 5 4;
+}
+
+/* Saved custom views */
+
+.workflowViewSaved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workflowViewSavedItem {
+  display: inline-flex;
+  align-items: center;
+}
+
+.workflowViewSavedDraft {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}

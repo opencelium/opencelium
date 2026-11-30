@@ -12,4 +12,8 @@ describe('context menu clipboard entries', () => {
 	it('offers only paste on the start step', () => {
 		expect(actionIds('start')).toEqual(['paste']);
 	});
+
+	it.each(['connector', 'system', 'trigger-connection', 'notification', 'if', 'loop'])('offers duplicate, comment and delete on %s steps', (kind) => {
+		expect(actionIds(kind)).toEqual(expect.arrayContaining(['duplicate', 'comment', 'delete']));
+	});
 });

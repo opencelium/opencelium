@@ -3,13 +3,18 @@ import type { IconName } from '@shared/ui/primitives/Icon/Icon.types';
 
 export type NodeMenuActionId = 'change-label' | 'change-connector' | 'change-connector-image'
   | 'configure-aggregator' | 'open-config' | 'edit-url' | 'edit-headers' | 'edit-body'
-  | 'try-request' | 'show-response' | 'write-globals' | 'copy' | 'paste' | NotificationMenuActionId;
+  | 'try-request' | 'show-response' | 'write-globals' | 'copy' | 'paste' | 'duplicate' | 'comment' | 'delete'
+  | NotificationMenuActionId;
+
+/** The canvas shortcut that runs the same action, shown beside the entry. */
+export type NodeMenuShortcut = 'copy' | 'paste' | 'duplicate' | 'delete';
 
 export type NotificationMenuActionId = 'notification-open' | 'notification-tool' | 'notification-webhook'
   | 'notification-message' | 'notification-request-url' | 'notification-request-headers'
   | 'notification-request-body' | 'notification-response' | 'notification-rename';
 
-export type NodeMenuAction = { id: NodeMenuActionId; labelKey: string; icon: IconName; newFeatureId?: NewFeatureId };
+export type NodeMenuAction = { id: NodeMenuActionId; labelKey: string; icon: IconName; newFeatureId?: NewFeatureId;
+  shortcut?: NodeMenuShortcut; isDanger?: boolean };
 
 export type NodeMenuRow =
   | { kind: 'action'; action: NodeMenuAction }
@@ -37,13 +42,18 @@ const tryRequest = action({ id: 'try-request', labelKey: 'contextMenu.tryRequest
 const responseSection: NodeMenuSection = { id: 'response',
   rows: [action({ id: 'show-response', labelKey: 'contextMenu.showResponse', icon: 'eye' })] };
 
-const copyAction = action({ id: 'copy', labelKey: 'contextMenu.copy', icon: 'content-copy' });
-const pasteAction = action({ id: 'paste', labelKey: 'contextMenu.paste', icon: 'content-paste' });
-const clipboardSection: NodeMenuSection = { id: 'clipboard', rows: [copyAction, pasteAction] };
+const copyAction = action({ id: 'copy', labelKey: 'contextMenu.copy', icon: 'content-copy', shortcut: 'copy' });
+const pasteAction = action({ id: 'paste', labelKey: 'contextMenu.paste', icon: 'content-paste', shortcut: 'paste' });
+const duplicateAction = action({ id: 'duplicate', labelKey: 'contextMenu.duplicate', icon: 'content-copy', shortcut: 'duplicate' });
+const commentAction = action({ id: 'comment', labelKey: 'comment.add', icon: 'comment' });
+const deleteAction = action({ id: 'delete', labelKey: 'contextMenu.delete', icon: 'delete', shortcut: 'delete', isDanger: true });
+const clipboardSection: NodeMenuSection = { id: 'clipboard', rows: [copyAction, pasteAction, duplicateAction] };
+const manageSection: NodeMenuSection = { id: 'manage', rows: [commentAction, deleteAction] };
 
 const operatorMenu: NodeMenuSection[] = [
   { id: 'main', rows: [action({ id: 'open-config', labelKey: 'contextMenu.openConfiguration', icon: 'settings' }), configureAggregator] },
   clipboardSection,
+  manageSection,
 ];
 
 // Only a connector node draws its connector's image; a system node shows a globe.
@@ -53,6 +63,7 @@ const connectorMenu: NodeMenuSection[] = [
   { id: 'main', rows: [changeLabel, { kind: 'submenu', id: 'connector', labelKey: 'contextMenu.connector', icon: 'connector',
     actions: [changeConnector, connectorImage] }, configureAggregator, writeGlobals] },
   clipboardSection,
+  manageSection,
 ];
 
 const systemMenu: NodeMenuSection[] = [
@@ -60,6 +71,7 @@ const systemMenu: NodeMenuSection[] = [
   responseSection,
   { id: 'main', rows: [changeLabel, action(changeConnector), configureAggregator, writeGlobals] },
   clipboardSection,
+  manageSection,
 ];
 
 // A trigger-connection node calls another workflow's webhook — it has no connector to swap,
@@ -69,6 +81,7 @@ const triggerConnectionMenu: NodeMenuSection[] = [
   responseSection,
   { id: 'main', rows: [changeLabel, configureAggregator, writeGlobals] },
   clipboardSection,
+  manageSection,
 ];
 
 // The notification step has its own guided dialog: every entry opens it on the matching step or section.
@@ -87,6 +100,7 @@ const notificationMenu: NodeMenuSection[] = [
   { id: 'response', rows: [action({ id: 'notification-response', labelKey: 'contextMenu.showResponse', icon: 'eye' })] },
   { id: 'main', rows: [action({ id: 'notification-rename', labelKey: 'contextMenu.changeLabel', icon: 'edit' }), configureAggregator] },
   clipboardSection,
+  manageSection,
 ];
 
 // The start step can't be copied, but steps can be pasted after it.

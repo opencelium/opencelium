@@ -519,7 +519,9 @@
     "newLabelPlaceholder": "Neue Bezeichnung",
     "writeGlobals": "In globale Variablen schreiben",
     "copy": "Kopieren",
-    "paste": "Einfügen"
+    "paste": "Einfügen",
+    "duplicate": "Duplizieren",
+    "delete": "Löschen"
   },
   "comment": {
     "badge": "Kommentar",
@@ -1732,7 +1734,14 @@
         "request": "Request",
         "links": "Field-Links",
         "open": "Öffnen"
-      }
+      },
+      "search": "Schritte, Systeme, URLs suchen…",
+      "linkedOnly": "Nur mit Field-Links",
+      "count_one": "{{count}} Schritt",
+      "count": "{{count}} Schritte",
+      "filteredCount": "{{shown}} von {{total}} Schritten",
+      "keyboardHint": "↑ ↓ wählen · Enter öffnen · Shift+F10 Menü",
+      "noMatch": "Kein Schritt passt zum Filter."
     },
     "custom": {
       "title": "Eigene Ansicht",
@@ -1779,7 +1788,11 @@
         "flow": "Ablauf",
         "flow-and-links": "+ Field-Links",
         "links": "Nur Field-Links"
-      }
+      },
+      "savedViews": "Meine Ansichten",
+      "saveAs": "Als Ansicht speichern…",
+      "namePlaceholder": "Name, z. B. Review",
+      "removeSaved": "Ansicht „{{name}}“ entfernen"
     },
     "versions": {
       "title": "Versionen vergleichen",
@@ -1788,7 +1801,29 @@
       "loadFailed": "Die Version konnte nicht geladen werden.",
       "noChanges": "Kein Schritt unterscheidet sich von dieser Version.",
       "changeCount_one": "{{count}} Änderung",
-      "changeCount": "{{count}} Änderungen"
+      "changeCount": "{{count}} Änderungen",
+      "range": "v{{from}} → v{{to}}",
+      "versionLabel": "v{{number}}"
+    }
+  },
+  "editorWindow": {
+    "resize": "Ziehen, um die Größe zu ändern",
+    "openInInspector": "Im Inspector öffnen",
+    "enterFocus": "Fokus-Modus",
+    "leaveFocus": "Fokus-Modus verlassen",
+    "styles": {
+      "modal": "Dialog",
+      "inspector": "Inspector",
+      "drawer": "Drawer",
+      "popover": "Popover",
+      "focus": "Fokus"
+    },
+    "descriptions": {
+      "modal": "Editoren öffnen wie bisher als Dialog über dem Canvas.",
+      "inspector": "Editoren docken rechts an; der Canvas bleibt sichtbar, ein Klick auf einen anderen Schritt wechselt dorthin.",
+      "drawer": "Editoren öffnen unten, die Response neben dem Request.",
+      "popover": "Ein kleiner Editor direkt am Schritt, für schnelle Änderungen.",
+      "focus": "Editoren nutzen die ganze Canvas-Fläche, ohne Dialog-Rahmen."
     }
   }
 }

@@ -34,6 +34,9 @@ export function WorkflowViewHost({ nodes, edges, fieldBindings, onNodesChange, o
 	const mode = useWorkflowViewStore((state) => state.mode);
 	const custom = useWorkflowViewStore((state) => state.custom);
 	const setCustom = useWorkflowViewStore((state) => state.setCustom);
+	const saved = useWorkflowViewStore((state) => state.saved);
+	const saveCustom = useWorkflowViewStore((state) => state.saveCustom);
+	const removeSaved = useWorkflowViewStore((state) => state.removeSaved);
 	const testRun = useTestRun();
 	const isEditLocked = !!testRun && testRun.phase !== 'idle' && !testRun.isPaused;
 	const versionDiff = useVersionDiff({ connectionId: versions.connectionId, versions: versions.items,
@@ -59,8 +62,10 @@ export function WorkflowViewHost({ nodes, edges, fieldBindings, onNodesChange, o
 		<WorkflowViewCanvas mode={mode} custom={custom} nodes={nodes} edges={edges} fieldBindings={fieldBindings}
 			diff={mode === 'versions' ? versionDiff.diff : null} isEditLocked={isEditLocked}
 			onSelectNode={selectNode} onNodeDoubleClick={onNodeDoubleClick} onOpenContextMenu={onOpenContextMenu}>
-			{mode === 'custom' && <CustomViewPanel config={custom} onChange={setCustom} />}
+			{mode === 'custom' && <CustomViewPanel config={custom} saved={saved} onChange={setCustom}
+				onSave={saveCustom} onRemoveSaved={removeSaved} />}
 			{mode === 'versions' && <VersionComparePanel candidates={versionDiff.candidates}
+				currentNumber={versionDiff.currentNumber}
 				snapshotId={versionDiff.snapshotId} onSnapshotChange={versionDiff.setSnapshotId}
 				diff={versionDiff.diff} isLoading={versionDiff.isLoading} hasFailed={versionDiff.hasFailed}
 				nodes={nodes} onSelectNode={selectNode} />}

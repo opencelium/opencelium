@@ -25,7 +25,7 @@ export const CUSTOM_VIEW_PRESETS: Record<CustomViewPreset, CustomViewConfig> = {
 
 export const CUSTOM_VIEW_PRESET_ORDER: CustomViewPreset[] = ['standard', 'review', 'operations', 'compact'];
 
-const sameConfig = (left: CustomViewConfig, right: CustomViewConfig) =>
+export const sameCustomViewConfig = (left: CustomViewConfig, right: CustomViewConfig) =>
 	left.shape === right.shape && left.coloring === right.coloring && left.density === right.density
 	&& left.direction === right.direction && left.edges === right.edges
 	&& (Object.keys(left.content) as (keyof CustomViewConfig['content'])[])
@@ -33,4 +33,4 @@ const sameConfig = (left: CustomViewConfig, right: CustomViewConfig) =>
 
 /** The preset the config still matches, so the panel can mark it — or null once edited. */
 export const matchCustomViewPreset = (config: CustomViewConfig): CustomViewPreset | null =>
-	CUSTOM_VIEW_PRESET_ORDER.find((preset) => sameConfig(CUSTOM_VIEW_PRESETS[preset], config)) ?? null;
+	CUSTOM_VIEW_PRESET_ORDER.find((preset) => sameCustomViewConfig(CUSTOM_VIEW_PRESETS[preset], config)) ?? null;

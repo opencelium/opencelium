@@ -519,7 +519,9 @@
     "newLabelPlaceholder": "New label",
     "writeGlobals": "Write to global variables",
     "copy": "Copy",
-    "paste": "Paste"
+    "paste": "Paste",
+    "duplicate": "Duplicate",
+    "delete": "Delete"
   },
   "comment": {
     "badge": "Comment",
@@ -1732,7 +1734,14 @@
         "request": "Request",
         "links": "Field links",
         "open": "Open"
-      }
+      },
+      "search": "Search steps, systems, URLs…",
+      "linkedOnly": "With field links only",
+      "count_one": "{{count}} step",
+      "count": "{{count}} steps",
+      "filteredCount": "{{shown}} of {{total}} steps",
+      "keyboardHint": "↑ ↓ select · Enter open · Shift+F10 menu",
+      "noMatch": "No step matches the filter."
     },
     "custom": {
       "title": "Custom view",
@@ -1779,7 +1788,11 @@
         "flow": "Flow",
         "flow-and-links": "+ Field links",
         "links": "Field links only"
-      }
+      },
+      "savedViews": "My views",
+      "saveAs": "Save as view…",
+      "namePlaceholder": "Name, e.g. Review",
+      "removeSaved": "Remove view \"{{name}}\""
     },
     "versions": {
       "title": "Compare versions",
@@ -1788,7 +1801,29 @@
       "loadFailed": "The version could not be loaded.",
       "noChanges": "No step differs from this version.",
       "changeCount_one": "{{count}} change",
-      "changeCount": "{{count}} changes"
+      "changeCount": "{{count}} changes",
+      "range": "v{{from}} → v{{to}}",
+      "versionLabel": "v{{number}}"
+    }
+  },
+  "editorWindow": {
+    "resize": "Drag to resize",
+    "openInInspector": "Open in inspector",
+    "enterFocus": "Focus mode",
+    "leaveFocus": "Leave focus mode",
+    "styles": {
+      "modal": "Dialog",
+      "inspector": "Inspector",
+      "drawer": "Drawer",
+      "popover": "Popover",
+      "focus": "Focus"
+    },
+    "descriptions": {
+      "modal": "Editors open as a dialog over the canvas, as before.",
+      "inspector": "Editors dock on the right; the canvas stays visible and clicking another step switches to it.",
+      "drawer": "Editors open at the bottom, with the response beside the request.",
+      "popover": "A small editor next to the step, for quick changes.",
+      "focus": "Editors take the whole canvas area, without a dialog frame."
     }
   }
 }

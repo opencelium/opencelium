@@ -7,11 +7,18 @@ import { Checkbox } from '@shared/ui/primitives/Checkbox';
 import { IconButton } from '@shared/ui/primitives/IconButton';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import { CUSTOM_VIEW_PRESET_ORDER, CUSTOM_VIEW_PRESETS, matchCustomViewPreset } from '../customViewPresets';
-import type { CustomViewConfig, ViewNodeContent } from '../workflowView.types';
+import type { CustomViewConfig, SavedCustomView, ViewNodeContent } from '../workflowView.types';
+import { SavedCustomViews } from './SavedCustomViews';
 
 const CONTENT_KEYS: ViewNodeContent[] = ['logo', 'verb', 'url', 'links', 'comments'];
 
-type Props = { config: CustomViewConfig; onChange: (config: CustomViewConfig) => void };
+type Props = {
+	config: CustomViewConfig;
+	saved: SavedCustomView[];
+	onChange: (config: CustomViewConfig) => void;
+	onSave: (name: string) => void;
+	onRemoveSaved: (id: string) => void;
+};
 
 function Option({ label, children }: { label: string; children: ReactNode }) {
 	return <div className='workflowViewOption'>
@@ -21,7 +28,7 @@ function Option({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** The custom view's settings, kept per viewer in the view store. */
-export function CustomViewPanel({ config, onChange }: Props) {
+export function CustomViewPanel({ config, saved, onChange, onSave, onRemoveSaved }: Props) {
 	const { t } = useI18n('workflow');
 	const [isOpen, setIsOpen] = useState(true);
 	const preset = matchCustomViewPreset(config);
@@ -57,6 +64,9 @@ export function CustomViewPanel({ config, onChange }: Props) {
 							{t(`views.custom.preset.${key}`)}
 						</Button>)}
 				</div>
+			</Option>
+			<Option label={t('views.custom.savedViews')}>
+				<SavedCustomViews config={config} saved={saved} onApply={onChange} onSave={onSave} onRemove={onRemoveSaved} />
 			</Option>
 			<Option label={t('views.custom.shape.label')}>{segmented('shape', ['circle', 'pill', 'card'])}</Option>
 			<Option label={t('views.custom.content.label')}>

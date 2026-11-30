@@ -18,4 +18,10 @@ export type NodeContextMenuProps = {
 	onOpenGlobalWritesEditor: (nodeId: string) => void;
 	onOpenConnectorEditor: (nodeId: string, kind: ConnectorEditorKind) => void;
 	onOpenNotificationEditor: OpenNotificationEditor;
+	onDuplicateNode: (nodeId: string) => void;
+	onDeleteNode: (nodeId: string) => void;
+	/** Attaches a note; absent while the graph is locked (test run, read-only page). */
+	onAddComment?: (nodeId: string) => void;
+	/** False while the graph cannot be changed — duplicate and delete are then disabled. */
+	canEditGraph: boolean;
 };

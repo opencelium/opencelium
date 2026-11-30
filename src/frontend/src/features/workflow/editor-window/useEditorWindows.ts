@@ -1,0 +1,71 @@
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent } from 'react';
+import type { WorkflowNodeModel } from '../types/workflow.types';
+import type { WorkflowConditionEditorState, WorkflowMethodConfig,
+	WorkflowMethodEditorState } from '../types/request-config.types';
+import { editorTargetsOf, type ViewEditorTarget } from '../views/model/viewEditorTargets';
+import { useViewEditorOpener } from '../views/useViewEditorOpener';
+import { useWorkflowViewStore } from '../views/workflowViewStore';
+
+type Params = {
+	nodes: WorkflowNodeModel[];
+	methodEditor: WorkflowMethodEditorState | null;
+	responseNodeId: string | null;
+	setMethodEditor: (state: WorkflowMethodEditorState | null) => void;
+	setConditionEditor: (state: WorkflowConditionEditorState | null) => void;
+	onShowResponse: (nodeId: string) => void;
+	onCloseResponse: () => void;
+	onCommitMethodConfig: (nodeId: string, config: WorkflowMethodConfig) => void;
+	setFieldBindings: (fieldBindings: unknown[]) => void;
+	openNotificationEditor: (nodeId: string) => void;
+	onNodeDoubleClick: (event: ReactMouseEvent, node: WorkflowNodeModel) => void;
+};
+
+/**
+ * Page-side rules for editors that do not sit in a modal: the canvas stays
+ * usable behind them, so picking another step moves the open editor to it, the
+ * drawer pairs a request with its response, and every way of leaving an editor
+ * keeps what was typed in it (see useMethodConfigDialogState's commitSession).
+ */
+export const useEditorWindows = ({ nodes, methodEditor, responseNodeId, setMethodEditor, setConditionEditor,
+	onShowResponse, onCloseResponse, onCommitMethodConfig, setFieldBindings, openNotificationEditor,
+	onNodeDoubleClick }: Params) => {
+	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
+	const isDocked = windowStyle !== 'modal';
+	const openEditor = useViewEditorOpener({ setMethodEditor, setConditionEditor, onShowResponse, onCloseResponse,
+		openNotificationEditor });
+
+	const selected = nodes.filter((node) => node.selected);
+	const selectedId = selected.length === 1 ? selected[0].id : null;
+	const lastSelectedRef = useRef(selectedId);
+	useEffect(() => {
+		if (selectedId === lastSelectedRef.current) return;
+		lastSelectedRef.current = selectedId;
+		const node = nodes.find((item) => item.id === selectedId);
+		if (!isDocked || !node) return;
+		const openFor = methodEditor?.nodeId ?? responseNodeId;
+		const target: ViewEditorTarget | null = methodEditor?.mode ?? (responseNodeId ? 'response' : null);
+		if (!target || openFor === node.id || !editorTargetsOf(node).includes(target)) return;
+		openEditor(node.id, target);
+	}, [isDocked, methodEditor, nodes, openEditor, responseNodeId, selectedId]);
+
+	const editedNode = methodEditor ? nodes.find((node) => node.id === methodEditor.nodeId) : undefined;
+	const drawerResponseNodeId = windowStyle === 'drawer' && !responseNodeId && editedNode
+		&& editorTargetsOf(editedNode).includes('response') ? editedNode.id : null;
+
+	return {
+		isDocked,
+		openEditor,
+		/** The response shown: the one asked for, or in the drawer the one beside the request. */
+		shownResponseNodeId: responseNodeId ?? drawerResponseNodeId,
+		isResponseAside: !!drawerResponseNodeId,
+		onNodeDoubleClick: (event: ReactMouseEvent, node: WorkflowNodeModel) => {
+			// Nothing stops a double-click behind a docked response, and it would stack a second editor on it.
+			if (isDocked) onCloseResponse();
+			onNodeDoubleClick(event, node);
+		},
+		commitMethodConfig: (nodeId: string, config: WorkflowMethodConfig, nextBindings?: unknown[]) => {
+			if (Array.isArray(nextBindings)) setFieldBindings(nextBindings);
+			onCommitMethodConfig(nodeId, config);
+		},
+	};
+};

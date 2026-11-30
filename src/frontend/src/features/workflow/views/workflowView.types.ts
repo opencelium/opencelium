@@ -28,3 +28,8 @@ export type CustomViewConfig = {
 export type CustomViewPreset = 'standard' | 'review' | 'operations' | 'compact';
 
 export type VersionDiffStatus = 'added' | 'changed' | 'removed';
+
+export type SavedCustomView = { id: string; name: string; config: CustomViewConfig };
+
+/** How a step's editors open: today's modal dialog, or one of the surfaces that keep the canvas visible. */
+export type EditorWindowStyle = 'modal' | 'inspector' | 'drawer' | 'popover' | 'focus';

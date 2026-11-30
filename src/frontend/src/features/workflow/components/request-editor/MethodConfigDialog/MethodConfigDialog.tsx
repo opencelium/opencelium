@@ -7,6 +7,8 @@ import type { MethodConfigDialogProps } from './MethodConfigDialog.types';
 import { useMethodConfigDialogState } from './useMethodConfigDialogState';
 import '../../dialogHeader.css';
 import { useMaximizableModal } from '../../dialog-maximize/useMaximizableModal';
+import { EditorWindowFrame } from '../../../editor-window/EditorWindowFrame';
+import { useWorkflowViewStore } from '../../../views/workflowViewStore';
 
 export function MethodConfigDialog(props: MethodConfigDialogProps) {
 	const { open, node, mode } = props;
@@ -21,10 +23,29 @@ export function MethodConfigDialog(props: MethodConfigDialogProps) {
 	// Maximized, the fullscreen body is a flex item filling the viewport, so the editor fills it
 	// instead of keeping the fixed height sized for the floating dialog.
 	const isFillingBody = !isUrlMode && isMaximized;
+	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
 
 	if (!open || !node) return null;
 	const title = mode === 'body' ? t('methodConfig.body')
 		: mode === 'header' ? t('methodConfig.header') : t('methodConfig.requestUrl');
+	// Keyed by the session so switching step or tab in a docked editor starts its content fresh.
+	const editor = <Provider store={store}>
+		<MethodConfigDialogEditor key={`${node.id}:${mode}`} mode={mode} nodeId={node.id} />
+	</Provider>;
+	const closeButton = <Button key='close' type='primary' onClick={persistCurrentConfig}
+		data-testid='workflow-method-dialog-close'>
+		{t('actions.close')}
+	</Button>;
+
+	if (windowStyle !== 'modal') {
+		return <EditorWindowFrame node={node} activeTab={mode ?? 'url'} title={title}
+			testId='workflow-method-window' onClose={persistCurrentConfig} footer={closeButton}>
+			<div className='editorWindowFill' data-testid={`workflow-method-dialog-${mode}`}>
+				<LiveInspectHint />
+				<div className='editorWindowFillMain'>{editor}</div>
+			</div>
+		</EditorWindowFrame>;
+	}
 
 	return (
 		<Modal
@@ -41,12 +62,7 @@ export function MethodConfigDialog(props: MethodConfigDialogProps) {
 						: !isUrlMode ? { height: 'calc(100vh - 191px)', overflow: 'hidden' } : null),
 				},
 			}}
-			footer={[
-				<Button key='close' type='primary' onClick={persistCurrentConfig}
-					data-testid='workflow-method-dialog-close'>
-					{t('actions.close')}
-				</Button>,
-			]}
+			footer={[closeButton]}
 		>
 			{maximizeToggle}
 			{/* Flex column rather than the editor owning the fixed height directly:
@@ -61,9 +77,7 @@ export function MethodConfigDialog(props: MethodConfigDialogProps) {
 				}}>
 				<LiveInspectHint />
 				<div style={!isUrlMode ? { flex: 1, minHeight: 0 } : undefined}>
-					<Provider store={store}>
-						<MethodConfigDialogEditor mode={mode} nodeId={node.id} />
-					</Provider>
+					{editor}
 				</div>
 			</div>
 		</Modal>

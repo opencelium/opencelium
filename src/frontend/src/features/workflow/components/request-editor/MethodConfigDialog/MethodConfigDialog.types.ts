@@ -13,4 +13,7 @@ export type MethodConfigDialogProps = {
 	onFieldBindingsChange?: (fieldBindings: any[]) => void;
 	onClose: () => void;
 	onSave: (nodeId: string, config: WorkflowMethodConfig, fieldBindings?: any[]) => void;
+	/** Saves without closing. A docked editor (see EditorWindowFrame) can move to another step
+	 * or tab while open; whatever was edited is committed through this before it does. */
+	onCommit?: (nodeId: string, config: WorkflowMethodConfig, fieldBindings?: unknown[]) => void;
 };

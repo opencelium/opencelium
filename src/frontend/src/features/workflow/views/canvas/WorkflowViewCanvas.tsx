@@ -1,6 +1,6 @@
-import { memo, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { memo, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { Background, Controls, Panel, ReactFlow, ReactFlowProvider, ViewportPortal,
-	type FitViewOptions } from '@xyflow/react';
+	type FitViewOptions, type NodeChange } from '@xyflow/react';
 import type { WorkflowContextMenu, WorkflowEdgeModel, WorkflowNodeModel } from '../../types/workflow.types';
 import type { CustomViewConfig, WorkflowCanvasViewMode } from '../workflowView.types';
 import type { VersionDiff } from '../model/versionDiff';
@@ -10,6 +10,7 @@ import { ViewLaneBand, ViewStepNode } from './ViewStepNode';
 
 const viewNodeTypes = { 'view-step': memo(ViewStepNode) };
 const NODE_ORIGIN: [number, number] = [0.5, 0.5];
+const NO_SIZES: Record<string, { width: number; height: number }> = {};
 // Clear of the page header above, the logs bar below, the side panels and — for
 // swimlanes — the band labels left of the first step.
 const fitViewOptionsFor = (mode: WorkflowCanvasViewMode): FitViewOptions => ({
@@ -49,6 +50,22 @@ export function WorkflowViewCanvas({ mode, custom, nodes, edges, fieldBindings, 
 	onSelectNode, onNodeDoubleClick, onOpenContextMenu, children }: WorkflowViewCanvasProps) {
 	const elements = useViewElements({ mode, custom, nodes, edges, fieldBindings, diff });
 	const layoutKey = mode === 'custom' ? `${mode}-${custom.shape}-${custom.density}-${custom.direction}` : mode;
+	// The view nodes are rebuilt on every graph change (a selection included), and
+	// xyflow hides a node it has no size for until it has measured it again — long
+	// enough for the second click of a double-click to land on the pane. So the
+	// measured sizes are kept and handed back, per layout.
+	const [measured, setMeasured] = useState<{ key: string; sizes: Record<string, { width: number; height: number }> }>(
+		{ key: layoutKey, sizes: {} });
+	const sizes = useMemo(() => measured.key === layoutKey ? measured.sizes : NO_SIZES, [layoutKey, measured]);
+	const viewNodes = useMemo(() => elements.nodes.map((node) => sizes[node.id] ? { ...node, measured: sizes[node.id] } : node),
+		[elements.nodes, sizes]);
+	const handleNodesChange = (changes: NodeChange<ViewNodeModel>[]) => {
+		const resized = changes.flatMap((change) => change.type === 'dimensions' && change.dimensions
+			? [[change.id, change.dimensions] as const] : []);
+		if (!resized.length) return;
+		setMeasured((current) => ({ key: layoutKey,
+			sizes: { ...(current.key === layoutKey ? current.sizes : {}), ...Object.fromEntries(resized) } }));
+	};
 
 	const handleNodeClick = (_: ReactMouseEvent, node: ViewNodeModel) => {
 		const live = liveNodeOf(node, diff);
@@ -72,8 +89,9 @@ export function WorkflowViewCanvas({ mode, custom, nodes, edges, fieldBindings, 
 		<ReactFlowProvider>
 		<ReactFlow<ViewNodeModel, ViewEdgeModel>
 			key={layoutKey}
-			nodes={elements.nodes}
+			nodes={viewNodes}
 			edges={elements.edges}
+			onNodesChange={handleNodesChange}
 			nodeTypes={viewNodeTypes}
 			nodeOrigin={NODE_ORIGIN}
 			proOptions={{ hideAttribution: true }}
@@ -90,6 +108,8 @@ export function WorkflowViewCanvas({ mode, custom, nodes, edges, fieldBindings, 
 			deleteKeyCode={null}
 			panOnDrag
 			zoomOnScroll
+			// A double-click opens the step's editor, as on the flow canvas.
+			zoomOnDoubleClick={false}
 		>
 			<Background gap={16} size={1} />
 			{elements.lanes.length > 0 && <ViewportPortal>

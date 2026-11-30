@@ -2,7 +2,16 @@ import { buildTestId } from '@shared/testing/testId';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { NewFeature } from '@shared/ui/feedback/NewFeature/NewFeature';
 import { Icon } from '@shared/ui/primitives/Icon';
-import type { NodeMenuAction, NodeMenuActionId, NodeMenuRow } from '../context-menu/contextMenuData';
+import { IS_MAC } from '@shared/utils/platform';
+import type { NodeMenuAction, NodeMenuActionId, NodeMenuRow, NodeMenuShortcut } from '../context-menu/contextMenuData';
+
+const MOD = IS_MAC ? '⌘' : 'Ctrl+';
+const SHORTCUT_LABELS: Record<NodeMenuShortcut, string> = {
+	copy: `${MOD}C`,
+	paste: `${MOD}V`,
+	duplicate: `${MOD}D`,
+	delete: IS_MAC ? '⌫' : 'Del',
+};
 
 const testId = (id: string) => buildTestId('workflow-context-menu', id);
 
@@ -12,12 +21,13 @@ function MenuActionButton({ action, isNested, isDisabled, onRun }: ActionProps) 
 	const { t } = useI18n('workflow');
 	const label = <span className='contextMenuItemLabel'>{t(action.labelKey)}</span>;
 	return (
-		<button type='button' className={`contextMenuItem${isNested ? ' contextMenuItemIndented' : ''}`}
+		<button type='button' className={`contextMenuItem${isNested ? ' contextMenuItemIndented' : ''}${action.isDanger ? ' contextMenuItemDanger' : ''}`}
 			data-testid={testId(action.id)} disabled={isDisabled} onClick={() => onRun(action.id)}>
 			<Icon name={action.icon} size={16} color='inherit' />
 			{action.newFeatureId
 				? <NewFeature id={action.newFeatureId} variant='pill' placement='right'>{label}</NewFeature>
 				: label}
+			{action.shortcut && <kbd className='contextMenuShortcut'>{SHORTCUT_LABELS[action.shortcut]}</kbd>}
 		</button>
 	);
 }

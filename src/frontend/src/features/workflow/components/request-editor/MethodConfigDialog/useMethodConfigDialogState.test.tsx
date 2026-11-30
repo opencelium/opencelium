@@ -134,4 +134,62 @@ describe('useMethodConfigDialogState', () => {
 		expect(onSave.mock.calls[0][0]).toBe('m1');
 		expect(onSave.mock.calls[0][1].url).toContain('page=2');
 	});
+
+	describe('docked editor (no modal in front of the canvas)', () => {
+		const setupDocked = () => {
+			const onSave = vi.fn();
+			const onCommit = vi.fn();
+			const onClose = vi.fn();
+			const rendered = renderHook((props: { open: boolean; mode: 'url' | 'body' }) => useMethodConfigDialogState({
+				open: props.open, node: methodNode, mode: props.mode, nodes, edges: [],
+				fieldBindings: undefined, onClose, onSave, onCommit,
+			}), { initialProps: { open: true, mode: 'url' } });
+			const editEndpoint = () => act(() => {
+				rendered.result.current.store.dispatch(updateEndpoint({ methodId: 'm1', endpoint: '/user?page=2' }));
+			});
+			return { ...rendered, onSave, onCommit, onClose, editEndpoint };
+		};
+
+		it('commits the edit without closing when another tab is picked', () => {
+			const { rerender, onSave, onCommit, onClose, editEndpoint } = setupDocked();
+			editEndpoint();
+
+			rerender({ open: true, mode: 'body' });
+
+			expect(onCommit).toHaveBeenCalledTimes(1);
+			expect(onCommit.mock.calls[0][1].url).toContain('page=2');
+			expect(onSave).not.toHaveBeenCalled();
+			expect(onClose).not.toHaveBeenCalled();
+		});
+
+		it('commits the edit when something else closes the editor', () => {
+			const { rerender, onCommit, editEndpoint } = setupDocked();
+			editEndpoint();
+
+			rerender({ open: false, mode: 'url' });
+
+			expect(onCommit).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not commit a second time after closing through its own Close', async () => {
+			const { result, rerender, onSave, onCommit, editEndpoint } = setupDocked();
+			editEndpoint();
+
+			act(() => result.current.persistCurrentConfig());
+			await flushFrame();
+			rerender({ open: false, mode: 'url' });
+
+			expect(onSave).toHaveBeenCalledTimes(1);
+			expect(onCommit).not.toHaveBeenCalled();
+		});
+
+		it('switches tabs silently when nothing was edited', () => {
+			const { rerender, onSave, onCommit } = setupDocked();
+
+			rerender({ open: true, mode: 'body' });
+
+			expect(onCommit).not.toHaveBeenCalled();
+			expect(onSave).not.toHaveBeenCalled();
+		});
+	});
 });

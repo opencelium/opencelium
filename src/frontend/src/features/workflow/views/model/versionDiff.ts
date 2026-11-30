@@ -1,4 +1,4 @@
-import type { WorkflowNodeModel } from '../../types/workflow.types';
+import type { WorkflowEdgeModel, WorkflowNodeModel } from '../../types/workflow.types';
 import type { VersionDiffStatus } from '../workflowView.types';
 
 const isEmptyObject = (value: unknown) =>
@@ -43,10 +43,13 @@ export type VersionDiff = {
 	statusById: Map<string, VersionDiffStatus>;
 	/** Steps only the older version has, for the view to draw as ghosts. */
 	removed: WorkflowNodeModel[];
+	/** The older version's edges into and out of those steps, so a ghost still shows where it sat. */
+	removedEdges: WorkflowEdgeModel[];
 };
 
 /** Node ids are persisted with the connection, so a step is the same step across versions. */
-export const diffWorkflowVersions = (current: WorkflowNodeModel[], base: WorkflowNodeModel[]): VersionDiff => {
+export const diffWorkflowVersions = (current: WorkflowNodeModel[], base: WorkflowNodeModel[],
+	baseEdges: WorkflowEdgeModel[] = []): VersionDiff => {
 	const baseById = new Map(base.filter(isStep).map((node) => [node.id, node]));
 	const currentIds = new Set(current.map((node) => node.id));
 	const statusById = new Map<string, VersionDiffStatus>();
@@ -58,5 +61,8 @@ export const diffWorkflowVersions = (current: WorkflowNodeModel[], base: Workflo
 	});
 	const removed = [...baseById.values()].filter((node) => !currentIds.has(node.id));
 	removed.forEach((node) => statusById.set(node.id, 'removed'));
-	return { statusById, removed };
+	const removedIds = new Set(removed.map((node) => node.id));
+	const removedEdges = baseEdges.filter((edge) => !edge.data?.joint
+		&& (removedIds.has(edge.source) || removedIds.has(edge.target)));
+	return { statusById, removed, removedEdges };
 };

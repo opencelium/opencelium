@@ -1,0 +1,191 @@
+/* Docked editor windows (editor-window/): the host over the canvas and the frame
+   each editor renders into. Same surface, border and shadow tokens as the canvas
+   cards and the minimap; only sizes are new. */
+
+.editorWindowStyleSelect {
+  width: 132px;
+}
+
+.editorWindowHost {
+  position: absolute;
+  z-index: 15;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--typography-font-family-body);
+}
+
+/* Nothing docked: no box, no shadow, no clicks swallowed over the canvas. */
+.editorWindowHost:not(:has(.editorWindowFrame)) {
+  display: none;
+}
+
+/* The page header floats over the canvas' top edge (see .canvasTopLeftPanel). */
+.editorWindowHost--inspector,
+.editorWindowHost--focus {
+  top: 70px;
+  bottom: 0;
+}
+
+.editorWindowHost--inspector {
+  right: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.editorWindowHost--focus {
+  left: 0;
+  right: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+.editorWindowHost--drawer {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-left: 0;
+  border-right: 0;
+}
+
+.editorWindowHost--aboveLogs.editorWindowHost--inspector,
+.editorWindowHost--aboveLogs.editorWindowHost--focus,
+.editorWindowHost--aboveLogs.editorWindowHost--drawer {
+  bottom: 46px;
+}
+
+.editorWindowHost--popover {
+  width: 460px;
+  max-height: min(560px, calc(100% - 90px));
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.editorWindowResize {
+  position: absolute;
+  z-index: 1;
+  transition: background-color 0.12s ease;
+}
+
+.editorWindowHost--inspector .editorWindowResize {
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.editorWindowHost--drawer .editorWindowResize {
+  top: -3px;
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.editorWindowResize:hover {
+  background: var(--color-action-primary-subtle);
+}
+
+.editorWindowSlot {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editorWindowSlot:empty {
+  display: none;
+}
+
+.editorWindowSlot--aside {
+  flex: 0 0 42%;
+  border-left: 1px solid var(--color-border-subtle);
+}
+
+/* Frame */
+
+.editorWindowFrame {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.editorWindowHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.editorWindowLogo {
+  width: 30px;
+  height: 30px;
+}
+
+.editorWindowTitle {
+  flex: 1;
+  display: grid;
+  min-width: 0;
+}
+
+.editorWindowTitle b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+
+.editorWindowTitle small {
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+}
+
+.editorWindowTabs {
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  overflow-x: auto;
+}
+
+.editorWindowBody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px;
+}
+
+.editorWindowFoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+/* An editor that sizes itself to its container (the body editor's split panes) fills the frame. */
+.editorWindowFill {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.editorWindowFillMain {
+  flex: 1;
+  min-height: 0;
+}
+
+.conditionBuilderWindow-loop .conditionBuilder {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}

@@ -18,7 +18,7 @@ type Params = {
 	onOpenEditor: (nodeId: string, target: ViewEditorTarget) => void;
 };
 
-const stepNameOf = (step: ViewStep, t: TFunction) => {
+export const stepNameOf = (step: ViewStep, t: TFunction) => {
 	if (step.kind === 'if') return `${t('node.if')}${step.condition ? ` · ${step.condition}` : ''}`;
 	if (step.kind === 'loop') return `${t('node.loop')}${step.condition ? ` · ${step.condition}` : ''}`;
 	return step.label;
@@ -27,12 +27,14 @@ const stepNameOf = (step: ViewStep, t: TFunction) => {
 export const getStepListColumns = ({ t, isEditLocked, onOpenEditor }: Params): ColumnDef<StepListRow>[] => [
 	{
 		id: 'index',
+		accessorFn: (row) => row.step.order,
 		header: () => t('views.list.columns.index'),
 		cell: ({ row }) => <span className='workflowViewListIndex'>{row.original.step.order + 1}</span>,
 		meta: { width: '48px' },
 	},
 	{
 		id: 'step',
+		accessorFn: (row) => stepNameOf(row.step, t).toLowerCase(),
 		header: () => t('views.list.columns.step'),
 		cell: ({ row }) => {
 			const { step } = row.original;
@@ -49,6 +51,7 @@ export const getStepListColumns = ({ t, isEditLocked, onOpenEditor }: Params): C
 	},
 	{
 		id: 'system',
+		accessorFn: (row) => row.system.label.toLowerCase(),
 		header: () => t('views.list.columns.system'),
 		cell: ({ row }) => row.original.step.kind === 'start' ? null
 			: <span className='workflowViewListSystem'>
@@ -58,6 +61,7 @@ export const getStepListColumns = ({ t, isEditLocked, onOpenEditor }: Params): C
 	},
 	{
 		id: 'request',
+		accessorFn: (row) => row.step.url ?? '',
 		header: () => t('views.list.columns.request'),
 		cell: ({ row }) => row.original.step.kind !== 'method' ? null
 			: <span className='workflowViewListRequest'>
@@ -67,12 +71,14 @@ export const getStepListColumns = ({ t, isEditLocked, onOpenEditor }: Params): C
 	},
 	{
 		id: 'links',
+		accessorFn: (row) => (row.summary?.receives ?? 0) + (row.summary?.provides ?? 0),
 		header: () => t('views.list.columns.links'),
 		cell: ({ row }) => row.original.step.kind !== 'method' ? null
 			: <span className='workflowViewListBadges'><ViewLinkBadges summary={row.original.summary} /></span>,
 	},
 	{
 		id: 'open',
+		enableSorting: false,
 		header: () => t('views.list.columns.open'),
 		meta: { align: 'right', fillTrailingSpace: true },
 		cell: ({ row }) => <span className='workflowViewListActions'>

@@ -72,6 +72,8 @@ import { isHttpRequestNodeType, isMethodNodeType } from '../../utils/methodNodeT
 import '../request-editor/body-editor/bodyLegacy.css';
 import '../dialogHeader.css';
 import { useMaximizableModal } from '../dialog-maximize/useMaximizableModal';
+import { EditorWindowFrame } from '../../editor-window/EditorWindowFrame';
+import { useWorkflowViewStore } from '../../views/workflowViewStore';
 import './conditionBuilder.css';
 
 type Props = {
@@ -951,11 +953,66 @@ export function ConditionBuilderDialog({
 	// loop iteration it's currently paused in (a condition operand only ever
 	// resolves `direction: 'response'`, so no method color is needed here).
 	const operatorIndexPath = getCurrentOperator(connection, node)?.index;
+	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
 	const { modalProps, toggle: maximizeToggle } = useMaximizableModal({
 		open,
 		layout: { width: '90vw', className: `wfDialog conditionBuilderModal conditionBuilderModal-${operatorType}` },
 		testId: 'workflow-condition-maximize',
 	});
+
+	const saveButton = (
+		<Button
+			key="save"
+			type="primary"
+			disabled={!node}
+			data-testid="workflow-condition-save"
+			onClick={() => {
+				if (!node) return;
+				const result = validateConditionTreeWithErrors(tree, operatorType);
+				setTree(result.tree);
+				if (!result.isValid) return;
+				onSave(node.id, buildConditionConfig(operatorType, result.tree, loopIterator));
+			}}
+		>
+			{t('actions.save')}
+		</Button>
+	);
+	const content = (
+		<div key={renderKey} className="conditionBuilder" data-testid="workflow-condition-builder">
+			<LiveInspectHint />
+			<ConditionReorderProvider tree={tree} isEnabled={operatorType === 'if'} onChange={setTree}>
+				<GroupEditor
+					group={tree}
+					operatorType={operatorType}
+					methods={methods}
+					allMethods={allMethods}
+					iterators={iterators}
+					connection={connection}
+					operatorIndexPath={operatorIndexPath}
+					popupZIndex={zIndex}
+					onChange={setTree}
+				/>
+			</ConditionReorderProvider>
+			{isLoop ? (
+				<LoopInfoPanel
+					iterator={loopIterator}
+					operator={loopOperator}
+					example={loopExample}
+				/>
+			) : null}
+		</div>
+	);
+	const title = t(isLoop ? 'conditionBuilder.dialogTitleLoop' : 'conditionBuilder.dialogTitleIf');
+
+	if (windowStyle !== 'modal') {
+		if (!open || !node) return null;
+		return (
+			<EditorWindowFrame node={node} activeTab="condition" title={title} testId="workflow-condition-window"
+				onClose={onClose} footer={saveButton}>
+				<div className={`conditionBuilderWindow conditionBuilderWindow-${operatorType}`}>{content}</div>
+			</EditorWindowFrame>
+		);
+	}
 
 	return (
 		<Modal
@@ -963,53 +1020,15 @@ export function ConditionBuilderDialog({
 			zIndex={zIndex}
 			destroyOnHidden
 			focusable={{ focusTriggerAfterClose: false }}
-			title={t(isLoop ? 'conditionBuilder.dialogTitleLoop' : 'conditionBuilder.dialogTitleIf')}
+			title={title}
 			{...modalProps}
 			centered={false}
 			closeIcon={<span className="wfDialogClose">×</span>}
 			onCancel={onClose}
-			footer={[
-				<Button
-					key="save"
-					type="primary"
-					disabled={!node}
-					data-testid="workflow-condition-save"
-					onClick={() => {
-						if (!node) return;
-						const result = validateConditionTreeWithErrors(tree, operatorType);
-						setTree(result.tree);
-						if (!result.isValid) return;
-						onSave(node.id, buildConditionConfig(operatorType, result.tree, loopIterator));
-					}}
-				>
-					{t('actions.save')}
-				</Button>,
-			]}
+			footer={[saveButton]}
 		>
 			{maximizeToggle}
-			<div key={renderKey} className="conditionBuilder" data-testid="workflow-condition-builder">
-				<LiveInspectHint />
-				<ConditionReorderProvider tree={tree} isEnabled={operatorType === 'if'} onChange={setTree}>
-					<GroupEditor
-						group={tree}
-						operatorType={operatorType}
-						methods={methods}
-						allMethods={allMethods}
-						iterators={iterators}
-						connection={connection}
-						operatorIndexPath={operatorIndexPath}
-						popupZIndex={zIndex}
-						onChange={setTree}
-					/>
-				</ConditionReorderProvider>
-				{isLoop ? (
-					<LoopInfoPanel
-						iterator={loopIterator}
-						operator={loopOperator}
-						example={loopExample}
-					/>
-				) : null}
-			</div>
+			{content}
 		</Modal>
 	);
 }
