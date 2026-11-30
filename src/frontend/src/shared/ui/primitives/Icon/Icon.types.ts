@@ -90,6 +90,9 @@ export type IconName =
     | 'send'
     | 'image'
     | 'password-reset'
+    | 'layout-grid'
+    | 'rows'
+    | 'sliders'
 
 export type IconColor =
     | 'default'

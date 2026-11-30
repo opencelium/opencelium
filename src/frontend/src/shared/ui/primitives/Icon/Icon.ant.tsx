@@ -63,7 +63,7 @@ import {MdKeyboardCommandKey, MdContentCopy, MdContentPaste, MdPlayArrow, MdPaus
 import {TbWebhook, TbReportAnalytics, TbLink, TbUnlink, TbMouse, TbVariable} from "react-icons/tb";
 import {BsJournalText} from "react-icons/bs";
 import {GoArrowSwitch, GoWorkflow} from "react-icons/go";
-import { Waypoints } from "lucide-react";
+import { Waypoints, LayoutGrid, Rows2, SlidersHorizontal } from "lucide-react";
 import {GrAggregate} from "react-icons/gr";
 
 const iconMap = {
@@ -156,6 +156,9 @@ const iconMap = {
     send: SendOutlined,
     image: PictureOutlined,
     'password-reset': UnlockOutlined,
+    'layout-grid': LayoutGrid,
+    rows: Rows2,
+    sliders: SlidersHorizontal,
 };
 
 export const AntIcon: IconComponent = ({

@@ -1,0 +1,69 @@
+import { useCallback } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { NodeChange } from '@xyflow/react';
+import type { WorkflowContextMenu, WorkflowEdgeModel, WorkflowNodeModel } from '../types/workflow.types';
+import type { HistoryVersionItem } from '../types/history.types';
+import { useTestRun } from '../test-run/useTestRun';
+import { WorkflowViewCanvas } from './canvas/WorkflowViewCanvas';
+import { CustomViewPanel } from './custom/CustomViewPanel';
+import { WorkflowStepList } from './list/WorkflowStepList';
+import type { ViewEditorTarget } from './model/viewEditorTargets';
+import { useVersionDiff } from './versions/useVersionDiff';
+import { VersionComparePanel } from './versions/VersionComparePanel';
+import { useWorkflowViewStore } from './workflowViewStore';
+
+export type WorkflowViewHostProps = {
+	nodes: WorkflowNodeModel[];
+	edges: WorkflowEdgeModel[];
+	fieldBindings?: readonly unknown[];
+	onNodesChange: (changes: NodeChange<WorkflowNodeModel>[]) => void;
+	onNodeDoubleClick?: (event: ReactMouseEvent, node: WorkflowNodeModel) => void;
+	onOpenContextMenu?: (menu: WorkflowContextMenu | null) => void;
+	onOpenEditor: (nodeId: string, target: ViewEditorTarget) => void;
+	versions: { connectionId: string | null; items: HistoryVersionItem[] };
+	/** The minimized logs bar floats over the bottom edge, so bottom panels sit above it. */
+	hasOverlaidLogsBar: boolean;
+};
+
+/**
+ * Lays the chosen view over the flow canvas, which stays mounted underneath —
+ * its viewport, selection and shortcuts survive a round trip through a view.
+ */
+export function WorkflowViewHost({ nodes, edges, fieldBindings, onNodesChange, onNodeDoubleClick,
+	onOpenContextMenu, onOpenEditor, versions, hasOverlaidLogsBar }: WorkflowViewHostProps) {
+	const mode = useWorkflowViewStore((state) => state.mode);
+	const custom = useWorkflowViewStore((state) => state.custom);
+	const setCustom = useWorkflowViewStore((state) => state.setCustom);
+	const testRun = useTestRun();
+	const isEditLocked = !!testRun && testRun.phase !== 'idle' && !testRun.isPaused;
+	const versionDiff = useVersionDiff({ connectionId: versions.connectionId, versions: versions.items,
+		nodes, isActive: mode === 'versions' });
+
+	const selectNode = useCallback((nodeId: string | null) => {
+		onNodesChange(nodes.filter((node) => !!node.selected !== (node.id === nodeId))
+			.map((node) => ({ id: node.id, type: 'select', selected: node.id === nodeId })));
+	}, [nodes, onNodesChange]);
+
+	if (mode === 'flow') return null;
+	const overlayClass = `workflowViewOverlay${hasOverlaidLogsBar ? ' workflowViewOverlay--aboveLogs' : ''}`;
+
+	if (mode === 'list') {
+		return <div className={overlayClass}>
+			<WorkflowStepList nodes={nodes} edges={edges} fieldBindings={fieldBindings} isEditLocked={isEditLocked}
+				onSelectNode={selectNode} onOpenEditor={onOpenEditor} onNodeDoubleClick={onNodeDoubleClick}
+				onOpenContextMenu={onOpenContextMenu} />
+		</div>;
+	}
+
+	return <div className={overlayClass}>
+		<WorkflowViewCanvas mode={mode} custom={custom} nodes={nodes} edges={edges} fieldBindings={fieldBindings}
+			diff={mode === 'versions' ? versionDiff.diff : null} isEditLocked={isEditLocked}
+			onSelectNode={selectNode} onNodeDoubleClick={onNodeDoubleClick} onOpenContextMenu={onOpenContextMenu}>
+			{mode === 'custom' && <CustomViewPanel config={custom} onChange={setCustom} />}
+			{mode === 'versions' && <VersionComparePanel candidates={versionDiff.candidates}
+				snapshotId={versionDiff.snapshotId} onSnapshotChange={versionDiff.setSnapshotId}
+				diff={versionDiff.diff} isLoading={versionDiff.isLoading} hasFailed={versionDiff.hasFailed}
+				nodes={nodes} onSelectNode={selectNode} />}
+		</WorkflowViewCanvas>
+	</div>;
+}

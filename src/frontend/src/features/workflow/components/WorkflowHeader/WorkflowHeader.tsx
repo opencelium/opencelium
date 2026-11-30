@@ -9,7 +9,7 @@ import { useWorkflowHeaderState } from './useWorkflowHeaderState';
 
 export function WorkflowHeader({
 	onOpenHistory, onSave, confirmBeforeSave, onMenuItemSelect, menuLoadingItemId,
-	saveDisabled = false, readOnly = false, testRunLocked = false, loading = false, schedulesSlot, problemsSlot, onToggleSchedules, hasSavedConnection = false, ...stateProps
+	saveDisabled = false, readOnly = false, testRunLocked = false, loading = false, schedulesSlot, viewSwitcherSlot, problemsSlot, onToggleSchedules, hasSavedConnection = false, ...stateProps
 }: WorkflowHeaderProps) {
 	const { t } = useI18n('workflow');
 	const state = useWorkflowHeaderState({
@@ -92,6 +92,7 @@ export function WorkflowHeader({
 				<div className='headerInlineInfo'>
 					<WorkflowHeaderInfo loading={loading} readOnly={readOnly} state={state} />
 				</div>
+				{viewSwitcherSlot && <div className='headerViewSwitcher'>{viewSwitcherSlot}</div>}
 				<WorkflowHeaderActions items={menuItems} loadingItemId={menuLoadingItemId}
 					onOpenHistory={onOpenHistory} onMenuItemSelect={onMenuItemSelect}
 					onSave={openSaveDialog} readOnly={readOnly} saveDisabled={saveDisabled}

@@ -3,8 +3,8 @@ import { WorkflowSchedulesPill } from '../schedules/WorkflowSchedulesPill/Workfl
 import type { WorkflowPageHeaderProps } from './WorkflowPageHeader.types';
 
 export const WorkflowPageHeader = ({ header, connectionId, schedulesOpen,
-	onToggleSchedules, runPolicy }: WorkflowPageHeaderProps) =>
-	<WorkflowHeader {...header} schedulesSlot={connectionId
+	onToggleSchedules, runPolicy, viewSwitcher }: WorkflowPageHeaderProps) =>
+	<WorkflowHeader {...header} viewSwitcherSlot={viewSwitcher} schedulesSlot={connectionId
 		? <WorkflowSchedulesPill connectionId={connectionId} open={schedulesOpen}
 			onToggle={onToggleSchedules} runPolicy={runPolicy} />
 		: null}

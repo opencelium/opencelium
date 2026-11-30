@@ -2,6 +2,9 @@ import { GlobalVariableGlyph } from './custom/GlobalVariableGlyph';
 import { TbVariable } from 'react-icons/tb';
 import React from 'react';
 import {
+    GridViewOutlined,
+    ViewAgendaOutlined,
+    TuneOutlined,
     Check,
     Close,
     Person,
@@ -171,6 +174,9 @@ const iconMap = {
     send: SendOutlined,
     image: ImageOutlined,
     'password-reset': LockOpenOutlined,
+    'layout-grid': GridViewOutlined,
+    rows: ViewAgendaOutlined,
+    sliders: TuneOutlined,
 };
 
 export const MaterialIcon: IconComponent = ({

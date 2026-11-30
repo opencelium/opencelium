@@ -20,6 +20,8 @@ export type WorkflowHeaderProps = {
 	testRunLocked?: boolean;
 	loading?: boolean;
 	schedulesSlot?: ReactNode;
+	/** The view switcher, between the name and the actions. */
+	viewSwitcherSlot?: ReactNode;
 	/** Rendered just before Save, at every width — what it flags is what Save is about to refuse. */
 	problemsSlot?: ReactNode;
 	/** Set only for a saved workflow, like `schedulesSlot`; the `…` menu's Schedules entry calls it on narrow screens. */

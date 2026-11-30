@@ -30,6 +30,8 @@ import { useWorkflowRunPolicyNotice } from './components/run-policy/useWorkflowR
 import { useFocusElementFromUrl } from './hooks/useFocusElementFromUrl';
 import { NotificationEditorContext } from './notification/ui/NotificationEditorContext';
 import { useNotificationEditorOpener } from './notification/ui/useNotificationEditorOpener';
+import { WorkflowViewSwitcher } from './views/switcher/WorkflowViewSwitcher';
+import { useViewEditorOpener } from './views/useViewEditorOpener';
 
 type WorkflowProps = {
   readOnly?: boolean;
@@ -92,6 +94,9 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
   const openNotificationEditor = useNotificationEditorOpener({ setNotificationEditor: workflow.setNotificationEditor,
     closeOtherEditors: workflow.closeNodeEditors });
   const isGraphLocked = readOnly || isTestRunLocked;
+  const openViewEditor = useViewEditorOpener({ setMethodEditor: workflow.setMethodEditor,
+    setConditionEditor: workflow.setConditionEditor, onShowResponse: workflow.onShowResponse,
+    openNotificationEditor });
   const actions = useWorkflowActions({ connectionId, readOnly, isTestRunLocked,
     page: { connection, workflow, connectors, invokers, view, changes, derived,
       isLoading, retryLoad } });
@@ -129,6 +134,8 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     <div className="page" data-testid="workflow-page">
       <WorkflowPageHeader connectionId={schedulesConnectionId} schedulesOpen={schedulesOpen}
         runPolicy={runPolicy}
+        viewSwitcher={<WorkflowViewSwitcher isLensOpen={workflow.bindingLens.open}
+          onToggleLens={workflow.bindingLens.onToggle} />}
         onToggleSchedules={() => setSchedulesOpen((open) => {
           if (!open) {
             workflow.setHistoryOpen(false);
@@ -218,7 +225,10 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
         onPaneClick: () => {
           closeCanvasPanels();
           problems.clearFocus();
-        } }} />
+        } }}
+        views={{ onOpenEditor: openViewEditor,
+          versions: { connectionId: isSimulatedHistory ? null : activeConnectionId ?? null,
+            items: displayedHistoryVersions } }} />
       </NotificationEditorContext.Provider>
       </LogPlaygroundOpenContext.Provider>
       <WorkflowPanels

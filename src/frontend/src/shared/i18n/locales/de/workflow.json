@@ -1686,5 +1686,109 @@
     "queue": "Läuft immer nur einmal gleichzeitig: Ein zweiter Start wartet, bis die laufende Ausführung endet (wegen {{names}}).",
     "refuse": "Läuft immer nur einmal gleichzeitig: Ein zweiter Start wird abgelehnt (wegen {{names}}).",
     "hint": "Festgelegt durch das Verhalten bei laufender Ausführung dieser veränderbaren globalen Variablen, nicht durch den Workflow."
+  },
+  "views": {
+    "switcherLabel": "Ansicht",
+    "startLane": "Start",
+    "modes": {
+      "flow": "Flow",
+      "detail": "Detail",
+      "data": "Datenfluss",
+      "list": "Liste",
+      "swimlanes": "Swimlanes",
+      "versions": "Versionen",
+      "custom": "Eigene"
+    },
+    "descriptions": {
+      "flow": "Der bearbeitbare Graph – hier fügst du Schritte hinzu, verschiebst und verbindest sie.",
+      "detail": "Karten mit URL, HTTP-Methode und Field-Links jedes Schritts.",
+      "data": "Zeigt, welche Felder zwischen den Schritten fließen.",
+      "list": "Alle Schritte als Tabelle – ideal für große Workflows.",
+      "swimlanes": "Ein Band pro System: wer spricht wann mit wem.",
+      "versions": "Unterschiede zu einer früher gespeicherten Version, farbig markiert.",
+      "custom": "Du stellst selbst ein, was die Schritte zeigen."
+    },
+    "card": {
+      "url": "URL",
+      "links": "Field-Links",
+      "linksIn": "{{count}} rein",
+      "linksOut": "{{count}} raus",
+      "over": "über",
+      "condition": "Bedingung",
+      "loop": "Schleife",
+      "noCondition": "Noch keine Bedingung"
+    },
+    "diff": {
+      "added": "neu",
+      "changed": "geändert",
+      "removed": "entfernt"
+    },
+    "list": {
+      "empty": "Dieser Workflow hat noch keine Schritte.",
+      "columns": {
+        "index": "#",
+        "step": "Schritt",
+        "system": "System",
+        "request": "Request",
+        "links": "Field-Links",
+        "open": "Öffnen"
+      }
+    },
+    "custom": {
+      "title": "Eigene Ansicht",
+      "open": "Ansicht anpassen",
+      "close": "Einstellungen ausblenden",
+      "presets": "Vorlagen",
+      "layout": "Dichte & Richtung",
+      "preset": {
+        "standard": "Standard",
+        "review": "Review",
+        "operations": "Betrieb",
+        "compact": "Kompakt"
+      },
+      "shape": {
+        "label": "Knotenform",
+        "circle": "Kreis",
+        "pill": "Kompakt",
+        "card": "Karte"
+      },
+      "content": {
+        "label": "Inhalt",
+        "logo": "System-Logo",
+        "verb": "HTTP-Methode",
+        "url": "URL",
+        "links": "Field-Links",
+        "comments": "Kommentare"
+      },
+      "coloring": {
+        "label": "Färbung",
+        "system": "System",
+        "status": "Connector-Status",
+        "none": "Keine"
+      },
+      "density": {
+        "compact": "Kompakt",
+        "normal": "Normal"
+      },
+      "direction": {
+        "horizontal": "→",
+        "vertical": "↓"
+      },
+      "edges": {
+        "label": "Kanten",
+        "flow": "Ablauf",
+        "flow-and-links": "+ Field-Links",
+        "links": "Nur Field-Links"
+      }
+    },
+    "versions": {
+      "title": "Versionen vergleichen",
+      "compareWith": "Vergleichen mit",
+      "noVersions": "Es gibt noch keine frühere gespeicherte Version zum Vergleichen.",
+      "loadFailed": "Die Version konnte nicht geladen werden.",
+      "noChanges": "Kein Schritt unterscheidet sich von dieser Version.",
+      "changeCount_one": "{{count}} Änderung",
+      "changeCount": "{{count}} Änderungen"
+    }
   }
 }

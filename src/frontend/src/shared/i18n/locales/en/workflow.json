@@ -1686,5 +1686,109 @@
     "queue": "Runs one at a time: a second start waits until the running one ends (because of {{names}}).",
     "refuse": "Runs one at a time: a second start is refused (because of {{names}}).",
     "hint": "Set by the busy policy of these mutable global variables, not by the workflow."
+  },
+  "views": {
+    "switcherLabel": "View",
+    "startLane": "Start",
+    "modes": {
+      "flow": "Flow",
+      "detail": "Detail",
+      "data": "Data flow",
+      "list": "List",
+      "swimlanes": "Swimlanes",
+      "versions": "Versions",
+      "custom": "Custom"
+    },
+    "descriptions": {
+      "flow": "The editable graph — add, move and connect steps here.",
+      "detail": "Cards with each step's URL, HTTP method and field links.",
+      "data": "Shows which fields flow between the steps.",
+      "list": "Every step as a table row — handy for large workflows.",
+      "swimlanes": "One band per system: who talks to whom, and when.",
+      "versions": "Differences to an earlier saved version, colour-coded.",
+      "custom": "Choose yourself what the steps show."
+    },
+    "card": {
+      "url": "URL",
+      "links": "Field links",
+      "linksIn": "{{count}} in",
+      "linksOut": "{{count}} out",
+      "over": "over",
+      "condition": "Condition",
+      "loop": "Loop",
+      "noCondition": "No condition yet"
+    },
+    "diff": {
+      "added": "new",
+      "changed": "changed",
+      "removed": "removed"
+    },
+    "list": {
+      "empty": "This workflow has no steps yet.",
+      "columns": {
+        "index": "#",
+        "step": "Step",
+        "system": "System",
+        "request": "Request",
+        "links": "Field links",
+        "open": "Open"
+      }
+    },
+    "custom": {
+      "title": "Custom view",
+      "open": "Customize view",
+      "close": "Hide settings",
+      "presets": "Presets",
+      "layout": "Density & direction",
+      "preset": {
+        "standard": "Standard",
+        "review": "Review",
+        "operations": "Operations",
+        "compact": "Compact"
+      },
+      "shape": {
+        "label": "Node shape",
+        "circle": "Circle",
+        "pill": "Compact",
+        "card": "Card"
+      },
+      "content": {
+        "label": "Content",
+        "logo": "System logo",
+        "verb": "HTTP method",
+        "url": "URL",
+        "links": "Field links",
+        "comments": "Comments"
+      },
+      "coloring": {
+        "label": "Colouring",
+        "system": "System",
+        "status": "Connector status",
+        "none": "None"
+      },
+      "density": {
+        "compact": "Compact",
+        "normal": "Normal"
+      },
+      "direction": {
+        "horizontal": "→",
+        "vertical": "↓"
+      },
+      "edges": {
+        "label": "Edges",
+        "flow": "Flow",
+        "flow-and-links": "+ Field links",
+        "links": "Field links only"
+      }
+    },
+    "versions": {
+      "title": "Compare versions",
+      "compareWith": "Compare with",
+      "noVersions": "There is no earlier saved version to compare with yet.",
+      "loadFailed": "The version could not be loaded.",
+      "noChanges": "No step differs from this version.",
+      "changeCount_one": "{{count}} change",
+      "changeCount": "{{count}} changes"
+    }
   }
 }

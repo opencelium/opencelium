@@ -9,8 +9,9 @@ import type { WorkflowLogsPanelState } from '../WorkflowLogs/WorkflowLogs.types'
 import { useTestRun } from '../../test-run/useTestRun';
 import { useTestRunModePromptStore } from '../../test-run/testRunModePromptStore';
 import { useMethodLabels } from '../WorkflowLogs/useMethodLabels';
+import { WorkflowViewHost } from '../../views/WorkflowViewHost';
 
-export const WorkflowMain = ({ loading, canvas }: WorkflowMainProps) => {
+export const WorkflowMain = ({ loading, canvas, views }: WorkflowMainProps) => {
 	const testRun = useTestRun();
 	const [logsPanel, setLogsPanel] = useState<WorkflowLogsPanelState>('minimized');
 	const [logsPaneHeight, setLogsPaneHeight] = useState(430);
@@ -40,9 +41,14 @@ export const WorkflowMain = ({ loading, canvas }: WorkflowMainProps) => {
 	// or the bar floating over its bottom edge, and the canvas' own bottom-right
 	// content has to sit above it — hence a prop rather than something the canvas
 	// could work out for itself.
-	const canvasElement = <WorkflowCanvas {...canvas} hasOverlaidLogsBar={panel !== 'normal'}>
-		<Background gap={16} size={1} />
-	</WorkflowCanvas>;
+	const canvasElement = <div className='workflowViewStage'>
+		<WorkflowCanvas {...canvas} hasOverlaidLogsBar={panel !== 'normal'}>
+			<Background gap={16} size={1} />
+		</WorkflowCanvas>
+		<WorkflowViewHost nodes={canvas.nodes} edges={canvas.edges} fieldBindings={canvas.fieldBindings}
+			onNodesChange={canvas.onNodesChange} onNodeDoubleClick={canvas.onNodeDoubleClick}
+			onOpenContextMenu={canvas.onOpenContextMenu} hasOverlaidLogsBar={panel !== 'normal'} {...views} />
+	</div>;
 	const logsElement = <WorkflowLogs panel={panel} onPanelChange={setLogsPanel}
 		resolveMethodLabel={resolveMethodLabel} />;
 

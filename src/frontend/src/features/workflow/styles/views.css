@@ -1,0 +1,554 @@
+/* Workflow editor views (views/): the header switcher, the read-only view canvas
+   laid over the flow, the step list and their floating panels. Every colour,
+   radius and shadow comes from the theme tokens the flow canvas already uses. */
+
+.headerViewSwitcher {
+  flex: none;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.workflowViewSwitcherOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.workflowViewSwitcherOption svg {
+  width: 14px;
+  height: 14px;
+}
+
+.workflowViewSwitcherSelect {
+  width: 160px;
+}
+
+.workflowViewStage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Over the flow canvas, which stays mounted underneath; below the logs bar (z 20). */
+.workflowViewOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--color-background-surface);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-lg);
+}
+
+.workflowViewCanvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* The page header floats over the top of the canvas (see .canvasTopLeftPanel). */
+.workflowViewOverlay .react-flow__panel.top {
+  margin-top: 65px;
+}
+
+.workflowViewOverlay--aboveLogs .react-flow__panel.bottom {
+  margin-bottom: 61px;
+}
+
+/* Lane bands live in the viewport portal, which xyflow renders after the nodes. */
+.workflowViewCanvas .react-flow__viewport-portal {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.workflowViewEdge .react-flow__edge-path {
+  stroke: var(--color-border-strong);
+  stroke-width: 1.6;
+}
+
+.workflowViewLinkEdge .react-flow__edge-path {
+  stroke-dasharray: 5 4;
+}
+
+.workflowViewEdge .react-flow__edge-text {
+  fill: var(--color-text-secondary);
+  font-size: 11px;
+}
+
+.workflowViewEdge .react-flow__edge-textbg {
+  fill: var(--color-background-surface);
+}
+
+/* Steps */
+
+.workflowViewNode {
+  position: relative;
+  color: var(--color-text-primary);
+  font-family: var(--typography-font-family-body);
+  cursor: pointer;
+}
+
+.workflowViewCard,
+.workflowViewPill {
+  position: relative;
+  background: var(--color-background-surface);
+  border: 1.5px solid var(--color-border-default);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.workflowViewCard {
+  width: 230px;
+  padding: 8px 10px 8px 14px;
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: 4px;
+}
+
+.workflowViewCard--compact {
+  width: 200px;
+  padding: 6px 8px 6px 12px;
+}
+
+.workflowViewCard::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: var(--view-accent);
+}
+
+.workflowViewCardHead,
+.workflowViewCardRow,
+.workflowViewPill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.workflowViewCardTitle,
+.workflowViewPillTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.workflowViewCardRow {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.workflowViewCardRowLabel {
+  flex: none;
+  width: 68px;
+  color: var(--color-text-secondary);
+}
+
+.workflowViewMono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--typography-font-family-mono);
+  font-size: 11px;
+}
+
+.workflowViewCondition,
+.workflowViewComment {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflowViewComment {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-action-primary);
+}
+
+.workflowViewPill {
+  width: 200px;
+  height: 36px;
+  padding: 0 10px 0 5px;
+  border-radius: 999px;
+  border-left: 4px solid var(--view-accent);
+}
+
+.workflowViewPill--compact {
+  width: 172px;
+  height: 30px;
+}
+
+.workflowViewLogo {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-background-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.workflowViewLogoImage {
+  object-fit: contain;
+}
+
+.workflowViewCircleWrap {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.workflowViewCircleWrap--compact {
+  width: 48px;
+  height: 48px;
+}
+
+.workflowViewCircle {
+  width: 62px;
+  height: 62px;
+  border-radius: 999px;
+  background: var(--color-background-surface);
+  border: 2px solid var(--color-border-default);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.workflowViewCircle .workflowViewLogoImage {
+  width: 32px !important;
+  height: 32px !important;
+}
+
+.workflowViewCircleWrap--compact .workflowViewCircle {
+  width: 48px;
+  height: 48px;
+}
+
+.workflowViewDiamond {
+  width: 42px;
+  height: 42px;
+  background: var(--color-background-surface);
+  border: 2px solid var(--color-border-default);
+  transform: rotate(45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.workflowViewCircleLabel,
+.workflowViewCircleBadges {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.workflowViewCircleLabel {
+  top: calc(100% + 6px);
+  max-width: 130px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.workflowViewCircleBadges {
+  top: calc(100% + 26px);
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
+.workflowViewCircleDiff {
+  position: absolute;
+  top: -8px;
+  left: calc(100% - 14px);
+}
+
+/* States: same ring as a selected flow node (nodes.css). */
+.workflowViewNodeSelected .workflowViewCard,
+.workflowViewNodeSelected .workflowViewPill,
+.workflowViewNodeSelected .workflowViewCircle,
+.workflowViewNodeSelected .workflowViewDiamond {
+  border-color: var(--color-action-primary);
+  box-shadow: 0 0 0 4px var(--color-action-primary-subtle);
+}
+
+.workflowViewNodeError .workflowViewCard,
+.workflowViewNodeError .workflowViewPill,
+.workflowViewNodeError .workflowViewCircle {
+  border-color: var(--color-status-error-fg);
+}
+
+.workflowViewNode--diff-added .workflowViewCircle,
+.workflowViewNode--diff-added .workflowViewDiamond {
+  border-color: var(--color-status-success-fg);
+  border-width: 3px;
+}
+
+.workflowViewNode--diff-changed .workflowViewCircle,
+.workflowViewNode--diff-changed .workflowViewDiamond {
+  border-color: var(--color-status-warning-fg);
+  border-width: 3px;
+}
+
+.workflowViewNode--diff-removed {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.workflowViewNode--diff-removed .workflowViewCircle,
+.workflowViewNode--diff-removed .workflowViewDiamond {
+  border-style: dashed;
+  border-color: var(--color-status-error-fg);
+}
+
+.workflowViewNode--diff-removed .workflowViewCircleLabel {
+  color: var(--color-status-error-fg);
+  text-decoration: line-through;
+}
+
+/* Badges */
+
+.workflowViewVerb {
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--radius-sm);
+  background: var(--color-background-hover);
+  font-family: var(--typography-font-family-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.workflowViewBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: var(--color-background-hover);
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.workflowViewBadge--link {
+  background: var(--color-action-primary-subtle);
+  color: var(--color-action-primary);
+}
+
+.workflowViewBadge--error,
+.workflowViewDiffBadge--removed {
+  background: var(--color-status-error-bg);
+  color: var(--color-status-error-fg);
+}
+
+.workflowViewDiffBadge--added {
+  background: var(--color-status-success-bg);
+  color: var(--color-status-success-fg);
+}
+
+.workflowViewDiffBadge--changed {
+  background: var(--color-status-warning-bg);
+  color: var(--color-status-warning-fg);
+}
+
+.workflowViewSwatch {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* Swimlanes */
+
+.workflowViewLane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.workflowViewLane:nth-child(even) {
+  background: color-mix(in srgb, var(--color-background-hover) 55%, transparent);
+}
+
+.workflowViewLaneLabel {
+  position: absolute;
+  top: 8px;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Floating panels (custom view, version compare) — styled like the minimap card. */
+
+.workflowViewPanel {
+  width: 300px;
+  max-height: calc(100% - 30px);
+  overflow: auto;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-md);
+  font-family: var(--typography-font-family-body);
+}
+
+.workflowViewPanelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--typography-font-size-md);
+  font-weight: var(--typography-font-weight-bold);
+}
+
+.workflowViewPanelBody {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.workflowViewPanelHint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--typography-font-size-sm);
+}
+
+.workflowViewOption {
+  display: grid;
+  gap: 6px;
+}
+
+.workflowViewOptionLabel {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.workflowViewPresets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.workflowViewChecks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 10px;
+}
+
+.workflowViewChanges {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflowViewChange {
+  width: 100%;
+  justify-content: flex-start !important;
+}
+
+.workflowViewChangeLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* List */
+
+.workflowViewList {
+  height: 100%;
+  overflow: auto;
+  padding: 78px 12px 12px;
+}
+
+.workflowViewOverlay--aboveLogs .workflowViewList {
+  padding-bottom: 58px;
+}
+
+.workflowViewListIndex {
+  color: var(--color-text-secondary);
+  font-family: var(--typography-font-family-mono);
+}
+
+.workflowViewListStep,
+.workflowViewListSystem,
+.workflowViewListRequest,
+.workflowViewListBadges,
+.workflowViewListActions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.workflowViewListActions {
+  gap: 2px;
+}
+
+.workflowViewListIndent {
+  width: 10px;
+  height: 22px;
+  margin-left: -14px;
+  border-left: 1px solid var(--color-border-strong);
+}
+
+.workflowViewListBranch {
+  color: var(--color-text-secondary);
+  font-family: var(--typography-font-family-mono);
+  font-size: 10.5px;
+}
+
+.workflowViewListName {
+  max-width: 380px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.workflowViewListRequest .workflowViewMono {
+  max-width: 320px;
+  font-size: 11.5px;
+}
+
+.workflowViewListRowSelected > td {
+  background: var(--color-action-primary-subtle) !important;
+}
