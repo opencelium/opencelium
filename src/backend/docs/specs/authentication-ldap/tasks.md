@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): keep the LDAP configuration in the settings API
-- **Criteria:** AL-01 (rules 1, 3 and 4; the test of rule 2 is in task 2), AL-09 (the save; the test of the login is in task 3)
-- **Read:** plan: Modules and packages, Interfaces and contracts, decisions 2, 3, 4; architecture: 6.4, decisions 13, 20, 22, 23, 24, 30, 31
-- **Function:** An installation admin saves and reads the LDAP configuration through the settings API, and each response masks the bind password. A server URL with `ldap` writes a warning to the application log at the save and at each start.
-- **Tests:** SettingListTest (unit, additions); LdapDirectoriesTest (unit); LdapDirectoriesEndpointTest, LdapCloudTest, LdapStartWarningTest (full application)
-- **Hand test:** 1. Start core, and log in as the default admin with curl. 2. Send `PATCH /api/settings` with 1 LDAP configuration and 2 `ldaps` server URLs. 3. Send `GET /api/settings`: the bind password shows `****`, and the timeout shows 5. 4. Send 1 `ldap` server URL without the plain-LDAP option: the problem is `invalid-value`. 5. Send it with the plain-LDAP option, and restart core: the application log shows the warning 2 times.
-- **Size:** approximately 280 lines
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** AL-01, AL-09. **Status:** done
 
 ## Task 2: feat(core): bind to the LDAP server at a save of the LDAP configuration
 - **Criteria:** AL-01 (rule 2)
