@@ -20,7 +20,10 @@ enum AuthError {
 	 */
 	ACCESS_DENIED("access-denied", HttpStatus.FORBIDDEN, "The OpenCelium user has no permission for this request."),
 
-	/** A locked OpenCelium user with the correct password. */
+	/**
+	 * A locked OpenCelium user with the correct password. At the end of a login with a TOTP challenge, a locked user gets
+	 * it only with a correct TOTP code that core did not accept before.
+	 */
 	USER_LOCKED("user-locked", HttpStatus.FORBIDDEN, "The OpenCelium user is locked."),
 
 	/**
@@ -54,7 +57,7 @@ enum AuthError {
 	/**
 	 * A start of the TOTP setup for an OpenCelium user that cannot have TOTP: a user with an OIDC link, a user without a
 	 * password in core, for example an LDAP user, and each user in the cloud mode, where the Service Portal gives the
-	 * second factor.
+	 * second factor. Also each end of a login with a TOTP challenge in the cloud mode.
 	 */
 	TOTP_NOT_AVAILABLE("totp-not-available", HttpStatus.CONFLICT, "TOTP is not available for this OpenCelium user."),
 
@@ -75,7 +78,29 @@ enum AuthError {
 
 	/** A confirmation body that is not JSON, that lacks the TOTP code, or whose TOTP code is too long. */
 	BAD_TOTP_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
-			"The body must be JSON with a TOTP code of at most " + LoginController.MAX_LENGTH + " characters.");
+			"The body must be JSON with a TOTP code of at most " + LoginController.MAX_LENGTH + " characters."),
+
+	/**
+	 * The end of a login with a TOTP code that is not the code of the TOTP secret of the user at this time, that is not
+	 * 6 digits, or that core accepted already for the user. The TOTP challenge stays valid. The status code is 401
+	 * because the request has no session JWT: a 401 here cannot mean a session JWT that is not valid.
+	 */
+	INVALID_TOTP_LOGIN_CODE("invalid-totp-code", HttpStatus.UNAUTHORIZED, "The TOTP code is not correct."),
+
+	/**
+	 * The end of a login with a TOTP challenge that core does not know, that reached its end, that a correct TOTP code
+	 * used already, or whose user does not exist or has TOTP off any more. The HTTP client logs in again with the
+	 * password.
+	 */
+	TOTP_CHALLENGE_ENDED("totp-challenge-ended", HttpStatus.UNAUTHORIZED, "The TOTP challenge ended. Log in again."),
+
+	/**
+	 * An end-of-login body that is not JSON, that lacks the TOTP challenge or the TOTP code, or that has a value that is
+	 * too long.
+	 */
+	BAD_TOTP_LOGIN_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
+			"The body must be JSON with a TOTP challenge and a TOTP code of at most " + LoginController.MAX_LENGTH
+					+ " characters each.");
 
 	static final String CODE_FIELD = "code";
 

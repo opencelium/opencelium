@@ -16,9 +16,10 @@ import io.opencelium.core.user.UserDocument;
  *
  * @param passwordHash the password hash of the user, never the password; {@link #toString()} does not show it
  * @param locked       a locked user starts no session
+ * @param totpOn       the user confirmed a TOTP setup, so a correct password gives a TOTP challenge and no session
  */
 record LoginUser(String userId, TenantId tenantId, String username, String passwordHash, Set<String> roles,
-		boolean locked) implements UserDetails {
+		boolean locked, boolean totpOn) implements UserDetails {
 
 	LoginUser {
 		roles = roles == null ? Set.of() : Set.copyOf(roles);
@@ -26,7 +27,7 @@ record LoginUser(String userId, TenantId tenantId, String username, String passw
 
 	static LoginUser of(UserDocument user) {
 		return new LoginUser(user.id(), TenantId.of(user.tenantId()), user.username(), user.passwordHash(), user.roles(),
-				user.locked());
+				user.locked(), user.isTotpOn());
 	}
 
 	@Override
@@ -53,7 +54,7 @@ record LoginUser(String userId, TenantId tenantId, String username, String passw
 	@Override
 	public String toString() {
 		return "LoginUser[userId=" + userId + ", tenant=" + tenantId + ", username=" + username + ", roles=" + roles
-				+ ", locked=" + locked + "]";
+				+ ", locked=" + locked + ", totpOn=" + totpOn + "]";
 	}
 
 }

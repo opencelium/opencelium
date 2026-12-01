@@ -69,6 +69,9 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	/** The field of the secret reference in the TOTP data, below {@link #TOTP}. */
 	static final String TOTP_SECRET = "secret";
 
+	/** The field of the last accepted time step in the TOTP data, below {@link #TOTP}. */
+	static final String TOTP_LAST_TIME_STEP = "lastTimeStep";
+
 	/**
 	 * The field of the secret ID in a secret reference. Spring Data stores the field of an entity that is named
 	 * {@code id} as {@code _id}, and its query mapper reads the name {@code id} in a path in the same way.

@@ -26,10 +26,11 @@ import io.opencelium.core.tenant.NoCurrentTenantException;
 /**
  * Creates users and changes their passwords, finds or creates the user of an OIDC login, which it refuses when the
  * user is locked or the email of a new user belongs to another user, and starts and confirms the TOTP setup of a local
- * user. Each operation works on the users of the current tenant and stops with {@link NoCurrentTenantException}
- * without one; no operation takes a tenant as a parameter. Passwords arrive as {@code char[]} and are zeroed once
- * hashed, also when the call fails; they are never logged or returned. The login is not part of this service: it reads
- * a user with {@link #findByUsername} or {@link #findByEmail} and compares the password itself.
+ * user, and accepts the time step of a TOTP code at a login. Each operation works on the users of the current tenant
+ * and stops with {@link NoCurrentTenantException} without one; no operation takes a tenant as a parameter. Passwords
+ * arrive as {@code char[]} and are zeroed once hashed, also when the call fails; they are never logged or returned. The
+ * login is not part of this service: it reads a user with {@link #findByUsername} or {@link #findByEmail} and compares
+ * the password itself.
  */
 @Service
 public class UserService {
@@ -158,6 +159,24 @@ public class UserService {
 	public boolean turnOnTotp(String userId, SecretReference setupSecret, List<SecretReference> recoveryCodes,
 			long timeStep) {
 		return users.turnOnTotpIfSetupUnchanged(userId, setupSecret, recoveryCodes, timeStep) == 1;
+	}
+
+	/**
+	 * Accepts the time step of a TOTP code for a user of the current tenant who has TOTP on: the user document holds the
+	 * time step as its last accepted one. The change is 1 conditional update. It does nothing when the time step is not
+	 * later than the last accepted one, so core accepts each TOTP code 1 time, also when 2 requests with the same code
+	 * run at the same time. It does nothing for a user without TOTP on, and for a user whose TOTP secret is not the one
+	 * that the caller compared the TOTP code with, so that a TOTP code of an old TOTP secret cannot pass after the user
+	 * got a new one.
+	 *
+	 * @param userId         the ID of the user
+	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
+	 * @param timeStep       the time step of the TOTP code that the caller accepted
+	 * @return whether the time step was later than the last accepted one for that TOTP secret, so that the user document
+	 *         holds it now
+	 */
+	public boolean useTotpTimeStep(String userId, SecretReference comparedSecret, long timeStep) {
+		return users.useTotpTimeStepIfLater(userId, comparedSecret, timeStep) == 1;
 	}
 
 	/**
