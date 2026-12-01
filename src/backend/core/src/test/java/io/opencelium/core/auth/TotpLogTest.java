@@ -33,11 +33,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * No log line shows a TOTP secret, in its Base32 text or in its otpauth URI: only the setup response shows them. No log
  * line shows a TOTP code of a confirmation, wrong or correct, or a recovery code: only the confirm response shows the
- * recovery codes. The case of the setup is the one of the hand test, 2 setups of the default admin. The case of the
- * confirmation turns on TOTP for a user that the case stores, so that the default admin of the other case keeps no
- * TOTP. The web layer of Spring writes the body of each request and of each response to the log at the level DEBUG,
- * so the cases run with that level, as an operator can set it: core then must write no body of a TOTP endpoint to the
- * log. A code is found in the log only as a whole number, with no digit right before it or right after it.
+ * recovery codes. No log line shows a TOTP challenge, a TOTP code of a login with TOTP on, wrong or correct, or a token
+ * of the session that the correct TOTP code starts. The case of the setup is the one of the hand test, 2 setups of the
+ * default admin. The cases of the confirmation and of the login turn on TOTP for a user that the case stores, so that
+ * the default admin of the other case keeps no TOTP. The web layer of Spring writes the body of each request and of
+ * each response to the log at the level DEBUG, so the cases run with that level, as an operator can set it: core then
+ * must write no body of a TOTP endpoint to the log. A code is found in the log only as a whole number, with no digit
+ * right before it or right after it. The clock of the application is the real clock.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -120,6 +122,49 @@ class TotpLogTest {
 		String log = output.getAll();
 		assertThat(shown).as("the codes in the log")
 			.noneSatisfy(code -> assertThat(log).containsPattern(TotpFixture.asAWholeNumber(code)));
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void totpLoginShowsNoTotpChallengeNoTotpCodeAndNoTokenInTheLogWhenAUserLogsInWithTheWebLogAtDebug(
+			CapturedOutput output) {
+		UserFixture.aUser("kim", "Kim-Password-1").storeIn(tenantRunner, documents);
+		MvcTestResult firstLogin = LoginRequests.logIn(mvc, "kim", "Kim-Password-1");
+		assertThat(firstLogin).as("the login before TOTP is on").hasStatusOk();
+		String totpSecret = LoginRequests.turnOnTotpAndKeepTheSecret(mvc, LoginRequests.sessionJwtOf(firstLogin),
+				Instant.now());
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		LogLevel webLevel = logging.getLoggerConfiguration(WEB_LOGGER).getConfiguredLevel();
+		List<String> codes = new ArrayList<>();
+		List<String> values = new ArrayList<>();
+		logging.setLogLevel(WEB_LOGGER, LogLevel.DEBUG);
+		try {
+			assertThat(logging.getLoggerConfiguration(WEB_LOGGER).getEffectiveLevel()).as("the level of the web log")
+				.isEqualTo(LogLevel.DEBUG);
+			MvcTestResult login = LoginRequests.logIn(mvc, "kim", "Kim-Password-1");
+			assertThat(login).as("the login with the password").hasStatusOk();
+			String totpChallenge = LoginRequests.totpChallengeOf(login);
+			values.add(totpChallenge);
+			String wrongCode = TotpFixture.wrongCode(totpSecret, Instant.now());
+			MvcTestResult wrong = LoginRequests.totpLogin(mvc, totpChallenge, wrongCode);
+			assertThat(wrong).as("the TOTP login with a wrong TOTP code").hasStatus(HttpStatus.UNAUTHORIZED);
+			codes.add(wrongCode);
+			// The confirmation used the TOTP code of the time step of its instant; the code of the step after it is new.
+			String correctCode = TotpFixture.codeOfTimeStep(TotpFixture.secretBytes(totpSecret),
+					TotpFixture.timeStep(Instant.now()) + 1);
+			MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, totpChallenge, correctCode);
+			assertThat(totpLogin).as("the TOTP login with the correct TOTP code").hasStatusOk();
+			codes.add(correctCode);
+			values.add(LoginRequests.sessionJwtOf(totpLogin));
+			values.add(LoginRequests.refreshTokenOf(totpLogin));
+		}
+		finally {
+			logging.setLogLevel(WEB_LOGGER, webLevel);
+		}
+		String log = output.getAll();
+		assertThat(codes).as("the TOTP codes in the log")
+			.noneSatisfy(code -> assertThat(log).containsPattern(TotpFixture.asAWholeNumber(code)));
+		assertThat(log).as("the log").doesNotContain(values);
 	}
 
 }

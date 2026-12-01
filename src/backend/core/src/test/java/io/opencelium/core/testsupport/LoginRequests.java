@@ -18,8 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of a login, of the current OpenCelium user, of a refresh, of a logout, of the exchange of a login
- * code, of the TOTP setup and of its confirmation, for a full-application test with MockMvc. The default admin of the
- * setup exists in each self-host test database: core makes it at the start of an empty database.
+ * code, of the TOTP setup, of its confirmation and of the end of a login with TOTP on, for a full-application test
+ * with MockMvc. The default admin of the setup exists in each self-host test database: core makes it at the start of
+ * an empty database.
  */
 public final class LoginRequests {
 
@@ -39,6 +40,9 @@ public final class LoginRequests {
 
 	/** The confirmation of the TOTP setup of the current OpenCelium user with a TOTP code. */
 	public static final String TOTP_CONFIRM_PATH = "/api/auth/totp/confirm";
+
+	/** The end of a login with TOTP on: the TOTP challenge of the login and a code give the 2 tokens of a session. */
+	public static final String TOTP_LOGIN_PATH = "/api/auth/totp/login";
 
 	private LoginRequests() {
 	}
@@ -188,11 +192,62 @@ public final class LoginRequests {
 	 * @return the response of the confirmation, with the recovery codes
 	 */
 	public static MvcTestResult turnOnTotp(MockMvcTester mvc, String token, Instant at) {
+		return setUpAndConfirmTotp(mvc, token, at).confirm();
+	}
+
+	/**
+	 * Turns on TOTP as {@link #turnOnTotp} does, and gives the Base32 text of the TOTP secret, so that a test
+	 * calculates the TOTP codes of a later login as the authenticator app does. The confirmation used the TOTP code of
+	 * the time step of the instant, so no login accepts that code again.
+	 *
+	 * @param at the time of the clock of the application
+	 */
+	public static String turnOnTotpAndKeepTheSecret(MockMvcTester mvc, String token, Instant at) {
+		return setUpAndConfirmTotp(mvc, token, at).totpSecret();
+	}
+
+	/** A TOTP setup, and its confirmation with the TOTP code that the authenticator app shows at the instant. */
+	private static ConfirmedTotp setUpAndConfirmTotp(MockMvcTester mvc, String token, Instant at) {
 		MvcTestResult setup = totpSetup(mvc, token);
 		assertThat(setup).as("the TOTP setup").hasStatusOk();
-		MvcTestResult confirm = totpConfirm(mvc, token, TotpFixture.code(totpSecretOf(setup), at));
+		String totpSecret = totpSecretOf(setup);
+		MvcTestResult confirm = totpConfirm(mvc, token, TotpFixture.code(totpSecret, at));
 		assertThat(confirm).as("the confirmation of the TOTP setup").hasStatusOk();
-		return confirm;
+		return new ConfirmedTotp(totpSecret, confirm);
+	}
+
+	/**
+	 * @param totpSecret the Base32 text of the TOTP secret of the setup
+	 * @param confirm    the response of the confirmation, with the recovery codes
+	 */
+	private record ConfirmedTotp(String totpSecret, MvcTestResult confirm) {
+
+	}
+
+	/**
+	 * The value of the field {@code totpChallenge} in the response of a login with TOTP on: a JSON text that the HTTP
+	 * client gives back with the TOTP code.
+	 */
+	public static String totpChallengeOf(MvcTestResult response) {
+		assertThat(response).as("a response with a TOTP challenge").bodyJson().hasPath("$.totpChallenge");
+		Object totpChallenge = JsonPath.read(bodyOf(response), "$.totpChallenge");
+		assertThat(totpChallenge).as("the field totpChallenge").isInstanceOf(String.class);
+		return (String) totpChallenge;
+	}
+
+	/** The end of a login with the TOTP challenge of the login and a code, as the HTTP client sends it, without a token. */
+	public static MvcTestResult totpLogin(MockMvcTester mvc, String totpChallenge, String code) {
+		return totpLoginWithBody(mvc, totpLoginBody(totpChallenge, code));
+	}
+
+	/** The end of a login with the text as the JSON body, also a text that is not JSON, and without a token. */
+	public static MvcTestResult totpLoginWithBody(MockMvcTester mvc, String body) {
+		return mvc.post().uri(TOTP_LOGIN_PATH).contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/** The JSON body of the end of a login; the TOTP challenge and the code must need no JSON escape. */
+	public static String totpLoginBody(String totpChallenge, String code) {
+		return "{\"totpChallenge\": \"" + totpChallenge + "\", \"code\": \"" + code + "\"}";
 	}
 
 }

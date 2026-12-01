@@ -25,7 +25,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Turn on TOTP for the default admin as in task 4. 2. Log in as the default admin: the response holds a TOTP challenge and no session JWT. 3. Send `POST /api/auth/totp/login` with a wrong TOTP code: the problem is `invalid-totp-code`. 4. Send the TOTP challenge with the TOTP code of the app: the response holds a session JWT. 5. Send the same TOTP challenge again: the problem is `totp-challenge-ended`.
 - **Size:** approximately 340 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): add the recovery codes and the TOTP block to the TOTP login
 - **Criteria:** AT-05 (rule 3), AT-06
