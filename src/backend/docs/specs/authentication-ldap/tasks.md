@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core, and log in as the default admin with curl. 2. Send `PATCH /api/settings` with 1 LDAP configuration and 2 `ldaps` server URLs. 3. Send `GET /api/settings`: the bind password shows `****`, and the timeout shows 5. 4. Send 1 `ldap` server URL without the plain-LDAP option: the problem is `invalid-value`. 5. Send it with the plain-LDAP option, and restart core: the application log shows the warning 2 times.
 - **Size:** approximately 280 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): bind to the LDAP server at a save of the LDAP configuration
 - **Criteria:** AL-01 (rule 2)

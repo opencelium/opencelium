@@ -1,5 +1,6 @@
 package io.opencelium.core.settings;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,12 +13,19 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.settings.SettingList.ItemField;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * A setting with a list of items: the form of a change, the mask of a read, the secret that an item keeps, and the
  * secrets to delete after an update. The list of the cases is a list of accounts at remote systems: each item has an
  * ID, a name, the address of the remote system, a password for it, and an option that is off by default. The
  * database keeps the password of an item as a secret reference with the owner and the secret ID.
+ * <p>
+ * A field of an item can hold a list of texts, with bounds for each text and for the number of texts. The ID field
+ * and the secret field are not lists. A list of texts can be the address of the secret: an item without a secret
+ * keeps the stored secret only when the stored item has each text of its address, compared exactly. An item that
+ * removes a text or gives the texts in another order keeps the secret; an item with a new text must give the secret
+ * again.
  */
 class SettingListTest {
 
@@ -30,6 +38,8 @@ class SettingListTest {
 	private static final String ADDRESS_A = "https://a.example.com";
 
 	private static final String ADDRESS_B = "https://b.example.com";
+
+	private static final String ADDRESS_C = "https://c.example.com";
 
 	@Test
 	void validateAcceptsTheListWhenEachItemHasEachFieldInItsForm() {
@@ -191,6 +201,190 @@ class SettingListTest {
 		var after = List.of(with(stored("a", ADDRESS_A, "secret-of-a"), "name", "Renamed account"));
 
 		assertThat(ACCOUNTS.removedSecrets(before, after)).isEmpty();
+	}
+
+	@Test
+	void validateAcceptsAListOfTextsWhenTheNumberOfTextsAndEachTextAreInsideTheBounds() {
+		SettingList accounts = mirroredAccounts();
+
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(ADDRESS_A), newPassword())))).isTrue();
+		assertThat(accounts
+			.validate(List.of(mirroredChange("a", List.of(ADDRESS_A, ADDRESS_B, ADDRESS_C), newPassword())))).isTrue();
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of("h", "h".repeat(40)), newPassword()))))
+			.isTrue();
+	}
+
+	@Test
+	void validateRefusesAListOfTextsWhenTheNumberOfTextsIsOutsideTheBounds() {
+		SettingList accounts = mirroredAccounts();
+
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(), newPassword())))).isFalse();
+		assertThat(accounts.validate(List.of(mirroredChange("a",
+				List.of(ADDRESS_A, ADDRESS_B, ADDRESS_C, "https://d.example.com"), newPassword()))))
+			.isFalse();
+	}
+
+	@Test
+	void validateRefusesAListOfTextsWhenATextIsOutsideItsBounds() {
+		SettingList accounts = mirroredAccounts();
+
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(ADDRESS_A, ""), newPassword())))).isFalse();
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(ADDRESS_A, "h".repeat(41)), newPassword()))))
+			.isFalse();
+	}
+
+	@Test
+	void validateRefusesAListOfTextsWhenATextHasAControlCharacter() {
+		SettingList accounts = mirroredAccounts();
+
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(ADDRESS_A + "\n"), newPassword()))))
+			.isFalse();
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(ADDRESS_A + "\u0000"), newPassword()))))
+			.isFalse();
+	}
+
+	@Test
+	void validateRefusesAListOfTextsWhenAnElementIsNotAText() {
+		SettingList accounts = mirroredAccounts();
+
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(ADDRESS_A, 5), newPassword())))).isFalse();
+		assertThat(accounts.validate(List.of(mirroredChange("a", Arrays.asList(ADDRESS_A, null), newPassword()))))
+			.isFalse();
+		assertThat(accounts.validate(List.of(mirroredChange("a", List.of(List.of(ADDRESS_A)), newPassword()))))
+			.isFalse();
+	}
+
+	@Test
+	void validateRefusesAListOfTextsWhenTheValueIsOneText() {
+		Map<String, Object> change = mirroredChange("a", List.of(ADDRESS_A), newPassword());
+		change.put("addresses", ADDRESS_A);
+
+		assertThat(mirroredAccounts().validate(List.of(change))).isFalse();
+	}
+
+	@Test
+	void validateRefusesAnItemWhenItHasNoListOfTexts() {
+		Map<String, Object> change = mirroredChange("a", List.of(ADDRESS_A), newPassword());
+		change.remove("addresses");
+
+		assertThat(mirroredAccounts().validate(List.of(change))).isFalse();
+	}
+
+	@Test
+	void constructorThrowsIllegalArgumentExceptionWhenTheIdFieldIsAListOfTexts() {
+		List<ItemField> fields = List.of(ItemField.textList("id", 1, 20, 1, 3),
+				new ItemField("name", SettingType.TEXT, null, 1, 50));
+
+		assertThatExceptionOfType(IllegalArgumentException.class)
+			.isThrownBy(() -> new SettingList(fields, "id", null, null));
+	}
+
+	@Test
+	void constructorThrowsIllegalArgumentExceptionWhenTheSecretFieldIsAListOfTexts() {
+		List<ItemField> fields = List.of(new ItemField("id", SettingType.TEXT, null, 1, 20),
+				new ItemField("address", SettingType.TEXT, null, 1, 200), ItemField.textList("password", 1, 100, 1, 3));
+
+		assertThatExceptionOfType(IllegalArgumentException.class)
+			.isThrownBy(() -> new SettingList(fields, "id", "password", "address"));
+	}
+
+	@Test
+	void maskedShowsEachTextOfAListOfTextsInTheStoredOrder() {
+		List<Map<String, Object>> read = mirroredAccounts()
+			.masked(List.of(mirroredStored("a", List.of(ADDRESS_B, ADDRESS_A), "secret-of-a")));
+
+		assertThat(read).containsExactly(
+				Map.of("id", "a", "addresses", List.of(ADDRESS_B, ADDRESS_A), "password", "****", "active", false));
+		assertThat(read.toString()).doesNotContain("secret-of-a");
+	}
+
+	@Test
+	void keptSecretsKeepsTheStoredSecretWhenTheItemHasNoSecretAndTheSameTextsInTheAddress() {
+		var stored = List.of(mirroredStored("a", List.of(ADDRESS_A, ADDRESS_B), "secret-of-a"));
+		var change = List.of(with(mirroredChange("a", List.of(ADDRESS_A, ADDRESS_B), null), "active", true));
+
+		assertThat(mirroredAccounts().keptSecrets(stored, change))
+			.contains(Map.of("a", new SecretReference(TenantId.SYSTEM, "secret-of-a")));
+	}
+
+	@Test
+	void keptSecretsKeepsTheStoredSecretWhenTheItemHasNoSecretAndRemovesATextOfTheAddress() {
+		var stored = List.of(mirroredStored("a", List.of(ADDRESS_A, ADDRESS_B), "secret-of-a"));
+		var change = List.of(mirroredChange("a", List.of(ADDRESS_B), null));
+
+		assertThat(mirroredAccounts().keptSecrets(stored, change))
+			.contains(Map.of("a", new SecretReference(TenantId.SYSTEM, "secret-of-a")));
+	}
+
+	@Test
+	void keptSecretsKeepsTheStoredSecretWhenTheItemHasNoSecretAndTheTextsOfTheAddressInAnotherOrder() {
+		var stored = List.of(mirroredStored("a", List.of(ADDRESS_A, ADDRESS_B, ADDRESS_C), "secret-of-a"));
+		var change = List.of(mirroredChange("a", List.of(ADDRESS_C, ADDRESS_A, ADDRESS_B), null));
+
+		assertThat(mirroredAccounts().keptSecrets(stored, change))
+			.contains(Map.of("a", new SecretReference(TenantId.SYSTEM, "secret-of-a")));
+	}
+
+	@Test
+	void keptSecretsIsEmptyWhenTheItemHasNoSecretAndANewTextInTheAddress() {
+		SettingList accounts = mirroredAccounts();
+		var stored = List.of(mirroredStored("a", List.of(ADDRESS_A, ADDRESS_B), "secret-of-a"));
+
+		assertThat(accounts.keptSecrets(stored, List.of(mirroredChange("a", List.of(ADDRESS_A, ADDRESS_B, ADDRESS_C),
+				null))))
+			.as("an added text")
+			.isEmpty();
+		assertThat(accounts.keptSecrets(stored, List.of(mirroredChange("a", List.of(ADDRESS_A, ADDRESS_C), null))))
+			.as("a replaced text")
+			.isEmpty();
+	}
+
+	@Test
+	void keptSecretsIsEmptyWhenATextOfTheAddressDiffersFromTheStoredTextOnlyInTheCaseOfALetter() {
+		var stored = List.of(mirroredStored("a", List.of(ADDRESS_A, ADDRESS_B), "secret-of-a"));
+		var change = List.of(mirroredChange("a", List.of("https://A.example.com", ADDRESS_B), null));
+
+		assertThat(mirroredAccounts().keptSecrets(stored, change)).isEmpty();
+	}
+
+	@Test
+	void keptSecretsKeepsNoSecretWhenTheItemGivesANewSecretWithANewTextInTheAddress() {
+		var stored = List.of(mirroredStored("a", List.of(ADDRESS_A, ADDRESS_B), "secret-of-a"));
+		var change = List.of(mirroredChange("a", List.of(ADDRESS_A, ADDRESS_B, ADDRESS_C), newPassword()));
+
+		assertThat(mirroredAccounts().keptSecrets(stored, change)).contains(Map.of());
+	}
+
+	/**
+	 * The list of the cases with a list of texts: accounts at remote systems with 1 to 3 mirrors. Each item has an
+	 * ID, the address of each mirror as a text of 1 to 40 characters, a password that each mirror gets, and an option
+	 * that is off by default. The addresses are the address of the password.
+	 */
+	private static SettingList mirroredAccounts() {
+		return new SettingList(List.of(new ItemField("id", SettingType.TEXT, null, 1, 20),
+				ItemField.textList("addresses", 1, 40, 1, 3),
+				new ItemField("password", SettingType.SECRET, null, 1, 100),
+				new ItemField("active", SettingType.BOOLEAN, false, 0, 0)), "id", "password", "addresses");
+	}
+
+	/** An item of a change of the mirrored accounts; without the password when {@code password} is null. */
+	private static Map<String, Object> mirroredChange(String id, List<?> addresses, String password) {
+		Map<String, Object> item = new LinkedHashMap<>();
+		item.put("id", id);
+		item.put("addresses", addresses);
+		if (password != null) {
+			item.put("password", password);
+		}
+		return item;
+	}
+
+	/** An item of the mirrored accounts as the database keeps it: the password is a secret reference. */
+	private static Map<String, Object> mirroredStored(String id, List<String> addresses, String secretId) {
+		Map<String, Object> item = new LinkedHashMap<>();
+		item.put("id", id);
+		item.put("addresses", addresses);
+		item.put("password", Map.of("owner", TenantId.SYSTEM.value(), "id", secretId));
+		return item;
 	}
 
 	/** An item of a change as the JSON parser gives it; without the password when {@code password} is null. */

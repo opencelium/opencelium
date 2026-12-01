@@ -234,6 +234,24 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			}
 		}
 
+		/**
+		 * A field whose value is a list of texts, for example the server URLs of a directory. Each text has the rule
+		 * of {@link SettingType#TEXT} with the bounds {@code min} and {@code max}, and the number of texts is inside
+		 * {@code minCount} and {@code maxCount}. The field has no default, so each item must give it. It is neither
+		 * the ID field nor the secret field of a list. It can be the address field: each text is then 1 address of
+		 * the secret of the item.
+		 *
+		 * @param name     the name of the field in the JSON form of an item
+		 * @param min      the lower bound of the number of characters of each text
+		 * @param max      the upper bound of the number of characters of each text
+		 * @param minCount the lower bound of the number of texts
+		 * @param maxCount the upper bound of the number of texts
+		 * @return the field
+		 */
+		public static ItemField textList(String name, int min, int max, int minCount, int maxCount) {
+			throw new UnsupportedOperationException("A field with a list of texts is not implemented yet.");
+		}
+
 	}
 
 }
