@@ -34,7 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * No log line shows a TOTP secret, in its Base32 text or in its otpauth URI: only the setup response shows them. No log
  * line shows a TOTP code of a confirmation, wrong or correct, or a recovery code: only the confirm response shows the
  * recovery codes. No log line shows a TOTP challenge, a TOTP code of a login with TOTP on, wrong or correct, or a token
- * of the session that the correct TOTP code starts. The case of the setup is the one of the hand test, 2 setups of the
+ * of the session that the correct TOTP code starts. No log line shows a recovery code of a login, unused, used or
+ * wrong, and no code that the TOTP block refuses. The case of the setup is the one of the hand test, 2 setups of the
  * default admin. The cases of the confirmation and of the login turn on TOTP for a user that the case stores, so that
  * the default admin of the other case keeps no TOTP. The web layer of Spring writes the body of each request and of
  * each response to the log at the level DEBUG, so the cases run with that level, as an operator can set it: core then
@@ -46,6 +47,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TotpLogTest {
 
 	private static final String WEB_LOGGER = "org.springframework.web";
+
+	/** The default of the setting {@code totp.max-wrong-codes}. */
+	private static final int DEFAULT_LIMIT = 5;
 
 	@TempDir
 	static Path dataDir;
@@ -163,6 +167,101 @@ class TotpLogTest {
 		}
 		String log = output.getAll();
 		assertThat(codes).as("the TOTP codes in the log")
+			.noneSatisfy(code -> assertThat(log).containsPattern(TotpFixture.asAWholeNumber(code)));
+		assertThat(log).as("the log").doesNotContain(values);
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void totpLoginShowsNoRecoveryCodeNoTotpChallengeAndNoTokenInTheLogWhenARecoveryCodeEndsTheLoginWithTheWebLogAtDebug(
+			CapturedOutput output) {
+		UserFixture.aUser("lee", "Lee-Password-1").storeIn(tenantRunner, documents);
+		MvcTestResult firstLogin = LoginRequests.logIn(mvc, "lee", "Lee-Password-1");
+		assertThat(firstLogin).as("the login before TOTP is on").hasStatusOk();
+		LoginRequests.TotpData totpData = LoginRequests.turnOnTotpAndKeepTheTotpData(mvc,
+				LoginRequests.sessionJwtOf(firstLogin), Instant.now());
+		List<String> codes = new ArrayList<>(totpData.recoveryCodes());
+		List<String> values = new ArrayList<>();
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		LogLevel webLevel = logging.getLoggerConfiguration(WEB_LOGGER).getConfiguredLevel();
+		logging.setLogLevel(WEB_LOGGER, LogLevel.DEBUG);
+		try {
+			assertThat(logging.getLoggerConfiguration(WEB_LOGGER).getEffectiveLevel()).as("the level of the web log")
+				.isEqualTo(LogLevel.DEBUG);
+			String recoveryCode = totpData.recoveryCodes().getFirst();
+			MvcTestResult login = LoginRequests.logIn(mvc, "lee", "Lee-Password-1");
+			assertThat(login).as("the login with the password").hasStatusOk();
+			String totpChallenge = LoginRequests.totpChallengeOf(login);
+			values.add(totpChallenge);
+			MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, totpChallenge, recoveryCode);
+			assertThat(totpLogin).as("the login with an unused recovery code").hasStatusOk();
+			values.add(LoginRequests.sessionJwtOf(totpLogin));
+			values.add(LoginRequests.refreshTokenOf(totpLogin));
+			MvcTestResult secondLogin = LoginRequests.logIn(mvc, "lee", "Lee-Password-1");
+			assertThat(secondLogin).as("the second login with the password").hasStatusOk();
+			String secondChallenge = LoginRequests.totpChallengeOf(secondLogin);
+			values.add(secondChallenge);
+			MvcTestResult used = LoginRequests.totpLogin(mvc, secondChallenge, recoveryCode);
+			assertThat(used).as("the login with the used recovery code").hasStatus(HttpStatus.UNAUTHORIZED);
+			String wrongCode = TotpFixture.wrongRecoveryCode(totpData.recoveryCodes());
+			MvcTestResult wrong = LoginRequests.totpLogin(mvc, secondChallenge, wrongCode);
+			assertThat(wrong).as("the login with a wrong recovery code").hasStatus(HttpStatus.UNAUTHORIZED);
+			codes.add(wrongCode);
+		}
+		finally {
+			logging.setLogLevel(WEB_LOGGER, webLevel);
+		}
+		String log = output.getAll();
+		assertThat(codes).as("the recovery codes in the log")
+			.noneSatisfy(code -> assertThat(log).containsPattern(TotpFixture.asAWholeNumber(code)));
+		assertThat(log).as("the log").doesNotContain(values);
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void totpLoginShowsNoCodeAndNoTotpChallengeInTheLogWhenTheTotpBlockRefusesTheCodesWithTheWebLogAtDebug(
+			CapturedOutput output) {
+		UserFixture.aUser("max", "Max-Password-1").storeIn(tenantRunner, documents);
+		MvcTestResult firstLogin = LoginRequests.logIn(mvc, "max", "Max-Password-1");
+		assertThat(firstLogin).as("the login before TOTP is on").hasStatusOk();
+		LoginRequests.TotpData totpData = LoginRequests.turnOnTotpAndKeepTheTotpData(mvc,
+				LoginRequests.sessionJwtOf(firstLogin), Instant.now());
+		List<String> codes = new ArrayList<>(totpData.recoveryCodes());
+		List<String> values = new ArrayList<>();
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		LogLevel webLevel = logging.getLoggerConfiguration(WEB_LOGGER).getConfiguredLevel();
+		logging.setLogLevel(WEB_LOGGER, LogLevel.DEBUG);
+		try {
+			assertThat(logging.getLoggerConfiguration(WEB_LOGGER).getEffectiveLevel()).as("the level of the web log")
+				.isEqualTo(LogLevel.DEBUG);
+			MvcTestResult login = LoginRequests.logIn(mvc, "max", "Max-Password-1");
+			assertThat(login).as("the login with the password").hasStatusOk();
+			String totpChallenge = LoginRequests.totpChallengeOf(login);
+			values.add(totpChallenge);
+			String wrongCode = TotpFixture.wrongCode(totpData.totpSecret(), Instant.now());
+			codes.add(wrongCode);
+			for (int wrong = 1; wrong < DEFAULT_LIMIT; wrong++) {
+				assertThat(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode))
+					.as("the login with the wrong TOTP code %d", wrong).hasStatus(HttpStatus.UNAUTHORIZED);
+			}
+			assertThat(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode))
+				.as("the login with the wrong TOTP code that reaches the limit")
+				.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+			// The confirmation used the TOTP code of the time step of its instant; the code of the step after it is new.
+			String correctCode = TotpFixture.codeOfTimeStep(TotpFixture.secretBytes(totpData.totpSecret()),
+					TotpFixture.timeStep(Instant.now()) + 1);
+			codes.add(correctCode);
+			assertThat(LoginRequests.totpLogin(mvc, totpChallenge, correctCode))
+				.as("the login with the correct TOTP code during the block").hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+			assertThat(LoginRequests.totpLogin(mvc, totpChallenge, totpData.recoveryCodes().getFirst()))
+				.as("the login with an unused recovery code during the block")
+				.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+		}
+		finally {
+			logging.setLogLevel(WEB_LOGGER, webLevel);
+		}
+		String log = output.getAll();
+		assertThat(codes).as("the codes in the log")
 			.noneSatisfy(code -> assertThat(log).containsPattern(TotpFixture.asAWholeNumber(code)));
 		assertThat(log).as("the log").doesNotContain(values);
 	}

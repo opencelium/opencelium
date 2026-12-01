@@ -81,11 +81,20 @@ enum AuthError {
 			"The body must be JSON with a TOTP code of at most " + LoginController.MAX_LENGTH + " characters."),
 
 	/**
-	 * The end of a login with a TOTP code that is not the code of the TOTP secret of the user at this time, that is not
-	 * 6 digits, or that core accepted already for the user. The TOTP challenge stays valid. The status code is 401
-	 * because the request has no session JWT: a 401 here cannot mean a session JWT that is not valid.
+	 * The end of a login with a code that is not a TOTP code of the TOTP secret of the user at this time, that is not a
+	 * recovery code that the user has not used, or that core accepted already for the user: a TOTP code of a time step
+	 * that is not later than the last accepted one, or a recovery code that a login used. The TOTP challenge stays
+	 * valid. The status code is 401 because the request has no session JWT: a 401 here cannot mean a session JWT that
+	 * is not valid.
 	 */
 	INVALID_TOTP_LOGIN_CODE("invalid-totp-code", HttpStatus.UNAUTHORIZED, "The TOTP code is not correct."),
+
+	/**
+	 * A code of a user whose TOTP block is on: too many wrong codes came. Core compares no code and uses no recovery
+	 * code, also for a code that is correct. The wrong code that reaches the limit gets it too.
+	 */
+	TOTP_BLOCKED("totp-blocked", HttpStatus.TOO_MANY_REQUESTS,
+			"Too many wrong codes. The OpenCelium user cannot log in with a code for a while."),
 
 	/**
 	 * The end of a login with a TOTP challenge that core does not know, that reached its end, that a correct TOTP code

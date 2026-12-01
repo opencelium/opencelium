@@ -3,6 +3,7 @@ package io.opencelium.core.testsupport.fixture;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
@@ -31,6 +32,11 @@ public final class TotpFixture {
 	private static final int DIGITS = 6;
 
 	private static final int CODE_MODULUS = 1_000_000;
+
+	/** The number of the 10-digit values of a recovery code: 10,000,000,000. */
+	private static final long RECOVERY_CODE_VALUES = 10_000_000_000L;
+
+	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private TotpFixture() {
 	}
@@ -107,6 +113,19 @@ public final class TotpFixture {
 			candidate = (candidate + 1) % CODE_MODULUS;
 		}
 		return String.format("%0" + DIGITS + "d", candidate);
+	}
+
+	/**
+	 * A random value of 10 digits, the form of a recovery code, that is not 1 of the recovery codes: a wrong recovery
+	 * code for the OpenCelium user of these recovery codes.
+	 */
+	public static String wrongRecoveryCode(List<String> recoveryCodes) {
+		String code;
+		do {
+			code = String.format("%010d", Math.floorMod(RANDOM.nextLong(), RECOVERY_CODE_VALUES));
+		}
+		while (recoveryCodes.contains(code));
+		return code;
 	}
 
 	/**

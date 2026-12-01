@@ -30,8 +30,8 @@ import io.opencelium.core.settings.SettingList.ItemField;
  * shows {@value #MASK} for it, and no method of this class gives the plaintext. A list setting keeps a secret
  * reference in the secret field of each item, and a read shows {@value #MASK} there.
  * <p>
- * A feature outside the package reads a list setting through {@link SettingReader}, which this class implements and
- * which has no method that changes a setting.
+ * A feature outside the package reads a list setting or an integer setting through {@link SettingReader}, which this
+ * class implements and which has no method that changes a setting.
  */
 final class SettingsService implements SettingReader {
 
@@ -81,6 +81,25 @@ final class SettingsService implements SettingReader {
 			return definition.defaultValue() instanceof List<?> defaults ? itemsOf(defaults) : List.of();
 		}
 		return definition.list().withReferences(documentsIn(stored));
+	}
+
+	/** The integer of a setting for a feature: the database value, or the default when the database has none. */
+	@Override
+	public int integer(String key) {
+		SettingDefinition definition = registry.definition(key)
+			.filter(declared -> declared.type() == SettingType.INTEGER)
+			.orElseThrow(() -> new IllegalArgumentException("The setting key " + key + " is not an integer setting."));
+		Object stored = storedValue(definition);
+		if (stored != null) {
+			if (stored instanceof Number number) {
+				return number.intValue();
+			}
+			throw new IllegalStateException("The stored value of the integer setting " + key + " is not a number.");
+		}
+		if (definition.defaultValue() instanceof Number number) {
+			return number.intValue();
+		}
+		throw new IllegalStateException("The integer setting " + key + " has no value and no default.");
 	}
 
 	/**

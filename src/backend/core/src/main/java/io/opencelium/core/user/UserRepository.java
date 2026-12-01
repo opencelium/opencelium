@@ -124,26 +124,100 @@ class UserRepository {
 	}
 
 	/**
-	 * Stores the time step of a TOTP code that the caller accepted, in 1 conditional update: the user must have TOTP on,
-	 * the TOTP secret of the user must still be the one that the caller compared the TOTP code with, and the time step
-	 * must be later than the last accepted one. Thus of 2 logins with the same TOTP code, or with codes of 2 time steps,
-	 * that run at the same time, each time step is accepted once. A TOTP code that is not later than the last accepted
-	 * one is a code that core accepted already, and a TOTP code of an old TOTP secret cannot pass after the user got a
-	 * new TOTP secret.
+	 * Stores the time step of a TOTP code that the caller accepted, and sets the wrong-code count of the TOTP block to 0,
+	 * in 1 conditional update: the user must have TOTP on, the TOTP secret of the user must still be the one that the
+	 * caller compared the TOTP code with, the time step must be later than the last accepted one, and no TOTP block may
+	 * be on at the instant. Thus of 2 logins with the same TOTP code, or with codes of 2 time steps, that run at the same
+	 * time, each time step is accepted once. A TOTP code that is not later than the last accepted one is a code that core
+	 * accepted already, a TOTP code of an old TOTP secret cannot pass after the user got a new TOTP secret, and a TOTP
+	 * code cannot pass after a block started since the caller read the user.
 	 *
 	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
 	 * @param timeStep       the time step of the TOTP code that the caller accepted
-	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret} and had an older last
-	 *         accepted time step, else 0
+	 * @param now            the instant of the TOTP code
+	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret}, had an older last accepted
+	 *         time step and has no TOTP block on at the instant, else 0
 	 */
-	long useTotpTimeStepIfLater(String id, SecretReference comparedSecret, long timeStep) {
+	long useTotpTimeStepIfLater(String id, SecretReference comparedSecret, long timeStep, Instant now) {
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
 							.is(comparedSecret.id()),
-						where(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP).lt(timeStep)),
-				new Update().set(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP, timeStep));
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP).lt(timeStep),
+						noBlockAt(now)),
+				new Update().set(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP, timeStep)
+					.set(blockField(UserDocument.BLOCK_WRONG_CODES), 0));
+	}
+
+	/**
+	 * Removes the secret reference of a recovery code from the user and sets the wrong-code count of the TOTP block to 0,
+	 * in 1 conditional update: the user must have TOTP on, the recovery code must still be one of the unused recovery
+	 * codes, and no TOTP block may be on at the instant. Thus of 2 logins with the same recovery code that run at the same
+	 * time, only 1 uses it, and a recovery code cannot pass after a block started since the caller read the user.
+	 *
+	 * @param used the secret reference of the recovery code that the caller compared the code with
+	 * @param now  the instant of the code
+	 * @return 1 if the user exists, has TOTP on, still holds the secret reference and has no TOTP block on at the
+	 *         instant, else 0
+	 */
+	long useRecoveryCodeIfUnused(String id, SecretReference used, Instant now) {
+		return documents.update(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_RECOVERY_CODES + "." + UserDocument.SECRET_ID)
+							.is(used.id()),
+						noBlockAt(now)),
+				new Update().pull(UserDocument.TOTP + "." + UserDocument.TOTP_RECOVERY_CODES, used)
+					.set(blockField(UserDocument.BLOCK_WRONG_CODES), 0));
+	}
+
+	/**
+	 * Replaces the TOTP block of a user that has TOTP on and whose TOTP block is still the one that the caller read, in
+	 * 1 conditional update. Thus of requests that take an attempt at the same time, each one gets its own count, 1 after
+	 * the other, and only the requests that the limit allows get an attempt. A user document without a TOTP block holds
+	 * the count 0 and no end.
+	 *
+	 * @param read    the TOTP block that the caller read
+	 * @param changed the new TOTP block
+	 * @return 1 if the user exists, has TOTP on and has the TOTP block that the caller read, else 0
+	 */
+	long replaceTotpBlockIfUnchanged(String id, TotpBlock read, TotpBlock changed) {
+		Criteria wrongCodes = where(blockField(UserDocument.BLOCK_WRONG_CODES));
+		return documents.update(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						read.wrongCodes() == 0 ? wrongCodes.in(0, null) : wrongCodes.is(read.wrongCodes()),
+						where(blockField(UserDocument.BLOCK_END)).is(read.end())),
+				new Update().set(UserDocument.TOTP + "." + UserDocument.TOTP_BLOCK, changed));
+	}
+
+	/**
+	 * Replaces the TOTP block of a user that has TOTP on, whatever the TOTP block holds now. It writes the start of a
+	 * block after a wrong code that reached the limit. It can overwrite a newer TOTP block, for example the count 0 of a
+	 * correct code that came in between.
+	 *
+	 * @return 1 if the user exists and has TOTP on, else 0
+	 */
+	long replaceTotpBlock(String id, TotpBlock changed) {
+		return documents.update(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name())),
+				new Update().set(UserDocument.TOTP + "." + UserDocument.TOTP_BLOCK, changed));
+	}
+
+	/**
+	 * Sets the wrong-code count of the TOTP block of a user to 0, in 1 conditional update: the user must have TOTP on and
+	 * no TOTP block may be on at the instant.
+	 *
+	 * @return 1 if the user exists, has TOTP on and has no TOTP block on at the instant, else 0
+	 */
+	long resetWrongCodesIfNoBlock(String id, Instant now) {
+		return documents.update(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						noBlockAt(now)),
+				new Update().set(blockField(UserDocument.BLOCK_WRONG_CODES), 0));
 	}
 
 	Optional<UserDocument> findById(String id) {
@@ -175,6 +249,17 @@ class UserRepository {
 				new Update().set(UserDocument.PASSWORD_HASH, passwordHash)
 						.set(UserDocument.PASSWORD_ISSUED_AT, issuedAt).set(UserDocument.MUST_CHANGE_PASSWORD, false)
 						.set(UserDocument.LOCKED, false));
+	}
+
+	/** The condition that no TOTP block is on at the instant: the block never started, or its end is not later. */
+	private static Criteria noBlockAt(Instant at) {
+		return new Criteria().orOperator(where(blockField(UserDocument.BLOCK_END)).is(null),
+				where(blockField(UserDocument.BLOCK_END)).lte(at));
+	}
+
+	/** The path of a field of the TOTP block in the user document. */
+	private static String blockField(String field) {
+		return UserDocument.TOTP + "." + UserDocument.TOTP_BLOCK + "." + field;
 	}
 
 	private static Criteria generatedUnchangedBefore(Instant cutoff) {
