@@ -24,7 +24,8 @@ import io.opencelium.core.user.UserService;
  * The start of the TOTP setup of the current OpenCelium user: the user of the session JWT of the request. The
  * response holds a new TOTP secret as text and as an otpauth URI. It is the only response that shows the TOTP secret,
  * so the response is not cached: Spring Security gives each response the header {@code Cache-Control: no-store}. A
- * second setup replaces the unconfirmed TOTP secret, and core deletes the replaced secret.
+ * second setup replaces the unconfirmed TOTP secret, and core deletes the replaced secret. A user with TOTP on gets the
+ * error response {@code totp-on}, and its TOTP data stays.
  * <p>
  * The setup is for a local OpenCelium user only: a user with an OIDC link, and a user without a password in core,
  * get the error response {@code totp-not-available}. So does each user in the cloud mode, which core refuses before it
@@ -62,8 +63,8 @@ final class TotpSetupController {
 	}
 
 	/**
-	 * @throws TotpRefusedException  when the setup is not available for the user, or the user does not exist any more;
-	 *                               {@link #refuse} gives the response
+	 * @throws TotpRefusedException  when the setup is not available for the user, TOTP is on for the user, or the user
+	 *                               does not exist any more; {@link #refuse} gives the response
 	 * @throws IllegalStateException when each try finds other TOTP data of the user than the one before it
 	 */
 	@PostMapping(PATH)
@@ -78,6 +79,10 @@ final class TotpSetupController {
 			if (!user.isLocal()) {
 				throw new TotpRefusedException(AuthError.TOTP_NOT_AVAILABLE,
 						"the OpenCelium user " + user.id() + " has an OIDC link or no password in core");
+			}
+			if (user.isTotpOn()) {
+				throw new TotpRefusedException(AuthError.TOTP_ON,
+						"the OpenCelium user " + user.id() + " has TOTP on");
 			}
 			Optional<NewTotpSecret> started = start(principal, user);
 			if (started.isPresent()) {

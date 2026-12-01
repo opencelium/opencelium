@@ -1,6 +1,8 @@
 package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
 
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
@@ -10,13 +12,14 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.setup.SetupContext;
+import io.opencelium.core.testsupport.fixture.TotpFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of a login, of the current OpenCelium user, of a refresh, of a logout, of the exchange of a login
- * code and of the TOTP setup, for a full-application test with MockMvc. The default admin of the setup exists in each
- * self-host test database: core makes it at the start of an empty database.
+ * code, of the TOTP setup and of its confirmation, for a full-application test with MockMvc. The default admin of the
+ * setup exists in each self-host test database: core makes it at the start of an empty database.
  */
 public final class LoginRequests {
 
@@ -33,6 +36,9 @@ public final class LoginRequests {
 
 	/** The start of the TOTP setup of the current OpenCelium user. */
 	public static final String TOTP_SETUP_PATH = "/api/auth/totp/setup";
+
+	/** The confirmation of the TOTP setup of the current OpenCelium user with a TOTP code. */
+	public static final String TOTP_CONFIRM_PATH = "/api/auth/totp/confirm";
 
 	private LoginRequests() {
 	}
@@ -92,6 +98,14 @@ public final class LoginRequests {
 		return mvc.get().uri(ME_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
 	}
 
+	/** The value of the field {@code totpOn} in the response for the current OpenCelium user: a JSON boolean. */
+	public static boolean totpOnOf(MvcTestResult response) {
+		assertThat(response).as("a response with the field totpOn").bodyJson().hasPath("$.totpOn");
+		Object totpOn = JsonPath.read(bodyOf(response), "$.totpOn");
+		assertThat(totpOn).as("the field totpOn").isInstanceOf(Boolean.class);
+		return (Boolean) totpOn;
+	}
+
 	/** A refresh of the session, with the token as the bearer token. */
 	public static MvcTestResult refresh(MockMvcTester mvc, String token) {
 		return mvc.post().uri(REFRESH_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
@@ -136,6 +150,49 @@ public final class LoginRequests {
 	public static String otpauthUriOf(MvcTestResult response) {
 		assertThat(response).as("a response with an otpauth URI").bodyJson().hasPath("$.otpauthUri");
 		return JsonPath.read(bodyOf(response), "$.otpauthUri");
+	}
+
+	/** The confirmation of the TOTP setup with the TOTP code, with the token as the bearer token. */
+	public static MvcTestResult totpConfirm(MockMvcTester mvc, String token, String code) {
+		return totpConfirmWithBody(mvc, token, totpConfirmBody(code));
+	}
+
+	/** A confirmation with the token as the bearer token and the text as the JSON body, also a text that is no JSON. */
+	public static MvcTestResult totpConfirmWithBody(MockMvcTester mvc, String token, String body) {
+		return mvc.post().uri(TOTP_CONFIRM_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/** The JSON body of a confirmation; the code must need no JSON escape. */
+	public static String totpConfirmBody(String code) {
+		return "{\"code\": \"" + code + "\"}";
+	}
+
+	/**
+	 * The texts of the field {@code recoveryCodes} in the response of a confirmation. Each recovery code is a JSON
+	 * text, so that its leading zeros stay.
+	 */
+	public static List<String> recoveryCodesOf(MvcTestResult response) {
+		assertThat(response).as("a response with recovery codes").bodyJson().hasPath("$.recoveryCodes");
+		List<Object> codes = JsonPath.read(bodyOf(response), "$.recoveryCodes");
+		assertThat(codes).as("the recovery codes")
+			.allSatisfy(code -> assertThat(code).isInstanceOf(String.class));
+		return codes.stream().map(String.class::cast).toList();
+	}
+
+	/**
+	 * Turns on TOTP for the OpenCelium user of the token, as a person does with an authenticator app: a TOTP setup,
+	 * and its confirmation with the TOTP code that the app shows at the instant for the TOTP secret of the setup.
+	 *
+	 * @param at the time of the clock of the application
+	 * @return the response of the confirmation, with the recovery codes
+	 */
+	public static MvcTestResult turnOnTotp(MockMvcTester mvc, String token, Instant at) {
+		MvcTestResult setup = totpSetup(mvc, token);
+		assertThat(setup).as("the TOTP setup").hasStatusOk();
+		MvcTestResult confirm = totpConfirm(mvc, token, TotpFixture.code(totpSecretOf(setup), at));
+		assertThat(confirm).as("the confirmation of the TOTP setup").hasStatusOk();
+		return confirm;
 	}
 
 }

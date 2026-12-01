@@ -105,6 +105,11 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		return passwordHash != null && oidcLinks.isEmpty();
 	}
 
+	/** Whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup. */
+	public boolean isTotpOn() {
+		return totp != null && totp.state() == TotpState.ON;
+	}
+
 	/**
 	 * The account of a person at an IdP: the claims {@code iss} and {@code sub} of its ID tokens.
 	 *
@@ -116,12 +121,26 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	}
 
 	/**
-	 * The TOTP second factor of a user. It holds the secret reference of the TOTP secret, never the TOTP secret.
+	 * The TOTP second factor of a user. It holds secret references, never a TOTP secret and never a recovery code.
 	 *
-	 * @param state  the state of the TOTP second factor
-	 * @param secret the secret reference of the TOTP secret, a secret of the tenant of the user
+	 * @param state         the state of the TOTP second factor
+	 * @param secret        the secret reference of the TOTP secret, a secret of the tenant of the user
+	 * @param recoveryCodes the secret references of the recovery codes that are still unused, each a secret of the
+	 *                      tenant of the user; empty while the setup is not confirmed
+	 * @param lastTimeStep  the time step of the newest TOTP code that core accepted, so that core accepts no TOTP
+	 *                      code twice; {@code null} while the setup is not confirmed
 	 */
-	public record Totp(TotpState state, SecretReference secret) {
+	public record Totp(TotpState state, SecretReference secret, List<SecretReference> recoveryCodes,
+			Long lastTimeStep) {
+
+		public Totp {
+			recoveryCodes = recoveryCodes == null ? List.of() : List.copyOf(recoveryCodes);
+		}
+
+		/** An unconfirmed TOTP setup: no recovery code and no accepted TOTP code yet. */
+		public Totp(TotpState state, SecretReference secret) {
+			this(state, secret, List.of(), null);
+		}
 
 	}
 
@@ -129,7 +148,10 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	public enum TotpState {
 
 		/** A TOTP setup started with a new TOTP secret, and the user did not confirm it. */
-		SETUP
+		SETUP,
+
+		/** The user confirmed the TOTP setup with a TOTP code, so each login needs a TOTP code or a recovery code. */
+		ON
 
 	}
 

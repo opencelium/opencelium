@@ -39,8 +39,10 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 
 /**
  * A valid session JWT opens the endpoint of the current OpenCelium user; a request without one gets the status code
- * 401 and no body, and the session JWT of a deleted user gets the error response of an ended session. The session
- * JWTs come from a login of the default admin of the setup, or of a user that a test stores.
+ * 401 and no body, and the session JWT of a deleted user gets the error response of an ended session. The field
+ * {@code totpOn} shows TOTP on only after the user confirmed a TOTP setup. The session JWTs come from a login of the
+ * default admin of the setup, or of a user that a test stores; each test stores a user with its own username. The
+ * TOTP code of a confirmation is the code of the time step of the test clock.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -175,6 +177,45 @@ class CurrentUserEndpointTest {
 		assertThat(output.getOut().lines()).as("the log lines of the code").filteredOn(line -> line.contains(
 				"session-ended")).singleElement().asString().contains(mallory.id()).contains(session.id())
 				.doesNotContain(sessionJwt);
+	}
+
+	@Test
+	void meGivesTotpOnFalseWhenTheUserHasNoTotpData() {
+		String sessionJwt = sessionJwtOfANewUser("trudy", "Trudy-Password-1");
+
+		MvcTestResult me = LoginRequests.me(mvc, sessionJwt);
+
+		assertThat(me).hasStatusOk();
+		assertThat(me).bodyJson().extractingPath("$.totpOn").isEqualTo(false);
+	}
+
+	@Test
+	void meGivesTotpOnFalseWhenTheTotpSetupIsNotConfirmed() {
+		String sessionJwt = sessionJwtOfANewUser("victor", "Victor-Password-1");
+		assertThat(LoginRequests.totpSetup(mvc, sessionJwt)).as("the TOTP setup").hasStatusOk();
+
+		MvcTestResult me = LoginRequests.me(mvc, sessionJwt);
+
+		assertThat(me).hasStatusOk();
+		assertThat(me).bodyJson().extractingPath("$.totpOn").isEqualTo(false);
+	}
+
+	@Test
+	void meGivesTotpOnTrueWhenTotpIsOn() {
+		String sessionJwt = sessionJwtOfANewUser("wendy", "Wendy-Password-1");
+		LoginRequests.turnOnTotp(mvc, sessionJwt, CLOCK.instant());
+
+		MvcTestResult me = LoginRequests.me(mvc, sessionJwt);
+
+		assertThat(me).hasStatusOk();
+		assertThat(me).bodyJson().extractingPath("$.totpOn").isEqualTo(true);
+	}
+
+	private String sessionJwtOfANewUser(String username, String password) {
+		UserFixture.aUser(username, password).storeIn(tenantRunner, documents);
+		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
+		assertThat(login).as("the login of %s", username).hasStatusOk();
+		return LoginRequests.sessionJwtOf(login);
 	}
 
 	private UserDocument theDefaultAdmin() {

@@ -93,4 +93,4 @@ A new decision is necessary for the TOTP secret. Core must read its plaintext to
 The feature closes the open decision on the collection of the secrets of a tenant, for the secrets only. The architect agent drafts it.
 
 ## Open questions
-None.
+1. Must the TOTP setup and its confirmation ask for the password? Assumption until the answer comes: no, a valid session JWT is sufficient. A person with a copied session JWT can then turn on TOTP with an authenticator app of that person and keep the recovery codes. The OpenCelium user cannot log in until an admin resets the TOTP data (assumption).

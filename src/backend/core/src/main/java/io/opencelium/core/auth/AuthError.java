@@ -26,8 +26,8 @@ enum AuthError {
 	/**
 	 * A refresh of a session that does not exist any more: it reached its end, the user logged out, an old refresh
 	 * token came again, or the user is locked or deleted. Also an exchange of a login code that was used already, or
-	 * for a user that is locked or deleted, and a request for the current user or a start of the TOTP setup whose user
-	 * is deleted. The HTTP client logs in again.
+	 * for a user that is locked or deleted, and a request for the current user, a start of the TOTP setup or a
+	 * confirmation of it whose user is deleted. The HTTP client logs in again.
 	 */
 	SESSION_ENDED("session-ended", HttpStatus.UNAUTHORIZED, "The session ended. Log in again."),
 
@@ -56,7 +56,26 @@ enum AuthError {
 	 * password in core, for example an LDAP user, and each user in the cloud mode, where the Service Portal gives the
 	 * second factor.
 	 */
-	TOTP_NOT_AVAILABLE("totp-not-available", HttpStatus.CONFLICT, "TOTP is not available for this OpenCelium user.");
+	TOTP_NOT_AVAILABLE("totp-not-available", HttpStatus.CONFLICT, "TOTP is not available for this OpenCelium user."),
+
+	/** A start of the TOTP setup for an OpenCelium user that has TOTP on: the TOTP data of the user stays. */
+	TOTP_ON("totp-on", HttpStatus.CONFLICT, "TOTP is on for this OpenCelium user."),
+
+	/**
+	 * A confirmation of the TOTP setup for an OpenCelium user without an unconfirmed setup: a user that started none,
+	 * and a user that has TOTP on.
+	 */
+	NO_TOTP_SETUP("no-totp-setup", HttpStatus.CONFLICT, "The OpenCelium user has no TOTP setup to confirm."),
+
+	/**
+	 * A confirmation of the TOTP setup with a TOTP code that is not the code of the TOTP secret of the setup, or that is
+	 * not 6 digits. The status code is 400 and not 401, because 401 means a session JWT that is not valid.
+	 */
+	INVALID_TOTP_CODE("invalid-totp-code", HttpStatus.BAD_REQUEST, "The TOTP code is not correct."),
+
+	/** A confirmation body that is not JSON, that lacks the TOTP code, or whose TOTP code is too long. */
+	BAD_TOTP_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
+			"The body must be JSON with a TOTP code of at most " + LoginController.MAX_LENGTH + " characters.");
 
 	static final String CODE_FIELD = "code";
 

@@ -63,6 +63,11 @@ class AuthConfig {
 	}
 
 	@Bean
+	RecoveryCodes recoveryCodes() {
+		return new RecoveryCodes();
+	}
+
+	@Bean
 	LoginStrategies loginStrategies(OpenCeliumProperties properties, UserService users,
 			PasswordEncoder passwordEncoder) {
 		return new LoginStrategies(properties.deploymentMode(), new LoginLookup(users), passwordEncoder);
