@@ -47,6 +47,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
+import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fixture.TokenFixture;
 import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
@@ -70,6 +71,13 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * lacks a value, or that has a value longer than 256 characters gets {@code bad-request}. The endpoint is open and
  * ignores a bearer token, as the login does.
  * <p>
+ * Each wrong TOTP code, also a used one, counts for the TOTP block of the user, in each TOTP challenge and also when
+ * wrong TOTP codes come at the same time, and a correct TOTP code sets the count to 0. The wrong code that reaches the
+ * limit gets the problem {@code totp-blocked} with the status code 429, and for 15 minutes core refuses each code of
+ * the user with it, also a correct one. After the 15 minutes the count is 0. The limit is the setting
+ * {@code totp.max-wrong-codes}, 5 by default; a change through the settings API applies at the next wrong code. The
+ * block of 1 user does not stop the login of another user, and the open sessions of the blocked user continue.
+ * <p>
  * The clock of the application is the test clock, so the TOTP code of a test is the code of the time step of that
  * clock, as the authenticator app calculates it. The start is near the real time, because MongoDB removes a challenge
  * record after its end by the real time: a record with an end in the past could go before the test sends its TOTP
@@ -87,17 +95,30 @@ class TotpLoginTest {
 
 	private static final String TENANT_SECRETS = "tenant_secrets";
 
+	private static final String SETTINGS = "settings";
+
 	private static final String PASSWORD = "Totp-Password-1";
 
 	private static final Duration TIME_STEP = Duration.ofSeconds(30);
 
 	private static final Duration LIFE_OF_A_TOTP_CHALLENGE = Duration.ofMinutes(5);
 
+	private static final Duration TIME_OF_THE_BLOCK = Duration.ofMinutes(15);
+
+	/** The default of the setting {@code totp.max-wrong-codes}. */
+	private static final int DEFAULT_LIMIT = 5;
+
 	/** The longest value that core reads from a body; a longer one makes the body not valid. */
 	private static final int MAX_LENGTH = 256;
 
 	/** Each round is a new TOTP challenge with 2 uses at the same time; more rounds give more orders of the 2. */
 	private static final int PARALLEL_ROUNDS = 10;
+
+	/**
+	 * Each round is a new TOTP challenge with 5 wrong TOTP codes at the same time; more rounds give more orders of the
+	 * 5. Each round ends with the block, so the next round starts 15 minutes later.
+	 */
+	private static final int BLOCK_ROUNDS = 5;
 
 	/** 10 seconds into a time step of 30 seconds, near the real time. */
 	private static final Instant START = Instant.now().truncatedTo(ChronoUnit.MINUTES).plusSeconds(10);
@@ -134,13 +155,14 @@ class TotpLoginTest {
 	TenantDocuments documents;
 
 	/**
-	 * Each case starts at the same time, with the default admin as the only OpenCelium user, and without a secret of the
-	 * tenant, a session or a challenge record.
+	 * Each case starts at the same time, with the default admin as the only OpenCelium user, with the default of each
+	 * setting, and without a secret of the tenant, a session or a challenge record.
 	 */
 	@BeforeEach
-	void resetTheClockTheUsersTheSessionsAndTheChallengeRecords() {
+	void resetTheClockTheUsersTheSettingsTheSessionsAndTheChallengeRecords() {
 		CLOCK.set(START);
 		mongo.remove(new Query(where("username").ne(SetupContext.DEFAULT_ADMIN_USERNAME)), USERS);
+		mongo.getCollection(SETTINGS).deleteMany(new Document());
 		mongo.getCollection(TENANT_SECRETS).deleteMany(new Document());
 		mongo.getCollection(SESSIONS).deleteMany(new Document());
 		mongo.getCollection(TOTP_CHALLENGES).deleteMany(new Document());
@@ -460,6 +482,246 @@ class TotpLoginTest {
 		LoginRequests.assertProblem(totpLogin, HttpStatus.BAD_REQUEST, "bad-request");
 	}
 
+	@Test
+	void totpLoginGivesTotpBlockedWhenTheWrongTotpCodeReachesTheDefaultLimitOfFive() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		String totpChallenge = totpChallengeOfALogin(judy);
+		String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+		long sessionsBefore = sessionsOf(judy);
+		for (int wrong = 1; wrong < DEFAULT_LIMIT; wrong++) {
+			LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode),
+					HttpStatus.UNAUTHORIZED, "invalid-totp-code");
+		}
+
+		MvcTestResult fifth = LoginRequests.totpLogin(mvc, totpChallenge, wrongCode);
+
+		LoginRequests.assertProblem(fifth, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+		assertThat(sessionsOf(judy)).as("the sessions of the user").isEqualTo(sessionsBefore);
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedWhenAUsedTotpCodeIsTheFifthWrongCode() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		String totpChallenge = totpChallengeOfALogin(judy);
+		String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+		for (int wrong = 1; wrong < DEFAULT_LIMIT; wrong++) {
+			LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode),
+					HttpStatus.UNAUTHORIZED, "invalid-totp-code");
+		}
+		// The confirmation used the code of the time step of the start; the clock is 1 time step later.
+		String usedCode = TotpFixture.code(judy.totpSecret(), START);
+
+		MvcTestResult fifth = LoginRequests.totpLogin(mvc, totpChallenge, usedCode);
+
+		LoginRequests.assertProblem(fifth, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedAndStartsNoSessionWhenTheTotpCodeIsCorrectDuringTheBlock() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		String totpChallenge = totpChallengeOfALogin(judy);
+		startTheBlock(judy, totpChallenge);
+		long sessionsBefore = sessionsOf(judy);
+
+		MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, totpChallenge, codeOfTheApp(judy));
+
+		LoginRequests.assertProblem(totpLogin, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+		assertThat(sessionsOf(judy)).as("the sessions of the user").isEqualTo(sessionsBefore);
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedOnlyAtTheFifthWrongCodeWhenACorrectTotpCodeSetTheCountToZero() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+		String firstChallenge = totpChallengeOfALogin(judy);
+		for (int wrong = 1; wrong < DEFAULT_LIMIT; wrong++) {
+			LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, firstChallenge, wrongCode),
+					HttpStatus.UNAUTHORIZED, "invalid-totp-code");
+		}
+		assertThat(LoginRequests.totpLogin(mvc, firstChallenge, codeOfTheApp(judy)))
+			.as("the login with the correct TOTP code after 4 wrong codes").hasStatusOk();
+		String secondChallenge = totpChallengeOfALogin(judy);
+		for (int wrong = 1; wrong < DEFAULT_LIMIT; wrong++) {
+			LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, secondChallenge, wrongCode),
+					HttpStatus.UNAUTHORIZED, "invalid-totp-code");
+		}
+
+		MvcTestResult fifth = LoginRequests.totpLogin(mvc, secondChallenge, wrongCode);
+
+		LoginRequests.assertProblem(fifth, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedWhenTheWrongTotpCodesOfThreeTotpChallengesReachTheLimit() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+		for (int challenge = 1; challenge <= 2; challenge++) {
+			String totpChallenge = totpChallengeOfALogin(judy);
+			for (int wrong = 1; wrong <= 2; wrong++) {
+				LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode),
+						HttpStatus.UNAUTHORIZED, "invalid-totp-code");
+			}
+		}
+
+		MvcTestResult fifth = LoginRequests.totpLogin(mvc, totpChallengeOfALogin(judy), wrongCode);
+
+		LoginRequests.assertProblem(fifth, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedWhenACorrectTotpCodeComesWithANewTotpChallengeOneSecondBeforeTheEndOfTheBlock() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		startTheBlock(judy, totpChallengeOfALogin(judy));
+		CLOCK.advance(TIME_OF_THE_BLOCK.minusSeconds(1));
+		String totpChallenge = totpChallengeOfALogin(judy);
+		long sessionsBefore = sessionsOf(judy);
+
+		MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, totpChallenge, codeOfTheApp(judy));
+
+		LoginRequests.assertProblem(totpLogin, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+		assertThat(sessionsOf(judy)).as("the sessions of the user").isEqualTo(sessionsBefore);
+	}
+
+	@Test
+	void totpLoginGivesTheTokensWhenACorrectTotpCodeComesWithANewTotpChallengeOneSecondAfterTheFifteenMinutes() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		startTheBlock(judy, totpChallengeOfALogin(judy));
+		CLOCK.advance(TIME_OF_THE_BLOCK.plusSeconds(1));
+
+		MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, totpChallengeOfALogin(judy), codeOfTheApp(judy));
+
+		assertThat(totpLogin).hasStatusOk();
+		assertThat(LoginRequests.sessionJwtOf(totpLogin)).isNotBlank();
+	}
+
+	@Test
+	void totpLoginGivesInvalidTotpCodeUntilTheFifthWrongCodeWhenTheFifteenMinutesOfTheBlockEnded() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		startTheBlock(judy, totpChallengeOfALogin(judy));
+		CLOCK.advance(TIME_OF_THE_BLOCK.plusSeconds(1));
+		String totpChallenge = totpChallengeOfALogin(judy);
+		String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+		for (int wrong = 1; wrong < DEFAULT_LIMIT; wrong++) {
+			LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode),
+					HttpStatus.UNAUTHORIZED, "invalid-totp-code");
+		}
+
+		MvcTestResult fifth = LoginRequests.totpLogin(mvc, totpChallenge, wrongCode);
+
+		LoginRequests.assertProblem(fifth, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+	}
+
+	@Test
+	void totpLoginGivesTheTokensAfterTheFifteenMinutesWhenAWrongTotpCodeCameDuringTheBlock() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		startTheBlock(judy, totpChallengeOfALogin(judy));
+		CLOCK.advance(Duration.ofMinutes(10));
+		LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallengeOfALogin(judy),
+				TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant())), HttpStatus.TOO_MANY_REQUESTS,
+				"totp-blocked");
+		CLOCK.advance(TIME_OF_THE_BLOCK.minus(Duration.ofMinutes(10)).plusSeconds(1));
+
+		MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, totpChallengeOfALogin(judy), codeOfTheApp(judy));
+
+		assertThat(totpLogin).hasStatusOk();
+		assertThat(LoginRequests.sessionJwtOf(totpLogin)).isNotBlank();
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedAtTheSecondWrongTotpCodeWhenAnAdminSetsTheLimitToTwo() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		setTheLimit(2);
+		String totpChallenge = totpChallengeOfALogin(judy);
+		String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+		LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode), HttpStatus.UNAUTHORIZED,
+				"invalid-totp-code");
+
+		MvcTestResult second = LoginRequests.totpLogin(mvc, totpChallenge, wrongCode);
+		MvcTestResult correct = LoginRequests.totpLogin(mvc, totpChallenge, codeOfTheApp(judy));
+
+		LoginRequests.assertProblem(second, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+		LoginRequests.assertProblem(correct, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedAtTheSecondWrongTotpCodeWhenAnAdminLowersTheLimitToTwoAfterTheFirst() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		String totpChallenge = totpChallengeOfALogin(judy);
+		String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+		LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode), HttpStatus.UNAUTHORIZED,
+				"invalid-totp-code");
+		setTheLimit(2);
+
+		MvcTestResult second = LoginRequests.totpLogin(mvc, totpChallenge, wrongCode);
+
+		LoginRequests.assertProblem(second, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+	}
+
+	@Test
+	void totpLoginGivesTotpBlockedToACorrectTotpCodeWhenFiveWrongTotpCodesCameAtTheSameTime() throws Exception {
+		TotpUser judy = aUserWithTotpOn("judy");
+		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+			for (int round = 1; round <= BLOCK_ROUNDS; round++) {
+				String totpChallenge = totpChallengeOfALogin(judy);
+				String wrongCode = TotpFixture.wrongCode(judy.totpSecret(), CLOCK.instant());
+				var together = new CyclicBarrier(DEFAULT_LIMIT);
+				List<Future<MvcTestResult>> attempts = new ArrayList<>();
+				for (int wrong = 1; wrong <= DEFAULT_LIMIT; wrong++) {
+					attempts.add(threads.submit(attemptAtTheSameTime(together, totpChallenge, wrongCode)));
+				}
+				List<MvcTestResult> results = new ArrayList<>();
+				for (Future<MvcTestResult> attempt : attempts) {
+					results.add(attempt.get(30, TimeUnit.SECONDS));
+				}
+
+				// The 5 wrong codes count 1 after the other: the first 4 stay below the limit, and the fifth reaches it.
+				assertThat(results.stream().map(result -> result.getResponse().getStatus()).toList())
+					.as("round %d: the status codes of the 5 wrong TOTP codes", round)
+					.containsExactlyInAnyOrder(401, 401, 401, 401, 429);
+				for (MvcTestResult result : results) {
+					boolean blocked = result.getResponse().getStatus() == HttpStatus.TOO_MANY_REQUESTS.value();
+					LoginRequests.assertProblem(result, blocked ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.UNAUTHORIZED,
+							blocked ? "totp-blocked" : "invalid-totp-code");
+				}
+				long sessionsBefore = sessionsOf(judy);
+				MvcTestResult correct = LoginRequests.totpLogin(mvc, totpChallenge, codeOfTheApp(judy));
+				LoginRequests.assertProblem(correct, HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+				assertThat(sessionsOf(judy)).as("round %d: the sessions of the user", round).isEqualTo(sessionsBefore);
+				// The next round starts after the block, with the count at 0 and a time step that no round used.
+				CLOCK.advance(TIME_OF_THE_BLOCK.plusSeconds(1));
+			}
+		}
+	}
+
+	@Test
+	void totpLoginGivesTheTokensToAnotherUserWhenTheTotpBlockOfOneUserStarted() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		TotpUser mallory = aUserWithTotpOn("mallory");
+		startTheBlock(judy, totpChallengeOfALogin(judy));
+
+		MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, totpChallengeOfALogin(mallory),
+				codeOfTheApp(mallory));
+
+		assertThat(totpLogin).hasStatusOk();
+		assertThat(LoginRequests.sessionJwtOf(totpLogin)).isNotBlank();
+	}
+
+	@Test
+	void refreshAndMeAcceptTheOpenSessionOfTheUserWhenTheTotpBlockOfTheUserStarted() {
+		TotpUser judy = aUserWithTotpOn("judy");
+		MvcTestResult session = LoginRequests.totpLogin(mvc, totpChallengeOfALogin(judy), codeOfTheApp(judy));
+		assertThat(session).as("the TOTP login before the block").hasStatusOk();
+		startTheBlock(judy, totpChallengeOfALogin(judy));
+
+		MvcTestResult me = LoginRequests.me(mvc, LoginRequests.sessionJwtOf(session));
+		MvcTestResult refresh = LoginRequests.refresh(mvc, LoginRequests.refreshTokenOf(session));
+
+		assertThat(me).as("the current user of the session JWT of the open session").hasStatusOk();
+		assertThat(me).bodyJson().extractingPath("$.id").isEqualTo(judy.id());
+		assertThat(refresh).as("the refresh of the open session").hasStatusOk();
+		assertThat(LoginRequests.sessionJwtOf(refresh)).isNotBlank();
+	}
+
 	/**
 	 * Stores a local OpenCelium user and turns on TOTP for it with the TOTP code of the time step of the clock. Then the
 	 * clock goes 1 time step forward, so that the TOTP code of the time step of the clock is a code that core did not
@@ -480,6 +742,27 @@ class TotpLoginTest {
 		MvcTestResult login = LoginRequests.logIn(mvc, user.username(), PASSWORD);
 		assertThat(login).as("the login of %s with the password", user.username()).hasStatusOk();
 		return LoginRequests.totpChallengeOf(login);
+	}
+
+	/**
+	 * Wrong TOTP codes with the TOTP challenge up to the default limit: the first 4 get {@code invalid-totp-code}, and
+	 * the fifth starts the TOTP block of the user.
+	 */
+	private void startTheBlock(TotpUser user, String totpChallenge) {
+		String wrongCode = TotpFixture.wrongCode(user.totpSecret(), CLOCK.instant());
+		for (int wrong = 1; wrong < DEFAULT_LIMIT; wrong++) {
+			LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode),
+					HttpStatus.UNAUTHORIZED, "invalid-totp-code");
+		}
+		LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, wrongCode),
+				HttpStatus.TOO_MANY_REQUESTS, "totp-blocked");
+	}
+
+	/** The default admin changes the setting {@code totp.max-wrong-codes} through the settings API. */
+	private void setTheLimit(int limit) {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				"{\"totp.max-wrong-codes\": " + limit + "}");
+		assertThat(change).as("the change of the setting totp.max-wrong-codes to %d", limit).hasStatusOk();
 	}
 
 	/** A TOTP login that waits at the barrier, so that it starts together with the other TOTP login of the barrier. */

@@ -83,6 +83,11 @@ final class SettingsService implements SettingReader {
 		return definition.list().withReferences(documentsIn(stored));
 	}
 
+	@Override
+	public int integer(String key) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
 	/**
 	 * Changes the settings of the map in 1 update: a valid new value replaces the database value, and the value
 	 * {@code null} or the default removes it. A map with 1 unknown setting key or 1 value that is not valid changes

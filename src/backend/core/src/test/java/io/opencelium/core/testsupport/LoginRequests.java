@@ -206,6 +206,32 @@ public final class LoginRequests {
 		return setUpAndConfirmTotp(mvc, token, at).totpSecret();
 	}
 
+	/**
+	 * Turns on TOTP as {@link #turnOnTotp} does, and gives the Base32 text of the TOTP secret and the recovery codes of
+	 * the confirm response, so that a test ends a later login with a TOTP code or with a recovery code. The
+	 * confirmation used the TOTP code of the time step of the instant, so no login accepts that code again.
+	 *
+	 * @param at the time of the clock of the application
+	 */
+	public static TotpData turnOnTotpAndKeepTheTotpData(MockMvcTester mvc, String token, Instant at) {
+		ConfirmedTotp confirmed = setUpAndConfirmTotp(mvc, token, at);
+		return new TotpData(confirmed.totpSecret(), recoveryCodesOf(confirmed.confirm()));
+	}
+
+	/**
+	 * The values that a person keeps after the TOTP setup.
+	 *
+	 * @param totpSecret    the Base32 text of the TOTP secret, from which a test calculates the TOTP codes
+	 * @param recoveryCodes the 10 recovery codes of the confirm response
+	 */
+	public record TotpData(String totpSecret, List<String> recoveryCodes) {
+
+		public TotpData {
+			recoveryCodes = List.copyOf(recoveryCodes);
+		}
+
+	}
+
 	/** A TOTP setup, and its confirmation with the TOTP code that the authenticator app shows at the instant. */
 	private static ConfirmedTotp setUpAndConfirmTotp(MockMvcTester mvc, String token, Instant at) {
 		MvcTestResult setup = totpSetup(mvc, token);

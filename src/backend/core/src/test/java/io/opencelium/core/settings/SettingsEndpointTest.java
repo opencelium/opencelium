@@ -10,6 +10,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -39,7 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * An admin of a self-host installation reads and changes the settings of the installation through the settings API,
  * and each setting without a value in the database has its default. A change with an incorrect setting key or value
  * changes nothing. An OpenCelium user without the admin role gets {@code access-denied}, and a request without a
- * session JWT gets the status code 401 and no body.
+ * session JWT gets the status code 401 and no body. The limit of the wrong codes of the TOTP block,
+ * {@code totp.max-wrong-codes}, is a setting of the installation: 1 to 10, with the default 5.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -47,6 +50,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SettingsEndpointTest {
 
 	private static final String PASSWORD = "Br0ker-Pass-7731";
+
+	/** The limit of the wrong codes of the TOTP block: 1 to 10, with the default 5. */
+	private static final String TOTP_LIMIT = "totp.max-wrong-codes";
 
 	@TempDir
 	static Path dataDir;
@@ -348,12 +354,51 @@ class SettingsEndpointTest {
 	}
 
 	@Test
+	void getGivesTheDefaultFiveOfTheLimitOfWrongTotpCodesWhenTheDatabaseHasNoValue() {
+		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(read).hasStatusOk();
+		assertThat(read).bodyJson().extractingPath(field(TOTP_LIMIT, "value")).isEqualTo(5);
+		assertThat(read).bodyJson().extractingPath(field(TOTP_LIMIT, "default")).isEqualTo(true);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(ints = { 0, 11 })
+	void patchGivesInvalidSettingsWhenTheLimitOfWrongTotpCodesIsOutsideOneToTen(int limit) {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				limitBody(limit));
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo(TOTP_LIMIT);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("invalid-value");
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(ints = { 1, 10 })
+	void patchGivesTheNewLimitOfWrongTotpCodesWhenTheValueIsOneToTen(int limit) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+
+		MvcTestResult change = SettingsRequests.change(mvc, admin, limitBody(limit));
+
+		assertThat(change).hasStatusOk();
+		assertThat(change).bodyJson().extractingPath(field(TOTP_LIMIT, "value")).isEqualTo(limit);
+		assertThat(change).bodyJson().extractingPath(field(TOTP_LIMIT, "default")).isEqualTo(false);
+		MvcTestResult read = SettingsRequests.read(mvc, admin);
+		assertThat(read).bodyJson().extractingPath(field(TOTP_LIMIT, "value")).isEqualTo(limit);
+	}
+
+	@Test
 	void getGivesStatus401WithoutABodyWhenTheRequestHasNoToken() {
 		MvcTestResult read = mvc.get().uri(SettingsRequests.PATH).exchange();
 
 		assertThat(read).hasStatus(HttpStatus.UNAUTHORIZED).headers().hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
 				values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
 		assertThat(read).bodyText().isEmpty();
+	}
+
+	private static String limitBody(int limit) {
+		return "{\"" + TOTP_LIMIT + "\": " + limit + "}";
 	}
 
 	private static String passwordBody(String password) {

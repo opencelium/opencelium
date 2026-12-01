@@ -23,4 +23,16 @@ public interface SettingReader {
 	 */
 	List<Map<String, Object>> items(String key);
 
+	/**
+	 * The value of an integer setting, read from the database at each call: nothing is cached, so a change of another
+	 * core instance, or of the settings API, is visible at the next call.
+	 *
+	 * @param key the setting key of an integer setting
+	 * @return the value of the database, or the default when the database has none
+	 * @throws IllegalArgumentException when no setting has the setting key, or the setting is not an integer
+	 * @throws IllegalStateException    when the database has no value and the setting has no default, or the value of the
+	 *                                  database is not a number
+	 */
+	int integer(String key);
+
 }

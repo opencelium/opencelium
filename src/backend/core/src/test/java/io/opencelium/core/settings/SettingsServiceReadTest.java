@@ -22,6 +22,11 @@ import static org.mockito.Mockito.when;
  * reference in its secret field, never the mask of the settings API and never a plaintext. An item whose stored
  * secret field is not a valid secret reference has no secret field. The default items apply when the database has no
  * value, and a setting key that is not a list setting has no items.
+ * <p>
+ * A feature reads the value of its integer setting through the setting reader too: the stored number, or the default
+ * when the database has no value. A stored value that is not a number, and an integer setting without a value and
+ * without a default, stop the read with an error that names the setting key; a setting key that is not an integer
+ * setting has no integer.
  */
 class SettingsServiceReadTest {
 
@@ -43,10 +48,15 @@ class SettingsServiceReadTest {
 					"address"),
 			null);
 
+	/** An integer setting of the test without a default: the timeout of the remote systems in seconds. */
+	private static final SettingDefinition TIMEOUT = new SettingDefinition("remote.timeout", SettingType.INTEGER, null,
+			1, 60);
+
 	private final SettingsRepository repository = mock(SettingsRepository.class);
 
 	private final SettingReader settings = new SettingsService(
-			new SettingRegistry(List.of(ACCOUNTS, BrokerSettings.PASSWORD)), repository, mock(SecretProvider.class));
+			new SettingRegistry(List.of(ACCOUNTS, BrokerSettings.PASSWORD, BrokerSettings.PORT, TIMEOUT)), repository,
+			mock(SecretProvider.class));
 
 	@Test
 	void itemsGivesTheSecretReferenceInTheSecretFieldWhenTheItemHasAStoredSecret() {
@@ -94,6 +104,58 @@ class SettingsServiceReadTest {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
 		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> settings.items("remote.unknown"));
+	}
+
+	@Test
+	void integerGivesTheStoredNumberWhenTheDatabaseHasAValue() {
+		storePort(5673);
+
+		assertThat(settings.integer(BrokerSettings.PORT.key())).isEqualTo(5673);
+	}
+
+	@Test
+	void integerGivesTheDefaultWhenTheDatabaseHasNoValue() {
+		when(repository.installationValues()).thenReturn(Optional.empty());
+
+		assertThat(settings.integer(BrokerSettings.PORT.key())).isEqualTo(5672);
+	}
+
+	@Test
+	void integerThrowsIllegalStateExceptionNamingTheKeyWhenTheStoredValueIsNotANumber() {
+		storePort("5673");
+
+		assertThatExceptionOfType(IllegalStateException.class)
+			.isThrownBy(() -> settings.integer(BrokerSettings.PORT.key()))
+			.withMessageContaining(BrokerSettings.PORT.key());
+	}
+
+	@Test
+	void integerThrowsIllegalStateExceptionNamingTheKeyWhenTheSettingHasNoValueAndNoDefault() {
+		when(repository.installationValues()).thenReturn(Optional.empty());
+
+		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> settings.integer(TIMEOUT.key()))
+			.withMessageContaining(TIMEOUT.key());
+	}
+
+	@Test
+	void integerThrowsIllegalArgumentExceptionWhenTheSettingIsNotAnInteger() {
+		when(repository.installationValues()).thenReturn(Optional.empty());
+
+		assertThatExceptionOfType(IllegalArgumentException.class)
+			.isThrownBy(() -> settings.integer(BrokerSettings.PASSWORD.key()));
+	}
+
+	@Test
+	void integerThrowsIllegalArgumentExceptionWhenNoSettingHasTheKey() {
+		when(repository.installationValues()).thenReturn(Optional.empty());
+
+		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> settings.integer("remote.unknown"));
+	}
+
+	/** The installation settings document with the value in the field of the broker port. */
+	private void storePort(Object port) {
+		when(repository.installationValues())
+			.thenReturn(Optional.of(new Document("_id", "installation").append("broker", new Document("port", port))));
 	}
 
 	/** The installation settings document with the items in the field of the setting key. */

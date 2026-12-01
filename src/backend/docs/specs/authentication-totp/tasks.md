@@ -28,7 +28,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Turn on TOTP as in task 4, and log in with the password to get a TOTP challenge. 2. Send `POST /api/auth/totp/login` with a recovery code: the response holds a session JWT. 3. Send the same recovery code with a new TOTP challenge: the problem is `invalid-totp-code`. 4. Set `totp.max-wrong-codes` to 2 with `PATCH /api/settings`. 5. Send 2 wrong TOTP codes and then a correct TOTP code: the last 2 responses are `totp-blocked`.
 - **Size:** approximately 220 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): turn off TOTP of a local OpenCelium user
 - **Criteria:** AT-07
