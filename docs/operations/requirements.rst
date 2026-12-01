@@ -81,12 +81,11 @@ package next to it, or a Temurin 17 build, and point ``JAVA_BIN`` in
 Operating system
 ================
 
-Installation guides and packages exist for:
+Installation guides exist for:
 
-- Ubuntu 24.04 LTS "Noble Numbat" (DEB package and ZIP)
-- Debian GNU/Linux 12 "Bookworm" (ZIP)
-- SUSE Linux Enterprise Server 16 SP1 or later SP (RPM package and ZIP)
-- Red Hat Enterprise Linux 9 (ZIP)
+- Debian 12 / Ubuntu 24.04 LTS "Noble Numbat" (DEB package and ZIP)
+- SUSE Linux Enterprise Server 15 SP7  (RPM package and ZIP)
+- Red Hat Enterprise Linux 9 (RPM package and ZIP)
 - Docker (any host with Docker Engine and Compose v2)
 
 Newer releases — Debian 13, Ubuntu 26.04, RHEL 10, SLES 16 — are not listed yet.
