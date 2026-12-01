@@ -22,7 +22,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Do the hand test of task 3 to step 3. 2. Send `POST /api/auth/totp/confirm` with a wrong TOTP code: the problem is `invalid-totp-code`. 3. Send the confirm with the TOTP code of the app: the response holds 10 recovery codes. 4. Send `GET /api/auth/me`: `totpOn` is true. 5. Send the setup again: the problem is `totp-on`.
 - **Size:** approximately 260 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): ask for the TOTP code at the local login
 - **Criteria:** AT-03, AT-04, AT-05 (rules 1 and 2; the test of rule 3 is in task 6)

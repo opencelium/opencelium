@@ -4,6 +4,7 @@ import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,13 +51,16 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * A local OpenCelium user starts the TOTP setup with its session JWT and gets a new TOTP secret: its Base32 text and
  * its otpauth URI. Core keeps the TOTP secret as a secret of the tenant, and the user document holds its secret
  * reference in an unconfirmed TOTP setup. A second setup replaces the unconfirmed TOTP secret, and core deletes the
- * replaced secret. An OpenCelium user with an OIDC link gets the problem {@code totp-not-available}, also when it has a
- * password. An OpenCelium user without a password in core gets the same problem: that is the form of an LDAP
- * OpenCelium user and of a user that an OIDC login made.
+ * replaced secret. A user with TOTP on gets the problem {@code totp-on}, and its TOTP data stays. An OpenCelium user
+ * with an OIDC link gets the problem {@code totp-not-available}, also when it has a password. An OpenCelium user
+ * without a password in core gets the same problem: that is the form of an LDAP OpenCelium user and of a user that an
+ * OIDC login made.
  * <p>
  * The session JWTs come from a login of a user that a test stores. A user without a password cannot log in, so its
  * session JWT comes from the fixture, signed for its user ID. The test reads the stored user and the secrets of the
- * tenant with the plain template, and a plaintext through the secret provider of the context.
+ * tenant with the plain template, and a plaintext through the secret provider of the context. The clock of the
+ * application is the system clock, so a confirmation sends the TOTP code of the current time. Core also accepts the
+ * code of the time step before the current one, so the code stays correct when the time step changes during a case.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -177,6 +181,30 @@ class TotpSetupEndpointTest {
 
 		assertThat(setup).hasStatusOk();
 		assertThat(storedUser("mallory").totp()).as("the TOTP data of the other user").isNull();
+	}
+
+	@Test
+	void setupGivesTotpOnAndKeepsTheTotpDataWhenTotpIsOn() {
+		UserFixture.aUser("judy", "Judy-Password-1").storeIn(tenantRunner, documents);
+		String sessionJwt = sessionJwtOf("judy", "Judy-Password-1");
+		MvcTestResult first = LoginRequests.totpSetup(mvc, sessionJwt);
+		assertThat(first).as("the first setup").hasStatusOk();
+		String totpSecret = LoginRequests.totpSecretOf(first);
+		MvcTestResult confirm = LoginRequests.totpConfirm(mvc, sessionJwt, TotpFixture.code(totpSecret, Instant.now()));
+		assertThat(confirm).as("the confirmation of the first setup").hasStatusOk();
+		SecretReference confirmedSecret = totpOf("judy").secret();
+		List<String> secretsOfTheConfirmation = tenantSecretIds();
+
+		MvcTestResult setup = LoginRequests.totpSetup(mvc, sessionJwt);
+
+		LoginRequests.assertProblem(setup, HttpStatus.CONFLICT, "totp-on");
+		assertThat(setup).bodyJson().doesNotHavePath("$.totpSecret").doesNotHavePath("$.otpauthUri");
+		assertThat(totpOf("judy").secret()).as("the TOTP secret of the user").isEqualTo(confirmedSecret);
+		assertThat(plaintextOf(confirmedSecret)).as("the kept TOTP secret")
+			.isEqualTo(TotpFixture.secretBytes(totpSecret));
+		assertThat(tenantSecretIds()).as("the secrets of the tenant")
+			.containsExactlyInAnyOrderElementsOf(secretsOfTheConfirmation);
+		assertThat(LoginRequests.totpOnOf(LoginRequests.me(mvc, sessionJwt))).as("TOTP of the user").isTrue();
 	}
 
 	@Test
