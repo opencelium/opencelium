@@ -21,14 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** AT-03, AT-04, AT-05 (rules 1 and 2). **Status:** done
 
 ## Task 6: feat(core): add the recovery codes and the TOTP block to the TOTP login
-- **Criteria:** AT-05 (rule 3), AT-06
-- **Read:** plan: decisions 2, 3, 5, Interfaces and contracts (Runtime setting), Risks; architecture: 6.4, decisions 13, 20, 24, 30, the records of plan decisions 5 and 6
-- **Function:** A TOTP challenge with an unused recovery code gives a session. Too many wrong codes start the TOTP block of the spec, and an installation admin changes its limit with the setting `totp.max-wrong-codes`.
-- **Tests:** TotpBlockTest (unit); TotpRecoveryLoginTest (full application); TotpLoginTest, SettingsEndpointTest, TotpLogTest (full application, additions)
-- **Hand test:** 1. Turn on TOTP as in task 4, and log in with the password to get a TOTP challenge. 2. Send `POST /api/auth/totp/login` with a recovery code: the response holds a session JWT. 3. Send the same recovery code with a new TOTP challenge: the problem is `invalid-totp-code`. 4. Set `totp.max-wrong-codes` to 2 with `PATCH /api/settings`. 5. Send 2 wrong TOTP codes and then a correct TOTP code: the last 2 responses are `totp-blocked`.
-- **Size:** approximately 220 lines
-- **Depends on:** task 5
-- **Status:** in work
+- **Criteria:** AT-05 (rule 3), AT-06. **Status:** done
 
 ## Task 7: feat(core): turn off TOTP of a local OpenCelium user
 - **Criteria:** AT-07

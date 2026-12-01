@@ -69,8 +69,20 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	/** The field of the secret reference in the TOTP data, below {@link #TOTP}. */
 	static final String TOTP_SECRET = "secret";
 
+	/** The field of the unused recovery codes in the TOTP data, below {@link #TOTP}. */
+	static final String TOTP_RECOVERY_CODES = "recoveryCodes";
+
 	/** The field of the last accepted time step in the TOTP data, below {@link #TOTP}. */
 	static final String TOTP_LAST_TIME_STEP = "lastTimeStep";
+
+	/** The field of the TOTP block in the TOTP data, below {@link #TOTP}. */
+	static final String TOTP_BLOCK = "block";
+
+	/** The field of the wrong-code count in the TOTP block, below {@link #TOTP_BLOCK}. */
+	static final String BLOCK_WRONG_CODES = "wrongCodes";
+
+	/** The field of the end in the TOTP block, below {@link #TOTP_BLOCK}. */
+	static final String BLOCK_END = "end";
 
 	/**
 	 * The field of the secret ID in a secret reference. Spring Data stores the field of an entity that is named
@@ -132,12 +144,21 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	 *                      tenant of the user; empty while the setup is not confirmed
 	 * @param lastTimeStep  the time step of the newest TOTP code that core accepted, so that core accepts no TOTP
 	 *                      code twice; {@code null} while the setup is not confirmed
+	 * @param block         the count of the attempts since the last correct code and the end of the TOTP block of the
+	 *                      user. A stored user without it has {@link TotpBlock#NONE}, and so does each constructor
+	 *                      without it.
 	 */
 	public record Totp(TotpState state, SecretReference secret, List<SecretReference> recoveryCodes,
-			Long lastTimeStep) {
+			Long lastTimeStep, TotpBlock block) {
 
 		public Totp {
 			recoveryCodes = recoveryCodes == null ? List.of() : List.copyOf(recoveryCodes);
+			block = block == null ? TotpBlock.NONE : block;
+		}
+
+		/** TOTP data without a TOTP block: no wrong code yet. */
+		public Totp(TotpState state, SecretReference secret, List<SecretReference> recoveryCodes, Long lastTimeStep) {
+			this(state, secret, recoveryCodes, lastTimeStep, TotpBlock.NONE);
 		}
 
 		/** An unconfirmed TOTP setup: no recovery code and no accepted TOTP code yet. */
