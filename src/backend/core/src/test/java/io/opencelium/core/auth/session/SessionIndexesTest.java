@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import java.nio.file.Path;
 import java.time.Duration;

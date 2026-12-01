@@ -2,6 +2,8 @@ package io.opencelium.core.auth;
 
 import java.time.Instant;
 
+import io.opencelium.core.auth.session.IssuedTokens;
+
 /**
  * The response of a login, of a refresh and of the exchange of a login code: the 2 tokens of the session and their
  * expiry, in UTC.

@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -28,6 +28,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.login.LoginUser;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;

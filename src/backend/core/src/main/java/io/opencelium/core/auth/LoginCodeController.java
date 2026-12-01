@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.session.InvalidLoginVerifierException;
+import io.opencelium.core.auth.session.SessionEndedException;
+import io.opencelium.core.auth.session.SessionService;
+
 /**
  * The exchange of the login code of a redirect login for the 2 tokens of its session. The endpoint takes the login code
  * as the bearer token and the login verifier in the body, and it needs no session JWT: the login-code chain

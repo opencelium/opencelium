@@ -9,7 +9,7 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretProvider;
-import io.opencelium.core.auth.SessionService;
+import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;

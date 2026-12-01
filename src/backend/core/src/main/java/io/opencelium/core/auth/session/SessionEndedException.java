@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 /**
  * A refresh of a session that does not exist any more: the session reached its end, the OpenCelium user logged out,
@@ -6,13 +6,13 @@ package io.opencelium.core.auth;
  * such a session: a login code that came a second time, or a locked or deleted OpenCelium user. Also a request for the
  * current OpenCelium user with the session JWT of a deleted user.
  */
-final class SessionEndedException extends RuntimeException {
+public final class SessionEndedException extends RuntimeException {
 
 	/**
 	 * @param reason the reason, with the IDs of the session and of its user when the refresh or the exchange deleted
 	 *               the session record or when the user of a session JWT does not exist; never a token or a login code
 	 */
-	SessionEndedException(String reason) {
+	public SessionEndedException(String reason) {
 		super(reason);
 	}
 

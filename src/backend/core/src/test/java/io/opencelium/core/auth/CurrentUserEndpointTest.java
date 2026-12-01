@@ -5,6 +5,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +54,9 @@ class CurrentUserEndpointTest {
 	private static final MutableClock CLOCK = new MutableClock(START);
 
 	private static final Duration SESSION_JWT_LIFETIME = Duration.ofMinutes(15);
+
+	/** The collection of the session records. */
+	private static final String SESSIONS = "sessions";
 
 	@TempDir
 	static Path dataDir;
@@ -167,7 +171,7 @@ class CurrentUserEndpointTest {
 		MvcTestResult login = LoginRequests.logIn(mvc, "mallory", "Mallory-Password-1");
 		assertThat(login).as("the login before the delete").hasStatusOk();
 		String sessionJwt = LoginRequests.sessionJwtOf(login);
-		SessionRecord session = mongo.findOne(query(where("userId").is(mallory.id())), SessionRecord.class);
+		Document session = mongo.findOne(query(where("userId").is(mallory.id())), Document.class, SESSIONS);
 		assertThat(session).as("the session record of the login").isNotNull();
 		mongo.remove(query(where("_id").is(mallory.id())), UserDocument.class);
 
@@ -175,7 +179,7 @@ class CurrentUserEndpointTest {
 
 		LoginRequests.assertProblem(me, HttpStatus.UNAUTHORIZED, "session-ended");
 		assertThat(output.getOut().lines()).as("the log lines of the code").filteredOn(line -> line.contains(
-				"session-ended")).singleElement().asString().contains(mallory.id()).contains(session.id())
+				"session-ended")).singleElement().asString().contains(mallory.id()).contains(session.getString("_id"))
 				.doesNotContain(sessionJwt);
 	}
 

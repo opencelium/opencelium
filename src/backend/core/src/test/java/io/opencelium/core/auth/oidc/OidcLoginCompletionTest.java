@@ -21,7 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.auth.SessionService;
+import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;

@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.session.SessionEndedException;
+import io.opencelium.core.auth.session.UserPrincipal;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 

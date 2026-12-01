@@ -14,7 +14,7 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.AuthError;
-import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.auth.session.UserPrincipal;
 import io.opencelium.core.secrets.TotpCodes;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;

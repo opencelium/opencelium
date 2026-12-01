@@ -55,6 +55,9 @@ class RefreshEndpointTest {
 
 	private static final Duration REFRESH_TOKEN_LIFETIME = Duration.ofHours(5);
 
+	/** The collection of the session records. */
+	private static final String SESSIONS = "sessions";
+
 	@TempDir
 	static Path dataDir;
 
@@ -209,7 +212,7 @@ class RefreshEndpointTest {
 	}
 
 	private long sessionRecordCount(String sessionId) {
-		return mongo.count(query(where("_id").is(sessionId)), SessionRecord.class);
+		return mongo.count(query(where("_id").is(sessionId)), SESSIONS);
 	}
 
 }

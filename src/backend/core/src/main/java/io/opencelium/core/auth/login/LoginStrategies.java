@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.login;
 
 import java.util.List;
 
@@ -23,7 +23,7 @@ import io.opencelium.core.config.DeploymentMode;
  * the user after the password, so that only the correct password learns that the user is locked. A user who must
  * change a generated password and is not locked logs in.
  */
-final class LoginStrategies {
+public final class LoginStrategies {
 
 	/** The authentication of a deployment mode without a login strategy: each attempt fails. */
 	private static final AuthenticationManager NO_LOGIN_STRATEGY = attempt -> {
@@ -55,7 +55,7 @@ final class LoginStrategies {
 	}
 
 	/** The providers of the deployment mode in 1 authentication manager, for the login endpoint. */
-	AuthenticationManager authenticationManager() {
+	public AuthenticationManager authenticationManager() {
 		List<AuthenticationProvider> providers = providers();
 		return providers.isEmpty() ? NO_LOGIN_STRATEGY : new ProviderManager(providers);
 	}

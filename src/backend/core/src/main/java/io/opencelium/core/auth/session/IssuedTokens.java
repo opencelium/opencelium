@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import org.springframework.security.oauth2.jwt.Jwt;
 
@@ -8,5 +8,5 @@ import org.springframework.security.oauth2.jwt.Jwt;
  * @param sessionJwt   the session JWT, for each request to a protected endpoint
  * @param refreshToken the refresh token, to refresh the session or to end it
  */
-record IssuedTokens(Jwt sessionJwt, Jwt refreshToken) {
+public record IssuedTokens(Jwt sessionJwt, Jwt refreshToken) {
 }

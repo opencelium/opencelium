@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.login;
 
 import java.util.Collection;
 import java.util.List;

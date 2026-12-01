@@ -18,7 +18,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 
 /**
  * In the cloud mode a login through the endpoint of core starts no session: only the Service Portal authenticates a
- * person. That the cloud mode has no local login strategy is the subject of {@link LoginStrategiesTest}; a user in
+ * person. That the cloud mode has no local login strategy is the subject of {@code LoginStrategiesTest}; a user in
  * the database of core cannot show it here, because a login of the cloud mode has no tenant to read the user from.
  */
 @MongoIntegrationTest

@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.login.LoginUser;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 
@@ -102,7 +103,7 @@ public final class SessionService {
 	 * @throws SessionEndedException         when the session does not exist or reached its end, when the login code
 	 *                                       was used already, or when the OpenCelium user is locked or deleted
 	 */
-	IssuedTokens exchange(Jwt loginCode, String loginVerifier) {
+	public IssuedTokens exchange(Jwt loginCode, String loginVerifier) {
 		String codeId = loginCode.getId();
 		String sessionId = loginCode.getClaimAsString(SessionTokens.SESSION_ID_CLAIM);
 		if (!hashMatches(loginVerifier, loginCode.getClaimAsString(LoginCodes.LOGIN_VERIFIER_HASH_CLAIM))) {
@@ -133,7 +134,7 @@ public final class SessionService {
 	 * @throws SessionEndedException when the session does not exist or reached its end, when the refresh token is an
 	 *                               old one, or when the OpenCelium user is locked or deleted
 	 */
-	IssuedTokens refresh(Jwt refreshToken) {
+	public IssuedTokens refresh(Jwt refreshToken) {
 		String sessionId = refreshToken.getClaimAsString(SessionTokens.SESSION_ID_CLAIM);
 		String tokenId = refreshToken.getId();
 		SessionRecord session = sessions.findById(sessionId)
@@ -161,7 +162,7 @@ public final class SessionService {
 	 *
 	 * @param refreshToken a refresh token that the decoder of its type accepted
 	 */
-	void end(Jwt refreshToken) {
+	public void end(Jwt refreshToken) {
 		sessions.delete(refreshToken.getClaimAsString(SessionTokens.SESSION_ID_CLAIM));
 	}
 

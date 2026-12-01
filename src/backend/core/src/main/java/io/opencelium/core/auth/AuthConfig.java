@@ -1,7 +1,6 @@
 package io.opencelium.core.auth;
 
 import java.net.URI;
-import java.time.Clock;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,9 +20,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
@@ -35,40 +32,20 @@ import org.springframework.security.web.util.matcher.RequestMatchers;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.auth.oidc.OidcLoginController;
+import io.opencelium.core.auth.session.SessionAuthentication;
 import io.opencelium.core.auth.totp.TotpLoginController;
-import io.opencelium.core.config.OpenCeliumProperties;
-import io.opencelium.core.secrets.keys.TokenSignature;
-import io.opencelium.core.user.UserService;
 
 /**
- * The authentication of core: the login strategies of the deployment mode, the 2 tokens of a session, and 3 security
- * filter chains. The login-code chain accepts a request to the exchange endpoint only with a valid login code; the
- * refresh chain accepts a request to the refresh and logout endpoints only with a valid refresh token; the main chain
- * accepts each other request only with a valid session JWT. The decoder of each chain refuses a token of the other
- * types.
+ * The 3 security filter chains of core. The login-code chain accepts a request to the exchange endpoint only with a
+ * valid login code; the refresh chain accepts a request to the refresh and logout endpoints only with a valid refresh
+ * token; the main chain accepts each other request only with a valid session JWT. The decoder of each chain refuses a
+ * token of the other types.
  */
 @Configuration(proxyBeanMethods = false)
 class AuthConfig {
 
 	/** The error page of Spring Boot: an error of an open endpoint must reach it without a login. */
 	private static final String ERROR_PATH = "/error";
-
-	@Bean
-	SessionTokens sessionTokens(TokenSignature signature, Clock clock) {
-		return new SessionTokens(signature.encoder(SessionTokens.SESSION_JWT_TYPE),
-				signature.encoder(SessionTokens.REFRESH_TOKEN_TYPE), clock);
-	}
-
-	@Bean
-	LoginCodes loginCodes(TokenSignature signature, Clock clock) {
-		return new LoginCodes(signature.encoder(LoginCodes.LOGIN_CODE_TYPE), clock);
-	}
-
-	@Bean
-	LoginStrategies loginStrategies(OpenCeliumProperties properties, UserService users,
-			PasswordEncoder passwordEncoder) {
-		return new LoginStrategies(properties.deploymentMode(), new LoginLookup(users), passwordEncoder);
-	}
 
 	/**
 	 * The login-code chain matches the exchange endpoint, with each method, and comes before the refresh chain and the
@@ -80,11 +57,9 @@ class AuthConfig {
 	@Bean
 	@Order(Ordered.LOWEST_PRECEDENCE - 2)
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-	SecurityFilterChain loginCodeSecurityFilterChain(HttpSecurity http, TokenSignature signature) throws Exception {
-		var loginCodes = new JwtAuthenticationProvider(
-				signature.decoder(LoginCodes.LOGIN_CODE_TYPE, SessionTokens.ISSUER));
-		loginCodes.setJwtAuthenticationConverter(SessionTokens::authenticationOfLoginCode);
-		var authentication = new ProviderManager(loginCodes);
+	SecurityFilterChain loginCodeSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens)
+			throws Exception {
+		var authentication = new ProviderManager(tokens.loginCodes());
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
 		bearerTokenFilter.setAuthenticationEntryPoint(AuthConfig::refuse);
@@ -105,11 +80,8 @@ class AuthConfig {
 	@Bean
 	@Order(Ordered.LOWEST_PRECEDENCE - 1)
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-	SecurityFilterChain refreshSecurityFilterChain(HttpSecurity http, TokenSignature signature) throws Exception {
-		var refreshTokens = new JwtAuthenticationProvider(
-				signature.decoder(SessionTokens.REFRESH_TOKEN_TYPE, SessionTokens.ISSUER));
-		refreshTokens.setJwtAuthenticationConverter(SessionTokens::authenticationOfRefreshToken);
-		var authentication = new ProviderManager(refreshTokens);
+	SecurityFilterChain refreshSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens) throws Exception {
+		var authentication = new ProviderManager(tokens.refreshTokens());
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
 		bearerTokenFilter.setAuthenticationEntryPoint(AuthConfig::refuse);
@@ -139,8 +111,8 @@ class AuthConfig {
 	 */
 	@Bean
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-	SecurityFilterChain mainSecurityFilterChain(HttpSecurity http, TokenSignature signature, JsonMapper jsonMapper)
-			throws Exception {
+	SecurityFilterChain mainSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens,
+			JsonMapper jsonMapper) throws Exception {
 		RequestMatcher login = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LoginController.PATH);
 		RequestMatcher totpLogin = PathPatternRequestMatcher.withDefaults()
 			.matcher(HttpMethod.POST, TotpLoginController.PATH);
@@ -151,13 +123,11 @@ class AuthConfig {
 		RequestMatcher oidcCallback = PathPatternRequestMatcher.withDefaults()
 			.matcher(HttpMethod.GET, OidcLoginController.CALLBACK_PATH);
 		RequestMatcher open = RequestMatchers.anyOf(login, totpLogin, loginOptions, oidcLogin, oidcCallback);
-		var sessionJwts = new JwtAuthenticationProvider(
-				signature.decoder(SessionTokens.SESSION_JWT_TYPE, SessionTokens.ISSUER));
-		sessionJwts.setJwtAuthenticationConverter(SessionTokens::authenticationOf);
 		var headerTokens = new DefaultBearerTokenResolver();
 		var bearerTokens = new BearerTokenAuthenticationConverter();
 		bearerTokens.setBearerTokenResolver(request -> open.matches(request) ? null : headerTokens.resolve(request));
-		var bearerTokenFilter = new BearerTokenAuthenticationFilter(new ProviderManager(sessionJwts), bearerTokens);
+		var bearerTokenFilter = new BearerTokenAuthenticationFilter(new ProviderManager(tokens.sessionJwts()),
+				bearerTokens);
 		bearerTokenFilter.setAuthenticationEntryPoint(AuthConfig::refuse);
 		return http
 				.authorizeHttpRequests(requests -> requests.requestMatchers(open).permitAll()
