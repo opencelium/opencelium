@@ -18,9 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of a login, of the current OpenCelium user, of a refresh, of a logout, of the exchange of a login
- * code, of the TOTP setup, of its confirmation and of the end of a login with TOTP on, for a full-application test
- * with MockMvc. The default admin of the setup exists in each self-host test database: core makes it at the start of
- * an empty database.
+ * code, of the TOTP setup, of its confirmation, of the end of a login with TOTP on and of the end of TOTP, for a
+ * full-application test with MockMvc. The default admin of the setup exists in each self-host test database: core
+ * makes it at the start of an empty database.
  */
 public final class LoginRequests {
 
@@ -43,6 +43,9 @@ public final class LoginRequests {
 
 	/** The end of a login with TOTP on: the TOTP challenge of the login and a code give the 2 tokens of a session. */
 	public static final String TOTP_LOGIN_PATH = "/api/auth/totp/login";
+
+	/** The end of TOTP of the current OpenCelium user: the password and a TOTP code or a recovery code turn it off. */
+	public static final String TOTP_DISABLE_PATH = "/api/auth/totp/disable";
 
 	private LoginRequests() {
 	}
@@ -274,6 +277,25 @@ public final class LoginRequests {
 	/** The JSON body of the end of a login; the TOTP challenge and the code must need no JSON escape. */
 	public static String totpLoginBody(String totpChallenge, String code) {
 		return "{\"totpChallenge\": \"" + totpChallenge + "\", \"code\": \"" + code + "\"}";
+	}
+
+	/**
+	 * The end of TOTP with the password and a code, a TOTP code or a recovery code, with the token as the bearer
+	 * token.
+	 */
+	public static MvcTestResult totpDisable(MockMvcTester mvc, String token, String password, String code) {
+		return totpDisableWithBody(mvc, token, totpDisableBody(password, code));
+	}
+
+	/** An end of TOTP with the token as the bearer token and the text as the JSON body, also a text that is not JSON. */
+	public static MvcTestResult totpDisableWithBody(MockMvcTester mvc, String token, String body) {
+		return mvc.post().uri(TOTP_DISABLE_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+				.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/** The JSON body of an end of TOTP; the password and the code must need no JSON escape. */
+	public static String totpDisableBody(String password, String code) {
+		return "{\"password\": \"" + password + "\", \"code\": \"" + code + "\"}";
 	}
 
 }
