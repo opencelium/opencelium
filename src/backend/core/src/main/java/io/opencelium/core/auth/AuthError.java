@@ -26,8 +26,8 @@ enum AuthError {
 	/**
 	 * A refresh of a session that does not exist any more: it reached its end, the user logged out, an old refresh
 	 * token came again, or the user is locked or deleted. Also an exchange of a login code that was used already, or
-	 * for a user that is locked or deleted, and a request for the current user whose user is deleted. The HTTP client
-	 * logs in again.
+	 * for a user that is locked or deleted, and a request for the current user or a start of the TOTP setup whose user
+	 * is deleted. The HTTP client logs in again.
 	 */
 	SESSION_ENDED("session-ended", HttpStatus.UNAUTHORIZED, "The session ended. Log in again."),
 
@@ -49,7 +49,14 @@ enum AuthError {
 	 */
 	BAD_EXCHANGE("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a login verifier of 43 to 128 characters: letters, digits, '-', '.', '_' and"
-					+ " '~'.");
+					+ " '~'."),
+
+	/**
+	 * A start of the TOTP setup for an OpenCelium user that cannot have TOTP: a user with an OIDC link, a user without a
+	 * password in core, for example an LDAP user, and each user in the cloud mode, where the Service Portal gives the
+	 * second factor.
+	 */
+	TOTP_NOT_AVAILABLE("totp-not-available", HttpStatus.CONFLICT, "TOTP is not available for this OpenCelium user.");
 
 	static final String CODE_FIELD = "code";
 

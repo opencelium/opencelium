@@ -61,6 +61,20 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	/** The field of the subject in an OIDC link, below {@link #OIDC_LINKS}. */
 	static final String OIDC_SUBJECT = "subject";
 
+	static final String TOTP = "totp";
+
+	/** The field of the state in the TOTP data, below {@link #TOTP}. */
+	static final String TOTP_STATE = "state";
+
+	/** The field of the secret reference in the TOTP data, below {@link #TOTP}. */
+	static final String TOTP_SECRET = "secret";
+
+	/**
+	 * The field of the secret ID in a secret reference. Spring Data stores the field of an entity that is named
+	 * {@code id} as {@code _id}, and its query mapper reads the name {@code id} in a path in the same way.
+	 */
+	static final String SECRET_ID = "id";
+
 	public UserDocument {
 		email = lowerCaseEmail(email);
 		roles = roles == null ? Set.of() : Set.copyOf(roles);
@@ -84,10 +98,11 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	}
 
 	/**
-	 * Whether the user is a local OpenCelium user: it has a password in core, and no OIDC link.
+	 * Whether the user is a local OpenCelium user: it has a password in core, and no OIDC link. A user without a
+	 * password is one that an OIDC login made or that an LDAP login keeps, so it logs in at an IdP or a directory.
 	 */
 	public boolean isLocal() {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		return passwordHash != null && oidcLinks.isEmpty();
 	}
 
 	/**
