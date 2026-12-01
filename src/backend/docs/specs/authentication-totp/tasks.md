@@ -15,14 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** AT-01 (rules 1 and 2), AT-08. **Status:** done
 
 ## Task 4: feat(core): turn on TOTP with a TOTP code and show the recovery codes
-- **Criteria:** AT-01 (rule 3), AT-02, AT-09
-- **Read:** plan: decisions 1, 2, 3, 6, Interfaces and contracts, Test strategy, Risks; architecture: decisions 13, 18, 19, 21, 24, 30, the record of plan decision 6
-- **Function:** A local OpenCelium user confirms the TOTP setup with a TOTP code and gets the recovery codes, and the current OpenCelium user shows TOTP on. The PR adds the item of AT-09 to AU-05 in `docs/specs/authentication/spec.md`.
-- **Tests:** TotpCodesTest, RecoveryCodesTest (unit); TotpConfirmEndpointTest (full application); TotpSetupEndpointTest, CurrentUserEndpointTest, TotpLogTest (full application, additions)
-- **Hand test:** 1. Do the hand test of task 3 to step 3. 2. Send `POST /api/auth/totp/confirm` with a wrong TOTP code: the problem is `invalid-totp-code`. 3. Send the confirm with the TOTP code of the app: the response holds 10 recovery codes. 4. Send `GET /api/auth/me`: `totpOn` is true. 5. Send the setup again: the problem is `totp-on`.
-- **Size:** approximately 260 lines
-- **Depends on:** task 3
-- **Status:** in work
+- **Criteria:** AT-01 (rule 3), AT-02, AT-09. **Status:** done
 
 ## Task 5: feat(core): ask for the TOTP code at the local login
 - **Criteria:** AT-03, AT-04, AT-05 (rules 1 and 2; the test of rule 3 is in task 6)

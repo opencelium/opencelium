@@ -54,7 +54,9 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * them. Core keeps each recovery code as 1 secret of the tenant, next to the TOTP secret, and the TOTP data of the user
  * document names each of these secrets and holds the time step of the accepted code, so that the code is not accepted
  * again. A wrong TOTP code, also a code of a replaced TOTP secret, gets the problem {@code invalid-totp-code} and keeps
- * TOTP off. A user without a TOTP setup in progress, also a user with TOTP on, gets the problem {@code no-totp-setup}.
+ * TOTP off; so does a code of another form than 6 digits, up to 256 characters. A body that is not JSON, without a code
+ * or with a longer code gets the problem {@code bad-request}. A user without a TOTP setup in progress, also a user
+ * with TOTP on, gets the problem {@code no-totp-setup}.
  * <p>
  * The clock of the application is the test clock, so the TOTP code of a test is the code of the time step of that
  * clock, as the authenticator app of the person calculates it. The session JWTs come from a login of a user that a
@@ -70,6 +72,9 @@ class TotpConfirmEndpointTest {
 	private static final String USERS = "users";
 
 	private static final int RECOVERY_CODES = 10;
+
+	/** The longest TOTP code that core reads from a body; a longer one makes the body not valid. */
+	private static final int MAX_CODE_LENGTH = 256;
 
 	/** 10 seconds into a time step of 30 seconds. */
 	private static final Instant START = Instant.parse("2026-11-20T10:00:10Z");
@@ -365,6 +370,38 @@ class TotpConfirmEndpointTest {
 		MvcTestResult confirm = LoginRequests.totpConfirmWithBody(mvc, sessionJwt, "{}");
 
 		LoginRequests.assertProblem(confirm, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
+		UserDocument.Totp totp = totpOf("judy");
+		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.secret()).isEqualTo(setupSecret);
+		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
+	}
+
+	@Test
+	void confirmGivesBadRequestAndKeepsTheSetupWhenTheCodeIsLongerThan256Characters() {
+		String sessionJwt = sessionJwtOfANewUser("judy", "Judy-Password-1");
+		setup(sessionJwt);
+		SecretReference setupSecret = totpOf("judy").secret();
+
+		MvcTestResult confirm = LoginRequests.totpConfirm(mvc, sessionJwt, "7".repeat(MAX_CODE_LENGTH + 1));
+
+		LoginRequests.assertProblem(confirm, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
+		UserDocument.Totp totp = totpOf("judy");
+		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.secret()).isEqualTo(setupSecret);
+		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
+	}
+
+	@Test
+	void confirmGivesInvalidTotpCodeAndKeepsTheSetupWhenTheCodeHas256Characters() {
+		String sessionJwt = sessionJwtOfANewUser("judy", "Judy-Password-1");
+		setup(sessionJwt);
+		SecretReference setupSecret = totpOf("judy").secret();
+
+		MvcTestResult confirm = LoginRequests.totpConfirm(mvc, sessionJwt, "7".repeat(MAX_CODE_LENGTH));
+
+		LoginRequests.assertProblem(confirm, HttpStatus.BAD_REQUEST, "invalid-totp-code");
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
 		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);

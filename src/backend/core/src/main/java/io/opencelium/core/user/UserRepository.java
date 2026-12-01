@@ -98,6 +98,31 @@ class UserRepository {
 				new Update().set(UserDocument.TOTP, new UserDocument.Totp(UserDocument.TotpState.SETUP, secret)));
 	}
 
+	/**
+	 * Turns on TOTP for a user whose TOTP data is still the unconfirmed setup that the caller read, in 1 conditional
+	 * update: the state must be {@link UserDocument.TotpState#SETUP} and the TOTP secret must still be the one with the
+	 * secret reference {@code setupSecret}. Thus of 2 confirmations, or of a confirmation and a new setup, that run at
+	 * the same time, only 1 changes the user, and the TOTP code that the caller accepted belongs to the TOTP secret
+	 * that the user keeps. The update keeps the TOTP secret and writes the recovery codes and the accepted time step
+	 * with the new state.
+	 *
+	 * @param setupSecret   the secret reference of the TOTP secret of the unconfirmed setup that the caller read
+	 * @param recoveryCodes the secret references of the new recovery codes
+	 * @param timeStep      the time step of the TOTP code that the caller accepted
+	 * @return 1 if the user exists and has the unconfirmed setup with that TOTP secret, else 0
+	 */
+	long turnOnTotpIfSetupUnchanged(String id, SecretReference setupSecret, List<SecretReference> recoveryCodes,
+			long timeStep) {
+		return documents.update(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE)
+							.is(UserDocument.TotpState.SETUP.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
+							.is(setupSecret.id())),
+				new Update().set(UserDocument.TOTP,
+						new UserDocument.Totp(UserDocument.TotpState.ON, setupSecret, recoveryCodes, timeStep)));
+	}
+
 	Optional<UserDocument> findById(String id) {
 		return documents.findOne(UserDocument.class, where(UserDocument.ID).is(id));
 	}

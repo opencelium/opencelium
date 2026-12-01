@@ -17,10 +17,10 @@ import io.opencelium.core.user.UserService;
 
 /**
  * The data of the current OpenCelium user: the user of the session JWT of the request. The roles are those of the
- * session JWT. The response never holds the password hash. A user that does not exist any more gets the error
- * response {@code session-ended}, as a refresh of that session does: the HTTP client then logs in again. The log gets
- * 1 line with the IDs of the user and of the session, never with a token. The session record stays; the next refresh
- * deletes it.
+ * session JWT, and the field {@code totpOn} shows whether TOTP is on. The response never holds the password hash. A
+ * user that does not exist any more gets the error response {@code session-ended}, as a refresh of that session does:
+ * the HTTP client then logs in again. The log gets 1 line with the IDs of the user and of the session, never with a
+ * token. The session record stays; the next refresh deletes it.
  */
 @RestController
 final class CurrentUserController {
@@ -42,7 +42,7 @@ final class CurrentUserController {
 				.orElseThrow(() -> new SessionEndedException("the OpenCelium user " + principal.userId()
 						+ " of the session " + principal.sessionId() + " does not exist"));
 		return ResponseEntity.ok(new CurrentUser(user.id(), user.username(), user.email(),
-				principal.tenantId().value(), List.copyOf(new TreeSet<>(principal.roles()))));
+				principal.tenantId().value(), List.copyOf(new TreeSet<>(principal.roles())), user.isTotpOn()));
 	}
 
 	@ExceptionHandler(SessionEndedException.class)
@@ -52,8 +52,12 @@ final class CurrentUserController {
 		return AuthError.SESSION_ENDED.response();
 	}
 
-	/** @param email the email in lower case, or {@code null} when the user has none */
-	record CurrentUser(String id, String username, String email, String tenantId, List<String> roles) {
+	/**
+	 * @param email  the email in lower case, or {@code null} when the user has none
+	 * @param totpOn whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup
+	 */
+	record CurrentUser(String id, String username, String email, String tenantId, List<String> roles,
+			boolean totpOn) {
 
 		CurrentUser {
 			roles = List.copyOf(roles);
