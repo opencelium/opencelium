@@ -24,11 +24,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** AT-05 (rule 3), AT-06. **Status:** done
 
 ## Task 7: feat(core): turn off TOTP of a local OpenCelium user
-- **Criteria:** AT-07
-- **Read:** plan: decisions 2, 3, Interfaces and contracts, Risks; architecture: decisions 13, 19, 24, 30, the record of plan decision 6
-- **Function:** A local OpenCelium user turns off TOTP with the password and a TOTP code or a recovery code, and core deletes the TOTP data. A wrong value counts for the TOTP block.
-- **Tests:** TotpDisableEndpointTest (full application); TotpLogTest (full application, additions)
-- **Hand test:** 1. Turn on TOTP as in task 4, and log in with the password and a TOTP code. 2. Send `POST /api/auth/totp/disable` with the password and a wrong TOTP code: the problem is `invalid-credentials`. 3. Send it with the password and a recovery code. 4. Send `GET /api/auth/me`: `totpOn` is false, and `tenant_secrets` holds no secret. 5. Log in with the password: the response holds a session JWT.
-- **Size:** approximately 170 lines
-- **Depends on:** task 6
-- **Status:** open
+- **Criteria:** AT-07. **Status:** done

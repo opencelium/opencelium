@@ -173,6 +173,46 @@ class UserRepository {
 	}
 
 	/**
+	 * Deletes the TOTP data of a user in 1 conditional update, for a TOTP code that the caller accepted: the user must
+	 * have TOTP on, the TOTP secret must still be the one that the caller compared the TOTP code with, the time step must
+	 * be later than the last accepted one, and no TOTP block may be on at the instant. Thus a TOTP code that core
+	 * accepted before, a TOTP code of an old TOTP secret and a TOTP code after a block started since the caller read the
+	 * user turn off nothing, and of 2 requests at the same time, only 1 changes the user.
+	 *
+	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
+	 * @param timeStep       the time step of the TOTP code that the caller accepted
+	 * @param now            the instant of the TOTP code
+	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret}, had an older last accepted
+	 *         time step and has no TOTP block on at the instant, else 0
+	 */
+	long unsetTotpIfTimeStepLater(String id, SecretReference comparedSecret, long timeStep, Instant now) {
+		return documents.update(UserDocument.class,
+				totpOnWithoutBlock(id, comparedSecret, now,
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP).lt(timeStep)),
+				new Update().unset(UserDocument.TOTP));
+	}
+
+	/**
+	 * Deletes the TOTP data of a user in 1 conditional update, for a recovery code that the caller accepted: the user must
+	 * have TOTP on, the TOTP secret must still be the one that the caller read, the recovery code must still be one of the
+	 * unused recovery codes, and no TOTP block may be on at the instant. Thus of 2 requests with the same recovery code,
+	 * or with a recovery code and a TOTP code, that run at the same time, only 1 changes the user.
+	 *
+	 * @param comparedSecret the secret reference of the TOTP secret of the TOTP data that the caller read
+	 * @param used           the secret reference of the recovery code that the caller compared the code with
+	 * @param now            the instant of the code
+	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret}, still holds the secret
+	 *         reference of the recovery code and has no TOTP block on at the instant, else 0
+	 */
+	long unsetTotpIfRecoveryCodeUnused(String id, SecretReference comparedSecret, SecretReference used, Instant now) {
+		return documents.update(UserDocument.class,
+				totpOnWithoutBlock(id, comparedSecret, now,
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_RECOVERY_CODES + "." + UserDocument.SECRET_ID)
+							.is(used.id())),
+				new Update().unset(UserDocument.TOTP));
+	}
+
+	/**
 	 * Replaces the TOTP block of a user that has TOTP on and whose TOTP block is still the one that the caller read, in
 	 * 1 conditional update. Thus of requests that take an attempt at the same time, each one gets its own count, 1 after
 	 * the other, and only the requests that the limit allows get an attempt. A user document without a TOTP block holds
@@ -249,6 +289,18 @@ class UserRepository {
 				new Update().set(UserDocument.PASSWORD_HASH, passwordHash)
 						.set(UserDocument.PASSWORD_ISSUED_AT, issuedAt).set(UserDocument.MUST_CHANGE_PASSWORD, false)
 						.set(UserDocument.LOCKED, false));
+	}
+
+	/**
+	 * The condition of the user with this ID that has TOTP on with this TOTP secret and no TOTP block on at the instant,
+	 * and that also meets the condition of the code that the caller accepted.
+	 */
+	private static Criteria totpOnWithoutBlock(String id, SecretReference secret, Instant at, Criteria codeCondition) {
+		return new Criteria().andOperator(where(UserDocument.ID).is(id),
+				where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+				where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
+					.is(secret.id()),
+				noBlockAt(at), codeCondition);
 	}
 
 	/** The condition that no TOTP block is on at the instant: the block never started, or its end is not later. */
