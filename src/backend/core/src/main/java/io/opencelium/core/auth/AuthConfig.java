@@ -34,6 +34,8 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatchers;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.opencelium.core.auth.oidc.OidcLoginController;
+import io.opencelium.core.auth.totp.TotpLoginController;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.secrets.keys.TokenSignature;
 import io.opencelium.core.user.UserService;
@@ -60,11 +62,6 @@ class AuthConfig {
 	@Bean
 	LoginCodes loginCodes(TokenSignature signature, Clock clock) {
 		return new LoginCodes(signature.encoder(LoginCodes.LOGIN_CODE_TYPE), clock);
-	}
-
-	@Bean
-	RecoveryCodes recoveryCodes() {
-		return new RecoveryCodes();
 	}
 
 	@Bean

@@ -9,7 +9,7 @@ import org.springframework.http.ResponseEntity;
  * Each has the problem-details form of RFC 9457 with the extra field {@value #CODE_FIELD}: the HTTP client reads the
  * code, not the text. The text of an error is fixed, so a response never repeats a value of the request.
  */
-enum AuthError {
+public enum AuthError {
 
 	/** A wrong name or a wrong password, and each login of a deployment mode without a login strategy for it. */
 	INVALID_CREDENTIALS("invalid-credentials", HttpStatus.UNAUTHORIZED, "The name or the password is not correct."),
@@ -145,12 +145,12 @@ enum AuthError {
 		this.detail = detail;
 	}
 
-	String code() {
+	public String code() {
 		return code;
 	}
 
 	/** The response with a new problem detail: a problem detail is mutable, so no response shares one. */
-	ResponseEntity<ProblemDetail> response() {
+	public ResponseEntity<ProblemDetail> response() {
 		return ResponseEntity.status(status).body(problem());
 	}
 

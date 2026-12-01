@@ -39,7 +39,7 @@ import io.opencelium.core.user.UserService;
  * correct already.
  */
 @Service
-final class SessionService {
+public final class SessionService {
 
 	static final Duration SESSION_LIFETIME = Duration.ofHours(24);
 
@@ -63,7 +63,7 @@ final class SessionService {
 	}
 
 	/** @return the session JWT and the refresh token of the new session */
-	IssuedTokens start(LoginUser user) {
+	public IssuedTokens start(LoginUser user) {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
 		Instant end = now.plus(SESSION_LIFETIME);
 		String sessionId = UUID.randomUUID().toString();
@@ -80,7 +80,7 @@ final class SessionService {
 	 * @param loginVerifierHash the hash of the login verifier of the HTTP client that started the login
 	 * @return the login code
 	 */
-	String startForLoginCode(UserDocument user, String loginVerifierHash) {
+	public String startForLoginCode(UserDocument user, String loginVerifierHash) {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
 		String sessionId = UUID.randomUUID().toString();
 		String codeId = UUID.randomUUID().toString();

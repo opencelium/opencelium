@@ -6,8 +6,8 @@ The LDAP login strategy is 1 more login strategy of the self-host mode (decision
 ## Modules and packages
 All the code is in `core`, because a login is a part of core (decision 10). `common` and `execution` have no login strategy, and a worker logs nobody in.
 
-- `core.auth`: the LDAP login strategy and the selection of the login strategy. Also the setting definition of the LDAP configuration, its rule, and the warning at each start. The rule writes that warning at each change.
-- `core.auth.ldap`: the LDAP client, which binds and searches. It has no endpoint, no database access and no setting, as the OIDC client of `core.auth.oidc`.
+- `core.auth`: the selection of the login strategy.
+- `core.auth.ldap`: the LDAP login strategy, the LDAP client, the setting definition of the LDAP configuration, its rule, and the warning at each start. The rule writes that warning at each change. The LDAP client binds and searches. The LDAP client has no endpoint, no database access and no setting, as the OIDC client of `core.auth.oidc`.
 - `core.user`: the LDAP link on the user document and its unique index. Also the rules that find or make an LDAP OpenCelium user.
 - `core.settings`: the list form of decision 30 gets a list of texts and a default for an item field (plan decisions 2 and 4).
 
