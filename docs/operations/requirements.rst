@@ -84,7 +84,7 @@ Operating system
 Installation guides exist for:
 
 - Debian 12 / Ubuntu 24.04 LTS "Noble Numbat" (DEB package and ZIP)
-- SUSE Linux Enterprise Server 15 SP7  (RPM package and ZIP)
+- SUSE Linux Enterprise Server 15 SP5  (RPM package and ZIP)
 - Red Hat Enterprise Linux 9 (RPM package and ZIP)
 - Docker (any host with Docker Engine and Compose v2)
 
