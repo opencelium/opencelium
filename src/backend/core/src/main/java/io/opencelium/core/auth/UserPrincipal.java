@@ -20,10 +20,10 @@ import io.opencelium.core.tenant.TenantPrincipal;
  * @param sessionId the ID of the session that the token belongs to
  * @param roles     the roles of the OpenCelium user in a session JWT; empty for a refresh token and a login code
  */
-record UserPrincipal(String userId, TenantId tenantId, String sessionId, Set<String> roles)
+public record UserPrincipal(String userId, TenantId tenantId, String sessionId, Set<String> roles)
 		implements TenantPrincipal, AuthenticatedPrincipal {
 
-	UserPrincipal {
+	public UserPrincipal {
 		Objects.requireNonNull(userId, "userId");
 		Objects.requireNonNull(tenantId, "tenantId");
 		Objects.requireNonNull(sessionId, "sessionId");

@@ -18,14 +18,14 @@ import io.opencelium.core.user.UserDocument;
  * @param locked       a locked user starts no session
  * @param totpOn       the user confirmed a TOTP setup, so a correct password gives a TOTP challenge and no session
  */
-record LoginUser(String userId, TenantId tenantId, String username, String passwordHash, Set<String> roles,
+public record LoginUser(String userId, TenantId tenantId, String username, String passwordHash, Set<String> roles,
 		boolean locked, boolean totpOn) implements UserDetails {
 
-	LoginUser {
+	public LoginUser {
 		roles = roles == null ? Set.of() : Set.copyOf(roles);
 	}
 
-	static LoginUser of(UserDocument user) {
+	public static LoginUser of(UserDocument user) {
 		return new LoginUser(user.id(), TenantId.of(user.tenantId()), user.username(), user.passwordHash(), user.roles(),
 				user.locked(), user.isTotpOn());
 	}

@@ -9,10 +9,10 @@ import java.time.Instant;
  * @param sessionJwtExpiresAt   the claim {@code exp} of the session JWT
  * @param refreshTokenExpiresAt the claim {@code exp} of the refresh token
  */
-record TokenResponse(String sessionJwt, Instant sessionJwtExpiresAt, String refreshToken,
+public record TokenResponse(String sessionJwt, Instant sessionJwtExpiresAt, String refreshToken,
 		Instant refreshTokenExpiresAt) {
 
-	static TokenResponse of(IssuedTokens tokens) {
+	public static TokenResponse of(IssuedTokens tokens) {
 		return new TokenResponse(tokens.sessionJwt().getTokenValue(), tokens.sessionJwt().getExpiresAt(),
 				tokens.refreshToken().getTokenValue(), tokens.refreshToken().getExpiresAt());
 	}

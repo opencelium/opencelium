@@ -24,6 +24,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.totp.TotpChallenges;
+import io.opencelium.core.auth.totp.TotpLoginController;
+
 /**
  * The login of an OpenCelium user with a name and a password; the name is a username or an email. The login strategies
  * of the deployment mode compare them; a correct pair starts a session, and the response holds its session JWT and its
@@ -42,12 +45,12 @@ import org.springframework.web.bind.annotation.RestController;
  * with an error, so that the person does not read "wrong password" and the operator sees the problem.
  */
 @RestController
-final class LoginController {
+public final class LoginController {
 
 	static final String PATH = "/api/auth";
 
 	/** The longest name and the longest password that a login takes: a bound for the query and for the hash. */
-	static final int MAX_LENGTH = 256;
+	public static final int MAX_LENGTH = 256;
 
 	private static final Log log = LogFactory.getLog(LoginController.class);
 
