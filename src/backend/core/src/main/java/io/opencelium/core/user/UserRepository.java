@@ -8,6 +8,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -71,6 +72,30 @@ class UserRepository {
 		return documents.update(UserDocument.class,
 				where(UserDocument.ID).is(id).and(UserDocument.LOCKED).is(false).and(UserDocument.EMAIL).is(email),
 				new Update().addToSet(UserDocument.OIDC_LINKS, link));
+	}
+
+	/**
+	 * Starts a TOTP setup with a new TOTP secret in 1 conditional update. The user must still be a local user, and its
+	 * TOTP data must still be the data that the caller read: no TOTP data, or an unconfirmed setup with the secret
+	 * reference {@code replaced}. Thus of 2 setups that run at the same time, only 1 replaces the secret that both
+	 * read, and no secret stays without a reference.
+	 *
+	 * @param replaced the secret reference of the unconfirmed setup that the caller read, or {@code null} when the user
+	 *                 had no TOTP data
+	 * @param secret   the secret reference of the new TOTP secret
+	 * @return 1 if the user exists, is a local user and has the TOTP data that the caller read, else 0
+	 */
+	long startTotpSetupIfUnchanged(String id, SecretReference replaced, SecretReference secret) {
+		Criteria unchangedTotp = replaced == null ? where(UserDocument.TOTP).is(null)
+				: new Criteria().andOperator(
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE)
+							.is(UserDocument.TotpState.SETUP.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
+							.is(replaced.id()));
+		return documents.update(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.PASSWORD_HASH).ne(null),
+						where(UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER).exists(false), unchangedTotp),
+				new Update().set(UserDocument.TOTP, new UserDocument.Totp(UserDocument.TotpState.SETUP, secret)));
 	}
 
 	Optional<UserDocument> findById(String id) {

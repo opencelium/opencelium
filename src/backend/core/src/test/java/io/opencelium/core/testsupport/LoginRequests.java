@@ -14,9 +14,9 @@ import io.opencelium.core.setup.SetupContext;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The requests of a login, of the current OpenCelium user, of a refresh, of a logout and of the exchange of a login
- * code, for a full-application test with MockMvc. The default admin of the setup exists in each self-host test
- * database: core makes it at the start of an empty database.
+ * The requests of a login, of the current OpenCelium user, of a refresh, of a logout, of the exchange of a login
+ * code and of the TOTP setup, for a full-application test with MockMvc. The default admin of the setup exists in each
+ * self-host test database: core makes it at the start of an empty database.
  */
 public final class LoginRequests {
 
@@ -30,6 +30,9 @@ public final class LoginRequests {
 
 	/** The exchange of the login code of a redirect login for the 2 tokens of its session. */
 	public static final String LOGIN_CODE_PATH = "/api/auth/login-code";
+
+	/** The start of the TOTP setup of the current OpenCelium user. */
+	public static final String TOTP_SETUP_PATH = "/api/auth/totp/setup";
 
 	private LoginRequests() {
 	}
@@ -116,6 +119,23 @@ public final class LoginRequests {
 	/** The JSON body of an exchange; the login verifier must need no JSON escape. */
 	public static String exchangeBody(String loginVerifier) {
 		return "{\"loginVerifier\": \"" + loginVerifier + "\"}";
+	}
+
+	/** The start of the TOTP setup, with the token as the bearer token and without a body. */
+	public static MvcTestResult totpSetup(MockMvcTester mvc, String token) {
+		return mvc.post().uri(TOTP_SETUP_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
+	}
+
+	/** The value of the field {@code totpSecret} in the response of a TOTP setup: the Base32 text of the secret. */
+	public static String totpSecretOf(MvcTestResult response) {
+		assertThat(response).as("a response with a TOTP secret").bodyJson().hasPath("$.totpSecret");
+		return JsonPath.read(bodyOf(response), "$.totpSecret");
+	}
+
+	/** The value of the field {@code otpauthUri} in the response of a TOTP setup. */
+	public static String otpauthUriOf(MvcTestResult response) {
+		assertThat(response).as("a response with an otpauth URI").bodyJson().hasPath("$.otpauthUri");
+		return JsonPath.read(bodyOf(response), "$.otpauthUri");
 	}
 
 }

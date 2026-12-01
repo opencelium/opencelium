@@ -13,7 +13,7 @@ import io.opencelium.core.tenant.TenantDocuments;
 
 /**
  * The secret storage of core, as the secret provider of the application: 1 provider for the secrets of the
- * installation and for the secrets of the tenants.
+ * installation and for the secrets of the tenants. The TOTP secrets make their secrets through that provider.
  */
 @Configuration(proxyBeanMethods = false)
 class SecretsConfig {
@@ -25,6 +25,11 @@ class SecretsConfig {
 		SecretCipher cipher = new SecretCipher();
 		var tenantSecrets = new TenantSecretStorage(currentTenant, documents, dekAccess, cipher, clock);
 		return new MongoSecretStorage(mongo, tenantSecrets, dekAccess, cipher, clock);
+	}
+
+	@Bean
+	TotpSecrets totpSecrets(SecretProvider secretProvider) {
+		return new TotpSecrets(secretProvider);
 	}
 
 }

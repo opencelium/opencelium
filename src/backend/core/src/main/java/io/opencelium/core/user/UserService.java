@@ -16,6 +16,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.oidc.OidcIdentity;
 import io.opencelium.core.authz.Roles;
@@ -23,12 +24,12 @@ import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.NoCurrentTenantException;
 
 /**
- * Creates users and changes their passwords, and finds or creates the user of an OIDC login, which it refuses when the
- * user is locked or the email of a new user belongs to another user. Each operation works on the users of the current
- * tenant and stops with {@link NoCurrentTenantException} without one; no operation takes a tenant as a parameter.
- * Passwords arrive as {@code char[]} and are zeroed once hashed, also when the call fails; they are never logged or
- * returned. The login is not part of this service: it reads a user with {@link #findByUsername} or
- * {@link #findByEmail} and compares the password itself.
+ * Creates users and changes their passwords, finds or creates the user of an OIDC login, which it refuses when the
+ * user is locked or the email of a new user belongs to another user, and starts the TOTP setup of a local user. Each
+ * operation works on the users of the current tenant and stops with {@link NoCurrentTenantException} without one; no
+ * operation takes a tenant as a parameter. Passwords arrive as {@code char[]} and are zeroed once hashed, also when
+ * the call fails; they are never logged or returned. The login is not part of this service: it reads a user with
+ * {@link #findByUsername} or {@link #findByEmail} and compares the password itself.
  */
 @Service
 public class UserService {
@@ -121,6 +122,23 @@ public class UserService {
 	/** The user of the current tenant with this ID. */
 	public Optional<UserDocument> findById(String id) {
 		return users.findById(id);
+	}
+
+	/**
+	 * Starts a TOTP setup of a local user of the current tenant: the user document holds the secret reference of the new
+	 * TOTP secret in an unconfirmed TOTP setup. The change is 1 conditional update. It does nothing for a user that is
+	 * not a local user, and for a user whose TOTP data is not the data that the caller read, for example because a
+	 * second setup of the same user ran at the same time. The caller deletes the replaced secret after a change, and
+	 * the new secret after no change.
+	 *
+	 * @param userId   the ID of the user
+	 * @param replaced the secret reference of the unconfirmed setup that the caller read, or {@code null} when the user
+	 *                 had no TOTP data
+	 * @param secret   the secret reference of the new TOTP secret
+	 * @return whether the user document holds the new secret reference
+	 */
+	public boolean startTotpSetup(String userId, SecretReference replaced, SecretReference secret) {
+		return users.startTotpSetupIfUnchanged(userId, replaced, secret) == 1;
 	}
 
 	/**

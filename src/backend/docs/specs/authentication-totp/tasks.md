@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** none. **Status:** done
 
 ## Task 3: feat(core): start the TOTP setup of a local OpenCelium user
-- **Criteria:** AT-01 (rules 1 and 2; the test of rule 3 is in task 4), AT-08
-- **Read:** plan: Approach, Modules and packages, decisions 1, 2, 6, Interfaces and contracts, Test strategy; architecture: 6.5, 6.7, decisions 10, 13, 19, 21, 24, 30, the record of plan decision 6
-- **Function:** A local OpenCelium user starts the TOTP setup and gets a TOTP secret and its otpauth URI. An OpenCelium user with an OIDC link or an LDAP link, and each OpenCelium user in the cloud mode, gets a refusal.
-- **Tests:** Base32Test, TotpSecretsTest (unit); UserDocumentTest (unit, additions); TotpSetupEndpointTest, TotpCloudTest, TotpLogTest (full application)
-- **Hand test:** 1. Start core, and log in as the default admin with curl. 2. Send `POST /api/auth/totp/setup`: the response holds a TOTP secret and an otpauth URI. 3. Add the TOTP secret to an authenticator app: the app shows a 6-digit TOTP code. 4. Send the setup again: the TOTP secret changes, and `tenant_secrets` holds 1 secret. 5. Log in as an OIDC OpenCelium user, and send the setup: the problem is `totp-not-available`.
-- **Size:** approximately 330 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** AT-01 (rules 1 and 2), AT-08. **Status:** done
 
 ## Task 4: feat(core): turn on TOTP with a TOTP code and show the recovery codes
 - **Criteria:** AT-01 (rule 3), AT-02, AT-09

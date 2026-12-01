@@ -35,8 +35,21 @@ public final class SessionJwtFixture {
 	 * @return a valid session JWT of a new session, issued now
 	 */
 	public static String sessionJwt(TokenSignature signature, TenantId tenant, Set<String> roles) {
+		return sessionJwt(signature, tenant, "user-of-" + tenant.value(), roles);
+	}
+
+	/**
+	 * A session JWT for a stored user that no login of a test can make, for example a user without a password.
+	 *
+	 * @param signature the token signature of the Spring context of the test
+	 * @param tenant    the tenant of the user
+	 * @param userId    the ID of the user, the subject of the session JWT
+	 * @param roles     the roles of the user
+	 * @return a valid session JWT of a new session, issued now
+	 */
+	public static String sessionJwt(TokenSignature signature, TenantId tenant, String userId, Set<String> roles) {
 		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-		JwtClaimsSet claims = JwtClaimsSet.builder().issuer("opencelium").subject("user-of-" + tenant.value())
+		JwtClaimsSet claims = JwtClaimsSet.builder().issuer("opencelium").subject(userId)
 				.claim("tid", tenant.value()).claim("sid", "session-of-" + tenant.value())
 				.claim("roles", List.copyOf(new TreeSet<>(roles))).issuedAt(now).expiresAt(now.plus(LIFETIME)).build();
 		return signature.encoder(SESSION_JWT_TYPE).encode(JwtEncoderParameters.from(claims)).getTokenValue();
