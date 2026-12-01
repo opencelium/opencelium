@@ -29,8 +29,8 @@ enum AuthError {
 	/**
 	 * A refresh of a session that does not exist any more: it reached its end, the user logged out, an old refresh
 	 * token came again, or the user is locked or deleted. Also an exchange of a login code that was used already, or
-	 * for a user that is locked or deleted, and a request for the current user, a start of the TOTP setup or a
-	 * confirmation of it whose user is deleted. The HTTP client logs in again.
+	 * for a user that is locked or deleted, and a request for the current user, a start of the TOTP setup, a
+	 * confirmation of it or an end of TOTP whose user is deleted. The HTTP client logs in again.
 	 */
 	SESSION_ENDED("session-ended", HttpStatus.UNAUTHORIZED, "The session ended. Log in again."),
 
@@ -90,11 +90,12 @@ enum AuthError {
 	INVALID_TOTP_LOGIN_CODE("invalid-totp-code", HttpStatus.UNAUTHORIZED, "The TOTP code is not correct."),
 
 	/**
-	 * A code of a user whose TOTP block is on: too many wrong codes came. Core compares no code and uses no recovery
-	 * code, also for a code that is correct. The wrong code that reaches the limit gets it too.
+	 * A code of a user whose TOTP block is on, at the end of a login or at the end of TOTP: too many wrong codes came.
+	 * Core compares no code and uses no recovery code, also for a code that is correct. The wrong code that reaches the
+	 * limit gets it too.
 	 */
 	TOTP_BLOCKED("totp-blocked", HttpStatus.TOO_MANY_REQUESTS,
-			"Too many wrong codes. The OpenCelium user cannot log in with a code for a while."),
+			"Too many wrong codes. The OpenCelium user cannot use a code for a while."),
 
 	/**
 	 * The end of a login with a TOTP challenge that core does not know, that reached its end, that a correct TOTP code
@@ -109,6 +110,25 @@ enum AuthError {
 	 */
 	BAD_TOTP_LOGIN_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a TOTP challenge and a TOTP code of at most " + LoginController.MAX_LENGTH
+					+ " characters each."),
+
+	/**
+	 * An end of TOTP for an OpenCelium user without TOTP on: a user that has no TOTP data, and a user whose TOTP setup is
+	 * not confirmed. The TOTP data of the user stays.
+	 */
+	TOTP_OFF("totp-off", HttpStatus.CONFLICT, "TOTP is off for this OpenCelium user."),
+
+	/**
+	 * An end of TOTP with a password that is not the password of the user, with a code that is not a TOTP code of the TOTP
+	 * secret of the user at this time, that is not an unused recovery code of the user, or that core accepted already for
+	 * the user. TOTP stays on. The status code is 400 and not 401, because 401 means a session JWT that is not valid.
+	 */
+	INVALID_DISABLE_CREDENTIALS("invalid-credentials", HttpStatus.BAD_REQUEST,
+			"The password or the code is not correct."),
+
+	/** An end-of-TOTP body that is not JSON, that lacks the password or the code, or that has a value that is too long. */
+	BAD_DISABLE_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
+			"The body must be JSON with a password and a code of at most " + LoginController.MAX_LENGTH
 					+ " characters each.");
 
 	static final String CODE_FIELD = "code";

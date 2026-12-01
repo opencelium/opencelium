@@ -1,9 +1,6 @@
 package io.opencelium.core.auth;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
-import java.util.Arrays;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -43,7 +40,8 @@ import io.opencelium.core.user.UserService;
  * <ol>
  * <li>The cloud mode refuses each request with {@code totp-not-available}, before it reads a tenant document.</li>
  * <li>A TOTP challenge that core does not know, that reached its end, or whose user does not exist or has TOTP off
- * any more gets {@code totp-challenge-ended}. The HTTP client logs in again with the password; no other error code fits
+ * any more gets {@code totp-challenge-ended}, also when a request that turns off TOTP deletes the TOTP secret before
+ * the comparison of a TOTP code. The HTTP client logs in again with the password; no other error code fits
  * these cases. A user that turned TOTP off after the password must not get a session with a TOTP challenge and no
  * code.</li>
  * <li>Core takes an attempt in the TOTP block of the user, before it compares the code. The attempt counts as a wrong
@@ -95,6 +93,8 @@ final class TotpLoginController {
 
 	private final TotpCodes totpCodes;
 
+	private final RecoveryCodeLookup recoveryCodes;
+
 	private final SecretProvider secrets;
 
 	private final SettingReader settings;
@@ -104,12 +104,13 @@ final class TotpLoginController {
 	private final Clock clock;
 
 	TotpLoginController(OpenCeliumProperties properties, TotpChallenges challenges, UserService users,
-			TotpCodes totpCodes, SecretProvider secrets, SettingReader settings, SessionService sessions,
-			Clock clock) {
+			TotpCodes totpCodes, RecoveryCodeLookup recoveryCodes, SecretProvider secrets, SettingReader settings,
+			SessionService sessions, Clock clock) {
 		this.mode = properties.deploymentMode();
 		this.challenges = challenges;
 		this.users = users;
 		this.totpCodes = totpCodes;
+		this.recoveryCodes = recoveryCodes;
 		this.secrets = secrets;
 		this.settings = settings;
 		this.sessions = sessions;
@@ -156,7 +157,7 @@ final class TotpLoginController {
 
 	private ResponseEntity<TokenResponse> loginWithTotpCode(CodeLogin login) {
 		UserDocument user = login.user();
-		OptionalLong timeStep = totpCodes.acceptedTimeStep(user.totp().secret(), login.code(), clock.instant());
+		OptionalLong timeStep = acceptedTimeStep(user, login.code());
 		if (timeStep.isEmpty()) {
 			throw wrongCode(login, "the TOTP code of the OpenCelium user " + user.id() + " is not correct");
 		}
@@ -170,6 +171,25 @@ final class TotpLoginController {
 	}
 
 	/**
+	 * The time step whose TOTP code is the code, as {@link TotpCodes#acceptedTimeStep} gives it. The secret storage stops
+	 * with an {@link IllegalStateException} for a secret that does not exist: a request that turns off TOTP deleted the
+	 * TOTP secret after the read of the user, so the TOTP challenge ended. The attempt of the request does not end as a
+	 * wrong code, because the TOTP block went with the TOTP data. Another cause of that error stays an error.
+	 */
+	private OptionalLong acceptedTimeStep(UserDocument user, String code) {
+		try {
+			return totpCodes.acceptedTimeStep(user.totp().secret(), code, clock.instant());
+		}
+		catch (IllegalStateException ex) {
+			if (users.holdsTotpSecret(user.id(), user.totp().secret())) {
+				throw ex;
+			}
+			throw new TotpRefusedException(AuthError.TOTP_CHALLENGE_ENDED,
+					"the TOTP secret of the OpenCelium user " + user.id() + " was deleted or replaced after the read");
+		}
+	}
+
+	/**
 	 * The recovery code stays usable until the login starts the session: a refusal for another reason than the code, a
 	 * locked user or a TOTP challenge that another request used first, leaves the secret reference in the user
 	 * document, so the checks come before the use. The count of the TOTP block is 0 from the comparison on, as for a
@@ -177,8 +197,9 @@ final class TotpLoginController {
 	 */
 	private ResponseEntity<TokenResponse> loginWithRecoveryCode(CodeLogin login) {
 		UserDocument user = login.user();
-		SecretReference recoveryCode = unusedRecoveryCode(user, login.code()).orElseThrow(() -> wrongCode(login,
-				"the recovery code of the OpenCelium user " + user.id() + " is not correct or was used"));
+		SecretReference recoveryCode = recoveryCodes.unusedRecoveryCode(user, login.code())
+			.orElseThrow(() -> wrongCode(login,
+					"the recovery code of the OpenCelium user " + user.id() + " is not correct or was used"));
 		if (!users.resetWrongTotpCodes(user.id())) {
 			throw wrongCode(login, "the TOTP block of the OpenCelium user " + user.id()
 					+ " started after the recovery code was compared");
@@ -218,55 +239,6 @@ final class TotpLoginController {
 
 	private ResponseEntity<TokenResponse> startSession(UserDocument user) {
 		return ResponseEntity.ok(TokenResponse.of(sessions.start(LoginUser.of(user))));
-	}
-
-	/**
-	 * The secret reference of the unused recovery code of the user that is the code. Core compares the code with each
-	 * unused recovery code, without a stop at a match, so that the time does not show the place of a match. The
-	 * recovery code is a random value and no key, so {@link MessageDigest#isEqual} compares the bytes in constant time.
-	 */
-	private Optional<SecretReference> unusedRecoveryCode(UserDocument user, String code) {
-		byte[] given = code.getBytes(StandardCharsets.US_ASCII);
-		try {
-			SecretReference found = null;
-			for (SecretReference reference : user.totp().recoveryCodes()) {
-				Optional<byte[]> stored = readRecoveryCode(user.id(), reference);
-				if (stored.isPresent()) {
-					try {
-						if (MessageDigest.isEqual(stored.get(), given)) {
-							found = reference;
-						}
-					}
-					finally {
-						Arrays.fill(stored.get(), (byte) 0);
-					}
-				}
-			}
-			return Optional.ofNullable(found);
-		}
-		finally {
-			Arrays.fill(given, (byte) 0);
-		}
-	}
-
-	/**
-	 * The plaintext of a recovery code of the user that the caller zeroes after use; empty when another login used the
-	 * recovery code after the read of the user and deleted its secret. The secret storage stops with an
-	 * {@link IllegalStateException} for a secret that does not exist, and another cause of that error stays an error.
-	 */
-	private Optional<byte[]> readRecoveryCode(String userId, SecretReference reference) {
-		try {
-			return Optional.of(secrets.read(reference));
-		}
-		catch (IllegalStateException ex) {
-			boolean stillUnused = users.findById(userId)
-				.map(user -> user.totp() != null && user.totp().recoveryCodes().contains(reference))
-				.orElse(false);
-			if (stillUnused) {
-				throw ex;
-			}
-			return Optional.empty();
-		}
 	}
 
 	/**
