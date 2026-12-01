@@ -123,6 +123,29 @@ class UserRepository {
 						new UserDocument.Totp(UserDocument.TotpState.ON, setupSecret, recoveryCodes, timeStep)));
 	}
 
+	/**
+	 * Stores the time step of a TOTP code that the caller accepted, in 1 conditional update: the user must have TOTP on,
+	 * the TOTP secret of the user must still be the one that the caller compared the TOTP code with, and the time step
+	 * must be later than the last accepted one. Thus of 2 logins with the same TOTP code, or with codes of 2 time steps,
+	 * that run at the same time, each time step is accepted once. A TOTP code that is not later than the last accepted
+	 * one is a code that core accepted already, and a TOTP code of an old TOTP secret cannot pass after the user got a
+	 * new TOTP secret.
+	 *
+	 * @param comparedSecret the secret reference of the TOTP secret that the caller compared the TOTP code with
+	 * @param timeStep       the time step of the TOTP code that the caller accepted
+	 * @return 1 if the user exists, has TOTP on with the TOTP secret {@code comparedSecret} and had an older last
+	 *         accepted time step, else 0
+	 */
+	long useTotpTimeStepIfLater(String id, SecretReference comparedSecret, long timeStep) {
+		return documents.update(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
+							.is(comparedSecret.id()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP).lt(timeStep)),
+				new Update().set(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP, timeStep));
+	}
+
 	Optional<UserDocument> findById(String id) {
 		return documents.findOne(UserDocument.class, where(UserDocument.ID).is(id));
 	}

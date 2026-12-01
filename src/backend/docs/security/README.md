@@ -1,6 +1,6 @@
 # Authentication flows
 
-The 3 login flows of the backend, as sequence diagrams. The rules behind them are in [architecture.md, section 6.7](../architecture.md#67-authentication-and-authorization) and in decision 10.
+The login flows of the backend, as sequence diagrams. The rules behind them are in [architecture.md, section 6.7](../architecture.md#67-authentication-and-authorization) and in decision 10.
 
 Common to all flows: authentication produces a verified principal (identity, tenant ID, groups). Core always issues its own session JWT and refresh token, which carry the tenant ID. IdP and portal tokens do not reach the frontend. After a redirect login, the frontend gets a login code and exchanges it for the 2 tokens (decision 28).
 
@@ -36,6 +36,33 @@ sequenceDiagram
     FE->>BE: POST /api/auth/login-code (bearer login code + login verifier)
     BE-->>FE: Session JWT + refresh token (each holds the tenant ID)
     FE-->>U: Logged in, tenant context set
+```
+
+## Self-hosted: local login with TOTP
+
+A local OpenCelium user has a password in core. When the user has TOTP on, the correct password gives a TOTP challenge and no token. The TOTP challenge and a TOTP code give the 2 tokens. A user without TOTP gets the 2 tokens from the first request.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User (Browser)
+    participant FE as Frontend
+    participant BE as Backend (local login strategy, owns users + TOTP data in local DB)
+
+    Note over U,BE: SELF-HOST DEPLOYMENT — Local login with TOTP on
+
+    U->>FE: Enter username + password in OC login form
+    FE->>BE: POST /api/auth (username + password)
+    Note over BE: Compare the password with the password hash<br/>A wrong password gets the same error as without TOTP<br/>TOTP is on: keep a challenge record (hash of the<br/>TOTP challenge, user ID, end after 5 minutes)
+    BE-->>FE: TOTP challenge (no session JWT, no refresh token)
+    FE-->>U: Ask for the TOTP code
+    U->>FE: Enter the TOTP code of the authenticator app
+    FE->>BE: POST /api/auth/totp/login (TOTP challenge + TOTP code)
+    Note over BE: Find the challenge record by the hash<br/>Compare the TOTP code with the TOTP secret<br/>Accept each TOTP code 1 time<br/>Delete the challenge record (1 use)<br/>Start the session
+    BE-->>FE: Session JWT + refresh token (each holds the tenant ID)
+    FE-->>U: Logged in, tenant context set
+
+    Note over U,BE: A wrong TOTP code gets the status code 401 and keeps the TOTP challenge.<br/>An unknown, used or ended TOTP challenge also gets the status code 401.<br/>In that case the frontend starts the login again with the password.
 ```
 
 ## Cloud: redirect flow (brokered)

@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.text.ParseException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 
 import com.jayway.jsonpath.JsonPath;
 import com.nimbusds.jose.JOSEObjectType;
@@ -43,7 +44,10 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 
 /**
  * In the self-host mode an OpenCelium user logs in with the username or the email and the password and gets a session
- * JWT. The default admin of the setup logs in with the admin password {@code 1234}.
+ * JWT. The default admin of the setup logs in with the admin password {@code 1234}. When the user has TOTP on, the
+ * correct password gives only a TOTP challenge and starts no session, and a wrong password gets the same response as
+ * without TOTP. An unconfirmed TOTP setup does not turn on TOTP. Each case with TOTP stores a user of its own, so that
+ * the default admin of the other cases keeps no TOTP.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -179,6 +183,98 @@ class LoginEndpointTest {
 		finally {
 			mongo.getCollection("users").deleteOne(new Document("username", "damaged"));
 		}
+	}
+
+	@Test
+	void loginGivesOnlyATotpChallengeWhenTotpIsOnAndThePasswordIsCorrect() {
+		UserFixture.aUser("tara", "Tara-Password-1").storeIn(tenantRunner, documents);
+		turnOnTotpFor("tara", "Tara-Password-1");
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "tara", "Tara-Password-1");
+
+		assertThat(login).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(LoginRequests.totpChallengeOf(login)).as("the TOTP challenge").isNotBlank();
+		assertThat(login).bodyJson().doesNotHavePath("$.sessionJwt").doesNotHavePath("$.refreshToken");
+		Map<String, Object> body = JsonPath.read(LoginRequests.bodyOf(login), "$");
+		assertThat(body).as("the fields of the response").containsOnlyKeys("totpChallenge");
+	}
+
+	@Test
+	void loginGivesATotpChallengeAndNoTokenWhenTotpIsOnAndTheNameIsTheEmail() {
+		UserFixture.aUser("uma", "Uma-Password-1").withEmail("uma@example.com").storeIn(tenantRunner, documents);
+		turnOnTotpFor("uma", "Uma-Password-1");
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "Uma@Example.COM", "Uma-Password-1");
+
+		assertThat(login).hasStatusOk();
+		assertThat(LoginRequests.totpChallengeOf(login)).as("the TOTP challenge").isNotBlank();
+		assertThat(login).bodyJson().doesNotHavePath("$.sessionJwt").doesNotHavePath("$.refreshToken");
+	}
+
+	@Test
+	void loginStartsNoSessionWhenTotpIsOnAndThePasswordIsCorrect() {
+		UserDocument vera = UserFixture.aUser("vera", "Vera-Password-1").storeIn(tenantRunner, documents);
+		turnOnTotpFor("vera", "Vera-Password-1");
+		long sessionsBefore = sessionsOf(vera);
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "vera", "Vera-Password-1");
+
+		assertThat(login).hasStatusOk();
+		assertThat(sessionsOf(vera)).as("the sessions of the user").isEqualTo(sessionsBefore);
+	}
+
+	@Test
+	void loginGivesTheHeaderCacheControlNoStoreWhenItGivesATotpChallenge() {
+		UserFixture.aUser("wendy", "Wendy-Password-1").storeIn(tenantRunner, documents);
+		turnOnTotpFor("wendy", "Wendy-Password-1");
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "wendy", "Wendy-Password-1");
+
+		assertThat(LoginRequests.totpChallengeOf(login)).as("the TOTP challenge").isNotBlank();
+		assertThat(login).headers().hasHeaderSatisfying(HttpHeaders.CACHE_CONTROL,
+				values -> assertThat(String.join(",", values)).contains("no-store"));
+	}
+
+	@Test
+	void loginGivesInvalidCredentialsAndNoTotpChallengeWhenTotpIsOnAndThePasswordIsWrong() {
+		UserDocument xena = UserFixture.aUser("xena", "Xena-Password-1").storeIn(tenantRunner, documents);
+		turnOnTotpFor("xena", "Xena-Password-1");
+		long sessionsBefore = sessionsOf(xena);
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "xena", "Wrong-Password-1");
+
+		LoginRequests.assertProblem(login, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		assertThat(login).bodyJson().doesNotHavePath("$.totpChallenge");
+		assertThat(sessionsOf(xena)).as("the sessions of the user").isEqualTo(sessionsBefore);
+	}
+
+	@Test
+	void loginGivesASessionJwtAndNoTotpChallengeWhenTheTotpSetupIsNotConfirmed() {
+		UserFixture.aUser("yara", "Yara-Password-1").storeIn(tenantRunner, documents);
+		MvcTestResult first = LoginRequests.logIn(mvc, "yara", "Yara-Password-1");
+		assertThat(first).as("the login before the TOTP setup").hasStatusOk();
+		assertThat(LoginRequests.totpSetup(mvc, LoginRequests.sessionJwtOf(first))).as("the TOTP setup")
+				.hasStatusOk();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "yara", "Yara-Password-1");
+
+		assertThat(login).hasStatusOk();
+		assertThat(LoginRequests.sessionJwtOf(login)).isNotBlank();
+		assertThat(login).bodyJson().doesNotHavePath("$.totpChallenge");
+	}
+
+	/**
+	 * Turns on TOTP for a stored user with the TOTP code of the authenticator app at the real time, the clock of the
+	 * application in this test.
+	 */
+	private void turnOnTotpFor(String username, String password) {
+		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
+		assertThat(login).as("the login of %s before TOTP is on", username).hasStatusOk();
+		LoginRequests.turnOnTotp(mvc, LoginRequests.sessionJwtOf(login), Instant.now());
+	}
+
+	private long sessionsOf(UserDocument user) {
+		return mongo.getCollection("sessions").countDocuments(new Document("userId", user.id()));
 	}
 
 	private UserDocument theDefaultAdmin() {

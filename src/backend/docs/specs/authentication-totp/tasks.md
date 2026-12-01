@@ -18,14 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** AT-01 (rule 3), AT-02, AT-09. **Status:** done
 
 ## Task 5: feat(core): ask for the TOTP code at the local login
-- **Criteria:** AT-03, AT-04, AT-05 (rules 1 and 2; the test of rule 3 is in task 6)
-- **Read:** plan: Approach, decisions 4, 5, Interfaces and contracts, Test strategy, Risks; architecture: 6.3, 6.7, decisions 10, 15, 16, 18, 19, 29, the record of plan decision 5
-- **Function:** When TOTP is on, a login with the correct password gives a TOTP challenge, and the TOTP challenge with a correct TOTP code gives a session. The PR adds the exception of AT-03 to AU-01 in `docs/specs/authentication/spec.md`, and `docs/security/README.md` shows the TOTP step.
-- **Tests:** TotpLoginTest, TotpChallengeIndexesTest (full application); LoginEndpointTest, TotpLogTest (full application, additions)
-- **Hand test:** 1. Turn on TOTP for the default admin as in task 4. 2. Log in as the default admin: the response holds a TOTP challenge and no session JWT. 3. Send `POST /api/auth/totp/login` with a wrong TOTP code: the problem is `invalid-totp-code`. 4. Send the TOTP challenge with the TOTP code of the app: the response holds a session JWT. 5. Send the same TOTP challenge again: the problem is `totp-challenge-ended`.
-- **Size:** approximately 340 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** AT-03, AT-04, AT-05 (rules 1 and 2). **Status:** done
 
 ## Task 6: feat(core): add the recovery codes and the TOTP block to the TOTP login
 - **Criteria:** AT-05 (rule 3), AT-06

@@ -34,7 +34,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 ### The local login strategy
 
-- **AU-01** Given the self-host mode, when an OpenCelium user logs in with the correct password, then core must start a session. The response holds the session JWT and the refresh token. The default admin of the setup wizard can log in with the admin password `1234`. These rules apply to the name that the user gives:
+- **AU-01** Given the self-host mode, when an OpenCelium user logs in with the correct password, then core must start a session. The response holds the session JWT and the refresh token. An OpenCelium user with TOTP on is the exception: the response holds a TOTP challenge and no token (AT-03). The default admin of the setup wizard can log in with the admin password `1234`. These rules apply to the name that the user gives:
   1. Core first looks for an OpenCelium user with that username, then for an OpenCelium user with that email.
   2. Core compares a username exactly. It compares an email without a difference between upper case and lower case.
 - **AU-02** Given a wrong username or a wrong password, when a person logs in, then core must give the same response. The response is the same for a wrong username, a wrong email and a wrong password, with the status code 401. Thus it does not show which usernames and emails exist. No response and no application log line shows the password.

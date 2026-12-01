@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -26,7 +27,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * The login of an OpenCelium user with a name and a password; the name is a username or an email. The login strategies
  * of the deployment mode compare them; a correct pair starts a session, and the response holds its session JWT and its
- * refresh token. A refused login gets an error response with a code ({@link AuthError}):
+ * refresh token. A user with TOTP on starts no session with the password: the response holds only a TOTP challenge,
+ * which the HTTP client gives back with a TOTP code at the end of the login ({@link TotpLoginController}). The login
+ * examines the TOTP state of the user only after the password was correct, so that a wrong password gets the same
+ * response with TOTP on and off. A refused login gets an error response with a code ({@link AuthError}):
  * <ul>
  * <li>A wrong name and a wrong password get the same response, so that it does not show which names exist.</li>
  * <li>A locked user gets a response of its own only with the correct password.</li>
@@ -51,9 +55,12 @@ final class LoginController {
 
 	private final SessionService sessions;
 
-	LoginController(LoginStrategies loginStrategies, SessionService sessions) {
+	private final TotpChallenges totpChallenges;
+
+	LoginController(LoginStrategies loginStrategies, SessionService sessions, TotpChallenges totpChallenges) {
 		this.loginStrategies = loginStrategies.authenticationManager();
 		this.sessions = sessions;
+		this.totpChallenges = totpChallenges;
 	}
 
 	/**
@@ -63,7 +70,7 @@ final class LoginController {
 	 *                                 does not answer
 	 */
 	@PostMapping(PATH)
-	ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
+	ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
 		Authentication login;
 		try {
 			login = loginStrategies.authenticate(
@@ -75,7 +82,13 @@ final class LoginController {
 			throw new IllegalStateException("A login stopped: the OpenCelium user of the name cannot be read.",
 					ex.getCause());
 		}
-		return ResponseEntity.ok(TokenResponse.of(sessions.start((LoginUser) login.getPrincipal())));
+		LoginUser user = (LoginUser) login.getPrincipal();
+		if (user.totpOn()) {
+			return ResponseEntity.ok()
+				.cacheControl(CacheControl.noStore())
+				.body(new TotpChallengeResponse(totpChallenges.issue(user.tenantId().value(), user.userId())));
+		}
+		return ResponseEntity.ok(TokenResponse.of(sessions.start(user)));
 	}
 
 	/** A login that the login strategies refused: the response of a locked user, or of a wrong name or password. */
@@ -113,6 +126,21 @@ final class LoginController {
 
 	private static void logRefusal(AuthError error, String reason) {
 		log.info("A login failed with the code " + error.code() + ": " + reason + ".");
+	}
+
+	/**
+	 * The response to the correct password of a user with TOTP on.
+	 *
+	 * @param totpChallenge the TOTP challenge; {@link #toString()} does not show it, because Spring writes the body of a
+	 *                      response to the log at the level DEBUG
+	 */
+	record TotpChallengeResponse(String totpChallenge) {
+
+		@Override
+		public String toString() {
+			return "TotpChallengeResponse[totpChallenge=****]";
+		}
+
 	}
 
 	/**

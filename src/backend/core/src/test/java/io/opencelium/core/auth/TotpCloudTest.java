@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -28,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * In the cloud mode no OpenCelium user has TOTP: the Service Portal gives its own second factor. The start of a TOTP
  * setup gets the problem {@code totp-not-available} for each user of a tenant, also for an admin of the tenant, and the
- * response shows no TOTP secret. The session JWT comes from the fixture, because the cloud mode has no login of core.
+ * response shows no TOTP secret. The end of a login with a TOTP challenge gets the same problem. The session JWT comes
+ * from the fixture, because the cloud mode has no login of core.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -64,6 +66,13 @@ class TotpCloudTest {
 
 		LoginRequests.assertProblem(setup, HttpStatus.CONFLICT, "totp-not-available");
 		assertThat(setup).bodyJson().doesNotHavePath("$.totpSecret").doesNotHavePath("$.otpauthUri");
+	}
+
+	@Test
+	void totpLoginGivesTotpNotAvailableWhenTheModeIsCloud() {
+		MvcTestResult totpLogin = LoginRequests.totpLogin(mvc, "a-totp-challenge", "123456");
+
+		LoginRequests.assertProblem(totpLogin, HttpStatus.CONFLICT, "totp-not-available");
 	}
 
 }

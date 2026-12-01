@@ -403,7 +403,7 @@ In self-hosted mode the yml server is *the* database. In cloud mode it is the **
 - The **session JWT** expires after a short time. Each request to a protected endpoint carries it, and core reads no database to accept it.
 - The **refresh token** gives a new session JWT and a new refresh token. A logout with it ends the session.
 
-Core signs the 2 tokens with the signing key of the installation (decision 17). IdP and portal tokens do not reach the frontend. After a redirect login, the HTTP client exchanges a login code for the 2 tokens (decision 28). The sequence diagrams of the 3 login flows are in [docs/security/README.md](security/README.md). The diagrams of the 2 redirect logins show the exchange of the login code.
+Core signs the 2 tokens with the signing key of the installation (decision 17). IdP and portal tokens do not reach the frontend. After a redirect login, the HTTP client exchanges a login code for the 2 tokens (decision 28). The sequence diagrams of the login flows are in [docs/security/README.md](security/README.md). The diagrams of the 2 redirect logins show the exchange of the login code. The diagram of the local login shows the TOTP step.
 
 **Authorization** is RBAC and per-resource ACLs (decision 7). It uses the principal. Security filters have no permission logic. Enforcement is in core for the API access, and in the execution engine for the resolution of parameters and credentials at runtime.
 
