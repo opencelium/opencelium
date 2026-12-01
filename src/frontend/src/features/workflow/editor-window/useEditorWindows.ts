@@ -4,7 +4,7 @@ import type { WorkflowConditionEditorState, WorkflowMethodConfig,
 	WorkflowMethodEditorState } from '../types/request-config.types';
 import { editorTargetsOf, type ViewEditorTarget } from '../views/model/viewEditorTargets';
 import { useViewEditorOpener } from '../views/useViewEditorOpener';
-import { useWorkflowViewStore } from '../views/workflowViewStore';
+import { selectWindowStyle, useWorkflowViewStore } from '../views/workflowViewStore';
 
 type Params = {
 	nodes: WorkflowNodeModel[];
@@ -29,10 +29,19 @@ type Params = {
 export const useEditorWindows = ({ nodes, methodEditor, responseNodeId, setMethodEditor, setConditionEditor,
 	onShowResponse, onCloseResponse, onCommitMethodConfig, setFieldBindings, openNotificationEditor,
 	onNodeDoubleClick }: Params) => {
-	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
+	const windowStyle = useWorkflowViewStore(selectWindowStyle);
 	const isDocked = windowStyle !== 'modal';
+	const setTemporaryStyle = useWorkflowViewStore((state) => state.setTemporaryStyle);
 	const openEditor = useViewEditorOpener({ setMethodEditor, setConditionEditor, onShowResponse, onCloseResponse,
 		openNotificationEditor });
+
+	// A temporary style lasts while its window is open; closing it returns to the chosen style.
+	const isOpen = !!methodEditor || !!responseNodeId;
+	const wasOpenRef = useRef(isOpen);
+	useEffect(() => {
+		if (wasOpenRef.current && !isOpen) setTemporaryStyle(null);
+		wasOpenRef.current = isOpen;
+	}, [isOpen, setTemporaryStyle]);
 
 	const selected = nodes.filter((node) => node.selected);
 	const selectedId = selected.length === 1 ? selected[0].id : null;
@@ -41,12 +50,13 @@ export const useEditorWindows = ({ nodes, methodEditor, responseNodeId, setMetho
 		if (selectedId === lastSelectedRef.current) return;
 		lastSelectedRef.current = selectedId;
 		const node = nodes.find((item) => item.id === selectedId);
-		if (!isDocked || !node) return;
+		// A popover closes when another step is clicked, as a context menu does; the other styles follow the selection.
+		if (!isDocked || windowStyle === 'popover' || !node) return;
 		const openFor = methodEditor?.nodeId ?? responseNodeId;
 		const target: ViewEditorTarget | null = methodEditor?.mode ?? (responseNodeId ? 'response' : null);
 		if (!target || openFor === node.id || !editorTargetsOf(node).includes(target)) return;
 		openEditor(node.id, target);
-	}, [isDocked, methodEditor, nodes, openEditor, responseNodeId, selectedId]);
+	}, [isDocked, methodEditor, nodes, openEditor, responseNodeId, selectedId, windowStyle]);
 
 	const editedNode = methodEditor ? nodes.find((node) => node.id === methodEditor.nodeId) : undefined;
 	const drawerResponseNodeId = windowStyle === 'drawer' && !responseNodeId && editedNode
@@ -54,13 +64,29 @@ export const useEditorWindows = ({ nodes, methodEditor, responseNodeId, setMetho
 
 	return {
 		isDocked,
+		/** Switches the open window to another of its editors, keeping its style (a temporary one included). */
 		openEditor,
+		/** Opens an editor in the chosen style, ending any temporary one. */
+		openInChosenStyle: (nodeId: string, target: ViewEditorTarget) => {
+			setTemporaryStyle(null);
+			openEditor(nodeId, target);
+		},
+		/** A right-click on a request step: its body in a popover at the card, whatever style is chosen. */
+		peekStep: (node: WorkflowNodeModel) => {
+			const targets = editorTargetsOf(node);
+			if (!targets.includes('body')) return false;
+			if (responseNodeId) onCloseResponse();
+			setTemporaryStyle('popover');
+			openEditor(node.id, 'body');
+			return true;
+		},
 		/** The response shown: the one asked for, or in the drawer the one beside the request. */
 		shownResponseNodeId: responseNodeId ?? drawerResponseNodeId,
 		isResponseAside: !!drawerResponseNodeId,
 		onNodeDoubleClick: (event: ReactMouseEvent, node: WorkflowNodeModel) => {
 			// Nothing stops a double-click behind a docked response, and it would stack a second editor on it.
 			if (isDocked) onCloseResponse();
+			setTemporaryStyle(null);
 			onNodeDoubleClick(event, node);
 		},
 		commitMethodConfig: (nodeId: string, config: WorkflowMethodConfig, nextBindings?: unknown[]) => {

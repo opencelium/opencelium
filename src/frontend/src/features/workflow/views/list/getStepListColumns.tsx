@@ -1,3 +1,4 @@
+import type { DragEvent } from 'react';
 import type { ColumnDef } from '@tanstack/react-table';
 import { IconButton } from '@shared/ui/primitives/IconButton';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
@@ -7,15 +8,26 @@ import type { ViewStep } from '../model/viewSteps';
 import { editorTargetsOf, VIEW_EDITOR_TARGETS, type ViewEditorTarget } from '../model/viewEditorTargets';
 import { ViewStepLogo } from '../canvas/ViewStepLogo';
 import { ViewLinkBadges, ViewVerbBadge } from '../canvas/ViewStepBadges';
+import { StepDragHandle } from './StepDragHandle';
+import { STEP_INDENT } from './useStepListReorder';
 
 type TFunction = (key: string, values?: Record<string, unknown>) => string;
 
 export type StepListRow = { step: ViewStep; system: ViewSystem; summary: NodeBindingSummary | null };
 
+/** The drag handles; null while the graph can't be edited. */
+export type StepListReorderHandles = {
+	/** Why no step can be dragged right now (sorted or searched rows); null when they can. */
+	disabledReason: string | null;
+	onDragStart: (stepId: string, event: DragEvent<HTMLElement>) => void;
+	onDragEnd: () => void;
+};
+
 type Params = {
 	t: TFunction;
 	isEditLocked: boolean;
 	onOpenEditor: (nodeId: string, target: ViewEditorTarget) => void;
+	reorder: StepListReorderHandles | null;
 };
 
 export const stepNameOf = (step: ViewStep, t: TFunction) => {
@@ -24,12 +36,17 @@ export const stepNameOf = (step: ViewStep, t: TFunction) => {
 	return step.label;
 };
 
-export const getStepListColumns = ({ t, isEditLocked, onOpenEditor }: Params): ColumnDef<StepListRow>[] => [
+export const getStepListColumns = ({ t, isEditLocked, onOpenEditor, reorder }: Params): ColumnDef<StepListRow>[] => [
 	{
 		id: 'index',
 		accessorFn: (row) => row.step.order,
 		header: () => t('views.list.columns.index'),
-		cell: ({ row }) => <span className='workflowViewListIndex'>{row.original.step.order + 1}</span>,
+		cell: ({ row }) => <span className='workflowViewListIndexCell'>
+			{reorder && row.original.step.kind !== 'start' && <StepDragHandle stepId={row.original.step.id}
+				disabledReason={reorder.disabledReason} label={t('views.list.dragToMove')}
+				onDragStart={reorder.onDragStart} onDragEnd={reorder.onDragEnd} />}
+			<span className='workflowViewListIndex'>{row.original.step.order + 1}</span>
+		</span>,
 		meta: { width: '48px' },
 	},
 	{
@@ -40,7 +57,7 @@ export const getStepListColumns = ({ t, isEditLocked, onOpenEditor }: Params): C
 			const { step } = row.original;
 			const name = stepNameOf(step, t);
 			return <span className='workflowViewListStep' data-step-id={step.id}
-				style={{ paddingLeft: step.depth * 20 }}>
+				style={{ paddingLeft: step.depth * STEP_INDENT }}>
 				{step.depth > 0 && <span className='workflowViewListIndent' aria-hidden />}
 				{step.branch === 'true' && <span className='workflowViewListBranch'>{t('node.branchTrue')}</span>}
 				{step.branch === 'continue' && <span className='workflowViewListBranch'>{t('node.branchContinue')}</span>}

@@ -8,7 +8,7 @@ import './ResponseDialog.css';
 import type { WorkflowNodeModel } from '../../../types/workflow.types';
 import { useTestRun } from '../../../test-run/useTestRun';
 import { EditorWindowFrame } from '../../../editor-window/EditorWindowFrame';
-import { useWorkflowViewStore } from '../../../views/workflowViewStore';
+import { selectWindowStyle, useWorkflowViewStore } from '../../../views/workflowViewStore';
 import { useLiveResponseLookup } from './useLiveResponseLookup';
 import { ResponseStaticContent } from './ResponseStaticContent';
 
@@ -28,7 +28,7 @@ type Props = {
 export function ResponseDialog({ open, node, nodeIndexById, loopAncestorsByIndexPath, onClose, isAside = false }: Props) {
   const { t } = useI18n('workflow');
   const testRun = useTestRun();
-  const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
+  const windowStyle = useWorkflowViewStore(selectWindowStyle);
 
   const indexPath = node ? nodeIndexById.get(node.id) : undefined;
   const isPaused = testRun?.isPaused ?? false;

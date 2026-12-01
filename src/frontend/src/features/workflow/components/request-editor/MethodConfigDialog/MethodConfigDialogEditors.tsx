@@ -4,7 +4,7 @@ import { createMethodLabelByColor, ReferenceSourceContext } from '../../referenc
 import { MethodProvider } from '../../../providers/MethodContext';
 import type { RootState } from '../../../store';
 import LegacyUrlEditor from '../url-editor/UrlEditor/UrlEditor';
-import { BodyEditor } from '../body-editor/BodyEditor/BodyEditor';
+import { BodyEditorModes } from '../body-editor/fields-view/BodyEditorModes';
 import { HeaderEditor } from '../header-editor/HeaderEditor';
 import type { MethodConfigMode } from './MethodConfigDialog.types';
 
@@ -24,7 +24,7 @@ function LegacyUrlEditorContent({ nodeId }: { nodeId: string }) {
 function LegacyBodyEditorContent({ nodeId }: { nodeId: string }) {
 	const method = useLegacyMethod(nodeId);
 	if (!method) return null;
-	return <MethodProvider value={{ method }}><BodyEditor /></MethodProvider>;
+	return <MethodProvider value={{ method }}><BodyEditorModes /></MethodProvider>;
 }
 
 function LegacyHeaderEditorContent({ nodeId }: { nodeId: string }) {

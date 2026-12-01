@@ -1,0 +1,166 @@
+/* The body's field list (fields-view/). Same tokens as the JSON editor beside it. */
+
+.bodyEditorModes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  min-height: 0;
+}
+
+.bodyEditorModesBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.bodyEditorModesMain {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.bodyFieldList {
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-background-surface);
+  overflow: hidden;
+}
+
+.bodyFieldRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 8px 4px calc(10px + var(--body-field-depth, 0) * 18px);
+  border-bottom: 1px solid var(--color-border-subtle);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.bodyFieldRow:last-child {
+  border-bottom: 0;
+}
+
+.bodyFieldRow:hover {
+  background: var(--color-background-hover);
+}
+
+.bodyFieldRow--selected,
+.bodyFieldRow--selected:hover {
+  background: var(--color-action-primary-subtle);
+}
+
+/* One column for the names, so the values line up; a nested name loses its indent from it. */
+.bodyFieldKey {
+  flex: none;
+  width: calc(150px - var(--body-field-depth, 0) * 18px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--typography-font-family-mono);
+  white-space: nowrap;
+}
+
+.bodyFieldValue {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.bodyFieldText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--typography-font-family-mono);
+}
+
+.bodyFieldMuted {
+  color: var(--color-text-secondary);
+  font-style: italic;
+  font-size: 12px;
+}
+
+.bodyFieldVariable {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--color-background-hover);
+  color: var(--color-text-secondary);
+  font-family: var(--typography-font-family-mono);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.bodyFieldChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bodyFieldFx {
+  height: 24px !important;
+  padding: 0 7px !important;
+  font-weight: 700;
+  font-size: 12px !important;
+}
+
+.bodyFieldFx--set {
+  border-color: var(--color-action-primary) !important;
+  color: var(--color-action-primary) !important;
+  background: var(--color-action-primary-subtle) !important;
+}
+
+.bodyFieldFx--open {
+  box-shadow: 0 0 0 2px var(--color-action-primary-subtle);
+}
+
+/* The field's transformation, opened in place under it. */
+.bodyFieldTransformation {
+  min-height: 320px;
+  padding: 10px 10px 10px calc(10px + var(--body-field-depth, 0) * 18px);
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-background-hover);
+}
+
+/* The header list in a docked window: section title with its add action, the
+   rows, and what the value styles mean. */
+.requestFieldsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.requestFieldsSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.requestFieldsHint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.requestFieldsAddRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--radius-md);
+}
+
+.requestFieldsAddRow > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.requestFieldsAddRow > .requestFieldsAddActions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}

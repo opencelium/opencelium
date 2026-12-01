@@ -8,7 +8,7 @@ import { useMethodConfigDialogState } from './useMethodConfigDialogState';
 import '../../dialogHeader.css';
 import { useMaximizableModal } from '../../dialog-maximize/useMaximizableModal';
 import { EditorWindowFrame } from '../../../editor-window/EditorWindowFrame';
-import { useWorkflowViewStore } from '../../../views/workflowViewStore';
+import { selectWindowStyle, useWorkflowViewStore } from '../../../views/workflowViewStore';
 
 export function MethodConfigDialog(props: MethodConfigDialogProps) {
 	const { open, node, mode } = props;
@@ -23,7 +23,7 @@ export function MethodConfigDialog(props: MethodConfigDialogProps) {
 	// Maximized, the fullscreen body is a flex item filling the viewport, so the editor fills it
 	// instead of keeping the fixed height sized for the floating dialog.
 	const isFillingBody = !isUrlMode && isMaximized;
-	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
+	const windowStyle = useWorkflowViewStore(selectWindowStyle);
 
 	if (!open || !node) return null;
 	const title = mode === 'body' ? t('methodConfig.body')

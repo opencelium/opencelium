@@ -1,15 +1,13 @@
-import { useEffect, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Segmented } from 'antd';
-import { useI18n } from '@shared/i18n/hooks/useI18n';
-import { IconButton } from '@shared/ui/primitives/IconButton';
-import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import type { WorkflowNodeModel } from '../types/workflow.types';
-import { ViewStepLogo } from '../views/canvas/ViewStepLogo';
-import { editorTargetsOf, VIEW_EDITOR_TARGETS, type ViewEditorTarget } from '../views/model/viewEditorTargets';
-import { useWorkflowViewStore } from '../views/workflowViewStore';
-import { useOpenEditorFromWindow } from './EditorWindowContext';
+import { editorTargetsOf, type ViewEditorTarget } from '../views/model/viewEditorTargets';
+import { selectWindowStyle, useWorkflowViewStore } from '../views/workflowViewStore';
+import { useEditorWindowContext } from './EditorWindowContext';
+import { useEditorTabCounts } from './useEditorTabCounts';
 import { useEditorWindowHostStore } from './editorWindowHostStore';
+import { EditorWindowHead } from './EditorWindowHead';
+import { useDismissOnOutsidePress } from './useDismissOnOutsidePress';
 
 type Props = {
 	node: WorkflowNodeModel;
@@ -29,18 +27,24 @@ type Props = {
  * framed with the step's name, a tab per editor the step has and the controls
  * to move between window styles. Renders into EditorWindowHost.
  */
+const NO_NODES: WorkflowNodeModel[] = [];
+
 export function EditorWindowFrame({ node, activeTab, title, testId, slot = 'main', onClose, footer, children }: Props) {
-	const { t } = useI18n('workflow');
 	const target = useEditorWindowHostStore((state) => slot === 'main' ? state.mainSlot : state.asideSlot);
 	const setAnchorNodeId = useEditorWindowHostStore((state) => state.setAnchorNodeId);
-	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
-	const setWindowStyle = useWorkflowViewStore((state) => state.setWindowStyle);
+	const windowStyle = useWorkflowViewStore(selectWindowStyle);
+	const setTemporaryStyle = useWorkflowViewStore((state) => state.setTemporaryStyle);
 	const enterFocus = useWorkflowViewStore((state) => state.enterFocus);
 	const leaveFocus = useWorkflowViewStore((state) => state.leaveFocus);
-	const openEditor = useOpenEditorFromWindow();
+	const context = useEditorWindowContext();
+	const tabCounts = useEditorTabCounts(node.id, context?.nodes ?? NO_NODES, context?.edges, context?.fieldBindings);
 	// Notification steps have their own guided dialog, which stays a dialog.
 	const tabs = editorTargetsOf(node).filter((tab) => tab !== 'notification'
 		&& !(slot === 'main' && windowStyle === 'drawer' && tab === 'response' && activeTab !== 'response'));
+
+	const frameRef = useRef<HTMLElement>(null);
+	// A popover is a quick look at a step: like a context menu, a press elsewhere closes it.
+	useDismissOnOutsidePress(frameRef, slot === 'main' && windowStyle === 'popover', onClose);
 
 	useEffect(() => {
 		if (slot !== 'main') return;
@@ -49,39 +53,20 @@ export function EditorWindowFrame({ node, activeTab, title, testId, slot = 'main
 	}, [node.id, setAnchorNodeId, slot]);
 
 	if (!target) return null;
-	const name = node.type === 'if' ? t('node.if') : node.type === 'loop' ? t('node.loop')
-		: node.data.subtitle || node.data.title;
 	const onKeyDown = (event: ReactKeyboardEvent) => {
 		if (event.key === 'Escape' && onClose && !event.defaultPrevented) onClose();
 	};
-	const styleAction = windowStyle === 'popover'
-		? { icon: 'expand' as const, label: 'editorWindow.openInInspector', run: () => setWindowStyle('inspector') }
+	const styleAction = slot !== 'main' ? null : windowStyle === 'popover'
+		? { icon: 'panel-right' as const, labelKey: 'editorWindow.openInInspector', run: () => setTemporaryStyle('inspector') }
 		: windowStyle === 'focus'
-			? { icon: 'minimize' as const, label: 'editorWindow.leaveFocus', run: leaveFocus }
-			: { icon: 'maximize' as const, label: 'editorWindow.enterFocus', run: enterFocus };
+			? { icon: 'minimize' as const, labelKey: 'editorWindow.leaveFocus', run: leaveFocus }
+			: { icon: 'maximize' as const, labelKey: 'editorWindow.enterFocus', run: enterFocus };
 
-	return createPortal(<section className={`editorWindowFrame editorWindowFrame--${slot}`} data-testid={testId}
-		aria-label={name} onKeyDown={onKeyDown}>
-		<header className='editorWindowHead'>
-			<span className='workflowViewLogo editorWindowLogo'><ViewStepLogo node={node} size={15} /></span>
-			<span className='editorWindowTitle'>
-				<b title={name}>{name}</b>
-				<small>{title}</small>
-			</span>
-			{slot === 'main' && <Tooltip content={t(styleAction.label)}>
-				<IconButton type='text' size='xs' iconProps={{ name: styleAction.icon }} ariaLabel={t(styleAction.label)}
-					testId='workflow-editor-window-style' onClick={styleAction.run} />
-			</Tooltip>}
-			{onClose && <Tooltip content={t('actions.close')}>
-				<IconButton type='text' size='xs' iconProps={{ name: 'close' }} ariaLabel={t('actions.close')}
-					testId='workflow-editor-window-close' onClick={onClose} />
-			</Tooltip>}
-		</header>
-		{slot === 'main' && tabs.length > 1 && openEditor && activeTab && <div className='editorWindowTabs'>
-			<Segmented<ViewEditorTarget> size='small' value={activeTab} data-testid='workflow-editor-window-tabs'
-				onChange={(tab) => openEditor(node.id, tab)}
-				options={tabs.map((tab) => ({ value: tab, label: t(VIEW_EDITOR_TARGETS[tab].labelKey) }))} />
-		</div>}
+	return createPortal(<section ref={frameRef} className={`editorWindowFrame editorWindowFrame--${slot}`} data-testid={testId}
+		aria-label={node.data.subtitle || node.data.title} onKeyDown={onKeyDown}>
+		<EditorWindowHead node={node} title={title} tabs={slot === 'main' ? tabs : []} activeTab={activeTab}
+			tabCounts={tabCounts} styleAction={styleAction} onClose={onClose}
+			onSelectTab={context ? (tab) => context.openEditor(node.id, tab) : null} />
 		<div className='editorWindowBody'>{children}</div>
 		{footer && <footer className='editorWindowFoot'>{footer}</footer>}
 	</section>, target);

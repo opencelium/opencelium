@@ -1,16 +1,22 @@
-import { memo, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { memo, useMemo, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { Background, Controls, Panel, ReactFlow, ReactFlowProvider, ViewportPortal,
-	type FitViewOptions, type NodeChange } from '@xyflow/react';
+	type FitViewOptions } from '@xyflow/react';
 import type { WorkflowContextMenu, WorkflowEdgeModel, WorkflowNodeModel } from '../../types/workflow.types';
 import type { CustomViewConfig, WorkflowCanvasViewMode } from '../workflowView.types';
 import type { VersionDiff } from '../model/versionDiff';
 import { useViewElements } from '../model/useViewElements';
+import { labelOf } from '../model/viewSteps';
+import { createMethodLabelByColor, ReferenceSourceContext } from '../../components/reference-chip/ReferenceSourceContext';
 import type { ViewEdgeModel, ViewNodeModel } from '../model/viewElements.types';
 import { ViewLaneBand, ViewStepNode } from './ViewStepNode';
+import { useViewNodeState } from './useViewNodeState';
+import { ViewCommentNode } from './ViewCommentNode';
+import { JointPickingBar } from '../../components/WorkflowCanvas/JointPickingBar';
+import { ViewStepActionsContext, type ViewCommentActions, type ViewJoints, type ViewStepActions } from './ViewStepActionsContext';
+import type { ViewEditorTarget } from '../model/viewEditorTargets';
 
-const viewNodeTypes = { 'view-step': memo(ViewStepNode) };
+const viewNodeTypes = { 'view-step': memo(ViewStepNode), 'view-comment': memo(ViewCommentNode) };
 const NODE_ORIGIN: [number, number] = [0.5, 0.5];
-const NO_SIZES: Record<string, { width: number; height: number }> = {};
 // Clear of the page header above, the logs bar below, the side panels and — for
 // swimlanes — the band labels left of the first step.
 const fitViewOptionsFor = (mode: WorkflowCanvasViewMode): FitViewOptions => ({
@@ -34,12 +40,19 @@ export type WorkflowViewCanvasProps = {
 	onSelectNode: (nodeId: string | null) => void;
 	onNodeDoubleClick?: (event: ReactMouseEvent, node: WorkflowNodeModel) => void;
 	onOpenContextMenu?: (menu: WorkflowContextMenu | null) => void;
+	/** The notes' actions; null while the graph can't be edited. */
+	comments: ViewCommentActions | null;
+	/** Jumps between methods; null while the graph can't be edited. */
+	joints: ViewJoints | null;
+	/** Right-click on a step: show it in a popover; false falls back to the context menu. */
+	onPeekStep?: (node: WorkflowNodeModel) => boolean;
+	onOpenEditor: (nodeId: string, target: ViewEditorTarget) => void;
 	children?: ReactNode;
 };
 
 /** A step of the live graph, as opposed to one only an older version has. */
 const liveNodeOf = (node: ViewNodeModel, diff: VersionDiff | null) =>
-	diff?.statusById.get(node.id) !== 'removed' ? node.data.step.node : null;
+	node.type === 'view-step' && diff?.statusById.get(node.id) !== 'removed' ? node.data.step.node : null;
 
 /**
  * The read-only views. They rearrange and annotate the graph but never move,
@@ -47,39 +60,50 @@ const liveNodeOf = (node: ViewNodeModel, diff: VersionDiff | null) =>
  * shape changes — selecting, opening and the context menu work the same here.
  */
 export function WorkflowViewCanvas({ mode, custom, nodes, edges, fieldBindings, diff, isEditLocked,
-	onSelectNode, onNodeDoubleClick, onOpenContextMenu, children }: WorkflowViewCanvasProps) {
-	const elements = useViewElements({ mode, custom, nodes, edges, fieldBindings, diff });
+	onSelectNode, onNodeDoubleClick, onOpenContextMenu, onOpenEditor, onPeekStep, comments, joints, children }: WorkflowViewCanvasProps) {
+	const jointSourceId = joints?.sourceId ?? null;
+	const jointVerdicts = joints?.verdicts;
+	const jointPicking = useMemo(() => jointSourceId && jointVerdicts
+		? { sourceId: jointSourceId, verdicts: jointVerdicts } : null, [jointSourceId, jointVerdicts]);
+	const elements = useViewElements({ mode, custom, nodes, edges, fieldBindings, diff, jointPicking });
 	const layoutKey = mode === 'custom' ? `${mode}-${custom.shape}-${custom.density}-${custom.direction}` : mode;
-	// The view nodes are rebuilt on every graph change (a selection included), and
-	// xyflow hides a node it has no size for until it has measured it again — long
-	// enough for the second click of a double-click to land on the pane. So the
-	// measured sizes are kept and handed back, per layout.
-	const [measured, setMeasured] = useState<{ key: string; sizes: Record<string, { width: number; height: number }> }>(
-		{ key: layoutKey, sizes: {} });
-	const sizes = useMemo(() => measured.key === layoutKey ? measured.sizes : NO_SIZES, [layoutKey, measured]);
-	const viewNodes = useMemo(() => elements.nodes.map((node) => sizes[node.id] ? { ...node, measured: sizes[node.id] } : node),
-		[elements.nodes, sizes]);
-	const handleNodesChange = (changes: NodeChange<ViewNodeModel>[]) => {
-		const resized = changes.flatMap((change) => change.type === 'dimensions' && change.dimensions
-			? [[change.id, change.dimensions] as const] : []);
-		if (!resized.length) return;
-		setMeasured((current) => ({ key: layoutKey,
-			sizes: { ...(current.key === layoutKey ? current.sizes : {}), ...Object.fromEntries(resized) } }));
-	};
+	// Only the Detail view lets steps be moved; the others are arranged by their layout.
+	const isMovable = mode === 'detail' && !isEditLocked;
+	const { viewNodes, onNodesChange } = useViewNodeState(layoutKey, elements.nodes, isMovable);
+
+	// Lets condition chips name the step they read from, as the editors' chips do.
+	const methodLabel = useMemo(() => createMethodLabelByColor(nodes.map((node) =>
+		({ color: node.data.color, label: labelOf(node) }))), [nodes]);
+
+	const stepActions = useMemo<ViewStepActions>(() => ({
+		isEditLocked,
+		onOpenEditor,
+		onOpenMenu: (node, x, y) => onOpenContextMenu?.({ nodeId: node.id, x, y, kind: node.type }),
+		comments: isEditLocked ? null : comments,
+		joints: isEditLocked ? null : joints,
+	}), [comments, isEditLocked, joints, onOpenContextMenu, onOpenEditor]);
 
 	const handleNodeClick = (_: ReactMouseEvent, node: ViewNodeModel) => {
+		// A note is selected as itself, which shows its delete button.
+		if (node.type === 'view-comment') return onSelectNode(node.id);
+		// While a jump is drawn, a click picks its target, as on the flow canvas.
+		if (jointPicking) {
+			if (jointPicking.verdicts.get(node.id)?.valid) joints?.onConfirm(node.id);
+			return;
+		}
 		const live = liveNodeOf(node, diff);
 		if (live) onSelectNode(live.id);
 	};
 	const handleNodeDoubleClick = (event: ReactMouseEvent, node: ViewNodeModel) => {
 		const live = liveNodeOf(node, diff);
-		if (live && !isEditLocked) onNodeDoubleClick?.(event, live);
+		if (live && !isEditLocked && !jointPicking) onNodeDoubleClick?.(event, live);
 	};
 	const handleNodeContextMenu = (event: ReactMouseEvent, node: ViewNodeModel) => {
 		event.preventDefault();
 		const live = liveNodeOf(node, diff);
-		if (!live || live.type === 'start') return;
+		if (!live || live.type === 'start' || jointPicking) return;
 		onSelectNode(live.id);
+		if (!isEditLocked && onPeekStep?.(live)) return;
 		onOpenContextMenu?.({ nodeId: live.id, x: event.clientX, y: event.clientY, kind: live.type });
 	};
 
@@ -87,18 +111,20 @@ export function WorkflowViewCanvas({ mode, custom, nodes, edges, fieldBindings, 
 	// view's nodes into the flow canvas' store (its minimap reads from there).
 	return <div className='workflowViewCanvas' data-testid={`workflow-view-canvas-${mode}`}>
 		<ReactFlowProvider>
+		<ReferenceSourceContext.Provider value={methodLabel}>
+		<ViewStepActionsContext.Provider value={stepActions}>
 		<ReactFlow<ViewNodeModel, ViewEdgeModel>
 			key={layoutKey}
 			nodes={viewNodes}
 			edges={elements.edges}
-			onNodesChange={handleNodesChange}
+			onNodesChange={onNodesChange}
 			nodeTypes={viewNodeTypes}
 			nodeOrigin={NODE_ORIGIN}
 			proOptions={{ hideAttribution: true }}
 			fitView
 			fitViewOptions={fitViewOptionsFor(mode)}
 			minZoom={0.2}
-			nodesDraggable={false}
+			nodesDraggable={isMovable}
 			nodesConnectable={false}
 			elementsSelectable
 			onNodeClick={handleNodeClick}
@@ -118,8 +144,11 @@ export function WorkflowViewCanvas({ mode, custom, nodes, edges, fieldBindings, 
 			<Panel position='top-left' className='canvasTopLeftPanel'>
 				<Controls className='workflowControls' showInteractive={false} />
 			</Panel>
+			{jointPicking && <JointPickingBar verdicts={joints?.verdicts} onCancel={joints?.onCancel} />}
 			{children}
 		</ReactFlow>
+		</ViewStepActionsContext.Provider>
+		</ReferenceSourceContext.Provider>
 		</ReactFlowProvider>
 	</div>;
 }

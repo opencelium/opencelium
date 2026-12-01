@@ -2,15 +2,16 @@ import { useMemo } from 'react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import type { WorkflowEdgeModel, WorkflowNodeModel } from '../../types/workflow.types';
 import type { CustomViewConfig, ViewNodeContent, ViewNodeShape, WorkflowCanvasViewMode } from '../workflowView.types';
-import { buildViewElements } from './buildViewElements';
+import { buildViewElements, type ViewElementsInput } from './buildViewElements';
 import { useViewBindings } from './useViewBindings';
 import { useViewSystems } from './useViewSystems';
 import type { VersionDiff } from './versionDiff';
-import { rankLayout, swimlaneLayout, type ViewPoint, type ViewSpacing } from './viewLayout';
+import { makeRoomForNotes, rankLayout, swimlaneLayout, type ViewPoint, type ViewSpacing } from './viewLayout';
 import { buildViewSteps, type ViewStep } from './viewSteps';
 import type { ViewLane } from './viewElements.types';
 
-const ALL_CONTENT: Record<ViewNodeContent, boolean> = { logo: true, verb: true, url: true, links: true, comments: true };
+// The Detail view shows a note as on the flow canvas, so its card leaves the comment out.
+const DETAIL_CONTENT: Record<ViewNodeContent, boolean> = { logo: true, verb: true, url: true, links: true, comments: true };
 const NO_CONTENT: Record<ViewNodeContent, boolean> = { logo: true, verb: false, url: false, links: false, comments: false };
 
 const SPACING: Record<ViewNodeShape, Record<'normal' | 'compact', ViewSpacing>> = {
@@ -35,9 +36,10 @@ type Params = {
 	edges: WorkflowEdgeModel[];
 	fieldBindings: readonly unknown[] | undefined;
 	diff: VersionDiff | null;
+	jointPicking: ViewElementsInput['jointPicking'];
 };
 
-export const useViewElements = ({ mode, custom, nodes, edges, fieldBindings, diff }: Params) => {
+export const useViewElements = ({ mode, custom, nodes, edges, fieldBindings, diff, jointPicking }: Params) => {
 	const { t } = useI18n('workflow');
 	const { systemOf } = useViewSystems(nodes, edges);
 	const { summaryByNodeId, pairs } = useViewBindings(nodes, edges, fieldBindings);
@@ -45,6 +47,8 @@ export const useViewElements = ({ mode, custom, nodes, edges, fieldBindings, dif
 
 	return useMemo(() => {
 		const isCustom = mode === 'custom';
+		// Notes show where the cards offer their toggle: always in Detail, in a custom view when it shows comments.
+		const hasNotes = mode === 'detail' || (isCustom && custom.content.comments);
 		const preferredShape: ViewNodeShape = mode === 'detail' ? 'card' : mode === 'swimlanes' ? 'pill'
 			: mode === 'versions' ? 'circle' : custom.shape;
 		const density = isCustom ? custom.density : 'normal';
@@ -69,12 +73,13 @@ export const useViewElements = ({ mode, custom, nodes, edges, fieldBindings, dif
 		} else {
 			const graphPositions = new Map(allSteps.map((step) => [step.id, centreOf(step.node)]));
 			positions = rankLayout(graphPositions, SPACING[preferredShape][density], direction);
+			if (hasNotes) positions = makeRoomForNotes(positions, steps);
 		}
 
 		const { nodes: stepNodes, edges: viewEdges } = buildViewElements({
 			steps: allSteps, positions, edges, removedEdges: mode === 'versions' ? diff?.removedEdges ?? [] : [],
 			shapeOf: shapeFor(preferredShape),
-			content: isCustom ? custom.content : mode === 'detail' ? ALL_CONTENT : NO_CONTENT,
+			content: isCustom ? custom.content : mode === 'detail' ? DETAIL_CONTENT : NO_CONTENT,
 			coloring: isCustom ? custom.coloring : mode === 'versions' ? 'none' : 'system',
 			isCompact: density === 'compact', direction, isLaneRouting: mode === 'swimlanes',
 			edgeMode: isCustom ? custom.edges : 'flow',
@@ -82,7 +87,9 @@ export const useViewElements = ({ mode, custom, nodes, edges, fieldBindings, dif
 			diffById: diff?.statusById ?? new Map(),
 			selectedIds: new Set(nodes.filter((node) => node.selected).map((node) => node.id)),
 			branchLabels: { true: t('node.branchTrue'), continue: t('node.branchContinue') },
+			hasNotes,
+			jointPicking,
 		});
 		return { nodes: stepNodes, edges: viewEdges, lanes };
-	}, [custom, diff, edges, mode, nodes, pairs, steps, summaryByNodeId, systemOf, t]);
+	}, [custom, diff, edges, jointPicking, mode, nodes, pairs, steps, summaryByNodeId, systemOf, t]);
 };

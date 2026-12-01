@@ -73,7 +73,7 @@ import '../request-editor/body-editor/bodyLegacy.css';
 import '../dialogHeader.css';
 import { useMaximizableModal } from '../dialog-maximize/useMaximizableModal';
 import { EditorWindowFrame } from '../../editor-window/EditorWindowFrame';
-import { useWorkflowViewStore } from '../../views/workflowViewStore';
+import { selectWindowStyle, useWorkflowViewStore } from '../../views/workflowViewStore';
 import './conditionBuilder.css';
 
 type Props = {
@@ -953,7 +953,7 @@ export function ConditionBuilderDialog({
 	// loop iteration it's currently paused in (a condition operand only ever
 	// resolves `direction: 'response'`, so no method color is needed here).
 	const operatorIndexPath = getCurrentOperator(connection, node)?.index;
-	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
+	const windowStyle = useWorkflowViewStore(selectWindowStyle);
 	const { modalProps, toggle: maximizeToggle } = useMaximizableModal({
 		open,
 		layout: { width: '90vw', className: `wfDialog conditionBuilderModal conditionBuilderModal-${operatorType}` },

@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties } from 'react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
-import { useWorkflowViewStore } from '../views/workflowViewStore';
+import { selectWindowStyle, useWorkflowViewStore } from '../views/workflowViewStore';
 import { useEditorWindowHostStore } from './editorWindowHostStore';
 import { usePopoverPlacement } from './usePopoverPlacement';
 import { useResizeHandle } from './useResizeHandle';
@@ -16,7 +16,7 @@ type Props = {
  */
 export function EditorWindowHost({ hasOverlaidLogsBar }: Props) {
 	const { t } = useI18n('workflow');
-	const windowStyle = useWorkflowViewStore((state) => state.windowStyle);
+	const windowStyle = useWorkflowViewStore(selectWindowStyle);
 	const setMainSlot = useEditorWindowHostStore((state) => state.setMainSlot);
 	const setAsideSlot = useEditorWindowHostStore((state) => state.setAsideSlot);
 	const anchorNodeId = useEditorWindowHostStore((state) => state.anchorNodeId);

@@ -53,7 +53,8 @@ describe('buildViewSteps', () => {
 		const { nodes, edges } = graph();
 		const byId = new Map(buildViewSteps(nodes, edges).map((step) => [step.id, step]));
 
-		expect(byId.get('get')).toMatchObject({ kind: 'method', label: 'GetObjects', verb: 'GET', url: '/objects', comment: 'Check prefix' });
+		expect(byId.get('get')).toMatchObject({ kind: 'method', label: 'GetObjects', verb: 'GET', url: '/objects',
+			comment: { nodeId: 'note', text: 'Check prefix', isCollapsed: false } });
 		expect(byId.get('loop')).toMatchObject({ kind: 'loop', label: '', condition: 'i · items' });
 		expect(byId.get('if')?.condition).toBe('a = b');
 		expect(byId.get('after')?.label).toBe('Notify');

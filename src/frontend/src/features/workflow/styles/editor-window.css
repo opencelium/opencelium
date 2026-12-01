@@ -127,8 +127,8 @@
 }
 
 .editorWindowLogo {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
 }
 
 .editorWindowTitle {
@@ -141,18 +141,48 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .editorWindowTitle small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--color-text-secondary);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .editorWindowTabs {
-  padding: 8px 14px;
+  padding: 0 14px;
   border-bottom: 1px solid var(--color-border-subtle);
   overflow-x: auto;
+}
+
+/* Only the tab bar of the Tabs primitive is used; each editor renders below it. */
+.editorWindowTabs .ant-tabs-nav {
+  margin: 0;
+}
+
+.editorWindowTabs .ant-tabs-nav::before {
+  border-bottom: 0;
+}
+
+.editorWindowTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.editorWindowTabCount {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--color-background-hover);
+  color: var(--color-text-secondary);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
 }
 
 .editorWindowBody {
@@ -188,4 +218,20 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+
+/* Too narrow for the success and fail responses side by side: one under the
+   other, each as tall as its content, the window scrolling them both. */
+.editorWindowHost--inspector .responseColumns,
+.editorWindowHost--popover .responseColumns,
+.editorWindowFrame--aside .responseColumns {
+  flex-direction: column;
+  height: auto;
+}
+
+.editorWindowHost--inspector .responseColumn,
+.editorWindowHost--popover .responseColumn,
+.editorWindowFrame--aside .responseColumn {
+  flex: none;
+  overflow: visible;
 }

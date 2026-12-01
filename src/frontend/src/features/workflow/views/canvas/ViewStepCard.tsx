@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
-import { Icon } from '@shared/ui/primitives/Icon';
 import type { ViewStepNodeData } from '../model/viewElements.types';
+import { summarizeCondition } from '../model/conditionSummary';
+import { ViewStepCondition } from './ViewStepCondition';
+import { ViewCommentToggle } from './ViewCommentToggle';
 import { ViewStepLogo } from './ViewStepLogo';
 import { ViewDiffBadge, ViewLinkBadges, ViewVerbBadge } from './ViewStepBadges';
 
@@ -28,6 +30,7 @@ export function ViewStepCard({ data }: { data: ViewStepNodeData }) {
 				{t(step.kind === 'loop' ? 'views.card.loop' : 'views.card.condition')}
 			</span>}
 			<ViewDiffBadge diff={data.diff} />
+			{step.comment && content.comments && <ViewCommentToggle comment={step.comment} />}
 		</div>
 		{isMethod && content.url && <CardRow label={t('views.card.url')}>
 			<code className='workflowViewMono' title={step.url ?? ''}>{step.url || '—'}</code>
@@ -35,20 +38,8 @@ export function ViewStepCard({ data }: { data: ViewStepNodeData }) {
 		{isMethod && content.links && <CardRow label={t('views.card.links')}>
 			<ViewLinkBadges summary={summary} />
 		</CardRow>}
-		{step.kind === 'if' && <CardRow>
-			<span className='workflowViewCondition' title={step.condition ?? ''}>
-				{step.condition || t('views.card.noCondition')}
-			</span>
-		</CardRow>}
-		{step.kind === 'loop' && <CardRow label={t('views.card.over')}>
-			<code className='workflowViewMono' title={step.condition ?? ''}>
-				{step.condition || t('views.card.noCondition')}
-			</code>
-		</CardRow>}
-		{content.comments && step.comment && <CardRow>
-			<span className='workflowViewComment' title={step.comment}>
-				<Icon name='comment' size={12} color='primary' />{step.comment}
-			</span>
+		{(step.kind === 'if' || step.kind === 'loop') && <CardRow>
+			<ViewStepCondition summary={summarizeCondition(step.node.data.conditionConfig)} />
 		</CardRow>}
 	</div>;
 }

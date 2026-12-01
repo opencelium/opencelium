@@ -4,9 +4,10 @@ import type { ViewColoring, ViewDirection, ViewEdges, ViewNodeContent, ViewNodeS
 	VersionDiffStatus } from '../workflowView.types';
 import type { ViewBindingPair } from './useViewBindings';
 import type { ViewSystem } from './useViewSystems';
-import type { ViewPoint } from './viewLayout';
+import { NOTE_GAP, type ViewPoint } from './viewLayout';
 import type { ViewStep } from './viewSteps';
-import type { ViewEdgeModel, ViewNodeModel } from './viewElements.types';
+import type { JointTargetVerdict } from '../../utils/jumpValidator';
+import type { ViewEdgeModel, ViewJointMark, ViewNodeModel } from './viewElements.types';
 
 export type ViewElementsInput = {
 	steps: ViewStep[];
@@ -28,6 +29,10 @@ export type ViewElementsInput = {
 	diffById: ReadonlyMap<string, VersionDiffStatus>;
 	selectedIds: ReadonlySet<string>;
 	branchLabels: { true: string; continue: string };
+	/** Open notes are drawn above their step's card, as the flow canvas does. */
+	hasNotes: boolean;
+	/** The jump being drawn, if any: its source and what each step would make as its target. */
+	jointPicking: { sourceId: string; verdicts: ReadonlyMap<string, JointTargetVerdict> } | null;
 };
 
 const STATUS_ACCENT: Record<string, string> = {
@@ -66,6 +71,34 @@ const flowEdgesOf = (input: ViewElementsInput, visible: ReadonlySet<string>): Vi
 			className: isRemoved ? 'workflowViewEdge workflowViewRemovedEdge' : 'workflowViewEdge',
 			selectable: false,
 		}));
+
+/** A method's jump to a later one, drawn like the flow canvas draws it: in the success colour. */
+const jumpEdgesOf = (input: ViewElementsInput, visible: ReadonlySet<string>): ViewEdgeModel[] =>
+	input.steps.flatMap((step) => {
+		const target = step.node.data.jump;
+		if (!target || !visible.has(step.id) || !visible.has(target)) return [];
+		return [{
+			id: `view-jump-${step.id}`,
+			source: step.id,
+			target,
+			type: 'default',
+			sourceHandle: 'right',
+			targetHandle: 'left',
+			className: 'workflowViewEdge workflowViewJumpEdge',
+			selectable: false,
+		}];
+	});
+
+const jointMarkOf = (stepId: string, input: ViewElementsInput): ViewJointMark | null => {
+	const picking = input.jointPicking;
+	if (!picking) return null;
+	if (stepId === picking.sourceId) return { kind: 'source' };
+	const verdict = picking.verdicts.get(stepId);
+	if (!verdict) return null;
+	if (verdict.valid) return { kind: 'candidate' };
+	const blocking = verdict.blockingNodeId ? input.steps.find((step) => step.id === verdict.blockingNodeId) : undefined;
+	return { kind: 'invalid', reason: verdict.reason, blockingLabel: blocking?.label || undefined };
+};
 
 const linkEdgesOf = (input: ViewElementsInput, visible: ReadonlySet<string>): ViewEdgeModel[] =>
 	input.pairs
@@ -109,13 +142,35 @@ export const buildViewElements = (input: ViewElementsInput): { nodes: ViewNodeMo
 				diff: input.diffById.get(step.id) ?? null,
 				isCompact: input.isCompact,
 				direction: input.direction,
+				joint: jointMarkOf(step.id, input),
 			},
 		}];
 	});
 	const visible = new Set(nodes.map((node) => node.id));
 	const edges = [
 		...(input.edgeMode === 'links' ? [] : flowEdgesOf(input, visible)),
+		...(input.edgeMode === 'links' ? [] : jumpEdgesOf(input, visible)),
 		...(input.edgeMode === 'flow' ? [] : linkEdgesOf(input, visible)),
 	];
-	return { nodes, edges };
+	return { nodes: input.hasNotes ? [...nodes, ...notesOf(input)] : nodes, edges };
 };
+
+/** About half a card's height: the note's bottom edge sits this far above the card's centre, plus a gap. */
+const CARD_HALF_HEIGHT = 48;
+
+const notesOf = (input: ViewElementsInput): ViewNodeModel[] => input.steps.flatMap((step) => {
+	const position = input.positions.get(step.id);
+	if (!position || !step.comment || step.comment.isCollapsed) return [];
+	const { nodeId, text, size } = step.comment;
+	return [{
+		id: nodeId,
+		type: 'view-comment',
+		position: { x: position.x, y: position.y - CARD_HALF_HEIGHT - NOTE_GAP - size.height / 2 },
+		width: size.width,
+		height: size.height,
+		selected: input.selectedIds.has(nodeId),
+		connectable: false,
+		className: 'nopan',
+		data: { anchorId: step.id, commentNodeId: nodeId, text },
+	}];
+});

@@ -5,5 +5,5 @@ import type { WorkflowViewHostProps } from '../../views/WorkflowViewHost';
 export type WorkflowMainProps = {
 	loading: boolean;
 	canvas: Omit<ComponentProps<typeof WorkflowCanvas>, 'children'>;
-	views: Pick<WorkflowViewHostProps, 'onOpenEditor' | 'versions'>;
+	views: Pick<WorkflowViewHostProps, 'onOpenEditor' | 'onPeekStep' | 'onMoveStep' | 'comments' | 'joints' | 'versions'>;
 };

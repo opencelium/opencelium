@@ -63,7 +63,8 @@ import {MdKeyboardCommandKey, MdContentCopy, MdContentPaste, MdPlayArrow, MdPaus
 import {TbWebhook, TbReportAnalytics, TbLink, TbUnlink, TbMouse, TbVariable} from "react-icons/tb";
 import {BsJournalText} from "react-icons/bs";
 import {GoArrowSwitch, GoWorkflow} from "react-icons/go";
-import { Waypoints, LayoutGrid, Rows2, SlidersHorizontal } from "lucide-react";
+import { Waypoints, LayoutGrid, Rows2, SlidersHorizontal, Braces, Inbox, PanelRight } from "lucide-react";
+import { sizedLucide } from './custom/sizedLucide';
 import {GrAggregate} from "react-icons/gr";
 
 const iconMap = {
@@ -119,7 +120,7 @@ const iconMap = {
     minimize: FullscreenExitOutlined,
     'arrow-switch': GoArrowSwitch,
     workflow: GoWorkflow,
-    bindings: Waypoints,
+    bindings: sizedLucide(Waypoints),
     refresh: ReloadOutlined,
     connector: BranchesOutlined,
     flash: ThunderboltOutlined,
@@ -156,9 +157,12 @@ const iconMap = {
     send: SendOutlined,
     image: PictureOutlined,
     'password-reset': UnlockOutlined,
-    'layout-grid': LayoutGrid,
-    rows: Rows2,
-    sliders: SlidersHorizontal,
+    'layout-grid': sizedLucide(LayoutGrid),
+    rows: sizedLucide(Rows2),
+    sliders: sizedLucide(SlidersHorizontal),
+    braces: sizedLucide(Braces),
+    inbox: sizedLucide(Inbox),
+    'panel-right': sizedLucide(PanelRight),
 };
 
 export const AntIcon: IconComponent = ({

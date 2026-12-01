@@ -7,10 +7,12 @@ import { useViewBindings } from '../model/useViewBindings';
 import { useViewSystems } from '../model/useViewSystems';
 import { buildViewSteps } from '../model/viewSteps';
 import type { ViewEditorTarget } from '../model/viewEditorTargets';
+import type { DropTarget } from '../../utils/graph.dragDrop.types';
 import { getStepListColumns, stepNameOf, type StepListRow } from './getStepListColumns';
 import { filterStepRows, type StepListFilter } from './stepListFilter';
 import { buildStepListKeyHandler } from './stepListKeyboard';
 import { StepListToolbar } from './StepListToolbar';
+import { useStepListReorder } from './useStepListReorder';
 
 type Props = {
 	nodes: WorkflowNodeModel[];
@@ -21,11 +23,13 @@ type Props = {
 	onOpenEditor: (nodeId: string, target: ViewEditorTarget) => void;
 	onNodeDoubleClick?: (event: ReactMouseEvent, node: WorkflowNodeModel) => void;
 	onOpenContextMenu?: (menu: WorkflowContextMenu | null) => void;
+	/** Moves a step with what it carries; null while the graph can't be edited. */
+	onMoveStep: ((sourceId: string, target: DropTarget) => void) | null;
 };
 
 /** Each step as a table row in execution order, indented under the operator that contains it. */
 export function WorkflowStepList({ nodes, edges, fieldBindings, isEditLocked, onSelectNode, onOpenEditor,
-	onNodeDoubleClick, onOpenContextMenu }: Props) {
+	onNodeDoubleClick, onOpenContextMenu, onMoveStep }: Props) {
 	const { t } = useI18n('workflow');
 	const { systemOf } = useViewSystems(nodes, edges);
 	const { summaryByNodeId } = useViewBindings(nodes, edges, fieldBindings);
@@ -36,8 +40,15 @@ export function WorkflowStepList({ nodes, edges, fieldBindings, isEditLocked, on
 	})), [edges, nodes, summaryByNodeId, systemOf]);
 	const rows = useMemo(() => filterStepRows(allRows, filter, (row) => stepNameOf(row.step, t)),
 		[allRows, filter, t]);
-	const columns = useMemo(() => getStepListColumns({ t, isEditLocked, onOpenEditor }),
-		[isEditLocked, onOpenEditor, t]);
+	const reorder = useStepListReorder({ steps: rows.map((row) => row.step), onMove: (sourceId, target) => onMoveStep?.(sourceId, target) });
+	// Only the unsorted, unsearched rows are the execution order a drop position is read from.
+	const isReordered = sorting.length > 0 || rows.length !== allRows.length;
+	const canMove = !!onMoveStep && !isEditLocked;
+	const { startDrag, endDrag } = reorder;
+	const columns = useMemo(() => getStepListColumns({ t, isEditLocked, onOpenEditor,
+		reorder: canMove ? { disabledReason: isReordered ? t('views.list.moveUnavailable') : null,
+			onDragStart: startDrag, onDragEnd: endDrag } : null }),
+	[canMove, endDrag, isEditLocked, isReordered, onOpenEditor, startDrag, t]);
 	const tableInstance = useReactTable({
 		data: rows,
 		columns,
@@ -74,7 +85,7 @@ export function WorkflowStepList({ nodes, edges, fieldBindings, isEditLocked, on
 
 	return <div className='workflowViewList' data-testid='workflow-view-list' tabIndex={0}
 		aria-label={t('views.modes.list')} onKeyDown={handleKeyDown}
-		onDoubleClick={handleDoubleClick} onContextMenu={handleContextMenu}>
+		onDoubleClick={handleDoubleClick} onContextMenu={handleContextMenu} {...reorder.containerProps}>
 		<StepListToolbar filter={filter} shownCount={rows.length} totalCount={allRows.length} onChange={setFilter} />
 		<Table<StepListRow>
 			data={rows}
@@ -82,7 +93,10 @@ export function WorkflowStepList({ nodes, edges, fieldBindings, isEditLocked, on
 			tableInstance={tableInstance}
 			emptyState={<span>{t(allRows.length ? 'views.list.noMatch' : 'views.list.empty')}</span>}
 			onRowClick={(row) => onSelectNode(row.step.id)}
-			rowClassName={(row) => row.step.node.selected ? 'workflowViewListRowSelected' : undefined}
+			rowClassName={(row) => [row.step.node.selected && 'workflowViewListRowSelected',
+				reorder.draggedIds?.has(row.step.id) && 'workflowViewListRowDragged'].filter(Boolean).join(' ') || undefined}
 		/>
+		{reorder.dropLine && <div className='workflowViewListDropLine' aria-hidden
+			style={{ top: reorder.dropLine.top, left: reorder.dropLine.left }} />}
 	</div>;
 }

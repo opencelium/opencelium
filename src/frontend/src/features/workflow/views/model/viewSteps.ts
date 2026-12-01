@@ -1,10 +1,18 @@
 import type { WorkflowEdgeModel, WorkflowNodeModel } from '../../types/workflow.types';
 import { buildWorkflowIndexes } from '../../api/connectionPayload';
+import { COMMENT_NODE_SIZE } from '../../utils/graph.constants';
 
 export type ViewStepKind = 'start' | 'method' | 'if' | 'loop';
 
 /** How the step is entered: an If's true branch, its continue edge, or a loop body. */
 export type ViewStepBranch = 'true' | 'continue' | 'loop';
+
+export type ViewStepComment = {
+	nodeId: string;
+	text: string;
+	isCollapsed: boolean;
+	size: { width: number; height: number };
+};
 
 export type ViewStep = {
 	id: string;
@@ -21,7 +29,8 @@ export type ViewStep = {
 	url: string | null;
 	/** An operator's condition expression, or a loop's iterated reference. */
 	condition: string | null;
-	comment: string | null;
+	/** The note attached to the step: its own node, text and whether it is minimized. */
+	comment: ViewStepComment | null;
 };
 
 const kindOf = (node: WorkflowNodeModel): ViewStepKind | null => {
@@ -42,7 +51,7 @@ const kindOf = (node: WorkflowNodeModel): ViewStepKind | null => {
 };
 
 // Mirrors the label each node renderer puts under its own node.
-const labelOf = (node: WorkflowNodeModel) => {
+export const labelOf = (node: WorkflowNodeModel) => {
 	const { data } = node;
 	if (node.type === 'system' && !data.labelEdited) {
 		return data.methodConfig?.method || data.subtitle || data.title;
@@ -75,7 +84,9 @@ export const buildViewSteps = (nodes: WorkflowNodeModel[], edges: WorkflowEdgeMo
 	const indexes = buildWorkflowIndexes(nodes, edges);
 	const nodeById = new Map(nodes.map((node) => [node.id, node]));
 	const commentByAnchor = new Map(nodes.flatMap((node) => node.data.comment
-		? [[node.data.comment.anchorNodeId, node.data.comment.text] as const] : []));
+		? [[node.data.comment.anchorNodeId, { nodeId: node.id, text: node.data.comment.text,
+			isCollapsed: !!node.data.comment.collapsed, size: { width: node.width ?? COMMENT_NODE_SIZE.width,
+				height: node.height ?? COMMENT_NODE_SIZE.height } }] as const] : []));
 	const incomingByTarget = new Map(edges.filter((edge) => !edge.data?.joint)
 		.map((edge) => [edge.target, edge]));
 

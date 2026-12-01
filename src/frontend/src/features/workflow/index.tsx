@@ -112,6 +112,20 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     setConditionEditor: workflow.setConditionEditor, onShowResponse: workflow.onShowResponse,
     onCloseResponse: workflow.onCloseResponse, onCommitMethodConfig: workflow.onCommitMethodConfig,
     setFieldBindings: setLoadedFieldBindings, openNotificationEditor, onNodeDoubleClick: handleNodeDoubleClick });
+  const editorWindowContext = useMemo(() => ({ openEditor: editorWindows.openEditor, nodes: hydratedNodes,
+    edges: workflow.edges, fieldBindings: loadedFieldBindings }),
+  [editorWindows.openEditor, hydratedNodes, loadedFieldBindings, workflow.edges]);
+  const viewCommentActions = useMemo(() => isGraphLocked ? null : {
+    onAdd: workflow.onAddComment, onToggle: workflow.onToggleComment,
+    onChangeText: workflow.onChangeCommentText, onDelete: workflow.onDeleteNode,
+  }, [isGraphLocked, workflow.onAddComment, workflow.onChangeCommentText, workflow.onDeleteNode,
+    workflow.onToggleComment]);
+  const viewJoints = useMemo(() => isGraphLocked ? null : {
+    sourceId: workflow.jointSourceId, verdicts: workflow.jointVerdicts, deadEndNodeId: workflow.jointDeadEndNodeId,
+    onStart: workflow.onStartJoint, onConfirm: workflow.onConfirmJoint, onCancel: workflow.onCancelJoint,
+    onRemove: workflow.onRemoveJoint,
+  }, [isGraphLocked, workflow.jointDeadEndNodeId, workflow.jointSourceId, workflow.jointVerdicts,
+    workflow.onCancelJoint, workflow.onConfirmJoint, workflow.onRemoveJoint, workflow.onStartJoint]);
   const canvasNodes = useMemo(() => applyProblemFocus(hydratedNodes, problems.focus.nodeId, problems.focus.tone),
     [hydratedNodes, problems.focus.nodeId, problems.focus.tone]);
   const { selectMenuItem: handleHeaderMenuSelect, showHistory: handleOpenHistory } = header;
@@ -232,7 +246,9 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
           closeCanvasPanels({ keepEditors: editorWindows.isDocked });
           problems.clearFocus();
         } }}
-        views={{ onOpenEditor: editorWindows.openEditor,
+        views={{ onOpenEditor: editorWindows.openInChosenStyle, onPeekStep: editorWindows.peekStep,
+          onMoveStep: isGraphLocked ? null : workflow.onMoveStep,
+          comments: viewCommentActions, joints: viewJoints,
           versions: { connectionId: isSimulatedHistory ? null : activeConnectionId ?? null,
             items: displayedHistoryVersions } }} />
       </NotificationEditorContext.Provider>
@@ -299,7 +315,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
           onAddComment: isGraphLocked ? undefined : workflow.onAddComment,
           canEditGraph: !isGraphLocked,
           onClose: () => workflow.setContextMenu(null) }} />
-      <EditorWindowContext.Provider value={editorWindows.openEditor}>
+      <EditorWindowContext.Provider value={editorWindowContext}>
       <WorkflowNodeEditors
         response={{ open: !!editorWindows.shownResponseNodeId,
           node: hydratedNodes.find((node) => node.id === editorWindows.shownResponseNodeId) ?? null,

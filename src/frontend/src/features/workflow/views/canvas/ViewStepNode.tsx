@@ -1,8 +1,10 @@
 import type { CSSProperties } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import type { ViewLane, ViewStepNodeModel } from '../model/viewElements.types';
+import { useJointRejectionMessage } from '../../hooks/useJointRejectionMessage';
 import { ViewStepCard } from './ViewStepCard';
 import { ViewStepCircle, ViewStepPill } from './ViewStepCompact';
+import { ViewStepToolbar } from './ViewStepToolbar';
 
 function ViewHandles() {
 	return <>
@@ -16,18 +18,23 @@ function ViewHandles() {
 }
 
 export function ViewStepNode({ data, selected }: NodeProps<ViewStepNodeModel>) {
-	const { shape, step, diff } = data;
+	const { shape, step, diff, joint } = data;
+	const jointRejection = useJointRejectionMessage(joint?.kind === 'invalid' ? joint.reason : undefined,
+		joint?.kind === 'invalid' ? joint.blockingLabel : undefined);
 	const style = { '--view-accent': data.accent ?? 'transparent' } as CSSProperties;
 	const className = ['workflowViewNode', `workflowViewNode--${shape}`,
 		selected ? 'workflowViewNodeSelected' : '',
 		diff ? `workflowViewNode--diff-${diff}` : '',
-		step.node.data.hasError ? 'workflowViewNodeError' : ''].filter(Boolean).join(' ');
+		step.node.data.hasError ? 'workflowViewNodeError' : '',
+		joint ? `workflowViewNode--joint-${joint.kind}` : ''].filter(Boolean).join(' ');
 
-	return <div className={className} style={style} data-testid={`workflow-view-step-${step.id}`}>
+	// Why the step can't be the jump's target, read on hover as on the flow canvas.
+	return <div className={className} style={style} data-testid={`workflow-view-step-${step.id}`} title={jointRejection}>
 		{shape === 'card' && <ViewStepCard data={data} />}
 		{shape === 'pill' && <ViewStepPill data={data} />}
 		{shape === 'circle' && <ViewStepCircle data={data} />}
 		<ViewHandles />
+		{selected && diff !== 'removed' && !joint && <ViewStepToolbar node={step.node} hasComment={!!step.comment} />}
 	</div>;
 }
 

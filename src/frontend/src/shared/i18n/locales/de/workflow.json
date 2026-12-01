@@ -531,7 +531,8 @@
       "show": "Kommentar anzeigen",
       "hide": "Kommentar ausblenden",
       "minimize": "Kommentar minimieren"
-    }
+    },
+    "delete": "Kommentar löschen"
   },
   "connectorImageDialog": {
     "title": "Konnektor-Bild",
@@ -1718,7 +1719,31 @@
       "over": "über",
       "condition": "Bedingung",
       "loop": "Schleife",
-      "noCondition": "Noch keine Bedingung"
+      "noCondition": "Noch keine Bedingung",
+      "iteratorIn": "{{iterator}} in",
+      "conditionCount_one": "{{count}} Bedingung",
+      "conditionCount": "{{count}} Bedingungen",
+      "groupCount_one": "{{count}} Gruppe",
+      "groupCount": "{{count}} Gruppen",
+      "joinAnd": "alle müssen zutreffen",
+      "joinOr": "eine muss zutreffen",
+      "not": "NICHT",
+      "operators": {
+        "like": "ähnlich",
+        "notLike": "nicht ähnlich",
+        "contains": "enthält",
+        "notContains": "enthält nicht",
+        "in": "in",
+        "notIn": "nicht in",
+        "isType": "ist Typ",
+        "exists": "existiert",
+        "missing": "fehlt",
+        "matches": "passt zu",
+        "empty": "leer",
+        "notEmpty": "nicht leer",
+        "null": "null",
+        "notNull": "nicht null"
+      }
     },
     "diff": {
       "added": "neu",
@@ -1741,7 +1766,9 @@
       "count": "{{count}} Schritte",
       "filteredCount": "{{shown}} von {{total}} Schritten",
       "keyboardHint": "↑ ↓ wählen · Enter öffnen · Shift+F10 Menü",
-      "noMatch": "Kein Schritt passt zum Filter."
+      "noMatch": "Kein Schritt passt zum Filter.",
+      "dragToMove": "Ziehen, um den Schritt zu verschieben",
+      "moveUnavailable": "Sortierung und Suche zurücksetzen, um Schritte zu verschieben"
     },
     "custom": {
       "title": "Eigene Ansicht",
@@ -1804,6 +1831,9 @@
       "changeCount": "{{count}} Änderungen",
       "range": "v{{from}} → v{{to}}",
       "versionLabel": "v{{number}}"
+    },
+    "toolbar": {
+      "more": "Weitere Aktionen"
     }
   },
   "editorWindow": {
@@ -1825,5 +1855,31 @@
       "popover": "Ein kleiner Editor direkt am Schritt, für schnelle Änderungen.",
       "focus": "Editoren nutzen die ganze Canvas-Fläche, ohne Dialog-Rahmen."
     }
+  },
+  "bodyFields": {
+    "modeFields": "Felder",
+    "linkCount_one": "{{count}} Field-Link",
+    "linkCount": "{{count}} Field-Links",
+    "objectCount_one": "{ {{count}} Feld }",
+    "objectCount": "{ {{count}} Felder }",
+    "arrayCount_one": "[ {{count}} Eintrag ]",
+    "arrayCount": "[ {{count}} Einträge ]",
+    "emptyArray": "[ leer ]",
+    "empty": "leer",
+    "variableHint": "Wird beim Ausführen aus dem Connector eingesetzt.",
+    "addTransformation": "Transformation hinzufügen",
+    "editTransformation": "Transformation bearbeiten",
+    "noFields": "Dieser Body hat noch keine Felder. Lege sie in der JSON-Ansicht an.",
+    "noFieldsOpenEditor": "Dieser Body hat noch keine Felder. Doppelklicke auf den Schritt, um sie im Body-Editor hinzuzufügen."
+  },
+  "headerFields": {
+    "title": "Header",
+    "addLink": "+ Header",
+    "add": "Hinzufügen",
+    "remove": "Header entfernen",
+    "namePlaceholder": "Name, z. B. Content-Type",
+    "valuePlaceholder": "Wert",
+    "none": "Noch keine Header.",
+    "hint": "Graue Werte in {…} kommen aus dem Connector, farbige Chips aus vorherigen Schritten oder globalen Variablen."
   }
 }

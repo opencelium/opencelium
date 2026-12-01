@@ -5,6 +5,9 @@ import {
     GridViewOutlined,
     ViewAgendaOutlined,
     TuneOutlined,
+    DataObjectOutlined,
+    InboxOutlined,
+    VerticalSplitOutlined,
     Check,
     Close,
     Person,
@@ -177,6 +180,9 @@ const iconMap = {
     'layout-grid': GridViewOutlined,
     rows: ViewAgendaOutlined,
     sliders: TuneOutlined,
+    braces: DataObjectOutlined,
+    inbox: InboxOutlined,
+    'panel-right': VerticalSplitOutlined,
 };
 
 export const MaterialIcon: IconComponent = ({

@@ -93,6 +93,9 @@ export type IconName =
     | 'layout-grid'
     | 'rows'
     | 'sliders'
+    | 'braces'
+    | 'inbox'
+    | 'panel-right'
 
 export type IconColor =
     | 'default'

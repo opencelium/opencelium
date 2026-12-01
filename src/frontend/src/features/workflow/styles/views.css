@@ -160,18 +160,10 @@
   font-size: 11px;
 }
 
-.workflowViewCondition,
-.workflowViewComment {
+.workflowViewCondition {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.workflowViewComment {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--color-action-primary);
 }
 
 .workflowViewPill {
@@ -508,6 +500,65 @@
   font-family: var(--typography-font-family-mono);
 }
 
+.workflowViewList {
+  position: relative;
+}
+
+.workflowViewListIndexCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.workflowViewListDragHandle {
+  display: inline-flex;
+  margin-left: -4px;
+  padding: 2px;
+  border-radius: 4px;
+  cursor: grab;
+}
+
+.workflowViewListDragHandle:hover {
+  background: var(--color-background-hover);
+}
+
+.workflowViewListDragHandle--disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.workflowViewListDragHandle--disabled:hover {
+  background: none;
+}
+
+.workflowViewListRowDragged > td {
+  opacity: 0.45;
+}
+
+/* Where a dragged step lands: indented to the depth it will have. */
+.workflowViewListDropLine {
+  position: absolute;
+  right: 12px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: 1px;
+  background: var(--color-action-primary);
+  pointer-events: none;
+}
+
+.workflowViewListDropLine::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 2px solid var(--color-action-primary);
+  background: var(--color-background-surface);
+  box-sizing: border-box;
+}
+
 .workflowViewListStep,
 .workflowViewListSystem,
 .workflowViewListRequest,
@@ -524,6 +575,15 @@
   gap: 2px;
 }
 
+/* Inside a table cell the icon buttons pick up a 51px minimum width; the same
+   30px squares as the step toolbar's keep all four in the Open column. */
+.workflowViewListActions .ant-btn {
+  min-width: 30px !important;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
 .workflowViewListIndent {
   width: 10px;
   height: 22px;
@@ -538,15 +598,53 @@
 }
 
 .workflowViewListName {
-  max-width: 380px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
 }
 
 .workflowViewListRequest .workflowViewMono {
-  max-width: 320px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11.5px;
+}
+
+/* The list fits its panel: the small columns get set widths, the step column
+   takes the rest, and long names and URLs end in … instead of widening the
+   table past the panel (which showed a horizontal scrollbar). Column order
+   follows getStepListColumns: #, step, system, request, field links, open. */
+/* !important: antd writes the table's layout and width inline. */
+.workflowViewList table {
+  table-layout: fixed !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+/* The shared Table writes measured widths on its <col>s; these replace them. */
+.workflowViewList col:nth-child(1) { width: 64px !important; }
+.workflowViewList col:nth-child(2) { width: auto !important; }
+.workflowViewList col:nth-child(3) { width: 150px !important; }
+.workflowViewList col:nth-child(4) { width: 22% !important; }
+.workflowViewList col:nth-child(5) { width: 130px !important; }
+.workflowViewList col:nth-child(6),
+.workflowViewList th:nth-child(6) { width: 168px !important; }
+
+/* The columns size to the panel, so dragging one would fight that; the last
+   handle also sat 5px past the table's edge, which alone made it scroll. */
+.workflowViewList .tableColResizeHandle {
+  display: none;
+}
+
+.workflowViewList td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflowViewListStep,
+.workflowViewListRequest {
+  max-width: 100%;
 }
 
 .workflowViewListRowSelected > td {
@@ -604,4 +702,138 @@
   display: flex;
   gap: 6px;
   width: 100%;
+}
+
+/* The selected step's toolbar reuses .nodeToolbar; it sits above a card's top edge. */
+.workflowViewToolbar {
+  cursor: default;
+}
+
+.workflowViewToolbarMore {
+  display: inline-flex;
+}
+
+/* An If's rule or a Loop's source on a card, on one line: the chip gives way
+   (its path ends in …) so the words around it stay whole. */
+.workflowViewConditionRule {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.workflowViewConditionRule > .wfReferenceChip {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+}
+
+.workflowViewConditionRule .wfReferenceChipText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workflowViewConditionOperator {
+  flex: none;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.workflowViewConditionText {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--typography-font-family-mono);
+}
+
+.workflowViewConditionMuted {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-style: italic;
+  white-space: nowrap;
+}
+
+.workflowViewConditionHover {
+  display: block;
+  min-width: 0;
+}
+
+/* A few rules of one group as a formula; ends in … when it does not fit. */
+.workflowViewConditionFormula,
+.workflowViewConditionCounts {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workflowViewConditionFormula {
+  font-family: var(--typography-font-family-mono);
+  font-size: 12px;
+}
+
+.workflowViewConditionCounts {
+  color: var(--color-text-secondary);
+}
+
+/* The whole condition on hover, one top-level rule or group per line. */
+.workflowViewConditionTooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--typography-font-family-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+/* A step's note in the Detail view fills the node box the layout gave it. */
+.workflowViewNote {
+  width: 100%;
+  height: 100%;
+}
+
+.workflowViewCommentToggle {
+  display: inline-flex;
+  margin-left: -2px;
+}
+
+/* A method's jump to a later one: the flow canvas' joint colour. */
+.react-flow__edge.workflowViewJumpEdge .react-flow__edge-path {
+  stroke: var(--color-status-success-fg);
+}
+
+/* While a jump is drawn, as on the flow canvas: the source in the primary
+   colour, possible targets in the success colour, the rest refuse the pointer. */
+.workflowViewNode--joint-source .workflowViewCard,
+.workflowViewNode--joint-source .workflowViewPill,
+.workflowViewNode--joint-source .workflowViewCircle {
+  border-color: var(--color-action-primary);
+  box-shadow: 0 0 0 4px var(--color-action-primary-subtle);
+}
+
+.workflowViewNode--joint-candidate {
+  cursor: pointer;
+}
+
+.workflowViewNode--joint-candidate .workflowViewCard,
+.workflowViewNode--joint-candidate .workflowViewPill,
+.workflowViewNode--joint-candidate .workflowViewCircle {
+  border-color: var(--color-status-success-fg);
+  box-shadow: 0 0 0 4px var(--color-status-success-bg);
+}
+
+.workflowViewNode--joint-invalid {
+  cursor: not-allowed;
+}
+
+.workflowViewNode--joint-invalid:hover .workflowViewCard,
+.workflowViewNode--joint-invalid:hover .workflowViewPill,
+.workflowViewNode--joint-invalid:hover .workflowViewCircle {
+  border-color: var(--color-status-error-fg);
+  box-shadow: 0 0 0 4px var(--color-status-error-bg);
 }

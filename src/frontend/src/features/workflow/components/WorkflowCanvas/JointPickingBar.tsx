@@ -5,7 +5,7 @@ import { useI18n } from '@shared/i18n/hooks/useI18n';
 import type { JointTargetVerdict } from '../../utils/jumpValidator';
 
 type JointPickingBarProps = {
-	verdicts?: Map<string, JointTargetVerdict>;
+	verdicts?: ReadonlyMap<string, JointTargetVerdict>;
 	onCancel?: () => void;
 };
 

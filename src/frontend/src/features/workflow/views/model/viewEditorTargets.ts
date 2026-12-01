@@ -3,12 +3,12 @@ import type { WorkflowNodeModel } from '../../types/workflow.types';
 
 export type ViewEditorTarget = 'url' | 'header' | 'body' | 'response' | 'condition' | 'notification';
 
-/** Same labels and icons as the node context menu, so an action reads alike in both places. */
+/** Same labels as the node context menu, so an action reads alike in both places. */
 export const VIEW_EDITOR_TARGETS: Record<ViewEditorTarget, { labelKey: string; icon: IconName }> = {
-	url: { labelKey: 'contextMenu.url', icon: 'link' },
+	url: { labelKey: 'contextMenu.url', icon: 'globe' },
 	header: { labelKey: 'contextMenu.header', icon: 'list' },
-	body: { labelKey: 'contextMenu.body', icon: 'code' },
-	response: { labelKey: 'contextMenu.showResponse', icon: 'eye' },
+	body: { labelKey: 'contextMenu.body', icon: 'braces' },
+	response: { labelKey: 'methodConfig.response', icon: 'inbox' },
 	condition: { labelKey: 'contextMenu.openConfiguration', icon: 'settings' },
 	notification: { labelKey: 'notification.contextMenu.open', icon: 'bell' },
 };

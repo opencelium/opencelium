@@ -531,7 +531,8 @@
       "show": "Show comment",
       "hide": "Hide comment",
       "minimize": "Minimize comment"
-    }
+    },
+    "delete": "Delete comment"
   },
   "connectorImageDialog": {
     "title": "Connector Image",
@@ -1718,7 +1719,31 @@
       "over": "over",
       "condition": "Condition",
       "loop": "Loop",
-      "noCondition": "No condition yet"
+      "noCondition": "No condition yet",
+      "iteratorIn": "{{iterator}} in",
+      "conditionCount_one": "{{count}} condition",
+      "conditionCount": "{{count}} conditions",
+      "groupCount_one": "{{count}} group",
+      "groupCount": "{{count}} groups",
+      "joinAnd": "all must match",
+      "joinOr": "any can match",
+      "not": "NOT",
+      "operators": {
+        "like": "like",
+        "notLike": "not like",
+        "contains": "contains",
+        "notContains": "not contains",
+        "in": "in",
+        "notIn": "not in",
+        "isType": "is type",
+        "exists": "exists",
+        "missing": "missing",
+        "matches": "matches",
+        "empty": "empty",
+        "notEmpty": "not empty",
+        "null": "null",
+        "notNull": "not null"
+      }
     },
     "diff": {
       "added": "new",
@@ -1741,7 +1766,9 @@
       "count": "{{count}} steps",
       "filteredCount": "{{shown}} of {{total}} steps",
       "keyboardHint": "↑ ↓ select · Enter open · Shift+F10 menu",
-      "noMatch": "No step matches the filter."
+      "noMatch": "No step matches the filter.",
+      "dragToMove": "Drag to move the step",
+      "moveUnavailable": "Clear the sorting and the search to move steps"
     },
     "custom": {
       "title": "Custom view",
@@ -1804,6 +1831,9 @@
       "changeCount": "{{count}} changes",
       "range": "v{{from}} → v{{to}}",
       "versionLabel": "v{{number}}"
+    },
+    "toolbar": {
+      "more": "More actions"
     }
   },
   "editorWindow": {
@@ -1825,5 +1855,31 @@
       "popover": "A small editor next to the step, for quick changes.",
       "focus": "Editors take the whole canvas area, without a dialog frame."
     }
+  },
+  "bodyFields": {
+    "modeFields": "Fields",
+    "linkCount_one": "{{count}} field link",
+    "linkCount": "{{count}} field links",
+    "objectCount_one": "{ {{count}} field }",
+    "objectCount": "{ {{count}} fields }",
+    "arrayCount_one": "[ {{count}} item ]",
+    "arrayCount": "[ {{count}} items ]",
+    "emptyArray": "[ empty ]",
+    "empty": "empty",
+    "variableHint": "Filled in from the connector when the workflow runs.",
+    "addTransformation": "Add a transformation",
+    "editTransformation": "Edit the transformation",
+    "noFields": "This body has no fields yet. Add them in the JSON view.",
+    "noFieldsOpenEditor": "This body has no fields yet. Double-click the step to add them in the body editor."
+  },
+  "headerFields": {
+    "title": "Header",
+    "addLink": "+ Header",
+    "add": "Add",
+    "remove": "Remove header",
+    "namePlaceholder": "Name, e.g. Content-Type",
+    "valuePlaceholder": "Value",
+    "none": "No headers yet.",
+    "hint": "Grey values in {…} come from the connector; coloured chips come from previous steps or global variables."
   }
 }

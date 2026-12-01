@@ -28,6 +28,7 @@ import type { WorkflowClipboard } from '../clipboard/workflowClipboard';
 import { cleanInvalidWorkflowReferences } from '../utils/graph.invalidReferenceCleanup';
 import { copyWorkflowNodeGroup, moveOrCopyWorkflowNodes } from '../utils/graph.dragDrop';
 import { useDeleteWorkflowNodes } from './useDeleteWorkflowNodes';
+import { useMoveWorkflowStep } from './useMoveWorkflowStep';
 import { useBindingLensState } from '../lens/useBindingLensState';
 
 export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
@@ -69,6 +70,8 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     setIsDragging: setIsAnyNodeDragging, reactFlowInstance, dragSnapshot,
     positionLock: draggedPositionLockRef, multiDrag: multiDragRef,
     clearPreview: clearAllDragPreviewState, commitFreeReposition,
+    onJointsRemoved: (count) => message.warning(t('joint.removedAfterMove', { count })) });
+  const moveStep = useMoveWorkflowStep({ nodes, edges, setNodes, setEdges, options,
     onJointsRemoved: (count) => message.warning(t('joint.removedAfterMove', { count })) });
   const undoHistory = useWorkflowUndoHistory({ nodes, edges,
     fieldBindings: options.fieldBindings, isDragging: isAnyNodeDragging,
@@ -175,6 +178,7 @@ export function useWorkflowPage(options: UseWorkflowPageOptions = {}) {
     onNodeDragStart: handleNodeDragStart,
     onNodeDrag: handleNodeDrag,
     onNodeDragStop: handleNodeDragStop,
+    onMoveStep: moveStep,
     onShowResponse: (nodeId: string) => { setResponseNodeId(nodeId); setContextMenu(null); },
     onCloseResponse: () => setResponseNodeId(null),
     onOpenAddStep: (action: WorkflowAction) => { setSidebarAction(action); setContextMenu(null); setHistoryOpen(false); setMethodEditor(null); setConditionEditor(null); setAggregatorEditor(null); setGlobalWritesEditor(null); setConnectorEditor(null); setNotificationEditor(null); },

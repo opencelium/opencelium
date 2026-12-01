@@ -65,3 +65,28 @@ export const swimlaneLayout = (steps: SwimlaneStep[], spacing: ViewSpacing): Swi
 	}]));
 	return { positions, lanes: [...laneIndex.entries()].map(([key, index]) => ({ key, index })) };
 };
+
+/** Space between a note and the card under it, clear of the toolbar a selected card shows there. */
+export const NOTE_GAP = 56;
+
+/**
+ * Opens a gap above every step whose note is open, so the note sits between the
+ * rows instead of over the card above: that step's row and every row below it
+ * move down by the note's height.
+ */
+export const makeRoomForNotes = (positions: Map<string, ViewPoint>,
+	steps: ReadonlyArray<{ id: string; comment: { isCollapsed: boolean; size: { height: number } } | null }>) => {
+	const shifts = steps.flatMap((step) => {
+		const position = positions.get(step.id);
+		return position && step.comment && !step.comment.isCollapsed
+			? [{ y: position.y, by: step.comment.size.height + NOTE_GAP }] : [];
+	});
+	if (!shifts.length) return positions;
+	// Rows are found by their y before anything moved, so two notes in one row open one gap.
+	const byRow = new Map<number, number>();
+	shifts.forEach(({ y, by }) => byRow.set(y, Math.max(byRow.get(y) ?? 0, by)));
+	return new Map([...positions].map(([id, point]) => {
+		const shift = [...byRow].reduce((sum, [rowY, by]) => point.y >= rowY ? sum + by : sum, 0);
+		return [id, shift ? { ...point, y: point.y + shift } : point];
+	}));
+};
