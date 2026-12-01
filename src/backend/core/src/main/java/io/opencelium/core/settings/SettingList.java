@@ -22,7 +22,8 @@ import io.opencelium.common.secret.SecretReference;
  * form of a secret setting: a subdocument with the owner and the secret ID. A read shows the mask
  * {@value SettingsService#MASK} in place of each secret reference, so a client can send a read back: an item without
  * a secret keeps the secret of the stored item with the same ID. An item with a new address must give its secret
- * again, so core sends a kept secret only to the address that it was given for.
+ * again, so core sends a kept secret only to the address that it was given for. The address can be a list of texts;
+ * an item then keeps its secret only while each of its texts is a text of the stored address.
  *
  * @param fields       the fields of an item, in the order of a read
  * @param idField      the name of the text field that identifies an item; its value is unique in the list
@@ -40,7 +41,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 */
 	public SettingList {
 		fields = List.copyOf(fields);
-		if (!hasField(fields, idField, SettingType.TEXT)) {
+		if (!hasField(fields, idField, SettingType.TEXT) || isTextList(fields, idField)) {
 			throw new IllegalArgumentException("The ID field of a list setting is not a text field of the list.");
 		}
 		if (fields.stream()
@@ -58,7 +59,8 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 * Examines the form of the value of a change, without the stored items:
 	 * <ul>
 	 * <li>The value is a JSON array of JSON objects, and each object has only the fields of the list.</li>
-	 * <li>Each field has the JSON form of its type and is inside its bounds. The mask is not a valid secret.</li>
+	 * <li>Each field has the JSON form of its type and is inside its bounds. The mask is not a valid secret. A list of
+	 * texts is a JSON array of JSON strings, with each text and the number of texts inside their bounds.</li>
 	 * <li>Each item has each field without a default, except the secret field: an item without a secret can keep the
 	 * stored one.</li>
 	 * <li>No 2 items have the same ID.</li>
@@ -173,12 +175,23 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		return referencesOf(before).stream().filter(reference -> !kept.contains(reference)).toList();
 	}
 
-	/** The secret of the stored item, when the item of the change has the same address; else empty. */
+	/**
+	 * The secret of the stored item, when the item of the change has the same address; else empty. A list of texts is
+	 * the same address when the stored item has each of its texts, compared exactly: the item can have fewer texts or
+	 * the same texts in another order, and no new text.
+	 */
 	private Optional<SecretReference> secretOf(Map<String, ?> stored, Map<String, ?> item) {
-		if (stored == null || !Objects.equals(stored.get(addressField), item.get(addressField))) {
+		if (stored == null || !hasSameAddress(stored.get(addressField), item.get(addressField))) {
 			return Optional.empty();
 		}
 		return SettingsService.referenceOf(stored.get(secretField));
+	}
+
+	private static boolean hasSameAddress(Object stored, Object address) {
+		if (address instanceof List<?> texts) {
+			return stored instanceof List<?> storedTexts && new HashSet<>(storedTexts).containsAll(texts);
+		}
+		return Objects.equals(stored, address);
 	}
 
 	private Set<SecretReference> referencesOf(List<? extends Map<String, ?>> items) {
@@ -195,7 +208,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		}
 		for (ItemField field : fields) {
 			if (item.containsKey(field.name())) {
-				if (!field.type().validate(item.get(field.name()), field.min(), field.max())) {
+				if (!field.validate(item.get(field.name()))) {
 					return false;
 				}
 			}
@@ -215,6 +228,10 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		return fields.stream().anyMatch(field -> field.name().equals(name) && field.type() == type);
 	}
 
+	private static boolean isTextList(List<ItemField> fields, String name) {
+		return fields.stream().anyMatch(field -> field.name().equals(name) && field.isTextList());
+	}
+
 	/**
 	 * 1 field of an item.
 	 *
@@ -223,15 +240,28 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 * @param defaultValue the value of an item without the field, or {@code null} when each item must have the field
 	 * @param min          the lower bound of a valid value, as in a setting definition
 	 * @param max          the upper bound of a valid value, as in a setting definition
+	 * @param textCount    the bounds of the number of texts when the field holds a list of texts, else {@code null};
+	 *                     {@code min} and {@code max} then bound each text
 	 */
-	public record ItemField(String name, SettingType type, Object defaultValue, int min, int max) {
+	public record ItemField(String name, SettingType type, Object defaultValue, int min, int max, TextCount textCount) {
 
-		/** @throws IllegalArgumentException when the type is {@link SettingType#LIST} */
+		/**
+		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST}, or when a list of texts is not of
+		 *                                  the type {@link SettingType#TEXT} or has a default
+		 */
 		public ItemField {
 			Objects.requireNonNull(name, "name");
 			if (type == SettingType.LIST) {
 				throw new IllegalArgumentException("A field of an item of a list setting cannot be a list.");
 			}
+			if (textCount != null && (type != SettingType.TEXT || defaultValue != null)) {
+				throw new IllegalArgumentException("A list of texts has the type TEXT and no default.");
+			}
+		}
+
+		/** A field that holds 1 value of its type. */
+		public ItemField(String name, SettingType type, Object defaultValue, int min, int max) {
+			this(name, type, defaultValue, min, max, null);
 		}
 
 		/**
@@ -249,8 +279,37 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 * @return the field
 		 */
 		public static ItemField textList(String name, int min, int max, int minCount, int maxCount) {
-			throw new UnsupportedOperationException("A field with a list of texts is not implemented yet.");
+			return new ItemField(name, SettingType.TEXT, null, min, max, new TextCount(minCount, maxCount));
 		}
+
+		/** @return {@code true} when the field holds a list of texts */
+		boolean isTextList() {
+			return textCount != null;
+		}
+
+		/**
+		 * @param value a value of the field in a change, never {@code null}
+		 * @return {@code true} when the value has the JSON form of the field and is inside its bounds: a text or a
+		 *         number as the type says, or an array of texts with each text and the number of texts inside their
+		 *         bounds
+		 */
+		boolean validate(Object value) {
+			if (textCount == null) {
+				return type.validate(value, min, max);
+			}
+			return value instanceof List<?> texts && texts.size() >= textCount.min() && texts.size() <= textCount.max()
+					&& texts.stream().allMatch(text -> type.validate(text, min, max));
+		}
+
+	}
+
+	/**
+	 * The bounds of the number of texts in a field with a list of texts.
+	 *
+	 * @param min the lower bound of the number of texts
+	 * @param max the upper bound of the number of texts
+	 */
+	public record TextCount(int min, int max) {
 
 	}
 

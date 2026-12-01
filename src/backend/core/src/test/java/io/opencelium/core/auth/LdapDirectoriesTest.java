@@ -53,6 +53,19 @@ class LdapDirectoriesTest {
 	}
 
 	@Test
+	void validateRefusesAServerUrlWhenItHasNoHost() {
+		for (String url : new String[] { "ldaps:///dc=example,dc=com", "ldaps:dc=example" }) {
+			assertThat(selfHost.validate(List.of(directory(List.of(url), false)))).as("the server URL %s", url)
+				.isFalse();
+		}
+		for (String url : new String[] { "ldap:///dc=example,dc=com", "ldap:dc=example" }) {
+			assertThat(selfHost.validate(List.of(directory(List.of(url), true))))
+				.as("the server URL %s with the plain-LDAP option", url)
+				.isFalse();
+		}
+	}
+
+	@Test
 	void validateRefusesTheConfigurationWhenOneOfTwoServerUrlsHasAnotherScheme() {
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAPS_URL, "https://dir2.example.com"), false))))
 			.isFalse();
