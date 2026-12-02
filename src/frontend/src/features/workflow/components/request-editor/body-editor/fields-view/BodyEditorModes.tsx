@@ -7,7 +7,8 @@ import { useMethodContext } from '../../../../providers/MethodContext';
 import { selectWindowStyle, useWorkflowViewStore } from '../../../../views/workflowViewStore';
 import { BodyEditor } from '../BodyEditor/BodyEditor';
 import { buildBodyFieldRows, countBodyFieldLinks } from './bodyFieldRows';
-import { BodyFieldsView } from './BodyFieldsView';
+import { BodyFieldListView, BodyFieldsView } from './BodyFieldsView';
+import { RequestFocusColumns } from '../focus-view/RequestFocusColumns';
 
 type BodyMode = 'fields' | 'json';
 
@@ -27,10 +28,17 @@ export function BodyEditorModes() {
 	// dialog. The drawer and focus mode, made for longer work, keep the JSON view beside it.
 	// The popover is a quick look; filtering the list belongs to the larger windows.
 	return <BodyFieldsWithJson hasJsonView={windowStyle === 'drawer' || windowStyle === 'focus'}
-		canFilter={windowStyle !== 'popover'} />;
+		canFilter={windowStyle !== 'popover'} isFocus={windowStyle === 'focus'} />;
 }
 
-function BodyFieldsWithJson({ hasJsonView, canFilter }: { hasJsonView: boolean; canFilter: boolean }) {
+type ModesProps = {
+	hasJsonView: boolean;
+	canFilter: boolean;
+	/** Focus mode lays the field list out in columns: source fields, body, transformation. */
+	isFocus: boolean;
+};
+
+function BodyFieldsWithJson({ hasJsonView, canFilter, isFocus }: ModesProps) {
 	const { t } = useI18n('workflow');
 	const { method } = useMethodContext();
 	const [mode, setMode] = useState<BodyMode>('fields');
@@ -58,10 +66,13 @@ function BodyFieldsWithJson({ hasJsonView, canFilter }: { hasJsonView: boolean; 
 			</span>}
 		</div>}
 		<div className='bodyEditorModesMain'>
-			{isFieldList
-				? <BodyFieldsView source={source} isLinkedOnly={isLinkedOnly}
-					emptyText={t(hasJsonView ? 'bodyFields.noFields' : 'bodyFields.noFieldsOpenEditor')} />
-				: <BodyEditor />}
+			{!isFieldList ? <BodyEditor />
+				: isFocus ? <RequestFocusColumns messageProperty='body' source={source} isLinkedOnly={isLinkedOnly}
+					title={t('methodConfig.body')}>
+					{(list) => <BodyFieldListView list={list} emptyText={t('bodyFields.noFields')} />}
+				</RequestFocusColumns>
+				: <BodyFieldsView source={source} isLinkedOnly={isLinkedOnly}
+					emptyText={t(hasJsonView ? 'bodyFields.noFields' : 'bodyFields.noFieldsOpenEditor')} />}
 		</div>
 	</div>;
 }

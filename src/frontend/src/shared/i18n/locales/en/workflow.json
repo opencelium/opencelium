@@ -1909,7 +1909,23 @@
     "noFields": "This body has no fields yet. Add them in the JSON view.",
     "noFieldsOpenEditor": "This body has no fields yet. Double-click the step to add them in the body editor.",
     "linkedOnly": "Linked only",
-    "useFieldLink": "Use field link"
+    "useFieldLink": "Use field link",
+    "focus": {
+      "sources": "Fields from earlier steps",
+      "search": "Search fields",
+      "noSources": "No earlier step has a sample response yet. Save one in an earlier step's request playground (\"Save as sample for mapping\") to see its fields here.",
+      "noMatch": "No field matches.",
+      "sourceHint": "Drag onto a field, or click to link the selected one",
+      "transformation": "Transformation",
+      "selectLinked": "Select a linked body field to see its transformation.",
+      "notLinked": "This field has no field link yet. Link one to transform its value.",
+      "guide": {
+        "drag": "Drag a field from \"Fields from earlier steps\" onto a body field to link it.",
+        "click": "Or select a body field in the middle, then click a field on the left.",
+        "transform": "Select a linked field to change its value with a transformation on the right.",
+        "loop": "[i] reads the current item of the loop around this step; [*] takes all items of the array as a list."
+      }
+    }
   },
   "headerFields": {
     "title": "Header",
@@ -1919,6 +1935,15 @@
     "namePlaceholder": "Name, e.g. Content-Type",
     "valuePlaceholder": "Value",
     "none": "No headers yet.",
-    "hint": "Grey values in {…} come from the connector; coloured chips come from previous steps or global variables."
+    "hint": "Grey values in {…} come from the connector; coloured chips come from previous steps or global variables.",
+    "focus": {
+      "guide": {
+        "drag": "Drag a field from \"Fields from earlier steps\" onto a header to link it.",
+        "click": "Or select a header in the middle, then click a field on the left.",
+        "transform": "Select a linked header to change its value with a transformation on the right."
+      },
+      "selectLinked": "Select a linked header to see its transformation.",
+      "notLinked": "This header has no field link yet. Link one to transform its value."
+    }
   }
 }

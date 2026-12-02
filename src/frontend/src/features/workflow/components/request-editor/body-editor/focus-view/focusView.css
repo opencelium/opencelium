@@ -1,0 +1,160 @@
+/* Focus mode's body: the how-to on top, then source fields | body fields | transformation, each scrolling on its own. */
+.bodyFocus {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+}
+
+.bodyFocusGuide {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
+}
+
+.bodyFocusGuide p {
+  margin: 0;
+}
+
+.bodyFocusColumns {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.3fr) minmax(300px, 1fr);
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-background-surface);
+  overflow: hidden;
+}
+
+.bodyFocusColumn {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bodyFocusColumn + .bodyFocusColumn {
+  border-left: 1px solid var(--color-border-subtle);
+}
+
+.bodyFocusColumnTitle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+
+.bodyFocusColumnTitle h5 {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bodyFocusColumnBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+}
+
+.bodyFocusEmpty {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.bodyFocusSources {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bodyFocusSourceGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.bodyFocusSourceHead {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 2px;
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bodyFocusSourceField {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px 8px 2px 10px;
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  font-size: 12.5px;
+}
+
+.bodyFocusSourceField:hover,
+.bodyFocusSourceField:focus-visible {
+  background: var(--color-background-hover);
+}
+
+.bodyFocusSourceField:focus-visible {
+  outline: 2px solid var(--color-action-primary);
+  outline-offset: -2px;
+}
+
+.bodyFocusSourcePath {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-family: var(--typography-font-family-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bodyFocusSourceExample {
+  flex: none;
+  max-width: 40%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bodyFocusTransformation {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bodyFocusTarget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.bodyFocusTarget code {
+  font-family: var(--typography-font-family-mono);
+  color: var(--color-text-primary);
+}
+
+.bodyFocusArrow {
+  color: var(--color-text-secondary);
+}

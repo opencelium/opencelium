@@ -19,6 +19,12 @@
   font-family: var(--typography-font-family-body);
 }
 
+/* The host's z-index is a stacking context: a transformation maximized inside it
+   would stay under the page header and the logs bar, so the host rises with it. */
+.editorWindowHost:has(.bodyLegacyEnhancementMaximized) {
+  z-index: 1100;
+}
+
 /* Nothing docked: no box, no shadow, no clicks swallowed over the canvas. */
 .editorWindowHost:not(:has(.editorWindowFrame)) {
   display: none;

@@ -79,6 +79,25 @@ export function useRequestObjectEditor({ messageProperty, source }: RequestObjec
     setSelection({ ...selection, value: nextValue });
   };
 
+  // A field link dropped on a field: added to the links already there, or in place of a typed value
+  // (mergeReferenceValue). Addressed directly, since the drop target need not be the selected field.
+  const dropReference = (namespace: string[], name: string, reference: string) => {
+    const target = { namespace, name, value: undefined, pathLabel: [...namespace, name].join('.') };
+    const existingValue = getBodySelectionValue(source, target);
+    const nextValue = mergeReferenceValue(existingValue, reference);
+    const updated = setBodySelectionValue(source, { ...target, value: existingValue }, nextValue);
+    commit({
+      updated_src: updated,
+      existing_src: source,
+      namespace,
+      name,
+      existing_value: existingValue as never,
+      new_value: nextValue as never,
+    });
+    setSelection({ ...target, value: nextValue });
+    clearValidationError();
+  };
+
   // Use the normal commit pipeline so raw values and field bindings remain synchronized.
   const deleteReferenceAtPath = (fieldPath: string, pointer: string) => {
     const { namespace, name } = resolveFieldPathAgainstSource(source, fieldPath);
@@ -104,6 +123,7 @@ export function useRequestObjectEditor({ messageProperty, source }: RequestObjec
     currentEnhancement,
     deleteEnhancement: enhancementActions.deleteEnhancement,
     deleteReferenceAtPath,
+    dropReference,
     currentValue,
     directReference,
     isReferenceOpen,

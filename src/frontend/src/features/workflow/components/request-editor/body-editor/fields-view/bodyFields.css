@@ -181,3 +181,10 @@
 .bodyFieldUseLink:focus-within {
   opacity: 1;
 }
+
+/* A source field dragged over a field that can take it. */
+.bodyFieldRow--dropTarget,
+.bodyFieldRow--dropTarget:hover {
+  background: var(--color-action-primary-subtle);
+  box-shadow: inset 0 0 0 2px var(--color-action-primary);
+}

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { DeleteIconButton } from '@shared/ui/actions/DeleteIconButton';
 import { Button } from '@shared/ui/primitives/Button';
@@ -7,6 +7,7 @@ import { Input } from '@shared/ui/primitives/Input';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import type { BodyFieldRow } from './bodyFieldRows';
 import { BodyFieldValueView } from './BodyFieldValueView';
+import { isFieldLinkDrag, readFieldLinkDrop } from '../focus-view/fieldLinkDrag';
 
 type Props = {
 	row: BodyFieldRow;
@@ -24,12 +25,14 @@ type Props = {
 	onDelete?: () => void;
 	/** Replaces the value with a field link picked next to `trigger`; given only where the value can become one. */
 	onUseFieldLink?: (trigger: HTMLElement) => void;
+	/** Takes a field link dropped on the row; given only where the value can hold one. */
+	onDropFieldLink?: (reference: string) => void;
 	children?: ReactNode;
 };
 
 /** One field: name, value and its transformation toggle; plain text is edited in place once selected. */
 export function BodyFieldRowView({ row, isSelected, readOnly, transformation, isTransformationOpen, onSelect,
-	onToggleTransformation, onCommitText, isTextQuoted = true, onDelete, onUseFieldLink, children }: Props) {
+	onToggleTransformation, onCommitText, isTextQuoted = true, onDelete, onUseFieldLink, onDropFieldLink, children }: Props) {
 	const { t } = useI18n('workflow');
 	const isEditable = !readOnly && isSelected && (row.value.kind === 'text' || row.value.kind === 'empty');
 	const [draft, setDraft] = useState<string | null>(null);
@@ -38,10 +41,30 @@ export function BodyFieldRowView({ row, isSelected, readOnly, transformation, is
 		setDraft(null);
 	};
 	const style = { '--body-field-depth': row.depth } as CSSProperties;
+	const [isDropTarget, setDropTarget] = useState(false);
+	const dropProps = onDropFieldLink ? {
+		onDragOver: (event: DragEvent<HTMLElement>) => {
+			if (!isFieldLinkDrag(event)) return;
+			event.preventDefault();
+			event.dataTransfer.dropEffect = 'copy';
+			setDropTarget(true);
+		},
+		onDragLeave: (event: DragEvent<HTMLElement>) => {
+			if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(false);
+		},
+		onDrop: (event: DragEvent<HTMLElement>) => {
+			const reference = readFieldLinkDrop(event);
+			setDropTarget(false);
+			if (!reference) return;
+			event.preventDefault();
+			onDropFieldLink(reference);
+		},
+	} : {};
 
 	return <>
-		<div className={`bodyFieldRow${isSelected ? ' bodyFieldRow--selected' : ''}`} style={style}
-			data-testid={`workflow-body-field-${[...row.namespace, row.name].join('.')}`} onClick={onSelect}>
+		<div className={`bodyFieldRow${isSelected ? ' bodyFieldRow--selected' : ''}${isDropTarget ? ' bodyFieldRow--dropTarget' : ''}`}
+			style={style} data-testid={`workflow-body-field-${[...row.namespace, row.name].join('.')}`} onClick={onSelect}
+			{...dropProps}>
 			<span className='bodyFieldKey' title={row.name}>{row.name}</span>
 			<span className='bodyFieldValue'>
 				{isEditable

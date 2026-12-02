@@ -145,7 +145,8 @@ const readNodesAtPath = (source: unknown, path: string, iterators: string[] = []
   return parts.reduce<unknown[]>((nodes, part) => stepNodes(nodes, part, iterators), [source]);
 };
 
-const appendPath = (base: string, part: string) => {
+/** Adds one segment to a reference path: keys quoted when they need it, array access and `*` kept as written. */
+export const appendPath = (base: string, part: string) => {
   const serializedPart = isArrayPathPart(part) || part === OBJECT_WILDCARD
     ? part
     : serializeObjectKey(unquotePathPart(part));

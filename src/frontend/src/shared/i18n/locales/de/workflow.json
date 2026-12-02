@@ -1909,7 +1909,23 @@
     "noFields": "Dieser Body hat noch keine Felder. Lege sie in der JSON-Ansicht an.",
     "noFieldsOpenEditor": "Dieser Body hat noch keine Felder. Doppelklicke auf den Schritt, um sie im Body-Editor hinzuzufügen.",
     "linkedOnly": "Nur verknüpfte",
-    "useFieldLink": "Field-Link verwenden"
+    "useFieldLink": "Field-Link verwenden",
+    "focus": {
+      "sources": "Felder aus vorherigen Schritten",
+      "search": "Felder suchen",
+      "noSources": "Noch kein vorheriger Schritt hat eine Beispiel-Response. Speichere eine im Request-Playground eines vorherigen Schritts („Als Beispiel für das Mapping speichern“), um ihre Felder hier zu sehen.",
+      "noMatch": "Kein Feld passt.",
+      "sourceHint": "Auf ein Feld ziehen oder klicken, um das gewählte Feld zu verknüpfen",
+      "transformation": "Transformation",
+      "selectLinked": "Ein verknüpftes Body-Feld wählen, um seine Transformation zu sehen.",
+      "notLinked": "Dieses Feld hat noch keinen Field-Link. Verknüpfe eines, um seinen Wert zu transformieren.",
+      "guide": {
+        "drag": "Ziehe ein Feld aus „Felder aus vorherigen Schritten“ auf ein Body-Feld, um es zu verknüpfen.",
+        "click": "Oder wähle in der Mitte ein Body-Feld und klicke dann links auf ein Feld.",
+        "transform": "Wähle ein verknüpftes Feld, um seinen Wert rechts mit einer Transformation zu ändern.",
+        "loop": "[i] liest das aktuelle Element der Schleife um diesen Schritt; [*] nimmt alle Elemente des Arrays als Liste."
+      }
+    }
   },
   "headerFields": {
     "title": "Header",
@@ -1919,6 +1935,15 @@
     "namePlaceholder": "Name, z. B. Content-Type",
     "valuePlaceholder": "Wert",
     "none": "Noch keine Header.",
-    "hint": "Graue Werte in {…} kommen aus dem Connector, farbige Chips aus vorherigen Schritten oder globalen Variablen."
+    "hint": "Graue Werte in {…} kommen aus dem Connector, farbige Chips aus vorherigen Schritten oder globalen Variablen.",
+    "focus": {
+      "guide": {
+        "drag": "Ziehe ein Feld aus „Felder aus vorherigen Schritten“ auf einen Header, um es zu verknüpfen.",
+        "click": "Oder wähle in der Mitte einen Header und klicke dann links auf ein Feld.",
+        "transform": "Wähle einen verknüpften Header, um seinen Wert rechts mit einer Transformation zu ändern."
+      },
+      "selectLinked": "Einen verknüpften Header wählen, um seine Transformation zu sehen.",
+      "notLinked": "Dieser Header hat noch keinen Field-Link. Verknüpfe eines, um seinen Wert zu transformieren."
+    }
   }
 }
