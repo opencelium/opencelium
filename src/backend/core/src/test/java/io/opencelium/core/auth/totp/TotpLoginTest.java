@@ -39,6 +39,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.setup.SetupContext;
 import io.opencelium.core.tenant.TenantDocument;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -458,6 +459,8 @@ class TotpLoginTest {
 		MvcTestResult totpLogin = LoginRequests.totpLoginWithBody(mvc, body);
 
 		LoginRequests.assertProblem(totpLogin, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(totpLogin).bodyJson().extractingPath("$.detail")
+			.isEqualTo(AuthError.BAD_TOTP_LOGIN_REQUEST.problem().getDetail());
 	}
 
 	/** The name of each kind, and a body of that kind; no value of a body needs a JSON escape. */
@@ -480,6 +483,8 @@ class TotpLoginTest {
 			.exchange();
 
 		LoginRequests.assertProblem(totpLogin, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(totpLogin).bodyJson().extractingPath("$.detail")
+			.isEqualTo(AuthError.BAD_TOTP_LOGIN_REQUEST.problem().getDetail());
 	}
 
 	@Test
