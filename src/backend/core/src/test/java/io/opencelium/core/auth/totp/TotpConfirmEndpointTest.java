@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.setup.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -354,6 +355,8 @@ class TotpConfirmEndpointTest {
 		MvcTestResult confirm = LoginRequests.totpConfirmWithBody(mvc, sessionJwt, "code=123456");
 
 		LoginRequests.assertProblem(confirm, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(confirm).bodyJson().extractingPath("$.detail")
+			.isEqualTo(AuthError.BAD_TOTP_REQUEST.problem().getDetail());
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
 		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
@@ -370,6 +373,8 @@ class TotpConfirmEndpointTest {
 		MvcTestResult confirm = LoginRequests.totpConfirmWithBody(mvc, sessionJwt, "{}");
 
 		LoginRequests.assertProblem(confirm, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(confirm).bodyJson().extractingPath("$.detail")
+			.isEqualTo(AuthError.BAD_TOTP_REQUEST.problem().getDetail());
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
 		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
@@ -386,6 +391,8 @@ class TotpConfirmEndpointTest {
 		MvcTestResult confirm = LoginRequests.totpConfirm(mvc, sessionJwt, "7".repeat(MAX_CODE_LENGTH + 1));
 
 		LoginRequests.assertProblem(confirm, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(confirm).bodyJson().extractingPath("$.detail")
+			.isEqualTo(AuthError.BAD_TOTP_REQUEST.problem().getDetail());
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
 		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);

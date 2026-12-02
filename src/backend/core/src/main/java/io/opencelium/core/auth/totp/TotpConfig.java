@@ -33,7 +33,7 @@ class TotpConfig {
 	/** The end of a login with TOTP on needs no session JWT: the session starts only after the code. */
 	@Bean
 	OpenEndpoint totpLoginEndpoint() {
-		return new OpenEndpoint(HttpMethod.POST, TotpLoginController.PATH);
+		return new OpenEndpoint(HttpMethod.POST, TotpController.LOGIN_PATH);
 	}
 
 }

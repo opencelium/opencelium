@@ -36,6 +36,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.setup.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -336,6 +337,8 @@ class TotpDisableEndpointTest {
 		MvcTestResult disable = LoginRequests.totpDisableWithBody(mvc, judy.sessionJwt(), body);
 
 		LoginRequests.assertProblem(disable, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(disable).bodyJson().extractingPath("$.detail")
+			.isEqualTo(AuthError.BAD_DISABLE_REQUEST.problem().getDetail());
 		assertTotpStaysOn(judy, before);
 	}
 
@@ -362,6 +365,8 @@ class TotpDisableEndpointTest {
 			.exchange();
 
 		LoginRequests.assertProblem(disable, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(disable).bodyJson().extractingPath("$.detail")
+			.isEqualTo(AuthError.BAD_DISABLE_REQUEST.problem().getDetail());
 		assertTotpStaysOn(judy, before);
 	}
 
