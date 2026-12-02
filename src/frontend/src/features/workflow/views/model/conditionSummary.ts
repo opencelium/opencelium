@@ -49,13 +49,14 @@ const operandOf = (raw?: string): ConditionOperand | null => {
 	return { kind: 'text', text: value };
 };
 
-const nodeOf = (child: ConditionChild): ConditionNode | null => {
+/** The rules as built, without empty ones; a group of one is its item. */
+export const conditionNodeOf = (child: ConditionChild): ConditionNode | null => {
 	if (child.type === 'rule') {
 		const rule = { left: operandOf(child.properties?.leftField), operator: child.properties?.operator || null,
 			right: operandOf(child.properties?.rightField) };
 		return rule.left || rule.right ? { kind: 'rule', rule } : null;
 	}
-	const items = (child.items ?? []).map(nodeOf).filter((item): item is ConditionNode => !!item);
+	const items = (child.items ?? []).map(conditionNodeOf).filter((item): item is ConditionNode => !!item);
 	const isNegated = !!child.properties?.not;
 	if (!items.length) return null;
 	if (items.length === 1 && !isNegated) return items[0];
@@ -86,6 +87,6 @@ const displayOf = (tree: ConditionNode | null): ConditionDisplay => {
  */
 export const summarizeCondition = (config: ConditionConfig | undefined): ConditionSummary | null => {
 	if (!config?.tree) return null;
-	const tree = nodeOf(config.tree);
+	const tree = conditionNodeOf(config.tree);
 	return { display: displayOf(tree), tree, iterator: config.operatorType === 'loop' ? config.iterator || null : null };
 };

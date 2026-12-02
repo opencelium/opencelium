@@ -2,7 +2,8 @@ import { useEffect, useState, type RefObject } from 'react';
 
 export type PopoverPlacement = { left: number; top: number; side: 'right' | 'left' };
 
-const WIDTH = 460;
+/** Until the popover has been laid out; after that its own width counts (a condition's is wider). */
+const DEFAULT_WIDTH = 460;
 const GAP = 14;
 const MARGIN = 12;
 // The page header floats over the top of the canvas.
@@ -38,10 +39,11 @@ export const usePopoverPlacement = (hostRef: RefObject<HTMLElement | null>, node
 			const anchor = findAnchor(nodeId);
 			if (!host || !anchor) return;
 			const area = host.getBoundingClientRect();
+			const width = hostRef.current?.offsetWidth || DEFAULT_WIDTH;
 			const rect = anchor.getBoundingClientRect();
-			const fitsRight = rect.right + GAP + WIDTH <= area.right - MARGIN;
+			const fitsRight = rect.right + GAP + width <= area.right - MARGIN;
 			const left = fitsRight ? rect.right - area.left + GAP
-				: Math.max(MARGIN, rect.left - area.left - GAP - WIDTH);
+				: Math.max(MARGIN, rect.left - area.left - GAP - width);
 			const top = Math.max(TOP_CLEARANCE, Math.min(rect.top - area.top - 40, area.height - 360));
 			const next: PopoverPlacement = { left, top, side: fitsRight ? 'right' : 'left' };
 			setPlacement((current) => sameAs(current, next) ? current : next);

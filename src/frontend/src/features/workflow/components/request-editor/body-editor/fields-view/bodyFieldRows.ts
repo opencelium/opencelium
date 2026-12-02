@@ -21,6 +21,8 @@ export type BodyFieldRow = {
 	value: BodyFieldValue;
 };
 
+const rowKey = (path: string[]) => path.join('\u0000');
+
 const VARIABLE_RE = /^\{[A-Za-z0-9_.-]+\}$/;
 
 // isReferenceList is a type guard on `string`; read through a plain boolean so a
@@ -49,7 +51,7 @@ export const buildBodyFieldRows = (source: unknown): BodyFieldRow[] => {
 			? value.map((item, index) => [String(index), item])
 			: value && typeof value === 'object' ? Object.entries(value as Record<string, unknown>) : [];
 		entries.forEach(([name, raw]) => {
-			rows.push({ key: [...namespace, name].join('\u0000'), namespace, name, depth, raw,
+			rows.push({ key: rowKey([...namespace, name]), namespace, name, depth, raw,
 				value: classifyBodyValue(raw) });
 			if (raw && typeof raw === 'object') walk(raw, [...namespace, name], depth + 1);
 		});
@@ -58,7 +60,35 @@ export const buildBodyFieldRows = (source: unknown): BodyFieldRow[] => {
 	return rows;
 };
 
+const isFieldLink = (row: BodyFieldRow) => row.value.kind === 'references'
+	&& getParsedReferences(typeof row.raw === 'string' ? row.raw : '').length > 0;
+
 /** Fields reading from another step. A global is a value, not a field link, so it is not counted. */
-export const countBodyFieldLinks = (rows: BodyFieldRow[]) =>
-	rows.filter((row) => row.value.kind === 'references'
-		&& getParsedReferences(typeof row.raw === 'string' ? row.raw : '').length > 0).length;
+export const countBodyFieldLinks = (rows: BodyFieldRow[]) => rows.filter(isFieldLink).length;
+
+/** The field links and the objects and arrays they sit in, so each still reads under its parent. */
+export const keepLinkedRows = (rows: BodyFieldRow[]) => {
+	const kept = new Set<string>();
+	rows.filter(isFieldLink).forEach((row) => {
+		row.namespace.forEach((_, index) => kept.add(rowKey(row.namespace.slice(0, index + 1))));
+		kept.add(row.key);
+	});
+	return rows.filter((row) => kept.has(row.key));
+};
+
+/** A value typed in, or none yet: what a field link can replace. Objects, arrays and links already set cannot. */
+export const canBecomeFieldLink = (row: BodyFieldRow) => {
+	switch (row.value.kind) {
+		case 'text':
+		case 'empty':
+		case 'literal':
+		case 'variable': return true;
+		case 'object':
+		case 'array':
+		case 'references': return false;
+		default: {
+			const _exhaustive: never = row.value;
+			return _exhaustive;
+		}
+	}
+};

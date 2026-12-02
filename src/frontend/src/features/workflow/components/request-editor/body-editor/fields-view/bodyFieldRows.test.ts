@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildBodyFieldRows, classifyBodyValue, countBodyFieldLinks } from './bodyFieldRows';
+import { buildBodyFieldRows, canBecomeFieldLink, classifyBodyValue, countBodyFieldLinks,
+	keepLinkedRows } from './bodyFieldRows';
 
 describe('classifyBodyValue', () => {
 	it.each([
@@ -37,5 +38,26 @@ describe('buildBodyFieldRows', () => {
 
 	it('counts fields that read from a step, not globals', () => {
 		expect(countBodyFieldLinks(buildBodyFieldRows(body))).toBe(1);
+	});
+});
+
+describe('keepLinkedRows', () => {
+	const LINK = '#C77E7E.(response).body.$.id';
+	const keys = (source: unknown) => keepLinkedRows(buildBodyFieldRows(source)).map((row) => [...row.namespace, row.name].join('.'));
+
+	it('keeps the links with the objects and arrays they sit in', () => {
+		expect(keys({ method: 'read', params: { filter: { sysid: LINK, type: '' }, ids: [] }, items: [{ id: LINK }] }))
+			.toEqual(['params', 'params.filter', 'params.filter.sysid', 'items', 'items.0', 'items.0.id']);
+	});
+
+	it('does not count a global as a field link', () => {
+		expect(keys({ url: '{{global.url}}', name: 'x' })).toEqual([]);
+	});
+});
+
+describe('canBecomeFieldLink', () => {
+	it('offers a link for typed values only', () => {
+		const rows = buildBodyFieldRows({ a: 'x', b: '', c: 1, d: '{apikey}', e: {}, f: [], g: '#C77E7E.(response).body.$.id' });
+		expect(rows.filter(canBecomeFieldLink).map((row) => row.name)).toEqual(['a', 'b', 'c', 'd']);
 	});
 });

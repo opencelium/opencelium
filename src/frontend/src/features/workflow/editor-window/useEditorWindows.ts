@@ -6,9 +6,13 @@ import { editorTargetsOf, type ViewEditorTarget } from '../views/model/viewEdito
 import { useViewEditorOpener } from '../views/useViewEditorOpener';
 import { selectWindowStyle, useWorkflowViewStore } from '../views/workflowViewStore';
 
+/** What a right-click shows of a step, the first one it has. */
+const PEEK_TARGETS: ViewEditorTarget[] = ['body', 'condition'];
+
 type Params = {
 	nodes: WorkflowNodeModel[];
 	methodEditor: WorkflowMethodEditorState | null;
+	conditionEditor: WorkflowConditionEditorState | null;
 	responseNodeId: string | null;
 	setMethodEditor: (state: WorkflowMethodEditorState | null) => void;
 	setConditionEditor: (state: WorkflowConditionEditorState | null) => void;
@@ -26,7 +30,7 @@ type Params = {
  * drawer pairs a request with its response, and every way of leaving an editor
  * keeps what was typed in it (see useMethodConfigDialogState's commitSession).
  */
-export const useEditorWindows = ({ nodes, methodEditor, responseNodeId, setMethodEditor, setConditionEditor,
+export const useEditorWindows = ({ nodes, methodEditor, conditionEditor, responseNodeId, setMethodEditor, setConditionEditor,
 	onShowResponse, onCloseResponse, onCommitMethodConfig, setFieldBindings, openNotificationEditor,
 	onNodeDoubleClick }: Params) => {
 	const windowStyle = useWorkflowViewStore(selectWindowStyle);
@@ -36,7 +40,7 @@ export const useEditorWindows = ({ nodes, methodEditor, responseNodeId, setMetho
 		openNotificationEditor });
 
 	// A temporary style lasts while its window is open; closing it returns to the chosen style.
-	const isOpen = !!methodEditor || !!responseNodeId;
+	const isOpen = !!methodEditor || !!conditionEditor || !!responseNodeId;
 	const wasOpenRef = useRef(isOpen);
 	useEffect(() => {
 		if (wasOpenRef.current && !isOpen) setTemporaryStyle(null);
@@ -71,13 +75,14 @@ export const useEditorWindows = ({ nodes, methodEditor, responseNodeId, setMetho
 			setTemporaryStyle(null);
 			openEditor(nodeId, target);
 		},
-		/** A right-click on a request step: its body in a popover at the card, whatever style is chosen. */
+		/** A right-click on a step: a request's body or an operator's condition in a popover at the card,
+		 * whatever style is chosen. */
 		peekStep: (node: WorkflowNodeModel) => {
-			const targets = editorTargetsOf(node);
-			if (!targets.includes('body')) return false;
+			const target = PEEK_TARGETS.find((item) => editorTargetsOf(node).includes(item));
+			if (!target) return false;
 			if (responseNodeId) onCloseResponse();
 			setTemporaryStyle('popover');
-			openEditor(node.id, 'body');
+			openEditor(node.id, target);
 			return true;
 		},
 		/** The response shown: the one asked for, or in the drawer the one beside the request. */

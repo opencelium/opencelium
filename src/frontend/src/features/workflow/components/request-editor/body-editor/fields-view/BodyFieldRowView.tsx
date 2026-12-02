@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { DeleteIconButton } from '@shared/ui/actions/DeleteIconButton';
 import { Button } from '@shared/ui/primitives/Button';
+import { IconButton } from '@shared/ui/primitives/IconButton';
 import { Input } from '@shared/ui/primitives/Input';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import type { BodyFieldRow } from './bodyFieldRows';
@@ -21,12 +22,14 @@ type Props = {
 	isTextQuoted?: boolean;
 	/** Removes the field; given only where a field can be removed from the list (headers). */
 	onDelete?: () => void;
+	/** Replaces the value with a field link picked next to `trigger`; given only where the value can become one. */
+	onUseFieldLink?: (trigger: HTMLElement) => void;
 	children?: ReactNode;
 };
 
 /** One field: name, value and its transformation toggle; plain text is edited in place once selected. */
 export function BodyFieldRowView({ row, isSelected, readOnly, transformation, isTransformationOpen, onSelect,
-	onToggleTransformation, onCommitText, isTextQuoted = true, onDelete, children }: Props) {
+	onToggleTransformation, onCommitText, isTextQuoted = true, onDelete, onUseFieldLink, children }: Props) {
 	const { t } = useI18n('workflow');
 	const isEditable = !readOnly && isSelected && (row.value.kind === 'text' || row.value.kind === 'empty');
 	const [draft, setDraft] = useState<string | null>(null);
@@ -56,6 +59,15 @@ export function BodyFieldRowView({ row, isSelected, readOnly, transformation, is
 						testId='workflow-body-field-transformation' onClick={onToggleTransformation}>
 						{transformation.hasScript ? 'ƒ JS' : 'ƒ +'}
 					</Button>
+				</span>
+			</Tooltip>}
+			{onUseFieldLink && !readOnly && <Tooltip content={t('bodyFields.useFieldLink')}>
+				<span className='bodyFieldUseLink' onClick={(event) => {
+					event.stopPropagation();
+					onUseFieldLink(event.currentTarget);
+				}}>
+					<IconButton iconProps={{ name: 'link', size: 14 }} type='text' size='xs' ariaLabel={t('bodyFields.useFieldLink')}
+						testId='workflow-body-field-use-link' />
 				</span>
 			</Tooltip>}
 			{onDelete && !readOnly && <Tooltip content={t('headerFields.remove')}>

@@ -50,6 +50,7 @@ import {
 } from './conditionBuilder.utils';
 import { evaluateIfComparison, type ComparisonEvaluation, type OperandInput } from './conditionComparison';
 import { LoopInfoPanel } from './LoopInfoPanel/LoopInfoPanel';
+import { ConditionReading } from './ConditionReading/ConditionReading';
 import { useConditionDragItem } from './ConditionReorder/useConditionDragItem';
 import { ConditionReorderProvider } from './ConditionReorder/ConditionReorderProvider';
 import { ReferenceSourceSelect } from '../reference-source/ReferenceSourceSelect';
@@ -993,6 +994,9 @@ export function ConditionBuilderDialog({
 					onChange={setTree}
 				/>
 			</ConditionReorderProvider>
+			{!isLoop && node ? (
+				<ConditionReading tree={tree} nodeId={node.id} nodes={nodes} edges={edges} methods={allMethods} />
+			) : null}
 			{isLoop ? (
 				<LoopInfoPanel
 					iterator={loopIterator}

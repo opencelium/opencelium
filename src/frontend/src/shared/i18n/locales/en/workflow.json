@@ -757,6 +757,43 @@
         "forIn": "Repeat Over an Object's Fields",
         "splitString": "Split Text and Repeat"
       }
+    },
+    "reading": {
+      "label": "Read as:",
+      "if": "If {{condition}}, {{onTrue}}; {{otherwise}}.",
+      "onTrue": "it continues with {{step}} on true",
+      "onTrueEmpty": "nothing runs on true yet",
+      "otherwise": "otherwise with {{step}}",
+      "otherwiseSkip": "otherwise the steps inside are skipped",
+      "and": "and",
+      "or": "or",
+      "not": "not ({{condition}})",
+      "ifStep": "the next If",
+      "loopStep": "the loop",
+      "rules": {
+        "equal": "{{left}} equals {{right}}",
+        "notEqual": "{{left}} does not equal {{right}}",
+        "like": "{{left}} is like {{right}}",
+        "notLike": "{{left}} is not like {{right}}",
+        "greaterThan": "{{left}} is greater than {{right}}",
+        "greaterOrEqual": "{{left}} is at least {{right}}",
+        "lessThan": "{{left}} is less than {{right}}",
+        "lessOrEqual": "{{left}} is at most {{right}}",
+        "contains": "{{left}} contains {{right}}",
+        "notContains": "{{left}} does not contain {{right}}",
+        "containsSubStr": "{{left}} contains the text {{right}}",
+        "notContainsSubStr": "{{left}} does not contain the text {{right}}",
+        "allowList": "{{left}} is one of {{right}}",
+        "denyList": "{{left}} is not one of {{right}}",
+        "isTypeOf": "{{left}} is of type {{right}}",
+        "propertyExists": "{{left}} has the field {{right}}",
+        "propertyNotExists": "{{left}} lacks the field {{right}}",
+        "regEx": "{{left}} matches the pattern {{right}}",
+        "isEmpty": "{{left}} is empty",
+        "isNotEmpty": "{{left}} is not empty",
+        "isNull": "{{left}} is null",
+        "isNotNull": "{{left}} is not null"
+      }
     }
   },
   "methodConfig": {
@@ -1870,7 +1907,9 @@
     "addTransformation": "Add a transformation",
     "editTransformation": "Edit the transformation",
     "noFields": "This body has no fields yet. Add them in the JSON view.",
-    "noFieldsOpenEditor": "This body has no fields yet. Double-click the step to add them in the body editor."
+    "noFieldsOpenEditor": "This body has no fields yet. Double-click the step to add them in the body editor.",
+    "linkedOnly": "Linked only",
+    "useFieldLink": "Use field link"
   },
   "headerFields": {
     "title": "Header",

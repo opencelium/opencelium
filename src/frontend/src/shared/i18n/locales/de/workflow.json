@@ -757,6 +757,43 @@
         "forIn": "Felder eines Objekts durchlaufen",
         "splitString": "Text aufteilen und durchlaufen"
       }
+    },
+    "reading": {
+      "label": "Gelesen:",
+      "if": "Wenn {{condition}}, {{onTrue}}; {{otherwise}}.",
+      "onTrue": "geht es bei true weiter mit {{step}}",
+      "onTrueEmpty": "läuft bei true noch nichts",
+      "otherwise": "sonst mit {{step}}",
+      "otherwiseSkip": "sonst werden die Schritte darin übersprungen",
+      "and": "und",
+      "or": "oder",
+      "not": "nicht ({{condition}})",
+      "ifStep": "der nächsten Bedingung",
+      "loopStep": "der Schleife",
+      "rules": {
+        "equal": "{{left}} gleich {{right}} ist",
+        "notEqual": "{{left}} ungleich {{right}} ist",
+        "like": "{{left}} ähnlich wie {{right}} ist",
+        "notLike": "{{left}} nicht ähnlich wie {{right}} ist",
+        "greaterThan": "{{left}} größer als {{right}} ist",
+        "greaterOrEqual": "{{left}} mindestens {{right}} ist",
+        "lessThan": "{{left}} kleiner als {{right}} ist",
+        "lessOrEqual": "{{left}} höchstens {{right}} ist",
+        "contains": "{{left}} {{right}} enthält",
+        "notContains": "{{left}} {{right}} nicht enthält",
+        "containsSubStr": "{{left}} den Text {{right}} enthält",
+        "notContainsSubStr": "{{left}} den Text {{right}} nicht enthält",
+        "allowList": "{{left}} einer von {{right}} ist",
+        "denyList": "{{left}} keiner von {{right}} ist",
+        "isTypeOf": "{{left}} vom Typ {{right}} ist",
+        "propertyExists": "{{left}} das Feld {{right}} hat",
+        "propertyNotExists": "{{left}} das Feld {{right}} nicht hat",
+        "regEx": "{{left}} zum Muster {{right}} passt",
+        "isEmpty": "{{left}} leer ist",
+        "isNotEmpty": "{{left}} nicht leer ist",
+        "isNull": "{{left}} null ist",
+        "isNotNull": "{{left}} nicht null ist"
+      }
     }
   },
   "methodConfig": {
@@ -1870,7 +1907,9 @@
     "addTransformation": "Transformation hinzufügen",
     "editTransformation": "Transformation bearbeiten",
     "noFields": "Dieser Body hat noch keine Felder. Lege sie in der JSON-Ansicht an.",
-    "noFieldsOpenEditor": "Dieser Body hat noch keine Felder. Doppelklicke auf den Schritt, um sie im Body-Editor hinzuzufügen."
+    "noFieldsOpenEditor": "Dieser Body hat noch keine Felder. Doppelklicke auf den Schritt, um sie im Body-Editor hinzuzufügen.",
+    "linkedOnly": "Nur verknüpfte",
+    "useFieldLink": "Field-Link verwenden"
   },
   "headerFields": {
     "title": "Header",

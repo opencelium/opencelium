@@ -1,0 +1,17 @@
+/* The If's condition as a sentence, under its rules. */
+.conditionReading {
+	margin: 12px 0 0;
+	padding: 8px 10px;
+	border-radius: var(--radius-md);
+	background: var(--color-background-hover);
+	color: var(--color-text-secondary);
+	font-size: 12.5px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+
+.conditionReadingLabel {
+	margin-right: 6px;
+	color: var(--color-text-primary);
+	font-weight: 600;
+}

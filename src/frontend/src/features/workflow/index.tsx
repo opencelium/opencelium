@@ -108,7 +108,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
   const { validateTitle, resolveAndHighlightError: resolveAndHighlightWorkflowError } = validation;
   const { closeCanvasPanels, handleNodeDoubleClick } = canvas;
   const editorWindows = useEditorWindows({ nodes: hydratedNodes, methodEditor: workflow.methodEditor,
-    responseNodeId: workflow.responseNodeId, setMethodEditor: workflow.setMethodEditor,
+    conditionEditor: workflow.conditionEditor, responseNodeId: workflow.responseNodeId, setMethodEditor: workflow.setMethodEditor,
     setConditionEditor: workflow.setConditionEditor, onShowResponse: workflow.onShowResponse,
     onCloseResponse: workflow.onCloseResponse, onCommitMethodConfig: workflow.onCommitMethodConfig,
     setFieldBindings: setLoadedFieldBindings, openNotificationEditor, onNodeDoubleClick: handleNodeDoubleClick });
