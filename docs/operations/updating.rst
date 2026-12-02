@@ -112,8 +112,6 @@ Add the following entry to your .env file:
 
 Make sure this variable is set correctly before starting the updated Docker Compose deployment.
 
-|
-
 
 What to check after updating
 ============================
