@@ -1,10 +1,5 @@
 package io.opencelium.core.auth.totp;
 
-import java.time.Clock;
-import java.util.NoSuchElementException;
-import java.util.Optional;
-import java.util.OptionalLong;
-
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -20,68 +15,32 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import io.opencelium.common.secret.SecretProvider;
-import io.opencelium.common.secret.SecretReference;
-import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.AuthError;
-import io.opencelium.core.auth.session.AuthenticatedUser;
-import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.auth.session.TokenResponse;
-import io.opencelium.core.config.DeploymentMode;
-import io.opencelium.core.config.OpenCeliumProperties;
-import io.opencelium.core.secrets.TotpCodes;
-import io.opencelium.core.settings.SettingReader;
-import io.opencelium.core.user.TotpBlock;
-import io.opencelium.core.user.UserDocument;
-import io.opencelium.core.user.UserService;
 
 /**
- * The end of a login with TOTP on: the HTTP client gives the TOTP challenge that the login with the password gave, and
- * a code, a TOTP code of the authenticator app or a recovery code. A correct code that core did not accept before starts
- * a session, and the response holds its session JWT and its refresh token. The endpoint is open and ignores a bearer
- * token, as the login does. A code of 10 digits is a recovery code; each other code is a TOTP code, and a TOTP code that
- * is not 6 digits is a wrong one. The steps run in this order, and each refusal gets an error response with a code
- * ({@link AuthError}) and starts no session:
- * <ol>
- * <li>The cloud mode refuses each request with {@code totp-not-available}, before it reads a tenant document.</li>
- * <li>A TOTP challenge that core does not know, that reached its end, or whose user does not exist or has TOTP off
- * any more gets {@code totp-challenge-ended}, also when a request that turns off TOTP deletes the TOTP secret before
- * the comparison of a TOTP code. The HTTP client logs in again with the password; no other error code fits
- * these cases. A user that turned TOTP off after the password must not get a session with a TOTP challenge and no
- * code.</li>
- * <li>Core takes an attempt in the TOTP block of the user, before it compares the code. The attempt counts as a wrong
- * code until a correct code sets the count to 0. A request gets no attempt during a block, and when the count is at the
- * limit of the setting {@value TotpConfig#MAX_WRONG_CODES}, which starts a block. It gets {@code totp-blocked}, for
- * each code, also a correct one, and core compares no code and uses no recovery code. Thus the limit caps the codes
- * that core compares, also when many requests with 1 TOTP challenge run at the same time.</li>
- * <li>A wrong code gets {@code invalid-totp-code} with the status code 401, and the TOTP challenge stays valid, so the
- * person tries again. The wrong code of the attempt that reached the limit starts the block and gets
- * {@code totp-blocked} instead. A code is wrong when it is none of these:
+ * The endpoint of the end of a login with TOTP on: the HTTP client gives the TOTP challenge that the login with the
+ * password gave, and a code, a TOTP code of the authenticator app or a recovery code. The TOTP service examines them
+ * ({@link TotpService#login}), and its comment gives the steps and their order. A correct code that core did not accept
+ * before starts a session, and the response holds its session JWT and its refresh token. The endpoint is open and
+ * ignores a bearer token, as the login does. A refused request gets an error response with a code ({@link AuthError})
+ * and starts no session:
  * <ul>
- * <li>A TOTP code that is correct for the TOTP secret of the user, and that core did not accept before. A TOTP code of
- * a time step that is not later than the last accepted one is a TOTP code that core accepted before. The update that
- * stores the time step also needs the TOTP secret that the code was compared with, so a TOTP code of an old TOTP
- * secret cannot pass after the user got a new one. The same update sets the count of the TOTP block to 0.</li>
- * <li>A recovery code that the user has not used. Core reads each unused recovery code at the moment of the
- * comparison, and it compares them all in constant time. A recovery code that a login used, and a recovery code of
- * another user, are wrong codes. A correct recovery code sets the count of the TOTP block to 0 at once, so that a
- * refusal for another reason, a locked user or a TOTP challenge that another request used, does not leave its attempt
- * counted as a wrong code.</li>
+ * <li>Each request in the cloud mode gets {@code totp-not-available}.</li>
+ * <li>A TOTP challenge that core does not know, that reached its end, that another request used, or whose user does
+ * not exist or has TOTP off any more gets {@code totp-challenge-ended}. The HTTP client logs in again with the
+ * password.</li>
+ * <li>A code during the TOTP block of the user, also a correct one, and the wrong code that starts the block get
+ * {@code totp-blocked}.</li>
+ * <li>A wrong code gets {@code invalid-totp-code} with the status code 401, and the TOTP challenge stays valid, so the
+ * person tries again.</li>
+ * <li>A locked user gets {@code user-locked}, only after a correct code.</li>
+ * <li>A body that is not JSON, that lacks a value, or that has a value longer than {@value AuthError#MAX_LENGTH}
+ * characters gets {@code bad-request}.</li>
  * </ul>
- * A correct code whose update then refuses it, for example because another request used it first, is a wrong code
- * with the attempt that the request holds.</li>
- * <li>A locked user gets {@code user-locked}, only after a correct code, so that a wrong code does not learn that the
- * user is locked. A recovery code that core refuses here stays usable.</li>
- * <li>The TOTP challenge is used in 1 operation of the database. Of 2 requests with 2 correct codes for 1 TOTP
- * challenge, only 1 uses it and starts a session; the other gets {@code totp-challenge-ended}, and its recovery code
- * stays usable.</li>
- * <li>A correct recovery code is used in 1 conditional update of the user, and then core deletes its secret. Of 2
- * requests with the same recovery code, only 1 uses it; the other gets the response of a wrong code.</li>
- * </ol>
- * A body that is not JSON, that lacks a value, or that has a value longer than {@value AuthError#MAX_LENGTH}
- * characters gets {@code bad-request}. The log gets 1 line for each refused request, with the ID of the user when core
- * knows it, and never a TOTP challenge, a code, a recovery code or a token: no body of this endpoint is written to the
- * log, because the {@code toString} of the request holds no value.
+ * The log gets 1 line for each refused request, with the ID of the user when core knows it, and never a TOTP challenge,
+ * a code, a recovery code or a token: no body of this endpoint is written to the log, because the {@code toString} of
+ * the request holds no value.
  */
 @RestController
 final class TotpLoginController {
@@ -90,181 +49,35 @@ final class TotpLoginController {
 
 	private static final Log log = LogFactory.getLog(TotpLoginController.class);
 
-	private final DeploymentMode mode;
+	private final TotpService totp;
 
-	private final TotpChallenges challenges;
-
-	private final UserService users;
-
-	private final TotpCodes totpCodes;
-
-	private final RecoveryCodeLookup recoveryCodes;
-
-	private final SecretProvider secrets;
-
-	private final SettingReader settings;
-
-	private final SessionService sessions;
-
-	private final Clock clock;
-
-	TotpLoginController(OpenCeliumProperties properties, TotpChallenges challenges, UserService users,
-			TotpCodes totpCodes, RecoveryCodeLookup recoveryCodes, SecretProvider secrets, SettingReader settings,
-			SessionService sessions, Clock clock) {
-		this.mode = properties.deploymentMode();
-		this.challenges = challenges;
-		this.users = users;
-		this.totpCodes = totpCodes;
-		this.recoveryCodes = recoveryCodes;
-		this.secrets = secrets;
-		this.settings = settings;
-		this.sessions = sessions;
-		this.clock = clock;
+	TotpLoginController(TotpService totp) {
+		this.totp = totp;
 	}
 
 	/**
-	 * @throws TotpRefusedException  when the mode is cloud, the TOTP challenge ended, the user has no attempt left, the
-	 *                               code is not correct or not new, the user is locked, or another request used the TOTP
-	 *                               challenge first; {@link #refuse} gives the response
 	 * @throws IllegalStateException when the requests that run at the same time change the TOTP block of the user on
 	 *                               each try for an attempt
 	 */
 	@PostMapping(PATH)
-	ResponseEntity<TokenResponse> login(@Valid @RequestBody TotpLoginRequest request) {
-		if (mode == DeploymentMode.CLOUD) {
-			throw new TotpRefusedException(AuthError.TOTP_NOT_AVAILABLE, "the deployment mode is cloud");
-		}
-		TotpChallengeRecord challenge = challenges.find(request.totpChallenge())
-			.orElseThrow(() -> new TotpRefusedException(AuthError.TOTP_CHALLENGE_ENDED,
-					"the TOTP challenge is unknown or reached its end"));
-		UserDocument user = users.findById(challenge.userId())
-			.filter(UserDocument::isTotpOn)
-			.orElseThrow(() -> new TotpRefusedException(AuthError.TOTP_CHALLENGE_ENDED,
-					"the OpenCelium user " + challenge.userId()
-							+ " of the TOTP challenge does not exist or has TOTP off"));
-		int limit = settings.integer(TotpConfig.MAX_WRONG_CODES);
-		TotpBlock attempt = takeAttempt(user, limit).orElseThrow(() -> new TotpRefusedException(
-				AuthError.TOTP_BLOCKED, "the TOTP block of the OpenCelium user " + user.id() + " refuses the code"));
-		var login = new CodeLogin(challenge, user, request.code(), attempt, limit);
-		return RecoveryCodes.hasTheForm(request.code()) ? loginWithRecoveryCode(login) : loginWithTotpCode(login);
+	ResponseEntity<?> login(@Valid @RequestBody TotpLoginRequest request) {
+		return switch (totp.login(request.totpChallenge(), request.code())) {
+			case TotpLoginResult.SessionStarted started -> ResponseEntity.ok(TokenResponse.of(started.tokens()));
+			case TotpLoginResult.Refused refused -> refuse(refused);
+		};
 	}
 
-	/** The attempt of the user before the comparison of the code; empty when the user has none. */
-	private Optional<TotpBlock> takeAttempt(UserDocument user, int limit) {
-		try {
-			return users.takeTotpAttempt(user.id(), limit);
-		}
-		catch (NoSuchElementException ex) {
-			throw new TotpRefusedException(AuthError.TOTP_CHALLENGE_ENDED,
-					"the OpenCelium user " + user.id() + " does not exist or turned TOTP off");
-		}
-	}
-
-	private ResponseEntity<TokenResponse> loginWithTotpCode(CodeLogin login) {
-		UserDocument user = login.user();
-		OptionalLong timeStep = acceptedTimeStep(user, login.code());
-		if (timeStep.isEmpty()) {
-			throw wrongCode(login, "the TOTP code of the OpenCelium user " + user.id() + " is not correct");
-		}
-		if (!users.useTotpTimeStep(user.id(), user.totp().secret(), timeStep.getAsLong())) {
-			throw wrongCode(login, "the TOTP code of the OpenCelium user " + user.id()
-					+ " was accepted before, the TOTP secret changed, or the TOTP block started");
-		}
-		requireUnlocked(user);
-		useChallenge(login.challenge(), user);
-		return startSession(user);
-	}
-
-	/**
-	 * The time step whose TOTP code is the code, as {@link TotpCodes#acceptedTimeStep} gives it. The secret storage stops
-	 * with an {@link IllegalStateException} for a secret that does not exist: a request that turns off TOTP deleted the
-	 * TOTP secret after the read of the user, so the TOTP challenge ended. The attempt of the request does not end as a
-	 * wrong code, because the TOTP block went with the TOTP data. Another cause of that error stays an error.
-	 */
-	private OptionalLong acceptedTimeStep(UserDocument user, String code) {
-		try {
-			return totpCodes.acceptedTimeStep(user.totp().secret(), code, clock.instant());
-		}
-		catch (IllegalStateException ex) {
-			if (users.holdsTotpSecret(user.id(), user.totp().secret())) {
-				throw ex;
-			}
-			throw new TotpRefusedException(AuthError.TOTP_CHALLENGE_ENDED,
-					"the TOTP secret of the OpenCelium user " + user.id() + " was deleted or replaced after the read");
-		}
-	}
-
-	/**
-	 * The recovery code stays usable until the login starts the session: a refusal for another reason than the code, a
-	 * locked user or a TOTP challenge that another request used first, leaves the secret reference in the user
-	 * document, so the checks come before the use. The count of the TOTP block is 0 from the comparison on, as for a
-	 * correct TOTP code.
-	 */
-	private ResponseEntity<TokenResponse> loginWithRecoveryCode(CodeLogin login) {
-		UserDocument user = login.user();
-		SecretReference recoveryCode = recoveryCodes.unusedRecoveryCode(user, login.code())
-			.orElseThrow(() -> wrongCode(login,
-					"the recovery code of the OpenCelium user " + user.id() + " is not correct or was used"));
-		if (!users.resetWrongTotpCodes(user.id())) {
-			throw wrongCode(login, "the TOTP block of the OpenCelium user " + user.id()
-					+ " started after the recovery code was compared");
-		}
-		requireUnlocked(user);
-		useChallenge(login.challenge(), user);
-		if (!users.useRecoveryCode(user.id(), recoveryCode)) {
-			throw wrongCode(login, "another request used the recovery code of the OpenCelium user " + user.id()
-					+ " first, or the TOTP block started");
-		}
-		deleteQuietly(recoveryCode);
-		return startSession(user);
-	}
-
-	/**
-	 * The refusal for a wrong code: the attempt of the request already counts, so the wrong code gets the response of the
-	 * block only when its attempt reached the limit, and then it also starts the block.
-	 */
-	private TotpRefusedException wrongCode(CodeLogin login, String reason) {
-		boolean blocked = users.endTotpAttemptWithWrongCode(login.user().id(), login.attempt(), login.limit());
-		return blocked ? new TotpRefusedException(AuthError.TOTP_BLOCKED, reason + "; the TOTP block started")
-				: new TotpRefusedException(AuthError.INVALID_TOTP_LOGIN_CODE, reason);
-	}
-
-	private static void requireUnlocked(UserDocument user) {
-		if (user.locked()) {
-			throw new TotpRefusedException(AuthError.USER_LOCKED, "the OpenCelium user " + user.id() + " is locked");
-		}
-	}
-
-	private void useChallenge(TotpChallengeRecord challenge, UserDocument user) {
-		if (!challenges.use(challenge)) {
-			throw new TotpRefusedException(AuthError.TOTP_CHALLENGE_ENDED,
-					"another request used the TOTP challenge of the OpenCelium user " + user.id() + " first");
-		}
-	}
-
-	private ResponseEntity<TokenResponse> startSession(UserDocument user) {
-		var authenticated = new AuthenticatedUser(user.id(), TenantId.of(user.tenantId()), user.roles());
-		return ResponseEntity.ok(TokenResponse.of(sessions.start(authenticated)));
-	}
-
-	/**
-	 * Deletes the secret of a recovery code that no user document holds. The login does not fail when the delete
-	 * fails: the log names the reference of the left-over ciphertext, which holds no plaintext.
-	 */
-	private void deleteQuietly(SecretReference reference) {
-		try {
-			secrets.delete(reference);
-		}
-		catch (RuntimeException ex) {
-			log.warn("The recovery code secret " + reference + " did not delete; its ciphertext stays without a"
-					+ " reference.", ex);
-		}
-	}
-
-	@ExceptionHandler(TotpRefusedException.class)
-	ResponseEntity<ProblemDetail> refuse(TotpRefusedException refusal) {
-		logRefusal(refusal.error(), refusal.getMessage());
-		return refusal.error().response();
+	/** The error response of each refusal, and the log line with the reason of the TOTP service. */
+	private static ResponseEntity<ProblemDetail> refuse(TotpLoginResult.Refused refused) {
+		AuthError error = switch (refused.refusal()) {
+			case TOTP_NOT_AVAILABLE -> AuthError.TOTP_NOT_AVAILABLE;
+			case CHALLENGE_ENDED -> AuthError.TOTP_CHALLENGE_ENDED;
+			case BLOCKED -> AuthError.TOTP_BLOCKED;
+			case WRONG_CODE -> AuthError.INVALID_TOTP_LOGIN_CODE;
+			case USER_LOCKED -> AuthError.USER_LOCKED;
+		};
+		logRefusal(error, refused.reason());
+		return error.response();
 	}
 
 	/**
@@ -282,25 +95,6 @@ final class TotpLoginController {
 
 	private static void logRefusal(AuthError error, String reason) {
 		log.info("The end of a login with TOTP was refused with the code " + error.code() + ": " + reason + ".");
-	}
-
-	/**
-	 * The state of 1 request after its attempt: the code is sensitive, so {@link #toString()} shows none of the values.
-	 *
-	 * @param challenge the challenge record of the TOTP challenge
-	 * @param user      the user of the TOTP challenge, with TOTP on
-	 * @param code      the code of the request
-	 * @param attempt   the state of the TOTP block that holds the attempt of the request
-	 * @param limit     the limit of the wrong codes that the request read, for the end of its attempt
-	 */
-	private record CodeLogin(TotpChallengeRecord challenge, UserDocument user, String code, TotpBlock attempt,
-			int limit) {
-
-		@Override
-		public String toString() {
-			return "CodeLogin[user=" + user.id() + "]";
-		}
-
 	}
 
 	/**

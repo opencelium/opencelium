@@ -1,5 +1,6 @@
 package io.opencelium.core.auth.totp;
 
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -9,13 +10,19 @@ import java.util.OptionalLong;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.auth.session.SessionService;
+import io.opencelium.core.auth.totp.TotpConfirmResult.ConfirmRefusal;
+import io.opencelium.core.config.DeploymentMode;
+import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.secrets.TotpCodes;
+import io.opencelium.core.secrets.TotpSecrets;
+import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 
@@ -38,7 +45,7 @@ import static org.mockito.Mockito.when;
  * {@link IllegalStateException}. The confirmation reads the user again and compares the code with the new TOTP secret
  * when the setup changed; when the setup did not change, the error is not a replaced secret, and it stays an error.
  * Both cases need a step between the read of the user and the comparison, which a request cannot place, so the users
- * block and the comparison of the codes are mocks, and the confirmation is the real controller.
+ * block and the comparison of the codes are mocks, and the confirmation is the real TOTP service.
  */
 class TotpConfirmRaceTest {
 
@@ -58,8 +65,11 @@ class TotpConfirmRaceTest {
 
 	private final SecretProvider secrets = mock(SecretProvider.class);
 
-	private final TotpConfirmController controller = new TotpConfirmController(users, totpCodes, new RecoveryCodes(),
-			secrets, Clock.fixed(NOW, ZoneOffset.UTC));
+	private final TotpService totp = new TotpService(
+			new OpenCeliumProperties(DeploymentMode.SELF_HOST, Path.of("data"), Optional.empty()),
+			mock(TotpChallenges.class), users, mock(TotpSecrets.class), totpCodes, new RecoveryCodes(),
+			new RecoveryCodeLookup(users, secrets), secrets, mock(SettingReader.class), mock(SessionService.class),
+			mock(PasswordEncoder.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
 	private final UserPrincipal principal = new UserPrincipal(USER_ID, TenantId.SELF_HOST, "session-1", Set.of());
 
@@ -71,10 +81,10 @@ class TotpConfirmRaceTest {
 			.thenThrow(new IllegalStateException("The secret " + FIRST_SECRET + " does not exist."));
 		when(totpCodes.acceptedTimeStep(eq(SECOND_SECRET), anyString(), any())).thenReturn(OptionalLong.empty());
 
-		assertThatThrownBy(() -> controller.confirm(principal, new TotpConfirmController.TotpConfirmRequest(CODE)))
-			.isExactlyInstanceOf(TotpRefusedException.class)
-			.satisfies(refusal -> assertThat(((TotpRefusedException) refusal).error())
-				.isEqualTo(AuthError.INVALID_TOTP_CODE));
+		TotpConfirmResult result = totp.confirmSetup(principal, CODE);
+
+		assertThat(result).isInstanceOfSatisfying(TotpConfirmResult.Refused.class,
+				refused -> assertThat(refused.refusal()).isEqualTo(ConfirmRefusal.WRONG_CODE));
 		verify(totpCodes).acceptedTimeStep(SECOND_SECRET, CODE, NOW);
 		verify(users, never()).turnOnTotp(anyString(), any(), anyList(), anyLong());
 		verifyNoInteractions(secrets);
@@ -86,8 +96,7 @@ class TotpConfirmRaceTest {
 		when(users.findById(USER_ID)).thenReturn(Optional.of(aUserInSetup(FIRST_SECRET)));
 		when(totpCodes.acceptedTimeStep(eq(FIRST_SECRET), anyString(), any())).thenThrow(failure);
 
-		assertThatThrownBy(() -> controller.confirm(principal, new TotpConfirmController.TotpConfirmRequest(CODE)))
-			.isExactlyInstanceOf(IllegalStateException.class)
+		assertThatThrownBy(() -> totp.confirmSetup(principal, CODE)).isExactlyInstanceOf(IllegalStateException.class)
 			.isSameAs(failure);
 		verify(users, never()).turnOnTotp(anyString(), any(), anyList(), anyLong());
 		verifyNoInteractions(secrets);
