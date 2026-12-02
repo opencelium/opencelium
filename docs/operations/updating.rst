@@ -219,9 +219,10 @@ Update Docker Compose
         docker compose up -d
 	
 
-**Additional configuration for version 5.3**
+**Additional configuration for version 5.3 !**
 
-Starting with version 5.3, a new environment variable must be added to your .env file (see .env_default).
+| Starting with version 5.3, a new environment variable must be added to your .env file.
+| (see .env_default)
 
 Add the following entry to your .env file:
 
@@ -232,7 +233,6 @@ Add the following entry to your .env file:
 	OPENCELIUM_CONFIG_FILEPATH:/opt/opencelium/conf/application.yml
 
 Make sure this variable is set correctly before starting the updated Docker Compose deployment.
-
 |
 |
 
