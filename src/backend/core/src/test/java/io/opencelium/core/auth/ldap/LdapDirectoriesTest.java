@@ -16,6 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code ldaps}, a server URL with {@code ldap} needs the plain-LDAP option, which is off by default, a list of server
  * URLs does not mix {@code ldap} and {@code ldaps}, and the cloud mode has no LDAP configuration. The items of the
  * cases have the form of a change that the list of the setting accepts.
+ * <p>
+ * The warning of the save and of the start depends only on whether a server URL has {@code ldap}: a configuration
+ * with only {@code ldaps} server URLs gets no warning.
  */
 class LdapDirectoriesTest {
 
@@ -65,6 +68,21 @@ class LdapDirectoriesTest {
 		}
 	}
 
+	/**
+	 * The LDAP provider of the JDK reads a space in a server URL as the start of a second server URL, so such a text
+	 * would send the bind password to a second server in 1 request.
+	 */
+	@Test
+	void validateRefusesAServerUrlWhenItHasASpace() {
+		for (String url : new String[] { LDAPS_URL + " " + SECOND_LDAPS_URL, LDAPS_URL + " ", " " + LDAPS_URL }) {
+			assertThat(selfHost.validate(List.of(directory(List.of(url), false)))).as("the server URL \"%s\"", url)
+				.isFalse();
+		}
+		assertThat(selfHost.validate(List.of(directory(List.of(LDAP_URL + " " + SECOND_LDAP_URL), true))))
+			.as("2 ldap server URLs in 1 text with the plain-LDAP option")
+			.isFalse();
+	}
+
 	@Test
 	void validateRefusesTheConfigurationWhenOneOfTwoServerUrlsHasAnotherScheme() {
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAPS_URL, "https://dir2.example.com"), false))))
@@ -111,6 +129,19 @@ class LdapDirectoriesTest {
 		var cloud = new LdapDirectories(DeploymentMode.CLOUD);
 
 		assertThat(cloud.validate(List.of(directory(List.of(LDAPS_URL), false)))).isFalse();
+	}
+
+	@Test
+	void hasPlainServerUrlIsFalseWhenEachServerUrlHasLdaps() {
+		assertThat(LdapDirectories.hasPlainServerUrl(List.of(directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), true))))
+			.isFalse();
+	}
+
+	@Test
+	void hasPlainServerUrlIsTrueWhenAServerUrlHasLdap() {
+		assertThat(LdapDirectories.hasPlainServerUrl(List.of(directory(List.of(LDAP_URL), true)))).isTrue();
+		assertThat(LdapDirectories.hasPlainServerUrl(List.of(directory(List.of(LDAP_URL, SECOND_LDAP_URL), true))))
+			.isTrue();
 	}
 
 	@Test

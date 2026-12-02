@@ -108,12 +108,26 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	}
 
 	/**
-	 * @param secretShown gives what an item shows for its stored secret field, or empty when it shows no secret field
+	 * The items of a change as the rule of a feature examines them: each field that an item gives, and the default of
+	 * each field that it does not give, so that the rule examines the value that core keeps and uses. The secret field
+	 * stays as the item gives it: the secret of the change, or no field when the item keeps its stored secret.
+	 *
+	 * @param change the items of a change whose form {@link #validate} accepts
+	 * @return the items with the defaults, in the order of {@code change}
 	 */
-	private List<Map<String, Object>> shown(List<? extends Map<String, ?>> stored,
+	List<Map<String, Object>> withDefaults(List<? extends Map<String, ?>> change) {
+		return shown(change, Optional::of);
+	}
+
+	/**
+	 * @param items       the items, each with the fields that it gives
+	 * @param secretShown gives what an item shows for the value of its secret field, or empty when it shows no secret
+	 *                    field
+	 */
+	private List<Map<String, Object>> shown(List<? extends Map<String, ?>> items,
 			Function<Object, Optional<?>> secretShown) {
 		List<Map<String, Object>> shown = new ArrayList<>();
-		for (Map<String, ?> item : stored) {
+		for (Map<String, ?> item : items) {
 			Map<String, Object> shownItem = new LinkedHashMap<>();
 			for (ItemField field : fields) {
 				Object value = item.get(field.name());

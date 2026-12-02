@@ -46,7 +46,8 @@ final class OidcProvidersDiscoveryRule implements SettingRule {
 
 	/**
 	 * @param value  the items of a change, whose form the list of the setting accepts
-	 * @param stored the OIDC providers as the database keeps them, or {@code null}
+	 * @param stored the stored OIDC providers as the feature reads them, with the defaults and the secret reference of
+	 *               the client secret, or {@code null}; the rule reads only their provider IDs and issuer URLs
 	 */
 	@Override
 	public Optional<String> problemOf(Object value, Object stored) {

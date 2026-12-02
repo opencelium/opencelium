@@ -33,9 +33,13 @@ public interface SettingRule {
 	 * <p>
 	 * The default accepts the value when {@link #validate} does, and else gives {@code invalid-value}.
 	 *
-	 * @param value  a value of a change, as for {@link #validate}
-	 * @param stored the database value of the setting before the change, or {@code null} when the database has none;
-	 *               for a list, the items as the database keeps them, with the secret reference of each item and
+	 * @param value  a value of a change, as for {@link #validate}; for a list, each item of the change with the
+	 *               default of each field that the item does not give, so that the rule examines the value that core
+	 *               keeps and uses
+	 * @param stored the database value of the setting before the change, or {@code null} when the database has none.
+	 *               It comes from the same read of the settings document as the check of the kept secrets, so a kept
+	 *               secret belongs to the address that the check examined. For a list, the stored items as a feature
+	 *               reads them: each field with its default, and the secret reference object in the secret field,
 	 *               never a plaintext
 	 * @return empty when the feature accepts the value; else the problem of the setting key in the error response,
 	 *         {@code invalid-value} or a problem of the feature

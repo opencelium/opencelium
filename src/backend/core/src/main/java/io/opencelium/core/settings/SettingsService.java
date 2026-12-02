@@ -112,8 +112,11 @@ final class SettingsService implements SettingReader {
 	 * feature. The change examines each setting key on its own and in this order, so that the error names each
 	 * incorrect setting key. The rule of a feature can call another system, so it runs for a setting key only when the
 	 * earlier checks of that key refused nothing. The rule gets the database value of the setting before the change,
-	 * so that it can examine only what the change makes new. The error names the problem of the rule when that is a
-	 * problem code, and {@code invalid-value} else.
+	 * so that it can examine only what the change makes new. The check of the kept secrets and each rule use 1 read of
+	 * the settings document, so that a rule never gets a stored value that the check did not examine: a stored value
+	 * of a later read can have another address for a kept secret. For a list, the rule gets each item of the change
+	 * with the default of each field that the item does not give, and the stored items as a feature reads them. The
+	 * error names the problem of the rule when that is a problem code, and {@code invalid-value} else.
 	 * <p>
 	 * A secret, and the secret of a list item, changes in 3 steps: the secret provider keeps the new secret, the update
 	 * sets its reference and gives the replaced reference, and the secret provider deletes the replaced secret. When
@@ -128,6 +131,7 @@ final class SettingsService implements SettingReader {
 	 */
 	List<SettingValue> change(Map<String, Object> changes) {
 		Map<String, Object> sorted = new TreeMap<>(changes);
+		Document stored = repository.installationValues().orElseGet(Document::new);
 		List<SettingError> errors = new ArrayList<>();
 		Map<String, Object> values = new LinkedHashMap<>();
 		Map<String, String> newSecrets = new LinkedHashMap<>();
@@ -153,7 +157,8 @@ final class SettingsService implements SettingReader {
 			}
 			else if (definition.get().type() == SettingType.LIST) {
 				List<Map<String, Object>> items = itemsOf(value);
-				definition.get().list().keptSecrets(storedItems(definition.get()), items).ifPresentOrElse(
+				List<Map<String, ?>> storedItems = documentsIn(storedValue(definition.get(), stored));
+				definition.get().list().keptSecrets(storedItems, items).ifPresentOrElse(
 						kept -> listChanges.put(key, new ListChange(items, kept)),
 						() -> errors.add(new SettingError(key, Problem.INVALID_VALUE)));
 			}
@@ -163,7 +168,7 @@ final class SettingsService implements SettingReader {
 			// The rule is the last check of a key, and it can call another system: it does not run for a key that an
 			// earlier check refused, and a reset has no value to examine.
 			if (value != null && errors.size() == errorsBefore) {
-				ruleProblemOf(definition.orElseThrow(), value)
+				ruleProblemOf(definition.orElseThrow(), value, stored)
 					.ifPresent(code -> errors.add(new SettingError(key, code)));
 			}
 		});
@@ -185,13 +190,27 @@ final class SettingsService implements SettingReader {
 	 * The problem that the rule of the feature gives for a value that has its form, or empty when the setting has no
 	 * rule or the rule accepts the value. The problem is the code of the rule when it has the form of a problem code,
 	 * and {@code invalid-value} else, so that no text of a rule reaches the response.
+	 * <p>
+	 * For a list, the rule gets the items of the change with the defaults, and the stored items as a feature reads
+	 * them: with the defaults and the secret reference in the secret field, so that no feature parses the form of the
+	 * settings document.
+	 *
+	 * @param stored the settings document that the earlier checks of the change examined
 	 */
-	private Optional<String> ruleProblemOf(SettingDefinition definition, Object value) {
+	private Optional<String> ruleProblemOf(SettingDefinition definition, Object value, Document stored) {
 		if (definition.rule() == null) {
 			return Optional.empty();
 		}
+		Object examined = value;
+		Object storedValue = storedValue(definition, stored);
+		if (definition.type() == SettingType.LIST) {
+			examined = definition.list().withDefaults(itemsOf(value));
+			if (storedValue != null) {
+				storedValue = definition.list().withReferences(documentsIn(storedValue));
+			}
+		}
 		return definition.rule()
-			.problemOf(value, storedValue(definition))
+			.problemOf(examined, storedValue)
 			.map(code -> PROBLEM_CODE.matcher(code).matches() ? code : Problem.INVALID_VALUE.code());
 	}
 
@@ -353,14 +372,16 @@ final class SettingsService implements SettingReader {
 		return items;
 	}
 
-	/** The items of the list of the setting in the database; empty when it has none. */
-	private List<Map<String, ?>> storedItems(SettingDefinition definition) {
-		return documentsIn(storedValue(definition));
-	}
-
 	/** The value of the setting in the database as the database keeps it, or {@code null} when it has none. */
 	private Object storedValue(SettingDefinition definition) {
-		Document values = repository.installationValues().orElseGet(Document::new);
+		return storedValue(definition, repository.installationValues().orElseGet(Document::new));
+	}
+
+	/**
+	 * The value of the setting in a settings document that the caller read, as the database keeps it, or {@code null}
+	 * when the document has none.
+	 */
+	private static Object storedValue(SettingDefinition definition, Document values) {
 		return values.getEmbedded(path(definition.key()), Object.class);
 	}
 
