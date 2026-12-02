@@ -1,5 +1,5 @@
 /**
- * The OpenCelium users: their documents, the admin, and the generated passwords.
+ * The OpenCelium users: their documents and the admin.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other. The
  * authentication uses this feature, so this feature never uses the authentication.

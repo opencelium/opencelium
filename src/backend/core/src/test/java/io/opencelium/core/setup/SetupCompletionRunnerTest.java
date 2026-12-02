@@ -52,9 +52,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * The second half of the setup, after Spring starts: the runner finds the admin marker of the wizard, makes the admin
- * with the admin password {@code 1234} and no must-change flag, and deletes the marker. Without a marker, it makes the
- * default admin on a database without an OpenCelium user. The marker is stored in the form that the wizard writes
- * with the plain driver. Each test empties the users and the markers, then runs the runner again. The test reads and
+ * with the admin password {@code 1234} and no lock, and deletes the marker. Without a marker, it makes the default
+ * admin on a database without an OpenCelium user. The marker is stored in the form that the wizard writes with the
+ * plain driver. Each test empties the users and the markers, then runs the runner again. The test reads and
  * writes the OpenCelium users with the plain template, without the tenant limit of the user service.
  */
 @MongoIntegrationTest
@@ -98,12 +98,12 @@ class SetupCompletionRunnerTest {
 	}
 
 	@Test
-	void runMakesAdminFromMarkerWithFixedPasswordAndNoMustChangeFlag() {
+	void runMakesAdminFromMarkerWithFixedPasswordAndNoLock() {
 		storeMarker("root");
 
 		run();
 
-		assertAdminWithFixedPasswordAndNoMustChangeFlag("root");
+		assertAdminWithFixedPasswordAndNoLock("root");
 	}
 
 	@Test
@@ -155,7 +155,7 @@ class SetupCompletionRunnerTest {
 	void runOnlyDeletesTheMarkerWhenTheAdminExists() {
 		// A start that stops after the admin and before the delete leaves the admin and the marker.
 		UserCreated first = TenantTasks.call(tenantRunner, TENANT, () -> userService
-				.createAdmin(new CreateAdminCommand("root", "Changed-Password-7".toCharArray(), false, false)));
+				.createAdmin(new CreateAdminCommand("root", "Changed-Password-7".toCharArray())));
 		String hash = mongo.findById(first.id(), UserDocument.class).passwordHash();
 		storeMarker("root");
 
@@ -172,20 +172,19 @@ class SetupCompletionRunnerTest {
 		run();
 
 		assertThat(mongo.count(new Query(), UserDocument.class)).isEqualTo(1);
-		assertAdminWithFixedPasswordAndNoMustChangeFlag("admin");
+		assertAdminWithFixedPasswordAndNoLock("admin");
 	}
 
 	@Test
 	void runMakesTheDefaultAdminWhenOnlyAnotherTenantHasUsers() {
 		// The users of another tenant in the same database are not users of the self-host tenant.
 		Instant now = Instant.now();
-		mongo.insert(new UserDocument(null, "other", "alice", null, "{noop}x", Set.of("USER"), false, now, false,
-				false, now));
+		mongo.insert(new UserDocument(null, "other", "alice", null, "{noop}x", Set.of("USER"), false, now));
 
 		run();
 
 		assertThat(mongo.count(new Query(), UserDocument.class)).isEqualTo(2);
-		assertAdminWithFixedPasswordAndNoMustChangeFlag("admin");
+		assertAdminWithFixedPasswordAndNoLock("admin");
 	}
 
 	@ParameterizedTest
@@ -321,13 +320,13 @@ class SetupCompletionRunnerTest {
 		when(racing.adminExists()).thenAnswer(invocation -> userService.adminExists());
 		when(racing.createAdmin(any())).thenAnswer(invocation -> {
 			CreateAdminCommand command = invocation.getArgument(0);
-			userService.createAdmin(new CreateAdminCommand(command.username(), "1234".toCharArray(), false, false));
+			userService.createAdmin(new CreateAdminCommand(command.username(), "1234".toCharArray()));
 			if (refusal == Refusal.ADMIN_CHECK) {
 				return userService.createAdmin(command);
 			}
 			Instant now = Instant.now();
 			return mongo.insert(new UserDocument(null, TENANT.value(), command.username(), null, "{noop}x",
-					Set.of(UserService.ADMIN_ROLE), false, now, false, false, now));
+					Set.of(UserService.ADMIN_ROLE), false, now));
 		});
 		return racing;
 	}
@@ -346,14 +345,13 @@ class SetupCompletionRunnerTest {
 				new OpenCeliumProperties(DeploymentMode.SELF_HOST, dataDir, Optional.empty()));
 	}
 
-	private void assertAdminWithFixedPasswordAndNoMustChangeFlag(String username) {
+	private void assertAdminWithFixedPasswordAndNoLock(String username) {
 		UserDocument admin = storedUser(username).orElseThrow();
 		assertThat(admin.roles()).containsExactly(UserService.ADMIN_ROLE);
 		assertThat(passwordEncoder.matches("1234", admin.passwordHash())).isTrue();
-		// The record as a tester reads it in the database: no must-change flag and no lock.
+		// The record as a tester reads it in the database: no lock.
 		Document raw = mongo.getCollection("users").find(new Document("username", username)).first();
 		assertThat(raw).isNotNull();
-		assertThat(raw.getBoolean("mustChangePassword")).isFalse();
 		assertThat(raw.getBoolean("locked")).isFalse();
 	}
 
@@ -379,8 +377,7 @@ class SetupCompletionRunnerTest {
 
 	private void storeNonAdminUser(String username) {
 		Instant now = Instant.now();
-		mongo.insert(new UserDocument(null, TENANT.value(), username, null, "{noop}x", Set.of("USER"), false, now,
-				false, false, now));
+		mongo.insert(new UserDocument(null, TENANT.value(), username, null, "{noop}x", Set.of("USER"), false, now));
 	}
 
 	private Optional<UserDocument> storedUser(String username) {

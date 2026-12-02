@@ -211,18 +211,18 @@ class FilePlanWriterTest {
 	@Test
 	void writeRunsActionsInOrderAfterTheFilesWhenPlanHasActions() {
 		List<String> log = new ArrayList<>();
-		PlannedFile unit = PlannedFile.groupReadable(tmp.resolve("systemd/opencelium.service"), "c\n");
 		List<Boolean> inPlaceAtRun = new ArrayList<>();
 		FilePlan plan = plan(yml("a\n"), env("b\n"));
-		plan.add(new RecordingAction("first", log, unit).onRun(() -> inPlaceAtRun.add(
-				Files.exists(tmp.resolve("config/application.yml")) && Files.exists(unit.path()))));
+		Path ymlFile = tmp.resolve("config/application.yml");
+		Path envFile = tmp.resolve("config/opencelium.env");
+		plan.add(new RecordingAction("first", log)
+				.onRun(() -> inPlaceAtRun.add(Files.exists(ymlFile) && Files.exists(envFile))));
 		plan.add(new RecordingAction("second", log));
 
 		writer.write(plan);
 
 		assertThat(log).containsExactly("run first", "run second");
 		assertThat(inPlaceAtRun).containsExactly(true);
-		assertThat(unit.path()).content().isEqualTo("c\n");
 	}
 
 	@Test
@@ -230,11 +230,10 @@ class FilePlanWriterTest {
 		Files.createDirectory(tmp.resolve("config"));
 		Files.writeString(tmp.resolve("config/application.yml"), "old\n");
 		List<String> log = new ArrayList<>();
-		PlannedFile unit = PlannedFile.groupReadable(tmp.resolve("systemd/opencelium.service"), "c\n");
 		List<Boolean> inPlaceAtUndo = new ArrayList<>();
 		FilePlan plan = plan(yml("new\n"), env("b\n"));
-		plan.add(new RecordingAction("first", log, unit)
-				.onUndo(() -> inPlaceAtUndo.add(Files.exists(unit.path()))));
+		plan.add(new RecordingAction("first", log)
+				.onUndo(() -> inPlaceAtUndo.add(Files.exists(tmp.resolve("config/opencelium.env")))));
 		plan.add(new RecordingAction("second", log).failsWith("Cannot start the second action: it failed."));
 
 		SetupWriteException ex = assertThatExceptionOfType(SetupWriteException.class)
@@ -247,7 +246,6 @@ class FilePlanWriterTest {
 		assertThat(inPlaceAtUndo).containsExactly(true);
 		assertThat(tmp.resolve("config/application.yml")).content().isEqualTo("old\n");
 		assertThat(entries(tmp.resolve("config"))).containsExactly("application.yml");
-		assertThat(tmp.resolve("systemd")).doesNotExist();
 	}
 
 	@Test
@@ -255,9 +253,8 @@ class FilePlanWriterTest {
 		Files.createDirectory(tmp.resolve("config"));
 		Files.writeString(tmp.resolve("config/application.yml"), "old\n");
 		List<String> log = new ArrayList<>();
-		PlannedFile key = PlannedFile.ownerOnly(tmp.resolve("data/master.key"), "a2V5\n");
 		FilePlan plan = plan(yml("new\n"), env("b\n"));
-		plan.add(new RecordingAction("first", log, key));
+		plan.add(new RecordingAction("first", log));
 		plan.add(new RecordingAction("second", log).onRun(() -> {
 			throw new SetupCancelledException();
 		}));
@@ -267,7 +264,6 @@ class FilePlanWriterTest {
 		assertThat(log).containsExactly("run first", "undo second", "undo first");
 		assertThat(tmp.resolve("config/application.yml")).content().isEqualTo("old\n");
 		assertThat(entries(tmp.resolve("config"))).containsExactly("application.yml");
-		assertThat(tmp.resolve("data")).doesNotExist();
 	}
 
 	@Test

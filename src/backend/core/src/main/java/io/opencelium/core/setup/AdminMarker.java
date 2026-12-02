@@ -1,6 +1,5 @@
 package io.opencelium.core.setup;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -18,7 +17,6 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
 import io.opencelium.core.setup.files.PlannedAction;
-import io.opencelium.core.setup.files.PlannedFile;
 import io.opencelium.core.setup.files.SetupActionException;
 
 /**
@@ -55,11 +53,6 @@ public final class AdminMarker implements PlannedAction {
 	public String description() {
 		return "Write the admin marker into MongoDB: the start makes the admin '" + adminUsername
 				+ "' with the admin password " + SetupContext.FIRST_ADMIN_PASSWORD;
-	}
-
-	@Override
-	public List<PlannedFile> files() {
-		return List.of();
 	}
 
 	@Override

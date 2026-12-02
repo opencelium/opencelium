@@ -123,16 +123,6 @@ class LoginErrorsTest {
 	}
 
 	@Test
-	void loginGivesASessionWhenTheUserMustChangeAGeneratedPassword() {
-		UserFixture.aUser("erin", PASSWORD).withAGeneratedPassword().storeIn(tenantRunner, documents);
-
-		MvcTestResult login = LoginRequests.logIn(mvc, "erin", PASSWORD);
-
-		assertThat(login).hasStatusOk();
-		assertThat(LoginRequests.sessionJwtOf(login)).isNotBlank();
-	}
-
-	@Test
 	void loginGivesBadRequestWhenTheBodyHasNoPassword() {
 		MvcTestResult login = mvc.post().uri(LoginRequests.LOGIN_PATH).contentType(MediaType.APPLICATION_JSON)
 				.content("{\"username\": \"" + SetupContext.DEFAULT_ADMIN_USERNAME + "\"}").exchange();

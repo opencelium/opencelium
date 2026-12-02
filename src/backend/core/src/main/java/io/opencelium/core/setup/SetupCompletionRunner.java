@@ -115,8 +115,7 @@ class SetupCompletionRunner implements ApplicationRunner {
 	 */
 	private boolean createAdmin(String username) {
 		try {
-			users.createAdmin(
-					new CreateAdminCommand(username, SetupContext.FIRST_ADMIN_PASSWORD.toCharArray(), false, false));
+			users.createAdmin(new CreateAdminCommand(username, SetupContext.FIRST_ADMIN_PASSWORD.toCharArray()));
 			return true;
 		}
 		catch (AdminAlreadyExistsException | DuplicateKeyException ex) {

@@ -9,7 +9,7 @@ class CreateAdminCommandTest {
 
 	@Test
 	void toStringMasksThePassword() {
-		var command = new CreateAdminCommand("admin", "s3cret-Pass".toCharArray(), false, false);
+		var command = new CreateAdminCommand("admin", "s3cret-Pass".toCharArray());
 
 		assertThat(command.toString()).contains("username=admin").contains("password=****").doesNotContain("s3cret");
 	}
@@ -17,14 +17,14 @@ class CreateAdminCommandTest {
 	@Test
 	void constructorRejectsABlankUsername() {
 		assertThatIllegalArgumentException()
-				.isThrownBy(() -> new CreateAdminCommand(" ", "pw".toCharArray(), false, false))
+				.isThrownBy(() -> new CreateAdminCommand(" ", "pw".toCharArray()))
 				.withMessageContaining("username");
 	}
 
 	@Test
 	void constructorRejectsAnEmptyPassword() {
 		assertThatIllegalArgumentException()
-				.isThrownBy(() -> new CreateAdminCommand("admin", new char[0], false, false))
+				.isThrownBy(() -> new CreateAdminCommand("admin", new char[0]))
 				.withMessageContaining("password");
 	}
 

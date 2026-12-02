@@ -5,7 +5,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration;
 import org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 import io.opencelium.core.setup.SetupLauncher;
 
@@ -15,7 +14,6 @@ import io.opencelium.core.setup.SetupLauncher;
 @SpringBootApplication(scanBasePackages = {"io.opencelium.core", "io.opencelium.execution"},
 		exclude = {MongoAutoConfiguration.class, DataMongoAutoConfiguration.class,
 				UserDetailsServiceAutoConfiguration.class})
-@EnableScheduling
 public class CoreApplication {
 
 	/** Decides first whether the setup wizard runs; the launcher starts Spring Boot with the arguments meant for it. */

@@ -19,7 +19,7 @@ Core gives exactly 1 current tenant to each request and to each background task.
 These terms apply in this specification:
 
 - The **current tenant** is the tenant for which a request or a background task runs.
-- A **background task** is work that core starts without a request. Examples are a scheduled execution of a workflow and the lock of an OpenCelium user with an old generated password.
+- A **background task** is work that core starts without a request. An example is a scheduled execution of a workflow.
 - A **tenant document** is a database document that belongs to exactly 1 tenant. Examples are a workflow, a connector, an OpenCelium user and an execution.
 - The **reserved values** `self-host-tenant` and `system` are tenant IDs that only core gives. The value `self-host-tenant` is the 1 tenant of a self-host installation. It is not the value `self-host` of the deployment mode. The value `system` is for the data of the installation itself.
 - The **data of the installation itself** belongs to no tenant. Thus it is not a tenant document. Examples are the tenant catalog and the system DEK.

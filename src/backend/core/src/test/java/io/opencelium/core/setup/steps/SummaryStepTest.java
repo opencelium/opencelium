@@ -74,25 +74,6 @@ class SummaryStepTest {
 	}
 
 	@Test
-	void runListsActionFilesAndActionsWhenAnEarlierStepPlannedAnAction() {
-		answered();
-		Path unit = workingDir.resolve("systemd/opencelium.service");
-		context.filePlan().add(new RecordingAction("Install the service opencelium", new ArrayList<>(),
-				PlannedFile.groupReadable(unit, "c")));
-		console.type("y");
-
-		step().run(context, new ConsolePrompter(console));
-
-		assertThat(console.output()).containsSubsequence("  Files to write",
-				"    - " + workingDir.resolve("config/application.yml"),
-				"    - " + workingDir.resolve("config/opencelium.env"), "    - " + unit, "  After the write",
-				"    - Install the service opencelium", "    - Start OpenCelium",
-				"  Write the files? [Y/n]: ");
-		assertThat(context.filePlan().files()).extracting(PlannedFile::path).containsExactly(
-				workingDir.resolve("config/application.yml"), workingDir.resolve("config/opencelium.env"), unit);
-	}
-
-	@Test
 	void runAsksToWriteTheFilesWithoutTheStart() {
 		answered();
 		console.type("y");

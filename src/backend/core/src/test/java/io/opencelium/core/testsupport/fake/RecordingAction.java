@@ -5,7 +5,6 @@ import java.util.Objects;
 import java.util.Optional;
 
 import io.opencelium.core.setup.files.PlannedAction;
-import io.opencelium.core.setup.files.PlannedFile;
 import io.opencelium.core.setup.files.SetupActionException;
 
 /**
@@ -15,8 +14,6 @@ import io.opencelium.core.setup.files.SetupActionException;
 public final class RecordingAction implements PlannedAction {
 
 	private final String description;
-
-	private final List<PlannedFile> files;
 
 	private final List<String> log;
 
@@ -33,10 +30,9 @@ public final class RecordingAction implements PlannedAction {
 	/**
 	 * @param log gets {@code run <description>} and {@code undo <description>}
 	 */
-	public RecordingAction(String description, List<String> log, PlannedFile... files) {
+	public RecordingAction(String description, List<String> log) {
 		this.description = Objects.requireNonNull(description, "description");
 		this.log = Objects.requireNonNull(log, "log");
-		this.files = List.of(files);
 	}
 
 	/** The run throws {@link SetupActionException} with {@code cause} as its message. */
@@ -66,11 +62,6 @@ public final class RecordingAction implements PlannedAction {
 	@Override
 	public String description() {
 		return description;
-	}
-
-	@Override
-	public List<PlannedFile> files() {
-		return files;
 	}
 
 	@Override

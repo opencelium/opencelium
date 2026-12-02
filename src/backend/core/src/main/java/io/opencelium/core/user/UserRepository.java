@@ -272,23 +272,10 @@ class UserRepository {
 		return documents.findOne(UserDocument.class, new Criteria()).isPresent();
 	}
 
-	/** Unlocked users whose generated password was issued before {@code cutoff} and is still unchanged. */
-	List<UserDocument> findAllGeneratedUnchangedBefore(Instant cutoff) {
-		return documents.find(UserDocument.class, generatedUnchangedBefore(cutoff));
-	}
-
-	/** Locks the user if its generated password is still the one issued before {@code cutoff}; 1 if locked. */
-	long lockIfGeneratedUnchangedBefore(String id, Instant cutoff) {
-		return documents.update(UserDocument.class, generatedUnchangedBefore(cutoff).and(UserDocument.ID).is(id),
-				new Update().set(UserDocument.LOCKED, true));
-	}
-
 	/** Sets a password the user chose, which also unlocks the user; 1 if the user exists. */
-	long setChosenPassword(String id, String passwordHash, Instant issuedAt) {
+	long setChosenPassword(String id, String passwordHash) {
 		return documents.update(UserDocument.class, where(UserDocument.ID).is(id),
-				new Update().set(UserDocument.PASSWORD_HASH, passwordHash)
-						.set(UserDocument.PASSWORD_ISSUED_AT, issuedAt).set(UserDocument.MUST_CHANGE_PASSWORD, false)
-						.set(UserDocument.LOCKED, false));
+				new Update().set(UserDocument.PASSWORD_HASH, passwordHash).set(UserDocument.LOCKED, false));
 	}
 
 	/**
@@ -312,11 +299,6 @@ class UserRepository {
 	/** The path of a field of the TOTP block in the user document. */
 	private static String blockField(String field) {
 		return UserDocument.TOTP + "." + UserDocument.TOTP_BLOCK + "." + field;
-	}
-
-	private static Criteria generatedUnchangedBefore(Instant cutoff) {
-		return where(UserDocument.MUST_CHANGE_PASSWORD).is(true).and(UserDocument.LOCKED).is(false)
-				.and(UserDocument.PASSWORD_ISSUED_AT).lt(cutoff);
 	}
 
 }

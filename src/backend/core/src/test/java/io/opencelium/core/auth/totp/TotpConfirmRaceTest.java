@@ -105,7 +105,7 @@ class TotpConfirmRaceTest {
 	/** A local OpenCelium user with an unconfirmed TOTP setup of the TOTP secret. */
 	private static UserDocument aUserInSetup(SecretReference secret) {
 		return new UserDocument(USER_ID, TenantId.SELF_HOST.value(), "judy", null, "{bcrypt}not-a-hash", Set.of(),
-				false, NOW, false, false, NOW, List.of(), new UserDocument.Totp(UserDocument.TotpState.SETUP, secret));
+				false, NOW, List.of(), new UserDocument.Totp(UserDocument.TotpState.SETUP, secret));
 	}
 
 }

@@ -475,7 +475,7 @@ class TotpServiceTest {
 	/** A local OpenCelium user that is not locked, with the TOTP data; {@code null} for a user without TOTP data. */
 	private static UserDocument aUser(UserDocument.Totp totp) {
 		return new UserDocument(USER_ID, TenantId.SELF_HOST.value(), "judy", null, PASSWORD_HASH, Set.of("ADMIN"),
-				false, NOW, false, false, NOW, List.of(), totp);
+				false, NOW, List.of(), totp);
 	}
 
 	private static NewTotpSecret aNewTotpSecret(String secretId) {

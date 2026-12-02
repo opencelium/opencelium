@@ -105,7 +105,7 @@ class UserIndexesTest {
 
 	private static UserDocument user(String tenant, String username, String email) {
 		Instant now = Instant.now();
-		return new UserDocument(null, tenant, username, email, "{bcrypt}x", Set.of(), false, now, false, false, now);
+		return new UserDocument(null, tenant, username, email, "{bcrypt}x", Set.of(), false, now);
 	}
 
 }

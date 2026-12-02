@@ -20,8 +20,7 @@ import io.opencelium.core.config.DeploymentMode;
  * <p>
  * The local login strategy is the password provider of Spring Security. For a name that no user has, it compares the
  * password with a fixed hash, so that the time of the answer does not show which names exist. It examines the lock of
- * the user after the password, so that only the correct password learns that the user is locked. A user who must
- * change a generated password and is not locked logs in.
+ * the user after the password, so that only the correct password learns that the user is locked.
  */
 final class LoginStrategies {
 

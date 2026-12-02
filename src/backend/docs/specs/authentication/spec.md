@@ -25,7 +25,7 @@ These terms apply in this specification:
 - The **refresh token** is a token that core issues with each session JWT. The HTTP client gives it to core to refresh the session. It expires 5 hours after core issues it.
 - A **protected endpoint** is an endpoint of core that needs a valid session JWT. Each endpoint of core is protected, except an endpoint that its feature declares open. In this feature the open endpoints are the endpoints to log in, to refresh a session and to log out.
 - The **current OpenCelium user** is the OpenCelium user of the session JWT of a request.
-- A **locked** OpenCelium user cannot start a session. For example, core locks an OpenCelium user with a generated password that is older than 24 hours.
+- A **locked** OpenCelium user cannot start a session.
 - A **core instance** is 1 process of `oc-app.jar`. A cloud installation can have more than 1 core instance.
 - The **HTTP client** is the program that sends a request to core, for example the frontend or a script.
 
@@ -38,7 +38,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   1. Core first looks for an OpenCelium user with that username, then for an OpenCelium user with that email.
   2. Core compares a username exactly. It compares an email without a difference between upper case and lower case.
 - **AU-02** Given a wrong username or a wrong password, when a person logs in, then core must give the same response. The response is the same for a wrong username, a wrong email and a wrong password, with the status code 401. Thus it does not show which usernames and emails exist. No response and no application log line shows the password.
-- **AU-03** Given a locked OpenCelium user, when the user logs in, then core must not start a session. The response says that the user is locked only when the password is correct. A wrong password gets the response of AU-02. Core starts a session for an OpenCelium user who must change a generated password, if the user is not locked.
+- **AU-03** Given a locked OpenCelium user, when the user logs in, then core must not start a session. The response says that the user is locked only when the password is correct. A wrong password gets the response of AU-02.
 - **AU-04** Given the cloud mode, when core starts, then the local login strategy must not be available. Thus a person cannot start a session with the password of an OpenCelium user in the database of core. In the cloud mode only the Service Portal authenticates a person (decision 10).
 
 ### The session JWT

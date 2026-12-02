@@ -21,7 +21,6 @@ import io.opencelium.core.setup.SetupContext;
 import io.opencelium.core.setup.SetupFailedException;
 import io.opencelium.core.setup.files.PlannedAction;
 import io.opencelium.core.setup.files.SetupActionException;
-import io.opencelium.core.setup.files.PlannedFile;
 import io.opencelium.core.setup.prompt.Choice;
 import io.opencelium.core.setup.prompt.Prompter;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
@@ -417,11 +416,6 @@ public final class MasterKeyStep implements SetupStep {
 		@Override
 		public String description() {
 			return "Write a new master key to " + path + " and ask you to back it up";
-		}
-
-		@Override
-		public List<PlannedFile> files() {
-			return List.of();
 		}
 
 		@Override

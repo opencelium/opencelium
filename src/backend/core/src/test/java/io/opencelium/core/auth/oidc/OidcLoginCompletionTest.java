@@ -125,7 +125,7 @@ class OidcLoginCompletionTest {
 		given(secrets.read(CLIENT_SECRET)).willReturn(clientSecret);
 		given(idTokens.exchange(any(), any(), any())).willReturn(new OidcIdentity(ISSUER_URL, "alice", null, false));
 		UserDocument user = new UserDocument("user-1", TenantId.SELF_HOST.value(), "kc-alice", null, null, Set.of(),
-				false, null, false, false, NOW);
+				false, NOW);
 		given(users.findOrCreateByOidcLink(any(), any())).willReturn(user);
 		var authenticated = new AuthenticatedUser("user-1", TenantId.SELF_HOST, Set.of());
 		given(sessions.startForLoginCode(authenticated, "hash-of-the-login-verifier")).willReturn("login-code");

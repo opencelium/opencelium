@@ -2,7 +2,6 @@ package io.opencelium.core.user;
 
 import java.nio.CharBuffer;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
@@ -10,8 +9,6 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,9 +34,6 @@ public class UserService {
 
 	public static final String ADMIN_ROLE = Roles.ADMIN;
 
-	/** How long a generated password may stay unchanged before the user is locked. */
-	static final Duration GENERATED_PASSWORD_LIFETIME = Duration.ofHours(24);
-
 	/**
 	 * How often the lookup of an OIDC user is tried again when another login changed the users after a read of the
 	 * lookup, for example it took the username. Each try reads the users again, so a second failure needs yet another
@@ -54,8 +48,6 @@ public class UserService {
 	 * the block. The count 0 of a correct code can add a try: it needs a correct code that core did not accept before.
 	 */
 	private static final int ATTEMPT_TRIES = 12;
-
-	private static final Log log = LogFactory.getLog(UserService.class);
 
 	private final UserRepository users;
 
@@ -84,9 +76,8 @@ public class UserService {
 				throw new AdminAlreadyExistsException(tenant);
 			}
 			String hash = passwordEncoder.encode(CharBuffer.wrap(command.password()));
-			Instant now = clock.instant();
 			UserDocument user = users.insert(new UserDocument(null, tenant.value(), command.username(), null, hash,
-					Set.of(ADMIN_ROLE), command.generated(), now, command.temporary(), false, now));
+					Set.of(ADMIN_ROLE), false, clock.instant()));
 			return new UserCreated(user.id(), user.username());
 		}
 		finally {
@@ -95,14 +86,14 @@ public class UserService {
 	}
 
 	/**
-	 * Replaces the password with one the user chose: no change is required any more, and a locked user is unlocked.
+	 * Replaces the password with one the user chose, and unlocks a locked user.
 	 *
 	 * @throws NoSuchElementException when no user of the current tenant has this id
 	 */
 	public void changePassword(String userId, char[] newPassword) {
 		try {
 			String hash = passwordEncoder.encode(CharBuffer.wrap(newPassword));
-			if (users.setChosenPassword(userId, hash, clock.instant()) == 0) {
+			if (users.setChosenPassword(userId, hash) == 0) {
 				throw new NoSuchElementException("No user with id " + userId + ".");
 			}
 		}
@@ -396,7 +387,7 @@ public class UserService {
 				name -> users.findByUsername(name).isPresent());
 		try {
 			return Optional.of(users.insert(new UserDocument(null, currentTenant.get().value(), username, email, null,
-					Set.of(), false, null, false, false, clock.instant(), List.of(link))));
+					Set.of(), false, clock.instant(), List.of(link))));
 		}
 		catch (DuplicateKeyException ex) {
 			// An index refused the user: the person has a user already, another login took the username or the email
@@ -437,26 +428,6 @@ public class UserService {
 	/** Whether the current tenant has a user of any role. */
 	public boolean anyUserExists() {
 		return users.existsAny();
-	}
-
-	/**
-	 * Locks every user of the current tenant whose generated password is older than 24 h and still unchanged.
-	 *
-	 * @return the number of users locked by this call
-	 */
-	public int lockExpiredGeneratedPasswords() {
-		Instant cutoff = clock.instant().minus(GENERATED_PASSWORD_LIFETIME);
-		int locked = 0;
-		for (UserDocument user : users.findAllGeneratedUnchangedBefore(cutoff)) {
-			// Conditional: a password changed since the query is not locked.
-			if (users.lockIfGeneratedUnchangedBefore(user.id(), cutoff) == 1) {
-				locked++;
-				log.info("Locked user '" + user.username() + "' of tenant " + user.tenantId()
-						+ ": its generated password was not changed within " + GENERATED_PASSWORD_LIFETIME.toHours()
-						+ " h");
-			}
-		}
-		return locked;
 	}
 
 }

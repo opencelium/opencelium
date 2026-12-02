@@ -2,7 +2,6 @@ package io.opencelium.core.user;
 
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.NoSuchElementException;
@@ -82,7 +81,7 @@ class UserServiceTest {
 
 	@Test
 	void createAdminStoresABcryptHashThatMatchesThePassword() {
-		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD, false);
+		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD);
 
 		UserDocument user = stored(created.id());
 		assertThat(user.passwordHash()).startsWith("{bcrypt}");
@@ -94,7 +93,7 @@ class UserServiceTest {
 
 	@Test
 	void createAdminStoresTheCurrentTenantWhenTheTenantRunnerBindsOne() {
-		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD, false);
+		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD);
 
 		assertThat(stored(created.id()).tenantId()).isEqualTo("self-host-tenant");
 	}
@@ -104,14 +103,14 @@ class UserServiceTest {
 		char[] password = TYPED_PASSWORD.toCharArray();
 
 		assertThatExceptionOfType(NoCurrentTenantException.class)
-				.isThrownBy(() -> service.createAdmin(new CreateAdminCommand(ADMIN, password, false, false)));
+				.isThrownBy(() -> service.createAdmin(new CreateAdminCommand(ADMIN, password)));
 		assertThat(mongo.count(new Query(), UserDocument.class)).isZero();
 		assertThat(password).containsOnly('\0');
 	}
 
 	@Test
 	void createAdminNeverStoresThePasswordInPlainText() {
-		createAdmin(ADMIN, "Plain-Text-Canary-42", true);
+		createAdmin(ADMIN, "Plain-Text-Canary-42");
 
 		Document raw = mongo.getCollection("users").find().first();
 		assertThat(raw).isNotNull();
@@ -120,51 +119,27 @@ class UserServiceTest {
 
 	@Test
 	void createAdminReturnsTheIdAndUsername() {
-		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD, false);
+		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD);
 
 		assertThat(created.username()).isEqualTo(ADMIN);
 		assertThat(stored(created.id()).username()).isEqualTo(ADMIN);
 	}
 
 	@Test
-	void createAdminRequiresAPasswordChangeWhenThePasswordWasGenerated() {
-		UserCreated created = createAdmin(ADMIN, "Generated-Pass-123", true);
-
-		UserDocument user = stored(created.id());
-		assertThat(user.mustChangePassword()).isTrue();
-		assertThat(user.passwordIssuedAt()).isEqualTo(NOW);
-	}
-
-	@Test
-	void createAdminRequiresNoPasswordChangeWhenThePasswordWasTyped() {
-		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD, false);
-
-		assertThat(stored(created.id()).mustChangePassword()).isFalse();
-	}
-
-	@Test
-	void createAdminStoresTheTemporaryFlag() {
-		UserCreated created = asSelfHost(() -> service.createAdmin(
-				new CreateAdminCommand("operator", "Generated-Pass-123".toCharArray(), true, true)));
-
-		assertThat(stored(created.id()).temporary()).isTrue();
-	}
-
-	@Test
 	void createAdminThrowsAdminAlreadyExistsExceptionWhenTheTenantHasAnAdmin() {
-		createAdmin(ADMIN, TYPED_PASSWORD, false);
+		createAdmin(ADMIN, TYPED_PASSWORD);
 
 		assertThatExceptionOfType(AdminAlreadyExistsException.class)
-				.isThrownBy(() -> createAdmin("second", "Typed-Password-2", false))
+				.isThrownBy(() -> createAdmin("second", "Typed-Password-2"))
 				.withMessageContaining("self-host-tenant");
 		assertThat(mongo.count(new Query(where("username").is("second")), UserDocument.class)).isZero();
 	}
 
 	@Test
 	void createAdminAllowsTheSameUsernameInAnotherTenant() {
-		storeUserOfAnotherTenant(ADMIN, Set.of(UserService.ADMIN_ROLE), false, NOW);
+		storeUserOfAnotherTenant(ADMIN, Set.of(UserService.ADMIN_ROLE));
 
-		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD, false);
+		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD);
 
 		assertThat(stored(created.id()).username()).isEqualTo(ADMIN);
 		assertThat(mongo.count(new Query(where("username").is(ADMIN)), UserDocument.class)).isEqualTo(2);
@@ -174,24 +149,24 @@ class UserServiceTest {
 	void createAdminZeroesThePassword() {
 		char[] password = TYPED_PASSWORD.toCharArray();
 
-		asSelfHost(() -> service.createAdmin(new CreateAdminCommand(ADMIN, password, false, false)));
+		asSelfHost(() -> service.createAdmin(new CreateAdminCommand(ADMIN, password)));
 
 		assertThat(password).containsOnly('\0');
 	}
 
 	@Test
 	void createAdminZeroesThePasswordAlsoWhenItFails() {
-		createAdmin(ADMIN, TYPED_PASSWORD, false);
+		createAdmin(ADMIN, TYPED_PASSWORD);
 		char[] password = "Typed-Password-2".toCharArray();
 
 		assertThatExceptionOfType(AdminAlreadyExistsException.class).isThrownBy(
-				() -> asSelfHost(() -> service.createAdmin(new CreateAdminCommand("second", password, false, false))));
+				() -> asSelfHost(() -> service.createAdmin(new CreateAdminCommand("second", password))));
 		assertThat(password).containsOnly('\0');
 	}
 
 	@Test
 	void adminExistsIsTrueWhenTheCurrentTenantHasAnAdmin() {
-		createAdmin(ADMIN, TYPED_PASSWORD, false);
+		createAdmin(ADMIN, TYPED_PASSWORD);
 
 		boolean exists = asSelfHost(service::adminExists);
 
@@ -200,7 +175,7 @@ class UserServiceTest {
 
 	@Test
 	void adminExistsIsFalseWhenOnlyAnotherTenantHasAnAdmin() {
-		storeUserOfAnotherTenant(ADMIN, Set.of(UserService.ADMIN_ROLE), false, NOW);
+		storeUserOfAnotherTenant(ADMIN, Set.of(UserService.ADMIN_ROLE));
 
 		boolean exists = asSelfHost(service::adminExists);
 
@@ -209,7 +184,7 @@ class UserServiceTest {
 
 	@Test
 	void anyUserExistsIsTrueWhenTheCurrentTenantHasAUser() {
-		createAdmin(ADMIN, TYPED_PASSWORD, false);
+		createAdmin(ADMIN, TYPED_PASSWORD);
 
 		boolean exists = asSelfHost(service::anyUserExists);
 
@@ -218,7 +193,7 @@ class UserServiceTest {
 
 	@Test
 	void anyUserExistsIsFalseWhenOnlyAnotherTenantHasAUser() {
-		storeUserOfAnotherTenant("alice", Set.of("USER"), false, NOW);
+		storeUserOfAnotherTenant("alice", Set.of("USER"));
 
 		boolean exists = asSelfHost(service::anyUserExists);
 
@@ -226,17 +201,15 @@ class UserServiceTest {
 	}
 
 	@Test
-	void changePasswordStoresTheNewHashAndClearsTheChangeRequirement() {
-		UserCreated created = createAdmin(ADMIN, "Generated-Pass-123", true);
+	void changePasswordStoresTheNewHash() {
+		UserCreated created = createAdmin(ADMIN, TYPED_PASSWORD);
 		char[] newPassword = "Chosen-Password-9".toCharArray();
 
 		tenantRunner.run(TenantId.SELF_HOST, () -> service.changePassword(created.id(), newPassword));
 
 		UserDocument user = stored(created.id());
 		assertThat(passwordEncoder.matches("Chosen-Password-9", user.passwordHash())).isTrue();
-		assertThat(passwordEncoder.matches("Generated-Pass-123", user.passwordHash())).isFalse();
-		assertThat(user.mustChangePassword()).isFalse();
-		assertThat(user.passwordIssuedAt()).isEqualTo(NOW);
+		assertThat(passwordEncoder.matches(TYPED_PASSWORD, user.passwordHash())).isFalse();
 		assertThat(newPassword).containsOnly('\0');
 	}
 
@@ -251,7 +224,7 @@ class UserServiceTest {
 
 	@Test
 	void changePasswordChangesNoUserWhenTheUserIsOfAnotherTenant() {
-		UserDocument other = storeUserOfAnotherTenant(ADMIN, Set.of(UserService.ADMIN_ROLE), true, NOW);
+		UserDocument other = storeUserOfAnotherTenant(ADMIN, Set.of(UserService.ADMIN_ROLE));
 		char[] newPassword = "Chosen-Password-9".toCharArray();
 
 		assertThatExceptionOfType(NoSuchElementException.class).isThrownBy(
@@ -259,19 +232,8 @@ class UserServiceTest {
 		assertThat(stored(other.id())).isEqualTo(other);
 	}
 
-	@Test
-	void lockExpiredGeneratedPasswordsLocksNoUserWhenTheUserIsOfAnotherTenant() {
-		UserDocument other = storeUserOfAnotherTenant(ADMIN, Set.of(), true, NOW.minus(Duration.ofHours(25)));
-
-		int locked = asSelfHost(service::lockExpiredGeneratedPasswords);
-
-		assertThat(locked).isZero();
-		assertThat(stored(other.id()).locked()).isFalse();
-	}
-
-	private UserCreated createAdmin(String username, String password, boolean generated) {
-		return asSelfHost(() -> service
-				.createAdmin(new CreateAdminCommand(username, password.toCharArray(), generated, false)));
+	private UserCreated createAdmin(String username, String password) {
+		return asSelfHost(() -> service.createAdmin(new CreateAdminCommand(username, password.toCharArray())));
 	}
 
 	private <T> T asSelfHost(Supplier<T> step) {
@@ -286,10 +248,8 @@ class UserServiceTest {
 	}
 
 	/** Writes with the plain template: in the self-host mode no work runs for another tenant. */
-	private UserDocument storeUserOfAnotherTenant(String username, Set<String> roles, boolean generated,
-			Instant passwordIssuedAt) {
-		return mongo.insert(new UserDocument(null, OTHER, username, null, "{noop}x", roles, generated,
-				passwordIssuedAt, false, false, passwordIssuedAt));
+	private UserDocument storeUserOfAnotherTenant(String username, Set<String> roles) {
+		return mongo.insert(new UserDocument(null, OTHER, username, null, "{noop}x", roles, false, NOW));
 	}
 
 }

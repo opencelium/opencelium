@@ -24,7 +24,7 @@ class UserDocumentTest {
 	@Test
 	void constructorTurnsTheEmailIntoLowerCaseWhenItHasUpperCaseLetters() {
 		var user = new UserDocument(null, TenantId.SELF_HOST.value(), "alice", "Alice.Smith@Example.COM", "{noop}x",
-				Set.of(), false, NOW, false, false, NOW);
+				Set.of(), false, NOW);
 
 		assertThat(user.email()).isEqualTo("alice.smith@example.com");
 	}
@@ -52,7 +52,7 @@ class UserDocumentTest {
 	/** @param passwordHash the password hash, or {@code null} for a user without a password */
 	private static UserDocument aUser(String passwordHash, List<UserDocument.OidcLink> oidcLinks) {
 		return new UserDocument(null, TenantId.SELF_HOST.value(), "alice", null, passwordHash, Set.of(), false, NOW,
-				false, false, NOW, oidcLinks);
+				oidcLinks);
 	}
 
 }
