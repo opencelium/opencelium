@@ -1891,7 +1891,8 @@
       "drawer": "Editors open at the bottom, with the response beside the request.",
       "popover": "A small editor next to the step, for quick changes.",
       "focus": "Editors take the whole canvas area, without a dialog frame."
-    }
+    },
+    "backTo": "Back to {{name}} · Response"
   },
   "bodyFields": {
     "modeFields": "Fields",
@@ -1944,6 +1945,37 @@
       },
       "selectLinked": "Select a linked header to see its transformation.",
       "notLinked": "This header has no field link yet. Link one to transform its value."
+    }
+  },
+  "responseFields": {
+    "guide": "Drag a response field onto a field of a later step to link it, or select a response field and click the field. The right column shows where the selected field is already used. The response itself is not changed; the link is written into the later step.",
+    "fields": "Response fields",
+    "usedBy": "Used by",
+    "usedByCount_one": "used by {{count}}",
+    "usedByCount": "used by {{count}}",
+    "notInSample": "not in sample",
+    "selectField": "Select a field to see which later steps use it.",
+    "noUsages": "No later step uses this field yet.",
+    "noFields": "The sample response has no fields.",
+    "noSample": "This step has no sample response yet. Save one with \"Save as sample for mapping\" in its request playground.",
+    "open": "Open",
+    "target": {
+      "body": "Body",
+      "header": "Header",
+      "url": "URL",
+      "condition": "Condition"
+    },
+    "guideReadOnly": "Each field of this step's sample response shows how many later steps read it. Select a field to see where it is used.",
+    "targets": "Link to a later step",
+    "searchTargets": "Search steps and fields",
+    "selectToLink": "Select a response field first, then click a field below to link it.",
+    "noTargets": "No later step can read this response.",
+    "linkHere": "Link the selected response field here",
+    "linked": "Linked to {{target}}",
+    "linkFailed": "The link could not be written.",
+    "replaceValue": {
+      "title": "Replace the value?",
+      "message": "{{target}} already has a value. The link will replace it."
     }
   }
 }

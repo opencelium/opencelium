@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Connection, MethodWithId } from '../../../../types/connection';
-import { buildSourceFields, loopIteratorsByArray, matchesSourceFilter } from './sourceFields';
+import { buildFieldPath, buildSourceFields, loopIteratorsByArray, matchesSourceFilter } from './sourceFields';
 
 const connection = (operators: { index: string; type: string; iterator?: string; expression?: string }[]) =>
 	({ fromConnector: { method: [], operator: operators } }) as unknown as Connection;
@@ -65,5 +65,15 @@ describe('matchesSourceFilter', () => {
 		expect(matchesSourceFilter(field, 'city')).toBe(true);
 		expect(matchesSourceFilter(field, 'zip')).toBe(false);
 		expect(matchesSourceFilter(field, '')).toBe(true);
+	});
+});
+
+describe('buildFieldPath', () => {
+	it('writes an array item as the iterator of a loop walking it, else as [*]', () => {
+		const iterators = new Map([['#c77e7e|$', 'i']]);
+		expect(buildFieldPath(['[]', 'name'], '#C77E7E', iterators)).toBe('$.[i].name');
+		expect(buildFieldPath(['[]', 'units', '[]', 'id'], '#C77E7E', iterators)).toBe('$.[i].units[*].id');
+		expect(buildFieldPath(['first name'], '#C77E7E', new Map())).toBe("$.['first name']");
+		expect(buildFieldPath([], '#C77E7E', new Map())).toBe('$');
 	});
 });

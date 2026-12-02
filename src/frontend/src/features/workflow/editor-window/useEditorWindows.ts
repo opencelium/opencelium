@@ -5,6 +5,7 @@ import type { WorkflowConditionEditorState, WorkflowMethodConfig,
 import { editorTargetsOf, type ViewEditorTarget } from '../views/model/viewEditorTargets';
 import { useViewEditorOpener } from '../views/useViewEditorOpener';
 import { selectWindowStyle, useWorkflowViewStore } from '../views/workflowViewStore';
+import { useEditorWindowHostStore } from './editorWindowHostStore';
 
 /** What a right-click shows of a step, the first one it has. */
 const PEEK_TARGETS: ViewEditorTarget[] = ['body', 'condition'];
@@ -43,7 +44,11 @@ export const useEditorWindows = ({ nodes, methodEditor, conditionEditor, respons
 	const isOpen = !!methodEditor || !!conditionEditor || !!responseNodeId;
 	const wasOpenRef = useRef(isOpen);
 	useEffect(() => {
-		if (wasOpenRef.current && !isOpen) setTemporaryStyle(null);
+		if (wasOpenRef.current && !isOpen) {
+			setTemporaryStyle(null);
+			// With every editor closed there is nothing left to lead back from.
+			useEditorWindowHostStore.getState().setReturnTo(null);
+		}
 		wasOpenRef.current = isOpen;
 	}, [isOpen, setTemporaryStyle]);
 

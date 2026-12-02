@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { useBodyFieldList, type BodyFieldList } from '../fields-view/useBodyFieldList';
+import { FocusColumn } from './FocusColumn';
 import { FocusLinkGuide } from './FocusLinkGuide';
 import { FocusTransformation } from './FocusTransformation';
 import { SourceFieldsPanel } from './SourceFieldsPanel';
@@ -20,13 +21,6 @@ type Props = {
 	children: (list: BodyFieldList) => ReactNode;
 };
 
-function Column({ title, extra, testId, children }: { title: string; extra?: ReactNode; testId: string; children: ReactNode }) {
-	return <section className='bodyFocusColumn' data-testid={testId}>
-		<div className='bodyFocusColumnTitle'><h5>{title}</h5>{extra}</div>
-		<div className='bodyFocusColumnBody'>{children}</div>
-	</section>;
-}
-
 /**
  * Focus mode's body or header, for large requests: the earlier steps' fields on
  * the left to drag in, the request's fields in the middle, the selected field's
@@ -38,15 +32,15 @@ export function RequestFocusColumns({ messageProperty, source, isLinkedOnly, tit
 	return <div className='bodyFocus'>
 		<FocusLinkGuide messageProperty={messageProperty} />
 		<div className='bodyFocusColumns' data-testid={`workflow-focus-columns-${messageProperty}`}>
-			<Column title={t('bodyFields.focus.sources')} testId='workflow-focus-column-sources'>
+			<FocusColumn title={t('bodyFields.focus.sources')} testId='workflow-focus-column-sources'>
 				<SourceFieldsPanel onPick={readOnly ? null : list.pickReference} />
-			</Column>
-			<Column title={title} extra={titleExtra} testId={`workflow-focus-column-${messageProperty}`}>
+			</FocusColumn>
+			<FocusColumn title={title} extra={titleExtra} testId={`workflow-focus-column-${messageProperty}`}>
 				{children(list)}
-			</Column>
-			<Column title={t('bodyFields.focus.transformation')} testId='workflow-focus-column-transformation'>
+			</FocusColumn>
+			<FocusColumn title={t('bodyFields.focus.transformation')} testId='workflow-focus-column-transformation'>
 				<FocusTransformation list={list} messageProperty={messageProperty} readOnly={readOnly} />
-			</Column>
+			</FocusColumn>
 		</div>
 	</div>;
 }

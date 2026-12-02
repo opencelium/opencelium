@@ -1891,7 +1891,8 @@
       "drawer": "Editoren öffnen unten, die Response neben dem Request.",
       "popover": "Ein kleiner Editor direkt am Schritt, für schnelle Änderungen.",
       "focus": "Editoren nutzen die ganze Canvas-Fläche, ohne Dialog-Rahmen."
-    }
+    },
+    "backTo": "Zurück zu {{name}} · Response"
   },
   "bodyFields": {
     "modeFields": "Felder",
@@ -1944,6 +1945,37 @@
       },
       "selectLinked": "Einen verknüpften Header wählen, um seine Transformation zu sehen.",
       "notLinked": "Dieser Header hat noch keinen Field-Link. Verknüpfe eines, um seinen Wert zu transformieren."
+    }
+  },
+  "responseFields": {
+    "guide": "Ziehe ein Response-Feld auf ein Feld eines späteren Schritts, um es zu verknüpfen, oder wähle ein Response-Feld und klicke auf das Feld. Die rechte Spalte zeigt, wo das gewählte Feld schon verwendet wird. Die Response selbst wird nicht geändert; der Link wird in den späteren Schritt geschrieben.",
+    "fields": "Response-Felder",
+    "usedBy": "Verwendet von",
+    "usedByCount_one": "{{count}}× verwendet",
+    "usedByCount": "{{count}}× verwendet",
+    "notInSample": "nicht im Beispiel",
+    "selectField": "Wähle ein Feld, um zu sehen, welche späteren Schritte es verwenden.",
+    "noUsages": "Noch kein späterer Schritt verwendet dieses Feld.",
+    "noFields": "Die Beispiel-Response hat keine Felder.",
+    "noSample": "Dieser Schritt hat noch keine Beispiel-Response. Speichere eine mit „Als Beispiel für das Mapping speichern“ im Request-Playground.",
+    "open": "Öffnen",
+    "target": {
+      "body": "Body",
+      "header": "Header",
+      "url": "URL",
+      "condition": "Bedingung"
+    },
+    "guideReadOnly": "Jedes Feld der Beispiel-Response dieses Schritts zeigt, wie viele spätere Schritte es lesen. Wähle ein Feld, um zu sehen, wo es verwendet wird.",
+    "targets": "Mit späterem Schritt verknüpfen",
+    "searchTargets": "Schritte und Felder suchen",
+    "selectToLink": "Wähle zuerst ein Response-Feld und klicke dann unten auf ein Feld, um es zu verknüpfen.",
+    "noTargets": "Kein späterer Schritt kann diese Response lesen.",
+    "linkHere": "Das gewählte Response-Feld hier verknüpfen",
+    "linked": "Verknüpft mit {{target}}",
+    "linkFailed": "Der Link konnte nicht geschrieben werden.",
+    "replaceValue": {
+      "title": "Wert ersetzen?",
+      "message": "{{target}} hat schon einen Wert. Der Link ersetzt ihn."
     }
   }
 }

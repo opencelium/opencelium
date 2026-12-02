@@ -11,6 +11,7 @@ import { EditorWindowFrame } from '../../../editor-window/EditorWindowFrame';
 import { selectWindowStyle, useWorkflowViewStore } from '../../../views/workflowViewStore';
 import { useLiveResponseLookup } from './useLiveResponseLookup';
 import { ResponseStaticContent } from './ResponseStaticContent';
+import { ResponseFocusView } from './focus/ResponseFocusView';
 
 type Props = {
   open: boolean;
@@ -58,7 +59,8 @@ export function ResponseDialog({ open, node, nodeIndexById, loopAncestorsByIndex
           <MethodLogDetails id={liveElementId} depth={0} path={`response-dialog:${node.id}`} />
         </MethodDetailViewStateProvider>
       </div>
-      : <ResponseStaticContent node={node} />;
+      : windowStyle === 'focus' && !isAside ? <ResponseFocusView node={node} />
+        : <ResponseStaticContent node={node} />;
   const closeButton = (
     <Button key="close" type="primary" onClick={onClose} data-testid="workflow-response-dialog-close">
       {t('actions.close')}

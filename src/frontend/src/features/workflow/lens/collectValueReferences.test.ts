@@ -81,3 +81,10 @@ describe('collectValueReferences', () => {
 		expect(collectValueReferences(undefined).targets).toEqual([]);
 	});
 });
+
+describe('collectValueReferences — wrapped references', () => {
+	it('does not take the closing %} of a {%…%} reference into the path', () => {
+		const { targets } = collectValueReferences(config({ body: { count: '{%#c77e7e.(response).body.$.length()%}' } }));
+		expect(targets.map((target) => target.reference)).toEqual(['#c77e7e.(response).body.$.length()']);
+	});
+});

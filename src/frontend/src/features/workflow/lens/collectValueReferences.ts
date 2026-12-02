@@ -25,9 +25,10 @@ export type NodeValueReferences = {
 // Unanchored on purpose: a value is usually a reference on its own, but the body
 // editor also accepts a mixed one ("Bearer #aabbcc.(response).body.$.token" — see
 // hasMixedReferenceValue), and a reference the engine will substitute is a
-// binding whether or not it fills the whole field.
+// binding whether or not it fills the whole field. It stops at `%`, which no path
+// holds, so a reference wrapped as `{%…%}` does not take the closing `%}` along.
 const REFERENCE_RE =
-	/#[A-Fa-f0-9]{6}\.\((?:request|response)\)\.(?:header|body|status)(?:\.[^\s;"']*)?/g;
+	/#[A-Fa-f0-9]{6}\.\((?:request|response)\)\.(?:header|body|status)(?:\.[^\s;"'%]*)?/g;
 
 const EMPTY: NodeValueReferences = { targets: [], outsideScope: 0 };
 

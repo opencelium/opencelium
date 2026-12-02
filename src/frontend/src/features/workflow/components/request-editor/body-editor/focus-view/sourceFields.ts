@@ -39,6 +39,18 @@ export const loopIteratorsByArray = (connection: Connection, method: MethodWithI
 	return new Map(entries);
 };
 
+/** An array's item accessor as seen from inside the loops `iterators` came from: `[i]` if one walks it, `[*]` otherwise. */
+const itemAccessor = (iterators: Map<string, string>, color: string, arrayPath: string) =>
+	`[${iterators.get(loopKey(color, arrayPath)) ?? '*'}]`;
+
+/**
+ * The path a field link writes for a response field given as segments (`[]`
+ * for an array's items), from a step inside the loops `iterators` came from.
+ */
+export const buildFieldPath = (segments: string[], color: string, iterators: Map<string, string>) =>
+	segments.reduce((path, segment) => appendPath(path,
+		segment === '[]' ? itemAccessor(iterators, color, path) : segment), '$');
+
 const exampleOf = (value: unknown) =>
 	value === null || value === undefined || typeof value === 'object' ? '' : String(value);
 
@@ -53,7 +65,7 @@ export const buildSourceFields = (sample: unknown, color: string, iterators: Map
 		example: exampleOf(value), reference: buildReferenceValue(color, 'body', path) });
 	const walk = (value: unknown, path: string) => {
 		if (Array.isArray(value)) {
-			const itemPath = appendPath(path, `[${iterators.get(loopKey(color, path)) ?? '*'}]`);
+			const itemPath = appendPath(path, itemAccessor(iterators, color, path));
 			const [first] = value;
 			if (first && typeof first === 'object') walk(first, itemPath);
 			else add(itemPath, first);

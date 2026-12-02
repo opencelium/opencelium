@@ -8,6 +8,7 @@ import { useEditorTabCounts } from './useEditorTabCounts';
 import { useEditorWindowHostStore } from './editorWindowHostStore';
 import { EditorWindowHead } from './EditorWindowHead';
 import { useDismissOnOutsidePress } from './useDismissOnOutsidePress';
+import { useReturnToResponse } from './useReturnToResponse';
 
 type Props = {
 	node: WorkflowNodeModel;
@@ -37,6 +38,7 @@ export function EditorWindowFrame({ node, activeTab, title, testId, slot = 'main
 	const enterFocus = useWorkflowViewStore((state) => state.enterFocus);
 	const leaveFocus = useWorkflowViewStore((state) => state.leaveFocus);
 	const context = useEditorWindowContext();
+	const backAction = useReturnToResponse(node, slot === 'main', context);
 	const tabCounts = useEditorTabCounts(node.id, context?.nodes ?? NO_NODES, context?.edges, context?.fieldBindings);
 	// Notification steps have their own guided dialog, which stays a dialog.
 	const tabs = editorTargetsOf(node).filter((tab) => tab !== 'notification'
@@ -65,7 +67,7 @@ export function EditorWindowFrame({ node, activeTab, title, testId, slot = 'main
 	return createPortal(<section ref={frameRef} className={`editorWindowFrame editorWindowFrame--${slot}`} data-testid={testId}
 		aria-label={node.data.subtitle || node.data.title} onKeyDown={onKeyDown}>
 		<EditorWindowHead node={node} title={title} tabs={slot === 'main' ? tabs : []} activeTab={activeTab}
-			tabCounts={tabCounts} styleAction={styleAction} onClose={onClose}
+			tabCounts={tabCounts} styleAction={styleAction} backAction={backAction} onClose={onClose}
 			onSelectTab={context ? (tab) => context.openEditor(node.id, tab) : null} />
 		<div className='editorWindowBody'>{children}</div>
 		{footer && <footer className='editorWindowFoot'>{footer}</footer>}

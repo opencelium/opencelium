@@ -19,6 +19,8 @@ type Props = {
 	activeTab: ViewEditorTarget | null;
 	tabCounts?: Partial<Record<ViewEditorTarget, number>>;
 	styleAction: StyleAction | null;
+	/** Back to the response this editor was opened from, while there is one. */
+	backAction?: { name: string; run: () => void } | null;
 	onSelectTab: ((tab: ViewEditorTarget) => void) | null;
 	onClose?: () => void;
 };
@@ -34,7 +36,8 @@ const useStepMeta = (node: WorkflowNodeModel) => {
 	}
 };
 
-export function EditorWindowHead({ node, title, tabs, activeTab, tabCounts, styleAction, onSelectTab, onClose }: Props) {
+export function EditorWindowHead({ node, title, tabs, activeTab, tabCounts, styleAction, backAction, onSelectTab,
+	onClose }: Props) {
 	const { t } = useI18n('workflow');
 	const meta = useStepMeta(node);
 	const name = node.type === 'if' ? t('node.if') : node.type === 'loop' ? t('node.loop')
@@ -43,6 +46,11 @@ export function EditorWindowHead({ node, title, tabs, activeTab, tabCounts, styl
 
 	return <>
 		<header className='editorWindowHead'>
+			{backAction && <Tooltip content={t('editorWindow.backTo', { name: backAction.name })}>
+				<IconButton type='text' size='sm' iconProps={{ name: 'arrow-left' }}
+					ariaLabel={t('editorWindow.backTo', { name: backAction.name })}
+					testId='workflow-editor-window-back' onClick={backAction.run} />
+			</Tooltip>}
 			<span className='workflowViewLogo editorWindowLogo'><ViewStepLogo node={node} size={16} /></span>
 			<span className='editorWindowTitle'>
 				<b title={name}>{name}</b>

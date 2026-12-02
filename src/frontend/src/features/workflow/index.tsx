@@ -113,8 +113,10 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     onCloseResponse: workflow.onCloseResponse, onCommitMethodConfig: workflow.onCommitMethodConfig,
     setFieldBindings: setLoadedFieldBindings, openNotificationEditor, onNodeDoubleClick: handleNodeDoubleClick });
   const editorWindowContext = useMemo(() => ({ openEditor: editorWindows.openEditor, nodes: hydratedNodes,
-    edges: workflow.edges, fieldBindings: loadedFieldBindings }),
-  [editorWindows.openEditor, hydratedNodes, loadedFieldBindings, workflow.edges]);
+    edges: workflow.edges, fieldBindings: loadedFieldBindings,
+    commitMethodConfig: isGraphLocked ? undefined : editorWindows.commitMethodConfig }),
+  [editorWindows.commitMethodConfig, editorWindows.openEditor, hydratedNodes, isGraphLocked, loadedFieldBindings,
+    workflow.edges]);
   const viewCommentActions = useMemo(() => isGraphLocked ? null : {
     onAdd: workflow.onAddComment, onToggle: workflow.onToggleComment,
     onChangeText: workflow.onChangeCommentText, onDelete: workflow.onDeleteNode,
