@@ -7,7 +7,7 @@ import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.prompt.ConsolePrompter;
 import io.opencelium.core.testsupport.fake.ScriptedConsoleIo;
 

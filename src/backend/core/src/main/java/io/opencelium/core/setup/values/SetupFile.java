@@ -19,7 +19,7 @@ import org.yaml.snakeyaml.error.YAMLException;
 import org.yaml.snakeyaml.representer.Representer;
 import org.yaml.snakeyaml.resolver.Resolver;
 
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 
 /**
  * Reads the setup file: YAML with one {@code key: value} line for each question, for example

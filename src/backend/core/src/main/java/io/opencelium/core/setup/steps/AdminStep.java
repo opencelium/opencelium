@@ -9,9 +9,7 @@ import com.mongodb.MongoException;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoConnection;
-import io.opencelium.core.setup.AdminMarker;
-import io.opencelium.core.setup.SetupContext;
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.prompt.Prompter;
 import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;

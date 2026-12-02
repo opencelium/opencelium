@@ -10,6 +10,8 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.library.dependencies.SliceAssignment;
 import com.tngtech.archunit.library.dependencies.SliceIdentifier;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.modulith.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.core.JavaPackage;
@@ -22,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The boundaries of the feature packages of core. A feature package is a package directly under
  * {@code io.opencelium.core}. Its {@code package-info.java} names each other feature that it can use. A sub-package is
  * private to its feature, unless the sub-package or a type in it has a name of its own, which another feature must
- * also name. Inside the authentication, the packages also make no dependency cycle.
+ * also name. Inside the authentication and inside the setup, the packages also make no dependency cycle.
  */
 class FeatureBoundariesTest {
 
@@ -38,6 +40,8 @@ class FeatureBoundariesTest {
 
 	private static final String AUTHENTICATION = "io.opencelium.core.auth";
 
+	private static final String SETUP = "io.opencelium.core.setup";
+
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
 
@@ -48,7 +52,7 @@ class FeatureBoundariesTest {
 
 		@Override
 		public String getDescription() {
-			return "the packages of the authentication";
+			return "the packages of the feature";
 		}
 
 	};
@@ -102,17 +106,18 @@ class FeatureBoundariesTest {
 
 	/**
 	 * Spring Modulith examines the uses between the features, and not the uses between the packages of 1 feature. In
-	 * the authentication, the package of the feature holds what its parts share, and each part is a package under it:
-	 * the uses between these packages have 1 direction, so no package uses a package that uses it.
+	 * the authentication and in the setup, the uses between the package of the feature and the packages under it have
+	 * 1 direction, so no package uses a package that uses it.
 	 */
-	@Test
-	void thePackagesOfTheAuthenticationMakeNoCycleWhenTheCodeOfCoreIsExamined() {
-		JavaClasses authentication = new ClassFileImporter()
+	@ParameterizedTest
+	@ValueSource(strings = { AUTHENTICATION, SETUP })
+	void thePackagesOfTheFeatureMakeNoCycleWhenTheCodeOfCoreIsExamined(String feature) {
+		JavaClasses classes = new ClassFileImporter()
 			.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-			.importPackages(AUTHENTICATION);
+			.importPackages(feature);
 
-		assertThat(authentication).as("the classes of the authentication").isNotEmpty();
-		slices().assignedFrom(EACH_PACKAGE).should().beFreeOfCycles().check(authentication);
+		assertThat(classes).as("the classes of " + feature).isNotEmpty();
+		slices().assignedFrom(EACH_PACKAGE).should().beFreeOfCycles().check(classes);
 	}
 
 	private static boolean canName(String feature, String name) {

@@ -23,9 +23,7 @@ import com.mongodb.client.MongoClients;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.AdminMarker;
-import io.opencelium.core.setup.SetupContext;
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.Wizard;
 import io.opencelium.core.setup.files.PlannedAction;
 import io.opencelium.core.setup.prompt.ConsolePrompter;

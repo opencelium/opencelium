@@ -12,7 +12,6 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-import io.opencelium.core.setup.SetupContext;
 import io.opencelium.core.setup.prompt.ConsolePrompter;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.core.setup.values.SetupValues;

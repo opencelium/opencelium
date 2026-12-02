@@ -14,9 +14,8 @@ import com.mongodb.ConnectionString;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
-import io.opencelium.core.setup.ConfigLocations;
-import io.opencelium.core.setup.SetupContext;
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.files.ConfigLocations;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.mongo.MongoDetector;
 import io.opencelium.core.setup.prompt.ConsolePrompter;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;

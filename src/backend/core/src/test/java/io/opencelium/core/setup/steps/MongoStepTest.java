@@ -13,9 +13,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
-import io.opencelium.core.setup.SetupCancelledException;
-import io.opencelium.core.setup.SetupContext;
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupCancelledException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.mongo.MongoDetector;
 import io.opencelium.core.setup.prompt.ConsolePrompter;
 import io.opencelium.core.setup.values.SetupValues;

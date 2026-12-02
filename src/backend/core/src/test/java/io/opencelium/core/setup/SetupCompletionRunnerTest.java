@@ -31,6 +31,7 @@ import ch.qos.logback.core.read.ListAppender;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
+import io.opencelium.core.setup.steps.AdminMarkerRepository;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;

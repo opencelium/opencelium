@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.prompt.Prompter;
 
 /**

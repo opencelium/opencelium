@@ -1,4 +1,4 @@
-package io.opencelium.core.setup;
+package io.opencelium.core.setup.steps;
 
 import java.nio.file.Path;
 import java.util.Collections;
@@ -15,8 +15,9 @@ import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.values.ValueSource;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.files.FilePlan;
+import io.opencelium.core.setup.values.ValueSource;
 
 /**
  * What the wizard knows so far: where the values come from, the answers of the steps that ran, and the files and the

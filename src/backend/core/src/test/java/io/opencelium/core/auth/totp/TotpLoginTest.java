@@ -40,7 +40,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.AuthError;
-import io.opencelium.core.setup.SetupContext;
+import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocument;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;

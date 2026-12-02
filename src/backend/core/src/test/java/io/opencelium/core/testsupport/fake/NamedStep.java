@@ -3,7 +3,7 @@ package io.opencelium.core.testsupport.fake;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 
-import io.opencelium.core.setup.SetupContext;
+import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.setup.prompt.Prompter;
 import io.opencelium.core.setup.steps.SetupStep;
 

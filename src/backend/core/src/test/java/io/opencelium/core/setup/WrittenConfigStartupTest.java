@@ -26,6 +26,7 @@ import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.config.mongo.MongoStartupPing;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
+import io.opencelium.core.setup.files.ConfigLocations;
 import io.opencelium.core.setup.steps.DataDirStep;
 import io.opencelium.core.setup.steps.MasterKeyGuard;
 import io.opencelium.core.setup.steps.MasterKeyStep;

@@ -1,4 +1,4 @@
-package io.opencelium.core.setup;
+package io.opencelium.core.setup.steps;
 
 import java.util.Objects;
 import java.util.Optional;

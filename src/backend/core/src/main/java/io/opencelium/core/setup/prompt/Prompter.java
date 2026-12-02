@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.function.Function;
 
-import io.opencelium.core.setup.SetupCancelledException;
+import io.opencelium.core.setup.exit.SetupCancelledException;
 
 /**
  * The questions the setup wizard asks and the screens it shows, apart from where they go: the console in

@@ -18,7 +18,7 @@ import io.opencelium.core.secrets.keys.RootKeyGenerator;
 import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.secrets.keys.RootKeySource;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
 
 /**

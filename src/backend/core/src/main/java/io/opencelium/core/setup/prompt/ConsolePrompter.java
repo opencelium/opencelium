@@ -9,7 +9,7 @@ import java.util.SequencedMap;
 import java.util.function.Function;
 
 import io.opencelium.core.config.TerminalText;
-import io.opencelium.core.setup.SetupCancelledException;
+import io.opencelium.core.setup.exit.SetupCancelledException;
 
 /**
  * Asks on a console. Bad input is explained and the question is asked again, so a typo never ends the wizard;

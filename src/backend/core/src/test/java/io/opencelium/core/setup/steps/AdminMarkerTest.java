@@ -1,4 +1,4 @@
-package io.opencelium.core.setup;
+package io.opencelium.core.setup.steps;
 
 import java.util.Map;
 import java.util.Optional;
@@ -19,8 +19,6 @@ import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.setup.files.SetupActionException;
 import io.opencelium.core.setup.prompt.ConsolePrompter;
-import io.opencelium.core.setup.steps.AdminStep;
-import io.opencelium.core.setup.steps.MongoStep;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.core.setup.values.SetupValues;
 import io.opencelium.core.setup.values.ValueSource;

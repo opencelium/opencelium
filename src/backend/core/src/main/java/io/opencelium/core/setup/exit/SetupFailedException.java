@@ -1,4 +1,4 @@
-package io.opencelium.core.setup;
+package io.opencelium.core.setup.exit;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +27,7 @@ public final class SetupFailedException extends RuntimeException {
 		this.exitCode = exitCode;
 	}
 
-	static SetupFailedException usage(String message) {
+	public static SetupFailedException usage(String message) {
 		return new SetupFailedException(List.of(message), USAGE_EXIT_CODE);
 	}
 

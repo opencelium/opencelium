@@ -1,4 +1,4 @@
-package io.opencelium.core.setup;
+package io.opencelium.core.setup.exit;
 
 /**
  * The user ended the setup: {@code q} at a question, the end of the input, or Ctrl+C. Before the summary nothing is

@@ -2,7 +2,6 @@ package io.opencelium.core.setup.steps;
 
 import java.util.List;
 
-import io.opencelium.core.setup.SetupContext;
 import io.opencelium.core.setup.prompt.Prompter;
 import io.opencelium.core.setup.values.Question;
 
@@ -27,7 +26,7 @@ public interface SetupStep {
 	}
 
 	/**
-	 * @throws io.opencelium.core.setup.SetupCancelledException when the user cancels at one of the questions
+	 * @throws io.opencelium.core.setup.exit.SetupCancelledException when the user cancels at one of the questions
 	 */
 	void run(SetupContext context, Prompter prompter);
 

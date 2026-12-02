@@ -13,9 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
-import io.opencelium.core.setup.ConfigLocations;
-import io.opencelium.core.setup.SetupCancelledException;
-import io.opencelium.core.setup.SetupContext;
+import io.opencelium.core.setup.files.ConfigLocations;
+import io.opencelium.core.setup.exit.SetupCancelledException;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.core.setup.values.ValueSource;
 import io.opencelium.core.setup.values.SetupValues;

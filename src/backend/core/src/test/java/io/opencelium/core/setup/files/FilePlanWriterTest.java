@@ -13,7 +13,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import io.opencelium.core.setup.SetupCancelledException;
+import io.opencelium.core.setup.exit.SetupCancelledException;
 import io.opencelium.core.testsupport.fake.RecordingAction;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -1,4 +1,4 @@
-package io.opencelium.core.setup;
+package io.opencelium.core.setup.files;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

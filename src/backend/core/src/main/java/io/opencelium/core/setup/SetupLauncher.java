@@ -20,15 +20,18 @@ import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.core.setup.exit.SetupCancelledException;
+import io.opencelium.core.setup.exit.SetupFailedException;
+import io.opencelium.core.setup.files.ConfigLocations;
 import io.opencelium.core.setup.files.YmlRenderer;
-import io.opencelium.core.setup.values.EnvironmentSnapshot;
-import io.opencelium.core.setup.values.ValueSource;
-import io.opencelium.core.setup.values.SetupValues;
-import io.opencelium.core.setup.values.SetupFile;
-import io.opencelium.core.setup.values.SetupFileTemplate;
 import io.opencelium.core.setup.prompt.ConsoleIo;
 import io.opencelium.core.setup.prompt.ConsolePrompter;
 import io.opencelium.core.setup.steps.SetupStep;
+import io.opencelium.core.setup.values.EnvironmentSnapshot;
+import io.opencelium.core.setup.values.SetupFile;
+import io.opencelium.core.setup.values.SetupFileTemplate;
+import io.opencelium.core.setup.values.SetupValues;
+import io.opencelium.core.setup.values.ValueSource;
 
 import io.opencelium.core.setup.LaunchDecision.Kind;
 
@@ -177,7 +180,7 @@ public final class SetupLauncher {
 			return OptionalInt.of(0);
 		}
 		if (decision.kind() == Kind.TEMPLATE) {
-			out.print(SetupFileTemplate.render(steps));
+			out.print(SetupFileTemplate.render(steps.stream().flatMap(step -> step.questions().stream()).toList()));
 			out.flush();
 			return OptionalInt.of(0);
 		}

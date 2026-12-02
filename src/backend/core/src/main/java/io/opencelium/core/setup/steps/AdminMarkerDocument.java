@@ -1,4 +1,4 @@
-package io.opencelium.core.setup;
+package io.opencelium.core.setup.steps;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -19,6 +19,6 @@ public record AdminMarkerDocument(@Id String tenantId, String adminUsername) {
 
 	static final String ID = "_id";
 
-	static final String ADMIN_USERNAME = "adminUsername";
+	public static final String ADMIN_USERNAME = "adminUsername";
 
 }

@@ -18,9 +18,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.secrets.keys.KeyStartupException;
-import io.opencelium.core.setup.SetupCancelledException;
-import io.opencelium.core.setup.SetupContext;
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupCancelledException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.files.PlannedAction;
 import io.opencelium.core.setup.files.SetupActionException;
 import io.opencelium.core.setup.prompt.ConsolePrompter;

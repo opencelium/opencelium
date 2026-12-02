@@ -213,7 +213,7 @@ class BuildRulesTest {
 			"io.opencelium.core.secrets.keys.WrappedDekRepository", "io.opencelium.core.secrets.keys.SigningKeyLoader",
 			// the setup wizard with its own MongoDB client, and the admin marker of the completion runner
 			"io.opencelium.core.user.AdminLookup", "io.opencelium.core.secrets.keys.WrappedDekProbe",
-			"io.opencelium.core.setup.AdminMarker", "io.opencelium.core.setup.AdminMarkerRepository");
+			"io.opencelium.core.setup.steps.AdminMarker", "io.opencelium.core.setup.steps.AdminMarkerRepository");
 
 	private static final DescribedPredicate<JavaClass> NAMED = describe("are named outside the rule",
 			type -> OUTSIDE_THE_TENANT_RULE.contains(type.getName().replaceFirst("\\$.*", "")));

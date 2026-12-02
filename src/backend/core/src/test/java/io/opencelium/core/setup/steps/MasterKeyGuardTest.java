@@ -28,7 +28,7 @@ import io.opencelium.core.secrets.keys.KeyStartupException;
 import io.opencelium.core.secrets.keys.RootKeyResolver;
 import io.opencelium.core.secrets.keys.WrappedDek;
 import io.opencelium.core.secrets.keys.WrappedDekProbe;
-import io.opencelium.core.setup.SetupFailedException;
+import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.values.EnvironmentSnapshot;
 import io.opencelium.core.testsupport.LocalMongo;
 

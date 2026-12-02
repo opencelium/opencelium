@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import io.opencelium.core.setup.exit.SetupFailedException;
+
 /**
  * The command line of {@code java -jar oc-app.jar}, split into what the setup understands and what goes to Spring
  * Boot. The setup's own parts are one optional {@link Subcommand}, {@code --file <path>} (also
