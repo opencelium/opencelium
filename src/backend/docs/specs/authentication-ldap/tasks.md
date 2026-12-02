@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start an OpenLDAP container with a bind DN and a bind password. 2. Save the LDAP configuration with the correct bind password: the response is 200. 3. Save it with a wrong bind password: the problem is `ldap-bind-refused`. 4. Run `nc -lk 1389`, and save `ldap://localhost:1389` with the plain-LDAP option and a timeout of 2. 5. The problem is `no-ldap-server` after approximately 2 seconds, and a read shows the configuration of step 2.
 - **Size:** approximately 330 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): log in with the account of the LDAP directory
 - **Criteria:** AL-02, AL-03, AL-04, AL-05, AL-06, AL-07 (no LDAP server that answers; the test of the total wait is in task 4), AL-09 (the login)

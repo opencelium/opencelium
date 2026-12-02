@@ -2,13 +2,16 @@ package io.opencelium.core.auth.ldap;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
 import org.bson.types.Binary;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +33,9 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
+import io.opencelium.core.testsupport.fake.FakeLdapDirectory;
+import io.opencelium.core.testsupport.fake.FakeLdapDirectory.Bind;
+import io.opencelium.core.testsupport.fake.SilentLdapServer;
 
 import static io.opencelium.core.testsupport.SettingsRequests.field;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,7 +52,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * server URL must give the bind password again. The secrets collection keeps only the bind password of the saved LDAP
  * configuration, and the plaintext of a bind password is in no other place.
  * <p>
- * While a server URL with {@code ldap} exists, each save writes a warning to the application log.
+ * A save binds with the bind DN and the bind password of the change, also a kept bind password, at the server URLs of
+ * the change in their order. A server that refuses the bind gives the problem {@code ldap-bind-refused}, and no server
+ * URL that answers within the timeout of the change gives {@code no-ldap-server}; in the 2 cases core keeps the stored
+ * LDAP configuration, no response and no log line shows the bind password or the bind DN, and the response shows no
+ * server URL. A server that gives no answer moves the bind to the next server URL. The successful saves go to
+ * in-memory LDAP directories with plain LDAP, because no LDAP server of a test has a certificate that the JVM trusts.
+ * A change that the form refuses sends no bind.
+ * <p>
+ * While a server URL with {@code ldap} exists, each save writes a warning to the application log. A refused save
+ * writes no warning.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -59,9 +74,15 @@ class LdapDirectoriesEndpointTest {
 
 	private static final String SECOND_LDAPS_URL = "ldaps://dir2.example.com:636";
 
-	private static final String THIRD_LDAPS_URL = "ldaps://dir3.example.com:636";
-
 	private static final String LDAP_URL = "ldap://dir1.example.com:389";
+
+	private static final String BIND_DN = "cn=reader," + FakeLdapDirectory.BASE_DN;
+
+	/** The timeout of the change in the cases with a server that never answers, far below the default of 5 seconds. */
+	private static final int SHORT_TIMEOUT_SECONDS = 1;
+
+	/** The longest wait of a save at 1 server that never answers with the short timeout, with a margin. */
+	private static final Duration SHORT_TIMEOUT_AND_A_MARGIN = Duration.ofSeconds(4);
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -81,23 +102,44 @@ class LdapDirectoriesEndpointTest {
 
 	private final String bindPassword = newBindPassword();
 
+	/** 3 LDAP directories that accept the bind DN and the bind password of the case. */
+	private FakeLdapDirectory directory;
+
+	private FakeLdapDirectory secondDirectory;
+
+	private FakeLdapDirectory thirdDirectory;
+
 	@BeforeEach
 	void removeTheSettingsOfAnotherTest() {
 		mongo.getCollection("settings").deleteMany(new Document());
 		mongo.getCollection("secrets").deleteMany(new Document());
 	}
 
+	@BeforeEach
+	void startTheLdapDirectories() {
+		directory = new FakeLdapDirectory(BIND_DN, bindPassword);
+		secondDirectory = new FakeLdapDirectory(BIND_DN, bindPassword);
+		thirdDirectory = new FakeLdapDirectory(BIND_DN, bindPassword);
+	}
+
+	@AfterEach
+	void stopTheLdapDirectories() {
+		directory.close();
+		secondDirectory.close();
+		thirdDirectory.close();
+	}
+
 	@Test
 	void patchMasksTheBindPasswordWhenAnAdminSavesTheLdapConfiguration() {
 		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword));
+				plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword)));
 
 		assertThat(change).hasStatusOk();
 		assertThat(change).bodyJson().extractingPath(field(KEY, "value")).asArray().hasSize(1);
 		assertThat(change).bodyJson().extractingPath(item("id")).isEqualTo("corp");
 		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray()
-			.containsExactly(LDAPS_URL, SECOND_LDAPS_URL);
-		assertThat(change).bodyJson().extractingPath(item("bind-dn")).isEqualTo("cn=reader,dc=example,dc=com");
+			.containsExactly(directory.url(), secondDirectory.url());
+		assertThat(change).bodyJson().extractingPath(item("bind-dn")).isEqualTo(BIND_DN);
 		assertThat(change).bodyJson().extractingPath(item("bind-password")).isEqualTo("****");
 		assertThat(change).bodyJson().extractingPath(item("user-search-base")).isEqualTo("ou=people,dc=example,dc=com");
 		assertThat(change).bodyJson().extractingPath(item("user-search-filter")).isEqualTo("(uid={0})");
@@ -110,7 +152,7 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void getMasksTheBindPasswordWhenTheLdapConfigurationIsSaved() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)))
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword))))
 			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String secretId = theOnlySecretId();
@@ -119,23 +161,47 @@ class LdapDirectoriesEndpointTest {
 
 		assertThat(read).hasStatusOk();
 		assertThat(read).bodyJson().extractingPath(item("server-urls")).asArray()
-			.containsExactly(LDAPS_URL, SECOND_LDAPS_URL);
+			.containsExactly(directory.url(), secondDirectory.url());
 		assertThat(read).bodyJson().extractingPath(item("bind-password")).isEqualTo("****");
 		assertThat(read).bodyText().doesNotContain(bindPassword).doesNotContain(secretId);
 	}
 
 	@Test
-	void patchGivesTheDefaultTimeoutAndTurnsThePlainLdapOptionOffWhenTheConfigurationDoesNotGiveThem() {
+	void patchGivesTheDefaultTimeoutWhenTheConfigurationDoesNotGiveIt() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
-		MvcTestResult change = save(admin, directory(List.of(LDAPS_URL), bindPassword));
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(directory.url()), bindPassword)));
 
 		assertThat(change).hasStatusOk();
 		assertThat(change).bodyJson().extractingPath(item("timeout-seconds")).isEqualTo(5);
-		assertThat(change).bodyJson().extractingPath(item("plain-ldap")).isEqualTo(false);
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
 		assertThat(read).bodyJson().extractingPath(item("timeout-seconds")).isEqualTo(5);
+	}
+
+	/**
+	 * A save with {@code ldaps} needs an LDAP server with a certificate that the JVM trusts, and no test has one. A
+	 * save with {@code ldap} needs the plain-LDAP option. Thus the stored LDAP configuration without the option is in
+	 * the settings document before the read, in the form of a save.
+	 */
+	@Test
+	void getTurnsThePlainLdapOptionOffAndGivesTheDefaultTimeoutWhenTheStoredConfigurationDoesNotGiveThem() {
+		Document stored = new Document("id", "corp").append("server-urls", List.of(LDAPS_URL))
+			.append("bind-dn", BIND_DN)
+			.append("bind-password", new Document("owner", "system").append("id", UUID.randomUUID().toString()))
+			.append("user-search-base", "ou=people,dc=example,dc=com")
+			.append("user-search-filter", "(uid={0})")
+			.append("username-attribute", "uid")
+			.append("email-attribute", "mail");
+		mongo.getCollection("settings").replaceOne(new Document("_id", "installation"),
+				new Document("_id", "installation").append("ldap", new Document("directories", List.of(stored))),
+				new ReplaceOptions().upsert(true));
+
+		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(read).hasStatusOk();
+		assertThat(read).bodyJson().extractingPath(item("server-urls")).asArray().containsExactly(LDAPS_URL);
 		assertThat(read).bodyJson().extractingPath(item("plain-ldap")).isEqualTo(false);
+		assertThat(read).bodyJson().extractingPath(item("timeout-seconds")).isEqualTo(5);
 	}
 
 	@Test
@@ -143,7 +209,7 @@ class LdapDirectoriesEndpointTest {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
 		for (int timeout : new int[] { 1, 30 }) {
-			MvcTestResult change = save(admin, with(directory(List.of(LDAPS_URL), newBindPassword()),
+			MvcTestResult change = save(admin, with(plainLdap(directory(List.of(directory.url()), bindPassword)),
 					"timeout-seconds", timeout));
 
 			assertThat(change).as("the save with the timeout %d", timeout).hasStatusOk();
@@ -192,7 +258,8 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void patchDeletesTheBindPasswordWhenTheChangeHasNoLdapConfiguration() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL), bindPassword))).as("the save of the LDAP configuration")
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), bindPassword))))
+			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 
 		MvcTestResult change = save(admin);
@@ -239,13 +306,13 @@ class LdapDirectoriesEndpointTest {
 	void patchKeepsAnLdapServerUrlWhenThePlainLdapOptionIsOn() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
-		MvcTestResult change = save(admin, plainLdap(directory(List.of(LDAP_URL), bindPassword)));
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(directory.url()), bindPassword)));
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray().containsExactly(LDAP_URL);
+		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray().containsExactly(directory.url());
 		assertThat(change).bodyJson().extractingPath(item("plain-ldap")).isEqualTo(true);
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
-		assertThat(read).bodyJson().extractingPath(item("server-urls")).asArray().containsExactly(LDAP_URL);
+		assertThat(read).bodyJson().extractingPath(item("server-urls")).asArray().containsExactly(directory.url());
 		assertThat(read).bodyJson().extractingPath(item("plain-ldap")).isEqualTo(true);
 	}
 
@@ -263,23 +330,15 @@ class LdapDirectoriesEndpointTest {
 	void patchWritesTheWarningToTheApplicationLogAtEachSaveWhenAServerUrlHasLdap(CapturedOutput output) {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
-		assertThat(save(admin, plainLdap(directory(List.of(LDAP_URL), bindPassword)))).as("the first save")
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), bindPassword)))).as("the first save")
 			.hasStatusOk();
 		assertThat(warningLines(output)).as("the warnings after the first save").hasSize(1);
-		assertThat(save(admin, plainLdap(directory(List.of(LDAP_URL), null)))).as("the second save").hasStatusOk();
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), null)))).as("the second save")
+			.hasStatusOk();
 
 		assertThat(warningLines(output)).as("the warnings after the second save").hasSize(2)
 			.allSatisfy(line -> assertThat(line).contains(" WARN "));
 		assertThat(output.getAll()).doesNotContain(bindPassword);
-	}
-
-	@Test
-	void patchWritesNoWarningWhenEachServerUrlHasLdaps(CapturedOutput output) {
-		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				plainLdap(directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)));
-
-		assertThat(change).hasStatusOk();
-		assertThat(warningLines(output)).isEmpty();
 	}
 
 	@Test
@@ -294,11 +353,12 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void patchGivesInvalidSettingsWhenTheBindPasswordIsTheMask() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL), bindPassword))).as("the save of the LDAP configuration")
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), bindPassword))))
+			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String secretId = theOnlySecretId();
 
-		MvcTestResult change = save(admin, directory(List.of(LDAPS_URL), "****"));
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(directory.url()), "****")));
 
 		assertInvalidValue(change);
 		assertThat(theOnlySecretId()).as("the kept bind password").isEqualTo(secretId);
@@ -308,13 +368,14 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void patchKeepsTheBindPasswordWhenTheConfigurationHasNoBindPasswordAndTheSameServerUrls() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)))
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword))))
 			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String secretId = theOnlySecretId();
 
-		MvcTestResult change = save(admin, with(directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), null),
-				"user-search-base", "ou=staff,dc=example,dc=com"));
+		MvcTestResult change = save(admin,
+				with(plainLdap(directory(List.of(directory.url(), secondDirectory.url()), null)), "user-search-base",
+						"ou=staff,dc=example,dc=com"));
 
 		assertThat(change).hasStatusOk();
 		assertThat(change).bodyJson().extractingPath(item("user-search-base")).isEqualTo("ou=staff,dc=example,dc=com");
@@ -326,15 +387,16 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void patchKeepsTheBindPasswordWhenTheConfigurationRemovesAServerUrlWithoutABindPassword() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)))
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword))))
 			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String secretId = theOnlySecretId();
 
-		MvcTestResult change = save(admin, directory(List.of(SECOND_LDAPS_URL), null));
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(secondDirectory.url()), null)));
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray().containsExactly(SECOND_LDAPS_URL);
+		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray()
+			.containsExactly(secondDirectory.url());
 		assertThat(theOnlySecretId()).as("the kept bind password").isEqualTo(secretId);
 		assertThat(storedSecretId()).isEqualTo(secretId);
 	}
@@ -342,18 +404,18 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void patchKeepsTheBindPasswordAndTheNewOrderWhenTheConfigurationGivesTheServerUrlsInAnotherOrder() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)))
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword))))
 			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String secretId = theOnlySecretId();
 
-		MvcTestResult change = save(admin, directory(List.of(SECOND_LDAPS_URL, LDAPS_URL), null));
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(secondDirectory.url(), directory.url()), null)));
 
 		assertThat(change).hasStatusOk();
 		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray()
-			.containsExactly(SECOND_LDAPS_URL, LDAPS_URL);
+			.containsExactly(secondDirectory.url(), directory.url());
 		assertThat(SettingsRequests.read(mvc, admin)).bodyJson().extractingPath(item("server-urls")).asArray()
-			.containsExactly(SECOND_LDAPS_URL, LDAPS_URL);
+			.containsExactly(secondDirectory.url(), directory.url());
 		assertThat(theOnlySecretId()).as("the kept bind password").isEqualTo(secretId);
 		assertThat(storedSecretId()).isEqualTo(secretId);
 	}
@@ -361,49 +423,51 @@ class LdapDirectoriesEndpointTest {
 	@Test
 	void patchGivesInvalidSettingsWhenTheConfigurationAddsAServerUrlWithoutABindPassword() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)))
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword))))
 			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String secretId = theOnlySecretId();
 
-		MvcTestResult change = save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL, THIRD_LDAPS_URL), null));
+		MvcTestResult change = save(admin,
+				plainLdap(directory(List.of(directory.url(), secondDirectory.url(), thirdDirectory.url()), null)));
 
 		assertInvalidValue(change);
 		assertThat(SettingsRequests.read(mvc, admin)).bodyJson().extractingPath(item("server-urls")).asArray()
-			.containsExactly(LDAPS_URL, SECOND_LDAPS_URL);
+			.containsExactly(directory.url(), secondDirectory.url());
 		assertThat(theOnlySecretId()).as("the kept bind password").isEqualTo(secretId);
 	}
 
 	@Test
 	void patchGivesInvalidSettingsWhenTheConfigurationReplacesAServerUrlWithoutABindPassword() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)))
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword))))
 			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String secretId = theOnlySecretId();
 
-		MvcTestResult change = save(admin, directory(List.of(LDAPS_URL, THIRD_LDAPS_URL), null));
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(directory.url(), thirdDirectory.url()), null)));
 
 		assertInvalidValue(change);
 		assertThat(SettingsRequests.read(mvc, admin)).bodyJson().extractingPath(item("server-urls")).asArray()
-			.containsExactly(LDAPS_URL, SECOND_LDAPS_URL);
+			.containsExactly(directory.url(), secondDirectory.url());
 		assertThat(theOnlySecretId()).as("the kept bind password").isEqualTo(secretId);
 	}
 
 	@Test
 	void patchKeepsANewServerUrlAndDeletesTheReplacedBindPasswordWhenTheConfigurationGivesTheBindPasswordAgain() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		assertThat(save(admin, directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), bindPassword)))
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword))))
 			.as("the save of the LDAP configuration")
 			.hasStatusOk();
 		String replacedId = theOnlySecretId();
 
-		MvcTestResult change = save(admin,
-				directory(List.of(LDAPS_URL, SECOND_LDAPS_URL, THIRD_LDAPS_URL), newBindPassword()));
+		// The LDAP directories accept only the bind password of the case, so the change gives it again.
+		MvcTestResult change = save(admin, plainLdap(
+				directory(List.of(directory.url(), secondDirectory.url(), thirdDirectory.url()), bindPassword)));
 
 		assertThat(change).hasStatusOk();
 		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray()
-			.containsExactly(LDAPS_URL, SECOND_LDAPS_URL, THIRD_LDAPS_URL);
+			.containsExactly(directory.url(), secondDirectory.url(), thirdDirectory.url());
 		String newId = theOnlySecretId();
 		assertThat(newId).isNotEqualTo(replacedId);
 		assertThat(storedSecretId()).isEqualTo(newId);
@@ -413,7 +477,7 @@ class LdapDirectoriesEndpointTest {
 	void patchKeepsTheBindPasswordOnlyAsASecretOfTheInstallationWhenAnAdminSavesTheLdapConfiguration(
 			CapturedOutput output) {
 		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				directory(List.of(LDAPS_URL), bindPassword));
+				plainLdap(directory(List.of(directory.url()), bindPassword)));
 
 		assertThat(change).hasStatusOk();
 		String secretId = theOnlySecretId();
@@ -426,6 +490,151 @@ class LdapDirectoriesEndpointTest {
 			}
 		}
 		assertThat(output.getAll()).doesNotContain(bindPassword);
+	}
+
+	@Test
+	void patchBindsOnceWithTheBindDnOfTheChangeWhenAnAdminSavesTheLdapConfiguration() {
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				plainLdap(directory(List.of(directory.url()), bindPassword)));
+
+		assertThat(change).hasStatusOk();
+		assertThat(directory.binds()).containsExactly(Bind.of(BIND_DN, true));
+	}
+
+	@Test
+	void patchGivesLdapBindRefusedAndKeepsNothingWhenTheBindPasswordIsWrong(CapturedOutput output) {
+		String wrongPassword = newBindPassword();
+
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				plainLdap(directory(List.of(directory.url()), wrongPassword)));
+
+		assertBindRefused(change);
+		assertThat(directory.binds()).containsExactly(Bind.of(BIND_DN, false));
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
+		assertThat(change).bodyText().doesNotContain(wrongPassword);
+		assertThat(output.getAll()).doesNotContain(wrongPassword);
+	}
+
+	@Test
+	void patchGivesLdapBindRefusedAndLogsNoBindDnWhenTheBindDnIsUnknown(CapturedOutput output) {
+		String unknownName = UUID.randomUUID().toString();
+		String unknownDn = "cn=" + unknownName + "," + FakeLdapDirectory.BASE_DN;
+
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				with(plainLdap(directory(List.of(directory.url()), bindPassword)), "bind-dn", unknownDn));
+
+		assertBindRefused(change);
+		assertThat(directory.binds()).containsExactly(Bind.of(unknownDn, false));
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+		assertThat(change).bodyText().doesNotContain(unknownName).doesNotContain(bindPassword);
+		assertThat(output.getAll()).doesNotContain(unknownName).doesNotContain(bindPassword);
+	}
+
+	@Test
+	void patchKeepsTheStoredConfigurationAndItsBindPasswordWhenTheLdapServerRefusesTheBind() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), bindPassword))))
+			.as("the save of the LDAP configuration")
+			.hasStatusOk();
+		String secretId = theOnlySecretId();
+
+		MvcTestResult change = save(admin, with(plainLdap(directory(List.of(directory.url()), newBindPassword())),
+				"user-search-base", "ou=staff,dc=example,dc=com"));
+
+		assertBindRefused(change);
+		MvcTestResult read = SettingsRequests.read(mvc, admin);
+		assertThat(read).bodyJson().extractingPath(item("user-search-base")).isEqualTo("ou=people,dc=example,dc=com");
+		assertThat(theOnlySecretId()).as("the kept bind password").isEqualTo(secretId);
+		assertThat(storedSecretId()).isEqualTo(secretId);
+	}
+
+	@Test
+	void patchGivesNoLdapServerWithinTheTimeoutOfTheChangeWhenTheServerNeverAnswers(CapturedOutput output) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), bindPassword))))
+			.as("the save of the LDAP configuration")
+			.hasStatusOk();
+		String secretId = theOnlySecretId();
+		// The bind DN and the bind password of the change are new and random, so that their absence in the response
+		// and in the log means something.
+		String changedName = UUID.randomUUID().toString();
+		String changedPassword = newBindPassword();
+
+		try (SilentLdapServer silent = new SilentLdapServer()) {
+			long start = System.nanoTime();
+			MvcTestResult change = save(admin,
+					with(with(plainLdap(directory(List.of(silent.ldapUrl()), changedPassword)), "timeout-seconds",
+							SHORT_TIMEOUT_SECONDS), "bind-dn", "cn=" + changedName + "," + FakeLdapDirectory.BASE_DN));
+			Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+			assertNoLdapServer(change);
+			assertThat(waited).as("the wait of the save, far below the default timeout")
+				.isLessThan(SHORT_TIMEOUT_AND_A_MARGIN);
+			assertThat(silent.connections()).as("the connections to the server that never answers").isPositive();
+			assertThat(change).bodyText()
+				.doesNotContain(silent.ldapUrl())
+				.doesNotContain("127.0.0.1")
+				.doesNotContain(changedName)
+				.doesNotContain(changedPassword);
+			assertThat(output.getAll()).doesNotContain(changedName).doesNotContain(changedPassword);
+		}
+		MvcTestResult read = SettingsRequests.read(mvc, admin);
+		assertThat(read).bodyJson().extractingPath(item("server-urls")).asArray().containsExactly(directory.url());
+		assertThat(read).bodyJson().extractingPath(item("timeout-seconds")).isEqualTo(5);
+		assertThat(theOnlySecretId()).as("the kept bind password").isEqualTo(secretId);
+	}
+
+	@Test
+	void patchSavesTheConfigurationWhenTheFirstServerNeverAnswersAndTheSecondServerAcceptsTheBind() {
+		try (SilentLdapServer silent = new SilentLdapServer()) {
+			MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+					with(plainLdap(directory(List.of(silent.ldapUrl(), directory.url()), bindPassword)),
+							"timeout-seconds", SHORT_TIMEOUT_SECONDS));
+
+			assertThat(change).hasStatusOk();
+			assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray()
+				.containsExactly(silent.ldapUrl(), directory.url());
+		}
+		assertThat(directory.binds()).containsExactly(Bind.of(BIND_DN, true));
+	}
+
+	@Test
+	void patchBindsWithTheKeptBindPasswordWhenTheConfigurationHasNoBindPasswordAndTheSameServerUrls() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), bindPassword))))
+			.as("the save of the LDAP configuration")
+			.hasStatusOk();
+
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(directory.url()), null)));
+
+		assertThat(change).hasStatusOk();
+		assertThat(directory.binds()).as("the binds of the 2 saves")
+			.containsExactly(Bind.of(BIND_DN, true), Bind.of(BIND_DN, true));
+	}
+
+	@Test
+	void patchSendsNoBindWhenTheConfigurationAddsAServerUrlWithoutABindPassword() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, plainLdap(directory(List.of(directory.url()), bindPassword))))
+			.as("the save of the LDAP configuration")
+			.hasStatusOk();
+		assertThat(directory.binds()).as("the bind of the save").hasSize(1);
+
+		MvcTestResult change = save(admin, plainLdap(directory(List.of(directory.url(), secondDirectory.url()), null)));
+
+		assertInvalidValue(change);
+		assertThat(directory.binds()).as("the binds at the stored server URL after the refused change").hasSize(1);
+		assertThat(secondDirectory.binds()).as("the binds at the new server URL").isEmpty();
+	}
+
+	@Test
+	void patchWritesNoWarningWhenTheLdapServerRefusesTheBind(CapturedOutput output) {
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				plainLdap(directory(List.of(directory.url()), newBindPassword())));
+
+		assertBindRefused(change);
+		assertThat(warningLines(output)).isEmpty();
 	}
 
 	/** A change of the LDAP configuration with the items, as the HTTP client sends it. */
@@ -442,7 +651,7 @@ class LdapDirectoriesEndpointTest {
 		Map<String, Object> directory = new LinkedHashMap<>();
 		directory.put("id", "corp");
 		directory.put("server-urls", serverUrls);
-		directory.put("bind-dn", "cn=reader,dc=example,dc=com");
+		directory.put("bind-dn", BIND_DN);
 		if (bindPassword != null) {
 			directory.put("bind-password", bindPassword);
 		}
@@ -483,6 +692,23 @@ class LdapDirectoriesEndpointTest {
 		assertThat(change).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
 		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo(KEY);
 		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("invalid-value");
+	}
+
+	/** The error {@code invalid-settings} with 1 incorrect setting key, the LDAP configuration whose bind is refused. */
+	private static void assertBindRefused(MvcTestResult change) {
+		assertProblemOfTheLdapConfiguration(change, "ldap-bind-refused");
+	}
+
+	/** The error {@code invalid-settings} with 1 incorrect setting key, the LDAP configuration without a server. */
+	private static void assertNoLdapServer(MvcTestResult change) {
+		assertProblemOfTheLdapConfiguration(change, "no-ldap-server");
+	}
+
+	private static void assertProblemOfTheLdapConfiguration(MvcTestResult change, String problem) {
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo(KEY);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo(problem);
 	}
 
 	/** The ID of the 1 secret of the secrets collection; the assertion fails when the collection has another number. */

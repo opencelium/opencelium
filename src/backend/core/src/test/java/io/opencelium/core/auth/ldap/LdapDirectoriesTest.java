@@ -16,6 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code ldaps}, a server URL with {@code ldap} needs the plain-LDAP option, which is off by default, a list of server
  * URLs does not mix {@code ldap} and {@code ldaps}, and the cloud mode has no LDAP configuration. The items of the
  * cases have the form of a change that the list of the setting accepts.
+ * <p>
+ * The warning of the save and of the start depends only on whether a server URL has {@code ldap}: a configuration
+ * with only {@code ldaps} server URLs gets no warning.
  */
 class LdapDirectoriesTest {
 
@@ -111,6 +114,19 @@ class LdapDirectoriesTest {
 		var cloud = new LdapDirectories(DeploymentMode.CLOUD);
 
 		assertThat(cloud.validate(List.of(directory(List.of(LDAPS_URL), false)))).isFalse();
+	}
+
+	@Test
+	void hasPlainServerUrlIsFalseWhenEachServerUrlHasLdaps() {
+		assertThat(LdapDirectories.hasPlainServerUrl(List.of(directory(List.of(LDAPS_URL, SECOND_LDAPS_URL), true))))
+			.isFalse();
+	}
+
+	@Test
+	void hasPlainServerUrlIsTrueWhenAServerUrlHasLdap() {
+		assertThat(LdapDirectories.hasPlainServerUrl(List.of(directory(List.of(LDAP_URL), true)))).isTrue();
+		assertThat(LdapDirectories.hasPlainServerUrl(List.of(directory(List.of(LDAP_URL, SECOND_LDAP_URL), true))))
+			.isTrue();
 	}
 
 	@Test
