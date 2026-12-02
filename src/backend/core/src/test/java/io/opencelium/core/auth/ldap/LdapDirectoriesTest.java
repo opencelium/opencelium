@@ -68,6 +68,21 @@ class LdapDirectoriesTest {
 		}
 	}
 
+	/**
+	 * The LDAP provider of the JDK reads a space in a server URL as the start of a second server URL, so such a text
+	 * would send the bind password to a second server in 1 request.
+	 */
+	@Test
+	void validateRefusesAServerUrlWhenItHasASpace() {
+		for (String url : new String[] { LDAPS_URL + " " + SECOND_LDAPS_URL, LDAPS_URL + " ", " " + LDAPS_URL }) {
+			assertThat(selfHost.validate(List.of(directory(List.of(url), false)))).as("the server URL \"%s\"", url)
+				.isFalse();
+		}
+		assertThat(selfHost.validate(List.of(directory(List.of(LDAP_URL + " " + SECOND_LDAP_URL), true))))
+			.as("2 ldap server URLs in 1 text with the plain-LDAP option")
+			.isFalse();
+	}
+
 	@Test
 	void validateRefusesTheConfigurationWhenOneOfTwoServerUrlsHasAnotherScheme() {
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAPS_URL, "https://dir2.example.com"), false))))

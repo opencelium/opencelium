@@ -6,11 +6,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
-
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
 
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.settings.SettingList;
@@ -31,8 +27,7 @@ import io.opencelium.core.settings.SettingType;
  * <li>The deployment mode is the self-host mode: the cloud mode has no LDAP login strategy, so it refuses each LDAP
  * configuration.</li>
  * </ul>
- * A value that the rule accepts and that has a server URL with {@code ldap} writes {@link #PLAIN_LDAP_WARNING} to the
- * application log, so that each save of such a configuration leaves 1 warning.
+ * The rule examines the value of the change alone, so it calls no other system and writes no log.
  */
 final class LdapDirectories implements SettingRule {
 
@@ -89,8 +84,6 @@ final class LdapDirectories implements SettingRule {
 
 	private static final String LDAPS = "ldaps";
 
-	private static final Log log = LogFactory.getLog(LdapDirectories.class);
-
 	private final DeploymentMode mode;
 
 	LdapDirectories(DeploymentMode mode) {
@@ -113,22 +106,6 @@ final class LdapDirectories implements SettingRule {
 			return false;
 		}
 		return directories.stream().allMatch(directory -> directory instanceof Map<?, ?> fields && isValid(fields));
-	}
-
-	/**
-	 * The problem of the form rules, and for a value that passes them and has a server URL with {@code ldap}, the
-	 * warning in the application log.
-	 *
-	 * @param value  the items of a change, whose form the list of the setting accepts
-	 * @param stored not used: the rules examine the value of the change alone
-	 */
-	@Override
-	public Optional<String> problemOf(Object value, Object stored) {
-		Optional<String> problem = SettingRule.super.problemOf(value, stored);
-		if (problem.isEmpty() && hasPlainServerUrl(value)) {
-			log.warn(PLAIN_LDAP_WARNING);
-		}
-		return problem;
 	}
 
 	/**

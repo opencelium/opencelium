@@ -25,12 +25,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
-	implementation 'org.springframework.boot:spring-boot-starter-ldap'
 	implementation 'org.springframework.boot:spring-boot-starter-mongodb'
 	implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
-	implementation 'org.springframework.security:spring-security-ldap'
+	implementation 'org.springframework.ldap:spring-ldap-core'
 	// Core uses only ClientRegistration and OidcIdTokenValidator of this library, which do not need the OIDC SDK.
 	implementation('org.springframework.security:spring-security-oauth2-client') {
 		exclude group: 'com.nimbusds', module: 'oauth2-oidc-sdk'
@@ -43,7 +42,6 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-mongodb-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-restclient-test'
-	testImplementation 'org.springframework.boot:spring-boot-starter-ldap-test'
 	testImplementation 'com.unboundid:unboundid-ldapsdk'
 	testImplementation "org.springframework.modulith:spring-modulith-core:${springModulithVersion}"
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

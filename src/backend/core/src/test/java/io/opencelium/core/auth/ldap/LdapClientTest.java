@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import com.unboundid.ldap.sdk.ResultCode;
 import org.junit.jupiter.api.AfterEach;
@@ -182,6 +184,35 @@ class LdapClientTest {
 		assertThat(result).isInstanceOf(BindResult.Bound.class);
 		assertThat(first.binds()).containsExactly(Bind.of(BIND_DN, true));
 		assertThat(second.binds()).as("the binds at the second server").isEmpty();
+	}
+
+	@Test
+	void bindGivesNoServerAndStartsNoFurtherRequestWhenTheCallingThreadIsInterrupted() {
+		SilentLdapServer silent = silentServer();
+		FakeLdapDirectory directory = directory();
+		AtomicInteger requests = new AtomicInteger();
+		ThreadFactory virtualThreads = Thread.ofVirtual().factory();
+		LdapClient countingClient = new LdapClient(request -> {
+			requests.incrementAndGet();
+			return virtualThreads.newThread(request);
+		});
+
+		BindResult result;
+		boolean interruptedAfterTheBind;
+		Thread.currentThread().interrupt();
+		try {
+			result = countingClient.bind(List.of(silent.ldapUrl(), directory.url()), TIMEOUT, BIND_DN,
+					bindPassword.getBytes(StandardCharsets.UTF_8));
+		}
+		finally {
+			// Clears the flag, so that the next case runs on a thread without an interrupt.
+			interruptedAfterTheBind = Thread.interrupted();
+		}
+
+		assertThat(result).isInstanceOf(BindResult.NoServer.class);
+		assertThat(requests).as("the requests that the client started").hasValue(1);
+		assertThat(interruptedAfterTheBind).as("the interrupt flag after the bind").isTrue();
+		assertThat(directory.binds()).as("the binds at the second server").isEmpty();
 	}
 
 	/** A bind with the timeout of the cases, with new password bytes, as a caller gives them. */
