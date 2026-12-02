@@ -62,7 +62,7 @@ class FilterChainConfig {
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
 		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
-		return http.securityMatcher(LoginCodeController.PATH)
+		return http.securityMatcher(SessionController.LOGIN_CODE_PATH)
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse))

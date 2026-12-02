@@ -68,12 +68,9 @@ public final class SessionService {
 	 * @return the session JWT and the refresh token of the new session
 	 */
 	public IssuedTokens start(AuthenticatedUser user) {
-		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
-		Instant end = now.plus(SESSION_LIFETIME);
-		String sessionId = UUID.randomUUID().toString();
-		String tokenId = newTokenId();
-		sessions.insert(new SessionRecord(sessionId, user.tenantId().value(), user.userId(), tokenId, null, now, end));
-		return tokens.issue(new UserPrincipal(user.userId(), user.tenantId(), sessionId, user.roles()), tokenId, end);
+		SessionRecord session = newSession(user, null);
+		var principal = new UserPrincipal(user.userId(), user.tenantId(), session.id(), user.roles());
+		return tokens.issue(principal, session.tokenId(), session.endsAt());
 	}
 
 	/**
@@ -85,12 +82,9 @@ public final class SessionService {
 	 * @return the login code
 	 */
 	public String startForLoginCode(AuthenticatedUser user, String loginVerifierHash) {
-		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
-		String sessionId = UUID.randomUUID().toString();
-		String codeId = UUID.randomUUID().toString();
-		sessions.insert(new SessionRecord(sessionId, user.tenantId().value(), user.userId(), newTokenId(), codeId, now,
-				now.plus(SESSION_LIFETIME)));
-		return loginCodes.issue(user.userId(), user.tenantId(), sessionId, codeId, loginVerifierHash).getTokenValue();
+		String codeId = randomId();
+		SessionRecord session = newSession(user, codeId);
+		return loginCodes.issue(user.userId(), user.tenantId(), session.id(), codeId, loginVerifierHash).getTokenValue();
 	}
 
 	/**
@@ -106,26 +100,18 @@ public final class SessionService {
 	 *                                       was used already, or when the OpenCelium user is locked or deleted
 	 */
 	public IssuedTokens exchange(Jwt loginCode, String loginVerifier) {
-		String codeId = loginCode.getId();
-		String sessionId = loginCode.getClaimAsString(SessionTokens.SESSION_ID_CLAIM);
 		if (!hashMatches(loginVerifier, loginCode.getClaimAsString(LoginCodes.LOGIN_VERIFIER_HASH_CLAIM))) {
 			throw new InvalidLoginVerifierException();
 		}
-		SessionRecord session = sessions.findById(sessionId)
-				.orElseThrow(() -> new SessionEndedException("the session does not exist"));
-		// MongoDB removes a record after its end only approximately each 60 seconds.
-		if (!clock.instant().isBefore(session.endsAt())) {
-			throw new SessionEndedException("the session reached its end");
-		}
+		String codeId = loginCode.getId();
+		SessionRecord session = liveSession(loginCode);
 		if (!codeId.equals(session.codeId())) {
 			throw endSession(session, "a login code came a second time");
 		}
-		UserDocument user = users.findById(session.userId()).filter(found -> !found.locked())
-				.orElseThrow(() -> endSession(session, "the OpenCelium user is locked or deleted"));
-		if (!sessions.useLoginCode(sessionId, codeId)) {
+		UserPrincipal principal = principalOf(session);
+		if (!sessions.useLoginCode(session.id(), codeId)) {
 			throw endSession(session, "another exchange used the login code first");
 		}
-		var principal = new UserPrincipal(session.userId(), TenantId.of(session.tenantId()), sessionId, user.roles());
 		return tokens.issue(principal, session.tokenId(), session.endsAt());
 	}
 
@@ -137,24 +123,16 @@ public final class SessionService {
 	 *                               old one, or when the OpenCelium user is locked or deleted
 	 */
 	public IssuedTokens refresh(Jwt refreshToken) {
-		String sessionId = refreshToken.getClaimAsString(SessionTokens.SESSION_ID_CLAIM);
 		String tokenId = refreshToken.getId();
-		SessionRecord session = sessions.findById(sessionId)
-				.orElseThrow(() -> new SessionEndedException("the session does not exist"));
-		// MongoDB removes a record after its end only approximately each 60 seconds.
-		if (!clock.instant().isBefore(session.endsAt())) {
-			throw new SessionEndedException("the session reached its end");
-		}
+		SessionRecord session = liveSession(refreshToken);
 		if (!session.tokenId().equals(tokenId)) {
 			throw endSession(session, "an old refresh token came again");
 		}
-		UserDocument user = users.findById(session.userId()).filter(found -> !found.locked())
-				.orElseThrow(() -> endSession(session, "the OpenCelium user is locked or deleted"));
-		String newTokenId = newTokenId();
-		if (!sessions.replaceTokenId(sessionId, tokenId, newTokenId)) {
+		UserPrincipal principal = principalOf(session);
+		String newTokenId = randomId();
+		if (!sessions.replaceTokenId(session.id(), tokenId, newTokenId)) {
 			throw endSession(session, "another refresh used the refresh token first");
 		}
-		var principal = new UserPrincipal(session.userId(), TenantId.of(session.tenantId()), sessionId, user.roles());
 		return tokens.issue(principal, newTokenId, session.endsAt());
 	}
 
@@ -169,6 +147,46 @@ public final class SessionService {
 	}
 
 	/**
+	 * Inserts the record of a new session of the user, with a random ID and token ID, that ends
+	 * {@link #SESSION_LIFETIME} after now.
+	 *
+	 * @param codeId the code ID of the login code of the session, or {@code null} for a session without one
+	 */
+	private SessionRecord newSession(AuthenticatedUser user, String codeId) {
+		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+		var session = new SessionRecord(randomId(), user.tenantId().value(), user.userId(), randomId(), codeId, now,
+				now.plus(SESSION_LIFETIME));
+		sessions.insert(session);
+		return session;
+	}
+
+	/**
+	 * The record of the session of the token. MongoDB removes a record after its end only approximately each 60
+	 * seconds, so the end is checked here too.
+	 *
+	 * @throws SessionEndedException when the record does not exist or the session reached its end
+	 */
+	private SessionRecord liveSession(Jwt token) {
+		SessionRecord session = sessions.findById(token.getClaimAsString(SessionTokens.SESSION_ID_CLAIM))
+				.orElseThrow(() -> new SessionEndedException("the session does not exist"));
+		if (!clock.instant().isBefore(session.endsAt())) {
+			throw new SessionEndedException("the session reached its end");
+		}
+		return session;
+	}
+
+	/**
+	 * The principal of the session with the roles that its OpenCelium user has now.
+	 *
+	 * @throws SessionEndedException after it ended the session, when the user is locked or deleted
+	 */
+	private UserPrincipal principalOf(SessionRecord session) {
+		UserDocument user = users.findById(session.userId()).filter(found -> !found.locked())
+				.orElseThrow(() -> endSession(session, "the OpenCelium user is locked or deleted"));
+		return new UserPrincipal(session.userId(), TenantId.of(session.tenantId()), session.id(), user.roles());
+	}
+
+	/**
 	 * Deletes the session record. The reason names the session and its user: they are not secrets, and an operator
 	 * needs them to find the user of a refresh token that another person can have a copy of.
 	 */
@@ -178,7 +196,7 @@ public final class SessionService {
 				reason + " (session " + session.id() + ", OpenCelium user " + session.userId() + ")");
 	}
 
-	private static String newTokenId() {
+	private static String randomId() {
 		return UUID.randomUUID().toString();
 	}
 
