@@ -113,7 +113,7 @@ public final class SetupContext {
 		return Optional.ofNullable(mongoUri);
 	}
 
-	/** The URI of a server that the user chose; it replaces a connection from the environment. */
+	/** The URI of a server that the user chose; it replaces the connection of the environment or an earlier URI. */
 	public void setMongoUri(String mongoUri) {
 		this.mongoUri = mongoUri;
 		this.mongoConnection = null;
@@ -135,6 +135,7 @@ public final class SetupContext {
 
 	/**
 	 * The MongoDB connection that the MongoDB step chose: from the environment, or from the URI that the user chose.
+	 * The first read parses the chosen URI and keeps the connection, so each later step gets the same one.
 	 * The master key step, the admin step and the admin marker use its database, which the first start uses too.
 	 *
 	 * @throws SetupFailedException  with exit code 1 when the start would not accept the chosen URI
@@ -148,7 +149,8 @@ public final class SetupContext {
 			throw new IllegalStateException("The MongoDB step did not run.");
 		}
 		try {
-			return StaticMongoConnectionResolver.parseUri(mongoUri);
+			mongoConnection = StaticMongoConnectionResolver.parseUri(mongoUri);
+			return mongoConnection;
 		}
 		catch (BootstrapPropertyException ex) {
 			// Each parse of a mongodb+srv URI reads DNS, so it can fail here after the step accepted the URI.
