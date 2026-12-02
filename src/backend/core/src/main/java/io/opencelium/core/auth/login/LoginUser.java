@@ -9,6 +9,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.session.AuthenticatedUser;
+import io.opencelium.core.user.LdapUser;
 import io.opencelium.core.user.UserDocument;
 
 /**
@@ -19,17 +20,38 @@ import io.opencelium.core.user.UserDocument;
  * @param passwordHash the password hash of the user, never the password; {@link #toString()} does not show it
  * @param locked       a locked user starts no session
  * @param totpOn       the user confirmed a TOTP setup, so a correct password gives a TOTP challenge and no session
+ * @param ldapLinkDn   the DN of the LDAP link of the user, or {@code null} for a user without an LDAP link; only the
+ *                     LDAP login strategy logs in a user with an LDAP link. {@link #toString()} does not show it.
  */
 record LoginUser(String userId, TenantId tenantId, String username, String passwordHash, Set<String> roles,
-		boolean locked, boolean totpOn) implements UserDetails {
+		boolean locked, boolean totpOn, String ldapLinkDn) implements UserDetails {
 
 	LoginUser {
 		roles = roles == null ? Set.of() : Set.copyOf(roles);
 	}
 
+	/** A user without an LDAP link. */
+	LoginUser(String userId, TenantId tenantId, String username, String passwordHash, Set<String> roles,
+			boolean locked, boolean totpOn) {
+		this(userId, tenantId, username, passwordHash, roles, locked, totpOn, null);
+	}
+
 	static LoginUser of(UserDocument user) {
 		return new LoginUser(user.id(), TenantId.of(user.tenantId()), user.username(), user.passwordHash(), user.roles(),
-				user.locked(), user.isTotpOn());
+				user.locked(), user.isTotpOn(), user.ldapLink() == null ? null : user.ldapLink().dn());
+	}
+
+	/**
+	 * The user of a correct LDAP login, for the start of its session: the LDAP login strategy compares no password in
+	 * core, and an LDAP login has no TOTP.
+	 */
+	static LoginUser of(LdapUser user) {
+		return new LoginUser(user.id(), user.tenantId(), user.username(), null, user.roles(), false, false);
+	}
+
+	/** The user for the LDAP login strategy, which gives it back after a correct LDAP password. */
+	LdapUser ldapUser() {
+		return new LdapUser(userId, tenantId, username, roles);
 	}
 
 	/** The user for the start of a session: without the password hash, the lock and the TOTP state. */
@@ -57,7 +79,7 @@ record LoginUser(String userId, TenantId tenantId, String username, String passw
 		return !locked;
 	}
 
-	/** Without the password hash. */
+	/** Without the password hash and without the DN of the LDAP link. */
 	@Override
 	public String toString() {
 		return "LoginUser[userId=" + userId + ", tenant=" + tenantId + ", username=" + username + ", roles=" + roles

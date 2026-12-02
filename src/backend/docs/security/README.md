@@ -65,6 +65,47 @@ sequenceDiagram
     Note over U,BE: A wrong TOTP code gets the status code 401 and keeps the TOTP challenge.<br/>An unknown, used or ended TOTP challenge also gets the status code 401.<br/>In that case the frontend starts the login again with the password.
 ```
 
+## Self-hosted: LDAP login
+
+An LDAP OpenCelium user has no password in core: the LDAP directory examines the LDAP password. Core selects the login strategy from the OpenCelium user of the name:
+
+- An unknown username and an LDAP OpenCelium user get the LDAP login strategy.
+- Each other OpenCelium user gets only the local login strategy. Core sends no request to the LDAP directory.
+
+The LDAP login strategy reads the LDAP configuration at each LDAP login. For an LDAP OpenCelium user, core binds only with the DN of its LDAP link.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as User (Browser)
+    participant FE as Frontend
+    participant BE as Backend (LDAP login strategy, owns users + LDAP links in local DB)
+    participant L as LDAP directory
+
+    Note over U,L: SELF-HOST DEPLOYMENT — LDAP login
+
+    U->>FE: Enter username + LDAP password in OC login form
+    FE->>BE: POST /api/auth (username + password)
+    Note over BE: Find the OpenCelium user of the name<br/>A user without an LDAP link: local login strategy only<br/>Read the LDAP configuration
+    alt Unknown username
+        BE->>L: LDAP bind with the bind DN + bind password
+        L-->>BE: Bind accepted
+        BE->>L: Search below the user search base with the user search filter<br/>(the username is only a value in the filter)
+        L-->>BE: Exactly 1 LDAP account (DN, username, email)
+        BE->>L: LDAP bind with the DN of the LDAP account + LDAP password
+        L-->>BE: Bind accepted
+        Note over BE: Find the user with the LDAP link of the DN<br/>If no user has the LDAP link, make an LDAP OpenCelium user<br/>without a role and without a password
+    else LDAP OpenCelium user
+        BE->>L: LDAP bind with the DN of the LDAP link + LDAP password (no search)
+        L-->>BE: Bind accepted
+    end
+    Note over BE: Start the session
+    BE-->>FE: Session JWT + refresh token (each holds the tenant ID)
+    FE-->>U: Logged in, tenant context set
+
+    Note over U,L: A wrong LDAP password gets the status code 401 with invalid-credentials.<br/>0 or more than 1 LDAP account, an empty password and no LDAP configuration get the same response.<br/>Core sends no empty password to the LDAP directory.<br/>Without an LDAP configuration, core sends no request to the LDAP directory.<br/>If the LDAP server refuses the bind DN or the search, the response is also invalid-credentials.<br/>The same applies when the user search base or the user search filter is not valid.<br/>In that case, core writes a warning without a value to the application log.<br/>If no LDAP server answers, the response is the status code 503 with ldap-unavailable and no server URL.
+```
+
 ## Cloud: redirect flow (brokered)
 
 The Service Portal is the OIDC OP. It authenticates the users itself (portal-native credentials) or brokers Google and Apple. Core trusts only the portal issuer and keeps a non-authoritative shadow user row.

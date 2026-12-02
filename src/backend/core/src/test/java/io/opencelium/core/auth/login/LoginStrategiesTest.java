@@ -100,7 +100,7 @@ class LoginStrategiesTest {
 	@Test
 	void providersHaveTheLocalLoginStrategyWhenTheModeIsSelfHost() {
 		List<AuthenticationProvider> providers = new LoginStrategies(DeploymentMode.SELF_HOST, userLookup,
-				PASSWORD_ENCODER).providers();
+				PASSWORD_ENCODER, ldap).providers();
 
 		Authentication login = new ProviderManager(providers)
 				.authenticate(UsernamePasswordAuthenticationToken.unauthenticated("alice", PASSWORD));
@@ -111,7 +111,7 @@ class LoginStrategiesTest {
 
 	@Test
 	void providersAreEmptyWhenTheModeIsCloud() {
-		assertThat(new LoginStrategies(DeploymentMode.CLOUD, userLookup, PASSWORD_ENCODER).providers()).isEmpty();
+		assertThat(new LoginStrategies(DeploymentMode.CLOUD, userLookup, PASSWORD_ENCODER, ldap).providers()).isEmpty();
 	}
 
 	@Test
@@ -207,6 +207,24 @@ class LoginStrategiesTest {
 		assertThat(ldap.attempts()).as("the attempts of the LDAP login strategy").isEmpty();
 	}
 
+	@Test
+	void authenticateComparesThePasswordWithAHashForAUserWithAnLdapLinkAsForAnUnknownName() {
+		CountingPasswordEncoder passwordEncoder = new CountingPasswordEncoder();
+		AuthenticationManager strategies = new LoginStrategies(DeploymentMode.SELF_HOST, users, passwordEncoder, ldap)
+			.authenticationManager();
+		ldap.acceptAs(newLdapUser);
+		strategies.authenticate(attempt("rroe", ldapPassword));
+		int unknownName = passwordEncoder.hashCompares();
+		passwordEncoder.reset();
+		ldap.acceptAs(jdoeOfTheLdapLogin);
+
+		strategies.authenticate(attempt("jdoe", ldapPassword));
+
+		assertThat(unknownName).as("the compares with a hash of a login with an unknown name").isPositive();
+		assertThat(passwordEncoder.hashCompares()).as("the compares with a hash of a login of a user with an LDAP link")
+			.isEqualTo(unknownName);
+	}
+
 	/** The login strategies of the mode with the stored users of the cases and the fake LDAP login strategy. */
 	private AuthenticationManager loginStrategies(DeploymentMode mode) {
 		return new LoginStrategies(mode, users, PASSWORD_ENCODER, ldap).authenticationManager();
@@ -233,6 +251,43 @@ class LoginStrategiesTest {
 	 * @param password the password of the attempt
 	 */
 	private record Attempt(String name, Object password) {
+
+	}
+
+	/**
+	 * The password encoder of the cases, which counts each compare of a password with a hash. A compare with no hash,
+	 * for example with the missing password hash of a user without a password, ends at once and takes no time of a
+	 * hash, so it does not count.
+	 */
+	private static final class CountingPasswordEncoder implements PasswordEncoder {
+
+		private int hashCompares;
+
+		int hashCompares() {
+			return hashCompares;
+		}
+
+		void reset() {
+			hashCompares = 0;
+		}
+
+		@Override
+		public String encode(CharSequence rawPassword) {
+			return PASSWORD_ENCODER.encode(rawPassword);
+		}
+
+		@Override
+		public boolean matches(CharSequence rawPassword, String encodedPassword) {
+			if (encodedPassword != null && !encodedPassword.isBlank()) {
+				hashCompares++;
+			}
+			return PASSWORD_ENCODER.matches(rawPassword, encodedPassword);
+		}
+
+		@Override
+		public boolean upgradeEncoding(String encodedPassword) {
+			return PASSWORD_ENCODER.upgradeEncoding(encodedPassword);
+		}
 
 	}
 

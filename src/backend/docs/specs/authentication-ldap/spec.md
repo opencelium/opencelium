@@ -89,4 +89,4 @@ The LDAP configuration has the form of decision 30: a list with at most 1 item. 
 A new decision is necessary for a rule of a feature that uses the secret of a change. The LDAP bind at the save is that rule (AL-01). The architect agent drafts it at gate 2.
 
 ## Open questions
-None.
+1. Can the email-link option of an OIDC provider link an OIDC account to an LDAP OpenCelium user? Core does not examine whether a person owns the email of an LDAP account. Assumption until the answer comes: yes, as for each other OpenCelium user with that email (assumption).

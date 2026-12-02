@@ -34,6 +34,7 @@ import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSimpleBindRequ
 import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSimpleBindResult;
 import com.unboundid.ldap.listener.interceptor.InMemoryOperationInterceptor;
 import com.unboundid.ldap.sdk.Attribute;
+import com.unboundid.ldap.sdk.Control;
 import com.unboundid.ldap.sdk.DN;
 import com.unboundid.ldap.sdk.Entry;
 import com.unboundid.ldap.sdk.LDAPConnection;
@@ -41,6 +42,7 @@ import com.unboundid.ldap.sdk.LDAPException;
 import com.unboundid.ldap.sdk.OperationType;
 import com.unboundid.ldap.sdk.RDN;
 import com.unboundid.ldap.sdk.ResultCode;
+import com.unboundid.ldap.sdk.SearchResultReference;
 import com.unboundid.ldap.sdk.extensions.WhoAmIExtendedRequest;
 import com.unboundid.util.ssl.KeyStoreKeyManager;
 import com.unboundid.util.ssl.SSLUtil;
@@ -88,6 +90,8 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	private final List<Bind> binds = new CopyOnWriteArrayList<>();
 
 	private final List<Search> searches = new CopyOnWriteArrayList<>();
+
+	private final List<Referral> referrals = new CopyOnWriteArrayList<>();
 
 	private final AtomicInteger requests = new AtomicInteger();
 
@@ -229,9 +233,24 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	 * @return the DN of the LDAP account
 	 */
 	public String addAccount(String uid, String cn, String mail, String password) {
+		return addAccountBelow(PEOPLE_DN, uid, cn, mail, password);
+	}
+
+	/**
+	 * Adds an LDAP account below another entry of the directory, for example an organizational unit of
+	 * {@link #addOrganizationalUnit}. Its DN is {@code cn=<cn>,} and the DN of that entry.
+	 *
+	 * @param parentDn the DN of the entry above the LDAP account
+	 * @param uid      the value of the attribute {@code uid}, the username of the LDAP account
+	 * @param cn       the value of the attribute {@code cn}, also of the {@code sn}
+	 * @param mail     the value of the attribute {@code mail}, or {@code null} for an LDAP account without it
+	 * @param password the password of the LDAP account, from a generator of the test
+	 * @return the DN of the LDAP account
+	 */
+	public String addAccountBelow(String parentDn, String uid, String cn, String mail, String password) {
 		Objects.requireNonNull(password, "password");
 		try {
-			DN dn = new DN(new RDN("cn", cn), new DN(PEOPLE_DN));
+			DN dn = new DN(new RDN("cn", cn), new DN(parentDn));
 			Entry account = new Entry(dn);
 			account.addAttribute("objectClass", "top", "person", "organizationalPerson", "inetOrgPerson");
 			account.addAttribute("cn", cn);
@@ -246,6 +265,44 @@ public final class FakeLdapDirectory implements AutoCloseable {
 		}
 		catch (LDAPException ex) {
 			throw new IllegalStateException("The fake LDAP directory did not add the LDAP account.", ex);
+		}
+	}
+
+	/**
+	 * Adds an organizational unit below another entry of the directory.
+	 *
+	 * @param parentDn the DN of the entry above the organizational unit, for example {@value #BASE_DN}
+	 * @param ou       the value of the attribute {@code ou}, also a value with a character that a composite name of
+	 *                 JNDI reads as a separator, for example {@code R/D}
+	 * @return the DN of the organizational unit
+	 */
+	public String addOrganizationalUnit(String parentDn, String ou) {
+		try {
+			DN dn = new DN(new RDN("ou", ou), new DN(parentDn));
+			server.add(new Entry(dn, new Attribute("objectClass", "top", "organizationalUnit"), new Attribute("ou", ou)));
+			return dn.toString();
+		}
+		catch (LDAPException ex) {
+			throw new IllegalStateException("The fake LDAP directory did not add the organizational unit.", ex);
+		}
+	}
+
+	/**
+	 * From now on, each search whose base is the parent DN or an entry above it gets a search result reference to the
+	 * LDAP URL, before the entries that it finds. The server sends the reference also when the request has the control
+	 * that asks for no referral, as Microsoft Active Directory sends references in a search from the root of a domain.
+	 * A client that follows no referral gets the entries and no request goes to the LDAP URL.
+	 *
+	 * @param parentDn the DN of the part of the directory that the reference stands for
+	 * @param ldapUrl  the LDAP URL of the reference, for example the server URL of another fake LDAP directory with a
+	 *                 DN
+	 */
+	public void addReferral(String parentDn, String ldapUrl) {
+		try {
+			referrals.add(new Referral(new DN(parentDn), ldapUrl));
+		}
+		catch (LDAPException ex) {
+			throw new IllegalStateException("The fake LDAP directory did not add the referral.", ex);
 		}
 	}
 
@@ -300,6 +357,16 @@ public final class FakeLdapDirectory implements AutoCloseable {
 		public static Bind of(String dn, boolean accepted) {
 			return new Bind(normalized(dn), accepted);
 		}
+
+	}
+
+	/**
+	 * A reference that each search at or above its parent DN gets.
+	 *
+	 * @param parent  the DN of the part of the directory that the reference stands for
+	 * @param ldapUrl the LDAP URL of the reference
+	 */
+	private record Referral(DN parent, String ldapUrl) {
 
 	}
 
@@ -378,9 +445,16 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	private final class RequestRecorder extends InMemoryOperationInterceptor {
 
 		@Override
-		public void processSearchRequest(InMemoryInterceptedSearchRequest request) {
+		public void processSearchRequest(InMemoryInterceptedSearchRequest request) throws LDAPException {
 			requests.incrementAndGet();
 			searches.add(new Search(normalized(request.getRequest().getBaseDN())));
+			DN base = new DN(request.getRequest().getBaseDN());
+			for (Referral referral : referrals) {
+				if (base.isAncestorOf(referral.parent(), true)) {
+					request.sendSearchReference(new SearchResultReference(new String[] { referral.ldapUrl() },
+							new Control[0]));
+				}
+			}
 		}
 
 		@Override

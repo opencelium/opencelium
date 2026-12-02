@@ -17,8 +17,8 @@ sealed interface SearchResult {
 	}
 
 	/**
-	 * An LDAP server refused the bind of the bind DN, or answered the search with an error result: the LDAP
-	 * configuration does not fit the LDAP directory.
+	 * The LDAP configuration does not fit the LDAP directory: an LDAP server refused the bind of the bind DN or answered
+	 * the search with an error result, or the search base is not a DN, or the user search filter is not a filter.
 	 */
 	record Refused() implements SearchResult {
 

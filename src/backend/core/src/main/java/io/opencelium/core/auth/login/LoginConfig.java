@@ -6,6 +6,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.auth.ldap.LdapLoginStrategy;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.user.UserService;
 
@@ -15,8 +16,9 @@ class LoginConfig {
 
 	@Bean
 	LoginStrategies loginStrategies(OpenCeliumProperties properties, UserService users,
-			PasswordEncoder passwordEncoder) {
-		return new LoginStrategies(properties.deploymentMode(), new LoginLookup(users), passwordEncoder);
+			PasswordEncoder passwordEncoder, LdapLoginStrategy ldapLoginStrategy) {
+		return new LoginStrategies(properties.deploymentMode(), new LoginLookup(users), passwordEncoder,
+				ldapLoginStrategy.authenticationProvider());
 	}
 
 	/** The login needs no session JWT: the person has no session yet. */

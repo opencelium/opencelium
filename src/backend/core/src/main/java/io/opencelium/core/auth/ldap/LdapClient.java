@@ -1,8 +1,10 @@
 package io.opencelium.core.auth.ldap;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadFactory;
@@ -10,29 +12,52 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import javax.naming.Context;
+import javax.naming.InvalidNameException;
+import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
+import javax.naming.PartialResultException;
+import javax.naming.SizeLimitExceededException;
+import javax.naming.directory.Attribute;
+import javax.naming.directory.Attributes;
 import javax.naming.directory.DirContext;
 import javax.naming.directory.InitialDirContext;
+import javax.naming.directory.InvalidSearchFilterException;
+import javax.naming.directory.SearchControls;
+import javax.naming.ldap.LdapName;
+
+import org.springframework.ldap.support.LdapEncoder;
 
 /**
- * Binds to an LDAP server with a DN and a password. The client tries the server URLs in their order. The first LDAP
- * answer to the bind ends it: success is an accepted bind, and each other result code is a refusal, so the next server
- * URL gets no bind. No LDAP answer moves the bind to the next server URL: no connection, a TLS handshake that fails or
- * never ends, or no answer within the timeout. Thus an {@code ldaps} server whose certificate the JVM does not trust
- * never gets the password. The client keeps no password after a request.
+ * Binds to an LDAP server with a DN and a password, and searches the LDAP account of a username. The client tries the
+ * server URLs in their order. The first LDAP answer to the bind ends it: success is an accepted bind, and each other
+ * result code is a refusal, so the next server URL gets no bind. No LDAP answer moves the bind to the next server URL:
+ * no connection, a TLS handshake that fails or never ends, or no answer within the timeout. Thus an {@code ldaps}
+ * server whose certificate the JVM does not trust never gets the password. The client keeps no password after a
+ * request. An empty password is not a password: a bind with it is an unauthenticated bind, which many LDAP servers
+ * accept, so the client refuses it and sends nothing.
  * <p>
  * The bind goes through the LDAP provider of the JDK, because it takes the password as bytes: the client hands it the
  * array of the caller without a copy, so no text with the password stays in the memory after the caller zeroes the
  * array. The provider examines the host name of an {@code ldaps} server against its certificate, uses no connection
  * pool, and follows no referral, so the password goes only to the server URL of the request.
  * <p>
+ * A search binds with the bind DN on a new connection, and then searches below the user search base with the user
+ * search filter. The username is a value in the filter and never a part of it: the filter encoder of Spring LDAP
+ * encodes each special character of an LDAP filter before the username replaces {@code {0}}. The search asks for at
+ * most 2 LDAP accounts, because 2 are enough to tell 1 from more than 1. The same rules of the server URLs apply as
+ * for a bind, for the bind and for the search: an answer ends the search, and only no answer moves it to the next
+ * server URL. The client gives the search base to the provider as a DN, so that a {@code /} in a value of the DN stays
+ * a part of that value. A search base that is not a DN, and a user search filter that the provider cannot parse, are
+ * faults of the LDAP configuration and not of a server: they give a refusal, as an error result of the search does,
+ * and no further server URL gets a request.
+ * <p>
  * A server can accept the TCP connection and then never answer, also during the TLS handshake of {@code ldaps}, or it
  * can send its answer so slowly that each read of the provider gets a byte within the timeout. Thus each request runs
- * on a thread of the thread source, and a guard ends the wait for it at the timeout: the caller waits at most the
- * timeout, and then interrupts that thread. While a virtual thread connects or does the TLS handshake, the interrupt
- * closes its socket at once, so a request that is not connected by the timeout never sends the password. The provider
- * reads the answer to the bind on a thread of its own: the interrupt ends the wait of the request for that answer, and
- * the provider then closes the connection.
+ * on a thread of the thread source, and a guard ends the wait for it: the caller waits at most the timeout for each
+ * request to 1 server, and then interrupts that thread. While a virtual thread connects or does the TLS handshake, the
+ * interrupt closes its socket at once, so a request that is not connected by the timeout never sends the password.
+ * The provider reads the answer to the bind on a thread of its own: the interrupt ends the wait of the request for
+ * that answer, and the provider then closes the connection.
  * <p>
  * A result holds no message and no cause of the provider, and the client writes no log: the errors of the provider
  * can hold the DN, the address of a server, or a text of the server.
@@ -61,6 +86,15 @@ final class LdapClient {
 	 */
 	private static final String RESULT_CODE_MESSAGE = "[LDAP: error code ";
 
+	/** The part of the user search filter that the encoded username replaces. */
+	private static final String USERNAME_PLACEHOLDER = "{0}";
+
+	/** The most LDAP accounts that a search reads: 2 tell exactly 1 LDAP account from more than 1. */
+	private static final long MOST_MATCHES = 2;
+
+	/** The requests of a search to 1 server, each with its own timeout: the bind with the bind DN and the search. */
+	private static final int REQUESTS_OF_A_SEARCH = 2;
+
 	private final ThreadFactory threads;
 
 	/**
@@ -80,12 +114,16 @@ final class LdapClient {
 	 * @param bindDn     the DN of the bind
 	 * @param password   the password of the bind; the caller owns the bytes and zeroes them after the call
 	 * @return {@link BindResult.Bound} when a server accepts the DN and the password, {@link BindResult.Refused} when
-	 *         a server answers with another result code, {@link BindResult.NoServer} when no server URL gives an LDAP
-	 *         answer or when an interrupt of the calling thread ends the bind before an answer
+	 *         a server answers with another result code or the password is empty, {@link BindResult.NoServer} when no
+	 *         server URL gives an LDAP answer or when an interrupt of the calling thread ends the bind before an answer
 	 */
 	BindResult bind(List<String> serverUrls, Duration timeout, String bindDn, byte[] password) {
+		if (password.length == 0) {
+			return new BindResult.Refused();
+		}
 		for (String serverUrl : serverUrls) {
-			BindResult result = bindAt(serverUrl, timeout, bindDn, password);
+			BindResult result = guarded(() -> bindOnce(serverUrl, timeout, bindDn, password), timeout,
+					new BindResult.NoServer());
 			if (!(result instanceof BindResult.NoServer) || Thread.currentThread().isInterrupted()) {
 				return result;
 			}
@@ -96,7 +134,8 @@ final class LdapClient {
 	/**
 	 * Binds with the bind DN and the bind password, then searches below the search base with the user search filter,
 	 * where {@code {0}} is the username with each special character of an LDAP filter encoded, and reads the username
-	 * attribute and the email attribute of the LDAP account.
+	 * attribute and the email attribute of the LDAP account. An interrupt of the calling thread ends the search as it
+	 * ends a bind.
 	 *
 	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
 	 * @param timeout      the longest wait for 1 answer of 1 server
@@ -104,65 +143,183 @@ final class LdapClient {
 	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
 	 * @param search       the search base, the user search filter and the attributes of the LDAP configuration
 	 * @param username     the username of the login
+	 * @return {@link SearchResult.Found} when exactly 1 LDAP account with the username attribute matches,
+	 *         {@link SearchResult.NoAccount} for 0 or more than 1, {@link SearchResult.Refused} when a server refuses
+	 *         the bind, when the bind password is empty, when a server answers the search with an error result, when
+	 *         the search base is not a DN, without a request, or when the provider cannot parse the user search filter,
+	 *         {@link SearchResult.NoServer} when no server URL gives an LDAP answer
 	 */
 	SearchResult search(List<String> serverUrls, Duration timeout, String bindDn, byte[] bindPassword,
 			AccountSearch search, String username) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		if (bindPassword.length == 0) {
+			return new SearchResult.Refused();
+		}
+		LdapName base;
+		try {
+			base = new LdapName(search.base());
+		}
+		catch (InvalidNameException ex) {
+			return new SearchResult.Refused();
+		}
+		String filter = search.filter().replace(USERNAME_PLACEHOLDER, LdapEncoder.filterEncode(username));
+		Duration wait = timeout.multipliedBy(REQUESTS_OF_A_SEARCH);
+		for (String serverUrl : serverUrls) {
+			SearchResult result = guarded(
+					() -> searchOnce(serverUrl, timeout, bindDn, bindPassword, base, search, filter), wait,
+					new SearchResult.NoServer());
+			if (!(result instanceof SearchResult.NoServer) || Thread.currentThread().isInterrupted()) {
+				return result;
+			}
+		}
+		return new SearchResult.NoServer();
 	}
 
 	/**
-	 * The bind at 1 server URL on a thread of the thread source, with the guard: at the timeout the caller stops the
-	 * wait and interrupts the request.
+	 * The requests at 1 server URL on a thread of the thread source, with the guard: after the wait the caller stops
+	 * the wait and interrupts the requests.
 	 *
-	 * @return the result of the request; {@link BindResult.NoServer} when the server gave no LDAP answer within the
-	 *         timeout, or when the calling thread is interrupted during the wait; its interrupt flag then stays set
-	 * @throws IllegalStateException when the request ends with an error that is not an error of the provider; the
+	 * @param noAnswer the result when the server gave no LDAP answer within the wait, or when the calling thread is
+	 *                 interrupted during the wait; its interrupt flag then stays set
+	 * @return the result of the requests
+	 * @throws IllegalStateException when the requests end with an error that is not an error of the provider; the
 	 *                               message names only the type of that error
 	 */
-	private BindResult bindAt(String serverUrl, Duration timeout, String bindDn, byte[] password) {
-		FutureTask<BindResult> request = new FutureTask<>(() -> bindOnce(serverUrl, timeout, bindDn, password));
-		threads.newThread(request).start();
+	private <R> R guarded(Callable<R> requests, Duration wait, R noAnswer) {
+		FutureTask<R> task = new FutureTask<>(requests);
+		threads.newThread(task).start();
 		try {
-			return request.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
+			return task.get(wait.toNanos(), TimeUnit.NANOSECONDS);
 		}
 		catch (TimeoutException ex) {
-			return new BindResult.NoServer();
+			return noAnswer;
 		}
 		catch (InterruptedException ex) {
 			Thread.currentThread().interrupt();
-			return new BindResult.NoServer();
+			return noAnswer;
 		}
 		catch (ExecutionException ex) {
 			throw new IllegalStateException(
-					"The LDAP bind ended with an unexpected " + ex.getCause().getClass().getName() + ".");
+					"The LDAP request ended with an unexpected " + ex.getCause().getClass().getName() + ".");
 		}
 		finally {
-			request.cancel(true);
+			task.cancel(true);
 		}
 	}
 
 	/** 1 bind at 1 server URL, on a new connection that the bind closes again. */
 	private static BindResult bindOnce(String serverUrl, Duration timeout, String bindDn, byte[] password) {
-		String timeoutMillis = Long.toString(timeout.toMillis());
-		Hashtable<String, Object> environment = new Hashtable<>();
-		environment.put(Context.INITIAL_CONTEXT_FACTORY, CONTEXT_FACTORY);
-		environment.put(Context.PROVIDER_URL, serverUrl);
-		environment.put(Context.SECURITY_AUTHENTICATION, "simple");
-		environment.put(Context.SECURITY_PRINCIPAL, bindDn);
-		environment.put(Context.SECURITY_CREDENTIALS, password);
-		environment.put(Context.REFERRAL, "ignore");
-		environment.put(CONNECTION_POOL, "false");
-		environment.put(CONNECT_TIMEOUT, timeoutMillis);
-		environment.put(READ_TIMEOUT, timeoutMillis);
 		DirContext context;
 		try {
-			context = new InitialDirContext(environment);
+			context = new InitialDirContext(environment(serverUrl, timeout, bindDn, password));
 		}
 		catch (NamingException ex) {
 			return isAnswerOfTheServer(ex) ? new BindResult.Refused() : new BindResult.NoServer();
 		}
 		close(context);
 		return new BindResult.Bound();
+	}
+
+	/**
+	 * 1 bind with the bind DN and 1 search at 1 server URL, on a new connection that the search closes again.
+	 *
+	 * @param base   the search base as a DN; the search only reads it
+	 * @param filter the user search filter with the encoded username in place of {@code {0}}
+	 */
+	private static SearchResult searchOnce(String serverUrl, Duration timeout, String bindDn, byte[] bindPassword,
+			LdapName base, AccountSearch search, String filter) {
+		DirContext context;
+		try {
+			context = new InitialDirContext(environment(serverUrl, timeout, bindDn, bindPassword));
+		}
+		catch (NamingException ex) {
+			return isAnswerOfTheServer(ex) ? new SearchResult.Refused() : new SearchResult.NoServer();
+		}
+		try {
+			return accountOf(context, base, search, filter);
+		}
+		catch (SizeLimitExceededException ex) {
+			return new SearchResult.NoAccount();
+		}
+		catch (InvalidSearchFilterException ex) {
+			// The provider parses the filter before it sends the search: the LDAP configuration is at fault.
+			return new SearchResult.Refused();
+		}
+		catch (NamingException ex) {
+			return isAnswerOfTheServer(ex) ? new SearchResult.Refused() : new SearchResult.NoServer();
+		}
+		finally {
+			close(context);
+		}
+	}
+
+	/**
+	 * The LDAP account of the search on a bound connection. An LDAP account without a text in the username attribute
+	 * is no LDAP account that a login can use, because a new OpenCelium user gets its username from it.
+	 *
+	 * @throws SizeLimitExceededException   when the server stops the search at the limit of the LDAP accounts
+	 * @throws InvalidSearchFilterException when the provider cannot parse the user search filter
+	 * @throws NamingException              when the server answers the search with an error, or gives no answer
+	 */
+	private static SearchResult accountOf(DirContext context, LdapName base, AccountSearch search, String filter)
+			throws NamingException {
+		SearchControls controls = new SearchControls();
+		controls.setSearchScope(SearchControls.SUBTREE_SCOPE);
+		controls.setCountLimit(MOST_MATCHES);
+		controls.setReturningAttributes(new String[] { search.usernameAttribute(), search.emailAttribute() });
+		List<javax.naming.directory.SearchResult> matches = new ArrayList<>();
+		NamingEnumeration<javax.naming.directory.SearchResult> results = context.search(base, filter, controls);
+		try {
+			while (results.hasMore()) {
+				matches.add(results.next());
+			}
+		}
+		catch (PartialResultException ex) {
+			// A referral to another server ends the results: the client follows no referral, so that the password
+			// goes only to the server URL of the request. Microsoft Active Directory sends such referrals at the end of
+			// a search from the root of a domain.
+		}
+		finally {
+			close(results);
+		}
+		if (matches.size() != 1) {
+			return new SearchResult.NoAccount();
+		}
+		javax.naming.directory.SearchResult match = matches.getFirst();
+		String username = textOf(match.getAttributes(), search.usernameAttribute());
+		if (username == null) {
+			return new SearchResult.NoAccount();
+		}
+		return new SearchResult.Found(new LdapAccount(match.getNameInNamespace(), username,
+				textOf(match.getAttributes(), search.emailAttribute())));
+	}
+
+	/**
+	 * @return the first value of the attribute when it is a text that is not empty, else {@code null}: the LDAP account
+	 *         has no such attribute, or its value is binary
+	 */
+	private static String textOf(Attributes attributes, String attributeId) throws NamingException {
+		Attribute attribute = attributes.get(attributeId);
+		if (attribute == null || attribute.size() == 0) {
+			return null;
+		}
+		return attribute.get() instanceof String text && !text.isEmpty() ? text : null;
+	}
+
+	/** The environment of the provider for 1 connection with a simple bind. */
+	private static Hashtable<String, Object> environment(String serverUrl, Duration timeout, String dn,
+			byte[] password) {
+		String timeoutMillis = Long.toString(timeout.toMillis());
+		Hashtable<String, Object> environment = new Hashtable<>();
+		environment.put(Context.INITIAL_CONTEXT_FACTORY, CONTEXT_FACTORY);
+		environment.put(Context.PROVIDER_URL, serverUrl);
+		environment.put(Context.SECURITY_AUTHENTICATION, "simple");
+		environment.put(Context.SECURITY_PRINCIPAL, dn);
+		environment.put(Context.SECURITY_CREDENTIALS, password);
+		environment.put(Context.REFERRAL, "ignore");
+		environment.put(CONNECTION_POOL, "false");
+		environment.put(CONNECT_TIMEOUT, timeoutMillis);
+		environment.put(READ_TIMEOUT, timeoutMillis);
+		return environment;
 	}
 
 	/**
@@ -180,6 +337,16 @@ final class LdapClient {
 		}
 		catch (NamingException ex) {
 			// The server accepted the bind before the close, and a failed close does not change that.
+		}
+	}
+
+	/** Closes the results of a search; the client read them already, so an error of the close changes no result. */
+	private static void close(NamingEnumeration<?> results) {
+		try {
+			results.close();
+		}
+		catch (NamingException ex) {
+			// The results are read, and the close of the connection follows.
 		}
 	}
 

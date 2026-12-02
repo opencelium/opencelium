@@ -60,6 +60,15 @@ class UserRepository {
 	}
 
 	/**
+	 * The user with the LDAP link of this DN. The link holds the DN in its standard form, so the query gives MongoDB the
+	 * index of the LDAP links ({@link UserIndexes}).
+	 */
+	Optional<UserDocument> findByLdapLink(UserDocument.LdapLink link) {
+		return documents.findOne(UserDocument.class,
+				where(UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN).is(link.dn()));
+	}
+
+	/**
 	 * Adds the OIDC link to a user that is still not locked and still has the email, in 1 conditional update: a user
 	 * locked since the read, or with another email since the read, does not get the link. A link that the user holds
 	 * already stays once in the list.

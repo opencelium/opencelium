@@ -16,10 +16,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -89,6 +91,9 @@ class LdapLoginTest {
 
 	@Autowired
 	TenantDocuments documents;
+
+	@Autowired
+	ApplicationContext context;
 
 	private final String bindPassword = newPassword();
 
@@ -363,6 +368,17 @@ class LdapLoginTest {
 		assertThat(directory.binds()).as("the binds at the LDAP directory")
 			.contains(Bind.of(LdapRequests.BIND_DN, false));
 		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isZero();
+	}
+
+	/**
+	 * Spring Security builds a global authentication manager from an authentication provider bean of the context. Only
+	 * the login strategies of the login service may log a person in, so the context has no such bean.
+	 */
+	@Test
+	void getBeanNamesForTypeGivesNoAuthenticationProviderWhenTheModeIsSelfHost() {
+		assertThat(context.getBeanNamesForType(AuthenticationProvider.class))
+			.as("the authentication provider beans of the context")
+			.isEmpty();
 	}
 
 	/** A login that the case needs before its step; the assertion fails when it gets no session. */

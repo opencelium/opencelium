@@ -9,4 +9,10 @@ package io.opencelium.core.user;
  */
 public record LdapIdentity(String dn, String username, String email) {
 
+	/** Without the DN and the email: they name a person. */
+	@Override
+	public String toString() {
+		return "LdapIdentity[dn=****, username=" + username + ", email=****]";
+	}
+
 }

@@ -29,6 +29,7 @@ import io.opencelium.core.auth.session.TokenResponse;
  * <ul>
  * <li>A wrong name and a wrong password get the same response, so that it does not show which names exist.</li>
  * <li>A locked user gets a response of its own only with the correct password.</li>
+ * <li>An LDAP login that no LDAP server answers gets a response of its own, with no server URL.</li>
  * <li>A body that is not JSON, without a name or a password, or with a field longer than
  * {@value AuthError#MAX_LENGTH} characters gets the response of a bad request.</li>
  * </ul>
@@ -63,9 +64,16 @@ final class LoginController {
 		};
 	}
 
-	/** A login that the login strategies refused: the response of a locked user, or of a wrong name or password. */
+	/**
+	 * A login that the login strategies refused: the response of a locked user, of no LDAP server that answers, or of a
+	 * wrong name or password.
+	 */
 	private static ResponseEntity<ProblemDetail> refuse(Refusal refusal) {
-		AuthError error = refusal == Refusal.USER_LOCKED ? AuthError.USER_LOCKED : AuthError.INVALID_CREDENTIALS;
+		AuthError error = switch (refusal) {
+			case USER_LOCKED -> AuthError.USER_LOCKED;
+			case LDAP_UNAVAILABLE -> AuthError.LDAP_UNAVAILABLE;
+			case WRONG_NAME_OR_PASSWORD, NO_LOGIN_STRATEGY, OTHER -> AuthError.INVALID_CREDENTIALS;
+		};
 		logRefusal(error, reasonOf(refusal));
 		return error.response();
 	}
@@ -89,6 +97,7 @@ final class LoginController {
 			case USER_LOCKED -> "the OpenCelium user is locked";
 			case WRONG_NAME_OR_PASSWORD -> "no OpenCelium user has the name, or the password is not correct";
 			case NO_LOGIN_STRATEGY -> "the deployment mode has no login strategy for a password";
+			case LDAP_UNAVAILABLE -> "no LDAP server answered";
 			case OTHER -> "a login strategy refused it";
 		};
 	}
