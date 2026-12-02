@@ -41,6 +41,7 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.TotpBlock;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
+import io.opencelium.core.user.UserTotpService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -112,6 +113,9 @@ class TotpServiceTest {
 	private UserService users;
 
 	@Mock
+	private UserTotpService userTotp;
+
+	@Mock
 	private TotpSecrets totpSecrets;
 
 	@Mock
@@ -134,7 +138,7 @@ class TotpServiceTest {
 
 		assertThat(result).isEqualTo(
 				new TotpLoginResult.Refused(LoginRefusal.TOTP_NOT_AVAILABLE, "the deployment mode is cloud"));
-		verifyNoInteractions(challenges, users, settings, totpCodes, secrets, sessions);
+		verifyNoInteractions(challenges, users, userTotp, settings, totpCodes, secrets, sessions);
 	}
 
 	@Test
@@ -142,17 +146,17 @@ class TotpServiceTest {
 		var tokens = new IssuedTokens(null, null);
 		givenALoginWithAnAttempt(aUserWithTotpOn());
 		given(totpCodes.acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW)).willReturn(OptionalLong.of(TIME_STEP));
-		given(users.useTotpTimeStep(USER_ID, TOTP_SECRET, TIME_STEP)).willReturn(true);
+		given(userTotp.useTotpTimeStep(USER_ID, TOTP_SECRET, TIME_STEP)).willReturn(true);
 		given(challenges.use(CHALLENGE)).willReturn(true);
 		given(sessions.start(new AuthenticatedUser(USER_ID, TenantId.SELF_HOST, Set.of("ADMIN")))).willReturn(tokens);
 
 		TotpLoginResult result = selfHost().login(TOTP_CHALLENGE, TOTP_CODE);
 
 		assertThat(result).isEqualTo(new TotpLoginResult.SessionStarted(tokens));
-		InOrder steps = inOrder(users, totpCodes, challenges, sessions);
-		steps.verify(users).takeTotpAttempt(USER_ID, LIMIT);
+		InOrder steps = inOrder(userTotp, totpCodes, challenges, sessions);
+		steps.verify(userTotp).takeTotpAttempt(USER_ID, LIMIT);
 		steps.verify(totpCodes).acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW);
-		steps.verify(users).useTotpTimeStep(USER_ID, TOTP_SECRET, TIME_STEP);
+		steps.verify(userTotp).useTotpTimeStep(USER_ID, TOTP_SECRET, TIME_STEP);
 		steps.verify(challenges).use(CHALLENGE);
 		steps.verify(sessions).start(any());
 		verifyNoInteractions(secrets);
@@ -163,20 +167,20 @@ class TotpServiceTest {
 		var tokens = new IssuedTokens(null, null);
 		givenALoginWithAnAttempt(aUserWithTotpOn());
 		givenTheStoredRecoveryCode();
-		given(users.resetWrongTotpCodes(USER_ID)).willReturn(true);
+		given(userTotp.resetWrongTotpCodes(USER_ID)).willReturn(true);
 		given(challenges.use(CHALLENGE)).willReturn(true);
-		given(users.useRecoveryCode(USER_ID, RECOVERY_SECRET)).willReturn(true);
+		given(userTotp.useRecoveryCode(USER_ID, RECOVERY_SECRET)).willReturn(true);
 		given(sessions.start(new AuthenticatedUser(USER_ID, TenantId.SELF_HOST, Set.of("ADMIN")))).willReturn(tokens);
 
 		TotpLoginResult result = selfHost().login(TOTP_CHALLENGE, RECOVERY_CODE);
 
 		assertThat(result).isEqualTo(new TotpLoginResult.SessionStarted(tokens));
-		InOrder steps = inOrder(users, secrets, challenges, sessions);
-		steps.verify(users).takeTotpAttempt(USER_ID, LIMIT);
+		InOrder steps = inOrder(userTotp, secrets, challenges, sessions);
+		steps.verify(userTotp).takeTotpAttempt(USER_ID, LIMIT);
 		steps.verify(secrets).read(RECOVERY_SECRET);
-		steps.verify(users).resetWrongTotpCodes(USER_ID);
+		steps.verify(userTotp).resetWrongTotpCodes(USER_ID);
 		steps.verify(challenges).use(CHALLENGE);
-		steps.verify(users).useRecoveryCode(USER_ID, RECOVERY_SECRET);
+		steps.verify(userTotp).useRecoveryCode(USER_ID, RECOVERY_SECRET);
 		steps.verify(secrets).delete(RECOVERY_SECRET);
 		steps.verify(sessions).start(any());
 		verifyNoInteractions(totpCodes);
@@ -185,7 +189,7 @@ class TotpServiceTest {
 	@Test
 	void loginGivesChallengeEndedAndComparesNoCodeWhenTheUserTurnsTotpOffBetweenTheReadAndTheAttempt() {
 		givenALoginOf(aUserWithTotpOn());
-		given(users.takeTotpAttempt(USER_ID, LIMIT))
+		given(userTotp.takeTotpAttempt(USER_ID, LIMIT))
 			.willThrow(new NoSuchElementException("No user with TOTP on and the id " + USER_ID + "."));
 
 		TotpLoginResult result = selfHost().login(TOTP_CHALLENGE, TOTP_CODE);
@@ -201,10 +205,10 @@ class TotpServiceTest {
 		var failure = new IllegalStateException("The secret store failed.");
 		givenALoginWithAnAttempt(aUserWithTotpOn());
 		given(totpCodes.acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW)).willThrow(failure);
-		given(users.holdsTotpSecret(USER_ID, TOTP_SECRET)).willReturn(true);
+		given(userTotp.holdsTotpSecret(USER_ID, TOTP_SECRET)).willReturn(true);
 
 		assertThatThrownBy(() -> selfHost().login(TOTP_CHALLENGE, TOTP_CODE)).isSameAs(failure);
-		verify(users, never()).endTotpAttemptWithWrongCode(anyString(), any(), anyInt());
+		verify(userTotp, never()).endTotpAttemptWithWrongCode(anyString(), any(), anyInt());
 		verify(challenges, never()).use(any());
 		verifyNoInteractions(sessions);
 	}
@@ -213,15 +217,15 @@ class TotpServiceTest {
 	void loginGivesWrongCodeAndKeepsTheRecoveryCodeWhenTheTotpBlockStartsAfterTheComparisonOfTheRecoveryCode() {
 		givenALoginWithAnAttempt(aUserWithTotpOn());
 		givenTheStoredRecoveryCode();
-		given(users.resetWrongTotpCodes(USER_ID)).willReturn(false);
-		given(users.endTotpAttemptWithWrongCode(USER_ID, ATTEMPT, LIMIT)).willReturn(false);
+		given(userTotp.resetWrongTotpCodes(USER_ID)).willReturn(false);
+		given(userTotp.endTotpAttemptWithWrongCode(USER_ID, ATTEMPT, LIMIT)).willReturn(false);
 
 		TotpLoginResult result = selfHost().login(TOTP_CHALLENGE, RECOVERY_CODE);
 
 		assertThat(result).isEqualTo(new TotpLoginResult.Refused(LoginRefusal.WRONG_CODE,
 				"the TOTP block of the OpenCelium user user-1 started after the recovery code was compared"));
 		verify(challenges, never()).use(any());
-		verify(users, never()).useRecoveryCode(anyString(), any());
+		verify(userTotp, never()).useRecoveryCode(anyString(), any());
 		verify(secrets, never()).delete(any());
 		verifyNoInteractions(sessions);
 	}
@@ -231,9 +235,9 @@ class TotpServiceTest {
 		var tokens = new IssuedTokens(null, null);
 		givenALoginWithAnAttempt(aUserWithTotpOn());
 		givenTheStoredRecoveryCode();
-		given(users.resetWrongTotpCodes(USER_ID)).willReturn(true);
+		given(userTotp.resetWrongTotpCodes(USER_ID)).willReturn(true);
 		given(challenges.use(CHALLENGE)).willReturn(true);
-		given(users.useRecoveryCode(USER_ID, RECOVERY_SECRET)).willReturn(true);
+		given(userTotp.useRecoveryCode(USER_ID, RECOVERY_SECRET)).willReturn(true);
 		willThrow(new IllegalStateException("The secret store failed.")).given(secrets).delete(RECOVERY_SECRET);
 		given(sessions.start(any())).willReturn(tokens);
 
@@ -248,7 +252,7 @@ class TotpServiceTest {
 
 		assertThat(result).isEqualTo(
 				new TotpSetupResult.Refused(SetupRefusal.TOTP_NOT_AVAILABLE, "the deployment mode is cloud"));
-		verifyNoInteractions(users, totpSecrets, secrets);
+		verifyNoInteractions(users, userTotp, totpSecrets, secrets);
 	}
 
 	@Test
@@ -269,8 +273,8 @@ class TotpServiceTest {
 		given(users.findById(USER_ID)).willReturn(Optional.of(aUser(null)),
 				Optional.of(aUser(new UserDocument.Totp(UserDocument.TotpState.SETUP, OTHER_TOTP_SECRET))));
 		given(totpSecrets.create(TenantId.SELF_HOST, "judy")).willReturn(first, second);
-		given(users.startTotpSetup(USER_ID, null, first.reference())).willReturn(false);
-		given(users.startTotpSetup(USER_ID, OTHER_TOTP_SECRET, second.reference())).willReturn(true);
+		given(userTotp.startTotpSetup(USER_ID, null, first.reference())).willReturn(false);
+		given(userTotp.startTotpSetup(USER_ID, OTHER_TOTP_SECRET, second.reference())).willReturn(true);
 
 		TotpSetupResult result = selfHost().startSetup(principal);
 
@@ -286,7 +290,7 @@ class TotpServiceTest {
 		given(users.findById(USER_ID)).willReturn(Optional.of(aUser(null)));
 		given(totpSecrets.create(TenantId.SELF_HOST, "judy")).willReturn(aNewTotpSecret("totp-secret-3"),
 				aNewTotpSecret("totp-secret-4"), aNewTotpSecret("totp-secret-5"));
-		given(users.startTotpSetup(eq(USER_ID), any(), any())).willReturn(false);
+		given(userTotp.startTotpSetup(eq(USER_ID), any(), any())).willReturn(false);
 
 		assertThatIllegalStateException().isThrownBy(() -> selfHost().startSetup(principal))
 			.withMessage("The TOTP setup of the OpenCelium user user-1 did not start after 3 attempts: the user"
@@ -320,14 +324,14 @@ class TotpServiceTest {
 			stored.add(reference);
 			return reference;
 		});
-		given(users.turnOnTotp(eq(USER_ID), eq(TOTP_SECRET), anyList(), anyLong())).willReturn(false);
+		given(userTotp.turnOnTotp(eq(USER_ID), eq(TOTP_SECRET), anyList(), anyLong())).willReturn(false);
 
 		TotpConfirmResult result = selfHost().confirmSetup(principal, TOTP_CODE);
 
 		assertThat(result).isEqualTo(new TotpConfirmResult.Refused(ConfirmRefusal.NO_SETUP,
 				"the OpenCelium user user-1 has no unconfirmed TOTP setup"));
 		assertThat(stored).as("the secrets of the new recovery codes").hasSize(RecoveryCodes.CODES);
-		verify(users).turnOnTotp(USER_ID, TOTP_SECRET, stored, TIME_STEP);
+		verify(userTotp).turnOnTotp(USER_ID, TOTP_SECRET, stored, TIME_STEP);
 		stored.forEach(reference -> verify(secrets).delete(reference));
 	}
 
@@ -355,7 +359,7 @@ class TotpServiceTest {
 
 		assertThat(result).isEqualTo(new TotpDisableResult.Refused(DisableRefusal.WRONG_PASSWORD,
 				"the password of the OpenCelium user user-1 is not correct"));
-		verify(users, never()).takeTotpAttempt(anyString(), anyInt());
+		verify(userTotp, never()).takeTotpAttempt(anyString(), anyInt());
 		verifyNoInteractions(settings, totpCodes, secrets);
 	}
 
@@ -363,13 +367,13 @@ class TotpServiceTest {
 	void turnOffGivesWrongCodeAndKeepsTheTotpDataWhenThePasswordIsCorrectAndTheTotpCodeIsWrong() {
 		givenAnEndOfTotpWithAnAttempt();
 		given(totpCodes.acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW)).willReturn(OptionalLong.empty());
-		given(users.endTotpAttemptWithWrongCode(USER_ID, ATTEMPT, LIMIT)).willReturn(false);
+		given(userTotp.endTotpAttemptWithWrongCode(USER_ID, ATTEMPT, LIMIT)).willReturn(false);
 
 		TotpDisableResult result = selfHost().turnOff(principal, PASSWORD, TOTP_CODE);
 
 		assertThat(result).isEqualTo(new TotpDisableResult.Refused(DisableRefusal.WRONG_CODE,
 				"the TOTP code of the OpenCelium user user-1 is not correct"));
-		verify(users, never()).turnOffTotpWithTimeStep(anyString(), any(), anyLong());
+		verify(userTotp, never()).turnOffTotpWithTimeStep(anyString(), any(), anyLong());
 		verifyNoInteractions(secrets);
 	}
 
@@ -377,7 +381,7 @@ class TotpServiceTest {
 	void turnOffGivesTotpOffAndComparesNoCodeWhenTheUserTurnsTotpOffBetweenTheReadAndTheAttempt() {
 		given(users.findById(USER_ID)).willReturn(Optional.of(aUserWithTotpOn()));
 		given(settings.integer(TotpConfig.MAX_WRONG_CODES)).willReturn(LIMIT);
-		given(users.takeTotpAttempt(USER_ID, LIMIT))
+		given(userTotp.takeTotpAttempt(USER_ID, LIMIT))
 			.willThrow(new NoSuchElementException("No user with TOTP on and the id " + USER_ID + "."));
 
 		TotpDisableResult result = selfHost().turnOff(principal, PASSWORD, TOTP_CODE);
@@ -392,14 +396,14 @@ class TotpServiceTest {
 		givenAnEndOfTotpWithAnAttempt();
 		given(totpCodes.acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW))
 			.willThrow(new IllegalStateException("The secret " + TOTP_SECRET + " does not exist."));
-		given(users.holdsTotpSecret(USER_ID, TOTP_SECRET)).willReturn(false);
-		given(users.endTotpAttemptWithWrongCode(USER_ID, ATTEMPT, LIMIT)).willReturn(false);
+		given(userTotp.holdsTotpSecret(USER_ID, TOTP_SECRET)).willReturn(false);
+		given(userTotp.endTotpAttemptWithWrongCode(USER_ID, ATTEMPT, LIMIT)).willReturn(false);
 
 		TotpDisableResult result = selfHost().turnOff(principal, PASSWORD, TOTP_CODE);
 
 		assertThat(result).isEqualTo(new TotpDisableResult.Refused(DisableRefusal.WRONG_CODE,
 				"the TOTP code of the OpenCelium user user-1 is not correct"));
-		verify(users, never()).turnOffTotpWithTimeStep(anyString(), any(), anyLong());
+		verify(userTotp, never()).turnOffTotpWithTimeStep(anyString(), any(), anyLong());
 		verifyNoInteractions(secrets);
 	}
 
@@ -408,10 +412,10 @@ class TotpServiceTest {
 		var failure = new IllegalStateException("The secret store failed.");
 		givenAnEndOfTotpWithAnAttempt();
 		given(totpCodes.acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW)).willThrow(failure);
-		given(users.holdsTotpSecret(USER_ID, TOTP_SECRET)).willReturn(true);
+		given(userTotp.holdsTotpSecret(USER_ID, TOTP_SECRET)).willReturn(true);
 
 		assertThatThrownBy(() -> selfHost().turnOff(principal, PASSWORD, TOTP_CODE)).isSameAs(failure);
-		verify(users, never()).endTotpAttemptWithWrongCode(anyString(), any(), anyInt());
+		verify(userTotp, never()).endTotpAttemptWithWrongCode(anyString(), any(), anyInt());
 		verifyNoInteractions(secrets);
 	}
 
@@ -419,15 +423,15 @@ class TotpServiceTest {
 	void turnOffDeletesTheSecretsOfTheTotpDataOnlyAfterTheUpdateOfTheUser() {
 		givenAnEndOfTotpWithAnAttempt();
 		given(totpCodes.acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW)).willReturn(OptionalLong.of(TIME_STEP));
-		given(users.turnOffTotpWithTimeStep(USER_ID, TOTP_SECRET, TIME_STEP)).willReturn(true);
+		given(userTotp.turnOffTotpWithTimeStep(USER_ID, TOTP_SECRET, TIME_STEP)).willReturn(true);
 
 		TotpDisableResult result = selfHost().turnOff(principal, PASSWORD, TOTP_CODE);
 
 		assertThat(result).isEqualTo(new TotpDisableResult.TurnedOff());
-		InOrder steps = inOrder(users, totpCodes, secrets);
-		steps.verify(users).takeTotpAttempt(USER_ID, LIMIT);
+		InOrder steps = inOrder(userTotp, totpCodes, secrets);
+		steps.verify(userTotp).takeTotpAttempt(USER_ID, LIMIT);
 		steps.verify(totpCodes).acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW);
-		steps.verify(users).turnOffTotpWithTimeStep(USER_ID, TOTP_SECRET, TIME_STEP);
+		steps.verify(userTotp).turnOffTotpWithTimeStep(USER_ID, TOTP_SECRET, TIME_STEP);
 		steps.verify(secrets).delete(RECOVERY_SECRET);
 		steps.verify(secrets).delete(TOTP_SECRET);
 		verifyNoMoreInteractions(secrets);
@@ -442,14 +446,14 @@ class TotpServiceTest {
 
 	private void givenALoginWithAnAttempt(UserDocument user) {
 		givenALoginOf(user);
-		given(users.takeTotpAttempt(USER_ID, LIMIT)).willReturn(Optional.of(ATTEMPT));
+		given(userTotp.takeTotpAttempt(USER_ID, LIMIT)).willReturn(Optional.of(ATTEMPT));
 	}
 
 	/** The steps of the end of TOTP before the comparison of the code, for a user with TOTP on. */
 	private void givenAnEndOfTotpWithAnAttempt() {
 		given(users.findById(USER_ID)).willReturn(Optional.of(aUserWithTotpOn()));
 		given(settings.integer(TotpConfig.MAX_WRONG_CODES)).willReturn(LIMIT);
-		given(users.takeTotpAttempt(USER_ID, LIMIT)).willReturn(Optional.of(ATTEMPT));
+		given(userTotp.takeTotpAttempt(USER_ID, LIMIT)).willReturn(Optional.of(ATTEMPT));
 	}
 
 	/** The secret store holds the 1 unused recovery code of the user. */
@@ -463,8 +467,8 @@ class TotpServiceTest {
 
 	private TotpService service(DeploymentMode mode) {
 		return new TotpService(new OpenCeliumProperties(mode, Path.of("data"), Optional.empty()), challenges, users,
-				totpSecrets, totpCodes, new RecoveryCodes(), new RecoveryCodeLookup(users, secrets), secrets, settings,
-				sessions, PASSWORD_ENCODER, Clock.fixed(NOW, ZoneOffset.UTC));
+				userTotp, totpSecrets, totpCodes, new RecoveryCodes(), new RecoveryCodeLookup(users, secrets), secrets,
+				settings, sessions, PASSWORD_ENCODER, Clock.fixed(NOW, ZoneOffset.UTC));
 	}
 
 	/** A local OpenCelium user with TOTP on and 1 unused recovery code. */

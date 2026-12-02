@@ -27,8 +27,8 @@ import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.OidcIdentity;
+import io.opencelium.core.user.OidcUserService;
 import io.opencelium.core.user.UserDocument;
-import io.opencelium.core.user.UserService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -74,7 +74,7 @@ class OidcLoginCompletionTest {
 	OidcLoginRepository logins;
 
 	@Mock
-	UserService users;
+	OidcUserService users;
 
 	@Mock
 	SessionService sessions;

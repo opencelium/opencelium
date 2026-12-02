@@ -34,6 +34,7 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.TotpBlock;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
+import io.opencelium.core.user.UserTotpService;
 
 /**
  * The TOTP second factor of a local OpenCelium user: the start and the confirmation of its setup, the end of a login
@@ -73,6 +74,8 @@ final class TotpService {
 
 	private final UserService users;
 
+	private final UserTotpService userTotp;
+
 	private final TotpSecrets totpSecrets;
 
 	private final TotpCodes totpCodes;
@@ -91,13 +94,14 @@ final class TotpService {
 
 	private final Clock clock;
 
-	TotpService(OpenCeliumProperties properties, TotpChallenges challenges, UserService users, TotpSecrets totpSecrets,
-			TotpCodes totpCodes, RecoveryCodes recoveryCodes, RecoveryCodeLookup recoveryCodeLookup,
-			SecretProvider secrets, SettingReader settings, SessionService sessions, PasswordEncoder passwordEncoder,
-			Clock clock) {
+	TotpService(OpenCeliumProperties properties, TotpChallenges challenges, UserService users,
+			UserTotpService userTotp, TotpSecrets totpSecrets, TotpCodes totpCodes, RecoveryCodes recoveryCodes,
+			RecoveryCodeLookup recoveryCodeLookup, SecretProvider secrets, SettingReader settings,
+			SessionService sessions, PasswordEncoder passwordEncoder, Clock clock) {
 		this.mode = properties.deploymentMode();
 		this.challenges = challenges;
 		this.users = users;
+		this.userTotp = userTotp;
 		this.totpSecrets = totpSecrets;
 		this.totpCodes = totpCodes;
 		this.recoveryCodes = recoveryCodes;
@@ -175,7 +179,7 @@ final class TotpService {
 		int limit = settings.integer(TotpConfig.MAX_WRONG_CODES);
 		Optional<TotpBlock> attempt;
 		try {
-			attempt = users.takeTotpAttempt(user.id(), limit);
+			attempt = userTotp.takeTotpAttempt(user.id(), limit);
 		}
 		catch (NoSuchElementException ex) {
 			return new TotpLoginResult.Refused(LoginRefusal.CHALLENGE_ENDED,
@@ -200,7 +204,7 @@ final class TotpService {
 			// deleted the TOTP secret after the read of the user, so the TOTP challenge ended. The attempt of the
 			// request does not end as a wrong code, because the TOTP block went with the TOTP data. Another cause of
 			// the error stays an error.
-			if (users.holdsTotpSecret(user.id(), user.totp().secret())) {
+			if (userTotp.holdsTotpSecret(user.id(), user.totp().secret())) {
 				throw ex;
 			}
 			return new TotpLoginResult.Refused(LoginRefusal.CHALLENGE_ENDED,
@@ -209,7 +213,7 @@ final class TotpService {
 		if (timeStep.isEmpty()) {
 			return wrongLoginCode(login, "the TOTP code of the OpenCelium user " + user.id() + " is not correct");
 		}
-		if (!users.useTotpTimeStep(user.id(), user.totp().secret(), timeStep.getAsLong())) {
+		if (!userTotp.useTotpTimeStep(user.id(), user.totp().secret(), timeStep.getAsLong())) {
 			return wrongLoginCode(login, "the TOTP code of the OpenCelium user " + user.id()
 					+ " was accepted before, the TOTP secret changed, or the TOTP block started");
 		}
@@ -233,7 +237,7 @@ final class TotpService {
 			return wrongLoginCode(login,
 					"the recovery code of the OpenCelium user " + user.id() + " is not correct or was used");
 		}
-		if (!users.resetWrongTotpCodes(user.id())) {
+		if (!userTotp.resetWrongTotpCodes(user.id())) {
 			return wrongLoginCode(login, "the TOTP block of the OpenCelium user " + user.id()
 					+ " started after the recovery code was compared");
 		}
@@ -241,7 +245,7 @@ final class TotpService {
 		if (refusal.isPresent()) {
 			return refusal.get();
 		}
-		if (!users.useRecoveryCode(user.id(), recoveryCode.get())) {
+		if (!userTotp.useRecoveryCode(user.id(), recoveryCode.get())) {
 			return wrongLoginCode(login, "another request used the recovery code of the OpenCelium user " + user.id()
 					+ " first, or the TOTP block started");
 		}
@@ -254,7 +258,7 @@ final class TotpService {
 	 * result of the block only when its attempt reached the limit, and then it also starts the block.
 	 */
 	private TotpLoginResult.Refused wrongLoginCode(CodeLogin login, String reason) {
-		boolean blocked = users.endTotpAttemptWithWrongCode(login.user().id(), login.attempt(), login.limit());
+		boolean blocked = userTotp.endTotpAttemptWithWrongCode(login.user().id(), login.attempt(), login.limit());
 		return blocked ? new TotpLoginResult.Refused(LoginRefusal.BLOCKED, reason + "; the TOTP block started")
 				: new TotpLoginResult.Refused(LoginRefusal.WRONG_CODE, reason);
 	}
@@ -337,7 +341,7 @@ final class TotpService {
 		NewTotpSecret created = totpSecrets.create(principal.tenantId(), user.username());
 		boolean started = false;
 		try {
-			started = users.startTotpSetup(user.id(), replaced, created.reference());
+			started = userTotp.startTotpSetup(user.id(), replaced, created.reference());
 		}
 		finally {
 			if (!started) {
@@ -440,7 +444,7 @@ final class TotpService {
 				deleteRecoveryCodesQuietly(references);
 			}
 		}
-		if (users.turnOnTotp(userId, setupSecret, references, timeStep)) {
+		if (userTotp.turnOnTotp(userId, setupSecret, references, timeStep)) {
 			return true;
 		}
 		deleteRecoveryCodesQuietly(references);
@@ -529,7 +533,7 @@ final class TotpService {
 		int limit = settings.integer(TotpConfig.MAX_WRONG_CODES);
 		Optional<TotpBlock> attempt;
 		try {
-			attempt = users.takeTotpAttempt(user.id(), limit);
+			attempt = userTotp.takeTotpAttempt(user.id(), limit);
 		}
 		catch (NoSuchElementException ex) {
 			return new TotpDisableResult.Refused(DisableRefusal.TOTP_OFF,
@@ -565,7 +569,7 @@ final class TotpService {
 		if (timeStep.isEmpty()) {
 			return wrongDisableCode(disable, "the TOTP code of the OpenCelium user " + user.id() + " is not correct");
 		}
-		if (!users.turnOffTotpWithTimeStep(user.id(), user.totp().secret(), timeStep.getAsLong())) {
+		if (!userTotp.turnOffTotpWithTimeStep(user.id(), user.totp().secret(), timeStep.getAsLong())) {
 			return wrongDisableCode(disable, "the TOTP code of the OpenCelium user " + user.id()
 					+ " was accepted before, the TOTP data changed, or the TOTP block started");
 		}
@@ -579,7 +583,7 @@ final class TotpService {
 			return wrongDisableCode(disable,
 					"the recovery code of the OpenCelium user " + user.id() + " is not correct or was used");
 		}
-		if (!users.turnOffTotpWithRecoveryCode(user.id(), user.totp().secret(), recoveryCode.get())) {
+		if (!userTotp.turnOffTotpWithRecoveryCode(user.id(), user.totp().secret(), recoveryCode.get())) {
 			return wrongDisableCode(disable, "another request used the recovery code of the OpenCelium user "
 					+ user.id() + " first, the TOTP data changed, or the TOTP block started");
 		}
@@ -597,7 +601,7 @@ final class TotpService {
 			return totpCodes.acceptedTimeStep(user.totp().secret(), code, clock.instant());
 		}
 		catch (IllegalStateException ex) {
-			if (users.holdsTotpSecret(user.id(), user.totp().secret())) {
+			if (userTotp.holdsTotpSecret(user.id(), user.totp().secret())) {
 				throw ex;
 			}
 			return OptionalLong.empty();
@@ -609,7 +613,7 @@ final class TotpService {
 	 * gets the result of the block only when its attempt reached the limit, and then it also starts the block.
 	 */
 	private TotpDisableResult.Refused wrongDisableCode(CodeDisable disable, String reason) {
-		boolean blocked = users.endTotpAttemptWithWrongCode(disable.user().id(), disable.attempt(), disable.limit());
+		boolean blocked = userTotp.endTotpAttemptWithWrongCode(disable.user().id(), disable.attempt(), disable.limit());
 		return blocked ? new TotpDisableResult.Refused(DisableRefusal.BLOCKED, reason + "; the TOTP block started")
 				: new TotpDisableResult.Refused(DisableRefusal.WRONG_CODE, reason);
 	}

@@ -17,9 +17,9 @@ import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.OidcIdentity;
+import io.opencelium.core.user.OidcUserService;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserLockedException;
-import io.opencelium.core.user.UserService;
 
 /**
  * Completes an OIDC login at the answer of the IdP: it reads and deletes the login record of the state, gets the ID
@@ -65,14 +65,14 @@ class OidcLoginCompletion {
 
 	private final OidcLoginRepository logins;
 
-	private final UserService users;
+	private final OidcUserService users;
 
 	private final SessionService sessions;
 
 	private final Clock clock;
 
 	OidcLoginCompletion(OpenCeliumProperties properties, SettingReader settings, SecretProvider secrets,
-			OidcDiscoveryCache discovery, OidcIdTokenCheck idTokens, OidcLoginRepository logins, UserService users,
+			OidcDiscoveryCache discovery, OidcIdTokenCheck idTokens, OidcLoginRepository logins, OidcUserService users,
 			SessionService sessions, Clock clock) {
 		this.mode = properties.deploymentMode();
 		this.settings = settings;

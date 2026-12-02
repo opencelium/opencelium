@@ -25,6 +25,7 @@ import io.opencelium.core.secrets.TotpSecrets;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
+import io.opencelium.core.user.UserTotpService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,13 +62,15 @@ class TotpConfirmRaceTest {
 
 	private final UserService users = mock(UserService.class);
 
+	private final UserTotpService userTotp = mock(UserTotpService.class);
+
 	private final TotpCodes totpCodes = mock(TotpCodes.class);
 
 	private final SecretProvider secrets = mock(SecretProvider.class);
 
 	private final TotpService totp = new TotpService(
 			new OpenCeliumProperties(DeploymentMode.SELF_HOST, Path.of("data"), Optional.empty()),
-			mock(TotpChallenges.class), users, mock(TotpSecrets.class), totpCodes, new RecoveryCodes(),
+			mock(TotpChallenges.class), users, userTotp, mock(TotpSecrets.class), totpCodes, new RecoveryCodes(),
 			new RecoveryCodeLookup(users, secrets), secrets, mock(SettingReader.class), mock(SessionService.class),
 			mock(PasswordEncoder.class), Clock.fixed(NOW, ZoneOffset.UTC));
 
@@ -86,7 +89,7 @@ class TotpConfirmRaceTest {
 		assertThat(result).isInstanceOfSatisfying(TotpConfirmResult.Refused.class,
 				refused -> assertThat(refused.refusal()).isEqualTo(ConfirmRefusal.WRONG_CODE));
 		verify(totpCodes).acceptedTimeStep(SECOND_SECRET, CODE, NOW);
-		verify(users, never()).turnOnTotp(anyString(), any(), anyList(), anyLong());
+		verify(userTotp, never()).turnOnTotp(anyString(), any(), anyList(), anyLong());
 		verifyNoInteractions(secrets);
 	}
 
@@ -98,7 +101,7 @@ class TotpConfirmRaceTest {
 
 		assertThatThrownBy(() -> totp.confirmSetup(principal, CODE)).isExactlyInstanceOf(IllegalStateException.class)
 			.isSameAs(failure);
-		verify(users, never()).turnOnTotp(anyString(), any(), anyList(), anyLong());
+		verify(userTotp, never()).turnOnTotp(anyString(), any(), anyList(), anyLong());
 		verifyNoInteractions(secrets);
 	}
 
