@@ -11,7 +11,7 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
  * so that a redirect answer reaches the caller as it is and core sends no request to the address of a redirect. The
  * client asks for no compressed answer, so that the size limit of a caller counts the bytes of the body itself.
  */
-public final class OidcRequestFactory {
+final class OidcRequestFactory {
 
 	private OidcRequestFactory() {
 	}
@@ -25,7 +25,7 @@ public final class OidcRequestFactory {
 	 * @return a new HTTP client with the timeout and without a redirect
 	 * @throws IllegalArgumentException when the timeout is not positive
 	 */
-	public static ClientHttpRequestFactory create(Duration timeout) {
+	static ClientHttpRequestFactory create(Duration timeout) {
 		HttpClient client = HttpClient.newBuilder()
 			.followRedirects(HttpClient.Redirect.NEVER)
 			.connectTimeout(timeout)

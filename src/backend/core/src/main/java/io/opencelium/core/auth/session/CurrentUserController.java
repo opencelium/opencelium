@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import java.util.List;
 import java.util.TreeSet;
@@ -12,8 +12,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import io.opencelium.core.auth.session.SessionEndedException;
-import io.opencelium.core.auth.session.UserPrincipal;
+import io.opencelium.core.auth.AuthError;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 

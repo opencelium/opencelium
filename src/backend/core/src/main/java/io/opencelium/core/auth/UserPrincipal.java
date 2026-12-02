@@ -1,4 +1,4 @@
-package io.opencelium.core.auth.session;
+package io.opencelium.core.auth;
 
 import java.util.Objects;
 import java.util.Set;

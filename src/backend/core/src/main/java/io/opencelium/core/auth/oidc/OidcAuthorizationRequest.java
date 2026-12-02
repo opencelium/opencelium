@@ -28,7 +28,7 @@ import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames
  * @param nonce        the value that the IdP puts into the ID token, which ties the ID token to this request
  * @param codeVerifier the PKCE verifier: the code challenge in the address is its S256 hash
  */
-public record OidcAuthorizationRequest(URI uri, String state, String nonce, String codeVerifier) {
+record OidcAuthorizationRequest(URI uri, String state, String nonce, String codeVerifier) {
 
 	private static final int RANDOM_BYTES = 32;
 
@@ -45,7 +45,7 @@ public record OidcAuthorizationRequest(URI uri, String state, String nonce, Stri
 	 * @param redirectUri the address to which the IdP sends the browser with its answer
 	 * @return a new request with a new state, a new nonce and a new PKCE verifier
 	 */
-	public static OidcAuthorizationRequest create(OidcDiscoveryDocument document, String clientId,
+	static OidcAuthorizationRequest create(OidcDiscoveryDocument document, String clientId,
 			String redirectUri) {
 		String state = randomValue();
 		String nonce = randomValue();
@@ -71,7 +71,7 @@ public record OidcAuthorizationRequest(URI uri, String state, String nonce, Stri
 	 * @return {@code true} when the value has the form of a state that this class makes; any other value names no
 	 *         login, so the caller needs no read of the database to refuse it
 	 */
-	public static boolean hasStateForm(String state) {
+	static boolean hasStateForm(String state) {
 		return state != null && RANDOM_VALUE_FORM.matcher(state).matches();
 	}
 

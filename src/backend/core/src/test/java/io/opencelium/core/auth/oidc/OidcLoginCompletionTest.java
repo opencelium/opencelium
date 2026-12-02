@@ -21,6 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
@@ -126,7 +127,8 @@ class OidcLoginCompletionTest {
 		UserDocument user = new UserDocument("user-1", TenantId.SELF_HOST.value(), "kc-alice", null, null, Set.of(),
 				false, null, false, false, NOW);
 		given(users.findOrCreateByOidcLink(any(), any())).willReturn(user);
-		given(sessions.startForLoginCode(user, "hash-of-the-login-verifier")).willReturn("login-code");
+		var authenticated = new AuthenticatedUser("user-1", TenantId.SELF_HOST, Set.of());
+		given(sessions.startForLoginCode(authenticated, "hash-of-the-login-verifier")).willReturn("login-code");
 
 		OidcLoginOutcome outcome = completion.complete(PROVIDER_ID, STATE, "code-of-the-idp", null, REDIRECT_URI);
 

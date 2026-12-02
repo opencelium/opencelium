@@ -7,16 +7,19 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.client.ClientHttpRequestFactory;
 
+import io.opencelium.core.auth.OpenEndpoint;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingType;
 
 /**
  * The OIDC login strategy: the installation setting of the OIDC providers, the HTTP client of the calls of core to an
- * IdP, the cache of the discovery documents of the start of a login, and the check of the ID token at the answer of the
- * IdP. The setting has no OIDC provider by default, and its number of OIDC providers has no fixed limit.
+ * IdP, the cache of the discovery documents of the start of a login, the check of the ID token at the answer of the
+ * IdP, and the open endpoints of an OIDC login. The setting has no OIDC provider by default, and its number of OIDC
+ * providers has no fixed limit.
  */
 @Configuration(proxyBeanMethods = false)
 class OidcConfig {
@@ -61,6 +64,24 @@ class OidcConfig {
 		var rule = new OidcProvidersDiscoveryRule(new OidcProviders(properties.deploymentMode()), discovery);
 		return new SettingDefinition(OidcProviders.KEY, SettingType.LIST, List.of(), 0, Integer.MAX_VALUE,
 				OidcProviders.ITEMS, rule);
+	}
+
+	/** The login page has no session JWT yet when it reads the login options. */
+	@Bean
+	OpenEndpoint loginOptionsEndpoint() {
+		return new OpenEndpoint(HttpMethod.GET, LoginOptionsController.PATH);
+	}
+
+	/** The browser opens the start of an OIDC login without a session JWT. */
+	@Bean
+	OpenEndpoint oidcLoginEndpoint() {
+		return new OpenEndpoint(HttpMethod.GET, OidcLoginController.PATH);
+	}
+
+	/** The IdP sends the browser to the redirect URI without a session JWT. */
+	@Bean
+	OpenEndpoint oidcCallbackEndpoint() {
+		return new OpenEndpoint(HttpMethod.GET, OidcLoginController.CALLBACK_PATH);
 	}
 
 }

@@ -22,11 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.AuthError;
-import io.opencelium.core.auth.LoginController;
-import io.opencelium.core.auth.TokenResponse;
-import io.opencelium.core.auth.login.LoginUser;
+import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.auth.session.SessionService;
+import io.opencelium.core.auth.session.TokenResponse;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.secrets.TotpCodes;
@@ -36,8 +36,8 @@ import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 
 /**
- * The end of a login with TOTP on: the HTTP client gives the TOTP challenge of the login ({@link LoginController}) and a
- * code, a TOTP code of the authenticator app or a recovery code. A correct code that core did not accept before starts
+ * The end of a login with TOTP on: the HTTP client gives the TOTP challenge that the login with the password gave, and
+ * a code, a TOTP code of the authenticator app or a recovery code. A correct code that core did not accept before starts
  * a session, and the response holds its session JWT and its refresh token. The endpoint is open and ignores a bearer
  * token, as the login does. A code of 10 digits is a recovery code; each other code is a TOTP code, and a TOTP code that
  * is not 6 digits is a wrong one. The steps run in this order, and each refusal gets an error response with a code
@@ -78,15 +78,15 @@ import io.opencelium.core.user.UserService;
  * <li>A correct recovery code is used in 1 conditional update of the user, and then core deletes its secret. Of 2
  * requests with the same recovery code, only 1 uses it; the other gets the response of a wrong code.</li>
  * </ol>
- * A body that is not JSON, that lacks a value, or that has a value longer than {@value LoginController#MAX_LENGTH}
+ * A body that is not JSON, that lacks a value, or that has a value longer than {@value AuthError#MAX_LENGTH}
  * characters gets {@code bad-request}. The log gets 1 line for each refused request, with the ID of the user when core
  * knows it, and never a TOTP challenge, a code, a recovery code or a token: no body of this endpoint is written to the
  * log, because the {@code toString} of the request holds no value.
  */
 @RestController
-public final class TotpLoginController {
+final class TotpLoginController {
 
-	public static final String PATH = "/api/auth/totp/login";
+	static final String PATH = "/api/auth/totp/login";
 
 	private static final Log log = LogFactory.getLog(TotpLoginController.class);
 
@@ -243,7 +243,8 @@ public final class TotpLoginController {
 	}
 
 	private ResponseEntity<TokenResponse> startSession(UserDocument user) {
-		return ResponseEntity.ok(TokenResponse.of(sessions.start(LoginUser.of(user))));
+		var authenticated = new AuthenticatedUser(user.id(), TenantId.of(user.tenantId()), user.roles());
+		return ResponseEntity.ok(TokenResponse.of(sessions.start(authenticated)));
 	}
 
 	/**
@@ -268,7 +269,7 @@ public final class TotpLoginController {
 
 	/**
 	 * A body that is not JSON, also a body of another content type such as a form, that lacks a value, or that has a
-	 * value longer than {@value LoginController#MAX_LENGTH} characters. The log line names no value of the body: the
+	 * value longer than {@value AuthError#MAX_LENGTH} characters. The log line names no value of the body: the
 	 * default handler of Spring logs these errors with the refused value, and the value is a TOTP challenge or a TOTP
 	 * code.
 	 */
@@ -304,12 +305,12 @@ public final class TotpLoginController {
 
 	/**
 	 * @param totpChallenge the TOTP challenge that the response of the login gave, at most
-	 *                      {@value LoginController#MAX_LENGTH} characters, a bound for the body that core reads
+	 *                      {@value AuthError#MAX_LENGTH} characters, a bound for the body that core reads
 	 * @param code          the TOTP code of the authenticator app or a recovery code, at most
-	 *                      {@value LoginController#MAX_LENGTH} characters; {@link #toString()} shows neither value
+	 *                      {@value AuthError#MAX_LENGTH} characters; {@link #toString()} shows neither value
 	 */
-	record TotpLoginRequest(@NotNull @Size(max = LoginController.MAX_LENGTH) String totpChallenge,
-			@NotNull @Size(max = LoginController.MAX_LENGTH) String code) {
+	record TotpLoginRequest(@NotNull @Size(max = AuthError.MAX_LENGTH) String totpChallenge,
+			@NotNull @Size(max = AuthError.MAX_LENGTH) String code) {
 
 		@Override
 		public String toString() {

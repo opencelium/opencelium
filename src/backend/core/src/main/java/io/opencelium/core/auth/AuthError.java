@@ -36,7 +36,7 @@ public enum AuthError {
 
 	/** A login body that is not JSON, that lacks a field, or that has a field that is too long. */
 	BAD_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
-			"The body must be JSON with a username and a password of at most " + LoginController.MAX_LENGTH
+			"The body must be JSON with a username and a password of at most " + AuthError.MAX_LENGTH
 					+ " characters each."),
 
 	/**
@@ -78,7 +78,7 @@ public enum AuthError {
 
 	/** A confirmation body that is not JSON, that lacks the TOTP code, or whose TOTP code is too long. */
 	BAD_TOTP_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
-			"The body must be JSON with a TOTP code of at most " + LoginController.MAX_LENGTH + " characters."),
+			"The body must be JSON with a TOTP code of at most " + AuthError.MAX_LENGTH + " characters."),
 
 	/**
 	 * The end of a login with a code that is not a TOTP code of the TOTP secret of the user at this time, that is not a
@@ -109,7 +109,7 @@ public enum AuthError {
 	 * too long.
 	 */
 	BAD_TOTP_LOGIN_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
-			"The body must be JSON with a TOTP challenge and a TOTP code of at most " + LoginController.MAX_LENGTH
+			"The body must be JSON with a TOTP challenge and a TOTP code of at most " + AuthError.MAX_LENGTH
 					+ " characters each."),
 
 	/**
@@ -128,8 +128,14 @@ public enum AuthError {
 
 	/** An end-of-TOTP body that is not JSON, that lacks the password or the code, or that has a value that is too long. */
 	BAD_DISABLE_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
-			"The body must be JSON with a password and a code of at most " + LoginController.MAX_LENGTH
+			"The body must be JSON with a password and a code of at most " + AuthError.MAX_LENGTH
 					+ " characters each.");
+
+	/**
+	 * The longest value that a body of an authentication endpoint takes for a name, a password, a TOTP challenge or a
+	 * code: a bound for the query, for the hash and for the body that core reads. The errors of a bad request name it.
+	 */
+	public static final int MAX_LENGTH = 256;
 
 	static final String CODE_FIELD = "code";
 
@@ -155,7 +161,7 @@ public enum AuthError {
 	}
 
 	/** A new problem detail of this error, with the error code. */
-	ProblemDetail problem() {
+	public ProblemDetail problem() {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setProperty(CODE_FIELD, code);
 		return problem;

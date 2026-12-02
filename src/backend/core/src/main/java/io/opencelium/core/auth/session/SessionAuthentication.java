@@ -4,6 +4,7 @@ import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.stereotype.Component;
 
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.secrets.keys.TokenSignature;
 
 /**
@@ -13,7 +14,7 @@ import io.opencelium.core.secrets.keys.TokenSignature;
  * new provider, and a caller cannot change its converter.
  */
 @Component
-public final class SessionAuthentication {
+final class SessionAuthentication {
 
 	private final TokenSignature signature;
 
@@ -25,7 +26,7 @@ public final class SessionAuthentication {
 	 * @return the provider of the session JWT: the principal has the roles of the token, and each role is an authority
 	 *         of the access control
 	 */
-	public AuthenticationProvider sessionJwts() {
+	AuthenticationProvider sessionJwts() {
 		var provider = new JwtAuthenticationProvider(
 				signature.decoder(SessionTokens.SESSION_JWT_TYPE, SessionTokens.ISSUER));
 		provider.setJwtAuthenticationConverter(SessionTokens::authenticationOf);
@@ -36,7 +37,7 @@ public final class SessionAuthentication {
 	 * @return the provider of the refresh token: the principal has no roles, and the credentials are the refresh token,
 	 *         which the refresh and the logout give to the session service
 	 */
-	public AuthenticationProvider refreshTokens() {
+	AuthenticationProvider refreshTokens() {
 		var provider = new JwtAuthenticationProvider(
 				signature.decoder(SessionTokens.REFRESH_TOKEN_TYPE, SessionTokens.ISSUER));
 		provider.setJwtAuthenticationConverter(SessionTokens::authenticationOfRefreshToken);
@@ -47,7 +48,7 @@ public final class SessionAuthentication {
 	 * @return the provider of the login code: the principal has no roles, and the credentials are the login code, which
 	 *         the exchange gives to the session service
 	 */
-	public AuthenticationProvider loginCodes() {
+	AuthenticationProvider loginCodes() {
 		var provider = new JwtAuthenticationProvider(
 				signature.decoder(LoginCodes.LOGIN_CODE_TYPE, SessionTokens.ISSUER));
 		provider.setJwtAuthenticationConverter(SessionTokens::authenticationOfLoginCode);

@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -10,8 +10,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import io.opencelium.core.auth.session.SessionEndedException;
-import io.opencelium.core.auth.session.SessionService;
+import io.opencelium.core.auth.AuthError;
 
 /**
  * The refresh and the end of a session. The 2 endpoints take the refresh token of the session as the bearer token

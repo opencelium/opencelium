@@ -9,6 +9,8 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretProvider;
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
@@ -167,7 +169,9 @@ class OidcLoginCompletion {
 					"another OpenCelium user has the verified email of the login of the OIDC provider " + providerId
 							+ ".");
 		}
-		return new OidcLoginOutcome.LoginCode(sessions.startForLoginCode(user, login.get().loginVerifierHash()));
+		var authenticated = new AuthenticatedUser(user.id(), TenantId.of(user.tenantId()), user.roles());
+		return new OidcLoginOutcome.LoginCode(
+				sessions.startForLoginCode(authenticated, login.get().loginVerifierHash()));
 	}
 
 	/** The refusal of the answer and the line of the log. The reason is a fixed text, or the message of an error. */

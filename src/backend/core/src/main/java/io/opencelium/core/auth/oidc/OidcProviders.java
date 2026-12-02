@@ -26,13 +26,13 @@ import io.opencelium.core.settings.SettingType;
  * provider.</li>
  * </ul>
  */
-public final class OidcProviders implements SettingRule {
+final class OidcProviders implements SettingRule {
 
-	public static final String KEY = "oidc.providers";
+	static final String KEY = "oidc.providers";
 
-	public static final String ID = "id";
+	static final String ID = "id";
 
-	public static final String DISPLAY_NAME = "display-name";
+	static final String DISPLAY_NAME = "display-name";
 
 	static final String ISSUER_URL = "issuer-url";
 

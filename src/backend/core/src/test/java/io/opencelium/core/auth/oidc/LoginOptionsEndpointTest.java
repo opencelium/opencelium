@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.oidc;
 
 import java.nio.file.Path;
 import java.util.UUID;

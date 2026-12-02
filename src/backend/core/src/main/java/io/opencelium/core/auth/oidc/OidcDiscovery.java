@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  * endpoint and key address are absolute HTTPS addresses with a valid port, so that core sends no code, no
  * client secret and no request for a key to a plain HTTP address of an IdP.
  */
-public final class OidcDiscovery {
+final class OidcDiscovery {
 
 	/** The path that OIDC Discovery appends to the issuer URL. */
 	static final String DISCOVERY_PATH = "/.well-known/openid-configuration";
@@ -53,7 +53,7 @@ public final class OidcDiscovery {
 	/**
 	 * @param requestFactory the HTTP client of the calls to an IdP, with the timeout and without a redirect
 	 */
-	public OidcDiscovery(ClientHttpRequestFactory requestFactory) {
+	OidcDiscovery(ClientHttpRequestFactory requestFactory) {
 		this.requestFactory = requestFactory;
 	}
 
@@ -64,7 +64,7 @@ public final class OidcDiscovery {
 	 * @throws NoDiscoveryDocumentException when the issuer URL has no HTTPS, or the IdP gives no discovery document
 	 *                                      of the issuer URL within the limits of a call
 	 */
-	public OidcDiscoveryDocument discover(String providerId, String issuerUrl) {
+	OidcDiscoveryDocument discover(String providerId, String issuerUrl) {
 		URI address = addressOf(providerId, issuerUrl);
 		byte[] body = fetch(providerId, address);
 		JsonNode document = parse(providerId, body);

@@ -14,7 +14,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.auth.login.LoginUser;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 
@@ -63,8 +63,11 @@ public final class SessionService {
 		this.clock = clock;
 	}
 
-	/** @return the session JWT and the refresh token of the new session */
-	public IssuedTokens start(LoginUser user) {
+	/**
+	 * @param user the OpenCelium user of the login, of the current tenant
+	 * @return the session JWT and the refresh token of the new session
+	 */
+	public IssuedTokens start(AuthenticatedUser user) {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
 		Instant end = now.plus(SESSION_LIFETIME);
 		String sessionId = UUID.randomUUID().toString();
@@ -81,14 +84,13 @@ public final class SessionService {
 	 * @param loginVerifierHash the hash of the login verifier of the HTTP client that started the login
 	 * @return the login code
 	 */
-	public String startForLoginCode(UserDocument user, String loginVerifierHash) {
+	public String startForLoginCode(AuthenticatedUser user, String loginVerifierHash) {
 		Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
 		String sessionId = UUID.randomUUID().toString();
 		String codeId = UUID.randomUUID().toString();
-		sessions.insert(new SessionRecord(sessionId, user.tenantId(), user.id(), newTokenId(), codeId, now,
+		sessions.insert(new SessionRecord(sessionId, user.tenantId().value(), user.userId(), newTokenId(), codeId, now,
 				now.plus(SESSION_LIFETIME)));
-		return loginCodes.issue(user.id(), TenantId.of(user.tenantId()), sessionId, codeId, loginVerifierHash)
-			.getTokenValue();
+		return loginCodes.issue(user.userId(), user.tenantId(), sessionId, codeId, loginVerifierHash).getTokenValue();
 	}
 
 	/**

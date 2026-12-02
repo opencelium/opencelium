@@ -1,4 +1,4 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -17,9 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-import io.opencelium.core.auth.session.InvalidLoginVerifierException;
-import io.opencelium.core.auth.session.SessionEndedException;
-import io.opencelium.core.auth.session.SessionService;
+import io.opencelium.core.auth.AuthError;
 
 /**
  * The exchange of the login code of a redirect login for the 2 tokens of its session. The endpoint takes the login code

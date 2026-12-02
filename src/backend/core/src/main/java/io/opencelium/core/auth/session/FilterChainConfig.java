@@ -1,6 +1,7 @@
-package io.opencelium.core.auth;
+package io.opencelium.core.auth.session;
 
 import java.net.URI;
+import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -10,7 +11,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -31,9 +31,8 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatchers;
 import tools.jackson.databind.json.JsonMapper;
 
-import io.opencelium.core.auth.oidc.OidcLoginController;
-import io.opencelium.core.auth.session.SessionAuthentication;
-import io.opencelium.core.auth.totp.TotpLoginController;
+import io.opencelium.core.auth.AuthError;
+import io.opencelium.core.auth.OpenEndpoint;
 
 /**
  * The 3 security filter chains of core. The login-code chain accepts a request to the exchange endpoint only with a
@@ -42,7 +41,7 @@ import io.opencelium.core.auth.totp.TotpLoginController;
  * token of the other types.
  */
 @Configuration(proxyBeanMethods = false)
-class AuthConfig {
+class FilterChainConfig {
 
 	/** The error page of Spring Boot: an error of an open endpoint must reach it without a login. */
 	private static final String ERROR_PATH = "/error";
@@ -62,11 +61,11 @@ class AuthConfig {
 		var authentication = new ProviderManager(tokens.loginCodes());
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
-		bearerTokenFilter.setAuthenticationEntryPoint(AuthConfig::refuse);
+		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
 		return http.securityMatcher(LoginCodeController.PATH)
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
 				.addFilter(bearerTokenFilter)
-				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(AuthConfig::refuse))
+				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable).build();
 	}
@@ -84,23 +83,24 @@ class AuthConfig {
 		var authentication = new ProviderManager(tokens.refreshTokens());
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
-		bearerTokenFilter.setAuthenticationEntryPoint(AuthConfig::refuse);
+		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
 		return http.securityMatcher(SessionController.REFRESH_PATH, SessionController.LOGOUT_PATH)
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
 				.addFilter(bearerTokenFilter)
-				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(AuthConfig::refuse))
+				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable).build();
 	}
 
 	/**
-	 * The main chain matches each request that no other chain matches, so it comes last. The login, the end of a login
-	 * with TOTP on, the login options, the start of an OIDC login and the answer of the IdP to it are open, and they
-	 * ignore a bearer token, so that an old session JWT in the header of the HTTP client does not stop a new login or
-	 * the login page, and the browser that the IdP sends back needs none. Each other request needs a valid session JWT as
-	 * the bearer token; without one it gets the answer of {@link #refuse}. The chain is stateless: no server session
-	 * and no cookie, so it needs no CSRF token. Spring Security exists only in a web application, so a start without a
-	 * web server has no chain.
+	 * The main chain matches each request that no other chain matches, so it comes last. The endpoints that the parts
+	 * of the authentication declare as an {@link OpenEndpoint} are open: the login, the end of a login with TOTP on,
+	 * the login options, the start of an OIDC login and the answer of the IdP to it. They ignore a bearer token, so
+	 * that an old session JWT in the header of the HTTP client does not stop a new login or the login page, and the
+	 * browser that the IdP sends back needs none. Each other request needs a valid session JWT as the bearer token;
+	 * without one it gets the answer of {@link #refuse}. The chain is stateless: no server session and no cookie, so it
+	 * needs no CSRF token. Spring Security exists only in a web application, so a start without a web server has no
+	 * chain.
 	 * <p>
 	 * A request that a permission rule of the access control refuses gets the answer of {@link #denial}: the rules run
 	 * before the code of an endpoint, so the chain writes that response for each endpoint.
@@ -112,28 +112,21 @@ class AuthConfig {
 	@Bean
 	@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 	SecurityFilterChain mainSecurityFilterChain(HttpSecurity http, SessionAuthentication tokens,
-			JsonMapper jsonMapper) throws Exception {
-		RequestMatcher login = PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, LoginController.PATH);
-		RequestMatcher totpLogin = PathPatternRequestMatcher.withDefaults()
-			.matcher(HttpMethod.POST, TotpLoginController.PATH);
-		RequestMatcher loginOptions = PathPatternRequestMatcher.withDefaults()
-			.matcher(HttpMethod.GET, LoginOptionsController.PATH);
-		RequestMatcher oidcLogin = PathPatternRequestMatcher.withDefaults()
-			.matcher(HttpMethod.GET, OidcLoginController.PATH);
-		RequestMatcher oidcCallback = PathPatternRequestMatcher.withDefaults()
-			.matcher(HttpMethod.GET, OidcLoginController.CALLBACK_PATH);
-		RequestMatcher open = RequestMatchers.anyOf(login, totpLogin, loginOptions, oidcLogin, oidcCallback);
+			JsonMapper jsonMapper, List<OpenEndpoint> openEndpoints) throws Exception {
+		RequestMatcher open = RequestMatchers.anyOf(openEndpoints.stream()
+			.map(endpoint -> PathPatternRequestMatcher.withDefaults().matcher(endpoint.method(), endpoint.path()))
+			.toArray(RequestMatcher[]::new));
 		var headerTokens = new DefaultBearerTokenResolver();
 		var bearerTokens = new BearerTokenAuthenticationConverter();
 		bearerTokens.setBearerTokenResolver(request -> open.matches(request) ? null : headerTokens.resolve(request));
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(new ProviderManager(tokens.sessionJwts()),
 				bearerTokens);
-		bearerTokenFilter.setAuthenticationEntryPoint(AuthConfig::refuse);
+		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
 		return http
 				.authorizeHttpRequests(requests -> requests.requestMatchers(open).permitAll()
 						.requestMatchers(ERROR_PATH).permitAll().anyRequest().authenticated())
 				.addFilter(bearerTokenFilter)
-				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(AuthConfig::refuse)
+				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse)
 					.accessDeniedHandler(denial(jsonMapper)))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable).build();

@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.Roles;
 
 /**

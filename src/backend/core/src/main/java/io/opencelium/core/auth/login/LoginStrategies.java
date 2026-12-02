@@ -23,7 +23,7 @@ import io.opencelium.core.config.DeploymentMode;
  * the user after the password, so that only the correct password learns that the user is locked. A user who must
  * change a generated password and is not locked logs in.
  */
-public final class LoginStrategies {
+final class LoginStrategies {
 
 	/** The authentication of a deployment mode without a login strategy: each attempt fails. */
 	private static final AuthenticationManager NO_LOGIN_STRATEGY = attempt -> {
@@ -54,8 +54,8 @@ public final class LoginStrategies {
 		};
 	}
 
-	/** The providers of the deployment mode in 1 authentication manager, for the login endpoint. */
-	public AuthenticationManager authenticationManager() {
+	/** The providers of the deployment mode in 1 authentication manager, for the login service. */
+	AuthenticationManager authenticationManager() {
 		List<AuthenticationProvider> providers = providers();
 		return providers.isEmpty() ? NO_LOGIN_STRATEGY : new ProviderManager(providers);
 	}

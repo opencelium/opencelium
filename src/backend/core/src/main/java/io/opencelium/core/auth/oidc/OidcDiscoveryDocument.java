@@ -10,6 +10,6 @@ import java.net.URI;
  * @param tokenEndpoint         the address of the token request
  * @param jwksUri               the address of the public keys of the IdP, for the check of an ID token
  */
-public record OidcDiscoveryDocument(String issuer, URI authorizationEndpoint, URI tokenEndpoint, URI jwksUri) {
+record OidcDiscoveryDocument(String issuer, URI authorizationEndpoint, URI tokenEndpoint, URI jwksUri) {
 
 }

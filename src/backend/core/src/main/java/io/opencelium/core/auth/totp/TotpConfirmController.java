@@ -28,8 +28,7 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.AuthError;
-import io.opencelium.core.auth.LoginController;
-import io.opencelium.core.auth.session.UserPrincipal;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.secrets.TotpCodes;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
@@ -54,7 +53,7 @@ import io.opencelium.core.user.UserService;
  * <li>A TOTP code that is wrong for the TOTP secret of the setup gets {@code invalid-totp-code}, with the status code
  * 400: a 401 means a session JWT that is not valid.</li>
  * <li>A body that is not JSON, without a TOTP code, or with a TOTP code longer than
- * {@value LoginController#MAX_LENGTH} characters gets {@code bad-request}. A TOTP code of another form than 6 digits,
+ * {@value AuthError#MAX_LENGTH} characters gets {@code bad-request}. A TOTP code of another form than 6 digits,
  * up to that length, gets {@code invalid-totp-code}.</li>
  * <li>A user that does not exist any more gets {@code session-ended}, as for the current user.</li>
  * </ul>
@@ -143,7 +142,7 @@ final class TotpConfirmController {
 
 	/**
 	 * A body that is not JSON, also a body of another content type, without a TOTP code, or with a TOTP code longer
-	 * than {@value LoginController#MAX_LENGTH} characters. The log line names no value of the body: the default handler
+	 * than {@value AuthError#MAX_LENGTH} characters. The log line names no value of the body: the default handler
 	 * of Spring logs these errors with the refused value, and the value is a TOTP code.
 	 */
 	@ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
@@ -229,10 +228,10 @@ final class TotpConfirmController {
 	}
 
 	/**
-	 * @param code the TOTP code of the authenticator app, at most {@value LoginController#MAX_LENGTH} characters, a
+	 * @param code the TOTP code of the authenticator app, at most {@value AuthError#MAX_LENGTH} characters, a
 	 *             bound for the body that core reads; {@link #toString()} does not show it
 	 */
-	record TotpConfirmRequest(@NotNull @Size(max = LoginController.MAX_LENGTH) String code) {
+	record TotpConfirmRequest(@NotNull @Size(max = AuthError.MAX_LENGTH) String code) {
 
 		@Override
 		public String toString() {

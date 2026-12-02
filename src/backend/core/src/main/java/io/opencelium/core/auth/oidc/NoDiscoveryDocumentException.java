@@ -6,7 +6,7 @@ package io.opencelium.core.auth.oidc;
  * ID and a fixed reason, and never a part of the answer of the IdP. The exception has no cause, because the message
  * of an exception of the HTTP client or of the JSON parser can quote the answer.
  */
-public final class NoDiscoveryDocumentException extends RuntimeException {
+final class NoDiscoveryDocumentException extends RuntimeException {
 
 	/**
 	 * @param providerId the provider ID of the OIDC provider

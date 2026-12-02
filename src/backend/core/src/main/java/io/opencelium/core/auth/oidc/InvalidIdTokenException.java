@@ -4,7 +4,7 @@ package io.opencelium.core.auth.oidc;
  * The ID token of the answer of the IdP is not valid for the login: a wrong issuer, audience, signature or nonce, or
  * an ID token that expired. The message names the provider ID and a fixed reason, and never the ID token.
  */
-public final class InvalidIdTokenException extends RuntimeException {
+final class InvalidIdTokenException extends RuntimeException {
 
 	/**
 	 * @param providerId the provider ID of the OIDC provider

@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * goes when the next document is kept. The callers take the issuer URLs from the setting of the OIDC providers, so
  * their number has no way to grow without a change by an installation admin.
  */
-public final class OidcDiscoveryCache {
+final class OidcDiscoveryCache {
 
 	private static final Duration LIFE = Duration.ofMinutes(5);
 
@@ -30,7 +30,7 @@ public final class OidcDiscoveryCache {
 	 * @param discovery reads the discovery document of an issuer URL
 	 * @param clock     gives the time of a read and the age of a kept document
 	 */
-	public OidcDiscoveryCache(OidcDiscovery discovery, Clock clock) {
+	OidcDiscoveryCache(OidcDiscovery discovery, Clock clock) {
 		this.discovery = discovery;
 		this.clock = clock;
 	}
@@ -42,7 +42,7 @@ public final class OidcDiscoveryCache {
 	 * @throws NoDiscoveryDocumentException when the document must be read, and the issuer URL has no HTTPS or the IdP
 	 *                                      gives no discovery document of the issuer URL within the limits of a call
 	 */
-	public OidcDiscoveryDocument discover(String providerId, String issuerUrl) {
+	OidcDiscoveryDocument discover(String providerId, String issuerUrl) {
 		Instant now = clock.instant();
 		Kept found = kept.get(issuerUrl);
 		if (found != null && found.isFreshAt(now)) {

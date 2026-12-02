@@ -29,8 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.auth.AuthError;
-import io.opencelium.core.auth.LoginController;
-import io.opencelium.core.auth.session.UserPrincipal;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.secrets.TotpCodes;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.TotpBlock;
@@ -68,7 +67,7 @@ import io.opencelium.core.user.UserService;
  * unused. Then core deletes the secrets of the TOTP data that it read. The user document holds no TOTP block any more,
  * so a new TOTP setup starts with a count of 0.</li>
  * </ol>
- * A body that is not JSON, that lacks a value, or that has a value longer than {@value LoginController#MAX_LENGTH}
+ * A body that is not JSON, that lacks a value, or that has a value longer than {@value AuthError#MAX_LENGTH}
  * characters gets {@code bad-request}. The log gets 1 line for each refused request, with the ID of the user and never a
  * password, a code, a recovery code or a TOTP secret: no body of this endpoint is written to the log, because the
  * {@code toString} of the request holds no value.
@@ -238,7 +237,7 @@ final class TotpDisableController {
 
 	/**
 	 * A body that is not JSON, also a body of another content type such as a form, that lacks a value, or that has a
-	 * value longer than {@value LoginController#MAX_LENGTH} characters. The log line names no value of the body: the
+	 * value longer than {@value AuthError#MAX_LENGTH} characters. The log line names no value of the body: the
 	 * default handler of Spring logs these errors with the refused value, and the value is a password or a code.
 	 */
 	@ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
@@ -270,13 +269,13 @@ final class TotpDisableController {
 	}
 
 	/**
-	 * @param password the password of the current user, at most {@value LoginController#MAX_LENGTH} characters, a bound
+	 * @param password the password of the current user, at most {@value AuthError#MAX_LENGTH} characters, a bound
 	 *                 for the hash that core computes
-	 * @param code     a TOTP code of the authenticator app or a recovery code, at most {@value LoginController#MAX_LENGTH}
+	 * @param code     a TOTP code of the authenticator app or a recovery code, at most {@value AuthError#MAX_LENGTH}
 	 *                 characters; {@link #toString()} shows neither value
 	 */
-	record TotpDisableRequest(@NotNull @Size(max = LoginController.MAX_LENGTH) String password,
-			@NotNull @Size(max = LoginController.MAX_LENGTH) String code) {
+	record TotpDisableRequest(@NotNull @Size(max = AuthError.MAX_LENGTH) String password,
+			@NotNull @Size(max = AuthError.MAX_LENGTH) String code) {
 
 		@Override
 		public String toString() {

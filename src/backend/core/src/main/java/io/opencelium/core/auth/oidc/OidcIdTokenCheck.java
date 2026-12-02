@@ -57,7 +57,7 @@ import io.opencelium.core.user.OidcIdentity;
  * <p>
  * The signature algorithm of an ID token is RS256, the algorithm that OpenID Connect requires of each IdP.
  */
-public final class OidcIdTokenCheck {
+final class OidcIdTokenCheck {
 
 	/** The longest body of an answer to the token request or to the request of the public keys. */
 	static final int MAX_ANSWER_BYTES = 256 * 1024;
@@ -76,7 +76,7 @@ public final class OidcIdTokenCheck {
 	 * @param requestFactory the HTTP client of the calls to an IdP, with the timeout and without a redirect
 	 * @param clock          the clock of core, for the expiry of an ID token
 	 */
-	public OidcIdTokenCheck(ClientHttpRequestFactory requestFactory, Clock clock) {
+	OidcIdTokenCheck(ClientHttpRequestFactory requestFactory, Clock clock) {
 		this.calls = new RestTemplate(requestFactory);
 		this.calls.setInterceptors(List.of(OidcIdTokenCheck::limitedCall));
 		this.clock = clock;
@@ -91,7 +91,7 @@ public final class OidcIdTokenCheck {
 	 *                                 of a call
 	 * @throws InvalidIdTokenException when the ID token has a wrong issuer, audience, signature or nonce, or expired
 	 */
-	public OidcIdentity exchange(OidcTokenRequest request, String code, byte[] clientSecret) {
+	OidcIdentity exchange(OidcTokenRequest request, String code, byte[] clientSecret) {
 		OidcDiscoveryDocument document = request.document();
 		requireHttps(request.providerId(), document.tokenEndpoint(), "the token endpoint has no HTTPS");
 		requireHttps(request.providerId(), document.jwksUri(), "the address of the public keys has no HTTPS");

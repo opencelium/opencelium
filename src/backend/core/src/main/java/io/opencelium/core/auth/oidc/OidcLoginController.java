@@ -36,12 +36,12 @@ import io.opencelium.core.settings.SettingReader;
  * log, and it never has the hash, the state, the nonce, the PKCE verifier or a part of an answer of the IdP.
  */
 @RestController
-public final class OidcLoginController {
+final class OidcLoginController {
 
-	public static final String PATH = "/api/auth/oidc/{providerId}/login";
+	static final String PATH = "/api/auth/oidc/{providerId}/login";
 
 	/** The path of the redirect URI of an OIDC provider, at which the IdP answers. */
-	public static final String CALLBACK_PATH = "/api/auth/oidc/{providerId}/callback";
+	static final String CALLBACK_PATH = "/api/auth/oidc/{providerId}/callback";
 
 	static final String LOGIN_VERIFIER_HASH = "login-verifier-hash";
 

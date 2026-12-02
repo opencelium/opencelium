@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.auth.AuthError;
-import io.opencelium.core.auth.session.UserPrincipal;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.secrets.NewTotpSecret;

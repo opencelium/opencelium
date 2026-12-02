@@ -5,7 +5,7 @@ package io.opencelium.core.auth.oidc;
  * the IdP does not answer within the limits of a call, or its answer is an error, a redirect or too long. The message
  * names the provider ID and a fixed reason, and never a part of the answer of the IdP.
  */
-public final class IdpErrorException extends RuntimeException {
+final class IdpErrorException extends RuntimeException {
 
 	/**
 	 * @param providerId the provider ID of the OIDC provider

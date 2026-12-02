@@ -28,7 +28,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
 
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.auth.login.LoginUser;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -249,7 +248,8 @@ class SessionServiceTest {
 	}
 
 	private IssuedTokens start(UserDocument user) {
-		return inTheTenant(() -> sessions.start(LoginUser.of(user)));
+		var authenticated = new AuthenticatedUser(user.id(), TenantId.of(user.tenantId()), user.roles());
+		return inTheTenant(() -> sessions.start(authenticated));
 	}
 
 	private IssuedTokens refresh(Jwt refreshToken) {
