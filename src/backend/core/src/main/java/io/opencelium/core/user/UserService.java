@@ -18,7 +18,6 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
-import io.opencelium.core.auth.oidc.OidcIdentity;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.NoCurrentTenantException;

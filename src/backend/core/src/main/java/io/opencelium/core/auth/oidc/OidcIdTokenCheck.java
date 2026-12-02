@@ -42,6 +42,8 @@ import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.opencelium.core.user.OidcIdentity;
+
 /**
  * Exchanges the code of the IdP for an ID token, and checks the ID token. The token request sends the code, the
  * redirect URI and the PKCE verifier, and it authenticates core with the client ID and the client secret. The ID

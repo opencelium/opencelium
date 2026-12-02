@@ -19,6 +19,7 @@ import com.nimbusds.jose.proc.SecurityContext;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.nimbusds.jwt.proc.DefaultJWTProcessor;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -44,6 +45,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
  * No reference to a copy of the key outlives the call; the copies that the JCA and the JWT library make are not
  * zeroed.
  */
+@NamedInterface(name = "token-signature", propagate = false)
 public final class TokenSignature {
 
 	private static final JWSAlgorithm ALGORITHM = JWSAlgorithm.HS256;

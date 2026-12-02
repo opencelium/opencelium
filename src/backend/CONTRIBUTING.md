@@ -243,6 +243,12 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
   - no plaintext secret-named fields on `@Document` classes; a secret reference and a name that ends with `Hash` or `Id` pass
   - the `settings` collection is read only through the settings service
   - a class reads and writes a tenant document only through the tenant-document access of `core.tenant`. Section 6.9 names the building blocks outside the rule and the 3 exceptions, which are operations of the start.
+- The feature packages of `core` have boundaries (decision 36). The `package-info.java` of a feature lists each other feature that it can use. To use another feature, add it to the list. To open a type of a sub-package to other features, give it a name with `@NamedInterface`. A feature that uses a named type adds `<feature>::<name>` to its list. `FeatureBoundariesTest` fails `./gradlew build` in these cases:
+  - a feature package has no list, or it is open
+  - a feature uses a feature that its list does not name
+  - the features make a dependency cycle
+  - a feature uses a type of a sub-package of another feature, and the type has no name
+  - a feature other than `auth` lists `secrets::token-signature`, or a feature other than `setup` lists `secrets::root-key`
 - Code explains itself. Javadoc and comments state what a class does and why, in their own words; they never reference `docs/architecture.md`, its decision numbers, or Jira tickets. The document can change or get lost, the code must stand alone.
 - New code comes with tests — see below.
 

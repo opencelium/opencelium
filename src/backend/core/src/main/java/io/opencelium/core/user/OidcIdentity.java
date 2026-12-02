@@ -1,4 +1,4 @@
-package io.opencelium.core.auth.oidc;
+package io.opencelium.core.user;
 
 /**
  * The person that a checked ID token names: the claims that core uses to find or make its OpenCelium user.

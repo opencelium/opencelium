@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 
 import io.opencelium.core.testsupport.fake.FakeIdp;
 import io.opencelium.core.testsupport.fake.FakeIdp.IdTokenSignature;
+import io.opencelium.core.user.OidcIdentity;
 
 import static io.opencelium.core.testsupport.OidcLoginRequests.queryOf;
 import static org.assertj.core.api.Assertions.assertThat;

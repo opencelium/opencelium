@@ -1,10 +1,13 @@
 package io.opencelium.core.secrets.keys;
 
+import org.springframework.modulith.NamedInterface;
+
 /**
  * The stored secrets cannot be decrypted at this start: no root key was found for them, the resolved key is not the
  * one that encrypted them, a stored data key is damaged, or the stored signing key does not decrypt. Stops startup;
  * {@link KeyStartupFailureAnalyzer} prints the message and the action.
  */
+@NamedInterface(name = "root-key", propagate = false)
 public final class KeyStartupException extends RuntimeException {
 
 	/** The message when the stored secrets cannot be decrypted with the resolved root key. */

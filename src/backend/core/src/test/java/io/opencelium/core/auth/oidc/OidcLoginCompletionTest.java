@@ -25,6 +25,7 @@ import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
+import io.opencelium.core.user.OidcIdentity;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 

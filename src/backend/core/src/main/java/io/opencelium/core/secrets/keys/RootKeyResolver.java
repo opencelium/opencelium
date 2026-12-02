@@ -14,6 +14,7 @@ import java.util.function.Function;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.modulith.NamedInterface;
 
 import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.config.DeploymentMode;
@@ -27,6 +28,7 @@ import io.opencelium.core.config.OpenCeliumProperties;
  * database already holds wrapped data keys, a new key could not read them, so startup stops there too. Setting both
  * the variable and the property is an error, not a question of order. Logs the source, never the key.
  */
+@NamedInterface(name = "root-key", propagate = false)
 public final class RootKeyResolver {
 
 	public static final String ENV_VARIABLE = "OC_MASTER_KEY";

@@ -1,6 +1,9 @@
 package io.opencelium.core.secrets.keys;
 
+import org.springframework.modulith.NamedInterface;
+
 /** Where the root key came from. {@link RootKeyResolver} tries the sources in this order; the first hit wins. */
+@NamedInterface(name = "root-key", propagate = false)
 public enum RootKeySource {
 
 	/** The {@code OC_MASTER_KEY} environment variable. */

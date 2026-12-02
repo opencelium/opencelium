@@ -11,12 +11,14 @@ import java.util.Base64;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * Generates a root key with {@link SecureRandom} and writes it, base64, to a new file that only its owner can read
  * and write ({@code rw-------}). Never overwrites: an existing file is an error, so a key is never replaced by
  * accident.
  */
+@NamedInterface(name = "root-key", propagate = false)
 public final class RootKeyGenerator {
 
 	private static final Log log = LogFactory.getLog(RootKeyGenerator.class);

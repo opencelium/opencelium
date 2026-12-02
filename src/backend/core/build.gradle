@@ -12,9 +12,15 @@ tasks.named('bootJar') {
 	archiveBaseName = 'oc-app'
 }
 
+// Spring Modulith examines the boundaries of the feature packages; the BOM of Spring Boot does not set its version.
+def springModulithVersion = '2.1.3'
+
 dependencies {
 	implementation project(':common')
 	implementation project(':execution')
+
+	// Only the annotations of the feature boundaries. Nothing reads them at runtime, so they stay out of the jar.
+	compileOnly "org.springframework.modulith:spring-modulith-api:${springModulithVersion}"
 
 	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 	implementation 'org.springframework.boot:spring-boot-starter-security'
@@ -39,5 +45,6 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-restclient-test'
 	testImplementation 'org.springframework.boot:spring-boot-starter-ldap-test'
 	testImplementation 'com.unboundid:unboundid-ldapsdk'
+	testImplementation "org.springframework.modulith:spring-modulith-core:${springModulithVersion}"
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
