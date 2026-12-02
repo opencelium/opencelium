@@ -225,6 +225,7 @@ Update Docker Compose
 Starting with version 5.3, a new environment variable must be added to your .env file (see .env_default).
 
 Add the following entry to your .env file:
+
 .. code-block:: sh
 	:linenos:
 
