@@ -65,11 +65,6 @@
   overflow: hidden;
 }
 
-/* An If's rules need more room than a body's field list. */
-.editorWindowHost--popover:has(.conditionBuilderWindow-if) {
-  width: min(640px, calc(100% - 24px));
-}
-
 /* Docked windows are narrower than the dialog: a rule's controls wrap onto a
    second line instead of running out of the window. */
 .editorWindowHost .conditionRule {

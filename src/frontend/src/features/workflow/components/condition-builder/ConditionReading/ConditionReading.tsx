@@ -20,7 +20,8 @@ type Props = {
 	methods: MethodWithId[];
 };
 
-function Reading({ tree, nodeId, nodes, edges }: Omit<Props, 'methods'>) {
+/** The sentence alone; needs a ReferenceSourceContext above it to name the linked steps. */
+export function ConditionReadingLine({ tree, nodeId, nodes, edges }: Omit<Props, 'methods'>) {
 	const { t } = useI18n('workflow');
 	const labels = useReferenceSourceLabels();
 	const branches = useMemo(() => ifBranchSteps(buildViewSteps(nodes, edges), nodeId), [edges, nodeId, nodes]);
@@ -39,6 +40,6 @@ function Reading({ tree, nodeId, nodes, edges }: Omit<Props, 'methods'>) {
 export function ConditionReading({ methods, ...props }: Props) {
 	const methodLabel = useMemo(() => createMethodLabelByColor(methods), [methods]);
 	return <ReferenceSourceContext.Provider value={methodLabel}>
-		<Reading {...props} />
+		<ConditionReadingLine {...props} />
 	</ReferenceSourceContext.Provider>;
 }

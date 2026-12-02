@@ -51,6 +51,7 @@ import {
 import { evaluateIfComparison, type ComparisonEvaluation, type OperandInput } from './conditionComparison';
 import { LoopInfoPanel } from './LoopInfoPanel/LoopInfoPanel';
 import { ConditionReading } from './ConditionReading/ConditionReading';
+import { ConditionOverview } from './ConditionReading/ConditionOverview';
 import { useConditionDragItem } from './ConditionReorder/useConditionDragItem';
 import { ConditionReorderProvider } from './ConditionReorder/ConditionReorderProvider';
 import { ReferenceSourceSelect } from '../reference-source/ReferenceSourceSelect';
@@ -955,6 +956,7 @@ export function ConditionBuilderDialog({
 	// resolves `direction: 'response'`, so no method color is needed here).
 	const operatorIndexPath = getCurrentOperator(connection, node)?.index;
 	const windowStyle = useWorkflowViewStore(selectWindowStyle);
+	const setTemporaryStyle = useWorkflowViewStore((state) => state.setTemporaryStyle);
 	const { modalProps, toggle: maximizeToggle } = useMaximizableModal({
 		open,
 		layout: { width: '90vw', className: `wfDialog conditionBuilderModal conditionBuilderModal-${operatorType}` },
@@ -1007,6 +1009,19 @@ export function ConditionBuilderDialog({
 		</div>
 	);
 	const title = t(isLoop ? 'conditionBuilder.dialogTitleLoop' : 'conditionBuilder.dialogTitleIf');
+
+	// The popover is too narrow for the rule editor: it shows the condition as text, editing moves to the inspector.
+	if (windowStyle === 'popover') {
+		if (!open || !node) return null;
+		return (
+			<EditorWindowFrame node={node} activeTab="condition" title={title} testId="workflow-condition-window"
+				onClose={onClose} footer={<Button type="primary" data-testid="workflow-condition-edit"
+					onClick={() => setTemporaryStyle('inspector')}>{t('editorWindow.openInInspector')}</Button>}>
+				<ConditionOverview tree={tree} operatorType={operatorType} iterator={loopIterator ?? ''} nodeId={node.id}
+					nodes={nodes} edges={edges} methods={allMethods} />
+			</EditorWindowFrame>
+		);
+	}
 
 	if (windowStyle !== 'modal') {
 		if (!open || !node) return null;
