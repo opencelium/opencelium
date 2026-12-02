@@ -2,6 +2,8 @@ package io.opencelium.core.user;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,8 @@ class UserIndexesTest {
 	private static final String TENANT = TenantId.SELF_HOST.value();
 
 	private static final String ADMIN = "admin";
+
+	private static final String JDOE_DN = "cn=jdoe,ou=people,dc=example,dc=com";
 
 	@TempDir
 	static Path dataDir;
@@ -97,6 +101,41 @@ class UserIndexesTest {
 		mongo.insert(user("other", "alice", "shared@example.com"));
 
 		assertThat(mongo.count(new Query(), UserDocument.class)).isEqualTo(2);
+	}
+
+	@Test
+	void startupCreatesAUniqueIndexOnTenantAndTheDnOfTheLdapLink() {
+		Optional<IndexInfo> found = mongo.indexOps(UserDocument.class).getIndexInfo().stream()
+				.filter(info -> info.getName().equals(UserIndexes.TENANT_LDAP_LINK)).findFirst();
+
+		assertThat(found).as("the index %s of the users", UserIndexes.TENANT_LDAP_LINK).isPresent();
+		IndexInfo index = found.get();
+		assertThat(index.isUnique()).isTrue();
+		assertThat(index.getIndexFields()).extracting(IndexField::getKey).containsExactly("tenantId",
+				UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN);
+	}
+
+	@Test
+	void insertFailsForASecondUserWithTheSameLdapLinkInOneTenant() {
+		mongo.insert(ldapUser(TENANT, "jdoe", JDOE_DN));
+
+		assertThatExceptionOfType(DuplicateKeyException.class)
+				.isThrownBy(() -> mongo.insert(ldapUser(TENANT, "john", JDOE_DN)));
+	}
+
+	@Test
+	void insertStoresTheSameLdapLinkWhenTheUsersAreOfTwoTenants() {
+		mongo.insert(ldapUser(TENANT, "jdoe", JDOE_DN));
+
+		mongo.insert(ldapUser("other", "jdoe", JDOE_DN));
+
+		assertThat(mongo.count(new Query(), UserDocument.class)).isEqualTo(2);
+	}
+
+	/** A user of an LDAP login: no password, and the LDAP link of the DN. */
+	private static UserDocument ldapUser(String tenant, String username, String dn) {
+		return new UserDocument(null, tenant, username, null, null, Set.of(), false, Instant.now(), List.of(), null,
+				new UserDocument.LdapLink(dn));
 	}
 
 	private static UserDocument user(String tenant, String username) {

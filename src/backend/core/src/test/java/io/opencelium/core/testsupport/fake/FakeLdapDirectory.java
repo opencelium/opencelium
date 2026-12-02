@@ -15,19 +15,33 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.TrustManager;
 
 import com.unboundid.ldap.listener.InMemoryDirectoryServer;
 import com.unboundid.ldap.listener.InMemoryDirectoryServerConfig;
 import com.unboundid.ldap.listener.InMemoryListenerConfig;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedAddRequest;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedCompareRequest;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedDeleteRequest;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedExtendedRequest;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedModifyDNRequest;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedModifyRequest;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSASLBindRequest;
+import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSearchRequest;
 import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSimpleBindRequest;
 import com.unboundid.ldap.listener.interceptor.InMemoryInterceptedSimpleBindResult;
 import com.unboundid.ldap.listener.interceptor.InMemoryOperationInterceptor;
+import com.unboundid.ldap.sdk.Attribute;
 import com.unboundid.ldap.sdk.DN;
+import com.unboundid.ldap.sdk.Entry;
 import com.unboundid.ldap.sdk.LDAPConnection;
 import com.unboundid.ldap.sdk.LDAPException;
+import com.unboundid.ldap.sdk.OperationType;
+import com.unboundid.ldap.sdk.RDN;
 import com.unboundid.ldap.sdk.ResultCode;
+import com.unboundid.ldap.sdk.extensions.WhoAmIExtendedRequest;
 import com.unboundid.util.ssl.KeyStoreKeyManager;
 import com.unboundid.util.ssl.SSLUtil;
 import com.unboundid.util.ssl.TrustAllTrustManager;
@@ -45,11 +59,21 @@ import com.unboundid.util.ssl.cert.ManageCertificates;
  * {@link #answerEachBindWith} the server answers each simple bind with another result code, as an LDAP directory that
  * refuses a bind for a reason of its own. The fake records each simple bind, so that a test sees the bind DN of each
  * bind, whether the server accepted it, and the number of binds. It writes no log.
+ * <p>
+ * The directory has the base entry {@value #BASE_DN} and the entry {@value #PEOPLE_DN}. A test adds the LDAP accounts
+ * of its case below {@value #PEOPLE_DN} with {@link #addAccount}: each LDAP account accepts a simple bind with its DN
+ * and its password. As many LDAP directories do, the server refuses a search of a connection without an accepted bind,
+ * so a client must bind with the bind DN before it searches. The fake records each search and counts each request of
+ * a client, so that a test sees that a login sent no request; {@link #forgetRequests} forgets the requests that came
+ * before, for example the bind of the save of the LDAP configuration.
  */
 public final class FakeLdapDirectory implements AutoCloseable {
 
 	/** The base DN of the directory. */
 	public static final String BASE_DN = "dc=example,dc=com";
+
+	/** The DN of the entry below which {@link #addAccount} adds each LDAP account. */
+	public static final String PEOPLE_DN = "ou=people," + BASE_DN;
 
 	private static final byte[] LOOPBACK = { 127, 0, 0, 1 };
 
@@ -62,6 +86,10 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	private final String scheme;
 
 	private final List<Bind> binds = new CopyOnWriteArrayList<>();
+
+	private final List<Search> searches = new CopyOnWriteArrayList<>();
+
+	private final AtomicInteger requests = new AtomicInteger();
 
 	private volatile ResultCode bindAnswer;
 
@@ -99,8 +127,13 @@ public final class FakeLdapDirectory implements AutoCloseable {
 			config.addAdditionalBindCredentials(bindDn, bindPassword);
 			config.setListenerConfigs(ldaps ? ldapsListener(address)
 					: InMemoryListenerConfig.createLDAPConfig(scheme, address, 0, null));
-			config.addInMemoryOperationInterceptor(new BindRecorder());
+			config.setAuthenticationRequiredOperationTypes(OperationType.SEARCH);
+			config.addInMemoryOperationInterceptor(new RequestRecorder());
 			server = new InMemoryDirectoryServer(config);
+			server.add(new Entry(BASE_DN, new Attribute("objectClass", "top", "domain"),
+					new Attribute("dc", "example")));
+			server.add(new Entry(PEOPLE_DN, new Attribute("objectClass", "top", "organizationalUnit"),
+					new Attribute("ou", "people")));
 			server.startListening();
 		}
 		catch (LDAPException | UnknownHostException ex) {
@@ -109,17 +142,19 @@ public final class FakeLdapDirectory implements AutoCloseable {
 		if (ldaps) {
 			completeOneTlsHandshake();
 		}
+		forgetRequests();
 	}
 
 	/**
-	 * Connects once with a client that trusts each certificate and reads the root DSE without a bind. Thus a client
-	 * that refuses the certificate ends the handshake for that reason only, and not because the listener can complete
-	 * no handshake at all. The check records no bind.
+	 * Connects once with a client that trusts each certificate and asks "who am I" without a bind: the server refuses
+	 * a search without a bind, so the check does not read the root DSE. Thus a client that refuses the certificate ends
+	 * the handshake for that reason only, and not because the listener can complete no handshake at all. The check
+	 * records no bind, and the constructor forgets its request.
 	 */
 	private void completeOneTlsHandshake() {
 		try (LDAPConnection connection = new LDAPConnection(
 				new SSLUtil(new TrustAllTrustManager()).createSSLSocketFactory(), "127.0.0.1", server.getListenPort())) {
-			connection.getRootDSE();
+			connection.processExtendedOperation(new WhoAmIExtendedRequest());
 		}
 		catch (LDAPException | GeneralSecurityException ex) {
 			server.shutDown(true);
@@ -151,6 +186,97 @@ public final class FakeLdapDirectory implements AutoCloseable {
 		return List.copyOf(binds);
 	}
 
+	/** @return each search that the server got, also a search that it refused, in the order of the requests */
+	public List<Search> searches() {
+		return List.copyOf(searches);
+	}
+
+	/**
+	 * @return the number of requests that the server got from a client since the start or since
+	 *         {@link #forgetRequests}: each bind, search, compare, add, change, delete, rename and extended request
+	 */
+	public int requestCount() {
+		return requests.get();
+	}
+
+	/** Forgets each recorded bind, each recorded search and the count of the requests. */
+	public void forgetRequests() {
+		binds.clear();
+		searches.clear();
+		requests.set(0);
+	}
+
+	/**
+	 * Adds an LDAP account below {@value #PEOPLE_DN}, with the username as the value of {@code cn}.
+	 *
+	 * @param uid      the value of the attribute {@code uid}, the username of the LDAP account
+	 * @param mail     the value of the attribute {@code mail}, or {@code null} for an LDAP account without it
+	 * @param password the password of the LDAP account, from a generator of the test
+	 * @return the DN of the LDAP account
+	 */
+	public String addAccount(String uid, String mail, String password) {
+		return addAccount(uid, uid, mail, password);
+	}
+
+	/**
+	 * Adds an LDAP account below {@value #PEOPLE_DN}. Its DN is {@code cn=<cn>,} and the DN of that entry, so 2 LDAP
+	 * accounts with the same {@code uid} and another {@code cn} are 2 LDAP accounts.
+	 *
+	 * @param uid      the value of the attribute {@code uid}, the username of the LDAP account
+	 * @param cn       the value of the attribute {@code cn}, also of the {@code sn}
+	 * @param mail     the value of the attribute {@code mail}, or {@code null} for an LDAP account without it
+	 * @param password the password of the LDAP account, from a generator of the test
+	 * @return the DN of the LDAP account
+	 */
+	public String addAccount(String uid, String cn, String mail, String password) {
+		Objects.requireNonNull(password, "password");
+		try {
+			DN dn = new DN(new RDN("cn", cn), new DN(PEOPLE_DN));
+			Entry account = new Entry(dn);
+			account.addAttribute("objectClass", "top", "person", "organizationalPerson", "inetOrgPerson");
+			account.addAttribute("cn", cn);
+			account.addAttribute("sn", cn);
+			account.addAttribute("uid", uid);
+			if (mail != null) {
+				account.addAttribute("mail", mail);
+			}
+			account.addAttribute("userPassword", password);
+			server.add(account);
+			return dn.toString();
+		}
+		catch (LDAPException ex) {
+			throw new IllegalStateException("The fake LDAP directory did not add the LDAP account.", ex);
+		}
+	}
+
+	/**
+	 * Gives an LDAP account another DN, as a move in the LDAP directory does: the new {@code cn} is the first part of
+	 * the DN, and the LDAP account keeps its {@code uid}, its {@code mail} and its password.
+	 *
+	 * @param dn    the DN of the LDAP account
+	 * @param newCn the new value of {@code cn}
+	 * @return the new DN of the LDAP account
+	 */
+	public String renameAccount(String dn, String newCn) {
+		try {
+			RDN newRdn = new RDN("cn", newCn);
+			server.modifyDN(dn, newRdn.toString(), true);
+			return new DN(newRdn, new DN(dn).getParent()).toString();
+		}
+		catch (LDAPException ex) {
+			throw new IllegalStateException("The fake LDAP directory did not give the LDAP account another DN.", ex);
+		}
+	}
+
+	/**
+	 * @param dn a DN
+	 * @return the DN in its normalized form, so that a test compares 2 DNs without regard to case and spaces; the text
+	 *         itself when it is not a valid DN
+	 */
+	public static String normalizedDn(String dn) {
+		return normalized(dn);
+	}
+
 	/** Stops the server and closes each connection to it. */
 	@Override
 	public void close() {
@@ -174,6 +300,15 @@ public final class FakeLdapDirectory implements AutoCloseable {
 		public static Bind of(String dn, boolean accepted) {
 			return new Bind(normalized(dn), accepted);
 		}
+
+	}
+
+	/**
+	 * 1 search at the server.
+	 *
+	 * @param base the search base in its normalized form
+	 */
+	public record Search(String base) {
 
 	}
 
@@ -237,13 +372,55 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	}
 
 	/**
-	 * Records each simple bind: a bind that gets the fixed answer of {@link #answerEachBindWith} at its request, and
-	 * each other bind at its result.
+	 * Counts each request of a client and records each search and each simple bind: a bind that gets the fixed answer
+	 * of {@link #answerEachBindWith} at its request, and each other bind at its result.
 	 */
-	private final class BindRecorder extends InMemoryOperationInterceptor {
+	private final class RequestRecorder extends InMemoryOperationInterceptor {
+
+		@Override
+		public void processSearchRequest(InMemoryInterceptedSearchRequest request) {
+			requests.incrementAndGet();
+			searches.add(new Search(normalized(request.getRequest().getBaseDN())));
+		}
+
+		@Override
+		public void processSASLBindRequest(InMemoryInterceptedSASLBindRequest request) {
+			requests.incrementAndGet();
+		}
+
+		@Override
+		public void processCompareRequest(InMemoryInterceptedCompareRequest request) {
+			requests.incrementAndGet();
+		}
+
+		@Override
+		public void processAddRequest(InMemoryInterceptedAddRequest request) {
+			requests.incrementAndGet();
+		}
+
+		@Override
+		public void processModifyRequest(InMemoryInterceptedModifyRequest request) {
+			requests.incrementAndGet();
+		}
+
+		@Override
+		public void processModifyDNRequest(InMemoryInterceptedModifyDNRequest request) {
+			requests.incrementAndGet();
+		}
+
+		@Override
+		public void processDeleteRequest(InMemoryInterceptedDeleteRequest request) {
+			requests.incrementAndGet();
+		}
+
+		@Override
+		public void processExtendedRequest(InMemoryInterceptedExtendedRequest request) {
+			requests.incrementAndGet();
+		}
 
 		@Override
 		public void processSimpleBindRequest(InMemoryInterceptedSimpleBindRequest request) throws LDAPException {
+			requests.incrementAndGet();
 			ResultCode answer = bindAnswer;
 			if (answer != null) {
 				binds.add(Bind.of(request.getRequest().getBindDN(), false));

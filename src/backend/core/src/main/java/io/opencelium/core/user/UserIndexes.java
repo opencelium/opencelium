@@ -29,6 +29,8 @@ class UserIndexes implements InitializingBean {
 
 	static final String TENANT_OIDC_LINK = "tenantId_oidcLink_unique";
 
+	static final String TENANT_LDAP_LINK = "tenantId_ldapLink_unique";
+
 	private final MongoTemplate mongo;
 
 	UserIndexes(MongoTemplate mongo) {

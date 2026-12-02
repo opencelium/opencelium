@@ -19,7 +19,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Save the LDAP configuration of task 2, with the OpenLDAP account `jdoe`. 2. Log in as `jdoe` with the LDAP password: the response holds a session JWT. 3. Log in as `jdoe` again: the response holds a session JWT, and MongoDB has 1 OpenCelium user `jdoe`. 4. Log in as `jdoe` with a wrong password: the response is `invalid-credentials`. 5. Stop the OpenLDAP container: `jdoe` gets `ldap-unavailable`, and the default admin gets a session JWT.
 - **Size:** approximately 480 lines, above the target of 400. No seam of the plan gives 2 PRs that a person can hand-test: a new LDAP OpenCelium user logs in again only through its LDAP link.
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): add the total wait and the user checks to the LDAP login
 - **Criteria:** AL-07 (the total wait), AL-08

@@ -45,6 +45,18 @@ final class LoginStrategies {
 		this.passwordEncoder = passwordEncoder;
 	}
 
+	/**
+	 * @param userLookup        finds the OpenCelium user of the name of a login
+	 * @param passwordEncoder   compares the password of a login with the password hash of the user
+	 * @param ldapLoginStrategy the LDAP login strategy, for an unknown name and for a user with an LDAP link; the
+	 *                          principal of its authenticated result is the {@link io.opencelium.core.user.LdapUser}
+	 *                          value of the OpenCelium user
+	 */
+	LoginStrategies(DeploymentMode mode, UserDetailsService userLookup, PasswordEncoder passwordEncoder,
+			AuthenticationProvider ldapLoginStrategy) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
 	/** The providers of the deployment mode; empty in the cloud mode. A switch, so a new mode needs its own rule. */
 	List<AuthenticationProvider> providers() {
 		return switch (mode) {

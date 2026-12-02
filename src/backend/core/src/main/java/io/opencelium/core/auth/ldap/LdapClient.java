@@ -94,6 +94,23 @@ final class LdapClient {
 	}
 
 	/**
+	 * Binds with the bind DN and the bind password, then searches below the search base with the user search filter,
+	 * where {@code {0}} is the username with each special character of an LDAP filter encoded, and reads the username
+	 * attribute and the email attribute of the LDAP account.
+	 *
+	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
+	 * @param timeout      the longest wait for 1 answer of 1 server
+	 * @param bindDn       the bind DN of the LDAP configuration
+	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
+	 * @param search       the search base, the user search filter and the attributes of the LDAP configuration
+	 * @param username     the username of the login
+	 */
+	SearchResult search(List<String> serverUrls, Duration timeout, String bindDn, byte[] bindPassword,
+			AccountSearch search, String username) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
+	/**
 	 * The bind at 1 server URL on a thread of the thread source, with the guard: at the timeout the caller stops the
 	 * wait and interrupts the request.
 	 *

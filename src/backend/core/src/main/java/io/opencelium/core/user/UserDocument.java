@@ -23,10 +23,13 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param oidcLinks the accounts at an IdP that log in as this user; none for a user that logs in with a password
  *                  only. A pair of issuer and subject is the link of 1 user of the tenant ({@link UserIndexes}).
  * @param totp      the TOTP second factor of the user, or {@code null} when the user has no TOTP data
+ * @param ldapLink  the account in the LDAP directory that logs in as this user, or {@code null} for a user that an
+ *                  LDAP login did not make. The DN of the link is the link of 1 user of the tenant
+ *                  ({@link UserIndexes}).
  */
 @Document(UserDocument.COLLECTION)
 public record UserDocument(@Id String id, String tenantId, String username, String email, String passwordHash,
-		Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp)
+		Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp, LdapLink ldapLink)
 		implements TenantDocument {
 
 	/** The collection; {@link AdminLookup} reads it with the plain driver, and {@link UserRepository} queries it. */
@@ -51,6 +54,11 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 
 	/** The field of the subject in an OIDC link, below {@link #OIDC_LINKS}. */
 	static final String OIDC_SUBJECT = "subject";
+
+	static final String LDAP_LINK = "ldapLink";
+
+	/** The field of the DN in the LDAP link, below {@link #LDAP_LINK}. */
+	static final String LDAP_DN = "dn";
 
 	static final String TOTP = "totp";
 
@@ -99,6 +107,12 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, null);
 	}
 
+	/** A user without an LDAP link. */
+	public UserDocument(String id, String tenantId, String username, String email, String passwordHash,
+			Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp) {
+		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, totp, null);
+	}
+
 	/**
 	 * Whether the user is a local OpenCelium user: it has a password in core, and no OIDC link. A user without a
 	 * password is one that an OIDC login made or that an LDAP login keeps, so it logs in at an IdP or a directory.
@@ -119,6 +133,15 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	 * @param subject the account of the person at the IdP
 	 */
 	public record OidcLink(String issuer, String subject) {
+
+	}
+
+	/**
+	 * The account of a person in the LDAP directory.
+	 *
+	 * @param dn the DN of the LDAP account
+	 */
+	public record LdapLink(String dn) {
 
 	}
 
