@@ -96,6 +96,24 @@ What happens automatically
   the **Changelog** page from ``CHANGELOG.rst`` in the repository root. Without
   the file the build still succeeds and the page shows no entries.
 
+**Manually add environment variable for Docker Compose !**
+
+| Starting with version 5.3, a new environment variable must be added to your .env file.
+| The new variable is also included in the .env_default file for reference.
+
+Add the following entry to your .env file:
+
+.. code-block:: sh
+	:linenos:
+
+	# OpenCelium configuration
+	OPENCELIUM_CONFIG_FILEPATH:/opt/opencelium/conf/application.yml
+
+Make sure this variable is set correctly before starting the updated Docker Compose deployment.
+
+|
+
+
 What to check after updating
 ============================
 
