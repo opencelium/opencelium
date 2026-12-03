@@ -59,6 +59,12 @@ import org.springframework.ldap.support.LdapEncoder;
  * The provider reads the answer to the bind on a thread of its own: the interrupt ends the wait of the request for
  * that answer, and the provider then closes the connection.
  * <p>
+ * A call can also have a total wait for all its server URLs together, so that a caller can limit the time of a call
+ * whatever the number of server URLs. The total wait starts with the call. The guard at each server URL then waits
+ * for the shorter of the wait of that server URL and the rest of the total wait, and a server URL after the end of the
+ * total wait gets no request. The client measures the total wait with the monotonic clock of the JVM, because the
+ * waits that it limits, those of the provider and of the guard, run on that real time too.
+ * <p>
  * A result holds no message and no cause of the provider, and the client writes no log: the errors of the provider
  * can hold the DN, the address of a server, or a text of the server.
  */
@@ -95,6 +101,13 @@ final class LdapClient {
 	/** The requests of a search to 1 server, each with its own timeout: the bind with the bind DN and the search. */
 	private static final int REQUESTS_OF_A_SEARCH = 2;
 
+	/**
+	 * The total wait of a call that has none, the longest that a count of nanoseconds holds: no wait at a server URL
+	 * reaches it, so the timeout alone limits each server URL. The sum of the waits of the server URLs would not do: the
+	 * start of the thread at each server URL adds a little time, and the last server URL would get less than its wait.
+	 */
+	private static final Duration NO_TOTAL_WAIT = Duration.ofNanos(Long.MAX_VALUE);
+
 	private final ThreadFactory threads;
 
 	/**
@@ -106,8 +119,8 @@ final class LdapClient {
 	}
 
 	/**
-	 * An interrupt of the calling thread ends the bind: the server URLs after the current one get no request, and the
-	 * interrupt flag stays set.
+	 * A bind without a total wait: the timeout alone limits the wait at each server URL. An interrupt of the calling
+	 * thread ends the bind: the server URLs after the current one get no request, and the interrupt flag stays set.
 	 *
 	 * @param serverUrls the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
 	 * @param timeout    the longest wait for 1 answer of 1 server
@@ -118,11 +131,34 @@ final class LdapClient {
 	 *         server URL gives an LDAP answer or when an interrupt of the calling thread ends the bind before an answer
 	 */
 	BindResult bind(List<String> serverUrls, Duration timeout, String bindDn, byte[] password) {
+		return bind(serverUrls, timeout, NO_TOTAL_WAIT, bindDn, password);
+	}
+
+	/**
+	 * A bind as {@link #bind(List, Duration, String, byte[])}, inside a total wait for all its server URLs: the wait at
+	 * each server URL ends at the timeout or at the end of the total wait, and a server URL after the end of the total
+	 * wait gets no request.
+	 *
+	 * @param serverUrls the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
+	 * @param timeout    the longest wait for 1 answer of 1 server
+	 * @param totalWait  the longest wait of the whole bind, for all server URLs together; a wait that is not positive
+	 *                   sends no request
+	 * @param bindDn     the DN of the bind
+	 * @param password   the password of the bind; the caller owns the bytes and zeroes them after the call
+	 * @return the results of {@link #bind(List, Duration, String, byte[])}; {@link BindResult.NoServer} also when the
+	 *         total wait ends before an LDAP answer
+	 */
+	BindResult bind(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn, byte[] password) {
+		long start = System.nanoTime();
 		if (password.length == 0) {
 			return new BindResult.Refused();
 		}
 		for (String serverUrl : serverUrls) {
-			BindResult result = guarded(() -> bindOnce(serverUrl, timeout, bindDn, password), timeout,
+			long wait = waitAtNextServer(timeout, totalWait, start);
+			if (wait <= 0) {
+				break;
+			}
+			BindResult result = guarded(() -> bindOnce(serverUrl, timeout, bindDn, password), wait,
 					new BindResult.NoServer());
 			if (!(result instanceof BindResult.NoServer) || Thread.currentThread().isInterrupted()) {
 				return result;
@@ -134,8 +170,8 @@ final class LdapClient {
 	/**
 	 * Binds with the bind DN and the bind password, then searches below the search base with the user search filter,
 	 * where {@code {0}} is the username with each special character of an LDAP filter encoded, and reads the username
-	 * attribute and the email attribute of the LDAP account. An interrupt of the calling thread ends the search as it
-	 * ends a bind.
+	 * attribute and the email attribute of the LDAP account. The search has no total wait: the timeouts alone limit the
+	 * wait at each server URL. An interrupt of the calling thread ends the search as it ends a bind.
 	 *
 	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
 	 * @param timeout      the longest wait for 1 answer of 1 server
@@ -151,6 +187,28 @@ final class LdapClient {
 	 */
 	SearchResult search(List<String> serverUrls, Duration timeout, String bindDn, byte[] bindPassword,
 			AccountSearch search, String username) {
+		return search(serverUrls, timeout, NO_TOTAL_WAIT, bindDn, bindPassword, search, username);
+	}
+
+	/**
+	 * A search as {@link #search(List, Duration, String, byte[], AccountSearch, String)}, inside a total wait for all
+	 * its server URLs: the wait at each server URL ends at its timeouts or at the end of the total wait, and a server
+	 * URL after the end of the total wait gets no request.
+	 *
+	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
+	 * @param timeout      the longest wait for 1 answer of 1 server
+	 * @param totalWait    the longest wait of the whole search, for all server URLs together; a wait that is not
+	 *                     positive sends no request
+	 * @param bindDn       the bind DN of the LDAP configuration
+	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
+	 * @param search       the search base, the user search filter and the attributes of the LDAP configuration
+	 * @param username     the username of the login
+	 * @return the results of {@link #search(List, Duration, String, byte[], AccountSearch, String)};
+	 *         {@link SearchResult.NoServer} also when the total wait ends before an LDAP answer
+	 */
+	SearchResult search(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn,
+			byte[] bindPassword, AccountSearch search, String username) {
+		long start = System.nanoTime();
 		if (bindPassword.length == 0) {
 			return new SearchResult.Refused();
 		}
@@ -162,8 +220,12 @@ final class LdapClient {
 			return new SearchResult.Refused();
 		}
 		String filter = search.filter().replace(USERNAME_PLACEHOLDER, LdapEncoder.filterEncode(username));
-		Duration wait = timeout.multipliedBy(REQUESTS_OF_A_SEARCH);
+		Duration requestsWait = timeout.multipliedBy(REQUESTS_OF_A_SEARCH);
 		for (String serverUrl : serverUrls) {
+			long wait = waitAtNextServer(requestsWait, totalWait, start);
+			if (wait <= 0) {
+				break;
+			}
 			SearchResult result = guarded(
 					() -> searchOnce(serverUrl, timeout, bindDn, bindPassword, base, search, filter), wait,
 					new SearchResult.NoServer());
@@ -175,20 +237,35 @@ final class LdapClient {
 	}
 
 	/**
+	 * The wait of the guard at the next server URL: the wait of that server URL, or the rest of the total wait when it
+	 * is shorter. The rest is the total wait less the time since the start of the call, so that no sum can overflow.
+	 *
+	 * @param serverWait the longest wait of the requests at 1 server URL
+	 * @param totalWait  the longest wait of the whole call
+	 * @param start      the value of {@link System#nanoTime()} at the start of the call
+	 * @return the wait in nanoseconds; 0 or less when the total wait has ended
+	 */
+	private static long waitAtNextServer(Duration serverWait, Duration totalWait, long start) {
+		long rest = totalWait.toNanos() - (System.nanoTime() - start);
+		return Math.min(serverWait.toNanos(), rest);
+	}
+
+	/**
 	 * The requests at 1 server URL on a thread of the thread source, with the guard: after the wait the caller stops
 	 * the wait and interrupts the requests.
 	 *
-	 * @param noAnswer the result when the server gave no LDAP answer within the wait, or when the calling thread is
-	 *                 interrupted during the wait; its interrupt flag then stays set
+	 * @param waitNanos the wait in nanoseconds
+	 * @param noAnswer  the result when the server gave no LDAP answer within the wait, or when the calling thread is
+	 *                  interrupted during the wait; its interrupt flag then stays set
 	 * @return the result of the requests
 	 * @throws IllegalStateException when the requests end with an error that is not an error of the provider; the
 	 *                               message names only the type of that error
 	 */
-	private <R> R guarded(Callable<R> requests, Duration wait, R noAnswer) {
+	private <R> R guarded(Callable<R> requests, long waitNanos, R noAnswer) {
 		FutureTask<R> task = new FutureTask<>(requests);
 		threads.newThread(task).start();
 		try {
-			return task.get(wait.toNanos(), TimeUnit.NANOSECONDS);
+			return task.get(waitNanos, TimeUnit.NANOSECONDS);
 		}
 		catch (TimeoutException ex) {
 			return noAnswer;

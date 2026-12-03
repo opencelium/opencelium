@@ -19,6 +19,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationContext;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationProvider;
@@ -59,6 +60,13 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * status code 503 with the code {@code ldap-unavailable}, and the response shows no server URL; the local login of the
  * default admin still works. A bind DN that the LDAP server refuses gets the response of a wrong name or password, so
  * that the status code does not show which names belong to LDAP OpenCelium users.
+ * <p>
+ * A locked LDAP OpenCelium user with the correct LDAP password gets the status code 403 with the code
+ * {@code user-locked} and no session, also when the name is no username and the user search filter finds its LDAP
+ * account. A first LDAP login whose LDAP account has the username or the email of another OpenCelium user gets the
+ * status code 409 with the code {@code username-taken} or {@code email-taken}, and core makes no OpenCelium user; an
+ * email is compared without a difference between upper case and lower case. These codes come only after a correct
+ * LDAP password: a wrong LDAP password gets the response of a wrong name or password.
  * <p>
  * Each case starts with the default admin as the only OpenCelium user, a fake LDAP directory with the LDAP account
  * {@code jdoe}, and the saved LDAP configuration of that LDAP directory with the user search filter
@@ -172,9 +180,7 @@ class LdapLoginTest {
 	void loginGivesASessionOfTheOpenCeliumUserOfTheLdapLinkWhenTheNameIsNoUsernameAndTheFilterFindsTheLdapAccount() {
 		String rroePassword = newPassword();
 		directory.addAccount("rroe", "Richard Roe", "rroe@example.com", rroePassword);
-		Map<String, Object> uidOrCn = LdapRequests.directory(directory, bindPassword);
-		uidOrCn.put("user-search-filter", "(|(uid={0})(cn={0}))");
-		LdapRequests.save(mvc, uidOrCn);
+		saveTheUidOrCnFilter();
 		String first = subjectOf(logInCorrectly("Richard Roe", rroePassword));
 
 		MvcTestResult login = LoginRequests.logIn(mvc, "Richard Roe", rroePassword);
@@ -370,6 +376,124 @@ class LdapLoginTest {
 		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isZero();
 	}
 
+	@Test
+	void loginGivesUserLockedAndStartsNoSessionWhenALockedLdapOpenCeliumUserGivesTheCorrectLdapPassword() {
+		logInCorrectly("jdoe", jdoePassword);
+		lock("jdoe");
+		long sessionsBefore = sessionCount();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "jdoe", jdoePassword);
+
+		LoginRequests.assertProblem(login, HttpStatus.FORBIDDEN, "user-locked");
+		assertThat(sessionCount()).as("the sessions").isEqualTo(sessionsBefore);
+	}
+
+	@Test
+	void loginGivesInvalidCredentialsWhenALockedLdapOpenCeliumUserGivesAWrongLdapPassword() {
+		logInCorrectly("jdoe", jdoePassword);
+		lock("jdoe");
+		directory.forgetRequests();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "jdoe", newPassword());
+
+		assertWrongNameOrPassword(login);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(jdoeDn, false));
+	}
+
+	@Test
+	void loginGivesUserLockedAndStartsNoSessionWhenTheFilterFindsTheLdapAccountOfALockedUserForANameThatIsNoUsername() {
+		String rroePassword = newPassword();
+		directory.addAccount("rroe", "Richard Roe", "rroe@example.com", rroePassword);
+		saveTheUidOrCnFilter();
+		logInCorrectly("Richard Roe", rroePassword);
+		lock("rroe");
+		long sessionsBefore = sessionCount();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "Richard Roe", rroePassword);
+
+		LoginRequests.assertProblem(login, HttpStatus.FORBIDDEN, "user-locked");
+		assertThat(sessionCount()).as("the sessions").isEqualTo(sessionsBefore);
+	}
+
+	/**
+	 * The name of the login is the {@code cn} of the LDAP account, so the local OpenCelium user with the username of
+	 * the LDAP account does not take the login: the user search filter finds the LDAP account, and its username is
+	 * taken.
+	 */
+	@Test
+	void loginGivesUsernameTakenAndMakesNoOpenCeliumUserWhenAnotherOpenCeliumUserHasTheUsernameOfTheLdapAccount() {
+		String rroePassword = newPassword();
+		directory.addAccount("rroe", "Richard Roe", "rroe@example.com", rroePassword);
+		saveTheUidOrCnFilter();
+		UserDocument local = storedUser(
+				UserFixture.aUser("rroe", newPassword()).storeIn(tenantRunner, documents).id());
+		long sessionsBefore = sessionCount();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "Richard Roe", rroePassword);
+
+		LoginRequests.assertProblem(login, HttpStatus.CONFLICT, "username-taken");
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(local);
+		assertThat(sessionCount()).as("the sessions").isEqualTo(sessionsBefore);
+	}
+
+	/**
+	 * The username of the LDAP account is the email of a local OpenCelium user. A new user with that username would
+	 * take the login of the local user by email, because a login looks up a name as a username first.
+	 */
+	@Test
+	void loginGivesUsernameTakenAndMakesNoOpenCeliumUserWhenTheUsernameOfTheLdapAccountIsTheEmailOfAnotherUser() {
+		String ownerPassword = newPassword();
+		UserDocument owner = storedUser(UserFixture.aUser("owner", ownerPassword)
+			.withEmail("owner@example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+		String otherPassword = newPassword();
+		directory.addAccount("owner@example.com", "Other Person", "other@example.com", otherPassword);
+		saveTheUidOrCnFilter();
+		long sessionsBefore = sessionCount();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "Other Person", otherPassword);
+
+		LoginRequests.assertProblem(login, HttpStatus.CONFLICT, "username-taken");
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(owner);
+		assertThat(sessionCount()).as("the sessions").isEqualTo(sessionsBefore);
+		assertThat(LoginRequests.logIn(mvc, "owner@example.com", ownerPassword))
+			.as("the login of the local user with its email")
+			.hasStatusOk();
+	}
+
+	@Test
+	void loginGivesEmailTakenAndMakesNoOpenCeliumUserWhenAnotherUserHasTheEmailOfTheLdapAccountInOtherLetterCase() {
+		String asmithPassword = newPassword();
+		directory.addAccount("asmith", "ASmith@Example.COM", asmithPassword);
+		UserDocument alice = storedUser(UserFixture.aUser("alice", newPassword())
+			.withEmail("asmith@example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+		long sessionsBefore = sessionCount();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "asmith", asmithPassword);
+
+		LoginRequests.assertProblem(login, HttpStatus.CONFLICT, "email-taken");
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(alice);
+		assertThat(sessionCount()).as("the sessions").isEqualTo(sessionsBefore);
+	}
+
+	@Test
+	void loginGivesInvalidCredentialsAndMakesNoOpenCeliumUserWhenTheEmailIsTakenAndTheLdapPasswordIsWrong() {
+		String asmithDn = directory.addAccount("asmith", "asmith@example.com", newPassword());
+		UserDocument alice = storedUser(UserFixture.aUser("alice", newPassword())
+			.withEmail("asmith@example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "asmith", newPassword());
+
+		assertWrongNameOrPassword(login);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").contains(Bind.of(asmithDn, false));
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(alice);
+	}
+
 	/**
 	 * Spring Security builds a global authentication manager from an authentication provider bean of the context. Only
 	 * the login strategies of the login service may log a person in, so the context has no such bean.
@@ -433,6 +557,36 @@ class LdapLoginTest {
 
 	private long newUserCount() {
 		return mongo.count(new Query(where("username").ne(ADMIN)), UserDocument.class);
+	}
+
+	/** The stored user documents other than the default admin. */
+	private List<UserDocument> newUsers() {
+		return mongo.find(new Query(where("username").ne(ADMIN)), UserDocument.class);
+	}
+
+	/** The stored user document of the ID; the assertion fails when the users collection has none. */
+	private UserDocument storedUser(String id) {
+		UserDocument stored = mongo.findById(id, UserDocument.class);
+		assertThat(stored).as("the stored OpenCelium user").isNotNull();
+		return stored;
+	}
+
+	/** Locks the OpenCelium user of the username in the users collection, as an admin does. */
+	private void lock(String username) {
+		long changed = mongo.updateFirst(new Query(where("username").is(username)), new Update().set("locked", true),
+				UserDocument.class).getModifiedCount();
+		assertThat(changed).as("the locked OpenCelium users").isOne();
+	}
+
+	private long sessionCount() {
+		return mongo.getCollection("sessions").countDocuments();
+	}
+
+	/** Saves the LDAP configuration with a user search filter that finds an LDAP account by its uid or by its cn. */
+	private void saveTheUidOrCnFilter() {
+		Map<String, Object> uidOrCn = LdapRequests.directory(directory, bindPassword);
+		uidOrCn.put("user-search-filter", "(|(uid={0})(cn={0}))");
+		LdapRequests.save(mvc, uidOrCn);
 	}
 
 	/** A new random password, so that no password is fixed in the code. */

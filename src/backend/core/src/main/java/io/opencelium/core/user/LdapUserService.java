@@ -13,8 +13,9 @@ import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.NoCurrentTenantException;
 
 /**
- * Finds or creates the user of an LDAP login in the current tenant. Each operation stops with
- * {@link NoCurrentTenantException} without a current tenant.
+ * Finds or creates the user of an LDAP login in the current tenant. It refuses a locked user, and a new user whose
+ * username or email belongs to another user. Each operation stops with {@link NoCurrentTenantException} without a
+ * current tenant.
  */
 @Service
 public class LdapUserService {
@@ -48,18 +49,26 @@ public class LdapUserService {
 	 * no email when the LDAP account has none.</li>
 	 * </ol>
 	 * The unique index of the LDAP link refuses a second user for the link, so of 2 logins of the same LDAP account that
-	 * make a user at the same time, both get the user that was stored first.
+	 * make a user at the same time, both get the user that was stored first. A user that the lookup finds must not be
+	 * locked. A new user must not take the username or the email of another user, so that they stay with their owner;
+	 * when both are taken, the refusal is that of the username. Core makes no user and changes no user when it refuses.
 	 *
 	 * @param identity the LDAP account of the login
 	 * @return the OpenCelium user, as the login starts its session
+	 * @throws UserLockedException      when the user with the LDAP link is locked
+	 * @throws UsernameTakenException   when the new user needs the username of the LDAP account and another user has it,
+	 *                                  compared exactly, or has it as its email, compared without a difference between
+	 *                                  upper case and lower case
+	 * @throws EmailTakenException      when the new user needs the email of the LDAP account and another user has it,
+	 *                                  compared without a difference between upper case and lower case
 	 * @throws IllegalArgumentException when the DN of the LDAP account is not a valid DN
-	 * @throws IllegalStateException    when an index refuses the new user on each attempt, for example because another
-	 *                                  user has its username, or the logins that run at the same time change the users
-	 *                                  on each attempt
+	 * @throws IllegalStateException    when the logins that run at the same time change the users on each attempt, so
+	 *                                  that the lookup finds no user and makes none
 	 */
 	public LdapUser findOrCreateByLdapLink(LdapIdentity identity) {
 		var link = new UserDocument.LdapLink(identity.dn());
-		String email = identity.email() == null || identity.email().isBlank() ? null : identity.email();
+		String email = identity.email() == null || identity.email().isBlank() ? null
+				: UserDocument.lowerCaseEmail(identity.email());
 		for (int attempt = 0; attempt < LDAP_USER_ATTEMPTS; attempt++) {
 			Optional<UserDocument> user = findOrCreateByLdapLinkOnce(link, identity.username(), email);
 			if (user.isPresent()) {
@@ -73,22 +82,34 @@ public class LdapUserService {
 	/**
 	 * 1 attempt of the lookup, which reads the users again.
 	 *
-	 * @param email the email of the LDAP account, or {@code null} when it has none
+	 * @param email the email of the LDAP account in lower case, or {@code null} when it has none
 	 * @return the user, or nothing when an index refused the new user
 	 */
 	private Optional<UserDocument> findOrCreateByLdapLinkOnce(UserDocument.LdapLink link, String username,
 			String email) {
 		Optional<UserDocument> linked = users.findByLdapLink(link);
 		if (linked.isPresent()) {
+			if (linked.get().locked()) {
+				throw new UserLockedException();
+			}
 			return linked;
+		}
+		// A login looks up a name as a username before it looks it up as an email: a username that is the email of
+		// another user would take the login of that user by email.
+		if (users.findByUsername(username).isPresent()
+				|| users.findByEmail(UserDocument.lowerCaseEmail(username)).isPresent()) {
+			throw new UsernameTakenException();
+		}
+		if (email != null && users.findByEmail(email).isPresent()) {
+			throw new EmailTakenException();
 		}
 		try {
 			return Optional.of(users.insert(new UserDocument(null, currentTenant.get().value(), username, email, null,
 					Set.of(), false, clock.instant(), List.of(), null, link)));
 		}
 		catch (DuplicateKeyException ex) {
-			// An index refused the user: another login made the user of the LDAP link after the read, or another user
-			// has the username or the email. The next attempt finds out which.
+			// An index refused the user: another login made the user of the LDAP link, or took the username or the
+			// email, after the reads. The next attempt finds out which.
 			return Optional.empty();
 		}
 	}

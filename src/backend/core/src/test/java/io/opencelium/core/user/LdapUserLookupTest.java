@@ -1,6 +1,8 @@
 package io.opencelium.core.user;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -8,17 +10,21 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.setup.steps.SetupContext;
+import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
+import io.opencelium.core.testsupport.fixture.UserFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
@@ -31,6 +37,11 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * user. The lookup gives the OpenCelium user as the login starts its session; the cases read the other fields in the
  * stored user document, and find a user through a second lookup and the number of users, not through the stored text
  * of the DN.
+ * <p>
+ * The lookup refuses a locked OpenCelium user with the LDAP link with {@link UserLockedException}. It refuses to make a
+ * new OpenCelium user whose username belongs to another OpenCelium user with {@link UsernameTakenException}, and one
+ * whose email belongs to another OpenCelium user, compared without a difference between upper case and lower case,
+ * with {@link EmailTakenException}. A refusal makes no user and changes no user.
  */
 @MongoIntegrationTest
 class LdapUserLookupTest {
@@ -52,6 +63,9 @@ class LdapUserLookupTest {
 
 	@Autowired
 	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
 
 	@Autowired
 	LdapUserService ldapUsers;
@@ -139,6 +153,62 @@ class LdapUserLookupTest {
 		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isEqualTo(2);
 	}
 
+	@Test
+	void findOrCreateByLdapLinkThrowsUserLockedExceptionAndChangesNoUserWhenTheUserOfTheLinkIsLocked() {
+		LdapIdentity jdoe = new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com");
+		LdapUser user = findOrCreate(jdoe);
+		mongo.updateFirst(new Query(where("username").is("jdoe")), new Update().set("locked", true),
+				UserDocument.class);
+		UserDocument locked = storedUser(user.id());
+
+		assertThatExceptionOfType(UserLockedException.class).isThrownBy(() -> findOrCreate(jdoe));
+
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(locked);
+	}
+
+	@Test
+	void findOrCreateByLdapLinkThrowsUsernameTakenExceptionAndMakesNoUserWhenAnotherUserHasTheUsername() {
+		UserDocument local = storedUser(UserFixture.aUser("jdoe", newPassword())
+			.withEmail("john@example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+
+		assertThatExceptionOfType(UsernameTakenException.class)
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com")));
+
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(local);
+	}
+
+	/**
+	 * A login looks up a name as a username before it looks it up as an email, so a new user whose username is the
+	 * email of another user would take the login of that user by email.
+	 */
+	@Test
+	void findOrCreateByLdapLinkThrowsUsernameTakenExceptionAndMakesNoUserWhenTheUsernameIsTheEmailOfAnotherUser() {
+		UserDocument jane = storedUser(UserFixture.aUser("jane", newPassword())
+			.withEmail("jane@example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+
+		assertThatExceptionOfType(UsernameTakenException.class)
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(JDOE_DN, "Jane@Example.com", "jdoe@example.com")));
+
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(jane);
+	}
+
+	@Test
+	void findOrCreateByLdapLinkThrowsEmailTakenExceptionAndMakesNoUserWhenAnotherUserHasTheEmailInOtherLetterCase() {
+		UserDocument jane = storedUser(UserFixture.aUser("jane", newPassword())
+			.withEmail("JDoe@Example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+
+		assertThatExceptionOfType(EmailTakenException.class)
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@EXAMPLE.COM")));
+
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(jane);
+	}
+
 	/** The lookup in the self-host tenant, as an LDAP login runs it. */
 	private LdapUser findOrCreate(LdapIdentity identity) {
 		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> ldapUsers.findOrCreateByLdapLink(identity));
@@ -153,6 +223,16 @@ class LdapUserLookupTest {
 
 	private long newUserCount() {
 		return mongo.count(new Query(where("username").ne(ADMIN)), UserDocument.class);
+	}
+
+	/** The stored user documents other than the default admin. */
+	private List<UserDocument> newUsers() {
+		return mongo.find(new Query(where("username").ne(ADMIN)), UserDocument.class);
+	}
+
+	/** A new random password, so that no password is fixed in the code. */
+	private static String newPassword() {
+		return UUID.randomUUID().toString();
 	}
 
 }

@@ -10,7 +10,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.core.auth.ldap.LdapEmailTakenException;
 import io.opencelium.core.auth.ldap.LdapUnavailableException;
+import io.opencelium.core.auth.ldap.LdapUsernameTakenException;
 import io.opencelium.core.auth.login.LoginResult.Refusal;
 import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.auth.totp.TotpChallenges;
@@ -78,6 +80,8 @@ final class LoginService {
 			case BadCredentialsException _ -> Refusal.WRONG_NAME_OR_PASSWORD;
 			case ProviderNotFoundException _ -> Refusal.NO_LOGIN_STRATEGY;
 			case LdapUnavailableException _ -> Refusal.LDAP_UNAVAILABLE;
+			case LdapUsernameTakenException _ -> Refusal.USERNAME_TAKEN;
+			case LdapEmailTakenException _ -> Refusal.EMAIL_TAKEN;
 			default -> Refusal.OTHER;
 		};
 	}

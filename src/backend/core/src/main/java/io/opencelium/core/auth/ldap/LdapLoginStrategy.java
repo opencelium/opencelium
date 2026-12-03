@@ -10,15 +10,19 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.settings.SettingReader;
+import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.LdapIdentity;
 import io.opencelium.core.user.LdapUser;
 import io.opencelium.core.user.LdapUserService;
+import io.opencelium.core.user.UserLockedException;
+import io.opencelium.core.user.UsernameTakenException;
 
 /**
  * The LDAP login strategy: it logs in a person with the username and the LDAP password of an LDAP account, and gives
@@ -40,12 +44,30 @@ import io.opencelium.core.user.LdapUserService;
  * {@link LdapDirectories#CONFIGURATION_WARNING} to the application log for the admin, and a wrong LDAP password never
  * writes it. No LDAP server that answers gets {@link LdapUnavailableException}.
  * <p>
+ * The login with a name refuses, after the correct LDAP password, the OpenCelium user of the LDAP link that is locked
+ * with {@link LockedException}, as the local login refuses a locked user. It refuses to make a new OpenCelium user with
+ * the username or the email of another OpenCelium user with {@link LdapUsernameTakenException} or
+ * {@link LdapEmailTakenException}. For an OpenCelium user with an LDAP link in the details of the attempt, the selection
+ * of the login strategies examines the lock, because it read that user.
+ * <p>
+ * 1 login waits for the LDAP servers at most a total wait, for the search and the bind together: the bind gets only
+ * the rest of the total wait after the search. When the total wait ends before an LDAP answer, the login gets
+ * {@link LdapUnavailableException}. The login endpoint needs no session, so the total wait limits how long 1 request of
+ * any person holds a thread of core, whatever the number of server URLs and their timeout.
+ * <p>
  * The bind password and the LDAP password exist as bytes only for the requests, and the strategy zeroes them after
  * use, also after an error. No refusal and no log line holds a value of the login or of the LDAP configuration.
  */
 public final class LdapLoginStrategy {
 
 	private static final Log log = LogFactory.getLog(LdapLoginStrategy.class);
+
+	/**
+	 * The total wait of 1 LDAP login for the LDAP servers. It is a value of the code and not a setting: the login
+	 * endpoint is open, and the total wait is the limit of the time that 1 request of any person holds a thread of
+	 * core, so no change of a setting may make it longer.
+	 */
+	private static final Duration TOTAL_WAIT = Duration.ofSeconds(30);
 
 	private final SettingReader settings;
 
@@ -55,17 +77,34 @@ public final class LdapLoginStrategy {
 
 	private final LdapUserService users;
 
+	private final Duration totalWait;
+
 	/**
+	 * A strategy with the total wait of the code for each login.
+	 *
 	 * @param settings reads the LDAP configuration at each login
 	 * @param secrets  reads the plaintext of the bind password at the moment of the search
 	 * @param client   binds and searches at the server URLs
 	 * @param users    finds or makes the LDAP OpenCelium user of an LDAP account
 	 */
 	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users) {
+		this(settings, secrets, client, users, TOTAL_WAIT);
+	}
+
+	/**
+	 * @param settings  reads the LDAP configuration at each login
+	 * @param secrets   reads the plaintext of the bind password at the moment of the search
+	 * @param client    binds and searches at the server URLs
+	 * @param users     finds or makes the LDAP OpenCelium user of an LDAP account
+	 * @param totalWait the longest wait of 1 login for the LDAP servers, for the search and the bind together
+	 */
+	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users,
+			Duration totalWait) {
 		this.settings = settings;
 		this.secrets = secrets;
 		this.client = client;
 		this.users = users;
+		this.totalWait = totalWait;
 	}
 
 	/**
@@ -96,9 +135,12 @@ public final class LdapLoginStrategy {
 	 * @param attempt the name and the password of the login, and for an OpenCelium user with an LDAP link its
 	 *                {@link LdapLinkedUser} as the details
 	 * @return the LDAP OpenCelium user of the login
-	 * @throws BadCredentialsException  for a wrong name or LDAP password, without an LDAP configuration, and for an LDAP
-	 *                                  configuration that the LDAP server refuses
-	 * @throws LdapUnavailableException when no LDAP server answers
+	 * @throws BadCredentialsException    for a wrong name or LDAP password, without an LDAP configuration, and for an
+	 *                                    LDAP configuration that the LDAP server refuses
+	 * @throws LdapUnavailableException   when no LDAP server answers within the total wait
+	 * @throws LockedException            when the login with a name finds a locked OpenCelium user by its LDAP link
+	 * @throws LdapUsernameTakenException when the new OpenCelium user would get the username of another one
+	 * @throws LdapEmailTakenException    when the new OpenCelium user would get the email of another one
 	 */
 	private LdapUser logIn(Authentication attempt) {
 		if (!(attempt.getCredentials() instanceof String password) || password.isEmpty()) {
@@ -110,24 +152,42 @@ public final class LdapLoginStrategy {
 				: logInByName(directory, attempt.getName(), password);
 	}
 
+	/** The bind with the DN of the link gets the whole total wait, because the login searches nothing. */
 	private LdapUser logInLinkedUser(Directory directory, LdapLinkedUser linked, String password) {
-		bindAccount(directory, linked.dn(), password);
+		bindAccount(directory, linked.dn(), password, totalWait);
 		return linked.user();
 	}
 
+	/** The search gets the total wait, and the bind the rest of it after the search. */
 	private LdapUser logInByName(Directory directory, String name, String password) {
-		LdapAccount account = accountOf(directory, name);
-		bindAccount(directory, account.dn(), password);
-		return users.findOrCreateByLdapLink(new LdapIdentity(account.dn(), account.username(), account.email()));
+		long start = System.nanoTime();
+		LdapAccount account = accountOf(directory, name, totalWait);
+		bindAccount(directory, account.dn(), password, totalWait.minusNanos(System.nanoTime() - start));
+		try {
+			return users.findOrCreateByLdapLink(new LdapIdentity(account.dn(), account.username(), account.email()));
+		}
+		catch (UserLockedException ex) {
+			throw new LockedException("The OpenCelium user of the LDAP login is locked.");
+		}
+		catch (UsernameTakenException ex) {
+			throw new LdapUsernameTakenException();
+		}
+		catch (EmailTakenException ex) {
+			throw new LdapEmailTakenException();
+		}
 	}
 
-	/** The LDAP account of the name, from a search with the bind DN and the bind password. */
-	private LdapAccount accountOf(Directory directory, String name) {
+	/**
+	 * The LDAP account of the name, from a search with the bind DN and the bind password.
+	 *
+	 * @param wait the longest wait of the search for the LDAP servers
+	 */
+	private LdapAccount accountOf(Directory directory, String name, Duration wait) {
 		byte[] bindPassword = secrets.read(directory.bindPassword());
 		SearchResult result;
 		try {
-			result = client.search(directory.serverUrls(), directory.timeout(), directory.bindDn(), bindPassword,
-					directory.search(), name);
+			result = client.search(directory.serverUrls(), directory.timeout(), wait, directory.bindDn(),
+					bindPassword, directory.search(), name);
 		}
 		finally {
 			Arrays.fill(bindPassword, (byte) 0);
@@ -143,12 +203,16 @@ public final class LdapLoginStrategy {
 		};
 	}
 
-	/** The bind with the DN of the LDAP account and the LDAP password; it returns only when a server accepts it. */
-	private void bindAccount(Directory directory, String dn, String password) {
+	/**
+	 * The bind with the DN of the LDAP account and the LDAP password; it returns only when a server accepts it.
+	 *
+	 * @param wait the longest wait of the bind for the LDAP servers; a wait that is not positive sends no request
+	 */
+	private void bindAccount(Directory directory, String dn, String password, Duration wait) {
 		byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
 		BindResult result;
 		try {
-			result = client.bind(directory.serverUrls(), directory.timeout(), dn, passwordBytes);
+			result = client.bind(directory.serverUrls(), directory.timeout(), wait, dn, passwordBytes);
 		}
 		finally {
 			Arrays.fill(passwordBytes, (byte) 0);

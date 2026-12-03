@@ -15,11 +15,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** AL-02, AL-03, AL-04, AL-05, AL-06, AL-07 (no LDAP server that answers), AL-09 (the login). **Status:** done
 
 ## Task 4: feat(core): add the total wait and the user checks to the LDAP login
-- **Criteria:** AL-07 (the total wait), AL-08
-- **Read:** plan: Interfaces and contracts, Risks; architecture: decisions 18, 19
-- **Function:** An LDAP login to LDAP servers that do not answer ends at the total wait of the spec. A locked LDAP OpenCelium user, and a new LDAP OpenCelium user with a taken username or email, get no session.
-- **Tests:** LdapClientTest (additions); LdapLoginTest, LdapUserLookupTest (full application, additions)
-- **Hand test:** 1. Lock `jdoe` in the users collection with `mongosh`. 2. Log in as `jdoe`: the response is `user-locked`; with a wrong password, `invalid-credentials`. 3. Set the email of the default admin to the email of the OpenLDAP account `asmith`. 4. Log in as `asmith`: the response is `email-taken` with the status code 409.
-- **Size:** approximately 150 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** AL-07 (the total wait), AL-08. **Status:** done

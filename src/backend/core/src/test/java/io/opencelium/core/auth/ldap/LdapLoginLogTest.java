@@ -20,6 +20,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -27,11 +28,14 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.setup.steps.SetupContext;
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LdapRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.fake.FakeLdapDirectory;
+import io.opencelium.core.testsupport.fixture.UserFixture;
 import io.opencelium.core.user.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,7 +45,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * No response and no log line of an LDAP login shows a DN or an email of an LDAP account, an LDAP password, the bind
  * password or a server URL: a DN and an email are personal data, and the errors of the LDAP library can hold them. A
  * refused LDAP login writes its error code to the log: {@code invalid-credentials} for a wrong LDAP password and for 0
- * or 2 LDAP accounts of the username, and {@code ldap-unavailable} when no LDAP server answers. A successful first LDAP
+ * or 2 LDAP accounts of the username, {@code ldap-unavailable} when no LDAP server answers, {@code user-locked} for a
+ * locked LDAP OpenCelium user, and {@code username-taken} and {@code email-taken} when the username or the email of the
+ * LDAP account belongs to another OpenCelium user. A successful first LDAP
  * login, which makes the LDAP OpenCelium user, writes none of these values either. An LDAP server that refuses the bind
  * DN gets the response of a wrong name or password, and the log gets 1 warning line for the admin, without a value of
  * the LDAP configuration or of the login.
@@ -69,6 +75,12 @@ class LdapLoginLogTest {
 
 	@Autowired
 	MongoTemplate mongo;
+
+	@Autowired
+	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
 
 	private final String bindPassword = newSecret();
 
@@ -162,6 +174,58 @@ class LdapLoginLogTest {
 		assertThat(LoginRequests.bodyOf(login)).as("the response")
 			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+	}
+
+	/**
+	 * The name of the login with the taken username is the {@code cn} of its LDAP account, so that the local
+	 * OpenCelium user with that username does not take the login.
+	 */
+	@Test
+	void loginWritesTheCodeAndNoDnEmailOrPasswordToTheLogWhenTheUserIsLockedOrItsUsernameOrEmailIsTaken(
+			CapturedOutput output) {
+		String lockedName = newUsername();
+		String lockedPassword = newSecret();
+		String lockedDn = directory.addAccount(lockedName, lockedName + "@example.com", lockedPassword);
+		String emailName = newUsername();
+		String emailPassword = newSecret();
+		String emailDn = directory.addAccount(emailName, emailName + "@example.com", emailPassword);
+		String emailOwner = newUsername();
+		String takenUsername = newUsername();
+		String takenUsernameCn = newUsername();
+		String takenUsernamePassword = newSecret();
+		String takenUsernameDn = directory.addAccount(takenUsername, takenUsernameCn, takenUsername + "@example.com",
+				takenUsernamePassword);
+		Map<String, Object> uidOrCn = LdapRequests.directory(directory, bindPassword);
+		uidOrCn.put("user-search-filter", "(|(uid={0})(cn={0}))");
+		LdapRequests.save(mvc, uidOrCn);
+		assertThat(LoginRequests.logIn(mvc, lockedName, lockedPassword)).as("the first LDAP login of the locked user")
+			.hasStatusOk();
+		mongo.updateFirst(new Query(where("username").is(lockedName)), new Update().set("locked", true),
+				UserDocument.class);
+		UserFixture.aUser(emailOwner, newSecret())
+			.withEmail(emailName + "@example.com")
+			.storeIn(tenantRunner, documents);
+		UserFixture.aUser(takenUsername, newSecret()).storeIn(tenantRunner, documents);
+
+		MvcTestResult locked = LoginRequests.logIn(mvc, lockedName, lockedPassword);
+		MvcTestResult emailTaken = LoginRequests.logIn(mvc, emailName, emailPassword);
+		MvcTestResult usernameTaken = LoginRequests.logIn(mvc, takenUsernameCn, takenUsernamePassword);
+
+		LoginRequests.assertProblem(locked, HttpStatus.FORBIDDEN, "user-locked");
+		LoginRequests.assertProblem(emailTaken, HttpStatus.CONFLICT, "email-taken");
+		LoginRequests.assertProblem(usernameTaken, HttpStatus.CONFLICT, "username-taken");
+		List<String> hidden = new ArrayList<>(List.of(lockedName, lockedPassword, lockedDn, emailName, emailPassword,
+				emailDn, emailOwner, takenUsername, takenUsernameCn, takenUsernamePassword, takenUsernameDn,
+				bindPassword));
+		hidden.addAll(serverUrlParts());
+		Map<String, MvcTestResult> responses = Map.of("the locked user", locked, "the taken email", emailTaken,
+				"the taken username", usernameTaken);
+		responses.forEach((name, response) -> assertThat(LoginRequests.bodyOf(response))
+			.as("the response of %s", name)
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new)));
+		assertThat(output.getAll()).as("the log")
+			.contains("user-locked", "email-taken", "username-taken")
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
 	}
 
 	/** The lines of the output that hold the warning of an LDAP configuration that does not fit the LDAP directory. */

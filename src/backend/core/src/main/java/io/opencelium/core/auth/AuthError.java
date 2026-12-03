@@ -34,6 +34,20 @@ public enum AuthError {
 			"No LDAP server answered. Try the login again later."),
 
 	/**
+	 * A first LDAP login with the correct LDAP password, whose new OpenCelium user would get a username that another
+	 * OpenCelium user has as its username or its email. Core makes no user, so the login name stays with its owner. The
+	 * text names no username.
+	 */
+	USERNAME_TAKEN("username-taken", HttpStatus.CONFLICT,
+			"Another OpenCelium user has the username of the LDAP account as its username or its email."),
+
+	/**
+	 * A first LDAP login with the correct LDAP password, whose new OpenCelium user would get the email of another
+	 * OpenCelium user. Core makes no user, so the email stays with its owner. The text names no email.
+	 */
+	EMAIL_TAKEN("email-taken", HttpStatus.CONFLICT, "Another OpenCelium user has the email of the LDAP account."),
+
+	/**
 	 * A refresh of a session that does not exist any more: it reached its end, the user logged out, an old refresh
 	 * token came again, or the user is locked or deleted. Also an exchange of a login code that was used already, or
 	 * for a user that is locked or deleted, and a request for the current user, a start of the TOTP setup, a

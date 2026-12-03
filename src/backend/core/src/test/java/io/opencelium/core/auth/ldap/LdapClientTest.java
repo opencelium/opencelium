@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
 import com.unboundid.ldap.sdk.ResultCode;
 import org.junit.jupiter.api.AfterEach;
@@ -43,6 +44,12 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * that does not fit the LDAP directory gives {@link SearchResult.Refused}: a refused bind of the bind DN, without a
  * search, and an error result of the search, for example for a search base that does not exist. No server URL that
  * answers gives {@link SearchResult.NoServer}.
+ * <p>
+ * A bind and a search with a total wait end at about the end of that wait, for all server URLs together. The wait at a
+ * server that never answers ends at the timeout or at the end of the total wait, whichever comes first, and a server
+ * URL after the end of the total wait gets no request: the result is {@link BindResult.NoServer} or
+ * {@link SearchResult.NoServer}. A total wait that leaves time after a server that never answers lets the next server
+ * URL answer.
  */
 class LdapClientTest {
 
@@ -56,6 +63,14 @@ class LdapClientTest {
 
 	/** How much shorter than the timeout the wait at a server that never answers can be, for the clock of the test. */
 	private static final Duration TOLERANCE = Duration.ofMillis(200);
+
+	/**
+	 * How much longer than the total wait a call with a total wait can take, for a slow machine. In the 2 cases where
+	 * the total wait ends at the first server URL, a call without the total wait adds about this margin, so the time
+	 * limit does not separate the two: the result {@code NoServer} and the count of the requests at the second server
+	 * URL do.
+	 */
+	private static final Duration TOTAL_WAIT_MARGIN = Duration.ofSeconds(1);
 
 	private static final byte[] LOOPBACK = { 127, 0, 0, 1 };
 
@@ -111,7 +126,7 @@ class LdapClientTest {
 	void bindGivesNoServerWithinAboutTheTimeoutWhenTheServerNeverAnswers() {
 		SilentLdapServer silent = silentServer();
 
-		TimedBind bind = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
+		Timed<BindResult> bind = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
 				() -> timedBind(List.of(silent.ldapUrl())));
 
 		assertThat(bind.result()).isInstanceOf(BindResult.NoServer.class);
@@ -124,7 +139,7 @@ class LdapClientTest {
 	void bindGivesNoServerWithinAboutTheTimeoutWhenTheTlsHandshakeOfLdapsNeverEnds() {
 		SilentLdapServer silent = silentServer();
 
-		TimedBind bind = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
+		Timed<BindResult> bind = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
 				() -> timedBind(List.of(silent.ldapsUrl())));
 
 		assertThat(bind.result()).isInstanceOf(BindResult.NoServer.class);
@@ -490,6 +505,115 @@ class LdapClientTest {
 		assertThat(elsewhere.requestCount()).as("the requests at the server of the referral").isZero();
 	}
 
+	/**
+	 * 3 server URLs that never answer, each with a timeout of 2 seconds: without the total wait the bind waits 6
+	 * seconds. The total wait ends during the wait at the second server, so the third server gets no request.
+	 */
+	@Test
+	void bindGivesNoServerAtAboutTheTotalWaitAndSendsNoRequestToTheLastServerWhenNoServerAnswers() {
+		SilentLdapServer first = silentServer();
+		SilentLdapServer second = silentServer();
+		SilentLdapServer third = silentServer();
+		Duration timeout = Duration.ofSeconds(2);
+		Duration totalWait = Duration.ofMillis(2500);
+
+		Timed<BindResult> bind = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> timed(() -> client.bind(List.of(first.ldapUrl(), second.ldapUrl(), third.ldapUrl()), timeout,
+						totalWait, BIND_DN, bindPassword.getBytes(StandardCharsets.UTF_8))));
+
+		assertThat(bind.result()).isInstanceOf(BindResult.NoServer.class);
+		assertThat(bind.waited()).as("the wait of the bind").isGreaterThanOrEqualTo(totalWait.minus(TOLERANCE));
+		assertThat(third.connections()).as("the connections to the server URL after the end of the total wait")
+			.isZero();
+	}
+
+	@Test
+	void bindGivesNoServerAndSendsNoBindToTheSecondServerWhenTheTotalWaitEndsAtTheFirstServer() {
+		SilentLdapServer silent = silentServer();
+		FakeLdapDirectory directory = directory();
+		Duration totalWait = Duration.ofSeconds(1);
+
+		BindResult result = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> client.bind(List.of(silent.ldapUrl(), directory.url()), Duration.ofSeconds(2), totalWait,
+						BIND_DN, bindPassword.getBytes(StandardCharsets.UTF_8)));
+
+		assertThat(result).isInstanceOf(BindResult.NoServer.class);
+		assertThat(directory.requestCount()).as("the requests at the second server").isZero();
+	}
+
+	@Test
+	void bindGivesBoundAtTheSecondServerWhenTheTotalWaitLeavesTimeAfterTheFirstServer() {
+		SilentLdapServer silent = silentServer();
+		FakeLdapDirectory directory = directory();
+		Duration totalWait = Duration.ofSeconds(3);
+
+		BindResult result = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> client.bind(List.of(silent.ldapUrl(), directory.url()), TIMEOUT, totalWait, BIND_DN,
+						bindPassword.getBytes(StandardCharsets.UTF_8)));
+
+		assertThat(result).isInstanceOf(BindResult.Bound.class);
+		assertThat(directory.binds()).containsExactly(Bind.of(BIND_DN, true));
+	}
+
+	/** The timeout of 5 seconds alone would end the wait at the server that never answers much later. */
+	@Test
+	void searchGivesNoServerAtAboutTheTotalWaitWhenTheServerNeverAnswersAndTheTimeoutIsLonger() {
+		SilentLdapServer silent = silentServer();
+		Duration totalWait = Duration.ofSeconds(1);
+
+		Timed<SearchResult> search = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> timed(() -> client.search(List.of(silent.ldapUrl()), Duration.ofSeconds(5), totalWait, BIND_DN,
+						bindPassword.getBytes(StandardCharsets.UTF_8), SEARCH, "jdoe")));
+
+		assertThat(search.result()).isInstanceOf(SearchResult.NoServer.class);
+		assertThat(search.waited()).as("the wait of the search").isGreaterThanOrEqualTo(totalWait.minus(TOLERANCE));
+		assertThat(silent.connections()).as("the connections to the server that never answers").isPositive();
+	}
+
+	@Test
+	void searchGivesNoServerAtAboutTheTotalWaitWhenTheTlsHandshakeOfLdapsNeverEnds() {
+		SilentLdapServer silent = silentServer();
+		Duration totalWait = Duration.ofSeconds(1);
+
+		Timed<SearchResult> search = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> timed(() -> client.search(List.of(silent.ldapsUrl()), Duration.ofSeconds(5), totalWait, BIND_DN,
+						bindPassword.getBytes(StandardCharsets.UTF_8), SEARCH, "jdoe")));
+
+		assertThat(search.result()).isInstanceOf(SearchResult.NoServer.class);
+		assertThat(search.waited()).as("the wait of the search").isGreaterThanOrEqualTo(totalWait.minus(TOLERANCE));
+		assertThat(silent.connections()).as("the connections to the server that never answers").isPositive();
+	}
+
+	@Test
+	void searchGivesNoServerAndSendsNoRequestToTheSecondServerWhenTheTotalWaitEndsAtTheFirstServer() {
+		SilentLdapServer silent = silentServer();
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		Duration totalWait = Duration.ofSeconds(1);
+
+		SearchResult result = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> client.search(List.of(silent.ldapUrl(), directory.url()), Duration.ofSeconds(2), totalWait,
+						BIND_DN, bindPassword.getBytes(StandardCharsets.UTF_8), SEARCH, "jdoe"));
+
+		assertThat(result).isInstanceOf(SearchResult.NoServer.class);
+		assertThat(directory.requestCount()).as("the requests at the second server").isZero();
+	}
+
+	@Test
+	void searchGivesTheLdapAccountAtTheSecondServerWhenTheTotalWaitLeavesTimeAfterTheFirstServer() {
+		SilentLdapServer silent = silentServer();
+		FakeLdapDirectory directory = directory();
+		String dn = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		Duration totalWait = Duration.ofSeconds(4);
+
+		SearchResult result = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> client.search(List.of(silent.ldapUrl(), directory.url()), TIMEOUT, totalWait, BIND_DN,
+						bindPassword.getBytes(StandardCharsets.UTF_8), SEARCH, "jdoe"));
+
+		assertThat(FakeLdapDirectory.normalizedDn(foundAccount(result).dn())).as("the DN of the LDAP account")
+			.isEqualTo(FakeLdapDirectory.normalizedDn(dn));
+	}
+
 	@Test
 	void toStringShowsNoDnAndNoEmailOfTheLdapAccount() {
 		String dn = "cn=Jane Doe,ou=people,dc=example,dc=com";
@@ -527,10 +651,15 @@ class LdapClientTest {
 	}
 
 	/** A bind with the bind DN and the bind password of the case, with the time that it waited. */
-	private TimedBind timedBind(List<String> serverUrls) {
+	private Timed<BindResult> timedBind(List<String> serverUrls) {
+		return timed(() -> bind(serverUrls, BIND_DN, bindPassword));
+	}
+
+	/** The result of the call, with the time that it waited. */
+	private static <R> Timed<R> timed(Supplier<R> call) {
 		long start = System.nanoTime();
-		BindResult result = bind(serverUrls, BIND_DN, bindPassword);
-		return new TimedBind(result, Duration.ofNanos(System.nanoTime() - start));
+		R result = call.get();
+		return new Timed<>(result, Duration.ofNanos(System.nanoTime() - start));
 	}
 
 	/** A new LDAP directory that accepts the bind DN and the bind password of the case. */
@@ -547,10 +676,10 @@ class LdapClientTest {
 	}
 
 	/**
-	 * @param result the result of the bind
+	 * @param result the result of the call
 	 * @param waited the time of the call
 	 */
-	private record TimedBind(BindResult result, Duration waited) {
+	private record Timed<R>(R result, Duration waited) {
 
 	}
 
