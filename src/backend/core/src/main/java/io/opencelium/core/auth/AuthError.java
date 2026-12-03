@@ -34,11 +34,12 @@ public enum AuthError {
 			"No LDAP server answered. Try the login again later."),
 
 	/**
-	 * A first LDAP login with the correct LDAP password, whose new OpenCelium user would get the username of another
-	 * OpenCelium user. Core makes no user, so the username stays with its owner. The text names no username.
+	 * A first LDAP login with the correct LDAP password, whose new OpenCelium user would get a username that another
+	 * OpenCelium user has as its username or its email. Core makes no user, so the login name stays with its owner. The
+	 * text names no username.
 	 */
 	USERNAME_TAKEN("username-taken", HttpStatus.CONFLICT,
-			"Another OpenCelium user has the username of the LDAP account."),
+			"Another OpenCelium user has the username of the LDAP account as its username or its email."),
 
 	/**
 	 * A first LDAP login with the correct LDAP password, whose new OpenCelium user would get the email of another

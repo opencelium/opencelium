@@ -102,7 +102,7 @@ final class LoginController {
 			case WRONG_NAME_OR_PASSWORD -> "no OpenCelium user has the name, or the password is not correct";
 			case NO_LOGIN_STRATEGY -> "the deployment mode has no login strategy for a password";
 			case LDAP_UNAVAILABLE -> "no LDAP server answered";
-			case USERNAME_TAKEN -> "another OpenCelium user has the username of the LDAP account";
+			case USERNAME_TAKEN -> "another OpenCelium user has the username of the LDAP account as its username or its email";
 			case EMAIL_TAKEN -> "another OpenCelium user has the email of the LDAP account";
 			case OTHER -> "a login strategy refused it";
 		};
