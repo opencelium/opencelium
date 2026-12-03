@@ -69,6 +69,18 @@ public final class LdapLoginStrategy {
 	}
 
 	/**
+	 * @param settings  reads the LDAP configuration at each login
+	 * @param secrets   reads the plaintext of the bind password at the moment of the search
+	 * @param client    binds and searches at the server URLs
+	 * @param users     finds or makes the LDAP OpenCelium user of an LDAP account
+	 * @param totalWait the longest wait of 1 login for the LDAP servers, for the search and the bind together
+	 */
+	LdapLoginStrategy(SettingReader settings, SecretProvider secrets, LdapClient client, LdapUserService users,
+			Duration totalWait) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
+	/**
 	 * The LDAP login strategy as an authentication provider, for the selection of the login strategies. Each call gives
 	 * a new provider. The provider is no bean: Spring Security builds a global authentication manager from an
 	 * authentication provider bean, and that manager would log in a person past the selection.

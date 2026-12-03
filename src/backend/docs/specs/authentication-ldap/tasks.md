@@ -22,4 +22,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Lock `jdoe` in the users collection with `mongosh`. 2. Log in as `jdoe`: the response is `user-locked`; with a wrong password, `invalid-credentials`. 3. Set the email of the default admin to the email of the OpenLDAP account `asmith`. 4. Log in as `asmith`: the response is `email-taken` with the status code 409.
 - **Size:** approximately 150 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work

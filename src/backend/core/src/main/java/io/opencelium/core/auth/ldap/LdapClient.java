@@ -132,6 +132,23 @@ final class LdapClient {
 	}
 
 	/**
+	 * A bind as {@link #bind(List, Duration, String, byte[])}, inside a total wait for all its server URLs: the wait at
+	 * each server URL ends at the timeout or at the end of the total wait, and a server URL after the end of the total
+	 * wait gets no request.
+	 *
+	 * @param serverUrls the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
+	 * @param timeout    the longest wait for 1 answer of 1 server
+	 * @param totalWait  the longest wait of the whole bind, for all server URLs together
+	 * @param bindDn     the DN of the bind
+	 * @param password   the password of the bind; the caller owns the bytes and zeroes them after the call
+	 * @return the results of {@link #bind(List, Duration, String, byte[])}; {@link BindResult.NoServer} also when the
+	 *         total wait ends before an LDAP answer
+	 */
+	BindResult bind(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn, byte[] password) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
+	/**
 	 * Binds with the bind DN and the bind password, then searches below the search base with the user search filter,
 	 * where {@code {0}} is the username with each special character of an LDAP filter encoded, and reads the username
 	 * attribute and the email attribute of the LDAP account. An interrupt of the calling thread ends the search as it
@@ -172,6 +189,26 @@ final class LdapClient {
 			}
 		}
 		return new SearchResult.NoServer();
+	}
+
+	/**
+	 * A search as {@link #search(List, Duration, String, byte[], AccountSearch, String)}, inside a total wait for all
+	 * its server URLs: the wait at each server URL ends at its timeouts or at the end of the total wait, and a server
+	 * URL after the end of the total wait gets no request.
+	 *
+	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
+	 * @param timeout      the longest wait for 1 answer of 1 server
+	 * @param totalWait    the longest wait of the whole search, for all server URLs together
+	 * @param bindDn       the bind DN of the LDAP configuration
+	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
+	 * @param search       the search base, the user search filter and the attributes of the LDAP configuration
+	 * @param username     the username of the login
+	 * @return the results of {@link #search(List, Duration, String, byte[], AccountSearch, String)};
+	 *         {@link SearchResult.NoServer} also when the total wait ends before an LDAP answer
+	 */
+	SearchResult search(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn,
+			byte[] bindPassword, AccountSearch search, String username) {
+		throw new UnsupportedOperationException("Not implemented yet.");
 	}
 
 	/**
