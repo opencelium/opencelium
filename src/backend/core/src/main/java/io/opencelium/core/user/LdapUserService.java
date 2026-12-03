@@ -57,7 +57,8 @@ public class LdapUserService {
 	 * @return the OpenCelium user, as the login starts its session
 	 * @throws UserLockedException      when the user with the LDAP link is locked
 	 * @throws UsernameTakenException   when the new user needs the username of the LDAP account and another user has it,
-	 *                                  compared exactly
+	 *                                  compared exactly, or has it as its email, compared without a difference between
+	 *                                  upper case and lower case
 	 * @throws EmailTakenException      when the new user needs the email of the LDAP account and another user has it,
 	 *                                  compared without a difference between upper case and lower case
 	 * @throws IllegalArgumentException when the DN of the LDAP account is not a valid DN
@@ -93,7 +94,10 @@ public class LdapUserService {
 			}
 			return linked;
 		}
-		if (users.findByUsername(username).isPresent()) {
+		// A login looks up a name as a username before it looks it up as an email: a username that is the email of
+		// another user would take the login of that user by email.
+		if (users.findByUsername(username).isPresent()
+				|| users.findByEmail(UserDocument.lowerCaseEmail(username)).isPresent()) {
 			throw new UsernameTakenException();
 		}
 		if (email != null && users.findByEmail(email).isPresent()) {

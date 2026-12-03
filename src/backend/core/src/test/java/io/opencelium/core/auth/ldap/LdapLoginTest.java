@@ -436,6 +436,32 @@ class LdapLoginTest {
 		assertThat(sessionCount()).as("the sessions").isEqualTo(sessionsBefore);
 	}
 
+	/**
+	 * The username of the LDAP account is the email of a local OpenCelium user. A new user with that username would
+	 * take the login of the local user by email, because a login looks up a name as a username first.
+	 */
+	@Test
+	void loginGivesUsernameTakenAndMakesNoOpenCeliumUserWhenTheUsernameOfTheLdapAccountIsTheEmailOfAnotherUser() {
+		String ownerPassword = newPassword();
+		UserDocument owner = storedUser(UserFixture.aUser("owner", ownerPassword)
+			.withEmail("owner@example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+		String otherPassword = newPassword();
+		directory.addAccount("owner@example.com", "Other Person", "other@example.com", otherPassword);
+		saveTheUidOrCnFilter();
+		long sessionsBefore = sessionCount();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, "Other Person", otherPassword);
+
+		LoginRequests.assertProblem(login, HttpStatus.CONFLICT, "username-taken");
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(owner);
+		assertThat(sessionCount()).as("the sessions").isEqualTo(sessionsBefore);
+		assertThat(LoginRequests.logIn(mvc, "owner@example.com", ownerPassword))
+			.as("the login of the local user with its email")
+			.hasStatusOk();
+	}
+
 	@Test
 	void loginGivesEmailTakenAndMakesNoOpenCeliumUserWhenAnotherUserHasTheEmailOfTheLdapAccountInOtherLetterCase() {
 		String asmithPassword = newPassword();

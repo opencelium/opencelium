@@ -179,6 +179,23 @@ class LdapUserLookupTest {
 		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(local);
 	}
 
+	/**
+	 * A login looks up a name as a username before it looks it up as an email, so a new user whose username is the
+	 * email of another user would take the login of that user by email.
+	 */
+	@Test
+	void findOrCreateByLdapLinkThrowsUsernameTakenExceptionAndMakesNoUserWhenTheUsernameIsTheEmailOfAnotherUser() {
+		UserDocument jane = storedUser(UserFixture.aUser("jane", newPassword())
+			.withEmail("jane@example.com")
+			.storeIn(tenantRunner, documents)
+			.id());
+
+		assertThatExceptionOfType(UsernameTakenException.class)
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(JDOE_DN, "Jane@Example.com", "jdoe@example.com")));
+
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(jane);
+	}
+
 	@Test
 	void findOrCreateByLdapLinkThrowsEmailTakenExceptionAndMakesNoUserWhenAnotherUserHasTheEmailInOtherLetterCase() {
 		UserDocument jane = storedUser(UserFixture.aUser("jane", newPassword())
