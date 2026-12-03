@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
@@ -38,10 +39,12 @@ import io.opencelium.core.settings.SettingReader;
 @RestController
 final class OidcLoginController {
 
-	static final String PATH = "/api/auth/oidc/{providerId}/login";
+	private static final String BASE = ApiPath.PREFIX + "/auth/oidc/{providerId}";
+
+	static final String PATH = BASE + "/login";
 
 	/** The path of the redirect URI of an OIDC provider, at which the IdP answers. */
-	static final String CALLBACK_PATH = "/api/auth/oidc/{providerId}/callback";
+	static final String CALLBACK_PATH = BASE + "/callback";
 
 	static final String LOGIN_VERIFIER_HASH = "login-verifier-hash";
 

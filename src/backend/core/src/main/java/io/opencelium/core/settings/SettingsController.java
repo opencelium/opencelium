@@ -20,6 +20,7 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.authz.InstallationAdminOnly;
+import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.settings.SettingsService.SettingValue;
 
 /**
@@ -39,7 +40,7 @@ import io.opencelium.core.settings.SettingsService.SettingValue;
 @InstallationAdminOnly
 class SettingsController {
 
-	static final String PATH = "/api/settings";
+	static final String PATH = ApiPath.PREFIX + "/settings";
 
 	/** The media type of a JSON merge patch, which a change also accepts. */
 	static final String MERGE_PATCH_JSON = "application/merge-patch+json";

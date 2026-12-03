@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.auth.session.TokenResponse;
+import io.opencelium.core.config.ApiPath;
 
 /**
  * The HTTP endpoints of TOTP. Each endpoint makes 1 call of {@link TotpService}, which holds the rules, and changes the
@@ -22,13 +23,15 @@ import io.opencelium.core.auth.session.TokenResponse;
 @RestController
 final class TotpController {
 
-	static final String SETUP_PATH = "/api/auth/totp/setup";
+	private static final String BASE = ApiPath.PREFIX + "/auth/totp";
 
-	static final String CONFIRM_PATH = "/api/auth/totp/confirm";
+	static final String SETUP_PATH = BASE + "/setup";
 
-	static final String LOGIN_PATH = "/api/auth/totp/login";
+	static final String CONFIRM_PATH = BASE + "/confirm";
 
-	static final String DISABLE_PATH = "/api/auth/totp/disable";
+	static final String LOGIN_PATH = BASE + "/login";
+
+	static final String DISABLE_PATH = BASE + "/disable";
 
 	private final TotpService totp;
 

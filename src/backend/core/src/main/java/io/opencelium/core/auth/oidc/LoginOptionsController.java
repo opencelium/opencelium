@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
@@ -23,7 +24,7 @@ import io.opencelium.core.settings.SettingReader;
 @RestController
 final class LoginOptionsController {
 
-	static final String PATH = "/api/auth/oidc/providers";
+	static final String PATH = ApiPath.PREFIX + "/auth/oidc/providers";
 
 	private final DeploymentMode mode;
 

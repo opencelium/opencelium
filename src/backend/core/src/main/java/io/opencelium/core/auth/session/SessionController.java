@@ -27,6 +27,7 @@ import org.springframework.web.servlet.HandlerMapping;
 
 import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 
@@ -41,13 +42,15 @@ import io.opencelium.core.user.UserService;
 @RestController
 final class SessionController {
 
-	static final String LOGIN_CODE_PATH = "/api/auth/login-code";
+	private static final String BASE = ApiPath.PREFIX + "/auth";
 
-	static final String REFRESH_PATH = "/api/auth/refresh";
+	static final String LOGIN_CODE_PATH = BASE + "/login-code";
 
-	static final String LOGOUT_PATH = "/api/auth/logout";
+	static final String REFRESH_PATH = BASE + "/refresh";
 
-	static final String ME_PATH = "/api/auth/me";
+	static final String LOGOUT_PATH = BASE + "/logout";
+
+	static final String ME_PATH = BASE + "/me";
 
 	/**
 	 * The form of a login verifier: 43 to 128 characters, the letters {@code A} to {@code Z} and {@code a} to

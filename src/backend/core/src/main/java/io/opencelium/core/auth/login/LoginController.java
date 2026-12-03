@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.login.LoginResult.Refusal;
 import io.opencelium.core.auth.session.TokenResponse;
+import io.opencelium.core.config.ApiPath;
 
 /**
  * The endpoint of the login of an OpenCelium user with a name and a password; the name is a username or an email. The
@@ -41,7 +42,7 @@ import io.opencelium.core.auth.session.TokenResponse;
 @RestController
 final class LoginController {
 
-	static final String PATH = "/api/auth";
+	static final String PATH = ApiPath.PREFIX + "/auth";
 
 	private static final Log log = LogFactory.getLog(LoginController.class);
 
