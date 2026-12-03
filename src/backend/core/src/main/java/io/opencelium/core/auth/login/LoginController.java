@@ -30,6 +30,8 @@ import io.opencelium.core.auth.session.TokenResponse;
  * <li>A wrong name and a wrong password get the same response, so that it does not show which names exist.</li>
  * <li>A locked user gets a response of its own only with the correct password.</li>
  * <li>An LDAP login that no LDAP server answers gets a response of its own, with no server URL.</li>
+ * <li>A first LDAP login whose LDAP account has the username or the email of another user gets a response of its own
+ * for each, only with the correct LDAP password. The response names neither value.</li>
  * <li>A body that is not JSON, without a name or a password, or with a field longer than
  * {@value AuthError#MAX_LENGTH} characters gets the response of a bad request.</li>
  * </ul>
@@ -65,13 +67,15 @@ final class LoginController {
 	}
 
 	/**
-	 * A login that the login strategies refused: the response of a locked user, of no LDAP server that answers, or of a
-	 * wrong name or password.
+	 * A login that the login strategies refused: the response of a locked user, of no LDAP server that answers, of a
+	 * username or an email that another user has, or of a wrong name or password.
 	 */
 	private static ResponseEntity<ProblemDetail> refuse(Refusal refusal) {
 		AuthError error = switch (refusal) {
 			case USER_LOCKED -> AuthError.USER_LOCKED;
 			case LDAP_UNAVAILABLE -> AuthError.LDAP_UNAVAILABLE;
+			case USERNAME_TAKEN -> AuthError.USERNAME_TAKEN;
+			case EMAIL_TAKEN -> AuthError.EMAIL_TAKEN;
 			case WRONG_NAME_OR_PASSWORD, NO_LOGIN_STRATEGY, OTHER -> AuthError.INVALID_CREDENTIALS;
 		};
 		logRefusal(error, reasonOf(refusal));
@@ -98,6 +102,8 @@ final class LoginController {
 			case WRONG_NAME_OR_PASSWORD -> "no OpenCelium user has the name, or the password is not correct";
 			case NO_LOGIN_STRATEGY -> "the deployment mode has no login strategy for a password";
 			case LDAP_UNAVAILABLE -> "no LDAP server answered";
+			case USERNAME_TAKEN -> "another OpenCelium user has the username of the LDAP account";
+			case EMAIL_TAKEN -> "another OpenCelium user has the email of the LDAP account";
 			case OTHER -> "a login strategy refused it";
 		};
 	}

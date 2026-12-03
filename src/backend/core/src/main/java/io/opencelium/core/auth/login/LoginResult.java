@@ -49,6 +49,18 @@ sealed interface LoginResult {
 		/** No LDAP server answered an LDAP login: the same login can succeed later. */
 		LDAP_UNAVAILABLE,
 
+		/**
+		 * The LDAP password was correct, and the new LDAP OpenCelium user would get the username of another OpenCelium
+		 * user.
+		 */
+		USERNAME_TAKEN,
+
+		/**
+		 * The LDAP password was correct, and the new LDAP OpenCelium user would get the email of another OpenCelium
+		 * user.
+		 */
+		EMAIL_TAKEN,
+
 		/** A login strategy refused the login for another reason. */
 		OTHER
 

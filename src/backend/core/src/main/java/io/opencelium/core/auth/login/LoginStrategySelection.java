@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.core.Authentication;
@@ -32,7 +33,9 @@ import io.opencelium.core.user.LdapUser;
  * its ID, its tenant and its roles.
  * <p>
  * The local login strategy is the password provider of Spring Security. It examines the lock of the user after the
- * password, so that only the correct password learns that the user is locked.
+ * password, so that only the correct password learns that the user is locked. The selection does the same for a user
+ * with an LDAP link: it refuses a locked user with {@link LockedException} only after the LDAP login strategy accepted
+ * the LDAP password, so that a wrong LDAP password gets the refusal of a wrong password.
  */
 final class LoginStrategySelection implements AuthenticationProvider {
 
@@ -66,6 +69,7 @@ final class LoginStrategySelection implements AuthenticationProvider {
 	 * error of a user that the local login strategy cannot read.
 	 *
 	 * @return the login of the local login strategy, or of the LDAP login strategy with a {@link LoginUser} principal
+	 * @throws LockedException       when the user with an LDAP link is locked and the LDAP password is correct
 	 * @throws IllegalStateException when the LDAP login strategy gives no OpenCelium user
 	 */
 	@Override
@@ -115,6 +119,9 @@ final class LoginStrategySelection implements AuthenticationProvider {
 		Authentication login = ldapLoginStrategy.authenticate(ldapAttempt);
 		if (login == null || !(login.getPrincipal() instanceof LdapUser user)) {
 			throw new IllegalStateException("The LDAP login strategy gave no OpenCelium user.");
+		}
+		if (linkedUser != null && linkedUser.locked()) {
+			throw new LockedException("The OpenCelium user is locked.");
 		}
 		return UsernamePasswordAuthenticationToken.authenticated(LoginUser.of(user), null, List.of());
 	}
