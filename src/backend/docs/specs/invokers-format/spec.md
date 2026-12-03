@@ -4,7 +4,7 @@
 As an OpenCelium user who writes invoker files, I want 1 strict invoker format and a check of a file, so that I find each error before an upload.
 
 ## Context
-An invoker describes an external API: the data that a connector must have, the authentication methods and the operations. The invoker files of OpenCelium 5 have different placeholder forms, credentials in hand-written headers and no strict types. This feature gives 1 strict format for the upload, the connectors and the workflows. Sections 3.2, 6.1 and 6.4 of the architecture document apply.
+The invoker files of OpenCelium 5 have different placeholder forms and no strict types. Sections 3.2, 3.4, 6.1 and 6.4 of the architecture document apply.
 
 ## Scope
 The feature defines the invoker format and the check endpoint. The format has 1 model in 2 forms with the same names:
@@ -12,67 +12,123 @@ The feature defines the invoker format and the check endpoint. The format has 1 
 - The **XML form** is for the files that an OpenCelium user uploads and downloads.
 - The **JSON form** is for the REST API and the frontend.
 
-An attribute or a child element becomes a JSON field with the same name. A list element becomes a JSON array. A value gets the JSON type of its type. The child elements of an XML element can be in any order. The XML form has no namespace, because `formatVersion` gives the version. The XSD file and the JSON schema of the format are in the repository. An example of the 2 forms:
+The XML form has no namespace: `formatVersion` gives the version. Child elements can be in any order. The repository holds the XSD file and the JSON schema. The JSON form follows these rules:
+
+1. An attribute becomes a field, and a list element becomes an array, with the same name. An attribute of a list element goes to the parent object.
+2. A child element that repeats without a list element becomes an array with the plural name, for example `fields`.
+3. An element with only text becomes a string. In the other elements, it becomes the field `value`. Another child element becomes an object with the same name.
+4. A value gets the JSON type of its type. A number keeps its exact value.
+5. In a request, the element `body` becomes the field `schema`. The field `body` holds the body that the external API receives, made from the field defaults.
+6. In the `body` field of an XML body, `@name` is an attribute, `#text` is the text of an element and `@xmlns:prefix` is a namespace.
+
+An example:
 
 ```xml
-<invoker formatVersion="1">
-  <name>example</name>
-  <requiredData>
-    <item name="url" type="string" secret="false"/>
-  </requiredData>
-  <authentication>...</authentication>
-  <operations>...</operations>
+<invoker formatVersion="1" id="example-desk">
+  <name>Example Desk</name>
+  <config>
+    <item name="url" access="public" required="true">https://desk.example.com</item>
+    <item name="apiKey" access="protected" required="true"/>
+  </config>
+  <operations test="getTicket">
+    <operation id="getTicket" name="Get a ticket">
+      <request method="GET" url="{url}/tickets/:ticketId">
+        <params>
+          <param name="ticketId" in="path" type="integer" format="int64">1</param>
+        </params>
+        <headers>
+          <header name="X-Api-Key">{apiKey}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json">
+            <field name="id" type="integer" format="int64"/>
+            <field name="labels" type="array"><items type="string"/></field>
+          </body>
+          <errorIf path="body.$.error" exists="true"/>
+          <errorIf contains="Invalid session"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="createTicket" name="Create a ticket">
+      <request method="POST" url="{url}/tickets">
+        <body contentType="application/json">
+          <field name="subject" type="string" required="true"/>
+          <field name="priority" type="integer">3</field>
+        </body>
+      </request>
+      <responses>
+        <response status="201"/>
+      </responses>
+    </operation>
+  </operations>
 </invoker>
 ```
 
 ```json
 {
   "formatVersion": 1,
-  "name": "example",
-  "requiredData": [
-    { "name": "url", "type": "string", "secret": false }
+  "id": "example-desk",
+  "name": "Example Desk",
+  "config": [
+    { "name": "url", "access": "public", "required": true, "value": "https://desk.example.com" },
+    { "name": "apiKey", "access": "protected", "required": true }
   ],
-  "authentication": [ ... ],
-  "operations": [ ... ]
+  "test": "getTicket",
+  "operations": [
+    { "id": "getTicket", "name": "Get a ticket", "request": { ... }, "responses": [ ... ] },
+    {
+      "id": "createTicket",
+      "name": "Create a ticket",
+      "request": {
+        "method": "POST",
+        "url": "{url}/tickets",
+        "schema": {
+          "contentType": "application/json",
+          "fields": [
+            { "name": "subject", "type": "string", "required": true },
+            { "name": "priority", "type": "integer", "value": 3 }
+          ]
+        },
+        "body": { "subject": null, "priority": 3 }
+      },
+      "responses": [ { "status": "201" } ]
+    }
+  ]
 }
 ```
 
-The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check result** is its response. Each OpenCelium user with a session JWT can use it. The check reads and writes no tenant document.
+The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check result** is its response. The check reads no tenant document.
 
-The terms of this specification:
-
-- An **invoker** has these parts:
-  1. The root element `invoker` with the attribute `formatVersion`. The only version is `1`.
-  2. A name of 1 to 100 characters without a control character, an optional description and an optional license text.
-  3. The **required data**: the items that a connector gives, for example a URL.
-  4. 1 or more authentication methods.
-  5. 1 or more operations.
-- An **item** has a name, a type, a **secret flag** and an optional default value. A **secret item** is an item with the secret flag.
-- An **authentication method** tells the engine how to add the credentials to a request. It has a name, a title, a kind and its own items. The first method is the default. The kinds:
-  1. `none`: no credentials.
-  2. `basic`: an API username and an API password in the header `Authorization`.
-  3. `bearer`: a token in the header `Authorization`.
-  4. `apiKey`: an API key in a named header or query parameter.
-  5. `oauth2ClientCredentials`: the client-credentials flow of OAuth2. It has a token URL, a client ID, a client secret, optional scopes and optional token parameters. The client secret goes in the header `Authorization` or in the form body.
-  6. `login`: a request to the external API that returns a token. It names the place of the token: a response field, a response header or the full body. It gives the lifetime as a response field or in seconds, and the header for the token.
-- A **credential** is a value of an authentication method that gives access: an API password, a token, an API key or a client secret.
-- An **operation** has a name, an optional description, a request and a response. A connector test executes the **test operation** without input from a workflow.
-- A **request** has an HTTP method (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` or `OPTIONS`), a URL and an optional body. It also has these lists:
-  1. The **path parameters**, each with a name and a type.
-  2. The **query parameters**, each with a name, a type, a required flag and an optional default value.
-  3. The headers, each with a name and a value. A header name is not case-sensitive.
-- A **placeholder** has the form `{name}`. The name starts with a letter and has only letters, digits and `_`.
-  1. A placeholder can occur in a URL, a query value, a header value, a field default and an authentication method.
-  2. In an operation, it names an item of the required data or a path parameter.
-  3. In an authentication method, it names an item of the required data or of that method.
-- A **body** has 1 kind: `json`, `xml`, `text`, `form`, `multipart`, `binary` or `graphql`. The kind sets the header `Content-Type`. A body can give a more exact media type, for example `application/merge-patch+json`.
-  1. A `json`, `xml`, `form` or `multipart` body has a list of fields. A field has a name, a type, optional child fields and an optional default value.
-  2. An `xml` field is an element, an attribute or the text of its parent element. It can have a namespace.
-  3. A `graphql` body has the query text and its variables as fields.
-  4. A `text` or `binary` body has no fields.
-- A **type** is `string`, `integer`, `number`, `boolean`, `object`, `array` or `binary`. Only `object` and `array` have child fields. A `binary` field is a file in a `multipart` body. An item and a parameter have no `object`, `array` or `binary` type.
-- A **response** has 1 or more **success statuses**, the failure rules, the headers and the body. A status is an HTTP status code from 100 to 599.
-- A **failure rule** has a status and an optional **body condition**: a response field that exists or that has a given value. A response is a success when its status is a success status and no failure rule agrees.
+- An **invoker** has the root element `invoker` with the attributes `formatVersion` (only `1`) and `id`, which connectors and workflows refer to. Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character.
+- An **ID** has 1 to 100 characters. It starts with a letter and has only letters, digits, `_` and `-` (assumption).
+- An **item** of `config` is a text value of a connector. It has a name, an **access** and, if it is not private, a **required flag**. The REST API gives only the value of a public item:
+  1. `public`: the connector form shows the value. Only it has a default value, the element text.
+  2. `protected`: the connector form shows an empty field.
+  3. `private`: the connector form does not show the item.
+- A **type** is `string`, `integer`, `number`, `boolean`, `object` or `array`. The type is optional. `nullable="true"` permits null.
+- The attribute `format` makes a type more exact, and `binary` marks a file of a multipart body. Its values come from OpenAPI 3.0 and JSON Schema 2020-12, for the same types, without `password`.
+- An **operation** has an ID, a name, an optional description, a request and the responses. The attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
+- A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
+- A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path part of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0.
+- A **header** has a name that is not case-sensitive and an optional text value with placeholders. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
+- A **placeholder** `{name}` names an item of `config`. An item name has no `{`, `}` or space and does not start with `#`. `\{` gives the character `{`. Placeholders can occur in the URL, a header value and the default value of a parameter or a field.
+- A **body** has a media type (`contentType`). It sets the header `Content-Type` and the kind:
+  1. JSON: `application/json` and each `+json` type. XML: `application/xml`, `text/xml` and each `+xml` type.
+  2. Form: `application/x-www-form-urlencoded`. Multipart: `multipart/form-data`.
+  3. Text or binary: each other media type. These bodies have no fields.
+  4. The other kinds have fields, with the type `object` (the default) or `array` with `items`. An XML body has 1 top-level field, the root element.
+  5. A **GraphQL body** is a JSON body with `graphql="true"`. The field `query` holds the query text, without placeholders.
+- A **field** has a name, a type, a `format`, required and nullable flags and an optional default value. An `object` field has child fields. An `array` field has `items`, the shape of each element, and **indexed fields**:
+  1. An indexed field has an **index** in place of a name. The indexes start at 0 and have no gap. Then `items` is the shape of the elements after them.
+  2. Only an array has indexed fields, and an array has no other fields.
+  3. In an XML body, an indexed field also has a name. Only an XML body has attributes and namespaces with a prefix.
+- A **response** has a status, headers and a body. A status is an HTTP status code from 100 to 599, a range from `1XX` to `5XX` or `default`. The most exact status applies. A status in `2XX` is a **success status**. Other statuses are errors and need no response.
+- Only a response for a success status or `default` has **error conditions** (`errorIf`). An error condition marks the response as an error. It has `exists` or `equals` with a path, or `contains`. `contains` examines the text at the path, or of the full body without a path.
+- A **path** is `body.$` or `header.$` and a JSONPath of the Jayway dialect after the `$`:
+  1. `body.$` is the response body. `header.$` is the response headers, with names that are not case-sensitive.
+  2. `header.$.cookies` gives the name=value pairs of all `Set-Cookie` headers, with `; ` between them. `header.$.cookies.NAME` gives 1 cookie.
 
 ## Acceptance criteria
 
@@ -81,39 +137,27 @@ The terms of this specification:
 - **IVF-01** Given a valid invoker file, when core examines it, then the check result must show that the file is valid.
   1. It holds the JSON form.
   2. Core keeps nothing and sends no API request.
-  3. For each file, no application log line holds its content.
+  3. No application log line holds its content.
 - **IVF-02** Given an invoker file with errors, when core examines it, then the check result must list each error.
   1. The status code is 200.
-  2. Each error has its line number, path, error code and fixed message.
+  2. Each error has its line number, element path, error code and fixed message.
   3. 100 errors or less.
-  4. An XML syntax error gives 1 error.
+  4. A syntax error gives 1 error.
 
-### The rules of the format
+### The rules of the invoker format
+
+An incorrect part breaks a rule of its term.
 
 - **IVF-03** Given an incorrect file structure, when core examines it, then the check result must name each error.
-  1. An unknown version, type, element or attribute.
+  1. An unknown element or attribute.
   2. No mandatory element or attribute.
-  3. A value of another type.
-  4. The same name 2 times on 1 level.
-- **IVF-04** Given an operation with incorrect placeholders, when core examines the file, then the check result must name the error.
-  1. Each placeholder names exactly 1 item or path parameter.
-  2. The URL holds each path parameter as a placeholder.
-  3. The URL has no query string.
-- **IVF-05** Given an incorrect authentication method, when core examines it, then the check result must name the error.
-  1. Each credential is a placeholder of a secret item.
-  2. Secret items have no default.
-  3. No method item has a required-data name.
-  4. An operation sets no header of a method.
-- **IVF-06** Given an incorrect body, when core examines the file, then the check result must name the error.
-  1. Only a body kind with fields has fields.
-  2. Only an `xml` body has attributes, text fields and namespaces.
-  3. A request has no header `Content-Type`.
-- **IVF-07** Given an operation with an incorrect response, when core examines it, then the check result must name the error.
-  1. Each operation has 1 or more success statuses.
-  2. A failure rule for a success status has a body condition.
-- **IVF-08** Given an invoker without exactly 1 test operation, when core examines it, then the check result must name the error.
-  1. The test operation has no path parameter.
-  2. Each required query parameter of the test operation has a default.
+  3. A value outside its type, `format` or fixed list.
+  4. 2 equal names, IDs or statuses on 1 level.
+- **IVF-04** Given an incorrect ID, item, placeholder or URL, when core examines it, then the check result must name each error.
+- **IVF-10** Given an incorrect parameter or header, when core examines the file, then the check result must name each error.
+- **IVF-06** Given an incorrect body or field, when core examines the file, then the check result must name each error.
+- **IVF-07** Given an incorrect response, error condition or path, when core examines it, then the check result must name each error.
+- **IVF-08** Given an incorrect test operation, when core examines the file, then the check result must name the error.
 
 ### The security of the check
 
@@ -123,13 +167,11 @@ The terms of this specification:
   3. XML deeper than 64 levels is an error.
 
 ## Out of scope
-- The upload, the storage and the download of an invoker, and its unique name in a tenant.
-- The check of the JSON form, and a change through the REST API.
+- The upload, storage and download of an invoker, and its unique ID in a tenant.
 - The conversion of an old invoker file.
-- The owner, the ACL and the icon of an invoker, and the invokers of the Service Portal.
-- The selection of an authentication method in a connector, and the connector test.
-- The execution of an operation: the credentials, the token refresh and the failure rules at runtime.
-- The other flows of OAuth2. The authorization-code flow must have a step in the browser and a refresh token for each connector.
+- The owner, ACL and icon of an invoker, and the Service Portal invokers.
+- The elements `authentication` and `pagination`, and the values of private items.
+- The connector test and the execution of an operation.
 
 ## Decisions that apply
 Decisions 6, 13, 18, 19 and 22 of the architecture document.
@@ -137,4 +179,4 @@ Decisions 6, 13, 18, 19 and 22 of the architecture document.
 A new decision is necessary for the invoker format. The architect agent drafts it.
 
 ## Open questions
-1. Which RBAC role must an OpenCelium user have to use the check endpoint? Assumption until the answer comes: each OpenCelium user with a session JWT (assumption).
+1. Which RBAC role does the check endpoint need? Assumption: none, a session JWT is sufficient (assumption).
