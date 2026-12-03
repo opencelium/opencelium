@@ -113,7 +113,7 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check 
 - A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
 - A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path part of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0.
 - A **header** has a name that is not case-sensitive and an optional text value with placeholders. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
-- A **placeholder** `{name}` names an item of `config`. An item name has no `{`, `}` or space and does not start with `#`. `\{` gives the character `{`. Placeholders can occur in the URL, a header value and the default value of a parameter or a field.
+- A **placeholder** `{name}` names an item of `config`. An item name has no `{`, `}` or space and does not start with `#`. `\{` and `\:` give the characters `{` and `:`. Placeholders can occur in the URL, a header value and the default value of a parameter or a field.
 - A **body** has a media type (`contentType`). It sets the header `Content-Type` and the kind:
   1. JSON: `application/json` and each `+json` type. XML: `application/xml`, `text/xml` and each `+xml` type.
   2. Form: `application/x-www-form-urlencoded`. Multipart: `multipart/form-data`.
