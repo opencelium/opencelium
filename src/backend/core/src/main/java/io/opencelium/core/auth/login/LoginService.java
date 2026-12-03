@@ -10,6 +10,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.core.auth.ldap.LdapUnavailableException;
 import io.opencelium.core.auth.login.LoginResult.Refusal;
 import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.auth.totp.TotpChallenges;
@@ -68,13 +69,15 @@ final class LoginService {
 
 	/**
 	 * The refusal for each type of error of a login strategy, and never the message of the error: a login strategy can
-	 * put the name into its message. The password provider gives 1 type for a wrong name and for a wrong password.
+	 * put the name into its message. The password provider and the LDAP login strategy give 1 type for a wrong name
+	 * and for a wrong password.
 	 */
 	private static Refusal refusalOf(AuthenticationException refusal) {
 		return switch (refusal) {
 			case LockedException _ -> Refusal.USER_LOCKED;
 			case BadCredentialsException _ -> Refusal.WRONG_NAME_OR_PASSWORD;
 			case ProviderNotFoundException _ -> Refusal.NO_LOGIN_STRATEGY;
+			case LdapUnavailableException _ -> Refusal.LDAP_UNAVAILABLE;
 			default -> Refusal.OTHER;
 		};
 	}

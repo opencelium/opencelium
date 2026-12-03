@@ -46,6 +46,9 @@ sealed interface LoginResult {
 		/** The deployment mode has no login strategy for a password. */
 		NO_LOGIN_STRATEGY,
 
+		/** No LDAP server answered an LDAP login: the same login can succeed later. */
+		LDAP_UNAVAILABLE,
+
 		/** A login strategy refused the login for another reason. */
 		OTHER
 

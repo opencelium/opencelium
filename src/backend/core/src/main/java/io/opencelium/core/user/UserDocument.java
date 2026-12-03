@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+import javax.naming.InvalidNameException;
+import javax.naming.ldap.LdapName;
+
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
@@ -23,10 +26,14 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param oidcLinks the accounts at an IdP that log in as this user; none for a user that logs in with a password
  *                  only. A pair of issuer and subject is the link of 1 user of the tenant ({@link UserIndexes}).
  * @param totp      the TOTP second factor of the user, or {@code null} when the user has no TOTP data
+ * @param ldapLink  the account in the LDAP directory that logs in as this user, or {@code null} for a user that an
+ *                  LDAP login did not make. The DN of the link is the link of 1 user of the tenant
+ *                  ({@link UserIndexes}). The link keeps its DN in the form of {@link #standardDn}, so that each
+ *                  writer keeps it in the form that a login compares.
  */
 @Document(UserDocument.COLLECTION)
 public record UserDocument(@Id String id, String tenantId, String username, String email, String passwordHash,
-		Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp)
+		Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp, LdapLink ldapLink)
 		implements TenantDocument {
 
 	/** The collection; {@link AdminLookup} reads it with the plain driver, and {@link UserRepository} queries it. */
@@ -51,6 +58,11 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 
 	/** The field of the subject in an OIDC link, below {@link #OIDC_LINKS}. */
 	static final String OIDC_SUBJECT = "subject";
+
+	static final String LDAP_LINK = "ldapLink";
+
+	/** The field of the DN in the LDAP link, below {@link #LDAP_LINK}. */
+	static final String LDAP_DN = "dn";
 
 	static final String TOTP = "totp";
 
@@ -99,6 +111,12 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, null);
 	}
 
+	/** A user without an LDAP link. */
+	public UserDocument(String id, String tenantId, String username, String email, String passwordHash,
+			Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp) {
+		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, totp, null);
+	}
+
 	/**
 	 * Whether the user is a local OpenCelium user: it has a password in core, and no OIDC link. A user without a
 	 * password is one that an OIDC login made or that an LDAP login keeps, so it logs in at an IdP or a directory.
@@ -119,6 +137,26 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	 * @param subject the account of the person at the IdP
 	 */
 	public record OidcLink(String issuer, String subject) {
+
+	}
+
+	/**
+	 * The account of a person in the LDAP directory.
+	 *
+	 * @param dn the DN of the LDAP account; the constructor turns it into the form of {@link #standardDn}
+	 * @throws IllegalArgumentException when the DN is not a valid DN
+	 */
+	public record LdapLink(String dn) {
+
+		public LdapLink {
+			dn = standardDn(dn);
+		}
+
+		/** Without the DN: a DN names a person. */
+		@Override
+		public String toString() {
+			return "LdapLink[dn=****]";
+		}
 
 	}
 
@@ -172,6 +210,29 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	 */
 	static String lowerCaseEmail(String email) {
 		return email == null ? null : email.toLowerCase(Locale.ROOT);
+	}
+
+	/**
+	 * The form in which core keeps and compares the DN of an LDAP link. The JDK parses the DN by the rules of LDAP and
+	 * writes it again: without the spaces around {@code ,}, {@code =} and {@code +}, with each special character of a
+	 * value escaped in 1 way, and in lower case with {@link Locale#ROOT}. Thus 2 texts of 1 DN that differ only in upper
+	 * case and lower case, or in these spaces, give the same form. The naming attributes of an LDAP directory, for
+	 * example {@code cn}, {@code ou}, {@code dc} and {@code uid}, compare their values without a difference between
+	 * upper case and lower case, so an LDAP server accepts a bind with this form too.
+	 *
+	 * @throws IllegalArgumentException when the text is not a valid DN; the message does not repeat it, because a DN
+	 *                                  names a person
+	 */
+	static String standardDn(String dn) {
+		if (dn == null) {
+			return null;
+		}
+		try {
+			return new LdapName(new LdapName(dn).getRdns()).toString().toLowerCase(Locale.ROOT);
+		}
+		catch (InvalidNameException ex) {
+			throw new IllegalArgumentException("The DN of an LDAP link is not a valid DN.");
+		}
 	}
 
 	/** Without the password hash. */

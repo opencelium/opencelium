@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** AL-01 (rule 2). **Status:** done
 
 ## Task 3: feat(core): log in with the account of the LDAP directory
-- **Criteria:** AL-02, AL-03, AL-04, AL-05, AL-06, AL-07 (no LDAP server that answers; the test of the total wait is in task 4), AL-09 (the login)
-- **Read:** plan: Approach, Modules and packages, decisions 1, 6, 7, Interfaces and contracts, Test strategy, Risks; architecture: 6.3, 6.7, decisions 10, 15, 16, 18, 19, 25
-- **Function:** A person logs in on the login endpoint with the username and the LDAP password of an LDAP account, and gets a session. Core makes the LDAP OpenCelium user at the first LDAP login, and `docs/security/README.md` shows the LDAP login.
-- **Tests:** LdapClientTest (additions); LoginStrategiesTest (unit, additions); LdapUserLookupTest, UserIndexesTest (full application, additions); LdapLoginTest, LdapLoginLogTest (full application); LdapCloudTest (additions)
-- **Hand test:** 1. Save the LDAP configuration of task 2, with the OpenLDAP account `jdoe`. 2. Log in as `jdoe` with the LDAP password: the response holds a session JWT. 3. Log in as `jdoe` again: the response holds a session JWT, and MongoDB has 1 OpenCelium user `jdoe`. 4. Log in as `jdoe` with a wrong password: the response is `invalid-credentials`. 5. Stop the OpenLDAP container: `jdoe` gets `ldap-unavailable`, and the default admin gets a session JWT.
-- **Size:** approximately 480 lines, above the target of 400. No seam of the plan gives 2 PRs that a person can hand-test: a new LDAP OpenCelium user logs in again only through its LDAP link.
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** AL-02, AL-03, AL-04, AL-05, AL-06, AL-07 (no LDAP server that answers), AL-09 (the login). **Status:** done
 
 ## Task 4: feat(core): add the total wait and the user checks to the LDAP login
 - **Criteria:** AL-07 (the total wait), AL-08

@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
@@ -39,6 +42,21 @@ class LoginServiceTest {
 	private static final String PASSWORD_HASH = PASSWORD_ENCODER.encode(PASSWORD);
 
 	private static final String DAMAGED = "damaged";
+
+	/** The LDAP login strategy of the cases: it refuses each attempt, as without an LDAP configuration. */
+	private static final AuthenticationProvider NO_LDAP_CONFIGURATION = new AuthenticationProvider() {
+
+		@Override
+		public Authentication authenticate(Authentication attempt) {
+			throw new BadCredentialsException("No LDAP configuration.");
+		}
+
+		@Override
+		public boolean supports(Class<?> authentication) {
+			return true;
+		}
+
+	};
 
 	@Mock
 	private SessionService sessions;
@@ -130,7 +148,8 @@ class LoginServiceTest {
 	}
 
 	private LoginService service(DeploymentMode mode) {
-		return new LoginService(new LoginStrategies(mode, userLookup, PASSWORD_ENCODER), sessions, totpChallenges);
+		return new LoginService(new LoginStrategies(mode, userLookup, PASSWORD_ENCODER, NO_LDAP_CONFIGURATION), sessions,
+				totpChallenges);
 	}
 
 	private static LoginUser user(boolean locked, boolean totpOn) {

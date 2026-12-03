@@ -27,6 +27,13 @@ public enum AuthError {
 	USER_LOCKED("user-locked", HttpStatus.FORBIDDEN, "The OpenCelium user is locked."),
 
 	/**
+	 * An LDAP login that no LDAP server answers. The login can succeed later, so it is not the error of a wrong name or
+	 * password. The text is fixed: the response shows no server URL.
+	 */
+	LDAP_UNAVAILABLE("ldap-unavailable", HttpStatus.SERVICE_UNAVAILABLE,
+			"No LDAP server answered. Try the login again later."),
+
+	/**
 	 * A refresh of a session that does not exist any more: it reached its end, the user logged out, an old refresh
 	 * token came again, or the user is locked or deleted. Also an exchange of a login code that was used already, or
 	 * for a user that is locked or deleted, and a request for the current user, a start of the TOTP setup, a

@@ -1,0 +1,188 @@
+package io.opencelium.core.auth.ldap;
+
+import java.net.URI;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import com.unboundid.ldap.sdk.ResultCode;
+import org.bson.Document;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import io.opencelium.core.setup.steps.SetupContext;
+import io.opencelium.core.testsupport.LdapRequests;
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.fake.FakeLdapDirectory;
+import io.opencelium.core.user.UserDocument;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
+
+/**
+ * No response and no log line of an LDAP login shows a DN or an email of an LDAP account, an LDAP password, the bind
+ * password or a server URL: a DN and an email are personal data, and the errors of the LDAP library can hold them. A
+ * refused LDAP login writes its error code to the log: {@code invalid-credentials} for a wrong LDAP password and for 0
+ * or 2 LDAP accounts of the username, and {@code ldap-unavailable} when no LDAP server answers. A successful first LDAP
+ * login, which makes the LDAP OpenCelium user, writes none of these values either. An LDAP server that refuses the bind
+ * DN gets the response of a wrong name or password, and the log gets 1 warning line for the admin, without a value of
+ * the LDAP configuration or of the login.
+ * <p>
+ * The usernames, the emails and the passwords of the cases are new and random, so that their absence in the log means
+ * something. Each DN and each email holds the username of its LDAP account, so the log has no DN and no email when it
+ * has no username. Each case starts with the default admin as the only OpenCelium user and the saved LDAP
+ * configuration of a new fake LDAP directory.
+ */
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
+class LdapLoginLogTest {
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, LdapLoginLogTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	MongoTemplate mongo;
+
+	private final String bindPassword = newSecret();
+
+	private FakeLdapDirectory directory;
+
+	@BeforeEach
+	void saveTheLdapConfigurationOfANewLdapDirectory() {
+		mongo.getCollection("settings").deleteMany(new Document());
+		mongo.getCollection("secrets").deleteMany(new Document());
+		mongo.remove(new Query(where("username").ne(SetupContext.DEFAULT_ADMIN_USERNAME)), UserDocument.class);
+		directory = new FakeLdapDirectory(LdapRequests.BIND_DN, bindPassword);
+		LdapRequests.save(mvc, LdapRequests.directory(directory, bindPassword));
+	}
+
+	@AfterEach
+	void stopTheLdapDirectory() {
+		directory.close();
+	}
+
+	@Test
+	void loginShowsNoDnEmailOrPasswordInTheLogOrTheResponsesWhenLdapLoginsSucceedAndAreRefused(
+			CapturedOutput output) {
+		String known = newUsername();
+		String knownPassword = newSecret();
+		String knownDn = directory.addAccount(known, known + "@example.com", knownPassword);
+		String twice = newUsername();
+		String firstOfTwiceDn = directory.addAccount(twice, twice, twice + "@example.com", newSecret());
+		String secondOfTwiceDn = directory.addAccount(twice, twice + "-2", twice + "-2@example.com", newSecret());
+		String unknown = newUsername();
+		String wrongPassword = newSecret();
+		String otherPassword = newSecret();
+
+		MvcTestResult first = LoginRequests.logIn(mvc, known, knownPassword);
+		MvcTestResult wrong = LoginRequests.logIn(mvc, known, wrongPassword);
+		MvcTestResult noAccount = LoginRequests.logIn(mvc, unknown, otherPassword);
+		MvcTestResult twoAccounts = LoginRequests.logIn(mvc, twice, otherPassword);
+
+		assertThat(first).as("the first LDAP login").hasStatusOk();
+		LoginRequests.assertProblem(wrong, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		LoginRequests.assertProblem(noAccount, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		LoginRequests.assertProblem(twoAccounts, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		List<String> hidden = new ArrayList<>(List.of(known, twice, unknown, knownPassword, wrongPassword,
+				otherPassword, bindPassword, knownDn, firstOfTwiceDn, secondOfTwiceDn));
+		hidden.addAll(serverUrlParts());
+		Map<String, MvcTestResult> responses = Map.of("the first LDAP login", first, "the wrong LDAP password", wrong,
+				"0 LDAP accounts", noAccount, "2 LDAP accounts", twoAccounts);
+		responses.forEach((name, response) -> assertThat(LoginRequests.bodyOf(response))
+			.as("the response of %s", name)
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new)));
+		assertThat(output.getAll()).as("the log")
+			.contains("invalid-credentials")
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+		assertThat(configurationWarningLines(output)).as("the warnings of the LDAP configuration").isEmpty();
+	}
+
+	@Test
+	void loginWritesLdapUnavailableAndNoServerUrlToTheLogWhenNoLdapServerAnswers(CapturedOutput output) {
+		String username = newUsername();
+		String password = newSecret();
+		String dn = directory.addAccount(username, username + "@example.com", password);
+		List<String> hidden = new ArrayList<>(List.of(username, password, bindPassword, dn));
+		hidden.addAll(serverUrlParts());
+		directory.close();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
+
+		LoginRequests.assertProblem(login, HttpStatus.SERVICE_UNAVAILABLE, "ldap-unavailable");
+		assertThat(LoginRequests.bodyOf(login)).as("the response")
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+		assertThat(output.getAll()).as("the log")
+			.contains("ldap-unavailable")
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+	}
+
+	@Test
+	void loginWritesTheConfigurationWarningWithoutAValueToTheLogWhenTheLdapServerRefusesTheBindDn(
+			CapturedOutput output) {
+		String username = newUsername();
+		String password = newSecret();
+		String dn = directory.addAccount(username, username + "@example.com", password);
+		List<String> hidden = new ArrayList<>(List.of(username, password, bindPassword, LdapRequests.BIND_DN, dn));
+		hidden.addAll(serverUrlParts());
+		directory.answerEachBindWith(ResultCode.INVALID_CREDENTIALS);
+
+		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
+
+		LoginRequests.assertProblem(login, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		assertThat(configurationWarningLines(output)).as("the warnings of the LDAP configuration")
+			.hasSize(1)
+			.allSatisfy(line -> assertThat(line).contains(" WARN "));
+		assertThat(LoginRequests.bodyOf(login)).as("the response")
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+	}
+
+	/** The lines of the output that hold the warning of an LDAP configuration that does not fit the LDAP directory. */
+	private static List<String> configurationWarningLines(CapturedOutput output) {
+		return output.getAll().lines().filter(line -> line.contains(LdapDirectories.CONFIGURATION_WARNING)).toList();
+	}
+
+	/** The server URL of the LDAP directory, and its address with its port. */
+	private List<String> serverUrlParts() {
+		String serverUrl = directory.url();
+		return List.of(serverUrl, "127.0.0.1:" + URI.create(serverUrl).getPort());
+	}
+
+	/** A new random username that occurs nowhere else in the log. */
+	private static String newUsername() {
+		return "ldap-" + UUID.randomUUID().toString().substring(0, 13);
+	}
+
+	/** A new random password, so that no password is fixed in the code. */
+	private static String newSecret() {
+		return UUID.randomUUID().toString();
+	}
+
+}

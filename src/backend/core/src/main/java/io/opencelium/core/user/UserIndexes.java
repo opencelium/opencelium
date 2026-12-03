@@ -18,7 +18,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * many users of a tenant can have none. A pair of issuer and subject, an OIDC link, is unique in a tenant too: it is
  * the key of the user of an IdP account, so the database refuses a second user for it, also when 2 logins of the same
  * account make a user at the same time. Only a user with an OIDC link is in that index. Its filter says that the
- * issuer exists, so that the query of {@link UserRepository#findByOidcLink} can use the index.
+ * issuer exists, so that the query of {@link UserRepository#findByOidcLink} can use the index. The DN of an LDAP link
+ * is unique in a tenant for the same reason: it is the key of the user of an LDAP account. Only a user with an LDAP
+ * link is in that index, and its filter says that the DN exists, for the query of
+ * {@link UserRepository#findByLdapLink}.
  */
 @Component
 class UserIndexes implements InitializingBean {
@@ -28,6 +31,8 @@ class UserIndexes implements InitializingBean {
 	static final String TENANT_EMAIL = "tenantId_email_unique";
 
 	static final String TENANT_OIDC_LINK = "tenantId_oidcLink_unique";
+
+	static final String TENANT_LDAP_LINK = "tenantId_ldapLink_unique";
 
 	private final MongoTemplate mongo;
 
@@ -50,6 +55,10 @@ class UserIndexes implements InitializingBean {
 						.on(issuer, Sort.Direction.ASC).on(subject, Sort.Direction.ASC).unique()
 						.named(TENANT_OIDC_LINK)
 						.partial(PartialIndexFilter.of(where(issuer).exists(true))));
+		String dn = UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN;
+		mongo.indexOps(UserDocument.class)
+				.createIndex(new Index().on(TenantDocument.TENANT_ID, Sort.Direction.ASC).on(dn, Sort.Direction.ASC)
+						.unique().named(TENANT_LDAP_LINK).partial(PartialIndexFilter.of(where(dn).exists(true))));
 	}
 
 }

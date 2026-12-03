@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import io.opencelium.core.testsupport.fake.FakeLdapDirectory;
 import io.opencelium.core.testsupport.fake.FakeLdapDirectory.Bind;
+import io.opencelium.core.testsupport.fake.FakeLdapDirectory.Search;
 import io.opencelium.core.testsupport.fake.SilentLdapServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +31,18 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * {@link BindResult.Refused}; in the 2 cases the next server URL gets no bind. Only no LDAP answer moves the bind to
  * the next server URL: no connection, a TLS handshake that fails or never ends, or no answer within the timeout. Thus
  * an {@code ldaps} server whose certificate the JVM does not trust gets no bind. When no server URL answers, the result
- * is {@link BindResult.NoServer}, after about the timeout for a server that never answers.
+ * is {@link BindResult.NoServer}, after about the timeout for a server that never answers. An empty password is not
+ * a password: a bind with it would be an unauthenticated bind, which many LDAP servers accept, so the client refuses it
+ * and sends nothing.
+ * <p>
+ * A search for the LDAP account of a username binds with the bind DN and the bind password, and searches below the
+ * search base with the user search filter. It gives the LDAP account with its DN, its username and its email when
+ * exactly 1 LDAP account matches, without an email when the LDAP account has none, and {@link SearchResult.NoAccount}
+ * for 0 or more than 1. The username is a value in the filter and never a part of the filter: a username with the
+ * special characters of an LDAP filter finds only the LDAP account with exactly that username. An LDAP configuration
+ * that does not fit the LDAP directory gives {@link SearchResult.Refused}: a refused bind of the bind DN, without a
+ * search, and an error result of the search, for example for a search base that does not exist. No server URL that
+ * answers gives {@link SearchResult.NoServer}.
  */
 class LdapClientTest {
 
@@ -46,6 +58,10 @@ class LdapClientTest {
 	private static final Duration TOLERANCE = Duration.ofMillis(200);
 
 	private static final byte[] LOOPBACK = { 127, 0, 0, 1 };
+
+	/** The search of the LDAP configuration of the cases: the username in {@code uid}, the email in {@code mail}. */
+	private static final AccountSearch SEARCH = new AccountSearch(FakeLdapDirectory.PEOPLE_DN, "(uid={0})", "uid",
+			"mail");
 
 	private final String bindPassword = UUID.randomUUID().toString();
 
@@ -213,6 +229,296 @@ class LdapClientTest {
 		assertThat(requests).as("the requests that the client started").hasValue(1);
 		assertThat(interruptedAfterTheBind).as("the interrupt flag after the bind").isTrue();
 		assertThat(directory.binds()).as("the binds at the second server").isEmpty();
+	}
+
+	@Test
+	void bindGivesRefusedAndSendsNoRequestWhenThePasswordIsEmpty() {
+		FakeLdapDirectory directory = directory();
+		String dn = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+
+		BindResult result = client.bind(List.of(directory.url()), TIMEOUT, dn, new byte[0]);
+
+		assertThat(result).isInstanceOf(BindResult.Refused.class);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").isEmpty();
+		assertThat(directory.requestCount()).as("the requests at the LDAP directory").isZero();
+	}
+
+	@Test
+	void searchGivesTheLdapAccountWithItsDnUsernameAndEmailWhenOneLdapAccountHasTheUsername() {
+		FakeLdapDirectory directory = directory();
+		String dn = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		directory.addAccount("asmith", "asmith@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, "jdoe");
+
+		LdapAccount account = foundAccount(result);
+		assertThat(FakeLdapDirectory.normalizedDn(account.dn())).as("the DN of the LDAP account")
+			.isEqualTo(FakeLdapDirectory.normalizedDn(dn));
+		assertThat(account.username()).isEqualTo("jdoe");
+		assertThat(account.email()).isEqualTo("jdoe@example.com");
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, true));
+		assertThat(directory.searches()).as("the searches at the LDAP directory")
+			.extracting(Search::base)
+			.containsExactly(FakeLdapDirectory.normalizedDn(FakeLdapDirectory.PEOPLE_DN));
+	}
+
+	@Test
+	void searchGivesTheLdapAccountWithoutAnEmailWhenTheLdapAccountHasNoEmailAttribute() {
+		FakeLdapDirectory directory = directory();
+		String dn = directory.addAccount("jdoe", null, newPassword());
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, "jdoe");
+
+		LdapAccount account = foundAccount(result);
+		assertThat(FakeLdapDirectory.normalizedDn(account.dn())).as("the DN of the LDAP account")
+			.isEqualTo(FakeLdapDirectory.normalizedDn(dn));
+		assertThat(account.username()).isEqualTo("jdoe");
+		assertThat(account.email()).as("the email of the LDAP account").isNull();
+	}
+
+	@Test
+	void searchGivesNoAccountWhenNoLdapAccountHasTheUsername() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("asmith", "asmith@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.NoAccount.class);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, true));
+	}
+
+	@Test
+	void searchGivesNoAccountWhenTwoLdapAccountsHaveTheUsername() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe", "jdoe@example.com", newPassword());
+		directory.addAccount("jdoe", "jdoe-2", "jdoe2@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.NoAccount.class);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, true));
+	}
+
+	@Test
+	void searchGivesRefusedAndSendsNoSearchWhenTheBindPasswordIsWrong() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), newPassword(), "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.Refused.class);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, false));
+		assertThat(directory.searches()).as("the searches at the LDAP directory").isEmpty();
+	}
+
+	@Test
+	void searchGivesRefusedWhenTheSearchBaseDoesNotExist() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		AccountSearch noSuchBase = new AccountSearch("ou=nowhere," + FakeLdapDirectory.BASE_DN, "(uid={0})", "uid",
+				"mail");
+
+		SearchResult result = client.search(List.of(directory.url()), TIMEOUT, BIND_DN,
+				bindPassword.getBytes(StandardCharsets.UTF_8), noSuchBase, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.Refused.class);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, true));
+		assertThat(directory.searches()).as("the searches at the LDAP directory").isNotEmpty();
+	}
+
+	@Test
+	void searchGivesNoServerWhenTheServerNeverAnswers() {
+		SilentLdapServer silent = silentServer();
+
+		SearchResult result = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
+				() -> search(List.of(silent.ldapUrl()), bindPassword, "jdoe"));
+
+		assertThat(result).isInstanceOf(SearchResult.NoServer.class);
+		assertThat(silent.connections()).as("the connections to the server that never answers").isPositive();
+	}
+
+	@Test
+	void searchGivesNoServerWhenNothingListensAtThePortOfTheServerUrl() {
+		SearchResult result = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
+				() -> search(List.of("ldap://127.0.0.1:" + closedPort()), bindPassword, "jdoe"));
+
+		assertThat(result).isInstanceOf(SearchResult.NoServer.class);
+	}
+
+	@Test
+	void searchGivesTheLdapAccountAtTheSecondServerWhenTheFirstServerNeverAnswers() {
+		SilentLdapServer silent = silentServer();
+		FakeLdapDirectory directory = directory();
+		String dn = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+
+		SearchResult result = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
+				() -> search(List.of(silent.ldapUrl(), directory.url()), bindPassword, "jdoe"));
+
+		assertThat(FakeLdapDirectory.normalizedDn(foundAccount(result).dn())).as("the DN of the LDAP account")
+			.isEqualTo(FakeLdapDirectory.normalizedDn(dn));
+	}
+
+	@Test
+	void searchGivesNoAccountWhenTheUsernameHasAWildcardThatMatchesAnotherLdapAccount() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, "jd*");
+
+		assertThat(result).isInstanceOf(SearchResult.NoAccount.class);
+	}
+
+	@Test
+	void searchFindsExactlyTheLdapAccountOfTheUsernameWhenTheUsernameHasLdapFilterCharacters() {
+		FakeLdapDirectory directory = directory();
+		String username = "a*(b)\\c";
+		String dn = directory.addAccount(username, "special", "special@example.com", newPassword());
+		directory.addAccount("ab", "ab@example.com", newPassword());
+		directory.addAccount("a-(b)-c", "a-b-c", "abc@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, username);
+
+		LdapAccount account = foundAccount(result);
+		assertThat(FakeLdapDirectory.normalizedDn(account.dn())).as("the DN of the LDAP account")
+			.isEqualTo(FakeLdapDirectory.normalizedDn(dn));
+		assertThat(account.username()).isEqualTo(username);
+	}
+
+	@Test
+	void searchFindsTheLdapAccountWhenTheSearchBaseHasASlash() {
+		FakeLdapDirectory directory = directory();
+		String unit = directory.addOrganizationalUnit(FakeLdapDirectory.BASE_DN, "R/D");
+		String dn = directory.addAccountBelow(unit, "jdoe", "jdoe", "jdoe@example.com", newPassword());
+		AccountSearch slashBase = new AccountSearch(unit, "(uid={0})", "uid", "mail");
+
+		SearchResult result = client.search(List.of(directory.url()), TIMEOUT, BIND_DN,
+				bindPassword.getBytes(StandardCharsets.UTF_8), slashBase, "jdoe");
+
+		LdapAccount account = foundAccount(result);
+		assertThat(FakeLdapDirectory.normalizedDn(account.dn())).as("the DN of the LDAP account")
+			.isEqualTo(FakeLdapDirectory.normalizedDn(dn));
+		assertThat(account.username()).isEqualTo("jdoe");
+	}
+
+	@Test
+	void searchGivesRefusedAndSendsNoRequestToTheSecondServerWhenTheUserSearchFilterIsNotAFilter() {
+		FakeLdapDirectory first = directory();
+		FakeLdapDirectory second = directory();
+		first.addAccount("jdoe", "jdoe@example.com", newPassword());
+		second.addAccount("jdoe", "jdoe@example.com", newPassword());
+		AccountSearch brokenFilter = new AccountSearch(FakeLdapDirectory.PEOPLE_DN, "(uid={0}", "uid", "mail");
+
+		SearchResult result = client.search(List.of(first.url(), second.url()), TIMEOUT, BIND_DN,
+				bindPassword.getBytes(StandardCharsets.UTF_8), brokenFilter, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.Refused.class);
+		assertThat(second.requestCount()).as("the requests at the second server").isZero();
+	}
+
+	/**
+	 * A search base in the form of an LDAP URL is not a DN. JNDI opens a URL name at the host of the URL, with the bind
+	 * DN and the bind password of the request, so such a base would send the bind password to a server that is not a
+	 * server URL of the LDAP configuration.
+	 */
+	@Test
+	void searchGivesRefusedAndSendsNoRequestToTheServerOfTheBaseWhenTheSearchBaseIsAnLdapUrl() {
+		FakeLdapDirectory directory = directory();
+		FakeLdapDirectory other = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		other.addAccount("jdoe", "jdoe@example.com", newPassword());
+		AccountSearch urlBase = new AccountSearch(other.url() + "/" + FakeLdapDirectory.PEOPLE_DN, "(uid={0})", "uid",
+				"mail");
+
+		SearchResult result = client.search(List.of(directory.url()), TIMEOUT, BIND_DN,
+				bindPassword.getBytes(StandardCharsets.UTF_8), urlBase, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.Refused.class);
+		assertThat(directory.requestCount()).as("the requests at the server URL").isZero();
+		assertThat(other.requestCount()).as("the requests at the server of the base").isZero();
+	}
+
+	@Test
+	void searchGivesNoAccountWhenTheLdapAccountHasNoUsernameAttribute() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		AccountSearch otherUsernameAttribute = new AccountSearch(FakeLdapDirectory.PEOPLE_DN, "(uid={0})",
+				"employeeNumber", "mail");
+
+		SearchResult result = client.search(List.of(directory.url()), TIMEOUT, BIND_DN,
+				bindPassword.getBytes(StandardCharsets.UTF_8), otherUsernameAttribute, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.NoAccount.class);
+	}
+
+	@Test
+	void searchGivesNoAccountWhenThreeLdapAccountsHaveTheUsername() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe", "jdoe@example.com", newPassword());
+		directory.addAccount("jdoe", "jdoe-2", "jdoe2@example.com", newPassword());
+		directory.addAccount("jdoe", "jdoe-3", "jdoe3@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.NoAccount.class);
+	}
+
+	@Test
+	void searchGivesRefusedAndSendsNoRequestWhenTheBindPasswordIsEmpty() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+
+		SearchResult result = search(List.of(directory.url()), "", "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.Refused.class);
+		assertThat(directory.requestCount()).as("the requests at the LDAP directory").isZero();
+	}
+
+	@Test
+	void searchGivesTheLdapAccountThatItReadAndFollowsNoReferralWhenTheServerSendsAReferral() {
+		FakeLdapDirectory directory = directory();
+		FakeLdapDirectory elsewhere = directory();
+		String dn = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		elsewhere.addAccount("jdoe", "jdoe", "jdoe-elsewhere@example.com", newPassword());
+		directory.addReferral(FakeLdapDirectory.PEOPLE_DN, elsewhere.url() + "/" + FakeLdapDirectory.PEOPLE_DN);
+
+		SearchResult result = search(List.of(directory.url()), bindPassword, "jdoe");
+
+		LdapAccount account = foundAccount(result);
+		assertThat(FakeLdapDirectory.normalizedDn(account.dn())).as("the DN of the LDAP account")
+			.isEqualTo(FakeLdapDirectory.normalizedDn(dn));
+		assertThat(account.email()).isEqualTo("jdoe@example.com");
+		assertThat(elsewhere.requestCount()).as("the requests at the server of the referral").isZero();
+	}
+
+	@Test
+	void toStringShowsNoDnAndNoEmailOfTheLdapAccount() {
+		String dn = "cn=Jane Doe,ou=people,dc=example,dc=com";
+		String email = "jane.doe@example.com";
+
+		String text = new LdapAccount(dn, "jdoe", email).toString();
+
+		assertThat(text).as("the text of the LDAP account")
+			.doesNotContain(dn)
+			.doesNotContain("Jane Doe")
+			.doesNotContain(email)
+			.doesNotContain("@");
+	}
+
+	/** A search with the timeout and the search of the cases, with new bind password bytes, as a caller gives them. */
+	private SearchResult search(List<String> serverUrls, String bindPassword, String username) {
+		return client.search(serverUrls, TIMEOUT, BIND_DN, bindPassword.getBytes(StandardCharsets.UTF_8), SEARCH,
+				username);
+	}
+
+	/** The LDAP account of the result; the assertion fails when the search found none. */
+	private static LdapAccount foundAccount(SearchResult result) {
+		assertThat(result).as("the result of the search").isInstanceOf(SearchResult.Found.class);
+		return ((SearchResult.Found) result).account();
+	}
+
+	/** A new random password, so that no password is fixed in the code. */
+	private static String newPassword() {
+		return UUID.randomUUID().toString();
 	}
 
 	/** A bind with the timeout of the cases, with new password bytes, as a caller gives them. */
