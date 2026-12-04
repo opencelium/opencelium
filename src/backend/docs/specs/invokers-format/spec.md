@@ -101,7 +101,7 @@ An example:
 
 The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check result** is its response. The check reads no tenant document.
 
-- An **invoker** has the root element `invoker` with the attributes `formatVersion` (only `1`) and `id`, which connectors and workflows refer to. Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character.
+- An **invoker** has the root element `invoker` with the attributes `formatVersion` (only `1`) and `id`, which names the invoker for its owner. Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character.
 - An **ID** has 1 to 100 characters. It starts with a letter and has only letters, digits, `_` and `-` (assumption).
 - An **item** of `config` is a text value of a connector. It has a name, an **access** and, if it is not private, a **required flag**. The REST API gives only the value of a public item:
   1. `public`: the connector form shows the value. Only it has a default value, the element text.
@@ -167,7 +167,7 @@ An incorrect part breaks a rule of its term.
   3. XML deeper than 64 levels is an error.
 
 ## Out of scope
-- The upload, storage and download of an invoker, and its unique ID in a tenant.
+- The upload, storage and download of an invoker, and its invoker key.
 - The conversion of an old invoker file.
 - The owner, ACL and icon of an invoker, and the Service Portal invokers.
 - The elements `authentication` and `pagination`, and the values of private items.

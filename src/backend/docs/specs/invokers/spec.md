@@ -1,0 +1,149 @@
+# Invokers
+
+## User story
+As an OpenCelium user, I want to upload, list, read and download my invokers, so that my connectors can use them.
+
+## Context
+The 3 invoker format specs give the format and the check of an invoker file. A connector needs an invoker that core keeps for its tenant. Sections 3.4, 6.3, 6.6 and 6.7 of the architecture document apply.
+
+## Scope
+Each endpoint of this feature reads and writes only the invokers of the current tenant (decision 15).
+
+- Each invoker is a tenant document of the collection `invokers`. Core keeps no invoker on a disk or in the data of the installation.
+- The document holds the parts of the invoker as fields, the invoker key and the owner. It holds no XML text and no other data.
+- The **invoker key** is a text that core makes. It is unique in the tenant and does not change. The REST API and the connectors use it. It gives no access.
+- The ID of an invoker is unique for each owner.
+- The **owner** is the OpenCelium user who uploaded the invoker. In the endpoints of this feature, the invoker does not exist for each other OpenCelium user, also for an installation admin.
+
+**The upload.** `POST /api/invokers` takes a multipart request with 1 or more XML files or 1 ZIP file. From a ZIP file, core reads only the invoker files:
+
+1. Core reads each entry with the extension `.xml`, in each folder.
+2. Core skips the entries in `__MACOSX/`, the hidden entries (the name starts with `.`) and all other entries, also a ZIP file.
+3. Core writes no file to a disk.
+
+Each invoker file gets the check of the invoker-format spec. The **upload result** has 1 item for each invoker file, in the order of the upload. An item has the file name, the result, and the ID and the invoker key when core knows them. In a ZIP file, the file name is the path, for example `jira/jira.xml`. The results:
+
+1. `created`: core keeps a new invoker.
+2. `replaced`: core replaces the invoker of the owner with the same ID. Only the query parameter `replace=true` permits it.
+3. `exists`: the owner has an invoker with the same ID.
+4. `invalid`: the item lists the errors in the form of the check result. 2 rules of the upload give 1 error without a line number or an element path:
+   1. A file without `formatVersion`, with the message `old invoker format; conversion comes later`.
+   2. A file larger than 2 MB.
+5. `duplicate`: an earlier valid file of the upload has the same ID.
+
+The status code of the upload result is 200. 2 uploads of 1 owner with the same ID at the same time give 1 invoker. An example:
+
+```json
+[
+  { "file": "github.xml", "key": "6f1c2a", "id": "github", "result": "created" },
+  { "file": "slack.xml", "key": "9b3e07", "id": "slack", "result": "exists" },
+  { "file": "otrs.xml", "result": "invalid",
+    "errors": [ { "line": 12, "path": "/invoker/operations/operation[2]", "code": "...", "message": "..." } ] }
+]
+```
+
+Core refuses the full upload when it breaks a limit:
+
+| Limit | Value | Status code |
+|---|---|---|
+| The size of the request | 20 MB or less | 413 |
+| The unpacked size of all entries of a ZIP file | 50 MB or less | 413 |
+| The number of invoker files | 1 to 100 | 400 |
+| The files of the request | XML files or 1 ZIP file, not the 2 | 400 |
+| The ZIP file | Readable and not encrypted | 400 |
+
+**Equal content.** The download makes the XML file from the fields. 2 invoker files have **equal content** when they differ only in these points:
+
+1. The comments, the XML declaration and the character encoding.
+2. The whitespace between elements, and the form of an empty element.
+3. The order of the attributes, and the order of child elements with different names.
+4. CDATA sections, entity references and character references that give the same text.
+5. The form of a value of the type `integer`, `number` or `boolean`, for example `+5` and `5`.
+
+An attribute with its default value stays, for example `required="false"`. Equal content applies to each part of the invoker format, also to these parts:
+
+1. Indexed fields and `items`.
+2. The attributes and the namespaces of an XML body.
+3. A GraphQL body.
+4. The characters `\{` and `\:`.
+5. The items of `config` with each access, `encode` and `lifetime`.
+6. The authentication steps.
+7. The `pagination` element with each target.
+8. Default values with spaces, new lines, CDATA sections, entity references and characters outside ASCII.
+
+**The other endpoints.**
+
+- `GET /api/invokers` gives the invokers of the OpenCelium user, without pages. An item has the invoker key, the ID, the name, the description, the tags and the number of operations in `operations`. It also has the username of the owner.
+- `GET /api/invokers/{key}` gives the JSON form of the invoker-format spec and nothing more.
+- `POST /api/invokers/download` takes the body `{"keys": ["6f1c2a"]}` with 1 to 100 invoker keys, or `{"all": true}`, not the 2. Another body gets the status code 400. Core has no GET endpoint for the download.
+- 1 invoker gives the XML file `<ID>.xml`. 2 or more invokers give the ZIP file `invokers.zip`, with 1 file `<ID>.xml` for each invoker.
+- Core makes the ZIP file during the response and keeps no copy. An invoker key that the body names 2 times gives 1 file.
+- When 2 invokers of 1 ZIP file have the same ID, the later files get a number: `github.xml`, `github-2.xml`.
+
+## Acceptance criteria
+
+### The upload
+
+- **INV-01** Given a valid invoker file, when an OpenCelium user uploads it, then its result must be `created`.
+  1. The item gives the new invoker key.
+  2. The OpenCelium user is the owner.
+  3. No application log line holds the content.
+  4. Core skips each other entry of a ZIP file.
+- **INV-02** Given incorrect files, when core reads them, then core must keep the valid files.
+  1. A check error gives `invalid`.
+  2. The 2 rules of the upload give `invalid`.
+  3. A later valid file with the same ID gets `duplicate`.
+  4. No application log line holds the content.
+- **INV-03** Given an invoker, when its owner uploads a file with the same ID, then the result must be `exists`.
+  1. Core changes nothing and gives the invoker key.
+  2. `replace=true` gives `replaced`, with the same invoker key.
+  3. The invokers of other OpenCelium users do not count.
+- **INV-04** Given an upload that breaks a limit, when core reads it, then core must refuse the full upload.
+  1. Core keeps no invoker.
+  2. The response has the status code of the limit.
+
+### The storage
+
+- **INV-05** Given a valid invoker file, when an OpenCelium user uploads and downloads it, then the download must have equal content.
+  1. A second upload of the download gives the same JSON form.
+  2. Equal content applies to each part of the scope list.
+
+### The list and the read
+
+- **INV-06** Given 2 owners, when 1 owner lists the invokers, then the list must show only the invokers of that owner.
+  1. Each item has the fields of the scope.
+  2. The order is by name, not case-sensitive.
+- **INV-07** Given an invoker, when its owner reads it by its invoker key, then the response must hold its JSON form.
+  1. An unknown invoker key gives the status code 404.
+  2. An invoker of another OpenCelium user gives the same response.
+  3. This also applies to an installation admin.
+
+### The download
+
+- **INV-08** Given an invoker, when its owner downloads it by its invoker key, then the response must be the file `<ID>.xml`.
+  1. 2 or more invoker keys give the ZIP file `invokers.zip`.
+  2. `{"all": true}` gives each invoker of the owner and no invoker of another OpenCelium user.
+- **INV-09** Given an unknown invoker key, when an OpenCelium user downloads it, then the response must have the status code 404.
+  1. The response names the invoker key.
+  2. An invoker of another OpenCelium user gives the same response.
+  3. `{"all": true}` without an invoker also gives the status code 404.
+
+## Out of scope
+- The endpoints that change or delete an invoker. A change through the JSON form needs a version check without a revision number.
+- The conversion of an old invoker file.
+- The ACL entries of an invoker for other OpenCelium users of the tenant, and an admin of the tenant.
+- The icon of an invoker.
+- The invokers that OpenCelium supplies, for example from the Service Portal.
+- The connectors of an invoker. When the owner replaces an invoker, removes an operation of a connector or changes the host of a request, the connectors spec gives the result.
+- The screens of the frontend.
+
+## Decisions that apply
+Decisions 6, 7, 11, 13, 15, 16, 18, 19, 20, 22, 23 and 25 of the architecture document.
+
+The invoker key and the ID depend on the open decision on the indexes of a tenant collection in the cloud mode.
+
+A new decision is necessary for the identity, the owner and the storage of an invoker. The architect agent drafts it.
+
+## Open questions
+1. Which RBAC role do the endpoints of this feature need? Assumption until the answer comes: none, a session JWT is sufficient (assumption).
+2. Must an owner or a tenant have a limit for the number of invokers? Assumption until the answer comes: no limit (assumption).
