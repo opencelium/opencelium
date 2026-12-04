@@ -1,3 +1,5 @@
+import { runtimeConfig } from '@shared/config/runtimeConfig'
+import { OidcProviders } from '../core/Oidc'
 import { useState } from 'react'
 import { Controller, FormProvider } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
@@ -36,12 +38,14 @@ export function LoginForm() {
     const { t } = useI18n('auth')
     const navigate = useNavigate()
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const [remember, setRemember] = useState(true)
+    const core = runtimeConfig.authBackend === 'core'
     const [totp, setTotp] = useState<TotpChallenge | null>(null)
 
     const onSubmit = async (data: LoginFormValues) => {
         setIsSubmitting(true)
         try {
-            const result = await login(data)
+            const result = await login(core ? { ...data, remember } : data)
             if (result.status === 'totp-required') {
                 setTotp(result.challenge)
             }
@@ -55,7 +59,9 @@ export function LoginForm() {
                 // separate failure to load the account, so don't report it as bad
                 // credentials (see PasswordStrategy.completeLogin).
                 errorBus.emit({ type: 'UNKNOWN', messageKey: 'login.sessionLoadFailed' })
-            } else if (e instanceof ApiFetchError && isBadCredentials(e)) {
+            } else if (core && e instanceof ApiFetchError && e.code === 'user-locked') {
+                errorBus.emit({ type: 'VALIDATION', messageKey: 'login.userLocked' })
+            } else if (e instanceof ApiFetchError && (core ? e.status === 401 : isBadCredentials(e))) {
                 errorBus.emit({ type: 'VALIDATION', messageKey: 'login.invalidCredentials' })
             } else {
                 errorBus.emit({ type: 'UNKNOWN', messageKey: 'login.failed' })
@@ -146,11 +152,12 @@ export function LoginForm() {
                                 gap: 12,
                             }}
                         >
-                            <Button type="link" onClick={handleForgotPassword} testId="login-forgot-password">
+                            {!core && <Button type="link" onClick={handleForgotPassword} testId="login-forgot-password">
                                 {t('actions.forgotPassword')}
-                            </Button>
+                            </Button>}
                         </div>
 
+                        {core && <label><input data-testid="login-remember" type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} /> {t('core.remember')}</label>}
                         <Button
                             htmlType="submit"
                             type="primary"
@@ -164,11 +171,12 @@ export function LoginForm() {
                 </FormConstraintsProvider>
             </FormProvider>
         </Card>
-        <TotpLoginDialog
+        {core && <OidcProviders remember={remember} />}
+        {!core && <TotpLoginDialog
             open={!!totp}
             challenge={totp}
             onClose={() => setTotp(null)}
-        />
+        />}
         </>
     )
 }

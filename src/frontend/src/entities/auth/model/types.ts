@@ -81,6 +81,9 @@ export type TotpValidateInput = {
 
 // --- Main Auth User ---
 export interface AuthUser {
+    coreId?: string;
+    tenantId?: string;
+    roles?: string[];
     userId: number;
     email: string | null;
     username: string | null;

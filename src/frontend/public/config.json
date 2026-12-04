@@ -1,4 +1,5 @@
 {
+  "AUTH_BACKEND": "legacy",
   "server": {
     "protocol": "",
     "hostname": "",

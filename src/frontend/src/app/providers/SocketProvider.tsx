@@ -9,7 +9,10 @@ import {SystemMetricsProvider} from "@widgets/SystemMetrics/socket/SystemMetrics
 
 type Props = {children: ReactNode}
 
+import { runtimeConfig } from '@shared/config/runtimeConfig'
+
 export function SocketProvider({children}: Props) {
+    if (runtimeConfig.authBackend === 'core') return <>{children}</>
     return (
         <SocketTransportProvider>
             <SessionEventsHandler />

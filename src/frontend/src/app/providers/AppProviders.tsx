@@ -1,4 +1,5 @@
 import React from 'react'
+import { runtimeConfig } from '@shared/config/runtimeConfig'
 import { StoreProvider } from '@app/providers/StoreProvider'
 import { I18nProvider } from '@app/providers/I18nProvider'
 import { NotificationProvider } from '@app/providers/NotificationProvider'
@@ -41,10 +42,7 @@ export function AppProviders({ children }: Props) {
                                                     {children}
                                                 </SocketProvider>
                                             </AuthBootstrap>
-                                            <SessionExpiryWatcher />
-                                            <UserLanguageSync />
-                                            <SystemThemeSync />
-                                            <SystemLogoSync />
+                                            {runtimeConfig.authBackend !== 'core' && <><SessionExpiryWatcher /><UserLanguageSync /><SystemThemeSync /><SystemLogoSync /></>}
                                             <DialogHost />
                                         </Auth>
                                     </ErrorBoundary>

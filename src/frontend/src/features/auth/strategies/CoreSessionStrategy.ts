@@ -1,0 +1,46 @@
+import type { AuthSession, AuthUser, LoginResult } from '@entities/auth/model/types'
+import { SessionHydrationError } from './PasswordStrategy'
+import type { AuthStrategy } from './AuthStrategy'
+import { coreRaw, coreRequest, readCoreTokens, saveCoreTokens, clearCoreSession, refreshCore } from '../core/session'
+import type { CoreTokens } from '../core/session'
+import { ApiFetchError } from '@shared/api/apiFetch'
+import { errorBus } from '@shared/errors/api/errorBus'
+
+export type CoreUser = { id: string; username: string; email: string | null; tenantId: string; roles: string[] }
+export async function loadCoreSession(): Promise<AuthSession> {
+    const user = await coreRequest<CoreUser>('/auth/me')
+    const mapped: AuthUser = {
+        coreId: user.id, tenantId: user.tenantId, roles: user.roles,
+        userId: 0, username: user.username, email: user.email, totpEnabled: false,
+        userGroup: { groupId: 0, name: user.roles[0] ?? '', description: null, icon: null, components: [] },
+        userDetail: { name: user.username, surname: '', userTitle: null, phoneNumber: null, department: null,
+            organization: null, profilePicture: null, appTour: false, theme: null, themeSync: false,
+            lang: 'eng', bitbucketUser: null, bitbucketPassword: null, requestTime: 0 }, widgetSettings: [],
+    }
+    return { accessToken: readCoreTokens()!.sessionJwt, user: mapped, normalizedUser: { roles: user.roles, permissions: [] } }
+}
+export class CoreSessionStrategy implements AuthStrategy<{ email: string; password: string; remember?: boolean }> {
+    async login({ email, password, remember = true }: { email: string; password: string; remember?: boolean }): Promise<LoginResult> {
+        const tokens = await coreRaw<CoreTokens>('/auth', undefined, 'POST', { username: email, password })
+        saveCoreTokens(tokens, remember)
+        try { return { status: 'authenticated', session: await loadCoreSession() } }
+        catch (error) { clearCoreSession(); throw new SessionHydrationError(error) }
+    }
+    async refresh() {
+        if (!readCoreTokens()) return null
+        await refreshCore(true)
+        return loadCoreSession()
+    }
+    async logout() {
+        try {
+            await navigator.locks.request('oc-core-refresh', async () => {
+                const tokens = readCoreTokens()
+                if (tokens) await coreRaw('/auth/logout', tokens.refreshToken, 'POST')
+            })
+        } catch (error) {
+            if (!(error instanceof ApiFetchError && error.status === 401)) {
+                errorBus.emit({ type: 'UNKNOWN', messageKey: 'logout.failed' })
+            }
+        } finally { clearCoreSession(true) }
+    }
+}

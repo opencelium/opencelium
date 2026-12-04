@@ -143,6 +143,7 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
                 list: string
                 login: string
                 system: string
+                coreSettings: string
                 checkLicense: string
                 updateSystemConfig: string
                 changeTheme: string

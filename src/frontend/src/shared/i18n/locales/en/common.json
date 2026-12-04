@@ -65,7 +65,8 @@
       "onboarding": "Restart the setup tour",
       "workflowTutorial": "Replay the workflow tutorial",
       "dashboardTour": "Replay the dashboard tour",
-      "changelog": "Open the changelog"
+      "changelog": "Open the changelog",
+      "coreSettings": "Core settings"
     },
     "footer": {
       "select": "Select",

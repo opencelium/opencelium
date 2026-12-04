@@ -4,6 +4,7 @@ import {
     AccessDecision,
     PolicyRule,
 } from './types'
+import { runtimeConfig } from '@shared/config/runtimeConfig'
 import { resolveStrategy } from './strategies'
 import { policyResolverRegistry } from './resolvers'
 
@@ -14,6 +15,10 @@ export class PolicyEngine {
         ctx: PolicyContext
     ): AccessDecision {
 
+        if (runtimeConfig.authBackend === 'core') {
+            const allowed = ctx.user.roles.includes('ADMIN')
+            return { allowed, strategy: allowed ? 'allow' : resolveStrategy(policy?.strategy, true) }
+        }
         // No policy — full access
         if (!policy) {
             return {

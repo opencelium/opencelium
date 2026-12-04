@@ -14,7 +14,8 @@
       "network": "Could not reach the server. Please try again.",
       "invalidCredentials": "Invalid email/username or password",
       "failed": "Sign-in failed",
-      "sessionLoadFailed": "You signed in, but we couldn't load your account. Please try again."
+      "sessionLoadFailed": "You signed in, but we couldn't load your account. Please try again.",
+      "userLocked": "User is locked"
     },
     "forgotPassword": {
       "emailNotExists": "No account is registered with this email address.",
@@ -39,6 +40,18 @@
       "syncDisabled": "Online services are disabled in the system configuration, so API definitions cannot be installed from the online repository.",
       "unavailable": "The OpenCelium server could not reach the online repository for API definitions. Check the server's internet connection and try again.",
       "serverUnreachable": "Could not reach the OpenCelium server. Please try again."
+    },
+    "oidc": {
+      "unknown-provider": "Unknown login provider",
+      "bad-request": "Invalid login request",
+      "idp-error": "Identity provider login failed",
+      "login-expired": "Login expired. Please try again.",
+      "invalid-id-token": "Invalid identity token",
+      "user-locked": "User is locked",
+      "email-taken": "Email is already in use"
+    },
+    "logout": {
+      "failed": "You have signed out on this device, but the server could not confirm session revocation."
     }
   },
   "field": {

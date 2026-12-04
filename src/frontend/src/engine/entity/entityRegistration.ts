@@ -22,7 +22,11 @@ import {entityRegistry} from "@/engine/entity/EntityRegistry.ts";
 import {setupGlobalOverrides} from "@/engine/entity/overrides/setupOverrides.tsx";
 import {setupLocalOverrides} from "@/engine/entity/overrides/setupLocalOverrides.tsx";
 
+import { runtimeConfig } from '@shared/config/runtimeConfig'
+import { coreSettingsDefinition } from '@entities/coreSettings/coreSettings.definition'
+
 export function registerEntities() {
+    if (runtimeConfig.authBackend === 'core') { entityRegistry.register(coreSettingsDefinition); return }
 
     setupGlobalOverrides();
     setupLocalOverrides();

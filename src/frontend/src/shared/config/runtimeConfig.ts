@@ -12,6 +12,7 @@ export type OcServerSettings = {
 }
 
 export type OcRuntimeConfig = {
+    AUTH_BACKEND?: 'legacy' | 'core'
     server?: OcServerSettings
     socket?: OcServerSettings
     /** IANA zone the backend's Quartz scheduler runs in (the JVM default zone). */
@@ -19,6 +20,7 @@ export type OcRuntimeConfig = {
 }
 
 export const runtimeConfig = {
+    authBackend: 'legacy' as 'legacy' | 'core',
     apiUrl: (import.meta.env.VITE_API_URL as string | undefined) ?? '',
     socketUrl: import.meta.env.VITE_SOCKET_URL as string | undefined,
     serverTimeZone: undefined as string | undefined,
@@ -46,6 +48,7 @@ export async function loadRuntimeConfig(): Promise<void> {
         if (!response.ok) return
         const settings = (await response.json()) as OcRuntimeConfig
 
+        runtimeConfig.authBackend = settings.AUTH_BACKEND === 'core' ? 'core' : 'legacy'
         const serverPrefix = settings.server?.prefix?.trim() || '/'
         runtimeConfig.apiUrl = `${buildOrigin(settings.server)}${serverPrefix}`.replace(/\/+$/, '')
 

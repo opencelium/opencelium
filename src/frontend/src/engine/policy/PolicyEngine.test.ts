@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { policyEngine } from './PolicyEngine';
 import { policyResolverRegistry } from './resolvers';
 import type { PolicyContext, PolicyContextUser, PolicyDefinition, PolicyRule } from './types';
@@ -265,3 +265,16 @@ describe('policyResolverRegistry', () => {
 		});
 	});
 });
+
+import { runtimeConfig } from '@shared/config/runtimeConfig'
+afterEach(() => { runtimeConfig.authBackend = 'legacy' })
+describe('Core role access', () => {
+    it('gives ADMIN access without component permissions', () => {
+        runtimeConfig.authBackend = 'core'
+        expect(policyEngine.evaluate(policy([{ effect: 'allow', permissions: ['ANY.READ'] }]), context({ user: user({ roles: ['ADMIN'] }) })).allowed).toBe(true)
+    })
+    it('denies a user without roles even without a policy', () => {
+        runtimeConfig.authBackend = 'core'
+        expect(policyEngine.evaluate(undefined, context()).allowed).toBe(false)
+    })
+})

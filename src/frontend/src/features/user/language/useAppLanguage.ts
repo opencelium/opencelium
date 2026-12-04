@@ -1,3 +1,4 @@
+import { runtimeConfig } from '@shared/config/runtimeConfig'
 import { useCallback } from 'react'
 import { useI18n } from '@shared/i18n/hooks/useI18n'
 import { useAppDispatch, useAppSelector } from '@shared/lib/storeHooks'
@@ -32,6 +33,7 @@ export function useAppLanguage(): {
             await setLang(next)
             storeLanguage(next)
 
+            if (runtimeConfig.authBackend === 'core') return
             const user = session?.user
             // No session yet (login screen): the device copy is all there is to keep.
             if (!user) return

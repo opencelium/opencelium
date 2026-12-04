@@ -14,7 +14,8 @@
       "network": "Der Server ist nicht erreichbar. Bitte versuchen Sie es erneut.",
       "invalidCredentials": "E-Mail-Adresse/Benutzername oder Passwort ist falsch.",
       "failed": "Anmeldung fehlgeschlagen",
-      "sessionLoadFailed": "Sie wurden angemeldet, aber Ihr Konto konnte nicht geladen werden. Bitte versuchen Sie es erneut."
+      "sessionLoadFailed": "Sie wurden angemeldet, aber Ihr Konto konnte nicht geladen werden. Bitte versuchen Sie es erneut.",
+      "userLocked": "Benutzer ist gesperrt"
     },
     "forgotPassword": {
       "emailNotExists": "Für diese E-Mail-Adresse ist kein Konto registriert.",
@@ -39,6 +40,18 @@
       "syncDisabled": "Online-Dienste sind in der Systemkonfiguration deaktiviert, daher können keine API-Definitionen aus dem Online-Repository installiert werden.",
       "unavailable": "Der OpenCelium-Server konnte das Online-Repository für API-Definitionen nicht erreichen. Prüfen Sie die Internetverbindung des Servers und versuchen Sie es erneut.",
       "serverUnreachable": "Der OpenCelium-Server ist nicht erreichbar. Bitte versuchen Sie es erneut."
+    },
+    "oidc": {
+      "unknown-provider": "Unbekannter Anmeldeanbieter",
+      "bad-request": "Ungültige Anmeldeanfrage",
+      "idp-error": "Anmeldung beim Identitätsanbieter fehlgeschlagen",
+      "login-expired": "Anmeldung abgelaufen. Bitte erneut versuchen.",
+      "invalid-id-token": "Ungültiges Identitätstoken",
+      "user-locked": "Benutzer ist gesperrt",
+      "email-taken": "E-Mail wird bereits verwendet"
+    },
+    "logout": {
+      "failed": "Sie wurden auf diesem Gerät abgemeldet, aber der Server konnte den Widerruf der Sitzung nicht bestätigen."
     }
   },
   "field": {

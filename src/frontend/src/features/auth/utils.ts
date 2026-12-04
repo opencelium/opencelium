@@ -8,6 +8,7 @@ export function extractPermissions(user: AuthUser): string[] {
 }
 
 export function extractNormalizedUser(authUser: AuthUser): NormalizedUser {
+    if (authUser.coreId) return { roles: authUser.roles ?? [], permissions: [] }
     return {
         roles: [authUser.userGroup.name],
         permissions: extractPermissions(authUser)

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { AuthSession } from '@entities/auth/model/types'
+import type { UserUpdateRequestDTO } from '@entities/user/api/userApi'
 
 let currentLang = 'en'
 const setLang = vi.fn(async (next: string) => {
@@ -26,7 +27,7 @@ vi.mock('@entities/auth/model/authSlice', () => ({
 }))
 
 const unwrap = vi.fn(async () => undefined)
-const updateUser = vi.fn(() => ({ unwrap }))
+const updateUser = vi.fn((_request: { userId: number; body: UserUpdateRequestDTO }) => ({ unwrap }))
 vi.mock('@entities/user/api/userApi', () => ({
     useUpdateUserMutation: () => [updateUser, { isLoading: false }],
 }))
@@ -37,6 +38,9 @@ vi.mock('@shared/i18n/config/languageStorage', () => ({
 }))
 
 import { useAppLanguage } from './useAppLanguage'
+import { runtimeConfig } from '@shared/config/runtimeConfig'
+
+afterEach(() => { runtimeConfig.authBackend = 'legacy' })
 
 const buildSession = (): AuthSession =>
     ({
@@ -150,4 +154,13 @@ describe('useAppLanguage', () => {
         expect(setLang).not.toHaveBeenCalled()
         expect(updateUser).not.toHaveBeenCalled()
     })
+})
+
+it('switches Core language locally without calling the legacy user API', async () => {
+    runtimeConfig.authBackend = 'core'
+    session = buildSession()
+    const { result } = renderHook(() => useAppLanguage())
+    await act(async () => { await result.current.changeLanguage('de') })
+    expect(storeLanguage).toHaveBeenCalledWith('de')
+    expect(updateUser).not.toHaveBeenCalled()
 })

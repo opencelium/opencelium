@@ -65,7 +65,8 @@
       "onboarding": "Einrichtungstour neu starten",
       "workflowTutorial": "Workflow-Tutorial erneut ansehen",
       "dashboardTour": "Dashboard-Tour erneut ansehen",
-      "changelog": "Änderungsprotokoll öffnen"
+      "changelog": "Änderungsprotokoll öffnen",
+      "coreSettings": "Core-Einstellungen"
     },
     "footer": {
       "select": "Auswählen",

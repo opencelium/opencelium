@@ -1,5 +1,6 @@
 export interface AuthSchema {
     auth: {
+        core: { remember: string; provider: string; back: string }
         fields: {
             email: {
                 label: string

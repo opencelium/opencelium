@@ -10,6 +10,7 @@ const target = path.join(distDir, 'config.json')
 // reverse proxy that routes /api and /ws to the backend instead, so overwrite
 // dist/config.json with those values as the last build step.
 const productionConfig = {
+  AUTH_BACKEND: 'legacy',
   server: {
     protocol: '',
     hostname: '',

@@ -29,7 +29,23 @@ type RouteConfig = {
     children?: RouteConfig[]
 }
 
+import { runtimeConfig } from '@shared/config/runtimeConfig'
+import CoreLayout from '@features/auth/core/CoreLayout'
+import OidcCallback from '@features/auth/core/Oidc'
+import CoreSettingsPage from '@entities/coreSettings/CoreSettingsPage'
+
 export function getRoutes(): RouteConfig[] {
+    if (runtimeConfig.authBackend === 'core') return [
+        { element: <PublicLayout/>, children: [
+            { path: '/login', element: <LoginPage/> },
+            { path: '/login/oidc', element: <OidcCallback/> },
+        ] },
+        { element: <AuthGuard/>, children: [{ element: <CoreLayout/>, children: [
+            { path: '/', element: <CoreSettingsPage/> },
+            { path: '/settings', element: <CoreSettingsPage/> },
+            { path: '*', element: <NotFoundPage/> },
+        ] }] },
+    ]
     const {appRoutes} = buildEntityRoutes();
     return [
         {
