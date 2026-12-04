@@ -24,7 +24,7 @@ The XML form has no namespace: `formatVersion` gives the version. Child elements
 An example:
 
 ```xml
-<invoker formatVersion="1" id="example-desk">
+<invoker formatVersion="1">
   <name>Example Desk</name>
   <config>
     <item name="url" access="public" required="true">https://desk.example.com</item>
@@ -69,7 +69,6 @@ An example:
 ```json
 {
   "formatVersion": 1,
-  "id": "example-desk",
   "name": "Example Desk",
   "config": [
     { "name": "url", "access": "public", "required": true, "value": "https://desk.example.com" },
@@ -101,7 +100,7 @@ An example:
 
 The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check result** is its response. The check reads no tenant document.
 
-- An **invoker** has the root element `invoker` with the attributes `formatVersion` (only `1`) and `id`, which names the invoker for its owner. Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character.
+- An **invoker** has the root element `invoker` with the attribute `formatVersion` (only `1`). Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character.
 - An **ID** has 1 to 100 characters. It starts with a letter and has only letters, digits, `_` and `-` (assumption).
 - An **item** of `config` is a text value of a connector. It has a name, an **access** and, if it is not private, a **required flag**. The REST API gives only the value of a public item:
   1. `public`: the connector form shows the value. Only it has a default value, the element text.
