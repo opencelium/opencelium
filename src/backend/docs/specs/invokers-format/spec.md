@@ -100,7 +100,7 @@ An example:
 
 The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check result** is its response. The check reads no tenant document.
 
-- An **invoker** has the root element `invoker` with the attribute `formatVersion` (only `1`). Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character.
+- An **invoker** has the root element `invoker` with the attribute `formatVersion` (only `1`). Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character. Without `formatVersion`, the file is an old invoker file (invokers-legacy-format spec).
 - An **ID** has 1 to 100 characters. It starts with a letter and has only letters, digits, `_` and `-` (assumption).
 - An **item** of `config` is a text value of a connector. It has a name, an **access** and, if it is not private, a **required flag**. The REST API gives only the value of a public item:
   1. `public`: the connector form shows the value. Only it has a default value, the element text.
@@ -108,7 +108,7 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check 
   3. `private`: the connector form does not show the item.
 - A **type** is `string`, `integer`, `number`, `boolean`, `object` or `array`. The type is optional. `nullable="true"` permits null.
 - The attribute `format` makes a type more exact, and `binary` marks a file of a multipart body. Its values come from OpenAPI 3.0 and JSON Schema 2020-12, for the same types, without `password`.
-- An **operation** has an ID, a name, an optional description, a request and the responses. The attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
+- An **operation** has an ID, a name, an optional description, a request and the responses. The optional attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
 - A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
 - A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path part of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0.
 - A **header** has a name that is not case-sensitive and an optional text value with placeholders. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
@@ -167,7 +167,6 @@ An incorrect part breaks a rule of its term.
 
 ## Out of scope
 - The upload, storage and download of an invoker, and its invoker key.
-- The conversion of an old invoker file.
 - The owner, ACL and icon of an invoker, and the Service Portal invokers.
 - The elements `authentication` and `pagination`, and the values of private items.
 - The connector test and the execution of an operation.
