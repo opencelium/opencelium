@@ -162,7 +162,7 @@ An incorrect part breaks a rule of its term.
 
 - **IVF-09** Given a file with a document type definition, when core examines it, then the check result must name the error.
   1. Core reads no external entity or resource.
-  2. A file larger than 2 MB gets the status code 413.
+  2. A file larger than the limit `invokers.max-size-mb` gets the status code 413.
   3. XML deeper than 64 levels is an error.
 
 ## Out of scope

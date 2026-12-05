@@ -18,7 +18,7 @@ An **old invoker file** has the root element `invoker` without the attribute `fo
 **Errors.** The check gives the errors of a file that is not XML or has another root element. Core does not keep a converted invoker with these errors:
 
 1. The converted invoker breaks a rule of the check. The error has the line number of the old part and the element path of the converted invoker.
-2. The XML form of the converted invoker is larger than 2 MB: no line number, no element path.
+2. Its XML form is larger than the limit `invokers.max-size-mb` (invokers-edit spec): no line number, no element path.
 
 **Conversion warnings.** The converter gives a **conversion warning** only where a rule below names a warning. Core keeps the invoker. A warning has the line number and the element path of the old part, a code and a fixed message. The conversion warnings and `name-in-use` are in 1 list. A result has 100 conversion warnings or less.
 

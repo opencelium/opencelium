@@ -10,7 +10,7 @@ A connector needs an invoker that core keeps for its tenant. Sections 3.4, 6.3, 
 Each endpoint of this feature reads and writes only the invokers of the current tenant (decision 15).
 
 - Each invoker is a tenant document of the collection `invokers`. Core keeps no invoker on a disk or in the data of the installation.
-- The document holds the parts of the invoker as fields, the invoker key and the owner. It holds no XML text and no other data.
+- The document holds the parts of the invoker as fields, the invoker key, the owner and the revision number. It holds no XML text and no other data.
 - The **invoker key** is a text that core makes. It is unique in the tenant, does not change and gives no access. The REST API and the connectors use it.
 - The **invoker name** is unique for each owner, not case-sensitive. Thus an upload shows no invoker name of another OpenCelium user.
 - The **owner** is the OpenCelium user who uploaded the invoker. In the endpoints of this feature, the invoker does not exist for each other OpenCelium user, also for an installation admin.
@@ -25,7 +25,7 @@ Each invoker file gets the check of the invoker-format spec. Core converts an ol
 
 1. `created`: core keeps a new invoker.
 2. `replaced`: core replaces the invoker of the owner with the same invoker name. Only the query parameter `replace=true` permits it.
-3. `invalid`: the item lists the errors in the form of the check result. A file larger than 2 MB gives 1 error without a line number or an element path.
+3. `invalid`: the item lists the errors in the form of the check result. A file larger than the limit `invokers.max-size-mb` (invokers-edit spec) gives 1 error without a line number or an element path.
 
 **A name in use.** When an invoker of the owner has the same name, core adds `_` and the lowest available number: `GitHub_2`, then `GitHub_3`. The result is `created`, with the **warning** `name-in-use` and a fixed message. A later file of the upload with the same invoker name always gets a number. Core cuts a long invoker name to 100 characters with the number.
 
@@ -91,7 +91,7 @@ An attribute with its default value stays, for example `required="false"`. Equal
   4. Core skips each other entry of a ZIP file.
 - **INV-02** Given incorrect files, when core reads them, then core must keep the valid files.
   1. A check error gives `invalid`.
-  2. A file larger than 2 MB gives `invalid`.
+  2. A file larger than the limit `invokers.max-size-mb` gives `invalid`.
   3. No application log line holds the content.
 - **INV-03** Given an invoker, when its owner uploads a file with that invoker name, then core must add a number.
   1. The result is `created`, with the warning `name-in-use`.
