@@ -1,0 +1,134 @@
+# Invokers edit
+
+## User story
+As an OpenCelium user, I want to change and delete my invokers, so that I can correct an invoker without a new upload of the full file.
+
+## Context
+The invokers spec gives the upload, the list, the read and the download of an invoker. An owner must also change 1 part of an invoker, for example 1 operation, without an upload. 2 HTTP clients with the same invoker must not lose a change without a message. Sections 3.4, 6.3, 6.4 and 6.7 of the architecture document apply.
+
+## Scope
+Each endpoint of this feature reads and writes only the invokers of the current tenant (decision 15). The invoker key, the owner and the JSON form follow the invokers spec and the invoker-format spec.
+
+**The changes.** A **change** is a request to 1 of these 3 endpoints:
+
+| Endpoint | Body | What changes |
+|---|---|---|
+| `PUT /api/invokers/{key}` | The JSON form of the invoker | The full invoker |
+| `PUT /api/invokers/{key}/operations/{id}` | The JSON form of 1 operation | Only that operation |
+| `PATCH /api/invokers/{key}` | Some of these parts: the name, the description, the hint, the license text and the tags | Only the parts of the body |
+
+- A change of the full invoker does not use the fields `key` and `owner`. It also does not use the field `body` of each request, which core makes from the field defaults. Thus the response of `GET /api/invokers/{key}` can go back as the body.
+- Only a change of the full invoker or an upload adds an operation, removes an operation or changes its ID.
+- The items of `config` and the authentication change only through these 2 paths, because they apply to many operations.
+- In a `PATCH` body, `null` removes an optional part. The tags of the body replace all the tags.
+- The response to a change has the status code 200. It holds the JSON form of the invoker, or of the operation for a change of 1 operation.
+
+**The revision number.** Each invoker has a **revision number**:
+
+1. An upload of a new invoker gives the revision number 1.
+2. An upload with `replace=true` and each change add 1. The upload examines no header `If-Match`.
+3. `GET /api/invokers/{key}` and the response to each change give the revision number in the header `ETag`, for example `ETag: "8"`.
+4. Each change must have the header `If-Match` with the revision number that the HTTP client read, for example `If-Match: "7"`.
+5. Core keeps a change only when the stored invoker has that revision number. Of 2 changes with the same revision number, core keeps only 1.
+
+```text
+HTTP client 1: GET                  → ETag: "7"
+HTTP client 2: GET                  → ETag: "7"
+HTTP client 1: PUT  If-Match: "7"   → 200, ETag: "8"
+HTTP client 2: PUT  If-Match: "7"   → 412, core keeps nothing
+```
+
+**The check of a change.** The invoker that results from a change gets the same check as an invoker file at the upload. The error response has the problem-details form with the field `code` (decision 19). Its field `errors` lists the errors in the form of the check result (decision 23). In place of a line number and an element path, an error has the JSONPath of the part in the full invoker:
+
+```json
+{ "code": "...", "errors": [ { "path": "$.operations[1].request.headers[0]", "code": "...", "message": "..." } ] }
+```
+
+A change gets the status code 409 when the new invoker name is the name of another invoker of the owner. Core adds no number to the name at a change.
+
+**The limit `invokers.max-size-mb`.** This installation setting gives the largest size of 1 invoker (settings-and-secrets spec):
+
+| Setting key | Value | Default | Rule for a valid value |
+|---|---|---|---|
+| `invokers.max-size-mb` | The largest size of 1 invoker in MB | `10` | A number from 1 to 12 |
+
+- The invokers spec, the invoker-format spec and the invokers-legacy-format spec apply the limit to the XML form of 1 invoker.
+- A change with a body larger than the limit gets the status code 413.
+- A change that gives an XML form larger than the limit gets the status code 400. The upload has the same limit.
+- The largest valid value keeps the fields of 1 invoker in 1 MongoDB document.
+- The JSON form is larger than the XML form. Thus a change of the full invoker can get 413 when a change of 1 operation gets 200.
+
+**The delete.**
+
+- `DELETE /api/invokers/{key}` deletes 1 invoker.
+- `POST /api/invokers/delete` takes the body `{"keys": ["6f1c2a", "9b3e07"]}` with 1 to 100 invoker keys. Another body gets the status code 400. An invoker key that the body names 2 times counts 1 time.
+- Core examines each invoker key of the body before the delete. With an unknown invoker key, core deletes nothing.
+- The response to a delete has the status code 204. Core keeps no copy of a deleted invoker.
+
+**The owner.** Only the owner changes or deletes an invoker. An unknown invoker key gets the status code 404. Each other OpenCelium user gets the same response for the invoker, also an installation admin.
+
+## Acceptance criteria
+
+### The changes
+
+- **IVE-01** Given an invoker, when its owner changes the full invoker, then core must keep the JSON form of the body.
+  1. The response holds the JSON form and the next revision number.
+  2. Core does not use `key`, `owner` and the `body` of each request.
+- **IVE-02** Given an invoker, when its owner changes 1 operation, then core must replace only that operation.
+  1. Another ID in the body gives the status code 400.
+  2. An unknown operation ID gives the status code 404.
+- **IVE-03** Given an invoker, when its owner sends a `PATCH` request, then core must change only the parts of the body.
+  1. `null` removes an optional part.
+  2. `null` for the name gives the status code 400.
+  3. Another field, for example `operations`, gives the status code 400.
+
+### The revision number
+
+- **IVE-04** Given a new invoker, when its owner reads it, then the header `ETag` must give the revision number 1.
+  1. Each upload with `replace=true` adds 1, without `If-Match`.
+  2. Each change adds 1.
+- **IVE-05** Given a change with an old revision number, when core gets it, then the status code must be 412.
+  1. Core keeps nothing of the change.
+  2. A change without `If-Match`, or with `*`, gets the status code 428.
+
+### The check
+
+- **IVE-06** Given a change that breaks the check, when core gets it, then the response must have the status code 400.
+  1. The response lists each error with its JSONPath and without a line number.
+  2. Core keeps nothing.
+  3. The limit `invokers.max-size-mb` gives the status codes of the scope.
+- **IVE-07** Given a name in use, when a change gives it to another invoker, then the status code must be 409.
+  1. The comparison is not case-sensitive.
+  2. A change of only the upper case and lower case of the same name is permitted.
+
+### The delete
+
+- **IVE-08** Given invokers of an owner, when the owner deletes them, then the status code must be 204.
+  1. Each read of a deleted invoker gives the status code 404.
+  2. An unknown invoker key in a list gives the status code 404 that names it. Core deletes nothing.
+
+### The owner
+
+- **IVE-09** Given an invoker, when another OpenCelium user changes or deletes it, then the status code must be 404.
+  1. The response is the same as for an unknown invoker key.
+  2. This also applies to an installation admin.
+  3. Core changes and deletes nothing.
+
+## Out of scope
+- The history of the changes, a copy of a deleted invoker, a return to an older state and a comparison of 2 states.
+- A change of the XML text of an invoker.
+- A `PATCH` request for other parts than the parts of the scope.
+- The ACL entries of an invoker and the share of an invoker.
+- The effect of a change or a delete on the connectors of the invoker, for example a delete of an invoker that a connector uses. The connectors spec gives it.
+- The screens of the frontend.
+
+## Decisions that apply
+Decisions 7, 11, 13, 15, 16, 18, 19, 20, 22, 23, 24 and 25 of the architecture document.
+
+The invoker key, the owner and the invoker name depend on the new decision of the invokers spec. The invoker name also depends on the open decision on the indexes in the cloud mode.
+
+A new decision is necessary for the revision number and the limit `invokers.max-size-mb`. The architect agent drafts it.
+
+## Open questions
+1. Which RBAC role do the endpoints of this feature need? Assumption until the answer comes: none, a session JWT is sufficient (assumption).
+2. Must a delete examine the revision number? Assumption until the answer comes: no, a delete examines no header `If-Match` (assumption).
