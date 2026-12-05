@@ -65,7 +65,7 @@ A change gets the status code 409 when the new invoker name is the name of anoth
 - Core examines each invoker key of the body before the delete. With an unknown invoker key, core deletes nothing.
 - The response to a delete has the status code 204. Core keeps no copy of a deleted invoker.
 
-**The owner.** Only the owner changes or deletes an invoker. An unknown invoker key gets the status code 404. Each other OpenCelium user gets the same response for the invoker, also an installation admin.
+**The access.** The invokers-access spec gives who changes and deletes an invoker. An unknown invoker key gets the status code 404.
 
 ## Acceptance criteria
 
@@ -107,18 +107,17 @@ A change gets the status code 409 when the new invoker name is the name of anoth
   1. Each read of a deleted invoker gives the status code 404.
   2. An unknown invoker key in a list gives the status code 404 that names it. Core deletes nothing.
 
-### The owner
+### The access
 
-- **IVE-09** Given an invoker, when another OpenCelium user changes or deletes it, then the status code must be 404.
+- **IVE-09** Given an invoker, when an OpenCelium user without access changes or deletes it, then the status code must be 404.
   1. The response is the same as for an unknown invoker key.
-  2. This also applies to an installation admin.
-  3. Core changes and deletes nothing.
+  2. Core changes and deletes nothing.
 
 ## Out of scope
 - The history of the changes, a copy of a deleted invoker, a return to an older state and a comparison of 2 states.
 - A change of the XML text of an invoker.
 - A `PATCH` request for other parts than the parts of the scope.
-- The ACL entries of an invoker and the share of an invoker.
+- The ACL entries of an invoker and the share of an invoker (invokers-access spec).
 - The effect of a change or a delete on the connectors of the invoker, for example a delete of an invoker that a connector uses. The connectors spec gives it.
 - The screens of the frontend.
 

@@ -10,10 +10,10 @@ A connector needs an invoker that core keeps for its tenant. Sections 3.4, 6.3, 
 Each endpoint of this feature reads and writes only the invokers of the current tenant (decision 15).
 
 - Each invoker is a tenant document of the collection `invokers`. Core keeps no invoker on a disk or in the data of the installation.
-- The document holds the parts of the invoker as fields, the invoker key, the owner and the revision number. It holds no XML text and no other data.
+- The document holds the parts of the invoker as fields, the invoker key, the owner, the ACL entries and the revision number. It holds no XML text and no other data.
 - The **invoker key** is a text that core makes. It is unique in the tenant, does not change and gives no access. The REST API and the connectors use it.
 - The **invoker name** is unique for each owner, not case-sensitive. Thus an upload shows no invoker name of another OpenCelium user.
-- The **owner** is the OpenCelium user who uploaded the invoker. In the endpoints of this feature, the invoker does not exist for each other OpenCelium user, also for an installation admin.
+- The **owner** is the OpenCelium user who uploaded the invoker. The invokers-access spec gives the access of the other OpenCelium users.
 
 **The upload.** `POST /api/invokers` takes a multipart request with 1 or more XML files or 1 ZIP file. From a ZIP file, core reads only the invoker files:
 
@@ -72,7 +72,7 @@ An attribute with its default value stays, for example `required="false"`. Equal
 
 **The other endpoints.**
 
-- `GET /api/invokers` gives the invokers of the OpenCelium user, without pages. An item has the invoker key, the invoker name, the description, the tags and the number of operations in `operations`. It also has the username of the owner.
+- `GET /api/invokers` gives the invokers that the OpenCelium user can see, without pages (invokers-access spec). An item has the invoker key, the invoker name, the description, the tags and the number of operations in `operations`. It also has the username of the owner and, in `access`, the access level of the OpenCelium user.
 - `GET /api/invokers/{key}` gives the JSON form of the invoker-format spec and nothing more.
 - `POST /api/invokers/download` takes the body `{"keys": ["6f1c2a"]}` with 1 to 100 invoker keys, or `{"all": true}`, not the 2. Another body gets the status code 400. Core has no GET endpoint for the download.
 - 1 invoker gives the XML file `<name>.xml`. 2 or more invokers give the ZIP file `invokers.zip`, with 1 file `<name>.xml` for each invoker.
@@ -110,27 +110,26 @@ An attribute with its default value stays, for example `required="false"`. Equal
 
 ### The list and the read
 
-- **INV-06** Given 2 owners, when 1 owner lists the invokers, then the list must show only the invokers of that owner.
+- **INV-06** Given 2 owners without ACL entries, when 1 owner lists the invokers, then each item must belong to that owner.
   1. Each item has the fields of the scope.
   2. The order is by name, not case-sensitive.
 - **INV-07** Given an invoker, when its owner reads it by its invoker key, then the response must hold its JSON form.
   1. An unknown invoker key gives the status code 404.
-  2. An invoker of another OpenCelium user gives the same response.
-  3. This also applies to an installation admin.
+  2. An invoker without access gives the same response.
 
 ### The download
 
 - **INV-08** Given an invoker, when its owner downloads it by its invoker key, then the response must be the file `<name>.xml`.
   1. 2 or more invoker keys give the ZIP file `invokers.zip`.
-  2. `{"all": true}` gives each invoker of the owner and no invoker of another OpenCelium user.
+  2. `{"all": true}` gives each invoker of the list `GET /api/invokers`.
 - **INV-09** Given an unknown invoker key, when an OpenCelium user downloads it, then the response must have the status code 404.
   1. The response names the invoker key.
-  2. An invoker of another OpenCelium user gives the same response.
+  2. An invoker without access gives the same response.
   3. `{"all": true}` without an invoker also gives the status code 404.
 
 ## Out of scope
 - The endpoints that change or delete an invoker.
-- The ACL entries of an invoker, and an admin of the tenant.
+- The ACL entries of an invoker and the tenant admin (invokers-access spec).
 - The icon of an invoker.
 - The invokers that OpenCelium supplies, for example from the Service Portal.
 - The effect of a replace on the connectors of the invoker.
