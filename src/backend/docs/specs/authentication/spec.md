@@ -50,6 +50,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   4. The tenant ID.
   5. The roles.
   6. If TOTP is on or off.
+  7. The field `icon` (icons spec).
 
   The data never holds the password hash.
 - **AU-06** Given no valid session JWT, when a request reaches a protected endpoint, then core must give the status code 401. A session JWT is not valid when it is expired or when its signature is not correct.

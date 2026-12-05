@@ -17,7 +17,7 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 | `PUT /api/invokers/{key}/operations/{id}` | The JSON form of 1 operation | Only that operation |
 | `PATCH /api/invokers/{key}` | Some of these parts: the name, the description, the hint, the license text and the tags | Only the parts of the body |
 
-- A change of the full invoker does not use the fields `key` and `owner`. It also does not use the field `body` of each request, which core makes from the field defaults. Thus the response of `GET /api/invokers/{key}` can go back as the body.
+- A change of the full invoker does not use the fields `key`, `owner` and `icon`. It also does not use the field `body` of each request, which core makes from the field defaults. Thus the response of `GET /api/invokers/{key}` can go back as the body.
 - Only a change of the full invoker or an upload adds an operation, removes an operation or changes its ID.
 - The items of `config` and the authentication change only through these 2 paths, because they apply to many operations.
 - In a `PATCH` body, `null` removes an optional part. The tags of the body replace all the tags.
@@ -64,6 +64,7 @@ A change gets the status code 409 when the new invoker name is the name of anoth
 - `POST /api/invokers/delete` takes the body `{"keys": ["6f1c2a", "9b3e07"]}` with 1 to 100 invoker keys. Another body gets the status code 400. An invoker key that the body names 2 times counts 1 time.
 - Core examines each invoker key of the body before the delete. With an unknown invoker key, core deletes nothing.
 - The response to a delete has the status code 204. Core keeps no copy of a deleted invoker.
+- A delete also deletes the icon of the invoker (icons spec).
 
 **The access.** The invokers-access spec gives who changes and deletes an invoker. An unknown invoker key gets the status code 404.
 
@@ -73,7 +74,7 @@ A change gets the status code 409 when the new invoker name is the name of anoth
 
 - **IVE-01** Given an invoker, when its owner changes the full invoker, then core must keep the JSON form of the body.
   1. The response holds the JSON form and the next revision number.
-  2. Core does not use `key`, `owner` and the `body` of each request.
+  2. Core does not use `key`, `owner`, `icon` and the `body` of each request.
 - **IVE-02** Given an invoker, when its owner changes 1 operation, then core must replace only that operation.
   1. Another ID in the body gives the status code 400.
   2. An unknown operation ID gives the status code 404.

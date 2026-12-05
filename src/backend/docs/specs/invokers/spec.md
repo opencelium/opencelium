@@ -72,8 +72,8 @@ An attribute with its default value stays, for example `required="false"`. Equal
 
 **The other endpoints.**
 
-- `GET /api/invokers` gives the invokers that the OpenCelium user can see, without pages (invokers-access spec). An item has the invoker key, the invoker name, the description, the tags and the number of operations in `operations`. It also has the username of the owner and, in `access`, the access level of the OpenCelium user.
-- `GET /api/invokers/{key}` gives the JSON form of the invoker-format spec and nothing more.
+- `GET /api/invokers` gives the invokers that the OpenCelium user can see, without pages (invokers-access spec). An item has the invoker key, the invoker name, the description, the tags and the number of operations in `operations`. It also has the username of the owner, the access level of the OpenCelium user in `access`, and the field `icon` (icons spec).
+- `GET /api/invokers/{key}` gives the JSON form of the invoker-format spec, the field `icon` (icons spec) and nothing more.
 - `POST /api/invokers/download` takes the body `{"keys": ["6f1c2a"]}` with 1 to 100 invoker keys, or `{"all": true}`, not the 2. Another body gets the status code 400. Core has no GET endpoint for the download.
 - 1 invoker gives the XML file `<name>.xml`. 2 or more invokers give the ZIP file `invokers.zip`, with 1 file `<name>.xml` for each invoker.
 - In a file name, each character of `\ / : * ? " < > |` and a `.` at the start become `_`.
@@ -130,7 +130,6 @@ An attribute with its default value stays, for example `required="false"`. Equal
 ## Out of scope
 - The endpoints that change or delete an invoker.
 - The ACL entries of an invoker and the tenant admin (invokers-access spec).
-- The icon of an invoker.
 - The invokers that OpenCelium supplies, for example from the Service Portal.
 - The effect of a replace on the connectors of the invoker.
 - The screens of the frontend.
