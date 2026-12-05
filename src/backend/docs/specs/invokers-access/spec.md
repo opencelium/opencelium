@@ -13,8 +13,8 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 
 | Access level | What the OpenCelium user can do |
 |---|---|
-| `view` | Read the invoker in the list, through `GET /api/invokers/{key}` and through the download. A connector of the OpenCelium user can use the invoker (connectors spec). |
-| `edit` | Use the 3 change endpoints of the invokers-edit spec. |
+| `view` | Read the invoker in the list, through `GET /api/invokers/{key}`, the download and `GET /api/invokers/{key}/icon` (icons spec). A connector of the OpenCelium user can use the invoker (connectors spec). |
+| `edit` | Use the 3 change endpoints (invokers-edit spec). Set and remove the icon (icons spec). |
 | `delete` | Use the 2 delete endpoints of the invokers-edit spec. |
 | `admin` | Use the 2 access endpoints of this spec. |
 
