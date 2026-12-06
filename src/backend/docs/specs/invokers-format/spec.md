@@ -18,7 +18,7 @@ The XML form has no namespace: `formatVersion` gives the version. Child elements
 2. A child element that repeats without a list element becomes an array with the plural name, for example `fields`.
 3. An element with only text becomes a string. In the other elements, it becomes the field `value`. Another child element becomes an object with the same name.
 4. A value gets the JSON type of its type. A number keeps its exact value.
-5. In a request, the element `body` becomes the field `schema`. The field `body` holds the body that the external API receives, made from the field defaults.
+5. The element `body` becomes the field `schema`. The field `body` holds a sample body from the fields and their defaults. Each `items` gives 1 element.
 6. In the `body` field of an XML body, `@name` is an attribute, `#text` is the text of an element and `@xmlns:prefix` is a namespace.
 
 An example:
@@ -76,7 +76,8 @@ An example:
   ],
   "test": "getTicket",
   "operations": [
-    { "id": "getTicket", "name": "Get a ticket", "request": { ... }, "responses": [ ... ] },
+    { "id": "getTicket", "name": "Get a ticket", "request": { ... },
+      "responses": [ { "status": "200", "schema": { ... }, "body": { "id": null, "labels": [ null ] }, ... } ] },
     {
       "id": "createTicket",
       "name": "Create a ticket",
@@ -119,13 +120,13 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check 
   3. Text or binary: each other media type. These bodies have no fields.
   4. The other kinds have fields, with the type `object` (the default) or `array` with `items`. An XML body has 1 top-level field, the root element.
   5. A **GraphQL body** is a JSON body with `graphql="true"`. The field `query` holds the query text, without placeholders.
-- A **field** has a name, a type, a `format`, required and nullable flags and an optional default value. An `object` field has child fields. An `array` field has `items`, the shape of each element, and **indexed fields**:
+- A **field** has a name, a type, a `format`, required and nullable flags and an optional default value. The fields help the workflow editor. Core compares no real data with them, and a workflow can use other data. An `object` field has child fields. An `array` field has `items`, the shape of each element, and **indexed fields**:
   1. An indexed field has an **index** in place of a name. The indexes start at 0 and have no gap. Then `items` is the shape of the elements after them.
   2. Only an array has indexed fields, and an array has no other fields.
   3. In an XML body, an indexed field also has a name. Only an XML body has attributes and namespaces with a prefix.
 - A **response** has a status, headers and a body. A status is an HTTP status code from 100 to 599, a range from `1XX` to `5XX` or `default`. The most exact status applies. A status in `2XX` is a **success status**. Other statuses are errors and need no response.
 - Only a response for a success status or `default` has **error conditions** (`errorIf`). An error condition marks the response as an error. It has `exists` or `equals` with a path, or `contains`. `contains` examines the text at the path, or of the full body without a path.
-- A **path** is `body.$` or `header.$` and a JSONPath of the Jayway dialect after the `$`:
+- A **path** is `body.$` or `header.$` and a JSONPath of the Jayway dialect after the `$`, without the filter `=~`:
   1. `body.$` is the response body. `header.$` is the response headers, with names that are not case-sensitive.
   2. `header.$.cookies` gives the name=value pairs of all `Set-Cookie` headers, with `; ` between them. `header.$.cookies.NAME` gives 1 cookie.
 
@@ -172,9 +173,7 @@ An incorrect part breaks a rule of its term.
 - The connector test and the execution of an operation.
 
 ## Decisions that apply
-Decisions 6, 13, 18, 19 and 22 of the architecture document.
-
-A new decision is necessary for the invoker format. The architect agent drafts it.
+Decisions 6, 13, 18, 19, 22 and a new invoker-format decision.
 
 ## Open questions
-1. Which RBAC role does the check endpoint need? Assumption: none, a session JWT is sufficient (assumption).
+1. Which RBAC role does the check endpoint need? None, a session JWT is sufficient (assumption).
