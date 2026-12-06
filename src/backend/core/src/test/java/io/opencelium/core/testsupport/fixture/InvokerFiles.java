@@ -6,10 +6,14 @@ import java.util.UUID;
 
 /**
  * Invoker files for the tests of the check: a complete file with 2 operations, the same file with an exact size, a
- * file with a given depth, a file with a document type definition and a file with a wrong end tag. Each file is ASCII,
- * so 1 character is 1 byte.
+ * file with each element and attribute of the format, a file with a given depth, a file with a document type
+ * definition and a file with a wrong end tag, and the JSON form of each valid file. Each file is ASCII, so 1 character
+ * is 1 byte.
  */
 public final class InvokerFiles {
+
+	/** The value of the item {@code url} in the file with each part, the start of the URL of each operation. */
+	public static final String DESK_URL = "https://desk.example.com";
 
 	/** A complete invoker file in the XML form, safe and well-formed, with each part of the format once or more. */
 	private static final String EXAMPLE = """
@@ -55,14 +59,287 @@ public final class InvokerFiles {
 			</invoker>
 			""";
 
+	/**
+	 * The JSON form of {@link #EXAMPLE}: each element {@code body} is the field {@code schema}, and the 2 error
+	 * conditions are the array {@code errorIfs}.
+	 */
+	private static final String EXAMPLE_JSON_FORM = """
+			{
+			  "formatVersion": 1,
+			  "name": "Example Desk",
+			  "config": [
+			    { "name": "url", "access": "public", "required": true, "value": "https://desk.example.com" },
+			    { "name": "apiKey", "access": "protected", "required": true }
+			  ],
+			  "test": "getTicket",
+			  "operations": [
+			    {
+			      "id": "getTicket",
+			      "name": "Get a ticket",
+			      "request": {
+			        "method": "GET",
+			        "url": "{url}/tickets/:ticketId",
+			        "params": [
+			          { "name": "ticketId", "in": "path", "type": "integer", "format": "int64", "value": 1 }
+			        ],
+			        "headers": [
+			          { "name": "X-Api-Key", "value": "{apiKey}" }
+			        ]
+			      },
+			      "responses": [
+			        {
+			          "status": "200",
+			          "schema": {
+			            "contentType": "application/json",
+			            "fields": [
+			              { "name": "id", "type": "integer", "format": "int64" },
+			              { "name": "labels", "type": "array", "items": { "type": "string" } }
+			            ]
+			          },
+			          "errorIfs": [
+			            { "path": "body.$.error", "exists": true },
+			            { "contains": "Invalid session" }
+			          ]
+			        }
+			      ]
+			    },
+			    {
+			      "id": "createTicket",
+			      "name": "Create a ticket",
+			      "request": {
+			        "method": "POST",
+			        "url": "{url}/tickets",
+			        "schema": {
+			          "contentType": "application/json",
+			          "fields": [
+			            { "name": "subject", "type": "string", "required": true },
+			            { "name": "priority", "type": "integer", "value": 3 }
+			          ]
+			        }
+			      },
+			      "responses": [ { "status": "201" } ]
+			    }
+			  ]
+			}
+			""";
+
+	/**
+	 * A valid file with each element and each attribute of the format at least once, with an XML declaration, a
+	 * comment, an entity and a CDATA section. {@code %1$s} is the place of a text in each part that can hold a free
+	 * text: a name, an ID, a value, a path and a text of an element.
+	 */
+	private static final String EACH_PART = """
+			<?xml version="1.0" encoding="UTF-8"?>
+			<invoker formatVersion="1">
+			  <!-- Each element and each attribute of the format, at least once. -->
+			  <name>Every Part Desk%1$s</name>
+			  <description>An invoker with each part of the format%1$s</description>
+			  <hint>Ask the desk admin &amp; the owner%1$s</hint>
+			  <license><![CDATA[Apache-2.0 <see LICENSE>]]>%1$s</license>
+			  <tags>
+			    <tag>support%1$s</tag>
+			    <tag>tickets</tag>
+			  </tags>
+			  <config>
+			    <item name="url" access="public" required="true">https://desk.example.com</item>
+			    <item name="apiKey" access="protected" required="true"/>
+			    <item name="tenant%1$s" access="private"/>
+			  </config>
+			  <operations test="listTickets%1$s">
+			    <operation id="listTickets%1$s" name="List the tickets%1$s">
+			      <description>Gives 1 page of tickets%1$s</description>
+			      <request method="GET" url="{url}/tickets%1$s">
+			        <params>
+			          <param name="limit" in="query" type="integer" format="int32" required="true">50</param>
+			          <param name="ids" in="query" type="array" style="form" explode="false">
+			            <items type="integer" format="int64"/>
+			          </param>
+			          <param name="open" in="query" type="boolean">true</param>
+			          <param name="ratio" in="query" type="number" format="double">0.5</param>
+			          <param name="code%1$s" in="query" type="string">007%1$s</param>
+			        </params>
+			        <headers>
+			          <header name="X-Api-Key" required="true">{apiKey}%1$s</header>
+			          <header name="X-Trace%1$s"/>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200">
+			          <headers>
+			            <header name="X-Request-Id"/>
+			          </headers>
+			          <body contentType="application/json">
+			            <field name="tickets" type="array">
+			              <items type="object">
+			                <field name="id" type="integer" format="int64" required="true"/>
+			                <field name="closedAt%1$s" type="string" format="date-time" nullable="true"/>
+			              </items>
+			            </field>
+			            <field name="pair" type="array">
+			              <field index="0" type="string"/>
+			              <field index="1" type="integer"/>
+			              <items type="boolean"/>
+			            </field>
+			          </body>
+			          <errorIf path="body.$.status%1$s" equals="failed%1$s"/>
+			          <errorIf path="header.$.cookies.session" exists="false"/>
+			          <errorIf path="body.$.message" contains="expired%1$s"/>
+			        </response>
+			        <response status="4XX"/>
+			        <response status="default">
+			          <body contentType="application/json" type="array">
+			            <items type="object">
+			              <field name="code%1$s" type="string"/>
+			            </items>
+			          </body>
+			        </response>
+			      </responses>
+			    </operation>
+			    <operation id="addNote%1$s" name="Add a note%1$s">
+			      <request method="POST" url="{url}/tickets/:ticketId/notes">
+			        <params>
+			          <param name="ticketId" in="path" type="integer" format="int64"/>
+			        </params>
+			        <body contentType="application/json" graphql="false">
+			          <field name="text" type="string" required="true">Note%1$s</field>
+			          <field name="internal" type="boolean">false</field>
+			          <field name="author" type="object">
+			            <field name="id" type="string"/>
+			          </field>
+			        </body>
+			      </request>
+			      <responses>
+			        <response status="201"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/** The JSON form of {@link #EACH_PART}, with the same place {@code %1$s} of a text. */
+	private static final String EACH_PART_JSON_FORM = """
+			{
+			  "formatVersion": 1,
+			  "name": "Every Part Desk%1$s",
+			  "description": "An invoker with each part of the format%1$s",
+			  "hint": "Ask the desk admin & the owner%1$s",
+			  "license": "Apache-2.0 <see LICENSE>%1$s",
+			  "tags": [ "support%1$s", "tickets" ],
+			  "config": [
+			    { "name": "url", "access": "public", "required": true, "value": "https://desk.example.com" },
+			    { "name": "apiKey", "access": "protected", "required": true },
+			    { "name": "tenant%1$s", "access": "private" }
+			  ],
+			  "test": "listTickets%1$s",
+			  "operations": [
+			    {
+			      "id": "listTickets%1$s",
+			      "name": "List the tickets%1$s",
+			      "description": "Gives 1 page of tickets%1$s",
+			      "request": {
+			        "method": "GET",
+			        "url": "{url}/tickets%1$s",
+			        "params": [
+			          { "name": "limit", "in": "query", "type": "integer", "format": "int32", "required": true, "value": 50 },
+			          { "name": "ids", "in": "query", "type": "array", "style": "form", "explode": false,
+			            "items": { "type": "integer", "format": "int64" } },
+			          { "name": "open", "in": "query", "type": "boolean", "value": true },
+			          { "name": "ratio", "in": "query", "type": "number", "format": "double", "value": 0.5 },
+			          { "name": "code%1$s", "in": "query", "type": "string", "value": "007%1$s" }
+			        ],
+			        "headers": [
+			          { "name": "X-Api-Key", "required": true, "value": "{apiKey}%1$s" },
+			          { "name": "X-Trace%1$s" }
+			        ]
+			      },
+			      "responses": [
+			        {
+			          "status": "200",
+			          "headers": [ { "name": "X-Request-Id" } ],
+			          "schema": {
+			            "contentType": "application/json",
+			            "fields": [
+			              { "name": "tickets", "type": "array", "items": { "type": "object", "fields": [
+			                { "name": "id", "type": "integer", "format": "int64", "required": true },
+			                { "name": "closedAt%1$s", "type": "string", "format": "date-time", "nullable": true }
+			              ] } },
+			              { "name": "pair", "type": "array",
+			                "fields": [ { "index": 0, "type": "string" }, { "index": 1, "type": "integer" } ],
+			                "items": { "type": "boolean" } }
+			            ]
+			          },
+			          "errorIfs": [
+			            { "path": "body.$.status%1$s", "equals": "failed%1$s" },
+			            { "path": "header.$.cookies.session", "exists": false },
+			            { "path": "body.$.message", "contains": "expired%1$s" }
+			          ]
+			        },
+			        { "status": "4XX" },
+			        {
+			          "status": "default",
+			          "schema": {
+			            "contentType": "application/json",
+			            "type": "array",
+			            "items": { "type": "object", "fields": [ { "name": "code%1$s", "type": "string" } ] }
+			          }
+			        }
+			      ]
+			    },
+			    {
+			      "id": "addNote%1$s",
+			      "name": "Add a note%1$s",
+			      "request": {
+			        "method": "POST",
+			        "url": "{url}/tickets/:ticketId/notes",
+			        "params": [ { "name": "ticketId", "in": "path", "type": "integer", "format": "int64" } ],
+			        "schema": {
+			          "contentType": "application/json",
+			          "graphql": false,
+			          "fields": [
+			            { "name": "text", "type": "string", "required": true, "value": "Note%1$s" },
+			            { "name": "internal", "type": "boolean", "value": false },
+			            { "name": "author", "type": "object", "fields": [ { "name": "id", "type": "string" } ] }
+			          ]
+			        }
+			      },
+			      "responses": [ { "status": "201" } ]
+			    }
+			  ]
+			}
+			""";
+
 	private static final String ROOT_END_TAG = "</invoker>";
 
 	private InvokerFiles() {
 	}
 
-	/** A complete invoker file with 2 operations, safe and well-formed. */
+	/** A complete invoker file with 2 operations, safe and well-formed: the example file. */
 	public static String example() {
 		return EXAMPLE;
+	}
+
+	/** The JSON form of {@link #example()}, without the sample bodies. */
+	public static String exampleJsonForm() {
+		return EXAMPLE_JSON_FORM;
+	}
+
+	/**
+	 * A valid file with each element and each attribute of the format at least once.
+	 *
+	 * @param text the text at the end of each part that can hold a free text, for example a {@link #marker()}; empty
+	 *             for the plain file. Letters and digits only, so each name and each ID stays valid.
+	 */
+	public static String eachPart(String text) {
+		return EACH_PART.formatted(text);
+	}
+
+	/**
+	 * The JSON form of {@link #eachPart(String)} with the same text, without the sample bodies.
+	 *
+	 * @param text the text at the end of each part that can hold a free text
+	 */
+	public static String eachPartJsonForm(String text) {
+		return EACH_PART_JSON_FORM.formatted(text);
 	}
 
 	/**

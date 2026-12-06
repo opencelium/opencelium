@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Send the example file of the spec: `valid` and its JSON form. 2. Add an unknown attribute and remove the name: 2 errors with element paths. 3. Remove `formatVersion`: 1 error at `/invoker/@formatVersion`.
 - **Size:** approximately 650 lines; above the target, but seam 2 of the plan has no smaller part that a person can hand-test
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): examine the ids, items, placeholders and urls of an invoker
 - **Criteria:** IVF-04

@@ -1,0 +1,290 @@
+package io.opencelium.common.invoker;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.StringReader;
+import java.lang.reflect.RecordComponent;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import javax.xml.XMLConstants;
+import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.Schema;
+import javax.xml.validation.SchemaFactory;
+import javax.xml.validation.Validator;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.SAXParseException;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/**
+ * The repository holds the XSD file and the JSON schema of the invoker format, {@value #XSD_FILE} and
+ * {@value #JSON_SCHEMA_FILE} in the package of the description. Each file is equal to the text that the description
+ * gives, so a change of the description without a change of the file fails the build.
+ * <p>
+ * The XSD file is less strict than the check, because XSD 1.0 cannot give child elements in any order with a count:
+ * the schema factory of the JDK reads it, the example file is valid against it, also with its child elements and
+ * attributes in another order, and it refuses an unknown element and an unknown attribute.
+ * <p>
+ * The JSON schema has the dialect 2020-12. Its root refers to the definition of the element {@code invoker}, and
+ * {@code $defs} has the definition of each element that becomes a JSON object, by the name of the element. The
+ * invoker model has 1 record for each such element, and the components of the record are the properties of its
+ * definition: the JSON form and the JSON schema thus have the same names.
+ */
+class InvokerFormatFilesTest {
+
+	private static final String XSD_FILE = "invoker-format-1.xsd";
+
+	private static final String JSON_SCHEMA_FILE = "invoker-format-1.schema.json";
+
+	private static final String DIALECT = "https://json-schema.org/draft/2020-12/schema";
+
+	/**
+	 * The elements that become a JSON object. The list elements ({@code config}, {@code operations}, {@code params},
+	 * {@code headers}, {@code responses}, {@code tags}) become arrays, and the elements with only a text become texts.
+	 */
+	private static final Set<String> OBJECT_ELEMENTS = Set.of("invoker", "item", "operation", "request", "param",
+			"header", "body", "field", "items", "response", "errorIf");
+
+	/** The example file: a valid invoker file with 2 operations. */
+	private static final String EXAMPLE = """
+			<invoker formatVersion="1">
+			  <name>Example Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true">https://desk.example.com</item>
+			    <item name="apiKey" access="protected" required="true"/>
+			  </config>
+			  <operations test="getTicket">
+			    <operation id="getTicket" name="Get a ticket">
+			      <request method="GET" url="{url}/tickets/:ticketId">
+			        <params>
+			          <param name="ticketId" in="path" type="integer" format="int64">1</param>
+			        </params>
+			        <headers>
+			          <header name="X-Api-Key">{apiKey}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200">
+			          <body contentType="application/json">
+			            <field name="id" type="integer" format="int64"/>
+			            <field name="labels" type="array"><items type="string"/></field>
+			          </body>
+			          <errorIf path="body.$.error" exists="true"/>
+			          <errorIf contains="Invalid session"/>
+			        </response>
+			      </responses>
+			    </operation>
+			    <operation id="createTicket" name="Create a ticket">
+			      <request method="POST" url="{url}/tickets">
+			        <body contentType="application/json">
+			          <field name="subject" type="string" required="true"/>
+			          <field name="priority" type="integer">3</field>
+			        </body>
+			      </request>
+			      <responses>
+			        <response status="201"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/** The example file with the child elements and the attributes of each element in another order. */
+	private static final String REORDERED_EXAMPLE = """
+			<invoker formatVersion="1">
+			  <operations test="getTicket">
+			    <operation name="Get a ticket" id="getTicket">
+			      <responses>
+			        <response status="200">
+			          <errorIf path="body.$.error" exists="true"/>
+			          <errorIf contains="Invalid session"/>
+			          <body contentType="application/json">
+			            <field type="integer" format="int64" name="id"/>
+			            <field name="labels" type="array"><items type="string"/></field>
+			          </body>
+			        </response>
+			      </responses>
+			      <request url="{url}/tickets/:ticketId" method="GET">
+			        <headers>
+			          <header name="X-Api-Key">{apiKey}</header>
+			        </headers>
+			        <params>
+			          <param format="int64" type="integer" in="path" name="ticketId">1</param>
+			        </params>
+			      </request>
+			    </operation>
+			    <operation id="createTicket" name="Create a ticket">
+			      <responses>
+			        <response status="201"/>
+			      </responses>
+			      <request method="POST" url="{url}/tickets">
+			        <body contentType="application/json">
+			          <field name="subject" type="string" required="true"/>
+			          <field name="priority" type="integer">3</field>
+			        </body>
+			      </request>
+			    </operation>
+			  </operations>
+			  <config>
+			    <item required="true" access="public" name="url">https://desk.example.com</item>
+			    <item name="apiKey" access="protected" required="true"/>
+			  </config>
+			  <name>Example Desk</name>
+			</invoker>
+			""";
+
+	private static final ObjectMapper JSON = new ObjectMapper();
+
+	@Test
+	void xsdIsTheXsdFileOfTheRepositoryWhenTheDescriptionGivesIt() throws IOException {
+		assertEquals(repositoryFile(XSD_FILE), InvokerFormatFiles.xsd(InvokerFormat.version1()),
+				"The XSD file of the repository differs from the description of the format.");
+	}
+
+	@Test
+	void jsonSchemaIsTheJsonSchemaFileOfTheRepositoryWhenTheDescriptionGivesIt() throws IOException {
+		assertEquals(repositoryFile(JSON_SCHEMA_FILE), InvokerFormatFiles.jsonSchema(InvokerFormat.version1()),
+				"The JSON schema of the repository differs from the description of the format.");
+	}
+
+	@Test
+	void xsdFileAcceptsTheExampleFileWhenTheSchemaFactoryOfTheJdkReadsIt() throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+
+		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(EXAMPLE))));
+	}
+
+	@Test
+	void xsdFileAcceptsTheExampleFileWhenItsChildElementsAndAttributesAreInAnotherOrder() throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+
+		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(REORDERED_EXAMPLE))));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("filesWithAnUnknownPart")
+	void xsdFileRefusesTheFileWhenItHasAnUnknownElementOrAttribute(String form, String file) throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+
+		assertThrows(SAXParseException.class, () -> validator.validate(new StreamSource(new StringReader(file))));
+	}
+
+	static Stream<Arguments> filesWithAnUnknownPart() {
+		return Stream.of(
+				arguments("an unknown element",
+						EXAMPLE.replace("  <name>Example Desk</name>", "  <name>Example Desk</name><summary>A desk</summary>")),
+				arguments("an unknown attribute",
+						EXAMPLE.replace("<invoker formatVersion=\"1\">", "<invoker formatVersion=\"1\" color=\"blue\">")));
+	}
+
+	@Test
+	void jsonSchemaFileHasTheDialect202012AndTheInvokerAsItsRoot() throws IOException {
+		JsonNode schema = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE));
+
+		assertEquals(DIALECT, schema.path("$schema").asText(), "the dialect");
+		assertEquals("#/$defs/invoker", schema.path("$ref").asText(), "the root");
+	}
+
+	/** The mandatory elements and attributes of an invoker and of an operation, with the names of the JSON form. */
+	@Test
+	void jsonSchemaFileRequiresTheMandatoryFieldsOfAnInvokerAndOfAnOperation() throws IOException {
+		JsonNode definitions = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE)).path("$defs");
+
+		assertEquals(Set.of("formatVersion", "name", "config", "operations"),
+				texts(definitions.path("invoker").path("required")), "the required fields of an invoker");
+		assertEquals(Set.of("id", "name", "request", "responses"),
+				texts(definitions.path("operation").path("required")), "the required fields of an operation");
+	}
+
+	@Test
+	void modelsHaveARecordForEachElementThatBecomesAJsonObject() {
+		assertEquals(new TreeSet<>(OBJECT_ELEMENTS), new TreeSet<>(InvokerFormat.version1().models().keySet()));
+	}
+
+	@Test
+	void modelsHaveOneComponentForEachPropertyOfTheDefinitionOfTheirElementInTheJsonSchema() throws IOException {
+		InvokerFormat format = InvokerFormat.version1();
+		JsonNode definitions = JSON.readTree(InvokerFormatFiles.jsonSchema(format)).path("$defs");
+
+		for (Map.Entry<String, Class<? extends Record>> model : format.models().entrySet()) {
+			JsonNode definition = definitions.path(model.getKey());
+			assertTrue(definition.isObject(), "The JSON schema has no definition of the element " + model.getKey() + ".");
+			assertEquals(new TreeSet<>(namesOf(definition.path("properties").fieldNames())),
+					new TreeSet<>(componentsOf(model.getValue())),
+					"the properties of the element " + model.getKey() + " and the components of the record "
+							+ model.getValue().getSimpleName());
+		}
+	}
+
+	@Test
+	void modelsHaveARecordForEachObjectDefinitionOfTheJsonSchema() throws IOException {
+		InvokerFormat format = InvokerFormat.version1();
+		JsonNode definitions = JSON.readTree(InvokerFormatFiles.jsonSchema(format)).path("$defs");
+
+		Set<String> objects = new TreeSet<>();
+		definitions.fieldNames().forEachRemaining(name -> {
+			if ("object".equals(definitions.path(name).path("type").asText())) {
+				objects.add(name);
+			}
+		});
+
+		assertEquals(objects, new TreeSet<>(format.models().keySet()));
+	}
+
+	/** The file from the classpath, where the build copies the resources of the package of the description. */
+	private static String repositoryFile(String name) throws IOException {
+		try (InputStream file = InvokerFormatFilesTest.class.getResourceAsStream(name)) {
+			assertNotNull(file, "The repository has no file " + name + " in the package of the description.");
+			return new String(file.readAllBytes(), StandardCharsets.UTF_8);
+		}
+	}
+
+	/** A validator of the XSD file that reads no external document type definition and no external schema. */
+	private static Validator validator(String xsd) throws SAXException {
+		SchemaFactory factory = SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI);
+		factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+		factory.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+		Schema schema = factory.newSchema(new StreamSource(new StringReader(xsd)));
+		Validator validator = schema.newValidator();
+		validator.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+		validator.setProperty(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+		return validator;
+	}
+
+	private static Set<String> texts(JsonNode array) {
+		Set<String> texts = new HashSet<>();
+		array.forEach(item -> texts.add(item.asText()));
+		return texts;
+	}
+
+	private static Set<String> namesOf(Iterator<String> names) {
+		Set<String> texts = new HashSet<>();
+		names.forEachRemaining(texts::add);
+		return texts;
+	}
+
+	private static Set<String> componentsOf(Class<? extends Record> model) {
+		return Arrays.stream(model.getRecordComponents()).map(RecordComponent::getName).collect(Collectors.toSet());
+	}
+
+}
