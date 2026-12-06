@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Log in as the admin and keep the session JWT. 2. Send a file with `<!DOCTYPE` to `/api/invokers/check`: 1 error. 3. Send a file with a wrong end tag: 1 error with its line number. 4. Set `invokers.max-size-mb` to 1 and send a 2 MB file: 413 `invoker-too-large`. 5. Send a file as `text/plain`: 415 `unsupported-media-type`.
 - **Size:** approximately 450 lines; above the target, but seam 1 of the plan has no smaller part that a person can hand-test
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): examine the invoker structure and give its json form
 - **Criteria:** IVF-03, IVF-01 (task 5 adds the sample bodies), IVF-02 (the 100 errors)
