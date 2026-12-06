@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): refuse an unsafe or broken invoker file at the check
-- **Criteria:** IVF-09, IVF-02 (the status code, the parts of an error and the syntax error; task 2 tests the 100 errors)
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, Test strategy, Risks, decisions 4, 6; architecture: 3.4, 6.4, decisions 13, 19, 20, 24, 36
-- **Function:** `POST /api/invokers/check` answers each file: a file that is too large, of another media type, unsafe or not well-formed gets its error response or 1 error. Until task 2, a safe and well-formed file gets `valid` without the JSON form.
-- **Tests:** InvokerFileParserTest (unit), CheckErrorCodeTest (unit), InvokerCheckEndpointTest (slice), InvokerCheckIntegrationTest (full application)
-- **Hand test:** 1. Log in as the admin and keep the session JWT. 2. Send a file with `<!DOCTYPE` to `/api/invokers/check`: 1 error. 3. Send a file with a wrong end tag: 1 error with its line number. 4. Set `invokers.max-size-mb` to 1 and send a 2 MB file: 413 `invoker-too-large`. 5. Send a file as `text/plain`: 415 `unsupported-media-type`.
-- **Size:** approximately 450 lines; above the target, but seam 1 of the plan has no smaller part that a person can hand-test
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** IVF-09, IVF-02. **Status:** done
 
 ## Task 2: feat(core): examine the invoker structure and give its json form
 - **Criteria:** IVF-03, IVF-01 (task 5 adds the sample bodies), IVF-02 (the 100 errors)
