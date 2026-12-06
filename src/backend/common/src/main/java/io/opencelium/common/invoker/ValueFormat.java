@@ -74,7 +74,12 @@ public enum ValueFormat {
 	 * @return the format with the name; empty when the format has no such name
 	 */
 	public static Optional<ValueFormat> of(String formatName) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		for (ValueFormat format : values()) {
+			if (format.formatName.equals(formatName)) {
+				return Optional.of(format);
+			}
+		}
+		return Optional.empty();
 	}
 
 	/** @return the name of the format in the invoker file and in the JSON form, for example {@code date-time} */

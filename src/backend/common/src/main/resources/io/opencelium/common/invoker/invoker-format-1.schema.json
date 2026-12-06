@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/invoker",
+  "$defs": {
+    "invoker": {
+      "type": "object",
+      "properties": {
+        "formatVersion": {
+          "type": "integer",
+          "enum": [ 1 ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "license": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "config": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "operations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/operation"
+          }
+        },
+        "test": {
+          "type": "string"
+        }
+      },
+      "required": [ "formatVersion", "name", "config", "operations" ],
+      "additionalProperties": false
+    },
+    "item": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "access": {
+          "type": "string",
+          "enum": [ "public", "protected", "private" ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [ "name", "access" ],
+      "additionalProperties": false
+    },
+    "operation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/request"
+        },
+        "responses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/response"
+          }
+        }
+      },
+      "required": [ "id", "name", "request", "responses" ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [ "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS" ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/param"
+          }
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/header"
+          }
+        },
+        "schema": {
+          "$ref": "#/$defs/body"
+        }
+      },
+      "required": [ "method", "url" ],
+      "additionalProperties": false
+    },
+    "param": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "in": {
+          "type": "string",
+          "enum": [ "path", "query" ]
+        },
+        "type": {
+          "type": "string",
+          "enum": [ "string", "integer", "number", "boolean", "object", "array" ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [ "int32", "int64", "float", "double", "byte", "binary", "date", "date-time", "time", "duration", "email", "idn-email", "hostname", "idn-hostname", "ipv4", "ipv6", "uri", "uri-reference", "iri", "iri-reference", "uuid", "uri-template", "json-pointer", "relative-json-pointer", "regex" ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "style": {
+          "type": "string",
+          "enum": [ "matrix", "label", "form", "simple", "spaceDelimited", "pipeDelimited", "deepObject" ]
+        },
+        "explode": {
+          "type": "boolean"
+        },
+        "items": {
+          "$ref": "#/$defs/items"
+        },
+        "value": {
+          "type": [ "string", "number", "boolean" ]
+        }
+      },
+      "required": [ "name", "in" ],
+      "additionalProperties": false
+    },
+    "header": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [ "name" ],
+      "additionalProperties": false
+    },
+    "body": {
+      "type": "object",
+      "properties": {
+        "contentType": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [ "object", "array" ]
+        },
+        "graphql": {
+          "type": "boolean"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/items"
+        }
+      },
+      "required": [ "contentType" ],
+      "additionalProperties": false
+    },
+    "field": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "type": {
+          "type": "string",
+          "enum": [ "string", "integer", "number", "boolean", "object", "array" ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [ "int32", "int64", "float", "double", "byte", "binary", "date", "date-time", "time", "duration", "email", "idn-email", "hostname", "idn-hostname", "ipv4", "ipv6", "uri", "uri-reference", "iri", "iri-reference", "uuid", "uri-template", "json-pointer", "relative-json-pointer", "regex" ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/items"
+        },
+        "value": {
+          "type": [ "string", "number", "boolean" ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "items": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [ "string", "integer", "number", "boolean", "object", "array" ]
+        },
+        "format": {
+          "type": "string",
+          "enum": [ "int32", "int64", "float", "double", "byte", "binary", "date", "date-time", "time", "duration", "email", "idn-email", "hostname", "idn-hostname", "ipv4", "ipv6", "uri", "uri-reference", "iri", "iri-reference", "uuid", "uri-template", "json-pointer", "relative-json-pointer", "regex" ]
+        },
+        "nullable": {
+          "type": "boolean"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/items"
+        }
+      },
+      "additionalProperties": false
+    },
+    "response": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "headers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/header"
+          }
+        },
+        "schema": {
+          "$ref": "#/$defs/body"
+        },
+        "errorIfs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/errorIf"
+          }
+        }
+      },
+      "required": [ "status" ],
+      "additionalProperties": false
+    },
+    "errorIf": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "exists": {
+          "type": "boolean"
+        },
+        "equals": {
+          "type": "string"
+        },
+        "contains": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

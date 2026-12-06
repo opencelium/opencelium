@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVF-09, IVF-02. **Status:** done
 
 ## Task 2: feat(core): examine the invoker structure and give its json form
-- **Criteria:** IVF-03, IVF-01 (task 5 adds the sample bodies), IVF-02 (the 100 errors)
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, Test strategy, decisions 1, 3, 5, 6; architecture: 3.2, decisions 19, 25
-- **Function:** The check names each unknown, missing or incorrect element and attribute, and a valid file gets its JSON form. The repository holds the XSD file and the JSON schema of the format, and the build fails when they differ from the description of the format.
-- **Tests:** InvokerFormatFilesTest (unit, common), TypedValueTest (unit, common), InvokerStructureTest (unit), InvokerJsonFormTest (unit), InvokerCheckIntegrationTest (full application, the marker in each part of a valid file)
-- **Hand test:** 1. Send the example file of the spec: `valid` and its JSON form. 2. Add an unknown attribute and remove the name: 2 errors with element paths. 3. Remove `formatVersion`: 1 error at `/invoker/@formatVersion`.
-- **Size:** approximately 650 lines; above the target, but seam 2 of the plan has no smaller part that a person can hand-test
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** IVF-03, IVF-01, IVF-02. **Status:** done
 
 ## Task 3: feat(core): examine the ids, items, placeholders and urls of an invoker
 - **Criteria:** IVF-04
