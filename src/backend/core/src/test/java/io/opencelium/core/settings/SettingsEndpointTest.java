@@ -34,7 +34,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fixture.UserFixture;
 
-import static io.opencelium.core.testsupport.SettingsRequests.field;
+import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -85,14 +85,23 @@ class SettingsEndpointTest {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(read).hasStatusOk();
-		assertThat(read).bodyJson().extractingPath(field("broker.host", "value")).isNull();
-		assertThat(read).bodyJson().extractingPath(field("broker.port", "value")).isEqualTo(5672);
-		assertThat(read).bodyJson().extractingPath(field("broker.virtual-host", "value")).isEqualTo("/");
-		assertThat(read).bodyJson().extractingPath(field("broker.username", "value")).isNull();
-		for (String settingKey : new String[] { "broker.host", "broker.port", "broker.virtual-host",
-				"broker.username" }) {
-			assertThat(read).bodyJson().extractingPath(field(settingKey, "default")).as(settingKey).isEqualTo(true);
-		}
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.host")).isNull();
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5672);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.virtual-host")).isEqualTo("/");
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.username")).isNull();
+	}
+
+	@Test
+	void getGivesEachSettingAsAPlainValueInTheObjectOfItsGroup() {
+		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(read).hasStatusOk();
+		assertThat(read).bodyJson().extractingPath("$").asMap().containsKeys("broker", "invokers", "ldap", "oidc",
+				"totp");
+		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("host", "password", "port",
+				"username", "virtual-host");
+		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
+		assertThat(read).bodyText().doesNotContain("broker.");
 	}
 
 	@Test
@@ -103,11 +112,8 @@ class SettingsEndpointTest {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(read).hasStatusOk();
-		assertThat(read).bodyJson().extractingPath(field("broker.port", "value")).isEqualTo(5673);
-		assertThat(read).bodyJson().extractingPath(field("broker.port", "default")).isEqualTo(false);
-		assertThat(read).bodyJson().extractingPath(field("broker.virtual-host", "value")).isEqualTo("/oc");
-		assertThat(read).bodyJson().extractingPath(field("broker.virtual-host", "default")).isEqualTo(false);
-		assertThat(read).bodyJson().extractingPath(field("broker.host", "default")).isEqualTo(true);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5673);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.virtual-host")).isEqualTo("/oc");
 	}
 
 	@Test
@@ -128,7 +134,7 @@ class SettingsEndpointTest {
 
 		LoginRequests.assertProblem(read, HttpStatus.FORBIDDEN, "access-denied");
 		assertThat(read).bodyJson().extractingPath("$.instance").isEqualTo(SettingsRequests.PATH);
-		assertThat(read).bodyText().doesNotContain("broker.");
+		assertThat(read).bodyText().doesNotContain("broker");
 	}
 
 	@Test
@@ -136,21 +142,35 @@ class SettingsEndpointTest {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
 		MvcTestResult change = SettingsRequests.change(mvc, admin,
-				"{\"broker.host\": \"rabbit.internal\", \"broker.port\": 5673}");
+				"{\"broker\": {\"host\": \"rabbit.internal\", \"port\": 5673}}");
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field("broker.host", "value")).isEqualTo("rabbit.internal");
-		assertThat(change).bodyJson().extractingPath(field("broker.host", "default")).isEqualTo(false);
-		assertThat(change).bodyJson().extractingPath(field("broker.port", "value")).isEqualTo(5673);
-		assertThat(change).bodyJson().extractingPath(field("broker.virtual-host", "default")).isEqualTo(true);
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.host")).isEqualTo("rabbit.internal");
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5673);
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
-		assertThat(read).bodyJson().extractingPath(field("broker.port", "value")).isEqualTo(5673);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5673);
+	}
+
+	@Test
+	void patchKeepsTheOtherSettingsOfTheGroupWhenTheChangeGivesOneSettingOfIt() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(SettingsRequests.change(mvc, admin, "{\"broker\": {\"host\": \"rabbit.internal\", \"port\": 5673}}"))
+			.as("the change before the request").hasStatusOk();
+
+		MvcTestResult change = SettingsRequests.change(mvc, admin, "{\"broker\": {\"port\": 5674}}");
+
+		assertThat(change).hasStatusOk();
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.host")).isEqualTo("rabbit.internal");
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5674);
+		Document broker = mongo.getCollection("settings").find(new Document("_id", "installation")).first()
+				.get("broker", Document.class);
+		assertThat(broker).isEqualTo(new Document("host", "rabbit.internal").append("port", 5674));
 	}
 
 	@Test
 	void patchGivesInvalidSettingsWithEachIncorrectKeyWhenAKeyIsUnknown() {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				"{\"broker.port\": \"abc\", \"broker.vhost\": \"x\"}");
+				"{\"broker\": {\"port\": \"abc\", \"vhost\": \"x\"}}");
 
 		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
 		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker.port");
@@ -165,11 +185,74 @@ class SettingsEndpointTest {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
 		MvcTestResult change = SettingsRequests.change(mvc, admin,
-				"{\"broker.host\": \"rabbit.internal\", \"broker.port\": 0}");
+				"{\"broker\": {\"host\": \"rabbit.internal\", \"port\": 0}}");
 
 		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
-		assertThat(read).bodyJson().extractingPath(field("broker.host", "default")).isEqualTo(true);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.host")).isNull();
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "null", "5673", "[]", "\"x\"" })
+	void patchGivesInvalidValueForTheGroupWhenTheGroupIsNotAJsonObject(String group) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(SettingsRequests.change(mvc, admin, "{\"broker\": {\"port\": 5673}}"))
+			.as("the change before the request").hasStatusOk();
+
+		MvcTestResult change = SettingsRequests.change(mvc, admin, "{\"broker\": " + group + "}");
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("invalid-value");
+		assertThat(change).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(SettingsRequests.read(mvc, admin)).bodyJson().extractingPath(valuePath("broker.port"))
+			.isEqualTo(5673);
+	}
+
+	@Test
+	void patchGivesUnknownKeyWhenAFieldOfTheBodyIsNotAGroup() {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				"{\"broker.port\": 5673, \"nothing\": {\"a\": 1}}");
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker.port");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("unknown-key");
+		assertThat(change).bodyJson().extractingPath("$.errors[1].key").isEqualTo("nothing");
+		assertThat(change).bodyJson().extractingPath("$.errors[1].problem").isEqualTo("unknown-key");
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+	}
+
+	@Test
+	void patchGivesUnknownKeyWithTheSettingKeyWhenAGroupHasAnUnknownSetting() {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				"{\"broker\": {\"colour\": \"blue\"}}");
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker.colour");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("unknown-key");
+	}
+
+	@Test
+	void patchNamesEachErrorAndChangesNothingWhenAGroupAndAValueOfAnotherGroupAreNotValid() {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				"{\"totp\": {\"max-wrong-codes\": 0}, \"broker\": null, \"invokers\": {\"max-size-mb\": 2}}");
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors").asArray().hasSize(2);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker");
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("invalid-value");
+		assertThat(change).bodyJson().extractingPath("$.errors[1].key").isEqualTo(TOTP_LIMIT);
+		assertThat(change).bodyJson().extractingPath("$.errors[1].problem").isEqualTo("invalid-value");
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+	}
+
+	@Test
+	void patchChangesNothingAndGivesEachSettingWhenTheBodyIsAnEmptyObject() {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), "{}");
+
+		assertThat(change).hasStatusOk();
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5672);
 		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
 	}
 
@@ -177,16 +260,15 @@ class SettingsEndpointTest {
 	void patchResetsTheSettingWhenTheValueIsNull() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		assertThat(SettingsRequests.change(mvc, admin,
-				"{\"broker.host\": \"rabbit.internal\", \"broker.port\": 5673}")).as("the change before the reset")
+				"{\"broker\": {\"host\": \"rabbit.internal\", \"port\": 5673}}")).as("the change before the reset")
 				.hasStatusOk();
 
 		MvcTestResult reset = SettingsRequests.change(mvc, admin, MediaType.valueOf("application/merge-patch+json"),
-				"{\"broker.port\": null}");
+				"{\"broker\": {\"port\": null}}");
 
 		assertThat(reset).hasStatusOk();
-		assertThat(reset).bodyJson().extractingPath(field("broker.port", "value")).isEqualTo(5672);
-		assertThat(reset).bodyJson().extractingPath(field("broker.port", "default")).isEqualTo(true);
-		assertThat(reset).bodyJson().extractingPath(field("broker.host", "value")).isEqualTo("rabbit.internal");
+		assertThat(reset).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5672);
+		assertThat(reset).bodyJson().extractingPath(valuePath("broker.host")).isEqualTo("rabbit.internal");
 		Document broker = mongo.getCollection("settings").find(new Document("_id", "installation")).first()
 				.get("broker", Document.class);
 		assertThat(broker).isEqualTo(new Document("host", "rabbit.internal"));
@@ -196,7 +278,7 @@ class SettingsEndpointTest {
 	void patchGivesInvalidSettingsWhenTheUsernameHasALineFeed() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 
-		MvcTestResult change = SettingsRequests.change(mvc, admin, "{\"broker.username\": \"oc\\nadmin\"}");
+		MvcTestResult change = SettingsRequests.change(mvc, admin, "{\"broker\": {\"username\": \"oc\\nadmin\"}}");
 
 		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
 		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker.username");
@@ -221,7 +303,7 @@ class SettingsEndpointTest {
 		assertThat(login).as("the login of a user without a role").hasStatusOk();
 
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOf(login),
-				"{\"broker.host\": \"attacker.example\"}");
+				"{\"broker\": {\"host\": \"attacker.example\"}}");
 
 		LoginRequests.assertProblem(change, HttpStatus.FORBIDDEN, "access-denied");
 		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
@@ -241,7 +323,7 @@ class SettingsEndpointTest {
 	@Test
 	void patchGivesBadRequestWhenTheBodyIsLongerThan64Kilobytes() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
-		String longBody = "{\"broker.username\": \"" + "u".repeat(64 * 1024) + "\"}";
+		String longBody = "{\"broker\": {\"username\": \"" + "u".repeat(64 * 1024) + "\"}}";
 
 		MvcTestResult change = SettingsRequests.change(mvc, admin, longBody);
 
@@ -255,8 +337,7 @@ class SettingsEndpointTest {
 				passwordBody(PASSWORD));
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field("broker.password", "value")).isEqualTo("****");
-		assertThat(change).bodyJson().extractingPath(field("broker.password", "default")).isEqualTo(false);
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.password")).isEqualTo("****");
 		assertThat(change).bodyText().doesNotContain(PASSWORD);
 	}
 
@@ -268,7 +349,7 @@ class SettingsEndpointTest {
 
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
 
-		assertThat(read).bodyJson().extractingPath(field("broker.password", "value")).isEqualTo("****");
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.password")).isEqualTo("****");
 		assertThat(read).bodyText().doesNotContain(PASSWORD);
 	}
 
@@ -277,8 +358,7 @@ class SettingsEndpointTest {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(read).hasStatusOk();
-		assertThat(read).bodyJson().extractingPath(field("broker.password", "value")).isNull();
-		assertThat(read).bodyJson().extractingPath(field("broker.password", "default")).isEqualTo(true);
+		assertThat(read).bodyJson().extractingPath(valuePath("broker.password")).isNull();
 	}
 
 	@Test
@@ -287,10 +367,9 @@ class SettingsEndpointTest {
 		assertThat(SettingsRequests.change(mvc, admin, passwordBody(PASSWORD))).as("the change of the password")
 				.hasStatusOk();
 
-		MvcTestResult reset = SettingsRequests.change(mvc, admin, "{\"broker.password\": null}");
+		MvcTestResult reset = SettingsRequests.change(mvc, admin, "{\"broker\": {\"password\": null}}");
 
-		assertThat(reset).bodyJson().extractingPath(field("broker.password", "value")).isNull();
-		assertThat(reset).bodyJson().extractingPath(field("broker.password", "default")).isEqualTo(true);
+		assertThat(reset).bodyJson().extractingPath(valuePath("broker.password")).isNull();
 		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
 	}
 
@@ -328,7 +407,7 @@ class SettingsEndpointTest {
 	@Test
 	void patchGivesInvalidSettingsWithoutThePasswordWhenThePasswordHasALineFeed() {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				"{\"broker.password\": \"Br0ker\\nPass\"}");
+				"{\"broker\": {\"password\": \"Br0ker\\nPass\"}}");
 
 		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
 		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo("broker.password");
@@ -358,8 +437,7 @@ class SettingsEndpointTest {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(read).hasStatusOk();
-		assertThat(read).bodyJson().extractingPath(field(TOTP_LIMIT, "value")).isEqualTo(5);
-		assertThat(read).bodyJson().extractingPath(field(TOTP_LIMIT, "default")).isEqualTo(true);
+		assertThat(read).bodyJson().extractingPath(valuePath(TOTP_LIMIT)).isEqualTo(5);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -382,10 +460,9 @@ class SettingsEndpointTest {
 		MvcTestResult change = SettingsRequests.change(mvc, admin, limitBody(limit));
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field(TOTP_LIMIT, "value")).isEqualTo(limit);
-		assertThat(change).bodyJson().extractingPath(field(TOTP_LIMIT, "default")).isEqualTo(false);
+		assertThat(change).bodyJson().extractingPath(valuePath(TOTP_LIMIT)).isEqualTo(limit);
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
-		assertThat(read).bodyJson().extractingPath(field(TOTP_LIMIT, "value")).isEqualTo(limit);
+		assertThat(read).bodyJson().extractingPath(valuePath(TOTP_LIMIT)).isEqualTo(limit);
 	}
 
 	@Test
@@ -398,11 +475,11 @@ class SettingsEndpointTest {
 	}
 
 	private static String limitBody(int limit) {
-		return "{\"" + TOTP_LIMIT + "\": " + limit + "}";
+		return SettingsRequests.changeBody(TOTP_LIMIT, String.valueOf(limit));
 	}
 
 	private static String passwordBody(String password) {
-		return "{\"broker.password\": \"" + password + "\"}";
+		return SettingsRequests.changeBody("broker.password", "\"" + password + "\"");
 	}
 
 	/** Each value of the document, also inside a subdocument, a list or as bytes, does not hold the password. */

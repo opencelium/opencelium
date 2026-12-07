@@ -46,18 +46,16 @@ class SettingsInstancesTest {
 			String sessionJwt = logInAsTheDefaultAdmin(first);
 			HttpResponse<String> before = send(second, sessionJwt, "GET", null);
 			assertThat(before.statusCode()).as("the status code of the read before the change").isEqualTo(200);
-			assertThat((Integer) JsonPath.read(before.body(), SettingsRequests.field("broker.port", "value")))
+			assertThat((Integer) JsonPath.read(before.body(), SettingsRequests.valuePath("broker.port")))
 					.as("the port before the change").isEqualTo(5672);
 
-			HttpResponse<String> change = send(first, sessionJwt, "PATCH", "{\"broker.port\": 5673}");
+			HttpResponse<String> change = send(first, sessionJwt, "PATCH", "{\"broker\": {\"port\": 5673}}");
 			assertThat(change.statusCode()).as("the status code of the change").isEqualTo(200);
 
 			HttpResponse<String> read = send(second, sessionJwt, "GET", null);
 			assertThat(read.statusCode()).isEqualTo(200);
-			assertThat((Integer) JsonPath.read(read.body(), SettingsRequests.field("broker.port", "value")))
+			assertThat((Integer) JsonPath.read(read.body(), SettingsRequests.valuePath("broker.port")))
 					.isEqualTo(5673);
-			assertThat((Boolean) JsonPath.read(read.body(), SettingsRequests.field("broker.port", "default")))
-					.isFalse();
 		}
 	}
 

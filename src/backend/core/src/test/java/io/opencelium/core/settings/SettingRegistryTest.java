@@ -3,13 +3,15 @@ package io.opencelium.core.settings;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * The registry gives each declared setting by its setting key, and a setting key that 2 definitions declare stops
- * the start.
+ * The registry gives each declared setting by its setting key and knows the setting groups. A setting key that 2
+ * definitions declare, or that has not the form group.name, stops the start.
  */
 class SettingRegistryTest {
 
@@ -45,6 +47,25 @@ class SettingRegistryTest {
 		var registry = new SettingRegistry(List.of(PORT, HOST));
 
 		assertThat(registry.definition("broker.vhost")).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "broker", "remote.accounts.password", ".port", "broker." })
+	void constructorStopsWithTheSettingKeyWhenTheKeyHasNotOneDotBetweenGroupAndName(String key) {
+		var odd = new SettingDefinition(key, SettingType.TEXT, null, 1, 255);
+
+		assertThatThrownBy(() -> new SettingRegistry(List.of(PORT, odd))).isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("'" + key + "'");
+	}
+
+	@Test
+	void hasGroupIsTrueOnlyForTheGroupOfADeclaredSettingKey() {
+		var registry = new SettingRegistry(List.of(PORT, HOST));
+
+		assertThat(registry.hasGroup("broker")).isTrue();
+		assertThat(registry.hasGroup("broker.port")).isFalse();
+		assertThat(registry.hasGroup("brok")).isFalse();
+		assertThat(registry.hasGroup("totp")).isFalse();
 	}
 
 }

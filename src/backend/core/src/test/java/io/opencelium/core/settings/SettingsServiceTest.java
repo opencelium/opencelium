@@ -51,7 +51,7 @@ class SettingsServiceTest {
 
 	@Test
 	void changeSetsEachNewValueWhenEachValueIsValid() {
-		List<SettingValue> after = settings.change(Map.of("broker.host", "rabbit.internal", "broker.port", 5673));
+		List<SettingValue> after = settings.change(Map.of("broker", Map.of("host", "rabbit.internal", "port", 5673)));
 
 		assertThat(after).contains(new SettingValue("broker.host", "rabbit.internal", false),
 				new SettingValue("broker.port", 5673, false), new SettingValue("broker.virtual-host", "/", true));
@@ -61,9 +61,9 @@ class SettingsServiceTest {
 
 	@Test
 	void changeRemovesTheFieldWhenTheNewValueIsTheDefault() {
-		settings.change(Map.of("broker.host", "rabbit.internal", "broker.port", 5673));
+		settings.change(Map.of("broker", Map.of("host", "rabbit.internal", "port", 5673)));
 
-		List<SettingValue> after = settings.change(Map.of("broker.port", 5672));
+		List<SettingValue> after = settings.change(Map.of("broker", Map.of("port", 5672)));
 
 		assertThat(after).contains(new SettingValue("broker.port", 5672, true));
 		assertThat(broker()).isEqualTo(new Document("host", "rabbit.internal"));
@@ -71,11 +71,12 @@ class SettingsServiceTest {
 
 	@Test
 	void changeChangesNothingWhenOneValueIsNotValid() {
-		settings.change(Map.of("broker.host", "rabbit.internal"));
-		Map<String, Object> change = new LinkedHashMap<>();
-		change.put("broker.host", "other.internal");
-		change.put("broker.port", 0);
-		change.put("broker.vhost", "x");
+		settings.change(Map.of("broker", Map.of("host", "rabbit.internal")));
+		Map<String, Object> broker = new LinkedHashMap<>();
+		broker.put("host", "other.internal");
+		broker.put("port", 0);
+		broker.put("vhost", "x");
+		Map<String, Object> change = Map.of("broker", broker);
 
 		InvalidSettingsException refused = catchThrowableOfType(InvalidSettingsException.class,
 				() -> settings.change(change));

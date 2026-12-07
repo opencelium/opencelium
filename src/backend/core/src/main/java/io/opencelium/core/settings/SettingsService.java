@@ -3,6 +3,7 @@ package io.opencelium.core.settings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -123,16 +124,22 @@ final class SettingsService implements SettingReader {
 	 * the update fails, the secret provider deletes the new secrets again. When the update is done but a replaced
 	 * secret does not delete, the change stays: the log names the reference of the left-over ciphertext, which holds
 	 * no plaintext.
+	 * <p>
+	 * The change gives the settings in setting groups, as a read shows them. A field of the change that is not a
+	 * setting group is an unknown key, and a setting group whose value is not a JSON object is not valid, so that a
+	 * change never resets all the settings of a group at once.
 	 *
-	 * @param changes the setting keys and their new values; a value can be {@code null}
+	 * @param groups the setting groups of the change, each with the names of its settings and their new values; a
+	 *               value can be {@code null}
 	 * @return each declared setting with its value after the change
-	 * @throws InvalidSettingsException when a setting key is unknown or a value is not valid; it names each such key
-	 *                                  in the order of the setting keys
+	 * @throws InvalidSettingsException when a field is not a setting group, a setting group is not a JSON object, a
+	 *                                  setting key is unknown or a value is not valid; it names each such group or
+	 *                                  key in the order of the keys
 	 */
-	List<SettingValue> change(Map<String, Object> changes) {
-		Map<String, Object> sorted = new TreeMap<>(changes);
-		Document stored = repository.installationValues().orElseGet(Document::new);
+	List<SettingValue> change(Map<String, Object> groups) {
 		List<SettingError> errors = new ArrayList<>();
+		Map<String, Object> sorted = new TreeMap<>(settingsOf(groups, errors));
+		Document stored = repository.installationValues().orElseGet(Document::new);
 		Map<String, Object> values = new LinkedHashMap<>();
 		Map<String, String> newSecrets = new LinkedHashMap<>();
 		Map<String, ListChange> listChanges = new LinkedHashMap<>();
@@ -173,11 +180,32 @@ final class SettingsService implements SettingReader {
 			}
 		});
 		if (!errors.isEmpty()) {
+			errors.sort(Comparator.comparing(SettingError::key));
 			throw new InvalidSettingsException(errors);
 		}
 		Document before = changeWithSecrets(values, newSecrets, listChanges, resets);
 		deleteReplacedSecrets(before, values, resets);
 		return read();
+	}
+
+	/**
+	 * The setting keys and the values of a change in setting groups. A field that is not a setting group, and a
+	 * setting group whose value is not a JSON object, adds its error and gives no setting key.
+	 */
+	private Map<String, Object> settingsOf(Map<String, Object> groups, List<SettingError> errors) {
+		Map<String, Object> settings = new LinkedHashMap<>();
+		groups.forEach((group, members) -> {
+			if (!registry.hasGroup(group)) {
+				errors.add(new SettingError(group, Problem.UNKNOWN_KEY));
+			}
+			else if (members instanceof Map<?, ?> named) {
+				named.forEach((name, value) -> settings.put(group + "." + name, value));
+			}
+			else {
+				errors.add(new SettingError(group, Problem.INVALID_VALUE));
+			}
+		});
+		return settings;
 	}
 
 	/** The form of the value: the type of the setting, then, for a list, the form of its items. */

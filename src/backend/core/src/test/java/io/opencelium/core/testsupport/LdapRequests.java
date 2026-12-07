@@ -64,7 +64,7 @@ public final class LdapRequests {
 	@SafeVarargs
 	public static void save(MockMvcTester mvc, Map<String, Object>... directories) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				JSON.writeValueAsString(Map.of(KEY, List.of(directories))));
+				SettingsRequests.changeBody(KEY, JSON.writeValueAsString(List.of(directories))));
 		assertThat(change).as("the save of the LDAP configuration").hasStatusOk();
 	}
 

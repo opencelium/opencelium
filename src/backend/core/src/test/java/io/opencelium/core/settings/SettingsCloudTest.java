@@ -57,7 +57,7 @@ class SettingsCloudTest {
 		MvcTestResult read = SettingsRequests.read(mvc, adminOfATenant);
 
 		LoginRequests.assertProblem(read, HttpStatus.FORBIDDEN, "access-denied");
-		assertThat(read).bodyText().doesNotContain("broker.");
+		assertThat(read).bodyText().doesNotContain("broker");
 	}
 
 	@Test
@@ -65,7 +65,7 @@ class SettingsCloudTest {
 		String adminOfATenant = SessionJwtFixture.sessionJwt(signature, TenantId.of("tenant-a"), Set.of("ADMIN"));
 
 		MvcTestResult change = SettingsRequests.change(mvc, adminOfATenant,
-				"{\"broker.host\": \"attacker.example\"}");
+				"{\"broker\": {\"host\": \"attacker.example\"}}");
 
 		LoginRequests.assertProblem(change, HttpStatus.FORBIDDEN, "access-denied");
 		assertThat(mongo.getCollection("settings").countDocuments()).isZero();

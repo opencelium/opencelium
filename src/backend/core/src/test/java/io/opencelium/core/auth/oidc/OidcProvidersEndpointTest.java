@@ -34,7 +34,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fake.FakeIdp;
 
-import static io.opencelium.core.testsupport.SettingsRequests.field;
+import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -116,7 +116,6 @@ class OidcProvidersEndpointTest {
 		assertThat(change).bodyJson().extractingPath(item(0, "issuer-url")).isEqualTo(ISSUER_URL);
 		assertThat(change).bodyJson().extractingPath(item(0, "client-id")).isEqualTo("core");
 		assertThat(change).bodyJson().extractingPath(item(0, "client-secret")).isEqualTo("****");
-		assertThat(change).bodyJson().extractingPath(field(KEY, "default")).isEqualTo(false);
 		assertThat(change).bodyText().doesNotContain(clientSecret);
 	}
 
@@ -262,7 +261,7 @@ class OidcProvidersEndpointTest {
 		MvcTestResult change = save(admin, provider("kc", ISSUER_URL, null));
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field(KEY, "value")).asArray().hasSize(1);
+		assertThat(change).bodyJson().extractingPath(valuePath(KEY)).asArray().hasSize(1);
 		assertThat(change).bodyJson().extractingPath(item(0, "id")).isEqualTo("kc");
 		assertThat(theOnlySecretId()).as("the client secret of the kept OIDC provider").isEqualTo(keptId);
 	}
@@ -275,11 +274,10 @@ class OidcProvidersEndpointTest {
 			.as("the save of 2 OIDC providers")
 			.hasStatusOk();
 
-		MvcTestResult reset = SettingsRequests.change(mvc, admin, "{\"" + KEY + "\": null}");
+		MvcTestResult reset = SettingsRequests.change(mvc, admin, SettingsRequests.changeBody(KEY, "null"));
 
 		assertThat(reset).hasStatusOk();
-		assertThat(reset).bodyJson().extractingPath(field(KEY, "value")).asArray().isEmpty();
-		assertThat(reset).bodyJson().extractingPath(field(KEY, "default")).isEqualTo(true);
+		assertThat(reset).bodyJson().extractingPath(valuePath(KEY)).asArray().isEmpty();
 		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
 	}
 
@@ -294,7 +292,7 @@ class OidcProvidersEndpointTest {
 		MvcTestResult change = save(admin);
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field(KEY, "value")).asArray().isEmpty();
+		assertThat(change).bodyJson().extractingPath(valuePath(KEY)).asArray().isEmpty();
 		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
 	}
 
@@ -406,7 +404,8 @@ class OidcProvidersEndpointTest {
 
 	/** A change of the OIDC providers with the JSON objects of the providers, as the HTTP client sends it. */
 	private MvcTestResult save(String sessionJwt, String... providers) {
-		return SettingsRequests.change(mvc, sessionJwt, "{\"" + KEY + "\": [" + String.join(", ", providers) + "]}");
+		return SettingsRequests.change(mvc, sessionJwt,
+				SettingsRequests.changeBody(KEY, "[" + String.join(", ", providers) + "]"));
 	}
 
 	/** The JSON object of an OIDC provider without the email-link option; without a client secret when it is null. */
@@ -431,7 +430,7 @@ class OidcProvidersEndpointTest {
 
 	/** The JSON path of a field of an OIDC provider in a response of the settings API. */
 	private static String item(int index, String field) {
-		return field(KEY, "value[" + index + "]['" + field + "']");
+		return valuePath(KEY) + "[" + index + "]['" + field + "']";
 	}
 
 	private static void assertInvalidValue(MvcTestResult change) {
