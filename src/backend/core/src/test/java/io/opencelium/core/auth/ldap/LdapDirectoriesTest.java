@@ -15,7 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The rule of the LDAP login strategy for the LDAP configuration of a change: each server URL uses {@code ldap} or
  * {@code ldaps}, a server URL with {@code ldap} needs the plain-LDAP option, which is off by default, a list of server
- * URLs does not mix {@code ldap} and {@code ldaps}, and the cloud mode has no LDAP configuration. The items of the
+ * URLs does not mix {@code ldap} and {@code ldaps}, the user search filter contains {@code {0}}, and the cloud mode
+ * has no LDAP configuration. The items of the
  * cases have the form of a change that the list of the setting accepts.
  * <p>
  * The warning of the save and of the start depends only on whether a server URL has {@code ldap}: a configuration
@@ -122,6 +123,28 @@ class LdapDirectoriesTest {
 	void validateRefusesTheServerUrlsWhenTheyHaveLdapAndLdaps() {
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAPS_URL, SECOND_LDAP_URL), true)))).isFalse();
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAP_URL, SECOND_LDAPS_URL), true)))).isFalse();
+	}
+
+	/**
+	 * A user search filter without {@code {0}} finds the same LDAP accounts for each name of a login, so each name
+	 * would log in to the same LDAP account, or no name would log in.
+	 */
+	@Test
+	void validateRefusesTheConfigurationWhenTheUserSearchFilterHasNoUsernamePlaceholder() {
+		for (String filter : new String[] { "(objectClass=person)", "(uid=0)", "(uid={1})" }) {
+			Map<String, Object> directory = directory(List.of(LDAPS_URL), false);
+			directory.put("user-search-filter", filter);
+
+			assertThat(selfHost.validate(List.of(directory))).as("the user search filter %s", filter).isFalse();
+		}
+	}
+
+	@Test
+	void validateAcceptsAUserSearchFilterWhenItHasTheUsernamePlaceholderTwice() {
+		Map<String, Object> directory = directory(List.of(LDAPS_URL), false);
+		directory.put("user-search-filter", "(|(uid={0})(mail={0}))");
+
+		assertThat(selfHost.validate(List.of(directory))).isTrue();
 	}
 
 	@Test

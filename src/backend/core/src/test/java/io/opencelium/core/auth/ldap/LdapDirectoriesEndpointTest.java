@@ -45,7 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * shows the mask in place of the bind password, the plain-LDAP option is off and the timeout is 5 seconds when a
  * change does not give them. The installation has 1 LDAP configuration or none. Core refuses a server URL without
  * {@code ldap} or {@code ldaps}, a server URL with {@code ldap} without the plain-LDAP option, a list with
- * {@code ldap} and {@code ldaps}, a timeout outside 1 to 30 seconds, and the mask as a bind password.
+ * {@code ldap} and {@code ldaps}, a user search filter without {@code {0}}, a timeout outside 1 to 30 seconds, and the
+ * mask as a bind password.
  * <p>
  * An LDAP configuration without a bind password keeps the stored bind password while each of its server URLs is a
  * stored server URL: a change can remove a server URL or give the server URLs in another order. A change with a new
@@ -296,6 +297,18 @@ class LdapDirectoriesEndpointTest {
 
 		assertInvalidValue(save(admin, directory(List.of(LDAP_URL), bindPassword)));
 		assertInvalidValue(save(admin, with(directory(List.of(LDAP_URL), bindPassword), "plain-ldap", false)));
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
+	}
+
+	@Test
+	void patchGivesInvalidSettingsAndSendsNoBindWhenTheUserSearchFilterHasNoUsernamePlaceholder() {
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				with(plainLdap(directory(List.of(directory.url()), bindPassword)), "user-search-filter",
+						"(objectClass=person)"));
+
+		assertInvalidValue(change);
+		assertThat(directory.binds()).as("the binds of the refused save").isEmpty();
 		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
 		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
 	}

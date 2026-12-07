@@ -10,4 +10,7 @@ package io.opencelium.core.auth.ldap;
  */
 record AccountSearch(String base, String filter, String usernameAttribute, String emailAttribute) {
 
+	/** The part of the user search filter that the encoded username of a login replaces. */
+	static final String USERNAME_PLACEHOLDER = "{0}";
+
 }

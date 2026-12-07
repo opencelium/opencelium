@@ -51,6 +51,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   2. A failed LDAP bind stops the save.
   3. Responses mask the bind password.
   4. A new URL must have the bind password.
+  5. The user search filter must contain `{0}` for the username.
 
 ### The login
 

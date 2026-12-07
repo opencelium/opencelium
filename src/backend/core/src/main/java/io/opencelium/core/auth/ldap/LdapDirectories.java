@@ -24,6 +24,8 @@ import io.opencelium.core.settings.SettingType;
  * <li>A server URL with {@code ldap} needs the plain-LDAP option, which is off when the item does not give it: with
  * {@code ldap}, a person on the network can read the bind password and each LDAP password.</li>
  * <li>The server URLs do not mix {@code ldap} and {@code ldaps}.</li>
+ * <li>The user search filter contains {@code {0}}, the place of the username: without it, the search finds the same
+ * LDAP accounts for each name of a login.</li>
  * <li>The deployment mode is the self-host mode: the cloud mode has no LDAP login strategy, so it refuses each LDAP
  * configuration.</li>
  * </ul>
@@ -119,7 +121,9 @@ final class LdapDirectories implements SettingRule {
 		if (mode != DeploymentMode.SELF_HOST) {
 			return false;
 		}
-		return directories.stream().allMatch(directory -> directory instanceof Map<?, ?> fields && isValid(fields));
+		return directories.stream()
+			.allMatch(directory -> directory instanceof Map<?, ?> fields && hasValidServerUrls(fields)
+					&& hasUsernamePlaceholder(fields));
 	}
 
 	/**
@@ -139,7 +143,7 @@ final class LdapDirectories implements SettingRule {
 	 * An item has a valid scheme when all its server URLs have a host and the same scheme: {@code ldaps}, or
 	 * {@code ldap} with the plain-LDAP option on.
 	 */
-	private static boolean isValid(Map<?, ?> directory) {
+	private static boolean hasValidServerUrls(Map<?, ?> directory) {
 		if (!(directory.get(SERVER_URLS) instanceof List<?> urls) || urls.isEmpty()) {
 			return false;
 		}
@@ -154,6 +158,12 @@ final class LdapDirectories implements SettingRule {
 			return true;
 		}
 		return schemes.equals(Set.of(LDAP)) && Boolean.TRUE.equals(directory.get(PLAIN_LDAP));
+	}
+
+	/** A user search filter without {@code {0}} finds the same LDAP accounts for each name of a login. */
+	private static boolean hasUsernamePlaceholder(Map<?, ?> directory) {
+		return directory.get(USER_SEARCH_FILTER) instanceof String filter
+				&& filter.contains(AccountSearch.USERNAME_PLACEHOLDER);
 	}
 
 	/** @return the scheme of the text in lower case, or {@code null} when the text is not a URL with a scheme */

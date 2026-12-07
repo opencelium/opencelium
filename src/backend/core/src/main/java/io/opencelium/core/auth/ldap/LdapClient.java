@@ -92,9 +92,6 @@ final class LdapClient {
 	 */
 	private static final String RESULT_CODE_MESSAGE = "[LDAP: error code ";
 
-	/** The part of the user search filter that the encoded username replaces. */
-	private static final String USERNAME_PLACEHOLDER = "{0}";
-
 	/** The most LDAP accounts that a search reads: 2 tell exactly 1 LDAP account from more than 1. */
 	private static final long MOST_MATCHES = 2;
 
@@ -219,7 +216,7 @@ final class LdapClient {
 		catch (InvalidNameException ex) {
 			return new SearchResult.Refused();
 		}
-		String filter = search.filter().replace(USERNAME_PLACEHOLDER, LdapEncoder.filterEncode(username));
+		String filter = search.filter().replace(AccountSearch.USERNAME_PLACEHOLDER, LdapEncoder.filterEncode(username));
 		Duration requestsWait = timeout.multipliedBy(REQUESTS_OF_A_SEARCH);
 		for (String serverUrl : serverUrls) {
 			long wait = waitAtNextServer(requestsWait, totalWait, start);
