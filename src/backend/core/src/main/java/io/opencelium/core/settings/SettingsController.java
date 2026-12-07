@@ -43,6 +43,9 @@ class SettingsController {
 
 	static final String PATH = ApiPath.PREFIX + "/settings";
 
+	/** The path of the templates: 1 item of each list setting, in the setting groups of a read. */
+	static final String TEMPLATES_PATH = PATH + "/templates";
+
 	/** The media type of a JSON merge patch, which a change also accepts. */
 	static final String MERGE_PATCH_JSON = "application/merge-patch+json";
 
@@ -67,6 +70,17 @@ class SettingsController {
 	@GetMapping(PATH)
 	public ResponseEntity<Map<String, Map<String, Object>>> read() {
 		return ResponseEntity.ok(groupsOf(settings.read()));
+	}
+
+	/**
+	 * 1 item of each list setting, in the setting groups of a read: each field of the item is 1 JSON object with the
+	 * default and the example of the field, for example
+	 * {@code {"oidc": {"providers": {"email-link": {"default": false, "example": false}}}}}. A setting that is not a
+	 * list setting, and a setting group without a list setting, is not in the response.
+	 */
+	@GetMapping(TEMPLATES_PATH)
+	public ResponseEntity<Map<String, Map<String, Object>>> templates() {
+		throw new UnsupportedOperationException("Not implemented yet.");
 	}
 
 	/**

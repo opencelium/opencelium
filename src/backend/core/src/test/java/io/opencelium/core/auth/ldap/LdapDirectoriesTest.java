@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import io.opencelium.core.config.DeploymentMode;
+import io.opencelium.core.settings.SettingList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -19,6 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * The warning of the save and of the start depends only on whether a server URL has {@code ldap}: a configuration
  * with only {@code ldaps} server URLs gets no warning.
+ * <p>
+ * Each field of the LDAP configuration except the bind password has an example for the template of the settings API,
+ * and an LDAP configuration made of the examples passes the rule: a corporate directory with 1 {@code ldaps} server
+ * URL and the plain-LDAP option off.
  */
 class LdapDirectoriesTest {
 
@@ -149,6 +154,48 @@ class LdapDirectoriesTest {
 		var cloud = new LdapDirectories(DeploymentMode.CLOUD);
 
 		assertThat(cloud.problemOf(List.of(directory(List.of(LDAPS_URL), false)), null)).contains("invalid-value");
+	}
+
+	@Test
+	void itemsHaveAnExampleForEachFieldAndNullWhenTheFieldIsTheBindPassword() {
+		Map<String, Object> examples = examplesOf(LdapDirectories.ITEMS);
+
+		assertThat(examples).containsEntry("bind-password", null);
+		examples.remove("bind-password");
+		assertThat(examples).as("the examples of the fields that are not a secret").isNotEmpty()
+			.doesNotContainValue(null);
+	}
+
+	@Test
+	void validateAcceptsTheItemOfTheExamplesWhenTheModeIsSelfHost() {
+		Map<String, Object> item = examplesOf(LdapDirectories.ITEMS);
+		item.remove("bind-password");
+
+		assertThat(selfHost.validate(List.of(item))).isTrue();
+	}
+
+	@Test
+	void itemsHaveTheExampleOfACorporateLdapsDirectoryInTheOrderOfTheFields() {
+		Map<String, Object> expected = new LinkedHashMap<>();
+		expected.put("id", "corp");
+		expected.put("server-urls", List.of("ldaps://ldap.example.com:636"));
+		expected.put("bind-dn", "cn=reader,dc=example,dc=com");
+		expected.put("bind-password", null);
+		expected.put("user-search-base", "ou=people,dc=example,dc=com");
+		expected.put("user-search-filter", "(uid={0})");
+		expected.put("username-attribute", "uid");
+		expected.put("email-attribute", "mail");
+		expected.put("plain-ldap", false);
+		expected.put("timeout-seconds", 5);
+
+		assertThat(examplesOf(LdapDirectories.ITEMS)).containsExactlyEntriesOf(expected);
+	}
+
+	/** The example of each field of the list, by the name of the field, in the order of the fields. */
+	private static Map<String, Object> examplesOf(SettingList list) {
+		Map<String, Object> examples = new LinkedHashMap<>();
+		list.fields().forEach(field -> examples.put(field.name(), field.example()));
+		return examples;
 	}
 
 	/**

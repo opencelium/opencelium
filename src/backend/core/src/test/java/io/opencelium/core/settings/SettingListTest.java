@@ -26,6 +26,10 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * keeps the stored secret only when the stored item has each text of its address, compared exactly. An item that
  * removes a text or gives the texts in another order keeps the secret; an item with a new text must give the secret
  * again.
+ * <p>
+ * A field can have an example, which the template of the list shows to a client that makes a new item. The example is
+ * a valid value of the field: the JSON form of its type, inside its bounds, and for a list of texts a number of texts
+ * inside their bounds. A secret field has no example, and each field can be without one.
  */
 class SettingListTest {
 
@@ -353,6 +357,121 @@ class SettingListTest {
 		var change = List.of(mirroredChange("a", List.of(ADDRESS_A, ADDRESS_B, ADDRESS_C), newPassword()));
 
 		assertThat(mirroredAccounts().keptSecrets(stored, change)).contains(Map.of());
+	}
+
+	@Test
+	void withExampleKeepsTheExampleWhenItIsAValidText() {
+		ItemField name = new ItemField("name", SettingType.TEXT, null, 1, 50);
+
+		assertThat(name.withExample("Account a"))
+			.isEqualTo(new ItemField("name", SettingType.TEXT, null, 1, 50, null, "Account a"));
+	}
+
+	@Test
+	void withExampleKeepsTheExampleWhenItIsAnIntegerInsideTheBounds() {
+		ItemField timeout = new ItemField("timeout", SettingType.INTEGER, 5, 1, 30);
+
+		assertThat(timeout.withExample(1)).isEqualTo(new ItemField("timeout", SettingType.INTEGER, 5, 1, 30, null, 1));
+		assertThat(timeout.withExample(30))
+			.isEqualTo(new ItemField("timeout", SettingType.INTEGER, 5, 1, 30, null, 30));
+	}
+
+	@Test
+	void withExampleKeepsTheExampleWhenItIsABoolean() {
+		ItemField active = new ItemField("active", SettingType.BOOLEAN, false, 0, 0);
+
+		assertThat(active.withExample(true))
+			.isEqualTo(new ItemField("active", SettingType.BOOLEAN, false, 0, 0, null, true));
+	}
+
+	@Test
+	void withExampleKeepsTheExampleWhenItIsAListOfTextsInsideTheBounds() {
+		ItemField addresses = ItemField.textList("addresses", 1, 40, 1, 3);
+
+		assertThat(addresses.withExample(List.of(ADDRESS_A, ADDRESS_B))).isEqualTo(new ItemField("addresses",
+				SettingType.TEXT, null, 1, 40, new SettingList.TextCount(1, 3), List.of(ADDRESS_A, ADDRESS_B)));
+	}
+
+	@Test
+	void withExampleGivesTheFieldWithoutAnExampleWhenTheExampleIsNull() {
+		for (ItemField field : List.of(new ItemField("name", SettingType.TEXT, null, 1, 50),
+				new ItemField("timeout", SettingType.INTEGER, 5, 1, 30),
+				new ItemField("active", SettingType.BOOLEAN, false, 0, 0),
+				ItemField.textList("addresses", 1, 40, 1, 3),
+				new ItemField("password", SettingType.SECRET, null, 1, 100))) {
+			assertThat(field.withExample(null)).as("the field %s", field.name()).isEqualTo(field);
+		}
+	}
+
+	@Test
+	void withExampleThrowsIllegalArgumentExceptionWhenTheExampleIsOutsideTheBounds() {
+		ItemField name = new ItemField("name", SettingType.TEXT, null, 1, 50);
+		ItemField timeout = new ItemField("timeout", SettingType.INTEGER, 5, 1, 30);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a text that is too long")
+			.isThrownBy(() -> name.withExample("n".repeat(51)));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("an empty text")
+			.isThrownBy(() -> name.withExample(""));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("an integer below the bounds")
+			.isThrownBy(() -> timeout.withExample(0));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("an integer above the bounds")
+			.isThrownBy(() -> timeout.withExample(31));
+	}
+
+	@Test
+	void withExampleThrowsIllegalArgumentExceptionWhenTheTextHasAControlCharacter() {
+		ItemField name = new ItemField("name", SettingType.TEXT, null, 1, 50);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> name.withExample("Account\na"));
+	}
+
+	@Test
+	void withExampleThrowsIllegalArgumentExceptionWhenTheExampleHasAnotherJsonType() {
+		ItemField name = new ItemField("name", SettingType.TEXT, null, 1, 50);
+		ItemField timeout = new ItemField("timeout", SettingType.INTEGER, 5, 1, 30);
+		ItemField active = new ItemField("active", SettingType.BOOLEAN, false, 0, 0);
+		ItemField addresses = ItemField.textList("addresses", 1, 40, 1, 3);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a number for a text")
+			.isThrownBy(() -> name.withExample(5));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a text for an integer")
+			.isThrownBy(() -> timeout.withExample("5"));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a number with a fraction for an integer")
+			.isThrownBy(() -> timeout.withExample(5.5));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a text for a boolean")
+			.isThrownBy(() -> active.withExample("true"));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("1 text for a list of texts")
+			.isThrownBy(() -> addresses.withExample(ADDRESS_A));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a number in a list of texts")
+			.isThrownBy(() -> addresses.withExample(List.of(ADDRESS_A, 5)));
+	}
+
+	@Test
+	void withExampleThrowsIllegalArgumentExceptionWhenTheListOfTextsIsOutsideTheBounds() {
+		ItemField addresses = ItemField.textList("addresses", 1, 40, 1, 3);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).as("no text")
+			.isThrownBy(() -> addresses.withExample(List.of()));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("more texts than the bounds")
+			.isThrownBy(() -> addresses
+				.withExample(List.of(ADDRESS_A, ADDRESS_B, ADDRESS_C, "https://d.example.com")));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a text that is too long")
+			.isThrownBy(() -> addresses.withExample(List.of(ADDRESS_A, "h".repeat(41))));
+	}
+
+	@Test
+	void withExampleThrowsIllegalArgumentExceptionWhenTheFieldIsASecretField() {
+		ItemField password = new ItemField("password", SettingType.SECRET, null, 1, 100);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> password.withExample(newPassword()));
+	}
+
+	@Test
+	void constructorThrowsIllegalArgumentExceptionWhenTheExampleIsNotAValidValueOfTheField() {
+		assertThatExceptionOfType(IllegalArgumentException.class).as("an integer above the bounds")
+			.isThrownBy(() -> new ItemField("timeout", SettingType.INTEGER, 5, 1, 30, null, 31));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("an example for a secret field")
+			.isThrownBy(() -> new ItemField("password", SettingType.SECRET, null, 1, 100, null, newPassword()));
 	}
 
 	/**

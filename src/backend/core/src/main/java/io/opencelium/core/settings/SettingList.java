@@ -256,8 +256,11 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 * @param max          the upper bound of a valid value, as in a setting definition
 	 * @param textCount    the bounds of the number of texts when the field holds a list of texts, else {@code null};
 	 *                     {@code min} and {@code max} then bound each text
+	 * @param example      a valid value that shows the form of the field to a client that makes a new item, or
+	 *                     {@code null} when the field has no example; a secret field never has one
 	 */
-	public record ItemField(String name, SettingType type, Object defaultValue, int min, int max, TextCount textCount) {
+	public record ItemField(String name, SettingType type, Object defaultValue, int min, int max, TextCount textCount,
+			Object example) {
 
 		/**
 		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST}, or when a list of texts is not of
@@ -273,9 +276,9 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			}
 		}
 
-		/** A field that holds 1 value of its type. */
+		/** A field that holds 1 value of its type, without an example. */
 		public ItemField(String name, SettingType type, Object defaultValue, int min, int max) {
-			this(name, type, defaultValue, min, max, null);
+			this(name, type, defaultValue, min, max, null, null);
 		}
 
 		/**
@@ -293,7 +296,19 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 * @return the field
 		 */
 		public static ItemField textList(String name, int min, int max, int minCount, int maxCount) {
-			return new ItemField(name, SettingType.TEXT, null, min, max, new TextCount(minCount, maxCount));
+			return new ItemField(name, SettingType.TEXT, null, min, max, new TextCount(minCount, maxCount), null);
+		}
+
+		/**
+		 * The same field with an example, which a template of the list shows to a client that makes a new item.
+		 *
+		 * @param example a valid value of the field, or {@code null} for no example
+		 * @return a copy of this field with the example
+		 * @throws IllegalArgumentException when the example is not {@code null} and the field is a secret field, or
+		 *                                  the example has not the JSON form of the field or is outside its bounds
+		 */
+		public ItemField withExample(Object example) {
+			throw new UnsupportedOperationException("Not implemented yet.");
 		}
 
 		/** @return {@code true} when the field holds a list of texts */

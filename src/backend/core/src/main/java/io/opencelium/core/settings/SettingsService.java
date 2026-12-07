@@ -69,6 +69,15 @@ final class SettingsService implements SettingReader {
 	}
 
 	/**
+	 * The template of each list setting, in the order of the setting keys: the fields of 1 item of the list, with the
+	 * default and the example of each field, so that a client can show the form of a new item. A setting that is not a
+	 * list setting has no template. The templates come from the setting definitions alone, not from the database.
+	 */
+	List<SettingTemplate> templates() {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
+	/**
 	 * The items of a list setting for a feature: each stored item with the secret reference in its secret field, in
 	 * the order of the database; the default items when the database has no value.
 	 */
@@ -455,6 +464,14 @@ final class SettingsService implements SettingReader {
 	 * @param isDefault {@code true} when the value is the default, because the database has no value for the setting
 	 */
 	record SettingValue(String key, Object value, boolean isDefault) {
+
+	}
+
+	/**
+	 * @param key    the setting key of the list setting
+	 * @param fields the fields of 1 item of the list, in the order of a read, each with its default and its example
+	 */
+	record SettingTemplate(String key, List<ItemField> fields) {
 
 	}
 
