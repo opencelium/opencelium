@@ -263,8 +263,11 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			Object example) {
 
 		/**
-		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST}, or when a list of texts is not of
-		 *                                  the type {@link SettingType#TEXT} or has a default
+		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST}, when a list of texts is not of the
+		 *                                  type {@link SettingType#TEXT} or has a default, when a secret field has a
+		 *                                  default, or when the example is not
+		 *                                  {@code null} and the field is a secret field or the example is not a valid
+		 *                                  value of the field; the message names the field and no value
 		 */
 		public ItemField {
 			Objects.requireNonNull(name, "name");
@@ -273,6 +276,17 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			}
 			if (textCount != null && (type != SettingType.TEXT || defaultValue != null)) {
 				throw new IllegalArgumentException("A list of texts has the type TEXT and no default.");
+			}
+			if (type == SettingType.SECRET && defaultValue != null) {
+				throw new IllegalArgumentException("The secret field " + name
+						+ " has a default: a template of the list would show it as plaintext.");
+			}
+			if (example != null && (type == SettingType.SECRET || !isValid(type, min, max, textCount, example))) {
+				throw new IllegalArgumentException("The example of the field " + name
+						+ " is not a valid value of the field, or the field is a secret field.");
+			}
+			if (example instanceof List<?> texts) {
+				example = List.copyOf(texts);
 			}
 		}
 
@@ -308,7 +322,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 *                                  the example has not the JSON form of the field or is outside its bounds
 		 */
 		public ItemField withExample(Object example) {
-			throw new UnsupportedOperationException("Not implemented yet.");
+			return new ItemField(name, type, defaultValue, min, max, textCount, example);
 		}
 
 		/** @return {@code true} when the field holds a list of texts */
@@ -323,6 +337,14 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 *         bounds
 		 */
 		boolean validate(Object value) {
+			return isValid(type, min, max, textCount, value);
+		}
+
+		/**
+		 * The rule of {@link #validate}, on the components of a field, so that the constructor can examine the example
+		 * before the record has its fields.
+		 */
+		private static boolean isValid(SettingType type, int min, int max, TextCount textCount, Object value) {
 			if (textCount == null) {
 				return type.validate(value, min, max);
 			}

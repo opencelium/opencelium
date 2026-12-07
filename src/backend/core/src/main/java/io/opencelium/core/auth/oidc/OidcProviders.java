@@ -45,14 +45,18 @@ final class OidcProviders implements SettingRule {
 	/**
 	 * The form of an OIDC provider. The email-link option is off when an item does not give it. The client secret is
 	 * the secret field, and it belongs to the issuer URL: a client secret that an item keeps goes only to the IdP of
-	 * the issuer URL that it was given for.
+	 * the issuer URL that it was given for. Each field except the client secret has the example of a Keycloak
+	 * provider.
 	 */
-	static final SettingList ITEMS = new SettingList(List.of(new ItemField(ID, SettingType.TEXT, null, 1, 40),
-			new ItemField(DISPLAY_NAME, SettingType.TEXT, null, 1, 100),
-			new ItemField(ISSUER_URL, SettingType.TEXT, null, 1, 2048),
-			new ItemField(CLIENT_ID, SettingType.TEXT, null, 1, 255),
+	static final SettingList ITEMS = new SettingList(List.of(
+			new ItemField(ID, SettingType.TEXT, null, 1, 40).withExample("keycloak"),
+			new ItemField(DISPLAY_NAME, SettingType.TEXT, null, 1, 100).withExample("Keycloak"),
+			new ItemField(ISSUER_URL, SettingType.TEXT, null, 1, 2048)
+				.withExample("https://login.example.com/realms/main"),
+			new ItemField(CLIENT_ID, SettingType.TEXT, null, 1, 255).withExample("opencelium"),
 			new ItemField(CLIENT_SECRET, SettingType.SECRET, null, 1, 1024),
-			new ItemField(EMAIL_LINK, SettingType.BOOLEAN, false, 0, 0)), ID, CLIENT_SECRET, ISSUER_URL);
+			new ItemField(EMAIL_LINK, SettingType.BOOLEAN, false, 0, 0).withExample(false)), ID, CLIENT_SECRET,
+			ISSUER_URL);
 
 	private static final Pattern PROVIDER_ID = Pattern.compile("[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?");
 

@@ -74,7 +74,11 @@ final class SettingsService implements SettingReader {
 	 * list setting has no template. The templates come from the setting definitions alone, not from the database.
 	 */
 	List<SettingTemplate> templates() {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		return registry.definitions()
+			.stream()
+			.filter(definition -> definition.type() == SettingType.LIST)
+			.map(definition -> new SettingTemplate(definition.key(), definition.list().fields()))
+			.toList();
 	}
 
 	/**
@@ -472,6 +476,10 @@ final class SettingsService implements SettingReader {
 	 * @param fields the fields of 1 item of the list, in the order of a read, each with its default and its example
 	 */
 	record SettingTemplate(String key, List<ItemField> fields) {
+
+		SettingTemplate {
+			fields = List.copyOf(fields);
+		}
 
 	}
 

@@ -6,7 +6,9 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.authz.InstallationAdminOnly;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.settings.SettingList.ItemField;
+import io.opencelium.core.settings.SettingsService.SettingTemplate;
 import io.opencelium.core.settings.SettingsService.SettingValue;
 
 /**
@@ -80,7 +84,7 @@ class SettingsController {
 	 */
 	@GetMapping(TEMPLATES_PATH)
 	public ResponseEntity<Map<String, Map<String, Object>>> templates() {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		return ResponseEntity.ok(grouped(settings.templates(), SettingTemplate::key, SettingsController::fieldsOf));
 	}
 
 	/**
@@ -137,13 +141,35 @@ class SettingsController {
 	 * keeps its field with {@code null}, so that a read shows each setting that a change can give.
 	 */
 	private static Map<String, Map<String, Object>> groupsOf(List<SettingValue> values) {
+		return grouped(values, SettingValue::key, SettingValue::value);
+	}
+
+	/**
+	 * Each item in the object of the setting group of its setting key, under the name of the setting, in the order of
+	 * the items.
+	 *
+	 * @param keyOf   the setting key of an item, with exactly 1 dot
+	 * @param valueOf the value of the setting in the response
+	 */
+	private static <T> Map<String, Map<String, Object>> grouped(List<T> items, Function<T, String> keyOf,
+			Function<T, Object> valueOf) {
 		Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
-		for (SettingValue setting : values) {
-			int dot = setting.key().indexOf('.');
-			groups.computeIfAbsent(setting.key().substring(0, dot), group -> new LinkedHashMap<>())
-				.put(setting.key().substring(dot + 1), setting.value());
+		for (T item : items) {
+			String key = keyOf.apply(item);
+			int dot = key.indexOf('.');
+			groups.computeIfAbsent(key.substring(0, dot), group -> new LinkedHashMap<>())
+				.put(key.substring(dot + 1), valueOf.apply(item));
 		}
 		return groups;
+	}
+
+	/** The fields of the template of a list setting, by the name of the field, in the order of the fields. */
+	private static Map<String, FieldTemplate> fieldsOf(SettingTemplate template) {
+		Map<String, FieldTemplate> fields = new LinkedHashMap<>();
+		for (ItemField field : template.fields()) {
+			fields.put(field.name(), new FieldTemplate(field.defaultValue(), field.example()));
+		}
+		return fields;
 	}
 
 	/**
@@ -156,6 +182,14 @@ class SettingsController {
 			super("The body of the change of the settings is not 1 JSON object of at most " + MAX_BODY_BYTES
 					+ " bytes.");
 		}
+
+	}
+
+	/**
+	 * @param defaultValue the default of the field, or {@code null} when the field has none
+	 * @param example      a valid value that shows the form of the field, or {@code null} for a secret field
+	 */
+	record FieldTemplate(@JsonProperty("default") Object defaultValue, Object example) {
 
 	}
 

@@ -467,6 +467,15 @@ class SettingListTest {
 	}
 
 	@Test
+	void constructorThrowsIllegalArgumentExceptionWhenASecretFieldHasADefault() {
+		String secret = newPassword();
+
+		assertThatExceptionOfType(IllegalArgumentException.class)
+			.isThrownBy(() -> new ItemField("password", SettingType.SECRET, secret, 1, 100))
+			.withMessageNotContaining(secret);
+	}
+
+	@Test
 	void constructorThrowsIllegalArgumentExceptionWhenTheExampleIsNotAValidValueOfTheField() {
 		assertThatExceptionOfType(IllegalArgumentException.class).as("an integer above the bounds")
 			.isThrownBy(() -> new ItemField("timeout", SettingType.INTEGER, 5, 1, 30, null, 31));
