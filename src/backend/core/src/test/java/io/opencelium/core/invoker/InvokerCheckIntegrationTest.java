@@ -1,15 +1,25 @@
 package io.opencelium.core.invoker;
 
+import java.net.InetSocketAddress;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
@@ -40,9 +50,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * file 1 byte larger than the limit gets the status code 413 and the error {@code invoker-too-large}. A session JWT is
  * sufficient for the check, also the session JWT of an OpenCelium user without a role; a request without a session
  * JWT gets the status code 401 and no body.
+ * <p>
+ * The check of a valid file gives its JSON form and no field {@code errors}. The check keeps nothing and sends no
+ * request to the API of the invoker, and no log line holds a text of the file.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class InvokerCheckIntegrationTest {
 
 	private static final String PATH = "/api/invokers/check";
@@ -110,6 +124,37 @@ class InvokerCheckIntegrationTest {
 		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(true);
 	}
 
+	/**
+	 * Each part of the file that can hold a free text has the marker. The item {@code url} names a local port that
+	 * accepts no connection itself: a connection of the check would wait in the queue of the port.
+	 */
+	@Test
+	void checkGivesTheJsonFormAndKeepsNothingAndSendsNoRequestAndLogsNoTextOfTheFileWhenTheFileIsValid(
+			CapturedOutput output) throws Exception {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String marker = InvokerFiles.marker();
+		try (ServerSocketChannel desk = ServerSocketChannel.open()) {
+			desk.bind(new InetSocketAddress("127.0.0.1", 0));
+			desk.configureBlocking(false);
+			String url = "http://127.0.0.1:" + ((InetSocketAddress) desk.getLocalAddress()).getPort();
+			String file = InvokerFiles.eachPart(marker).replace(InvokerFiles.DESK_URL, url);
+			String jsonForm = InvokerFiles.eachPartJsonForm(marker).replace(InvokerFiles.DESK_URL, url);
+			Map<String, Long> before = documentsOfEachCollection();
+
+			MvcTestResult check = check(admin, file.getBytes(UTF_8));
+
+			assertThat(check).hasStatusOk();
+			JSONAssert.assertEquals("{ \"valid\": true, \"invoker\": " + jsonForm + " }",
+					check.getResponse().getContentAsString(UTF_8), JSONCompareMode.STRICT);
+			assertThat(check).bodyJson().doesNotHavePath("$.errors");
+			assertThat(output.getAll()).as("the log").doesNotContain(marker);
+			assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+			try (SocketChannel connection = desk.accept()) {
+				assertThat(connection).as("a connection to the API of the invoker").isNull();
+			}
+		}
+	}
+
 	/** The check is not an open endpoint: it needs a session JWT. */
 	@Test
 	void checkGivesStatus401WithoutABodyWhenTheRequestHasNoSessionJwt() {
@@ -159,6 +204,15 @@ class InvokerCheckIntegrationTest {
 	private MvcTestResult check(String sessionJwt, byte[] file) {
 		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_XML).content(file).exchange();
+	}
+
+	/** The number of documents of each collection of the database, by the name of the collection. */
+	private Map<String, Long> documentsOfEachCollection() {
+		Map<String, Long> documents = new TreeMap<>();
+		for (String collection : mongo.getCollectionNames()) {
+			documents.put(collection, mongo.getCollection(collection).countDocuments());
+		}
+		return documents;
 	}
 
 	private static String limitBody(int limit) {

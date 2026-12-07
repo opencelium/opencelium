@@ -1,0 +1,313 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="invoker" type="invokerType"/>
+  <xs:complexType name="invokerType">
+    <xs:all>
+      <xs:element name="name" type="xs:string"/>
+      <xs:element name="description" type="xs:string" minOccurs="0"/>
+      <xs:element name="hint" type="xs:string" minOccurs="0"/>
+      <xs:element name="license" type="xs:string" minOccurs="0"/>
+      <xs:element name="tags" type="tagsType" minOccurs="0"/>
+      <xs:element name="config" type="configType"/>
+      <xs:element name="operations" type="operationsType"/>
+    </xs:all>
+    <xs:attribute name="formatVersion" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:integer">
+          <xs:enumeration value="1"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+  </xs:complexType>
+  <xs:complexType name="tagsType">
+    <xs:sequence>
+      <xs:element name="tag" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="configType">
+    <xs:sequence>
+      <xs:element name="item" type="itemType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="itemType">
+    <xs:simpleContent>
+      <xs:extension base="xs:string">
+        <xs:attribute name="name" use="required" type="xs:string"/>
+        <xs:attribute name="access" use="required">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="public"/>
+              <xs:enumeration value="protected"/>
+              <xs:enumeration value="private"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="required" type="xs:boolean"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:complexType name="operationsType">
+    <xs:sequence>
+      <xs:element name="operation" type="operationType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+    <xs:attribute name="test" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="operationType">
+    <xs:all>
+      <xs:element name="description" type="xs:string" minOccurs="0"/>
+      <xs:element name="request" type="requestType"/>
+      <xs:element name="responses" type="responsesType"/>
+    </xs:all>
+    <xs:attribute name="id" use="required" type="xs:string"/>
+    <xs:attribute name="name" use="required" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="requestType">
+    <xs:all>
+      <xs:element name="params" type="paramsType" minOccurs="0"/>
+      <xs:element name="headers" type="headersType" minOccurs="0"/>
+      <xs:element name="body" type="bodyType" minOccurs="0"/>
+    </xs:all>
+    <xs:attribute name="method" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="GET"/>
+          <xs:enumeration value="POST"/>
+          <xs:enumeration value="PUT"/>
+          <xs:enumeration value="PATCH"/>
+          <xs:enumeration value="DELETE"/>
+          <xs:enumeration value="HEAD"/>
+          <xs:enumeration value="OPTIONS"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="url" use="required" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="paramsType">
+    <xs:sequence>
+      <xs:element name="param" type="paramType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="paramType" mixed="true">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="items" type="itemsType"/>
+    </xs:choice>
+    <xs:attribute name="name" use="required" type="xs:string"/>
+    <xs:attribute name="in" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="path"/>
+          <xs:enumeration value="query"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="type">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="string"/>
+          <xs:enumeration value="integer"/>
+          <xs:enumeration value="number"/>
+          <xs:enumeration value="boolean"/>
+          <xs:enumeration value="object"/>
+          <xs:enumeration value="array"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="format">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="int32"/>
+          <xs:enumeration value="int64"/>
+          <xs:enumeration value="float"/>
+          <xs:enumeration value="double"/>
+          <xs:enumeration value="byte"/>
+          <xs:enumeration value="binary"/>
+          <xs:enumeration value="date"/>
+          <xs:enumeration value="date-time"/>
+          <xs:enumeration value="time"/>
+          <xs:enumeration value="duration"/>
+          <xs:enumeration value="email"/>
+          <xs:enumeration value="idn-email"/>
+          <xs:enumeration value="hostname"/>
+          <xs:enumeration value="idn-hostname"/>
+          <xs:enumeration value="ipv4"/>
+          <xs:enumeration value="ipv6"/>
+          <xs:enumeration value="uri"/>
+          <xs:enumeration value="uri-reference"/>
+          <xs:enumeration value="iri"/>
+          <xs:enumeration value="iri-reference"/>
+          <xs:enumeration value="uuid"/>
+          <xs:enumeration value="uri-template"/>
+          <xs:enumeration value="json-pointer"/>
+          <xs:enumeration value="relative-json-pointer"/>
+          <xs:enumeration value="regex"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="required" type="xs:boolean"/>
+    <xs:attribute name="style">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="matrix"/>
+          <xs:enumeration value="label"/>
+          <xs:enumeration value="form"/>
+          <xs:enumeration value="simple"/>
+          <xs:enumeration value="spaceDelimited"/>
+          <xs:enumeration value="pipeDelimited"/>
+          <xs:enumeration value="deepObject"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="explode" type="xs:boolean"/>
+  </xs:complexType>
+  <xs:complexType name="headersType">
+    <xs:sequence>
+      <xs:element name="header" type="headerType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="headerType">
+    <xs:simpleContent>
+      <xs:extension base="xs:string">
+        <xs:attribute name="name" use="required" type="xs:string"/>
+        <xs:attribute name="required" type="xs:boolean"/>
+      </xs:extension>
+    </xs:simpleContent>
+  </xs:complexType>
+  <xs:complexType name="bodyType">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="field" type="fieldType"/>
+      <xs:element name="items" type="itemsType"/>
+    </xs:choice>
+    <xs:attribute name="contentType" use="required" type="xs:string"/>
+    <xs:attribute name="type">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="object"/>
+          <xs:enumeration value="array"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="graphql" type="xs:boolean"/>
+  </xs:complexType>
+  <xs:complexType name="fieldType" mixed="true">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="field" type="fieldType"/>
+      <xs:element name="items" type="itemsType"/>
+    </xs:choice>
+    <xs:attribute name="name" type="xs:string"/>
+    <xs:attribute name="index" type="xs:nonNegativeInteger"/>
+    <xs:attribute name="type">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="string"/>
+          <xs:enumeration value="integer"/>
+          <xs:enumeration value="number"/>
+          <xs:enumeration value="boolean"/>
+          <xs:enumeration value="object"/>
+          <xs:enumeration value="array"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="format">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="int32"/>
+          <xs:enumeration value="int64"/>
+          <xs:enumeration value="float"/>
+          <xs:enumeration value="double"/>
+          <xs:enumeration value="byte"/>
+          <xs:enumeration value="binary"/>
+          <xs:enumeration value="date"/>
+          <xs:enumeration value="date-time"/>
+          <xs:enumeration value="time"/>
+          <xs:enumeration value="duration"/>
+          <xs:enumeration value="email"/>
+          <xs:enumeration value="idn-email"/>
+          <xs:enumeration value="hostname"/>
+          <xs:enumeration value="idn-hostname"/>
+          <xs:enumeration value="ipv4"/>
+          <xs:enumeration value="ipv6"/>
+          <xs:enumeration value="uri"/>
+          <xs:enumeration value="uri-reference"/>
+          <xs:enumeration value="iri"/>
+          <xs:enumeration value="iri-reference"/>
+          <xs:enumeration value="uuid"/>
+          <xs:enumeration value="uri-template"/>
+          <xs:enumeration value="json-pointer"/>
+          <xs:enumeration value="relative-json-pointer"/>
+          <xs:enumeration value="regex"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="required" type="xs:boolean"/>
+    <xs:attribute name="nullable" type="xs:boolean"/>
+  </xs:complexType>
+  <xs:complexType name="itemsType">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="field" type="fieldType"/>
+      <xs:element name="items" type="itemsType"/>
+    </xs:choice>
+    <xs:attribute name="type">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="string"/>
+          <xs:enumeration value="integer"/>
+          <xs:enumeration value="number"/>
+          <xs:enumeration value="boolean"/>
+          <xs:enumeration value="object"/>
+          <xs:enumeration value="array"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="format">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="int32"/>
+          <xs:enumeration value="int64"/>
+          <xs:enumeration value="float"/>
+          <xs:enumeration value="double"/>
+          <xs:enumeration value="byte"/>
+          <xs:enumeration value="binary"/>
+          <xs:enumeration value="date"/>
+          <xs:enumeration value="date-time"/>
+          <xs:enumeration value="time"/>
+          <xs:enumeration value="duration"/>
+          <xs:enumeration value="email"/>
+          <xs:enumeration value="idn-email"/>
+          <xs:enumeration value="hostname"/>
+          <xs:enumeration value="idn-hostname"/>
+          <xs:enumeration value="ipv4"/>
+          <xs:enumeration value="ipv6"/>
+          <xs:enumeration value="uri"/>
+          <xs:enumeration value="uri-reference"/>
+          <xs:enumeration value="iri"/>
+          <xs:enumeration value="iri-reference"/>
+          <xs:enumeration value="uuid"/>
+          <xs:enumeration value="uri-template"/>
+          <xs:enumeration value="json-pointer"/>
+          <xs:enumeration value="relative-json-pointer"/>
+          <xs:enumeration value="regex"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="nullable" type="xs:boolean"/>
+  </xs:complexType>
+  <xs:complexType name="responsesType">
+    <xs:sequence>
+      <xs:element name="response" type="responseType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="responseType">
+    <xs:choice minOccurs="0" maxOccurs="unbounded">
+      <xs:element name="headers" type="headersType"/>
+      <xs:element name="body" type="bodyType"/>
+      <xs:element name="errorIf" type="errorIfType"/>
+    </xs:choice>
+    <xs:attribute name="status" use="required" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="errorIfType">
+    <xs:attribute name="path" type="xs:string"/>
+    <xs:attribute name="exists" type="xs:boolean"/>
+    <xs:attribute name="equals" type="xs:string"/>
+    <xs:attribute name="contains" type="xs:string"/>
+  </xs:complexType>
+</xs:schema>

@@ -17,7 +17,32 @@ enum CheckErrorCode {
 	SYNTAX_ERROR("syntax-error", "The file is not well-formed XML."),
 
 	/** An element of the file is deeper than 64 levels. */
-	TOO_DEEP("too-deep", "The XML is deeper than 64 levels.");
+	TOO_DEEP("too-deep", "The XML is deeper than 64 levels."),
+
+	/** The invoker format has no element with this name at this place. */
+	UNKNOWN_ELEMENT("unknown-element", "The invoker format has no such element at this place."),
+
+	/** The invoker format has no attribute with this name for the element. */
+	UNKNOWN_ATTRIBUTE("unknown-attribute", "The invoker format has no such attribute for this element."),
+
+	/** An element that the invoker format requires is not in its parent. */
+	MISSING_ELEMENT("missing-element", "A mandatory element is missing."),
+
+	/** An attribute that the invoker format requires is not in its element. */
+	MISSING_ATTRIBUTE("missing-attribute", "A mandatory attribute is missing."),
+
+	/** An element occurs more times at its place than the invoker format permits. */
+	REPEATED_ELEMENT("repeated-element", "The element occurs more times than the invoker format permits."),
+
+	/** An element that the invoker format gives no text has one. */
+	UNEXPECTED_TEXT("unexpected-text", "The element has a text, but the invoker format permits no text in it."),
+
+	/** A value is outside its type, its format, its fixed list or the limits of its text. */
+	INVALID_VALUE("invalid-value",
+			"The value is outside its type, its format, its fixed list or the limits of its text."),
+
+	/** An element has the same name, ID or status as an earlier element on its level. */
+	DUPLICATE_VALUE("duplicate-value", "Another element on the same level has the same name, ID or status.");
 
 	private final String code;
 

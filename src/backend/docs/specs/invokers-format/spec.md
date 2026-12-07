@@ -10,7 +10,7 @@ The invoker files of OpenCelium 5 have different placeholder forms and no strict
 The feature defines the invoker format and the check endpoint. The format has 1 model in 2 forms with the same names:
 
 - The **XML form** is for the files that an OpenCelium user uploads and downloads.
-- The **JSON form** is for the REST API and the frontend.
+- The **JSON form** is for the REST API.
 
 The XML form has no namespace: `formatVersion` gives the version. Child elements can be in any order. The repository holds the XSD file and the JSON schema. The JSON form follows these rules:
 
@@ -107,7 +107,7 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check 
   1. `public`: the connector form shows the value. Only it has a default value, the element text.
   2. `protected`: the connector form shows an empty field.
   3. `private`: the connector form does not show the item.
-- A **type** is `string`, `integer`, `number`, `boolean`, `object` or `array`. The type is optional. `nullable="true"` permits null.
+- An optional **type** is `string`, `integer`, `number`, `boolean`, `object` or `array`. `nullable="true"` permits null. A number has 1000 characters or less.
 - The attribute `format` makes a type more exact, and `binary` marks a file of a multipart body. Its values come from OpenAPI 3.0 and JSON Schema 2020-12, for the same types, without `password`.
 - An **operation** has an ID, a name, an optional description, a request and the responses. The optional attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
 - A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
@@ -149,10 +149,10 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check 
 An incorrect part breaks a rule of its term.
 
 - **IVF-03** Given an incorrect file structure, when core examines it, then the check result must name each error.
-  1. An unknown element or attribute.
+  1. An unknown or repeated part.
   2. No mandatory element or attribute.
-  3. A value outside its type, `format` or fixed list.
-  4. 2 equal names, IDs or statuses on 1 level.
+  3. A value outside its type, fixed list or `int32`/`int64` range.
+  4. Equal names, IDs or statuses on 1 level.
 - **IVF-04** Given an incorrect ID, item, placeholder or URL, when core examines it, then the check result must name each error.
 - **IVF-10** Given an incorrect parameter or header, when core examines the file, then the check result must name each error.
 - **IVF-06** Given an incorrect body or field, when core examines the file, then the check result must name each error.

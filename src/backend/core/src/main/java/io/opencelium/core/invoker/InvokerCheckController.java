@@ -3,6 +3,7 @@ package io.opencelium.core.invoker;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.apache.commons.logging.Log;
@@ -85,15 +86,29 @@ class InvokerCheckController {
 	}
 
 	/**
-	 * The JSON form of a check result: {@code errors} is only in the result of a file with errors.
+	 * The JSON form of a check result: {@code invoker} is only in the result of a valid file, and {@code errors} is
+	 * only in the result of a file with errors.
 	 *
-	 * @param valid  {@code true} when the file has no error
-	 * @param errors the errors of the file
+	 * @param valid   {@code true} when the file has no error
+	 * @param invoker the JSON form of the invoker
+	 * @param errors  the errors of the file
 	 */
-	record CheckResponse(boolean valid, @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ErrorField> errors) {
+	record CheckResponse(boolean valid, @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> invoker,
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<ErrorField> errors) {
 
 		static CheckResponse of(CheckResult result) {
-			return new CheckResponse(result.valid(), result.errors().stream().map(ErrorField::of).toList());
+			Map<String, Object> invoker = result.valid() ? InvokerJsonForm.of(result.invoker()) : null;
+			return new CheckResponse(result.valid(), invoker, result.errors().stream().map(ErrorField::of).toList());
+		}
+
+		/**
+		 * Without the JSON form and the errors: Spring writes the body of a response to the log at the level DEBUG, and
+		 * the JSON form holds the values of the file, which can be credentials.
+		 */
+		@Override
+		public String toString() {
+			return "CheckResponse[valid=" + valid + ", invoker=" + (invoker == null ? "absent" : "present")
+					+ ", errors=" + errors.size() + "]";
 		}
 
 	}

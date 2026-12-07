@@ -26,6 +26,25 @@ class CheckErrorCodeTest {
 			.isEqualTo(message);
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			unknown-element   | The invoker format has no such element at this place.
+			unknown-attribute | The invoker format has no such attribute for this element.
+			missing-element   | A mandatory element is missing.
+			missing-attribute | A mandatory attribute is missing.
+			repeated-element  | The element occurs more times than the invoker format permits.
+			unexpected-text   | The element has a text, but the invoker format permits no text in it.
+			invalid-value     | The value is outside its type, its format, its fixed list or the limits of its text.
+			duplicate-value   | Another element on the same level has the same name, ID or status.
+			""")
+	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfTheStructure(String code, String message) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.isEqualTo(message);
+	}
+
 	@Test
 	void codeHasOnlyLowerCaseLettersAndHyphensForEachErrorCode() {
 		assertThat(CheckErrorCode.values()).extracting(CheckErrorCode::code)

@@ -1,12 +1,17 @@
 package io.opencelium.core.invoker;
 
+import java.util.List;
+
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.core.settings.SettingReader;
 
 /**
  * The check of an invoker file. It gives the check result of the bytes of 1 file and the largest size that a file can
- * have. It keeps nothing and sends no request, so each check stands alone.
+ * have. It reads the file once. A file that is not safe and well-formed XML has its error and no more. Else the check
+ * examines the structure of the file, and a valid file gets its invoker model. It keeps nothing and sends no request,
+ * so each check stands alone.
  */
 @Service
 final class InvokerCheckService {
@@ -16,6 +21,8 @@ final class InvokerCheckService {
 	private final SettingReader settings;
 
 	private final InvokerFileParser parser;
+
+	private final InvokerStructure structure = new InvokerStructure(InvokerFormat.version1());
 
 	InvokerCheckService(SettingReader settings, InvokerFileParser parser) {
 		this.settings = settings;
@@ -37,7 +44,14 @@ final class InvokerCheckService {
 	 * @return the check result of the file
 	 */
 	CheckResult check(byte[] file) {
-		return new CheckResult(parser.parse(file));
+		return switch (parser.read(file)) {
+			case ParsedFile.Refused refused -> CheckResult.invalid(List.of(refused.error()));
+			case ParsedFile.Tree tree -> {
+				List<CheckError> errors = structure.examine(tree.root());
+				yield errors.isEmpty() ? CheckResult.valid(InvokerModelBuilder.build(tree.root()))
+						: CheckResult.invalid(errors);
+			}
+		};
 	}
 
 }

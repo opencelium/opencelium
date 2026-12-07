@@ -2,9 +2,9 @@ package io.opencelium.core.invoker;
 
 import java.io.ByteArrayInputStream;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
-import java.util.Optional;
 
 import javax.xml.XMLConstants;
 import javax.xml.stream.Location;
@@ -16,13 +16,15 @@ import javax.xml.stream.XMLStreamReader;
 import org.springframework.stereotype.Component;
 
 /**
- * The XML reader of an invoker file. It refuses a document type definition, reads no external entity or resource,
- * and stops at an element deeper than 64 levels.
+ * The XML reader of an invoker file. It reads the file in 1 pass: it refuses a document type definition, reads no
+ * external entity or resource, stops at an element deeper than 64 levels, and builds the element tree. The result is
+ * the tree or the 1 error that stopped the read.
  * <p>
  * The reader stops at the first error, so a file has 1 error at most. The line of an error is the line where the
  * reader stands when it finds the error: for an element, that is the line where its start tag ends. The text of an
  * exception of the XML parser can name a part of the file, for example an element or an entity, so only the line
- * number of the exception is used, and the text goes nowhere.
+ * number of the exception is used, and the text goes nowhere. The tree makes no judgment: an element that the invoker
+ * format does not know is in the tree too.
  */
 @Component
 class InvokerFileParser {
@@ -35,44 +37,48 @@ class InvokerFileParser {
 	 * @return the errors of the file; empty when the file is safe and well-formed XML
 	 */
 	List<CheckError> parse(byte[] file) {
-		Deque<String> open = new ArrayDeque<>();
-		try {
-			return firstError(file, open).map(List::of).orElse(List.of());
-		}
-		catch (XMLStreamException ex) {
-			return List.of(new CheckError(lineOf(ex.getLocation()), pathOf(open), CheckErrorCode.SYNTAX_ERROR));
-		}
+		return switch (read(file)) {
+			case ParsedFile.Tree _ -> List.of();
+			case ParsedFile.Refused refused -> List.of(refused.error());
+		};
 	}
 
 	/**
-	 * Reads the file event by event until the first error.
-	 *
-	 * @param open the names of the open elements, the root element first; at an exception it holds the elements that
-	 *             are still open at the error
+	 * @param file the bytes of 1 invoker file
+	 * @return the element tree of the file; the error when the file is not safe and well-formed XML
 	 */
-	private static Optional<CheckError> firstError(byte[] file, Deque<String> open) throws XMLStreamException {
-		XMLStreamReader reader = newFactory().createXMLStreamReader(new ByteArrayInputStream(file));
+	ParsedFile read(byte[] file) {
+		OpenElements open = new OpenElements();
 		try {
-			while (reader.hasNext()) {
-				switch (reader.next()) {
-					case XMLStreamConstants.DTD -> {
-						return Optional.of(errorAt(CheckErrorCode.DOCTYPE_NOT_ALLOWED, reader, open));
-					}
-					case XMLStreamConstants.START_ELEMENT -> {
-						open.addLast(reader.getLocalName());
-						if (open.size() > MAX_DEPTH) {
-							return Optional.of(errorAt(CheckErrorCode.TOO_DEEP, reader, open));
+			XMLStreamReader reader = newFactory().createXMLStreamReader(new ByteArrayInputStream(file));
+			try {
+				while (reader.hasNext()) {
+					switch (reader.next()) {
+						case XMLStreamConstants.DTD -> {
+							return refused(CheckErrorCode.DOCTYPE_NOT_ALLOWED, reader, open);
+						}
+						case XMLStreamConstants.START_ELEMENT -> {
+							open.start(reader);
+							if (open.depth() > MAX_DEPTH) {
+								return refused(CheckErrorCode.TOO_DEEP, reader, open);
+							}
+						}
+						case XMLStreamConstants.CHARACTERS, XMLStreamConstants.CDATA, XMLStreamConstants.SPACE ->
+							open.text(reader.getText());
+						case XMLStreamConstants.END_ELEMENT -> open.end();
+						default -> {
 						}
 					}
-					case XMLStreamConstants.END_ELEMENT -> open.removeLast();
-					default -> {
-					}
 				}
+				return new ParsedFile.Tree(open.root());
 			}
-			return Optional.empty();
+			finally {
+				reader.close();
+			}
 		}
-		finally {
-			reader.close();
+		catch (XMLStreamException ex) {
+			return new ParsedFile.Refused(
+					new CheckError(lineOf(ex.getLocation()), open.path(), CheckErrorCode.SYNTAX_ERROR));
 		}
 	}
 
@@ -92,8 +98,8 @@ class InvokerFileParser {
 		return factory;
 	}
 
-	private static CheckError errorAt(CheckErrorCode code, XMLStreamReader reader, Deque<String> open) {
-		return new CheckError(lineOf(reader.getLocation()), pathOf(open), code);
+	private static ParsedFile refused(CheckErrorCode code, XMLStreamReader reader, OpenElements open) {
+		return new ParsedFile.Refused(new CheckError(lineOf(reader.getLocation()), open.path(), code));
 	}
 
 	/** The line from 1; 1 also when the reader gives no position. */
@@ -101,9 +107,105 @@ class InvokerFileParser {
 		return location == null ? 1 : Math.max(1, location.getLineNumber());
 	}
 
-	/** The element path in the XPath form, or {@code null} when no element is open. */
-	private static String pathOf(Deque<String> open) {
-		return open.isEmpty() ? null : "/" + String.join("/", open);
+	/**
+	 * The elements that are open while the reader goes through the file, the root element first, and the root element
+	 * when it has closed. An element becomes an {@link XmlElement} when it closes, and then it is part of its parent.
+	 * At an exception the elements that are still open are the elements of the error path.
+	 */
+	private static final class OpenElements {
+
+		private final Deque<Open> open = new ArrayDeque<>();
+
+		private XmlElement root;
+
+		int depth() {
+			return open.size();
+		}
+
+		void start(XMLStreamReader reader) {
+			int count = reader.getAttributeCount();
+			String[] attributes = new String[2 * count];
+			for (int i = 0; i < count; i++) {
+				attributes[2 * i] = reader.getAttributeLocalName(i);
+				String value = reader.getAttributeValue(i);
+				attributes[2 * i + 1] = value.isEmpty() ? "" : value;
+			}
+			open.addLast(new Open(reader.getLocalName(), lineOf(reader.getLocation()), attributes));
+		}
+
+		/** A text outside the root element is no part of an element; the reader refuses it before. */
+		void text(String text) {
+			if (!open.isEmpty()) {
+				open.getLast().text(text);
+			}
+		}
+
+		void end() {
+			XmlElement element = open.removeLast().build();
+			if (open.isEmpty()) {
+				root = element;
+			}
+			else {
+				open.getLast().add(element);
+			}
+		}
+
+		XmlElement root() {
+			return root;
+		}
+
+		/** The element path in the XPath form, or {@code null} when no element is open. */
+		String path() {
+			if (open.isEmpty()) {
+				return null;
+			}
+			StringBuilder path = new StringBuilder();
+			for (Open element : open) {
+				path.append('/').append(element.name);
+			}
+			return path.toString();
+		}
+
+	}
+
+	/** An element while the reader is inside it. */
+	private static final class Open {
+
+		private final String name;
+
+		private final int line;
+
+		private final String[] attributes;
+
+		private StringBuilder text;
+
+		private List<XmlElement> children;
+
+		Open(String name, int line, String[] attributes) {
+			this.name = name;
+			this.line = line;
+			this.attributes = attributes;
+		}
+
+		void text(String chunk) {
+			if (text == null) {
+				text = new StringBuilder(chunk.length());
+			}
+			text.append(chunk);
+		}
+
+		void add(XmlElement child) {
+			if (children == null) {
+				children = new ArrayList<>();
+			}
+			children.add(child);
+		}
+
+		XmlElement build() {
+			XmlElement[] childArray = children == null ? new XmlElement[0] : children.toArray(new XmlElement[0]);
+			return new XmlElement(name, line, attributes, text == null ? "" : text.toString(), childArray);
+		}
+
 	}
 
 }
