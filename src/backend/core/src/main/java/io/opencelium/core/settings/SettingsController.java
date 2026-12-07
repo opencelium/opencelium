@@ -7,7 +7,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -24,10 +23,12 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.settings.SettingsService.SettingValue;
 
 /**
- * The settings API of the installation. A read and a change give 1 field for each setting key, with the value and a
- * mark that tells if the value is the default. A change is 1 JSON object of setting keys and new values; the value
- * {@code null} resets a setting to its default. Each endpoint of the class needs the permission rule of the
- * installation admin, so an endpoint that a later change adds is not open to other users by mistake.
+ * The settings API of the installation. A read and a change give 1 field for each setting group: the part of a setting
+ * key before its dot. Its value is 1 JSON object with the name and the value of each setting of the group, for example
+ * {@code {"broker": {"port": 5672}}}; a setting without a value has {@code null}. A change has the same form and gives
+ * only the settings that change; the value {@code null} resets a setting to its default. Each endpoint of the class
+ * needs the permission rule of the installation admin, so an endpoint that a later change adds is not open to other
+ * users by mistake.
  * <p>
  * A change reads its body itself, and not as a request body of Spring MVC: Spring MVC reads such a body before the
  * method security examines the rule. Thus a user without the permission gets 403 before core reads a byte of the
@@ -64,18 +65,19 @@ class SettingsController {
 	}
 
 	@GetMapping(PATH)
-	public ResponseEntity<Map<String, SettingField>> read() {
-		return ResponseEntity.ok(fieldsOf(settings.read()));
+	public ResponseEntity<Map<String, Map<String, Object>>> read() {
+		return ResponseEntity.ok(groupsOf(settings.read()));
 	}
 
 	/**
 	 * @param body the body of the request, which the method reads only after the method security passed the rule
-	 * @throws InvalidSettingsException   when a setting key is unknown or a value is not valid; nothing changes
+	 * @throws InvalidSettingsException   when a field is not a setting group, a setting group is not a JSON object, a
+	 *                                    setting key is unknown or a value is not valid; nothing changes
 	 * @throws UnreadableChangeException when the body is not 1 JSON object or is too long; nothing changes
 	 */
 	@PatchMapping(path = PATH, consumes = { MediaType.APPLICATION_JSON_VALUE, MERGE_PATCH_JSON })
-	public ResponseEntity<Map<String, SettingField>> change(InputStream body) throws IOException {
-		return ResponseEntity.ok(fieldsOf(settings.change(changesOf(body))));
+	public ResponseEntity<Map<String, Map<String, Object>>> change(InputStream body) throws IOException {
+		return ResponseEntity.ok(groupsOf(settings.change(changesOf(body))));
 	}
 
 	@ExceptionHandler(InvalidSettingsException.class)
@@ -116,20 +118,18 @@ class SettingsController {
 		}
 	}
 
-	private static Map<String, SettingField> fieldsOf(List<SettingValue> values) {
-		Map<String, SettingField> fields = new LinkedHashMap<>();
-		for (SettingValue setting : values) {
-			fields.put(setting.key(), new SettingField(setting.value(), setting.isDefault()));
-		}
-		return fields;
-	}
-
 	/**
-	 * @param value     the value; {@code null} when the setting has no value
-	 * @param isDefault {@code true} when the database has no value for the setting, so the default applies
+	 * Each setting in the object of its setting group, in the order of the setting keys. A setting without a value
+	 * keeps its field with {@code null}, so that a read shows each setting that a change can give.
 	 */
-	record SettingField(Object value, @JsonProperty("default") boolean isDefault) {
-
+	private static Map<String, Map<String, Object>> groupsOf(List<SettingValue> values) {
+		Map<String, Map<String, Object>> groups = new LinkedHashMap<>();
+		for (SettingValue setting : values) {
+			int dot = setting.key().indexOf('.');
+			groups.computeIfAbsent(setting.key().substring(0, dot), group -> new LinkedHashMap<>())
+				.put(setting.key().substring(dot + 1), setting.value());
+		}
+		return groups;
 	}
 
 	/**
@@ -146,7 +146,7 @@ class SettingsController {
 	}
 
 	/**
-	 * @param key     an incorrect setting key of the change
+	 * @param key     an incorrect setting group or setting key of the change
 	 * @param problem {@code unknown-key}, {@code invalid-value}, or the problem code that the rule of a feature gave
 	 */
 	record ErrorField(String key, String problem) {

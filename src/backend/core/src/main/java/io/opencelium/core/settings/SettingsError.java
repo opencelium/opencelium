@@ -11,14 +11,16 @@ import org.springframework.http.ProblemDetail;
 enum SettingsError {
 
 	/**
-	 * A change with an unknown setting key or a value that is not valid. The field {@value #ERRORS_FIELD} names each
-	 * such setting key with its problem.
+	 * A change with an unknown setting group or setting key, a setting group that is not a JSON object, or a value that
+	 * is not valid. The field {@value #ERRORS_FIELD} names each such group or key with its problem.
 	 */
 	INVALID_SETTINGS("invalid-settings",
-			"The change has an unknown setting key or a value that is not valid. The field errors names each one."),
+			"The change has an unknown setting group or setting key, or a value that is not valid. The field errors "
+					+ "names each one."),
 
 	/** A change whose body is not 1 JSON object. */
-	BAD_REQUEST("bad-request", "The body must be 1 JSON object of setting keys and values.");
+	BAD_REQUEST("bad-request",
+			"The body must be 1 JSON object of setting groups, each with the names and values of its settings.");
 
 	static final String CODE_FIELD = "code";
 

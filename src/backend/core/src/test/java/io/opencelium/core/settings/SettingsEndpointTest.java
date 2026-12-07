@@ -101,7 +101,7 @@ class SettingsEndpointTest {
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("host", "password", "port",
 				"username", "virtual-host");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
-		assertThat(read).bodyText().doesNotContain("\"default\"", "\"value\"", "broker.");
+		assertThat(read).bodyText().doesNotContain("broker.");
 	}
 
 	@Test
@@ -149,6 +149,22 @@ class SettingsEndpointTest {
 		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5673);
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
 		assertThat(read).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5673);
+	}
+
+	@Test
+	void patchKeepsTheOtherSettingsOfTheGroupWhenTheChangeGivesOneSettingOfIt() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(SettingsRequests.change(mvc, admin, "{\"broker\": {\"host\": \"rabbit.internal\", \"port\": 5673}}"))
+			.as("the change before the request").hasStatusOk();
+
+		MvcTestResult change = SettingsRequests.change(mvc, admin, "{\"broker\": {\"port\": 5674}}");
+
+		assertThat(change).hasStatusOk();
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.host")).isEqualTo("rabbit.internal");
+		assertThat(change).bodyJson().extractingPath(valuePath("broker.port")).isEqualTo(5674);
+		Document broker = mongo.getCollection("settings").find(new Document("_id", "installation")).first()
+				.get("broker", Document.class);
+		assertThat(broker).isEqualTo(new Document("host", "rabbit.internal").append("port", 5674));
 	}
 
 	@Test
@@ -218,7 +234,7 @@ class SettingsEndpointTest {
 	}
 
 	@Test
-	void patchNamesTheGroupErrorAndTheValueErrorTogetherAndChangesNothing() {
+	void patchNamesEachErrorAndChangesNothingWhenAGroupAndAValueOfAnotherGroupAreNotValid() {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				"{\"totp\": {\"max-wrong-codes\": 0}, \"broker\": null, \"invokers\": {\"max-size-mb\": 2}}");
 
