@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 import io.opencelium.core.config.DeploymentMode;
+import io.opencelium.core.settings.SettingList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -15,6 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The rule of the OIDC login strategy for the OIDC providers of a change: an issuer URL with HTTPS, a provider ID that
  * can be a part of a path, and no OIDC provider in the cloud mode. The items of the cases have the form of a change
  * that the list of the setting accepts.
+ * <p>
+ * Each field of an OIDC provider except the client secret has an example for the template of the settings API, and an
+ * OIDC provider made of the examples passes the rule: a Keycloak provider with an HTTPS issuer URL.
  */
 class OidcProvidersTest {
 
@@ -94,6 +98,44 @@ class OidcProvidersTest {
 		var cloud = new OidcProviders(DeploymentMode.CLOUD);
 
 		assertThat(cloud.validate(List.of(provider("kc", ISSUER_URL)))).isFalse();
+	}
+
+	@Test
+	void itemsHaveAnExampleForEachFieldAndNullWhenTheFieldIsTheClientSecret() {
+		Map<String, Object> examples = examplesOf(OidcProviders.ITEMS);
+
+		assertThat(examples).containsEntry("client-secret", null);
+		examples.remove("client-secret");
+		assertThat(examples).as("the examples of the fields that are not a secret").isNotEmpty()
+			.doesNotContainValue(null);
+	}
+
+	@Test
+	void validateAcceptsTheItemOfTheExamplesWhenTheModeIsSelfHost() {
+		Map<String, Object> item = examplesOf(OidcProviders.ITEMS);
+		item.remove("client-secret");
+
+		assertThat(selfHost.validate(List.of(item))).isTrue();
+	}
+
+	@Test
+	void itemsHaveTheExampleOfAKeycloakProviderInTheOrderOfTheFields() {
+		Map<String, Object> expected = new LinkedHashMap<>();
+		expected.put("id", "keycloak");
+		expected.put("display-name", "Keycloak");
+		expected.put("issuer-url", "https://login.example.com/realms/main");
+		expected.put("client-id", "opencelium");
+		expected.put("client-secret", null);
+		expected.put("email-link", false);
+
+		assertThat(examplesOf(OidcProviders.ITEMS)).containsExactlyEntriesOf(expected);
+	}
+
+	/** The example of each field of the list, by the name of the field, in the order of the fields. */
+	private static Map<String, Object> examplesOf(SettingList list) {
+		Map<String, Object> examples = new LinkedHashMap<>();
+		list.fields().forEach(field -> examples.put(field.name(), field.example()));
+		return examples;
 	}
 
 	/** An OIDC provider of a change with each field, as the JSON parser gives it, with a new random client secret. */

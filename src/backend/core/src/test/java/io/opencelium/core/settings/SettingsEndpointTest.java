@@ -2,7 +2,10 @@ package io.opencelium.core.settings;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import org.bson.Document;
 import org.bson.types.Binary;
@@ -24,6 +27,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -43,6 +48,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * changes nothing. An OpenCelium user without the admin role gets {@code access-denied}, and a request without a
  * session JWT gets the status code 401 and no body. The limit of the wrong codes of the TOTP block,
  * {@code totp.max-wrong-codes}, is a setting of the installation: 1 to 10, with the default 5.
+ * <p>
+ * The templates give 1 item of each list setting in the object of its setting group, as a read does: each field of the
+ * item is 1 JSON object with its default and its example, in the order of the fields of a read. A secret field has no
+ * example. A setting group without a list setting is not in the templates. The templates need the admin role too.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -53,6 +62,22 @@ class SettingsEndpointTest {
 
 	/** The limit of the wrong codes of the TOTP block: 1 to 10, with the default 5. */
 	private static final String TOTP_LIMIT = "totp.max-wrong-codes";
+
+	/** The fields of an item of the LDAP configuration, in the order of a read. */
+	private static final List<String> LDAP_FIELDS = List.of("id", "server-urls", "bind-dn", "bind-password",
+			"user-search-base", "user-search-filter", "username-attribute", "email-attribute", "plain-ldap",
+			"timeout-seconds");
+
+	/** The fields of an OIDC provider, in the order of a read. */
+	private static final List<String> OIDC_FIELDS = List.of("id", "display-name", "issuer-url", "client-id",
+			"client-secret", "email-link");
+
+	/** The JSON parser of the templates; it keeps the order of the fields of an object. */
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private static final TypeReference<Map<String, Map<String, Map<String, Map<String, Object>>>>> TEMPLATES =
+			new TypeReference<>() {
+			};
 
 	@TempDir
 	static Path dataDir;
@@ -466,12 +491,107 @@ class SettingsEndpointTest {
 	}
 
 	@Test
+	void templatesGivesOneItemOfEachListSettingInTheObjectOfItsGroupWhenTheUserIsAnAdmin() {
+		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(templates).hasStatusOk();
+		Map<String, Map<String, Map<String, Map<String, Object>>>> groups = templatesOf(templates);
+		assertThat(groups).as("the groups with a list setting").containsOnlyKeys("ldap", "oidc");
+		assertThat(groups.get("ldap")).containsOnlyKeys("directories");
+		assertThat(groups.get("oidc")).containsOnlyKeys("providers");
+		assertThat(groups.get("ldap").get("directories").keySet()).containsExactlyElementsOf(LDAP_FIELDS);
+		assertThat(groups.get("oidc").get("providers").keySet()).containsExactlyElementsOf(OIDC_FIELDS);
+		assertThat(groups.get("ldap").get("directories"))
+			.allSatisfy((name, field) -> assertThat(field).as("the field %s", name).containsOnlyKeys("default",
+					"example"));
+		assertThat(groups.get("oidc").get("providers"))
+			.allSatisfy((name, field) -> assertThat(field).as("the field %s", name).containsOnlyKeys("default",
+					"example"));
+	}
+
+	@Test
+	void templatesGivesTheDefaultOfEachFieldOrNullWhenTheFieldHasNoDefault() {
+		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(templates).hasStatusOk();
+		Map<String, Map<String, Map<String, Map<String, Object>>>> groups = templatesOf(templates);
+		Map<String, Object> ldapDefaults = withoutValues(LDAP_FIELDS);
+		ldapDefaults.put("plain-ldap", false);
+		ldapDefaults.put("timeout-seconds", 5);
+		Map<String, Object> oidcDefaults = withoutValues(OIDC_FIELDS);
+		oidcDefaults.put("email-link", false);
+		assertThat(valuesOf(groups.get("ldap").get("directories"), "default")).isEqualTo(ldapDefaults);
+		assertThat(valuesOf(groups.get("oidc").get("providers"), "default")).isEqualTo(oidcDefaults);
+	}
+
+	@Test
+	void templatesGivesAnExampleForEachFieldAndNullWhenTheFieldIsASecret() {
+		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(templates).hasStatusOk();
+		Map<String, Map<String, Map<String, Map<String, Object>>>> groups = templatesOf(templates);
+		Map<String, Object> ldapExamples = valuesOf(groups.get("ldap").get("directories"), "example");
+		Map<String, Object> oidcExamples = valuesOf(groups.get("oidc").get("providers"), "example");
+		assertThat(ldapExamples).containsEntry("bind-password", null);
+		assertThat(oidcExamples).containsEntry("client-secret", null);
+		ldapExamples.remove("bind-password");
+		oidcExamples.remove("client-secret");
+		assertThat(ldapExamples).as("the examples of the fields that are not a secret").isNotEmpty()
+			.doesNotContainValue(null);
+		assertThat(oidcExamples).as("the examples of the fields that are not a secret").isNotEmpty()
+			.doesNotContainValue(null);
+	}
+
+	@Test
+	void templatesGivesAccessDeniedWhenTheUserHasNoAdminRole() {
+		String password = "Pw-" + UUID.randomUUID();
+		UserFixture.aUser("erin", password).storeIn(tenantRunner, documents);
+		MvcTestResult login = LoginRequests.logIn(mvc, "erin", password);
+		assertThat(login).as("the login of a user without a role").hasStatusOk();
+
+		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOf(login));
+
+		LoginRequests.assertProblem(templates, HttpStatus.FORBIDDEN, "access-denied");
+		assertThat(templates).bodyJson().extractingPath("$.instance").isEqualTo(SettingsRequests.TEMPLATES_PATH);
+		assertThat(templates).bodyText().doesNotContain("directories").doesNotContain("providers");
+	}
+
+	@Test
+	void templatesGivesStatus401WithoutABodyWhenTheRequestHasNoToken() {
+		MvcTestResult templates = mvc.get().uri(SettingsRequests.TEMPLATES_PATH).exchange();
+
+		assertThat(templates).hasStatus(HttpStatus.UNAUTHORIZED).headers().hasHeaderSatisfying(
+				HttpHeaders.WWW_AUTHENTICATE,
+				values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
+		assertThat(templates).bodyText().isEmpty();
+	}
+
+	@Test
 	void getGivesStatus401WithoutABodyWhenTheRequestHasNoToken() {
 		MvcTestResult read = mvc.get().uri(SettingsRequests.PATH).exchange();
 
 		assertThat(read).hasStatus(HttpStatus.UNAUTHORIZED).headers().hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
 				values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
 		assertThat(read).bodyText().isEmpty();
+	}
+
+	/** The body of the templates: each setting group, each list setting, each field and its default and example. */
+	private static Map<String, Map<String, Map<String, Map<String, Object>>>> templatesOf(MvcTestResult templates) {
+		return JSON.readValue(LoginRequests.bodyOf(templates), TEMPLATES);
+	}
+
+	/** The value of 1 property of each field of a template, by the name of the field, in the order of the fields. */
+	private static Map<String, Object> valuesOf(Map<String, Map<String, Object>> fields, String property) {
+		Map<String, Object> values = new LinkedHashMap<>();
+		fields.forEach((name, field) -> values.put(name, field.get(property)));
+		return values;
+	}
+
+	/** Each name with the value {@code null}, in the order of the names. */
+	private static Map<String, Object> withoutValues(List<String> names) {
+		Map<String, Object> values = new LinkedHashMap<>();
+		names.forEach(name -> values.put(name, null));
+		return values;
 	}
 
 	private static String limitBody(int limit) {

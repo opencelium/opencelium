@@ -12,12 +12,20 @@ public final class SettingsRequests {
 
 	public static final String PATH = "/api/settings";
 
+	/** The path of the templates of the list settings. */
+	public static final String TEMPLATES_PATH = PATH + "/templates";
+
 	private SettingsRequests() {
 	}
 
 	/** A read of the settings, with the token as the bearer token. */
 	public static MvcTestResult read(MockMvcTester mvc, String token) {
 		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
+	}
+
+	/** A read of the templates of the list settings, with the token as the bearer token. */
+	public static MvcTestResult templates(MockMvcTester mvc, String token) {
+		return mvc.get().uri(TEMPLATES_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).exchange();
 	}
 
 	/** A change of the settings with the JSON body, as the HTTP client sends it, with the token as the bearer token. */

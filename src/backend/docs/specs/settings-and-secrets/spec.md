@@ -24,7 +24,8 @@ These terms apply in this specification:
 - The **database value** of a setting is the value that the database keeps for it. A setting without a database value has its default.
 - An **installation setting** applies to the whole installation. A **tenant setting** applies to 1 tenant. Each setting of this feature is an installation setting.
 - A **secret setting** is a setting key that refers to a secret (section 6.4). The settings service keeps a secret reference for it, and the secret storage keeps the ciphertext.
-- The **settings API** is the endpoint `GET/PATCH /api/settings` (decision 19). A **settings request** is a request to this endpoint.
+- A **list setting** has a list of items as its value, for example `oidc.providers`. Each item of the list has the same fields.
+- The **settings API** is the endpoints `GET/PATCH /api/settings` and `GET /api/settings/templates` (decision 19). A **settings request** is a request to 1 of these endpoints.
 - A **core instance** is 1 process of `oc-app.jar`.
 - A **control character** is a character from U+0000 to U+001F, a character from U+007F to U+009F, or a bidi control: U+202A to U+202E and U+2066 to U+2069. The start of core and the setup wizard use the same list.
 
@@ -48,6 +49,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   2. A setting without a value has the value `null`.
   3. The response does not show if a value is the default.
   4. A new installation has no database value.
+  5. `GET /api/settings/templates` gives 1 item of each list setting, in the form of a read. Each field of the item is a JSON object with `default` and `example`. `default` is the default of the field, or `null`. `example` is a valid value that shows the form of the field, or `null` for a secret.
 - **SS-02** Given a valid value, when an admin changes a setting, then core must return the new value without a restart. These rules apply to the change:
   1. The next read through each core instance returns the new value.
   2. If the new value is the default, core deletes the database value.

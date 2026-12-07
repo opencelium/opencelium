@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.settings.SettingsService.SettingTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -27,6 +28,10 @@ import static org.mockito.Mockito.when;
  * when the database has no value. A stored value that is not a number, and an integer setting without a value and
  * without a default, stop the read with an error that names the setting key; a setting key that is not an integer
  * setting has no integer.
+ * <p>
+ * The templates of the settings API give 1 template for each list setting, in the order of the setting keys: the
+ * fields of 1 item of the list in their order, each with its default and its example. A setting that is not a list
+ * setting has no template.
  */
 class SettingsServiceReadTest {
 
@@ -107,6 +112,38 @@ class SettingsServiceReadTest {
 	}
 
 	@Test
+	void templatesGivesOneTemplateForEachListSettingInTheOrderOfTheSettingKeys() {
+		SettingDefinition sinks = new SettingDefinition("audit.sinks", SettingType.LIST, List.of(), 0, 5,
+				new SettingList(List.of(new SettingList.ItemField("id", SettingType.TEXT, null, 1, 20),
+						new SettingList.ItemField("url", SettingType.TEXT, null, 1, 200)), "id", null, null),
+				null);
+
+		List<SettingTemplate> templates = serviceOf(ACCOUNTS, BrokerSettings.PORT, sinks).templates();
+
+		assertThat(templates).extracting(SettingTemplate::key).containsExactly("audit.sinks", KEY);
+	}
+
+	@Test
+	void templatesGivesEachFieldOfTheListWithItsDefaultAndItsExampleInTheOrderOfTheFields() {
+		List<SettingList.ItemField> fields = List.of(
+				new SettingList.ItemField("id", SettingType.TEXT, null, 1, 20, null, "erp"),
+				new SettingList.ItemField("address", SettingType.TEXT, null, 1, 200, null, "https://erp.example.com"),
+				new SettingList.ItemField("password", SettingType.SECRET, null, 1, 100, null, null),
+				new SettingList.ItemField("active", SettingType.BOOLEAN, false, 0, 0, null, true));
+		SettingDefinition accounts = new SettingDefinition(KEY, SettingType.LIST, List.of(), 0, 10,
+				new SettingList(fields, "id", "password", "address"), null);
+
+		List<SettingTemplate> templates = serviceOf(accounts, BrokerSettings.PORT).templates();
+
+		assertThat(templates).containsExactly(new SettingTemplate(KEY, fields));
+	}
+
+	@Test
+	void templatesGivesNoTemplateWhenNoSettingIsAListSetting() {
+		assertThat(serviceOf(BrokerSettings.PASSWORD, BrokerSettings.PORT, TIMEOUT).templates()).isEmpty();
+	}
+
+	@Test
 	void integerGivesTheStoredNumberWhenTheDatabaseHasAValue() {
 		storePort(5673);
 
@@ -150,6 +187,11 @@ class SettingsServiceReadTest {
 		when(repository.installationValues()).thenReturn(Optional.empty());
 
 		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> settings.integer("remote.unknown"));
+	}
+
+	/** A settings service with only the setting definitions of the case. */
+	private SettingsService serviceOf(SettingDefinition... definitions) {
+		return new SettingsService(new SettingRegistry(List.of(definitions)), repository, mock(SecretProvider.class));
 	}
 
 	/** The installation settings document with the value in the field of the broker port. */

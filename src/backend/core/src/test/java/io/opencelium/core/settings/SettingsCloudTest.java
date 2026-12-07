@@ -25,9 +25,9 @@ import io.opencelium.core.testsupport.fixture.SessionJwtFixture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * In the cloud mode no OpenCelium user reads or changes a setting of the installation, also an admin of a tenant: a
- * change would apply to each tenant. The session JWT comes from the fixture, because the cloud mode has no login of
- * core.
+ * In the cloud mode no OpenCelium user reads or changes a setting of the installation or reads the templates of the
+ * list settings, also an admin of a tenant: a change would apply to each tenant. The session JWT comes from the
+ * fixture, because the cloud mode has no login of core.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -58,6 +58,16 @@ class SettingsCloudTest {
 
 		LoginRequests.assertProblem(read, HttpStatus.FORBIDDEN, "access-denied");
 		assertThat(read).bodyText().doesNotContain("broker");
+	}
+
+	@Test
+	void templatesGivesAccessDeniedWhenTheModeIsCloud() {
+		String adminOfATenant = SessionJwtFixture.sessionJwt(signature, TenantId.of("tenant-a"), Set.of("ADMIN"));
+
+		MvcTestResult templates = SettingsRequests.templates(mvc, adminOfATenant);
+
+		LoginRequests.assertProblem(templates, HttpStatus.FORBIDDEN, "access-denied");
+		assertThat(templates).bodyText().doesNotContain("directories").doesNotContain("providers");
 	}
 
 	@Test

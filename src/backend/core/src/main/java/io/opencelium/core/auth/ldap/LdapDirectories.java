@@ -76,19 +76,23 @@ final class LdapDirectories implements SettingRule {
 	/**
 	 * The form of the LDAP configuration. The plain-LDAP option is off and the timeout is 5 seconds when an item does
 	 * not give them. The bind password is the secret field, and it belongs to the server URLs: a bind password that an
-	 * item keeps goes only to a server URL that it was given for. The number of server URLs has no fixed limit.
+	 * item keeps goes only to a server URL that it was given for. The number of server URLs has no fixed limit. Each
+	 * field except the bind password has the example of a corporate directory with 1 {@code ldaps} server URL.
 	 */
-	static final SettingList ITEMS = new SettingList(List.of(new ItemField(ID, SettingType.TEXT, null, 1, 40),
-			ItemField.textList(SERVER_URLS, 1, 2048, 1, Integer.MAX_VALUE),
-			new ItemField(BIND_DN, SettingType.TEXT, null, 1, 1024),
+	static final SettingList ITEMS = new SettingList(List.of(
+			new ItemField(ID, SettingType.TEXT, null, 1, 40).withExample("corp"),
+			ItemField.textList(SERVER_URLS, 1, 2048, 1, Integer.MAX_VALUE)
+				.withExample(List.of("ldaps://ldap.example.com:636")),
+			new ItemField(BIND_DN, SettingType.TEXT, null, 1, 1024).withExample("cn=reader,dc=example,dc=com"),
 			new ItemField(BIND_PASSWORD, SettingType.SECRET, null, 1, 1024),
-			new ItemField(USER_SEARCH_BASE, SettingType.TEXT, null, 1, 1024),
-			new ItemField(USER_SEARCH_FILTER, SettingType.TEXT, null, 1, 1024),
-			new ItemField(USERNAME_ATTRIBUTE, SettingType.TEXT, null, 1, 255),
-			new ItemField(EMAIL_ATTRIBUTE, SettingType.TEXT, null, 1, 255),
-			new ItemField(PLAIN_LDAP, SettingType.BOOLEAN, false, 0, 0),
-			new ItemField(TIMEOUT_SECONDS, SettingType.INTEGER, DEFAULT_TIMEOUT_SECONDS, 1, 30)), ID, BIND_PASSWORD,
-			SERVER_URLS);
+			new ItemField(USER_SEARCH_BASE, SettingType.TEXT, null, 1, 1024).withExample("ou=people,dc=example,dc=com"),
+			new ItemField(USER_SEARCH_FILTER, SettingType.TEXT, null, 1, 1024).withExample("(uid={0})"),
+			new ItemField(USERNAME_ATTRIBUTE, SettingType.TEXT, null, 1, 255).withExample("uid"),
+			new ItemField(EMAIL_ATTRIBUTE, SettingType.TEXT, null, 1, 255).withExample("mail"),
+			new ItemField(PLAIN_LDAP, SettingType.BOOLEAN, false, 0, 0).withExample(false),
+			new ItemField(TIMEOUT_SECONDS, SettingType.INTEGER, DEFAULT_TIMEOUT_SECONDS, 1, 30)
+				.withExample(DEFAULT_TIMEOUT_SECONDS)),
+			ID, BIND_PASSWORD, SERVER_URLS);
 
 	private static final String LDAP = "ldap";
 
