@@ -151,7 +151,7 @@ class LoginOptionsEndpointTest {
 	/** Saves the OIDC providers through the settings API as the default admin. */
 	private void saveTheProviders(String... providers) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				"{\"" + KEY + "\": [" + String.join(", ", providers) + "]}");
+				SettingsRequests.changeBody(KEY, "[" + String.join(", ", providers) + "]"));
 		assertThat(change).as("the save of the OIDC providers").hasStatusOk();
 	}
 

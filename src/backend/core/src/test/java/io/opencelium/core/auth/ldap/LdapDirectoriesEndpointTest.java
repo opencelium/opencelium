@@ -37,7 +37,7 @@ import io.opencelium.core.testsupport.fake.FakeLdapDirectory;
 import io.opencelium.core.testsupport.fake.FakeLdapDirectory.Bind;
 import io.opencelium.core.testsupport.fake.SilentLdapServer;
 
-import static io.opencelium.core.testsupport.SettingsRequests.field;
+import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -135,7 +135,7 @@ class LdapDirectoriesEndpointTest {
 				plainLdap(directory(List.of(directory.url(), secondDirectory.url()), bindPassword)));
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field(KEY, "value")).asArray().hasSize(1);
+		assertThat(change).bodyJson().extractingPath(valuePath(KEY)).asArray().hasSize(1);
 		assertThat(change).bodyJson().extractingPath(item("id")).isEqualTo("corp");
 		assertThat(change).bodyJson().extractingPath(item("server-urls")).asArray()
 			.containsExactly(directory.url(), secondDirectory.url());
@@ -145,7 +145,6 @@ class LdapDirectoriesEndpointTest {
 		assertThat(change).bodyJson().extractingPath(item("user-search-filter")).isEqualTo("(uid={0})");
 		assertThat(change).bodyJson().extractingPath(item("username-attribute")).isEqualTo("uid");
 		assertThat(change).bodyJson().extractingPath(item("email-attribute")).isEqualTo("mail");
-		assertThat(change).bodyJson().extractingPath(field(KEY, "default")).isEqualTo(false);
 		assertThat(change).bodyText().doesNotContain(bindPassword);
 	}
 
@@ -238,8 +237,7 @@ class LdapDirectoriesEndpointTest {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(read).hasStatusOk();
-		assertThat(read).bodyJson().extractingPath(field(KEY, "value")).asArray().isEmpty();
-		assertThat(read).bodyJson().extractingPath(field(KEY, "default")).isEqualTo(true);
+		assertThat(read).bodyJson().extractingPath(valuePath(KEY)).asArray().isEmpty();
 	}
 
 	@Test
@@ -265,7 +263,7 @@ class LdapDirectoriesEndpointTest {
 		MvcTestResult change = save(admin);
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field(KEY, "value")).asArray().isEmpty();
+		assertThat(change).bodyJson().extractingPath(valuePath(KEY)).asArray().isEmpty();
 		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
 	}
 
@@ -640,7 +638,8 @@ class LdapDirectoriesEndpointTest {
 	/** A change of the LDAP configuration with the items, as the HTTP client sends it. */
 	@SafeVarargs
 	private MvcTestResult save(String sessionJwt, Map<String, Object>... directories) {
-		return SettingsRequests.change(mvc, sessionJwt, JSON.writeValueAsString(Map.of(KEY, List.of(directories))));
+		return SettingsRequests.change(mvc, sessionJwt,
+				SettingsRequests.changeBody(KEY, JSON.writeValueAsString(List.of(directories))));
 	}
 
 	/**
@@ -678,7 +677,7 @@ class LdapDirectoriesEndpointTest {
 
 	/** The JSON path of a field of the LDAP configuration in a response of the settings API. */
 	private static String item(String field) {
-		return field(KEY, "value[0]['" + field + "']");
+		return valuePath(KEY) + "[0]['" + field + "']";
 	}
 
 	/** The lines of the output that hold the warning of a server URL with {@code ldap}. */

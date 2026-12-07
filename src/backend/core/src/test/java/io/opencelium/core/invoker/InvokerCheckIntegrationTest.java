@@ -39,7 +39,7 @@ import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.UserFixture;
 
-import static io.opencelium.core.testsupport.SettingsRequests.field;
+import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -171,8 +171,7 @@ class InvokerCheckIntegrationTest {
 		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(read).hasStatusOk();
-		assertThat(read).bodyJson().extractingPath(field(MAX_SIZE, "value")).isEqualTo(10);
-		assertThat(read).bodyJson().extractingPath(field(MAX_SIZE, "default")).isEqualTo(true);
+		assertThat(read).bodyJson().extractingPath(valuePath(MAX_SIZE)).isEqualTo(10);
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -195,10 +194,9 @@ class InvokerCheckIntegrationTest {
 		MvcTestResult change = SettingsRequests.change(mvc, admin, limitBody(limit));
 
 		assertThat(change).hasStatusOk();
-		assertThat(change).bodyJson().extractingPath(field(MAX_SIZE, "value")).isEqualTo(limit);
-		assertThat(change).bodyJson().extractingPath(field(MAX_SIZE, "default")).isEqualTo(false);
+		assertThat(change).bodyJson().extractingPath(valuePath(MAX_SIZE)).isEqualTo(limit);
 		MvcTestResult read = SettingsRequests.read(mvc, admin);
-		assertThat(read).bodyJson().extractingPath(field(MAX_SIZE, "value")).isEqualTo(limit);
+		assertThat(read).bodyJson().extractingPath(valuePath(MAX_SIZE)).isEqualTo(limit);
 	}
 
 	private MvcTestResult check(String sessionJwt, byte[] file) {
@@ -216,7 +214,7 @@ class InvokerCheckIntegrationTest {
 	}
 
 	private static String limitBody(int limit) {
-		return "{\"" + MAX_SIZE + "\": " + limit + "}";
+		return SettingsRequests.changeBody(MAX_SIZE, String.valueOf(limit));
 	}
 
 }

@@ -31,9 +31,33 @@ public final class SettingsRequests {
 				.content(body).exchange();
 	}
 
-	/** The JSON path of a field of a setting in a response, for example {@code $['broker.port'].value}. */
-	public static String field(String settingKey, String field) {
-		return "$['" + settingKey + "']." + field;
+	/**
+	 * The JSON path of the value of a setting in a read or in the response to a change: the field of the setting in
+	 * the object of its setting group, for example {@code $['broker']['port']} for the setting key
+	 * {@code broker.port}.
+	 */
+	public static String valuePath(String settingKey) {
+		return "$['" + groupOf(settingKey) + "']['" + nameOf(settingKey) + "']";
+	}
+
+	/**
+	 * The body of a change of 1 setting: the object of its setting group with the field of the setting, for example
+	 * {@code {"broker": {"port": 5673}}} for the setting key {@code broker.port} and the JSON value {@code 5673}.
+	 *
+	 * @param json the value of the setting as JSON text, for example {@code null} for a reset
+	 */
+	public static String changeBody(String settingKey, String json) {
+		return "{\"" + groupOf(settingKey) + "\": {\"" + nameOf(settingKey) + "\": " + json + "}}";
+	}
+
+	/** The setting group of the setting key: the part before its dot. */
+	private static String groupOf(String settingKey) {
+		return settingKey.substring(0, settingKey.indexOf('.'));
+	}
+
+	/** The name of the setting in its setting group: the part of the setting key after its dot. */
+	private static String nameOf(String settingKey) {
+		return settingKey.substring(settingKey.indexOf('.') + 1);
 	}
 
 }

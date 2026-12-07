@@ -28,6 +28,11 @@ final class SettingRegistry {
 		return Optional.ofNullable(definitions.get(key));
 	}
 
+	/** {@code true} when the name is the setting group of a declared setting key. */
+	boolean hasGroup(String name) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
 	/** All definitions. */
 	List<SettingDefinition> definitions() {
 		return List.copyOf(definitions.values());

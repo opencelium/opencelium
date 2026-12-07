@@ -50,7 +50,7 @@ class SettingsServiceFailureTest {
 	void changeDeletesTheNewSecretWhenTheUpdateFails() {
 		when(repository.change(anyMap(), anyCollection())).thenThrow(new IllegalStateException("the database is down"));
 
-		assertThatThrownBy(() -> settings.change(Map.of("broker.password", "Pass-1")))
+		assertThatThrownBy(() -> settings.change(Map.of("broker", Map.of("password", "Pass-1"))))
 				.hasMessage("the database is down");
 
 		assertThat(secrets.stored).hasSize(1);
@@ -67,7 +67,7 @@ class SettingsServiceFailureTest {
 		account.put("address", "https://a.example.com");
 		account.put("password", UUID.randomUUID().toString());
 
-		assertThatThrownBy(() -> listSettings.change(Map.of("remote.accounts", List.of(account))))
+		assertThatThrownBy(() -> listSettings.change(Map.of("remote", Map.of("accounts", List.of(account)))))
 			.isExactlyInstanceOf(IllegalStateException.class)
 			.hasMessage("the database is down");
 
@@ -80,7 +80,7 @@ class SettingsServiceFailureTest {
 		when(repository.change(anyMap(), anyCollection())).thenThrow(new IllegalStateException("the database is down"));
 		secrets.failDeletes = true;
 
-		assertThatThrownBy(() -> settings.change(Map.of("broker.password", "Pass-1")))
+		assertThatThrownBy(() -> settings.change(Map.of("broker", Map.of("password", "Pass-1"))))
 				.hasMessage("the database is down")
 				.satisfies(thrown -> assertThat(thrown.getSuppressed()).singleElement()
 					.extracting(Throwable::getMessage).isEqualTo("the delete failed"));
@@ -95,7 +95,7 @@ class SettingsServiceFailureTest {
 				new Document("password", new Document("owner", "system").append("id", "new-secret")))));
 		secrets.failDeletes = true;
 
-		var after = settings.change(Map.of("broker.password", "Pass-2"));
+		var after = settings.change(Map.of("broker", Map.of("password", "Pass-2")));
 
 		assertThat(after).containsExactly(new SettingsService.SettingValue("broker.password", "****", false));
 		assertThat(secrets.deleted).containsExactly(new SecretReference(TenantId.SYSTEM, "old-secret"));

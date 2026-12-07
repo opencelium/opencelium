@@ -754,7 +754,7 @@ class TotpDisableEndpointTest {
 	/** The default admin changes the setting {@code totp.max-wrong-codes} through the settings API. */
 	private void setTheLimit(int limit) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				"{\"totp.max-wrong-codes\": " + limit + "}");
+				SettingsRequests.changeBody("totp.max-wrong-codes", String.valueOf(limit)));
 		assertThat(change).as("the change of the setting totp.max-wrong-codes to %d", limit).hasStatusOk();
 	}
 

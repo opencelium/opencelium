@@ -20,6 +20,7 @@ These terms apply in this specification:
 - An **admin** is an OpenCelium user with the role `ADMIN`.
 - A **runtime setting** is a configuration value in the database. The code declares it in the setting registry. In this specification "setting" means a runtime setting.
 - A **setting key** is the name of a setting in the settings API, for example `broker.port`.
+- A **setting group** is the part of a setting key before the dot, for example `broker`. Each setting key has 1 dot: `<group>.<name>`.
 - The **database value** of a setting is the value that the database keeps for it. A setting without a database value has its default.
 - An **installation setting** applies to the whole installation. A **tenant setting** applies to 1 tenant. Each setting of this feature is an installation setting.
 - A **secret setting** is a setting key that refers to a secret (section 6.4). The settings service keeps a secret reference for it, and the secret storage keeps the ciphertext.
@@ -42,14 +43,22 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 ### The settings
 
-- **SS-01** Given a setting without a database value, when an admin reads the settings, then core must return its default. The response shows that the value is the default. A new installation has no database value.
+- **SS-01** Given a setting without a database value, when an admin reads the settings, then core must return its default. These rules apply to the response:
+  1. The response has 1 field for each setting group. Its value is a JSON object with 1 field for each setting of the group. For example, `{"broker": {"port": 5672}}` gives the value of `broker.port`.
+  2. A setting without a value has the value `null`.
+  3. The response does not show if a value is the default.
+  4. A new installation has no database value.
 - **SS-02** Given a valid value, when an admin changes a setting, then core must return the new value without a restart. These rules apply to the change:
   1. The next read through each core instance returns the new value.
   2. If the new value is the default, core deletes the database value.
   3. For a secret setting, the response shows the value of SS-08.
   4. For a secret setting, core deletes the ciphertext of the replaced secret.
-- **SS-03** Given an unknown setting key or an incorrect value, when an admin changes settings, then core must change no setting. The response has the status code 400 and names each incorrect setting key. A request with 1 incorrect value changes no setting of that request.
-- **SS-04** Given a setting with a database value, when an admin resets the setting, then core must delete that value. To reset a setting, the request gives the JSON value `null` for its setting key. The next read returns the default. For a secret setting, core also deletes the ciphertext.
+  5. A change has the form of a read. It gives only the setting groups and the settings that change. A setting that the change does not give keeps its value.
+- **SS-03** Given an unknown setting key or an incorrect value, when an admin changes settings, then core must change no setting. The response has the status code 400 and names each incorrect setting key. A request with 1 incorrect value changes no setting of that request. These rules apply to the body of a change:
+  1. A field of the body that is not a setting group gives the problem `unknown-key`, for example `broker.port`.
+  2. A setting group whose value is not a JSON object gives the problem `invalid-value`. This includes the value `null`. Thus a change cannot reset a full setting group.
+  3. The error names a setting of a group by its setting key, for example `broker.port`.
+- **SS-04** Given a setting with a database value, when an admin resets the setting, then core must delete that value. To reset a setting, the request gives the JSON value `null` for the setting in its setting group, for example `{"broker": {"port": null}}`. The next read returns the default. For a secret setting, core also deletes the ciphertext.
 - **SS-05** Given an OpenCelium user without the admin role, when the user sends a settings request, then core must refuse it. The response has the status code 403. A request without a valid session JWT gets the status code 401 (decision 19).
 - **SS-06** Given the cloud mode, when an OpenCelium user sends a request for an installation setting, then core must refuse it. The response has the status code 403, also for an admin of a tenant (open question 2).
 

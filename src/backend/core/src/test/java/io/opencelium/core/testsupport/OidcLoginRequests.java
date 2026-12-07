@@ -155,7 +155,7 @@ public final class OidcLoginRequests {
 					+ (emailLink.contains(provider.getKey()) ? ", \"email-link\": true" : "") + "}")
 			.collect(Collectors.joining(", "));
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				"{\"oidc.providers\": [" + providers + "]}");
+				SettingsRequests.changeBody("oidc.providers", "[" + providers + "]"));
 		assertThat(change).as("the save of the OIDC providers").hasStatusOk();
 	}
 

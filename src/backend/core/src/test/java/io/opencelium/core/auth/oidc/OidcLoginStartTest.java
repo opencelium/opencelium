@@ -388,7 +388,7 @@ class OidcLoginStartTest {
 		String provider = "{\"id\": \"" + id + "\", \"display-name\": \"Keycloak\", \"issuer-url\": \"" + issuerUrl
 				+ "\", \"client-id\": \"" + CLIENT_ID + "\", \"client-secret\": \"" + clientSecret + "\"}";
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				"{\"" + KEY + "\": [" + provider + "]}");
+				SettingsRequests.changeBody(KEY, "[" + provider + "]"));
 		assertThat(change).as("the save of the OIDC provider").hasStatusOk();
 	}
 

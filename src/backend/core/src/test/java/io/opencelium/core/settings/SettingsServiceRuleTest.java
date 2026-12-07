@@ -59,7 +59,7 @@ class SettingsServiceRuleTest {
 		SettingsService settings = withRuleThatRefusesWith(problem);
 
 		InvalidSettingsException refused = catchThrowableOfType(InvalidSettingsException.class,
-				() -> settings.change(Map.of(KEY, "https://x.example.com/realms/oc")));
+				() -> settings.change(Map.of("remote", Map.of("address", "https://x.example.com/realms/oc"))));
 
 		assertThat(refused).as("the refusal of the change").isNotNull();
 		assertThat(refused.errors()).containsExactly(new SettingError(KEY, Problem.INVALID_VALUE));
@@ -70,7 +70,8 @@ class SettingsServiceRuleTest {
 		SettingsService settings = withRuleThatRefusesWith("no-discovery-document");
 
 		InvalidSettingsException refused = catchThrowableOfType(InvalidSettingsException.class,
-				() -> settings.change(Map.of(KEY, "https://x.example.com/realms/oc", PORT.key(), 0)));
+				() -> settings
+						.change(Map.of("remote", Map.of("address", "https://x.example.com/realms/oc", "port", 0))));
 
 		assertThat(refused).as("the refusal of the change").isNotNull();
 		assertThat(refused.errors()).containsExactly(new SettingError(KEY, "no-discovery-document"),
@@ -87,7 +88,7 @@ class SettingsServiceRuleTest {
 		withOptions.put("active", true);
 
 		InvalidSettingsException refused = catchThrowableOfType(InvalidSettingsException.class,
-				() -> settings.change(Map.of(ACCOUNTS_KEY, List.of(withoutOptions, withOptions))));
+				() -> settings.change(Map.of("remote", Map.of("accounts", List.of(withoutOptions, withOptions)))));
 
 		assertThat(refused).as("the refusal of the change").isNotNull();
 		assertThat(refused.errors()).containsExactly(new SettingError(ACCOUNTS_KEY, RecordingRule.PROBLEM));
@@ -118,7 +119,8 @@ class SettingsServiceRuleTest {
 			.thenReturn(Optional.of(settingsDocument(storedAccount("a", ADDRESS_B, UUID.randomUUID().toString()))));
 
 		InvalidSettingsException refused = catchThrowableOfType(InvalidSettingsException.class,
-				() -> settings.change(Map.of(ACCOUNTS_KEY, List.of(account("a", ADDRESS_A, null)))));
+				() -> settings
+						.change(Map.of("remote", Map.of("accounts", List.of(account("a", ADDRESS_A, null))))));
 
 		assertThat(refused).as("the refusal of the change").isNotNull();
 		assertThat(refused.errors()).containsExactly(new SettingError(ACCOUNTS_KEY, RecordingRule.PROBLEM));
