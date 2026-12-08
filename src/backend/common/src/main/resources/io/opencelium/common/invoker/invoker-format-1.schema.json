@@ -117,6 +117,9 @@
         },
         "schema": {
           "$ref": "#/$defs/body"
+        },
+        "body": {
+          "readOnly": true
         }
       },
       "required": [ "method", "url" ],
@@ -282,6 +285,9 @@
         },
         "schema": {
           "$ref": "#/$defs/body"
+        },
+        "body": {
+          "readOnly": true
         },
         "errorIfs": {
           "type": "array",

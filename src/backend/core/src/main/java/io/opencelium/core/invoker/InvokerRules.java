@@ -18,7 +18,7 @@ final class InvokerRules {
 	private final InvokerFormat format;
 
 	private final List<RuleSet> ruleSets = List.of(new IdAndItemRules(), new PlaceholderAndUrlRules(),
-			new ParameterRules(), new HeaderRules());
+			new ParameterRules(), new HeaderRules(), new BodyRules(), new FieldRules());
 
 	InvokerRules(InvokerFormat format) {
 		this.format = format;

@@ -26,6 +26,9 @@ public final class InvokerFormat {
 	/** The attribute that gives the format of a value. The format belongs to the type that the element gives. */
 	public static final String FORMAT_ATTRIBUTE = "format";
 
+	/** The attribute of a field that gives its place among the elements of an array, in place of a name. */
+	public static final String INDEX_ATTRIBUTE = "index";
+
 	/** The smallest number of characters in a text of the kind {@link TextKind#NAME}. */
 	public static final int NAME_MIN_LENGTH = 1;
 
@@ -121,9 +124,9 @@ public final class InvokerFormat {
 				List.of(text("contentType", true), choice("type", false, List.of("object", "array")), flag("graphql")),
 				List.of(many("field"), optional("items")));
 		add(elements, "field", TextKind.TYPED,
-				List.of(new Attribute("name", AttributeKind.TEXT, false, List.of(), Uniqueness.EXACT),
-						new Attribute("index", AttributeKind.INTEGER, false, List.of(), Uniqueness.NONE), type(),
-						format(), flag("required"), flag("nullable")),
+				List.of(new Attribute("name", AttributeKind.TEXT, false, List.of(), Uniqueness.EXACT_WITHOUT_INDEX),
+						new Attribute(INDEX_ATTRIBUTE, AttributeKind.INTEGER, false, List.of(), Uniqueness.NONE),
+						type(), format(), flag("required"), flag("nullable")),
 				List.of(many("field"), optional("items")));
 		add(elements, "items", TextKind.NONE, List.of(type(), format(), flag("nullable")),
 				List.of(many("field"), optional("items")));
@@ -236,7 +239,14 @@ public final class InvokerFormat {
 		EXACT,
 
 		/** The values of the attribute differ, and 2 values that differ only in case are equal. */
-		IGNORING_CASE
+		IGNORING_CASE,
+
+		/**
+		 * The values of the attribute differ, as for {@link #EXACT}, among the sibling elements that have no attribute
+		 * {@link InvokerFormat#INDEX_ATTRIBUTE}. An element with an index is not compared: the elements of an array
+		 * are told apart by their indexes, and they can have 1 name, for example the repeated elements of an XML array.
+		 */
+		EXACT_WITHOUT_INDEX
 
 	}
 

@@ -25,8 +25,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * each {@code +xml} type. Form: {@code application/x-www-form-urlencoded}. Multipart: {@code multipart/form-data}.</li>
  * <li>Text or binary: each other media type. Such a body has no type, no fields and no items, and it has 1 error at the
  * body, whatever of them it has: the rules of the fields do not examine it.</li>
- * <li>A media type is a type and a subtype, without a wildcard. A body with another contentType has no kind, so it has
- * only this error: no rule of a kind and no rule of the fields examines it.</li>
+ * <li>A media type is a type and a subtype, without a wildcard and without a control character other than the tab. A
+ * body with another contentType has no kind, so it has only this error: no rule of a kind and no rule of the fields
+ * examines it.</li>
  * <li>Only a JSON body has the attribute {@code graphql}, with the value {@code true} or {@code false}. A GraphQL body,
  * with {@code graphql="true"}, has the top-level field {@code query}, a text: the type {@code string} or no type.</li>
  * <li>An XML body is an object with exactly 1 top-level field, the root element. The root element is no attribute,
@@ -45,6 +46,21 @@ class BodyRulesTest {
 	@ParameterizedTest(name = "contentType=\"{0}\"")
 	@ValueSource(strings = { "json", "", "application/", "/json", "text plain", "*/*", "application/*", "*/json" })
 	void checkGivesInvalidMediaTypeAtTheContentTypeWhenItIsNoTypeAndSubtypeOrHasAWildcard(String contentType) {
+		String file = withRequestBody("        <body contentType=\"" + contentType + "\"/>");
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(30, REQUEST_BODY + "/@contentType", "invalid-media-type"));
+	}
+
+	/**
+	 * The media type becomes the header {@code Content-Type} of a request, so a control character, also in a
+	 * parameter, is an error: a line break would start another header. A character reference keeps the character in
+	 * the value of an attribute.
+	 */
+	@ParameterizedTest(name = "contentType=\"{0}\"")
+	@ValueSource(strings = { "application/json;&#13;&#10;X-Injected: 1", "application/json&#10;",
+			"text/plain; charset=utf-8&#13;", "application/xml; a=&#127;", "application/json; a=&#133;" })
+	void checkGivesInvalidMediaTypeAtTheContentTypeWhenItHasAControlCharacter(String contentType) {
 		String file = withRequestBody("        <body contentType=\"" + contentType + "\"/>");
 
 		assertThat(errorsOf(file))

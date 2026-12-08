@@ -22,7 +22,8 @@ import io.opencelium.common.invoker.ValueType;
 /**
  * The examination of the structure of an invoker file against the description of the format: an unknown or repeated
  * element, an unknown attribute, a missing mandatory element or attribute, a text in an element without a text, a value
- * outside its type, its format, its fixed list or its limits, and equal names, IDs or statuses on 1 level.
+ * outside its type, its format, its fixed list or its limits, and equal names, IDs or statuses on 1 level. The names of
+ * the indexed fields of an array are not compared, because the indexes tell them apart.
  * <p>
  * The errors are in the order of the file, and the examination stops at {@value #MAX_ERRORS} errors. The line of an
  * error is the line of the element that it names, and the line of the parent for a missing element. An unknown element
@@ -147,13 +148,21 @@ final class InvokerStructure {
 		}
 	}
 
-	/** An element whose key equals the key of an earlier sibling with the same name is a duplicate. */
+	/**
+	 * An element whose key equals the key of an earlier sibling with the same name is a duplicate. An element with an
+	 * index is no duplicate, and it is not the earlier sibling of another element, when the description exempts the
+	 * elements with an index.
+	 */
 	private static void examineKey(XmlElement child, Element description, String path, Map<String, Set<String>> keys,
 			List<CheckError> errors) {
 		Optional<Attribute> key = description.attributes().stream()
 			.filter(attribute -> attribute.uniqueness() != Uniqueness.NONE)
 			.findFirst();
 		if (key.isEmpty() || child.attribute(key.get().name()) == null) {
+			return;
+		}
+		if (key.get().uniqueness() == Uniqueness.EXACT_WITHOUT_INDEX
+				&& child.attribute(InvokerFormat.INDEX_ATTRIBUTE) != null) {
 			return;
 		}
 		String value = child.attribute(key.get().name());
