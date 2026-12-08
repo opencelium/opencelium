@@ -131,14 +131,14 @@ class ResponseRulesTest {
 
 	/**
 	 * The file with each part has the statuses 200, 4XX with a body, default and 201, and error conditions with each
-	 * operator, so only the changed status has an error. Its response 4XX is on the line 57.
+	 * operator, so only the changed status has an error. Its response 4XX is on the line 79.
 	 */
 	@Test
 	void checkGivesOnlyTheErrorOfTheChangedStatusWhenTheFileWithEachPartHasAnIncorrectStatus() {
 		String file = changed(InvokerFiles.eachPart(""), "<response status=\"4XX\">", "<response status=\"4xx\">");
 
 		assertThat(errorsOf(file)).containsExactly(
-				new Found(57, "/invoker/operations/operation[1]/responses/response[2]/@status", "invalid-status"));
+				new Found(79, "/invoker/operations/operation[1]/responses/response[2]/@status", "invalid-status"));
 	}
 
 }

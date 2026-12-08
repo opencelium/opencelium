@@ -37,6 +37,10 @@ import static org.mockito.Mockito.mock;
  * attribute, and for a missing element its parent. An unknown element gives 1 error, and its attributes and its content
  * give none. A file without the attribute {@code formatVersion} gets only that error. The errors are in the order of
  * the file, and the check result has 100 errors or less: the first 100.
+ * <p>
+ * The optional element {@code authentication} holds 1 or more authentication steps. A step is an operation whose name
+ * is optional; an operation of the element {@code operations} keeps its mandatory name. An item has the optional
+ * attributes {@code encode}, with the fixed list {@code base64}, and {@code lifetime}.
  */
 class InvokerStructureTest {
 
@@ -54,6 +58,12 @@ class InvokerStructureTest {
 
 	/** The body of the request of the second operation, on the line 30; the body of the response has more spaces. */
 	private static final String REQUEST_2_BODY = "\n        <body contentType=\"application/json\">";
+
+	private static final String AUTHENTICATION = "/invoker/authentication";
+
+	private static final String STEP_1_TAG = "    <operation id=\"method-A\">";
+
+	private static final String STEP_2_TAG = "    <operation id=\"method-B\">";
 
 	/** The check of a file reads no setting; the read of the limit is a part of the endpoint. */
 	private final InvokerCheckService check = new InvokerCheckService(mock(SettingReader.class),
@@ -396,6 +406,53 @@ class InvokerStructureTest {
 		assertThat(errorsOf(file)).containsExactlyElementsOf(expected);
 	}
 
+	/** The structure accepts a step without a name, an item with a lifetime and a private item with a text. */
+	@Test
+	void checkGivesNoErrorWhenTheFileHasAuthenticationStepsWithoutAName() {
+		assertThat(errorsOf(InvokerFiles.authenticationExample())).isEmpty();
+	}
+
+	/** Only the name of an authentication step is optional: an operation of the operations still needs its name. */
+	@Test
+	void checkGivesMissingAttributeAtTheNameWhenAnOperationHasNoNameInAFileWithAuthenticationSteps() {
+		String file = authenticationExample("    <operation id=\"getUsers\" name=\"Get users\">",
+				"    <operation id=\"getUsers\">");
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(30, "/invoker/operations/operation[1]/@name", "missing-attribute"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("authenticationStructureErrors")
+	void checkGivesTheErrorWithItsLineAndPathWhenTheAuthenticationOrAnItemBreaksTheStructure(String form,
+			String part, String changed, Found error) {
+		assertThat(errorsOf(authenticationExample(part, changed))).containsExactly(error);
+	}
+
+	static Stream<Arguments> authenticationStructureErrors() {
+		String steps = InvokerFiles.authenticationExample()
+			.substring(InvokerFiles.authenticationExample().indexOf("  <authentication>"),
+					InvokerFiles.authenticationExample().indexOf("  <operations"));
+		return Stream.of(
+				arguments("an unknown attribute of the second step", STEP_2_TAG,
+						"    <operation id=\"method-B\" color=\"blue\">",
+						new Found(21, AUTHENTICATION + "/operation[2]/@color", "unknown-attribute")),
+				arguments("an unknown child of the first step", STEP_1_TAG, STEP_1_TAG + "<summary>Login</summary>",
+						new Found(12, AUTHENTICATION + "/operation[1]/summary", "unknown-element")),
+				arguments("2 steps with 1 ID", STEP_2_TAG, "    <operation id=\"method-A\">",
+						new Found(21, AUTHENTICATION + "/operation[2]/@id", "duplicate-value")),
+				arguments("an authentication without a step", steps, "  <authentication/>\n",
+						new Found(11, AUTHENTICATION + "/operation", "missing-element")),
+				arguments("a second authentication", "  </authentication>",
+						"  </authentication><authentication><operation id=\"method-C\">"
+								+ "<request method=\"GET\" url=\"{url}/ping\"/><responses/></operation></authentication>",
+						new Found(28, AUTHENTICATION, "repeated-element")),
+				arguments("an encode outside its fixed list",
+						"    <item name=\"sessionID\" access=\"private\">",
+						"    <item name=\"sessionID\" access=\"private\" encode=\"base32\">",
+						new Found(7, "/invoker/config/item[4]/@encode", "invalid-value")));
+	}
+
 	private List<Found> errorsOf(String file) {
 		return check.check(file.getBytes(StandardCharsets.UTF_8)).errors().stream()
 			.map(error -> new Found(error.line(), error.path(), error.code().code()))
@@ -406,6 +463,13 @@ class InvokerStructureTest {
 	private static String example(String part, String changed) {
 		String example = InvokerFiles.example();
 		assertThat(example).as("the example").containsOnlyOnce(part);
+		return example.replace(part, changed);
+	}
+
+	/** The example file of the authentication with 1 part changed; the part occurs 1 time in that file. */
+	private static String authenticationExample(String part, String changed) {
+		String example = InvokerFiles.authenticationExample();
+		assertThat(example).as("the example of the authentication").containsOnlyOnce(part);
 		return example.replace(part, changed);
 	}
 

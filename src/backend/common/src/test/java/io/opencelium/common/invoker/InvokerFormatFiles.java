@@ -21,6 +21,11 @@ import io.opencelium.common.invoker.InvokerFormat.Element;
  * never differs from the check.
  * <p>
  * The text of each file has the line feed as its line separator and ends with a line feed, on each platform.
+ * <p>
+ * The description of an element gives its type in the XSD file and its definition in the JSON schema, by the name of
+ * the element. A parent element can give its own description to a child element whose name has another description
+ * too, for example the operation in the element {@code authentication}: that type and that definition have the name
+ * of the parent before the name of the element, for example {@code authenticationOperation}.
  */
 final class InvokerFormatFiles {
 
@@ -50,7 +55,7 @@ final class InvokerFormatFiles {
 		xsd.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
 		xsd.append("<xs:schema xmlns:xs=\"http://www.w3.org/2001/XMLSchema\">\n");
 		xsd.append("  <xs:element name=\"").append(format.rootElement().name()).append("\" type=\"")
-			.append(typeOf(format, format.rootElement().name())).append("\"/>\n");
+			.append(typeOf(format, format.rootElement())).append("\"/>\n");
 		for (Element element : format.elements()) {
 			if (!element.isTextOnly()) {
 				complexType(xsd, format, element);
@@ -61,7 +66,7 @@ final class InvokerFormatFiles {
 
 	private static void complexType(StringBuilder xsd, InvokerFormat format, Element element) {
 		boolean hasText = element.text() != InvokerFormat.TextKind.NONE;
-		xsd.append("  <xs:complexType name=\"").append(typeName(element.name())).append('"');
+		xsd.append("  <xs:complexType name=\"").append(typeName(definitionName(format, element))).append('"');
 		if (hasText && !element.children().isEmpty()) {
 			xsd.append(" mixed=\"true\"");
 		}
@@ -85,29 +90,32 @@ final class InvokerFormatFiles {
 		boolean repeats = element.children().stream().anyMatch(child -> child.max() > 1);
 		if (element.isList()) {
 			xsd.append("    <xs:sequence>\n");
-			childElement(xsd, format, element.children().get(0), "      ", " minOccurs=\"0\" maxOccurs=\"unbounded\"");
+			Child child = element.children().get(0);
+			childElement(xsd, format, element, child, "      ",
+					" minOccurs=\"" + child.min() + "\" maxOccurs=\"unbounded\"");
 			xsd.append("    </xs:sequence>\n");
 		}
 		else if (repeats || element.text() != InvokerFormat.TextKind.NONE) {
 			xsd.append("    <xs:choice minOccurs=\"0\" maxOccurs=\"unbounded\">\n");
 			for (Child child : element.children()) {
-				childElement(xsd, format, child, "      ", "");
+				childElement(xsd, format, element, child, "      ", "");
 			}
 			xsd.append("    </xs:choice>\n");
 		}
 		else {
 			xsd.append("    <xs:all>\n");
 			for (Child child : element.children()) {
-				childElement(xsd, format, child, "      ", child.min() == 0 ? " minOccurs=\"0\"" : "");
+				childElement(xsd, format, element, child, "      ", child.min() == 0 ? " minOccurs=\"0\"" : "");
 			}
 			xsd.append("    </xs:all>\n");
 		}
 	}
 
-	private static void childElement(StringBuilder xsd, InvokerFormat format, Child child, String indent,
-			String occurs) {
+	private static void childElement(StringBuilder xsd, InvokerFormat format, Element parent, Child child,
+			String indent, String occurs) {
 		xsd.append(indent).append("<xs:element name=\"").append(child.element()).append("\" type=\"")
-			.append(typeOf(format, child.element())).append('"').append(occurs).append("/>\n");
+			.append(typeOf(format, childDescription(format, parent, child))).append('"').append(occurs)
+			.append("/>\n");
 	}
 
 	private static void attributes(StringBuilder xsd, Element element, String indent) {
@@ -120,7 +128,7 @@ final class InvokerFormatFiles {
 				case TEXT -> "xs:string";
 				case BOOLEAN -> "xs:boolean";
 				case INTEGER -> attribute.values().isEmpty() ? "xs:nonNegativeInteger" : "xs:integer";
-				case CHOICE, FORMAT -> "xs:string";
+				case CHOICE, FORMAT, INTEGER_OR_TEXT -> "xs:string";
 			};
 			boolean listed = !attribute.values().isEmpty();
 			if (!listed) {
@@ -138,19 +146,43 @@ final class InvokerFormatFiles {
 	}
 
 	/** An element with only a text has the type of a text; each other element has its own complex type. */
-	private static String typeOf(InvokerFormat format, String elementName) {
-		return format.element(elementName).orElseThrow().isTextOnly() ? "xs:string" : typeName(elementName);
+	private static String typeOf(InvokerFormat format, Element element) {
+		return element.isTextOnly() ? "xs:string" : typeName(definitionName(format, element));
 	}
 
-	private static String typeName(String elementName) {
-		return elementName + "Type";
+	private static String typeName(String definitionName) {
+		return definitionName + "Type";
+	}
+
+	/** @return the description of the child element at its place in the parent element */
+	private static Element childDescription(InvokerFormat format, Element parent, Child child) {
+		return format.element(parent.name(), child.element()).orElseThrow();
 	}
 
 	/**
-	 * Each element that becomes a JSON object has a definition in {@code $defs}, by the name of the element. A list
-	 * element becomes an array, an element with only a text becomes a text, and the element {@code body} becomes the
-	 * property {@code schema}. Directly after it, the read-only property {@code body} holds the sample body that the
-	 * check makes from the fields: a client reads it and never sends it, and the invoker model has no component for it.
+	 * @return the name of the element when the description is the description of its name; else the name of the parent
+	 *         that gives the description to its child, followed by the name of the element with an upper-case first
+	 *         letter
+	 */
+	private static String definitionName(InvokerFormat format, Element element) {
+		if (format.element(element.name()).filter(element::equals).isPresent()) {
+			return element.name();
+		}
+		for (Element parent : format.elements()) {
+			if (parent.child(element.name()).isPresent()
+					&& format.element(parent.name(), element.name()).filter(element::equals).isPresent()) {
+				return parent.name() + Character.toUpperCase(element.name().charAt(0)) + element.name().substring(1);
+			}
+		}
+		throw new IllegalStateException("The format has no place for the element " + element.name() + ".");
+	}
+
+	/**
+	 * Each element that becomes a JSON object has a definition in {@code $defs}, by its definition name. A list
+	 * element becomes an array, with at least 1 element when the list element needs at least 1 child. An element with
+	 * only a text becomes a text, and the element {@code body} becomes the property {@code schema}. Directly after it,
+	 * the read-only property {@code body} holds the sample body that the check makes from the fields: a client reads it
+	 * and never sends it, and the invoker model has no component for it.
 	 *
 	 * @param format the description of the format
 	 * @return the text of the JSON schema of the JSON form, in the dialect 2020-12
@@ -158,11 +190,11 @@ final class InvokerFormatFiles {
 	static String jsonSchema(InvokerFormat format) {
 		ObjectNode schema = JSON.createObjectNode();
 		schema.put("$schema", JSON_SCHEMA_DIALECT);
-		schema.put("$ref", "#/$defs/" + format.rootElement().name());
+		schema.put("$ref", "#/$defs/" + definitionName(format, format.rootElement()));
 		ObjectNode definitions = schema.putObject("$defs");
 		for (Element element : format.elements()) {
 			if (isObject(element)) {
-				definitions.set(element.name(), definition(format, element));
+				definitions.set(definitionName(format, element), definition(format, element));
 			}
 		}
 		DefaultPrettyPrinter printer = new DefaultPrettyPrinter(
@@ -190,7 +222,7 @@ final class InvokerFormatFiles {
 			}
 		}
 		for (Child child : element.children()) {
-			Element childElement = format.element(child.element()).orElseThrow();
+			Element childElement = childDescription(format, element, child);
 			String property = propertyName(childElement, child);
 			properties.set(property, childSchema(format, childElement, child));
 			if (BODY_ELEMENT.equals(child.element())) {
@@ -241,23 +273,27 @@ final class InvokerFormatFiles {
 		}
 		ObjectNode reference = JSON.createObjectNode();
 		if (childElement.isList()) {
-			Element item = format.element(childElement.children().get(0).element()).orElseThrow();
+			Child listChild = childElement.children().get(0);
+			Element item = childDescription(format, childElement, listChild);
 			reference.put("type", "array");
-			reference.set("items", item.isTextOnly() ? textSchema(item) : referenceTo(item));
+			reference.set("items", item.isTextOnly() ? textSchema(item) : referenceTo(format, item));
+			if (listChild.min() > 0) {
+				reference.put("minItems", listChild.min());
+			}
 		}
 		else if (child.max() > 1) {
 			reference.put("type", "array");
-			reference.set("items", referenceTo(childElement));
+			reference.set("items", referenceTo(format, childElement));
 		}
 		else {
-			return referenceTo(childElement);
+			return referenceTo(format, childElement);
 		}
 		return reference;
 	}
 
-	private static ObjectNode referenceTo(Element element) {
+	private static ObjectNode referenceTo(InvokerFormat format, Element element) {
 		ObjectNode reference = JSON.createObjectNode();
-		reference.put("$ref", "#/$defs/" + element.name());
+		reference.put("$ref", "#/$defs/" + definitionName(format, element));
 		return reference;
 	}
 
@@ -302,6 +338,7 @@ final class InvokerFormatFiles {
 				schema.put("type", "string");
 				schema.set("enum", array(attribute.values()));
 			}
+			case INTEGER_OR_TEXT -> schema.set("type", array(List.of("integer", "string")));
 		}
 		return schema;
 	}

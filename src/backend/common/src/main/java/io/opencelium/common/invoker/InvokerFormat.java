@@ -67,6 +67,19 @@ public final class InvokerFormat {
 		return Optional.ofNullable(elements.get(name));
 	}
 
+	/**
+	 * A parent element can give its own description to a child element, for example the operation in the element
+	 * {@code authentication}, whose name is optional. Each other child element has the description of its name.
+	 *
+	 * @param parentName the name of the parent element
+	 * @param name       the name of the child element
+	 * @return the description of the child element with the name in the parent element; empty when the format has no
+	 *         such element
+	 */
+	public Optional<Element> element(String parentName, String name) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** @return each element of the format, in the order of the description, the root element first */
 	List<Element> elements() {
 		return List.copyOf(elements.values());
@@ -208,7 +221,13 @@ public final class InvokerFormat {
 		CHOICE,
 
 		/** The name of a {@link ValueFormat} that belongs to the type of the element, a text when it has none. */
-		FORMAT
+		FORMAT,
+
+		/**
+		 * A whole number as for {@link #INTEGER}, or a text without a limit, for example a step reference. The JSON
+		 * form gives a whole number as a number and each other text as a text.
+		 */
+		INTEGER_OR_TEXT
 
 	}
 

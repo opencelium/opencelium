@@ -183,6 +183,7 @@ final class InvokerStructure {
 			case FORMAT -> ValueFormat.of(value)
 				.filter(valueFormat -> belongsToTypeOf(valueFormat, element))
 				.isPresent();
+			case INTEGER_OR_TEXT -> throw new UnsupportedOperationException();
 		};
 	}
 

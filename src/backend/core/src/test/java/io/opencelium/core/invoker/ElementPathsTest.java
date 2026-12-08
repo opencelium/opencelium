@@ -16,7 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The element order and the element path of the elements of a file. The order is the number of the start tag among all
  * start tags of the file, from 0, also for elements on 1 line. The path of an element is found from the root by the
  * order, and has the form of the structure check: a position from 1 for an element that the format permits more than 1
- * time at its place.
+ * time at its place. An authentication step is an operation in the element {@code authentication}, and its path is
+ * below that element.
  */
 class ElementPathsTest {
 
@@ -62,6 +63,19 @@ class ElementPathsTest {
 
 		assertThat(ElementPaths.of(format, root, response.children("errorIf").get(1)))
 			.isEqualTo("/invoker/operations/operation[1]/responses/response[1]/errorIf[2]");
+	}
+
+	@Test
+	void ofGivesThePathBelowTheAuthenticationWhenTheElementIsInAnAuthenticationStep() {
+		XmlElement root = root(InvokerFiles.authenticationExample());
+		XmlElement step2 = root.child("authentication").children("operation").get(1);
+		XmlElement request = step2.child("request");
+
+		assertThat(ElementPaths.of(format, root, step2)).isEqualTo("/invoker/authentication/operation[2]");
+		assertThat(ElementPaths.of(format, root, request.child("headers").children("header").get(0)))
+			.isEqualTo("/invoker/authentication/operation[2]/request/headers/header[1]");
+		assertThat(ElementPaths.of(format, root, request.child("body").children("field").get(0)))
+			.isEqualTo("/invoker/authentication/operation[2]/request/body/field[1]");
 	}
 
 	/** Each element of a wide level is found, also the first and the last one. */

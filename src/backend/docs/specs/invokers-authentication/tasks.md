@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core and log in as admin. 2. Send the example file of the spec to `POST /api/invokers/check`. 3. Remove the name of `getUsers`, then send the file again. 4. Expected: step 2 is valid, with the steps and the private texts in its JSON form. 5. Expected: step 3 gives `missing-attribute`.
 - **Size:** approximately 300 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(invoker): examine the items and the step references
 - **Criteria:** IVA-02, IVA-03

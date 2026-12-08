@@ -2,9 +2,14 @@ package io.opencelium.core.invoker;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+
+import com.sun.net.httpserver.HttpServer;
 
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletContext;
@@ -51,6 +56,9 @@ import static org.mockito.BDDMockito.given;
  * {@code text/xml} gets 415 {@code unsupported-media-type}, and an unexpected error of the check gets 500
  * {@code check-failed}. Each error response has the problem-details form with the field {@code code}, and no response
  * and no log line holds a value of the file.
+ * <p>
+ * A file with authentication steps is valid with each step and the text of each private item in its JSON form. The
+ * check runs no step: a step whose URL points to a server gets no request.
  * <p>
  * The slice has the endpoint and each component of the check, and a mock of the read of the settings that gives the
  * limit 1 MB. It has no security filter chain and no tenant: the full-application test logs in and changes the limit
@@ -129,6 +137,44 @@ class InvokerCheckEndpointTest {
 
 		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(true);
+	}
+
+	@Test
+	void checkGivesValidWithEachStepAndTheTextOfEachPrivateItemWhenTheFileHasAuthenticationSteps() {
+		MvcTestResult check = check(MediaType.APPLICATION_XML, InvokerFiles.authenticationExample());
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		String validResult = "{ \"valid\": true, \"invoker\": " + InvokerFiles.authenticationExampleJsonForm() + " }";
+		assertThat(check).bodyJson().isStrictlyEqualTo(validResult);
+	}
+
+	/** The URL of each step points to a local server, which counts each request that it gets. */
+	@Test
+	void checkRunsNoAuthenticationStepWhenTheUrlOfEachStepPointsToALocalServer() throws IOException {
+		AtomicInteger requests = new AtomicInteger();
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			requests.incrementAndGet();
+			exchange.sendResponseHeaders(HttpStatus.OK.value(), -1);
+			exchange.close();
+		});
+		server.start();
+		try {
+			String stepUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/oauth2/token";
+			String file = InvokerFiles.authenticationExample()
+				.replace("url=\"{url}/oauth2/token\"", "url=\"" + stepUrl + "\"");
+
+			MvcTestResult check = check(MediaType.APPLICATION_XML, file);
+
+			assertThat(check).hasStatusOk();
+			assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(true);
+			assertThat(check).bodyJson().extractingPath("$.invoker.authentication[0].request.url").isEqualTo(stepUrl);
+			assertThat(check).bodyJson().extractingPath("$.invoker.authentication[1].request.url").isEqualTo(stepUrl);
+			assertThat(requests).as("the requests that the server of the steps got").hasValue(0);
+		}
+		finally {
+			server.stop(0);
+		}
 	}
 
 	@Test

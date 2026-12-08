@@ -53,13 +53,14 @@ final class InvokerModelBuilder {
 		return origin(new Invoker(Integer.parseInt(root.attribute(InvokerFormat.VERSION_ATTRIBUTE)),
 				text(root.child("name")), text(root.child("description")), text(root.child("hint")),
 				text(root.child("license")), list(root.child("tags"), "tag", InvokerModelBuilder::text),
-				list(root.child("config"), "item", this::configItem), operations.attribute("test"),
+				list(root.child("config"), "item", this::configItem), null, operations.attribute("test"),
 				list(operations, "operation", this::operation)), root);
 	}
 
 	private ConfigItem configItem(XmlElement item) {
 		return origin(
-				new ConfigItem(item.attribute("name"), item.attribute("access"), flag(item, "required"), item.value()),
+				new ConfigItem(item.attribute("name"), item.attribute("access"), flag(item, "required"), null, null,
+						item.value()),
 				item);
 	}
 

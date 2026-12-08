@@ -47,7 +47,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <p>
  * The JSON schema has the dialect 2020-12. Its root refers to the definition of the element {@code invoker}, and
  * {@code $defs} has the definition of each element that becomes a JSON object, by the name of the element. The
- * invoker model has 1 record for each such element, and the components of the record are the properties of its
+ * operation in the element {@code authentication}, an authentication step, has its own definition, because its name is
+ * optional: {@code authenticationOperation}, the name of its parent and its name. The invoker model has 1 record for
+ * each such definition, and the components of the record are the properties of its
  * definition: the JSON form and the JSON schema thus have the same names. The 1 exception is the read-only property
  * {@code body} of a request and of a response: the sample body that the check makes from the fields, which is not a
  * part of the model.
@@ -61,11 +63,15 @@ class InvokerFormatFilesTest {
 	private static final String DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
 	/**
-	 * The elements that become a JSON object. The list elements ({@code config}, {@code operations}, {@code params},
-	 * {@code headers}, {@code responses}, {@code tags}) become arrays, and the elements with only a text become texts.
+	 * The definitions of the elements that become a JSON object. The list elements ({@code config},
+	 * {@code authentication}, {@code operations}, {@code params}, {@code headers}, {@code responses}, {@code tags})
+	 * become arrays, and the elements with only a text become texts. An authentication step is an operation with its
+	 * own definition.
 	 */
-	private static final Set<String> OBJECT_ELEMENTS = Set.of("invoker", "item", "operation", "request", "param",
-			"header", "body", "field", "items", "response", "errorIf");
+	private static final Set<String> OBJECT_ELEMENTS = Set.of("invoker", "item", "operation",
+			"authenticationOperation", "request", "param", "header", "body", "field", "items", "response", "errorIf");
+
+	private static final String DEFINITION_REFERENCE = "#/$defs/";
 
 	/** The example file: a valid invoker file with 2 operations. */
 	private static final String EXAMPLE = """
@@ -155,6 +161,52 @@ class InvokerFormatFilesTest {
 			</invoker>
 			""";
 
+	/**
+	 * The example file with 2 authentication steps without a name: private items with a text, a step item with a
+	 * lifetime, a computed item with {@code encode}, and an operation that uses a step item.
+	 */
+	private static final String AUTHENTICATION_EXAMPLE = """
+			<invoker formatVersion="1">
+			  <name>Example Token Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			    <item name="username" access="protected" required="true"/>
+			    <item name="password" access="protected" required="true"/>
+			    <item name="basicAuth" access="private" encode="base64">{username}:{password}</item>
+			    <item name="sessionID" access="private">{#method-A.body.$.sessionID}</item>
+			    <item name="group" access="private">{#method-A.body.$.admin}</item>
+			    <item name="token" access="private" lifetime="3600">{#method-B.header.$.Authorization}</item>
+			  </config>
+			  <authentication>
+			    <operation id="method-A">
+			      <request method="POST" url="{url}/oauth2/token">
+			        <headers><header name="Authorization">Basic {basicAuth}</header></headers>
+			        <body contentType="application/x-www-form-urlencoded">
+			          <field name="username">{username}</field>
+			          <field name="password">{password}</field>
+			        </body>
+			      </request>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			    <operation id="method-B">
+			      <request method="POST" url="{url}/oauth2/token">
+			        <headers><header name="sessionID">{sessionID}</header></headers>
+			        <body contentType="application/json"><field name="grant_type">{group}</field></body>
+			      </request>
+			      <responses><response status="200"><errorIf path="body.$.error" exists="true"/></response></responses>
+			    </operation>
+			  </authentication>
+			  <operations test="getUsers">
+			    <operation id="getUsers" name="Get users">
+			      <request method="GET" url="{url}/users">
+			        <headers><header name="Authorization">{token}</header></headers>
+			      </request>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	@Test
@@ -181,6 +233,14 @@ class InvokerFormatFilesTest {
 		Validator validator = validator(repositoryFile(XSD_FILE));
 
 		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(REORDERED_EXAMPLE))));
+	}
+
+	@Test
+	void xsdFileAcceptsTheFileWhenItHasAuthenticationStepsWithoutANameAndItemsWithEncodeAndLifetime()
+			throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+
+		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(AUTHENTICATION_EXAMPLE))));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -216,6 +276,36 @@ class InvokerFormatFilesTest {
 				texts(definitions.path("invoker").path("required")), "the required fields of an invoker");
 		assertEquals(Set.of("id", "name", "request", "responses"),
 				texts(definitions.path("operation").path("required")), "the required fields of an operation");
+	}
+
+	/**
+	 * The invoker has the optional array {@code authentication} with 1 or more authentication steps. A step has each
+	 * property of an operation, and only its name is optional.
+	 */
+	@Test
+	void jsonSchemaFileGivesTheAuthenticationAsAnArrayOfOperationsWithAnOptionalName() throws IOException {
+		JsonNode definitions = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE)).path("$defs");
+		JsonNode authentication = definitions.path("invoker").path("properties").path("authentication");
+		String reference = authentication.path("items").path("$ref").asText();
+
+		assertEquals("array", authentication.path("type").asText(), "the type of the authentication");
+		assertEquals(1, authentication.path("minItems").asInt(), "the smallest number of authentication steps");
+		assertTrue(reference.startsWith(DEFINITION_REFERENCE), "the reference of a step: " + reference);
+		JsonNode step = definitions.path(reference.substring(DEFINITION_REFERENCE.length()));
+		assertEquals(Set.of("id", "request", "responses"), texts(step.path("required")),
+				"the required fields of an authentication step");
+		assertEquals(namesOf(definitions.path("operation").path("properties").fieldNames()),
+				namesOf(step.path("properties").fieldNames()), "the properties of an authentication step");
+	}
+
+	/** {@code encode} has the fixed list {@code base64}; {@code lifetime} is a number of seconds or a step reference. */
+	@Test
+	void jsonSchemaFileGivesTheEncodeOfAnItemAsBase64AndItsLifetimeAsAnIntegerOrAString() throws IOException {
+		JsonNode item = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE)).path("$defs").path("item").path("properties");
+
+		assertEquals("string", item.path("encode").path("type").asText(), "the type of encode");
+		assertEquals(Set.of("base64"), texts(item.path("encode").path("enum")), "the fixed list of encode");
+		assertEquals(Set.of("integer", "string"), texts(item.path("lifetime").path("type")), "the types of lifetime");
 	}
 
 	/** A client reads the sample body and never sends it; no other property is read-only. */
