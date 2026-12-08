@@ -7,7 +7,10 @@ export type GlobalReference = {
 }
 
 const NAME = String.raw`[A-Za-z][A-Za-z0-9_]{0,63}`
-const PATH = String.raw`(?:\.[A-Za-z0-9_-]+|\[\d+\])*`
+// A step of a path, as the backend reads it: a field, an index, the iterator of a loop (a single
+// letter, quoted or not) or a quoted key. `{{global.tenants[i].regions['eu-west'].url}}`.
+const STEP = String.raw`\.[A-Za-z0-9_-]+|\[\d+\]|\[[A-Za-z]\]|\['[^'\]{}]*'\]|\["[^"\]{}]*"\]`
+const PATH = String.raw`(?:${STEP})*`
 
 // Non-capturing on purpose: callers splice it into their own alternations and `split()` patterns.
 // A leading backslash escapes the token (`\{{global.x}}` is literal text), as on the backend.
@@ -34,6 +37,24 @@ export function parseGlobalReference(text: string): Pick<GlobalReference, 'name'
 export const isGlobalReference = (text: string): boolean => parseGlobalReference(text) !== null
 
 export const buildGlobalReference = (name: string, path = ''): string => `{{global.${name}${path}}}`
+
+const PATH_RE = new RegExp(String.raw`^${PATH}$`)
+
+/** Tells whether `path` is a path the backend can walk; the empty path, the whole value, is one. */
+export const isGlobalPath = (path: string): boolean => PATH_RE.test(path)
+
+/**
+ * Brings what a user typed into the shape of a path: `new_devices[0]` becomes `.new_devices[0]`,
+ * a pasted whole reference keeps only its path. The result is not necessarily valid - an input
+ * that is still half-typed stays as it is, so {@link isGlobalPath} has the last word.
+ */
+export function normalizeGlobalPath(input: string): string {
+    const text = input.trim()
+    if (!text) return ''
+    const pasted = parseGlobalReference(text)
+    if (pasted) return pasted.path
+    return text.startsWith('.') || text.startsWith('[') ? text : `.${text}`
+}
 
 // Names referenced anywhere inside arbitrary data (graph nodes, field bindings). Lower-cased,
 // because names are unique whatever their case on the backend.
