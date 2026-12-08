@@ -22,7 +22,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Add the header `Content-Type` to the example file: 1 error. 2. Remove the path parameter `ticketId`: 1 error at the URL. 3. Give a parameter of the type `string` the attribute `style`: 1 error.
 - **Size:** approximately 200 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): examine the bodies and fields and give each body a sample
 - **Criteria:** IVF-06, IVF-01 (the sample bodies of the JSON form)

@@ -64,6 +64,25 @@ class CheckErrorCodeTest {
 			.isEqualTo(message);
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			path-parameter-not-required     | A path parameter is always required.
+			invalid-path-parameter-name     | The name of a path parameter has 1 to 100 characters. It starts with a letter A to Z or a to z and has only these letters, digits and _.
+			path-parameter-not-in-url       | The path of the URL has no :name for this path parameter.
+			unknown-path-parameter          | A :name in the path of the URL names no path parameter of the request.
+			missing-items                   | An array has items, the shape of each element.
+			array-option-not-allowed        | Only an array parameter has the attributes style and explode.
+			invalid-style                   | The style does not fit the place: matrix, label or simple for a path parameter; form, spaceDelimited or pipeDelimited for a query parameter.
+			content-type-header-not-allowed | A request has no header Content-Type. The contentType of the body gives it.
+			""")
+	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfAParameterOrHeader(String code, String message) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.isEqualTo(message);
+	}
+
 	@Test
 	void codeHasOnlyLowerCaseLettersAndHyphensForEachErrorCode() {
 		assertThat(CheckErrorCode.values()).extracting(CheckErrorCode::code)
