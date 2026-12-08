@@ -45,6 +45,10 @@ function scheduleRetry(observed: string) {
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('oc-core-tokens') : undefined
 const digest = async (token: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))), byte => byte.toString(16).padStart(2, '0')).join('')
 const consumedKey = (fingerprint: string) => `oc_core_consumed_${fingerprint}`
+const REFRESH_TIMEOUT_MS = 30_000
+// A marker only blocks other tabs while its refresh request can still be running. A tab that is closed or reloaded
+// mid-request leaves it behind; once it expires the next refresh asks the server, which answers 401 if the token was used.
+const CONSUMED_TTL_MS = REFRESH_TIMEOUT_MS + 5_000
 channel?.addEventListener('message', event => {
     const message = event.data as { type: string; fingerprint?: string; tokens?: CoreTokens }
     const current = readCoreTokens()
@@ -82,13 +86,13 @@ function scheduleRefresh(tokens: CoreTokens) {
     timer = setTimeout(() => { void refreshCore(true, tokens.refreshToken).catch(() => undefined) },
         Math.max(1000, Math.ceil(refreshDeadline(tokens) - performance.now())))
 }
-export async function coreRaw<T>(path: string, token?: string, method = 'GET', body?: unknown): Promise<T> {
+export async function coreRaw<T>(path: string, token?: string, method = 'GET', body?: unknown, timeoutMs = 30_000): Promise<T> {
     const response = await fetch(`/api${path}`, {
         method,
         headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}),
             ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(timeoutMs),
     })
     const data: unknown = response.status === 204 ? null : await response.json().catch(() => null)
     if (!response.ok) {
@@ -121,9 +125,9 @@ export function refreshCore(force = false, observed = readCoreTokens()?.refreshT
             scheduleRetry(tokens.refreshToken)
             throw retryError
         }
-        localStorage.setItem(consumedKey(fingerprint), tokens.refreshTokenExpiresAt)
+        localStorage.setItem(consumedKey(fingerprint), new Date(Date.now() + CONSUMED_TTL_MS).toISOString())
         try {
-            const next = await coreRaw<CoreTokens>('/auth/refresh', tokens.refreshToken, 'POST')
+            const next = await coreRaw<CoreTokens>('/auth/refresh', tokens.refreshToken, 'POST', undefined, REFRESH_TIMEOUT_MS)
             if (readCoreTokens()?.refreshToken === tokens.refreshToken) {
                 saveCoreTokens(next)
                 channel?.postMessage({ type: 'rotated', fingerprint, tokens: readCoreTokens() })

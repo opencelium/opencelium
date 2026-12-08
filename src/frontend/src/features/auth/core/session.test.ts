@@ -109,6 +109,26 @@ describe('Core sessions', () => {
         expect(readCoreTokens()?.refreshToken).toBe('refresh-http')
         expect(fetch).not.toHaveBeenCalled()
     })
+    it('lets a consumed marker expire after the request timeout, not the refresh-token lifetime', async () => {
+        saveCoreTokens(tokens('slow'))
+        let markerExpiry = ''
+        vi.mocked(fetch).mockImplementation(async () => {
+            markerExpiry = Object.entries(localStorage).find(([key]) => key.startsWith('oc_core_consumed_'))?.[1] ?? ''
+            return json(tokens('next'))
+        })
+        await refreshCore(true)
+        expect(Date.parse(markerExpiry) - Date.now()).toBeLessThanOrEqual(35_000)
+    })
+    it('asks the server once a marker left by a closed tab expires, and logs out if the token was used', async () => {
+        saveCoreTokens(tokens('orphan'))
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('refresh-orphan')))
+        const fingerprint = Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')
+        localStorage.setItem(`oc_core_consumed_${fingerprint}`, new Date(Date.now() - 1).toISOString())
+        vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }))
+        await expect(refreshCore(true)).rejects.toMatchObject({ status: 401 })
+        expect(fetch).toHaveBeenCalledTimes(1)
+        expect(readCoreTokens()).toBeNull()
+    })
 
 })
 
