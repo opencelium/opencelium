@@ -74,7 +74,7 @@ This section describes how to update existing OpenCelium installations to a newe
 .. note::
    The conceptual side of this upgrade — what changed, what happens to your
    workflow data, and which configuration keys moved — is in "What is new"
-   :doc:`../index.html`. 
+   :doc:`../index`. 
 
 The update procedure is the same for both update paths:
   - From OpenCelium 4.x to 5.x
