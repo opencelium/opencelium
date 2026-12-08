@@ -353,7 +353,7 @@ class ParameterRulesTest {
 	 */
 	@Test
 	void checkGivesOnlyInvalidPlaceholderAtTheUrlWhenTheUrlHasAnIncorrectPlaceholderAndAColonNameOfNoParameter() {
-		String file = changed(example(REQUEST_1, request1("{url}/tickets/{#token}/:noteId")), REQUEST_2,
+		String file = changed(example(REQUEST_1, request1("{url}/tickets/{api key}/:noteId")), REQUEST_2,
 				request2("{url}/tickets/:noteId"));
 
 		assertThat(errorsOf(file)).containsExactly(new Found(9, URL_1, "invalid-placeholder"),

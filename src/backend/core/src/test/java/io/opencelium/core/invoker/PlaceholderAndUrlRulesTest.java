@@ -126,17 +126,13 @@ class PlaceholderAndUrlRulesTest {
 				arguments("an empty item name", HEADER, header("{}"), 14, HEADER_1),
 				arguments("a space in the item name", HEADER, header("{api Key}"), 14, HEADER_1),
 				arguments("a tab in the item name", HEADER, header("{api\tKey}"), 14, HEADER_1),
-				arguments("an item name that starts with #", HEADER, header("{#apiKey}"), 14, HEADER_1),
 				arguments("an opening brace in the item name", HEADER, header("{api{Key}"), 14, HEADER_1),
 				arguments("an opening brace without a closing brace", HEADER, header("{apiKey"), 14, HEADER_1),
 				arguments("an opening brace at the end", HEADER, header("{apiKey}{"), 14, HEADER_1),
 				arguments("an incorrect placeholder before a placeholder that names no item", HEADER,
 						header("{api Key}{token}"), 14, HEADER_1),
 				arguments("an opening brace without a closing brace in a URL", REQUEST_2, request2("{url/tickets"), 29,
-						URL_2),
-				arguments("an item name that starts with # in the integer default value of a field", PRIORITY,
-						"<field name=\"priority\" type=\"integer\">{#token}</field>", 32,
-						OPERATION_2 + "/request/body/field[2]"));
+						URL_2));
 	}
 
 	@ParameterizedTest(name = "{0}")

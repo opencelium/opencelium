@@ -35,7 +35,15 @@ public record PlaceholderText(String text) {
 		INCORRECT_PLACEHOLDER,
 
 		/** Each placeholder is correct, and at least 1 names no item. */
-		UNKNOWN_ITEM
+		UNKNOWN_ITEM,
+
+		/**
+		 * The text has a step reference: an opening brace that no backslash escapes, followed by {@code #}. An item name
+		 * never starts with {@code #}, so this is never a placeholder, also when the step reference is incomplete. The
+		 * reader stops there, because the end of a step reference depends on the quotes of its path, and a text outside
+		 * an item never holds one. It decides the result over a placeholder that names no item before it.
+		 */
+		STEP_REFERENCE
 
 	}
 

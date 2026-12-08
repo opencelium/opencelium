@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core and log in as admin. 2. In the example file, give the item `url` the text `{username}`. 3. Add `encode="base64"` to the item `token`. 4. Change the text of `token` to `Bearer {#method-B.header.$.Authorization}`. 5. Send each file to the check; expected: `item-reference-not-allowed`, `encode-not-allowed`, `extra-step-item-text`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(invoker): find reference cycles and incorrect authentication steps
 - **Criteria:** IVA-04, IVA-05
