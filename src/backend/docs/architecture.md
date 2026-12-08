@@ -106,7 +106,7 @@ The module `execution` is the engine library. It is identical in the 2 applicati
 | **State machine** | The execution states, the checkpoints, and the graph reconstruction (decision 12). | `execution.state` |
 | **Debugger** | Debug sessions, breakpoints, pause and continue. | `execution.debug` |
 | **Request Builder** | It evaluates the OCEL expressions and builds the request. HTTP(S) through Spring RestClient is the first protocol. The design permits other protocols. | `execution.request` |
-| **Path dialect** | It parses a path of an invoker: `body.$` or `header.$`, then a JSONPath of the Jayway dialect without the filter `=~`. It uses Jayway JsonPath and refuses a path outside the dialect (decision 37). The invoker check of core and the engine read each path through it. | `execution.path` |
+| **Path dialect** | It parses a path of an invoker: `body.$` or `header.$`, then a JSONPath of the Jayway dialect without the filter `=~`. It uses Jayway JsonPath and refuses a path outside the dialect (decision 37). The invoker check of core and the engine read each path through it. It also reads a step reference: the step ID and the path (decision 38). | `execution.path` |
 | **Execution logger** | The log stream of one execution. It writes the stream to local files (the spool) and sends it as events. | `execution.logging` |
 
 ### 3.4 Level 2: core
@@ -858,7 +858,21 @@ The decisions are recorded so that they are not discussed again without a reason
     - **The error codes of the check.** The check result is not an error response (decision 19). The package `core.invoker` keeps its error codes in 1 list, each with 1 fixed message. A code does not change, and the build fails when a change removes a code.
     - **The size limit.** The installation setting `invokers.max-size-mb` gives the largest size of 1 invoker (decisions 13, 20). The package `core.invoker` declares the setting and reads it at each check (decision 24).
 
-    *(The relation of the placeholder of an invoker and OCEL is on the [open decisions](#open-decisions) list.)*
+    *(The relation of the placeholder of an invoker and OCEL is on the [open decisions](#open-decisions) list. The step reference and the exception to the version rule for the text of an item are in decision 38.)*
+
+38. **The values of an invoker go through the config, and the step references give the order of the authentication steps. A step reference is a second form next to the placeholder.** *(Extends decisions 3, 13 and 37. Changes the clause of decision 37 on the version of the format, for the text of an item only.)*
+
+    *Why:* Many external APIs give a token only in the response to a first request, and each other request of a connector must send it. With 1 path for these values, an operation names an item and does not know which authentication step gives the value. A second order in the file can disagree with the step references, so the step references are the only source of the order. An item name does not start with `#`, so a step reference is never a placeholder. A conversion cannot give a text to a private item, and `\{` repairs a brace in a default value, so a second version gives little. The format and its check replace no value, so they give no facts for the relation of the 2 forms and OCEL.
+
+    - **The 2 forms.** A placeholder `{name}` names an item of the config. A step reference `{#stepId.path}` names an authentication step and a path in its response. An item name does not start with `#`. Thus a step reference is not a placeholder.
+    - **The private items.** A private item has a text, and the text gives the rule for its value. A computed item makes its value from its text and from the items that its placeholders name. A step item gets its value from the response of an authentication step, through 1 step reference.
+    - **The values go through the config.** A request of an operation or of an authentication step gets a value of the config only through a placeholder. A step reference occurs only in a step item: in its text and in its `lifetime`. Thus a value of an authentication step goes to a request only through a step item.
+    - **The order of the authentication steps.** The step references give the order of the authentication steps, and the file gives no other order. An authentication step runs before each request that needs the value of 1 of its step items. A reference cycle has no order, so the check refuses it.
+    - **The path and the 2 readers.** The path of a step reference is a path of the path dialect (decision 37). The reader of a step reference is in `execution.path`, because it must know that dialect. The reader of a placeholder is in `common.invoker`. The check and the engine use the same 2 readers (decision 3).
+    - **The text of an item.** The check result and the REST API give the text of each item. The text is not a secret, and core does not encrypt it. Thus an invoker file is not a place for a credential (decision 13).
+    - **The version of the format.** The rules of this decision for the text of an item are part of version 1 of the format. They refuse a private item without a text, and a placeholder in the default value of an asked item. In the text of an item, `\{` gives the character `{`, and `\:` gives the character `:`. This is the 1 exception to the version rule of decision 37.
+
+    *(The relation of the 2 forms and OCEL stays on the [open decisions](#open-decisions) list. The place of the value of a step item is also on that list.)*
 
 ### Open decisions
 
@@ -879,7 +893,8 @@ These decisions are open on purpose. The first feature that needs one closes it:
 - **The database of the indexes of a tenant collection in the cloud mode.** At the start, core makes the indexes of a tenant collection, for example `sessions`, in the database that the yml file names. In the cloud mode the tenant documents are in the database of each tenant (decision 11).
 - **The login record of a Service Portal login.** A login record is a tenant document (decision 29). A Service Portal login has no tenant before the Service Portal answers, so its login record must have another place.
 - **The encryption of a connection that carries a secret.** Core sends a secret to another system, for example the bind password to an LDAP server and the broker password to the broker. No decision says if core permits such a connection without TLS (decision 13).
-- **The relation of the placeholder of an invoker and OCEL.** An invoker file names an item of its config with the placeholder `{name}`, and the Request Builder evaluates OCEL expressions ([3.3](#33-level-2-execution), decision 8). No decision says if this placeholder is an OCEL expression, or which building block replaces it at an execution. Until a decision, the placeholder has only the form `{name}`, and an item name does not start with `#`.
+- **The relation of the placeholder of an invoker and OCEL.** An invoker file names an item of its config with the placeholder `{name}`. It names a value in the response of an authentication step with the step reference `{#stepId.path}` (decision 38). The Request Builder evaluates OCEL expressions ([3.3](#33-level-2-execution), decision 8). No decision says if these 2 forms are OCEL expressions, or which building block replaces them at an execution. Until a decision, an invoker file has only these 2 forms, and an item name does not start with `#`.
+- **The place of the value of a step item.** A step item keeps its value for its `lifetime` (decision 38). A worker has no state (decision 9), and no code caches a plaintext ([6.4](#64-configuration-placement)). No decision says which building block keeps the value, or how a worker gets it.
 
 ## 8. Glossary
 

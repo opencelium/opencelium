@@ -19,7 +19,8 @@ The feature adds the `authentication` element and the text of a private item to 
 - `encode="base64"` changes the value of a computed item to the Base64 form (RFC 4648, section 4) of its UTF-8 bytes. Only a computed item has `encode`.
 - `lifetime` gives the number of seconds that the value of a step item stays valid. It is a whole number above 0, or a step reference to the same authentication step. Only a step item has `lifetime`.
 - A private item always has text. This text is not a default value: it gives the rule for the value. The check result and the REST API give this text, but never the value.
-- A **step reference** `{#stepId.path}` names an authentication step and a path in its response, for example `{#login.body.$.access_token}` or `{#login.header.$.cookies}`. The path follows the rules of the invoker-format spec. A step reference occurs only in the text of a step item and in `lifetime`.
+- A **step reference** `{#stepId.path}` names an authentication step and a path in its response, for example `{#login.body.$.access_token}` or `{#login.header.$.cookies}`. The path follows the rules of the invoker-format spec. A step reference ends at the brace that closes its opening brace. A brace in a quoted text of the path does not count. A step reference occurs only in the text of a step item and in `lifetime`.
+- In the text of an item, `\{` gives the character `{`, and `\:` gives the character `:`.
 - An authentication step runs when an operation uses one of its step items. Thus the references give the order of the authentication steps. In the example, `method-B` uses `sessionID`, a step item of `method-A`, so `method-A` runs first.
 - A **reference cycle** is a chain of placeholders and step references from an item back to the same item. For example, the authentication step `login` uses the item `token`, and `token` is a step item of `login`.
 - With authentication steps, an invoker can use the OAuth2 client-credentials flow, the password grant and an OAuth2 refresh token. For an OAuth2 refresh token, 1 authentication step gets the refresh token, and 1 gets the access token with it.
@@ -51,6 +52,7 @@ An example with 2 authentication steps. The root element and the name are not sh
         <field name="password">{password}</field>
       </body>
     </request>
+    <responses><response status="200"/></responses>
   </operation>
   <operation id="method-B">
     <request method="POST" url="{url}/oauth2/token">
@@ -65,6 +67,7 @@ An example with 2 authentication steps. The root element and the name are not sh
     <request method="GET" url="{url}/users">
       <headers><header name="Authorization">{token}</header></headers>
     </request>
+    <responses><response status="200"/></responses>
   </operation>
 </operations>
 ```
@@ -124,9 +127,7 @@ An incorrect part breaks a rule of its term.
 - The element `pagination`.
 
 ## Decisions that apply
-Decisions 6, 13 and 19 of the architecture document.
-
-A new decision is necessary for the values of the private items and the order of the authentication steps. The architect agent drafts it.
+Decisions 6, 13, 19, 37 and 38 of the architecture document.
 
 ## Open questions
 1. Must the invoker format accept an OAuth2 refresh token that changes at each refresh (rotation)? The authentication step that refreshes the token then uses its own result, and that is a reference cycle. Assumption until the answer comes: no (assumption).
