@@ -71,17 +71,18 @@ From OC 4.x and from OC 5.x
 """"""""""""""""""
 This section describes how to update existing OpenCelium installations to a newer version.
 
-The conceptual side of this upgrade — what changed, what happens to your
-workflow data, and which configuration keys moved — is in "What is new"
-:doc:`../index.html`. 
+.. note::
+   The conceptual side of this upgrade — what changed, what happens to your
+   workflow data, and which configuration keys moved — is in "What is new"
+   :doc:`../index.html`. 
 
 The update procedure is the same for both update paths:
   - From OpenCelium 4.x to 5.x
-  - From an existing OpenCelium 5.x version to a newer 5.x version
+  - From OpenCelium 5.x to a newer 5.x version
 
 .. note::
    If you are running an OpenCelium 4.x version earlier than 4.6.1, 
-   you must first update to version 4.6.1 before updating to OpenCelium 5.x.
+   you must first update to version 4.6.1 before updating to a newer version.
 
 
 Update zip file installations
