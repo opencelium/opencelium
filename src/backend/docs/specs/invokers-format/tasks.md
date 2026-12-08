@@ -31,4 +31,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Set `test` to an unknown operation ID: 1 error. 2. Give the test operation a required parameter without a default value: 1 error. 3. Send the example file of the spec: `valid`.
 - **Size:** approximately 100 lines and the architecture document
 - **Depends on:** tasks 4, 5 and 6
-- **Status:** open
+- **Status:** in work

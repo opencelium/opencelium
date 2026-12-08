@@ -125,6 +125,19 @@ class CheckErrorCodeTest {
 			.isEqualTo(message);
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			unknown-test-operation | The attribute test names no operation of the invoker.
+			missing-test-default   | The test operation runs without input, so each of its required parameters, headers and fields has a default value.
+			""")
+	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfTheTestOperation(String code, String message) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.isEqualTo(message);
+	}
+
 	@Test
 	void codeHasOnlyLowerCaseLettersAndHyphensForEachErrorCode() {
 		assertThat(CheckErrorCode.values()).extracting(CheckErrorCode::code)

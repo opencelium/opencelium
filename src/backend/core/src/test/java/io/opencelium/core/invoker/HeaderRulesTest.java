@@ -55,7 +55,8 @@ class HeaderRulesTest {
 		return Stream.of(
 				arguments("Content-Type with a value", "<header name=\"Content-Type\">application/json</header>"),
 				arguments("content-type in lower case without a value", "<header name=\"content-type\"/>"),
-				arguments("CONTENT-TYPE in upper case, required", "<header name=\"CONTENT-TYPE\" required=\"true\"/>"),
+				arguments("CONTENT-TYPE in upper case, required, with a value",
+						"<header name=\"CONTENT-TYPE\" required=\"true\">application/json</header>"),
 				arguments("Content-type with a placeholder", "<header name=\"Content-type\">{apiKey}</header>"));
 	}
 
