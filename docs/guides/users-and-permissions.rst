@@ -165,8 +165,10 @@ without it the page says password reset is unavailable.
 
 The self-service reset works **only with an email address**. Typing a username
 there shows a hint to contact the administrator, and so does an account without
-an email address — LDAP accounts, for example. The link is valid for a few
-minutes (``opencelium.forgot-psw.token-activity-time``).
+an email address — LDAP accounts, for example. The link is valid for 4 minutes
+(``opencelium.forgot-psw.token-activity-time``). At most three reset requests per
+email address, and per client address, are accepted within 8 minutes; further
+requests are refused until the window has passed.
 
 .. _guide-users-password-link:
 

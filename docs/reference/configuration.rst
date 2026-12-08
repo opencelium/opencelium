@@ -31,57 +31,53 @@ restarted** for a change to take effect.
 opencelium.config
 =================
 
-Where the ``/application-config`` endpoint (the **System Configuration** page)
-reads and writes, and how it keeps backups.
+How the ``/application-config`` endpoint (the **System Configuration** page)
+keeps backups before it writes.
 
 .. code-block:: yaml
 
    opencelium:
      config:
-       # the application.yml on disk to read and write
-       file-path: ./application.yml
        backup:
          # pre-write backups, named <file>.bak.<epochMillis>
          directory: runtime/backup/application
          # how many recent backups to keep per target file
          keep: 10
 
-.. versionchanged:: 5.3
-   The default of ``file-path`` is now ``./application.yml`` (it was
-   ``src/main/resources/application.yml``), and the environment variable
-   ``OPENCELIUM_CONFIG_FILEPATH`` can set the location instead.
+Location of application.yml
+---------------------------
 
-The location of ``application.yml`` is looked up in this order:
+The backend looks for ``application.yml`` in this order:
 
 #. the Java system property ``-Dopencelium.config.file-path=...``,
 #. the environment variable ``OPENCELIUM_CONFIG_FILEPATH``,
-#. for the System Configuration page: the ``file-path`` key above; for
-   startup: ``src/main/resources/application.yml``.
+#. ``src/main/resources/application.yml``.
 
 A relative path is resolved against the backend's working directory —
-``/opt/opencelium/src/backend`` with the shipped systemd unit. Besides the
-System Configuration page, the startup configuration migration and Spring's
-config location follow the system property and the environment variable too.
-The migration's backup ``application_copy.yml`` is written next to that file.
+``/opt/opencelium/src/backend`` with the shipped systemd unit. The result is
+used everywhere: the startup configuration migration patches that file, Spring
+loads it, and the System Configuration page reads and writes it. The
+migration's temporary copy ``application_copy.yml`` is written next to it, so
+the directory must be writable.
 
-.. warning::
-   With the shipped unit, ``./application.yml`` means
-   ``/opt/opencelium/src/backend/application.yml``. On a standard installation
-   the file lives in ``src/main/resources/``, so a ``file-path`` copied
-   unchanged from ``application_default.yml`` points at a file that does not
-   exist: the page still shows values, but saving fails with *Cannot write to
-   ./application.yml: file does not exist on disk*. Either set ``file-path``
-   to the real file (for example ``src/main/resources/application.yml``) or
-   set ``OPENCELIUM_CONFIG_FILEPATH`` for the service, for example with
-   ``systemctl edit opencelium``:
+To move the file, set the variable for the service, for example with
+``systemctl edit opencelium``:
 
-   .. code-block:: ini
+.. code-block:: ini
 
-      [Service]
-      Environment=OPENCELIUM_CONFIG_FILEPATH=/opt/opencelium/src/backend/src/main/resources/application.yml
+   [Service]
+   Environment=OPENCELIUM_CONFIG_FILEPATH=/etc/opencelium/application.yml
 
-   An upgraded installation keeps the value it had: the configuration
-   migration only adds missing keys.
+An explicit ``--spring.config.location`` still changes what Spring loads, but
+neither the migration nor the System Configuration page reads it. Keep both
+pointing at the same file, or use only the environment variable.
+
+.. versionchanged:: 5.3
+   ``OPENCELIUM_CONFIG_FILEPATH`` is new. The key ``opencelium.config.file-path``
+   in ``application.yml`` was removed: the System Configuration page always
+   edits the file the backend was started with. A ``file-path`` key left in an
+   existing file is ignored. If the file is missing on disk, the page reports
+   the path instead of falling back to the copy packaged into the application.
 
 .. _ref-config-sweeper:
 
@@ -137,9 +133,14 @@ link an admin creates from the user list (see
 
 .. versionchanged:: 5.3
    The default of ``base-url`` now ends in ``/set-password`` (it was
-   ``/reset-password``), and ``admin-link-activity-time`` is new.
+   ``/reset-password``), and ``admin-link-activity-time`` is new. A self-service
+   link is valid for 4 minutes instead of 1, and three reset requests per email
+   address and per client address are allowed within 8 minutes instead of two
+   within 3 minutes. The upgrade sets
+   ``token-activity-time``, ``max-email-validation-attempts`` and
+   ``lockout-time`` to these values, also when you had changed them.
 
-An existing value is not rewritten on upgrade. Links that still point at
+An existing ``base-url`` is not rewritten on upgrade. Links that still point at
 ``/reset-password`` keep working — the frontend forwards them to
 ``/set-password`` — but set ``base-url`` to ``https://<your host>/set-password``.
 Without ``base-url`` an admin cannot create a reset link.
@@ -161,7 +162,7 @@ Limits and the encryption key for :doc:`global variables
        secret-key: ""               # key for secret values; see below
        max-value-bytes: 65536       # largest value of one variable, in bytes
        max-script-bytes: 262144     # largest code of one script variable, in bytes
-       script-timeout-ms: 5000      # how long a script variable may run (in a workflow and in a test)
+       script-timeout-ms: 5000      # how long a transformation may run in a workflow, and a script variable in a test
        queue:
          max-waiting: 100           # starts that may wait per workflow; one more is refused
          max-wait-minutes: 60       # how long a start may wait before it is dropped

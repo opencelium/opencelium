@@ -56,7 +56,6 @@ retention are themselves configuration:
 
    opencelium:
      config:
-       file-path: ./application.yml
        backup:
          directory: runtime/backup/application
          keep: 10
@@ -67,27 +66,27 @@ These are convenience snapshots. For real backups see
 Which file the page edits
 =========================
 
-The page reads and writes the file named by ``file-path`` above. Since 5.3 its
-default is ``./application.yml``, resolved against the backend's working
-directory (``/opt/opencelium/src/backend`` with the shipped service). On a
-standard installation the file is in ``src/main/resources/``, so that default
-points at a file that does not exist: the page still shows values, but saving
-fails with *Cannot write to ./application.yml: file does not exist on disk*.
+The page always reads and writes the ``application.yml`` the backend was
+started with — the same file Spring loads and the startup configuration
+migration updates. On a standard installation that is
+``src/main/resources/application.yml`` below the backend's working directory
+(``/opt/opencelium/src/backend`` with the shipped service), so nothing needs to
+be configured.
 
-Fix it once, in the file itself:
+If you keep ``application.yml`` somewhere else, set the environment variable
+``OPENCELIUM_CONFIG_FILEPATH`` to its absolute path for the service. The page,
+Spring and the migration then all use that file. The lookup order and an
+example for systemd are in :ref:`ref-config-file`.
 
-* set ``file-path`` to the real file, for example
-  ``src/main/resources/application.yml``, or
-* set the environment variable ``OPENCELIUM_CONFIG_FILEPATH`` to the absolute
-  path of ``application.yml`` for the service. It takes precedence over
-  ``file-path`` and is also used by the startup configuration migration.
-
-The lookup order and an example for systemd are in :ref:`ref-config-file`.
+If the file is not on disk, the page shows an error that names the path it
+looked for and ``OPENCELIUM_CONFIG_FILEPATH``. There is no fallback to the copy
+inside the application any more.
 
 .. versionchanged:: 5.3
-   The default of ``file-path`` changed from ``src/main/resources/application.yml``
-   to ``./application.yml``, and ``OPENCELIUM_CONFIG_FILEPATH`` is new.
-   Installations updated from 5.2 keep their existing value.
+   The ``opencelium.config.file-path`` key is gone. The page no longer has its
+   own setting for the file; it follows ``OPENCELIUM_CONFIG_FILEPATH`` (new in
+   5.3) like the rest of the backend. A ``file-path`` key left in an existing
+   ``application.yml`` is ignored and can be deleted.
 
 Editing a single value from the palette
 =======================================

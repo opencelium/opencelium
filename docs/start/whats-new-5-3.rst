@@ -179,6 +179,9 @@ own name instead of ``POST``.
    :align: center
    :width: 1000
 
+In the JSON mode, text values that hold a step reference can be computed by a
+transformation script, and broken step references are marked as you type.
+
 Notifications attached to a schedule (before, after, on failure) work as before.
 
 See :doc:`../guides/send-notifications`.
@@ -242,6 +245,14 @@ Smaller changes
   failed run opens at the step where it stopped.
 * The sign-in, forgot-password and set-password pages share one layout with a
   language toggle in the footer.
+* The GraphQL body editor runs the schema load and queries through the backend
+  with the connector's credentials — no master password, no login in the
+  browser — and asks before it sends a mutation. See :doc:`../guides/call-any-api`.
+* XML request bodies are sent as stored, with all attributes, prefixes and empty
+  elements; the editor refuses XML that cannot be sent.
+* The body and header dialogs of a step have a **maximize** button.
+* Many dialogs and pages have a small docs link that opens the matching section
+  of this documentation.
 
 Removed and changed in 5.3
 ==========================
@@ -291,20 +302,18 @@ schedules list, and **System Configuration** in the admin menu.
 Changed behaviour to check when you upgrade
 ===========================================
 
-**Requirements.** 5.3 still runs on Java 17. MongoDB 8 and MariaDB 11.8 LTS are
-now the recommended versions; Node.js 20.19 or 22.12 is only needed if you build
-the frontend yourself. See :doc:`../operations/requirements`.
+**Requirements.** 5.3 still runs on Java 17. MongoDB 7.0 is now the minimum
+(9.0 or later recommended) and MariaDB 11.8 LTS the recommended database server.
+See :doc:`../operations/requirements`.
 
-**Location of application.yml.** The default of ``opencelium.config.file-path``
-in ``application_default.yml`` is now ``./application.yml``, resolved against the
-backend's working directory (``/opt/opencelium/src/backend`` with the shipped
-service unit). Upgraded installations keep their current value. On a new
-installation, point the key at your real ``application.yml`` or set the
-environment variable ``OPENCELIUM_CONFIG_FILEPATH`` (or
-``-Dopencelium.config.file-path``); otherwise saving under **System
-Configuration** fails because the file does not exist. The YAML migrator now
-honours the same setting, so a relocated ``application.yml`` is migrated too. See
-:doc:`../reference/configuration`.
+**Location of application.yml.** The key ``opencelium.config.file-path`` is
+gone. The backend, the startup configuration migration and the **System
+Configuration** page now all use the same file:
+``src/main/resources/application.yml`` below the backend's working directory, or
+the file named by the new environment variable ``OPENCELIUM_CONFIG_FILEPATH``
+(or ``-Dopencelium.config.file-path``). Standard installations need no change.
+If you keep ``application.yml`` elsewhere, set the variable for the service; a
+``file-path`` key left in your file is ignored. See :ref:`ref-config-file`.
 
 **Usernames after the database migration.** Usernames are now unique, and the
 migration labelled ``5.2:2`` sets some of them to NULL:
@@ -346,6 +355,21 @@ ends in ``/set-password``. Existing values are not rewritten; old
 ``/reset-password`` links still forward to the new page, but set the key to
 ``https://<your host>/set-password``.
 
+**Tokens in URLs.** A JWT in the query string (``?token=``) is accepted only on
+the WebSocket endpoint now. Scripts and integrations that call the REST API with
+``?token=`` get ``401``; send the token in the ``Authorization`` header. The
+endpoint ``POST /connection/remoteapi`` was removed. See :ref:`ref-api-5-3`.
+
+**Time limit for all transformations.** Every transformation now stops after
+``opencelium.global-variable.script-timeout-ms`` (5 seconds by default), not only
+those that import a script variable. Check long-running scripts before you
+upgrade.
+
+**Password reset limits.** The upgrade sets
+``opencelium.forgot-psw.token-activity-time`` to 4 minutes,
+``max-email-validation-attempts`` to 3 and ``lockout-time`` to 8 minutes, also
+when you had changed them. See :ref:`ref-config-forgot-psw`.
+
 **Non-JSON responses.** A step that expects JSON and receives a successful answer
 that is not JSON (Slack's ``ok``, for example) now gets it as text with its real
 status, instead of failing with ``500``. Text bodies without a charset are sent as
@@ -354,8 +378,8 @@ UTF-8.
 Fixes
 =====
 
-5.3 also fixes the inverted SSL setting of the GraphQL body editor, the cron picker
-shifting weekdays, upgraders that did not run on templates from older versions, and
+5.3 also fixes the cron picker shifting weekdays, GraphQL queries whose selections
+were mistaken for references, invoker uploads that differed only in letter case, upgraders that did not run on templates from older versions, and
 more. The complete list is on the **Changelog** page in the application (**Help →
 Changelog**, see :ref:`start-guided-tours-changelog`) and in the `changelog
 <https://github.com/opencelium/opencelium/blob/prod/CHANGELOG.rst>`_.

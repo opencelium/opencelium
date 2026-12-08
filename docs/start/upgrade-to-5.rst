@@ -79,6 +79,10 @@ For 5.0 it adds these keys automatically — you do not have to:
          fixed-delay: 900000
          initial-delay: 0
 
+.. note::
+   5.3 no longer uses ``opencelium.config.file-path``; the key is ignored and can
+   be deleted. See :ref:`ref-config-file`.
+
 What it does **not** do is move renamed keys. Two of those need your hand:
 
 .. code-block:: yaml

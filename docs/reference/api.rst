@@ -34,8 +34,9 @@ Changes in 5.3
 
 .. versionadded:: 5.3
 
-No endpoint was removed in 5.3. The additions and changed behaviour are listed
-below; the OpenAPI reference has the full request and response schemas.
+One endpoint was removed in 5.3 (see :ref:`ref-api-5-3-removed`). The additions
+and changed behaviour are listed below; the OpenAPI reference has the full
+request and response schemas.
 
 Global variables
 ----------------
@@ -136,7 +137,11 @@ Single requests, references and scripts
      - Sends one method **to the real API** with the connector's credentials.
        Body ``{ method, staticValues, confirmWrite }``. Anything other than
        ``GET``, ``HEAD`` or ``OPTIONS`` needs ``confirmWrite: true``, otherwise
-       ``400 METHOD_TEST_WRITE_NOT_CONFIRMED``. Nothing is saved or logged.
+       ``400 METHOD_TEST_WRITE_NOT_CONFIRMED``; a ``POST`` with a GraphQL body
+       counts as a read when its operation is a query. Login tokens of the
+       connector are cached between calls and fetched again once after a
+       ``401``/``403``. Nothing is saved or logged. The GraphQL body editor
+       uses this endpoint too.
    * - ``POST /connection/method/curl``
      - Builds the same request as a cURL command without sending it. The
        connector's authentication may still run. The command contains real,
@@ -212,13 +217,34 @@ Changed behaviour
      - Answer ``409`` with code ``BUSY`` when the workflow is already running,
        uses a mutable global variable and that variable's busy policy refuses a
        second start.
-   * - ``POST /connection/remoteapi``
-     - ``sslOn: true`` now means *trust any certificate*, matching the
-       connector setting; it was inverted before.
+   * - Every endpoint except the WebSocket
+     - A JWT in the URL (``?token=...``) is no longer accepted; send it in the
+       ``Authorization`` header, otherwise the answer is ``401``. Only the
+       WebSocket endpoint (``websocket.endpoint``) still takes ``?token=``,
+       because a browser cannot set headers there.
+   * - GraphQL bodies of a method
+     - The query text is sent as written; references are resolved only in the
+       ``variables``.
    * - ``POST /storage/invoker``
      - A file uploaded as ``Name.XML`` is stored as ``Name.xml``. Re-uploading
        an existing API definition under a differently cased file name now
        overwrites it.
+
+.. _ref-api-5-3-removed:
+
+Removed
+-------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Endpoint
+     - Replacement
+   * - ``POST /connection/remoteapi``
+     - Removed, because it let any signed-in user make the backend call any
+       URL. Use ``POST /connection/method/test``, which builds the request on the
+       server from a method and its connector.
 
 Text responses
 --------------

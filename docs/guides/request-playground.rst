@@ -142,7 +142,8 @@ to the execution log. Reading the connector's data can itself send a request,
 for example the connector's token call.
 
 For any method other than ``GET``, ``HEAD`` and ``OPTIONS`` you are asked first:
-*Send a real <method> request?* The request is sent only if you confirm.
+*Send a real <method> request?* The request is sent only if you confirm. A
+``POST`` with a GraphQL body counts as a read when its operation is a query.
 
 Before sending, the dialog checks that every value marked as JSON is valid JSON.
 When the values were prefilled from an execution, every value that could not be

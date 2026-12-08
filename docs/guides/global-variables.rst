@@ -355,8 +355,8 @@ of **the same language** and call it there:
 
       RESULT_VAR = VAR_1(VAR_0, "dd.MM");
 
-A run uses the script code as it was when the run started. A transformation that
-imports a script is limited to 5 seconds
+A run uses the script code as it was when the run started. Like every
+transformation, one that imports a script is limited to 5 seconds
 (``opencelium.global-variable.script-timeout-ms``, default ``5000``); the same
 limit applies to the Test tab.
 

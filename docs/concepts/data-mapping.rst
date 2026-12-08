@@ -131,7 +131,13 @@ Transformations
 ===============
 
 A transformation is a script that computes a target field from one or more
-references. It runs during execution, per field.
+references. It runs during execution, per field, and may run for at most 5
+seconds (``opencelium.global-variable.script-timeout-ms``); a script that takes
+longer is stopped with an error instead of blocking the run.
+
+.. versionchanged:: 5.3
+   The time limit applies to every transformation. Before, only a transformation
+   that imported a script variable was limited.
 
 The contract is fixed:
 
