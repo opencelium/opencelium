@@ -19,7 +19,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Send the example file with `{unknown}` in a URL: 1 error. 2. Give the protected item a default value: 1 error. 3. Give an operation an ID that starts with a digit: 1 error with its element path.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): examine the parameters and headers of an invoker
 - **Criteria:** IVF-10
