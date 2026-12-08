@@ -93,11 +93,27 @@ enum CheckErrorCode {
 	UNKNOWN_STEP("unknown-step", "The step reference names no authentication step of the invoker."),
 
 	/** The text of a step item has text before its step reference or after its closing brace. */
-	EXTRA_STEP_ITEM_TEXT("extra-step-item-text", "The text of a step item is 1 step reference and no other character."),
+	EXTRA_STEP_ITEM_TEXT("extra-step-item-text",
+			"The text of a step item is 1 step reference and no other character. Repair this text first: "
+					+ "until then, the check does not look for unused authentication steps."),
 
 	/** A step reference has no closing brace, no step ID or no path. */
 	INVALID_STEP_REFERENCE("invalid-step-reference",
-			"A step reference is an opening brace, #, a step ID, a dot, a path and a closing brace."),
+			"A step reference is an opening brace, #, a step ID, a dot, a path and a closing brace. "
+					+ "Repair this text first: until then, the check does not look for unused authentication steps."),
+
+	/** An item is on a chain of placeholders and step references that leads from the item back to the item. */
+	REFERENCE_CYCLE("reference-cycle",
+			"The item is on a reference cycle: a chain of placeholders and step references from the item back "
+					+ "to the item."),
+
+	/** No step item names an authentication step in its text, so the step never runs. */
+	UNUSED_STEP("unused-step",
+			"No step item names the authentication step. A step runs only when an operation uses 1 of its step "
+					+ "items."),
+
+	/** The ID of an authentication step is also the ID of an operation in {@code operations}. */
+	STEP_ID_IN_USE("step-id-in-use", "The ID of an authentication step is not the ID of an operation."),
 
 	/** The URL of a request has a query string. */
 	QUERY_IN_URL("query-in-url",
@@ -202,13 +218,19 @@ enum CheckErrorCode {
 	 * length.
 	 */
 	INVALID_PATH("invalid-path",
-			"A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~."),
+			"A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~. "
+					+ "In a step item, repair the path first: until then, the check does not look for unused "
+					+ "authentication steps."),
 
 	/** The attribute {@code test} of the operations is not the ID of an operation of the file. */
 	UNKNOWN_TEST_OPERATION("unknown-test-operation", "The attribute test names no operation of the invoker."),
 
 	/** A required parameter, header or field of the request of the test operation has no default value. */
 	MISSING_TEST_DEFAULT("missing-test-default", "The test operation runs without input, "
+			+ "so each of its required parameters, headers and fields has a default value."),
+
+	/** A required parameter, header or field of the request of an authentication step has no default value. */
+	MISSING_STEP_DEFAULT("missing-step-default", "An authentication step runs without input, "
 			+ "so each of its required parameters, headers and fields has a default value.");
 
 	private final String code;

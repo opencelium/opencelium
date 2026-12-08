@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * A text of an invoker file that can hold placeholders: the URL of a request, the value of a header, and the default
@@ -24,8 +25,9 @@ import java.util.Set;
  * <p>
  * A file can hold a text of megabytes, so each operation reads the text once, from left to right, and builds no
  * collection of the placeholders unless it must give them. The static {@link #examine(String, Set)} gives the result
- * without a list and without an exception: a reader of many texts, for example a check of a file, uses it and not the
- * constructor.
+ * without a list and without an exception, and the static {@link #forEachName(String, Consumer)} gives the item names
+ * 1 at a time without a list: a reader of many texts, for example a check of a file, uses these 2 and not the
+ * constructor and not {@link #names()}.
  *
  * @param text the text as the file gives it
  */
@@ -122,10 +124,33 @@ public record PlaceholderText(String text) {
 		return true;
 	}
 
+	/**
+	 * Gives the item name of each placeholder of a text to an action, in the order of the text, 1 at a time. It reads
+	 * the text once, from left to right, with the same rules as {@link #examine(String, Set)} and the constructor, and
+	 * it builds no list: a text of megabytes with millions of placeholders needs no memory for the names.
+	 * <p>
+	 * The text has no incorrect placeholder and no step reference, so {@code examine} gives {@link Outcome#CORRECT} or
+	 * {@link Outcome#UNKNOWN_ITEM} for it. For another text the method throws an {@link IllegalArgumentException} whose
+	 * message holds no part of the text. The reader stops at the first incorrect placeholder or at the start of the
+	 * first step reference, so the action can already have got the names of the placeholders before it.
+	 *
+	 * @param text   a text of an invoker file
+	 * @param action the action that gets the item name of each placeholder
+	 * @throws IllegalArgumentException when the text has an incorrect placeholder or a step reference
+	 */
+	public static void forEachName(String text, Consumer<String> action) {
+		Objects.requireNonNull(text, "text");
+		Objects.requireNonNull(action, "action");
+		Outcome outcome = scan(text, null, action);
+		if (outcome == Outcome.INCORRECT_PLACEHOLDER || outcome == Outcome.STEP_REFERENCE) {
+			throw incorrectPlaceholder();
+		}
+	}
+
 	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */
 	public List<String> names() {
 		List<String> names = new ArrayList<>();
-		scan(text, null, names);
+		scan(text, null, names::add);
 		return List.copyOf(names);
 	}
 
@@ -143,9 +168,10 @@ public record PlaceholderText(String text) {
 	 *
 	 * @param itemNames the items of the config, to find a placeholder that names none; {@code null} when the caller
 	 *                  does not look for it
-	 * @param names     the list that gets the item name of each placeholder; {@code null} when the caller needs no list
+	 * @param names     the action that gets the item name of each placeholder, in the order of the text; {@code null}
+	 *                  when the caller needs no name
 	 */
-	private static Outcome scan(String text, Set<String> itemNames, List<String> names) {
+	private static Outcome scan(String text, Set<String> itemNames, Consumer<String> names) {
 		Outcome outcome = Outcome.CORRECT;
 		int length = text.length();
 		int i = 0;
@@ -166,7 +192,7 @@ public record PlaceholderText(String text) {
 				if (lookUp || names != null) {
 					String name = text.substring(i + 1, close);
 					if (names != null) {
-						names.add(name);
+						names.accept(name);
 					}
 					if (lookUp && !itemNames.contains(name)) {
 						outcome = Outcome.UNKNOWN_ITEM;

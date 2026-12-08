@@ -23,6 +23,8 @@ The feature adds the `authentication` element and the text of a private item to 
 - In the text of an item, `\{` gives the character `{`, and `\:` gives the character `:`.
 - An authentication step runs when an operation uses one of its step items. Thus the references give the order of the authentication steps. In the example, `method-B` uses `sessionID`, a step item of `method-A`, so `method-A` runs first.
 - A **reference cycle** is a chain of placeholders and step references from an item back to the same item. For example, the authentication step `login` uses the item `token`, and `token` is a step item of `login`.
+- When the text of a step item is not 1 correct step reference, the check cannot find the authentication step of the item. Then the check result names no error of IVA-05.1, and the item is not a part of a reference cycle. The error of the text tells the user to repair the text first.
+- A text with an incorrect placeholder gives no reference. A text of a request with a step reference also gives no reference. Thus a reference cycle through such a text shows after the repair of the text.
 - With authentication steps, an invoker can use the OAuth2 client-credentials flow, the password grant and an OAuth2 refresh token. For an OAuth2 refresh token, 1 authentication step gets the refresh token, and 1 gets the access token with it.
 
 A computed item for basic authentication:
