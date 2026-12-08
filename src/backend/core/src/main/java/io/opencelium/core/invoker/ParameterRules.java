@@ -35,9 +35,9 @@ import io.opencelium.common.invoker.ValueType;
  * colon in a placeholder are plain text. The escapes and the placeholders are read as {@link PlaceholderText} reads
  * them.
  * <p>
- * The path parameters are not compared with a URL that has an incorrect placeholder, because the other rule set
- * reports it and the places of the names in the text are not certain. A placeholder that names no item does not stop
- * the comparison.
+ * The path parameters are not compared with a URL that has an incorrect placeholder or a step reference, because the
+ * other rule set reports it and the places of the names in the text are not certain: the end of a step reference
+ * depends on the quotes of its path. A placeholder that names no item does not stop the comparison.
  * <p>
  * A URL can be megabytes long, so the comparison reads it once, from left to right, and stops as soon as it has found
  * all that it must report. It keeps no list of the {@code :name}s of the URL: it keeps the path parameter names that
@@ -72,7 +72,10 @@ final class ParameterRules implements RuleSet {
 
 	private static final char HYPHEN = '-';
 
-	/** No item: only the incorrect placeholders matter here, and a placeholder that names no item is no error. */
+	/**
+	 * No item: only the incorrect placeholders and the step references matter here, and a placeholder that names no
+	 * item is no error.
+	 */
 	private static final Set<String> NO_ITEMS = Set.of();
 
 	@Override
@@ -133,7 +136,9 @@ final class ParameterRules implements RuleSet {
 		if (!unknown && unnamed.isEmpty()) {
 			return;
 		}
-		if (PlaceholderText.examine(request.url(), NO_ITEMS) == PlaceholderText.Outcome.INCORRECT_PLACEHOLDER) {
+		PlaceholderText.Outcome outcome = PlaceholderText.examine(request.url(), NO_ITEMS);
+		if (outcome == PlaceholderText.Outcome.INCORRECT_PLACEHOLDER
+				|| outcome == PlaceholderText.Outcome.STEP_REFERENCE) {
 			return;
 		}
 		if (unknown) {

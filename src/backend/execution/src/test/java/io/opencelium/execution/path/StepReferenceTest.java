@@ -71,7 +71,9 @@ class StepReferenceTest {
 				arguments("a closing brace after an escaped quote in a quoted name", "body.$['it\\'s}']"),
 				arguments("a closing brace in a nested filter", "body.$[?(@.a[?(@.b == '}')])]"),
 				arguments("a JSON object in a filter", "body.$[?(@.a == {\"b\":1})]"),
-				arguments("a JSON object with a quoted brace in a filter", "body.$[?(@.a == {\"b\":\"}\"})]"));
+				arguments("a JSON object with a quoted brace in a filter", "body.$[?(@.a == {\"b\":\"}\"})]"),
+				arguments("a quote in a name in dot notation, which opens no quoted text", "body.$.it's"),
+				arguments("a quote in a name in dot notation before a bracket", "body.$.it's['a}b']"));
 	}
 
 	/** The extra text decides the result, whatever the reference holds. */

@@ -191,13 +191,12 @@ class PlaceholderAndUrlRulesTest {
 	}
 
 	/**
-	 * The name of the invoker, the name and the description of an operation, the value of an item and the text of an
-	 * error condition hold no placeholder, so only the URL has an error.
+	 * The name of the invoker, the name and the description of an operation and the text of an error condition hold no
+	 * placeholder, so only the URL has an error.
 	 */
 	@Test
 	void checkGivesOnlyTheErrorOfTheUrlWhenTheOtherBracesAreInPartsThatHoldNoPlaceholder() {
 		String file = example("<name>Example Desk</name>", "<name>Example {desk} Desk</name>");
-		file = changed(file, ">https://desk.example.com</item>", ">https://desk.example.com/{tenant}</item>");
 		file = changed(file, "    <operation id=\"createTicket\" name=\"Create a ticket\">",
 				"    <operation id=\"createTicket\" name=\"Create a {ticket}\"><description>Makes a {ticket}</description>");
 		file = changed(file, "<errorIf contains=\"Invalid session\"/>", "<errorIf contains=\"Invalid {session}\"/>");

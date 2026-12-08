@@ -58,12 +58,46 @@ enum CheckErrorCode {
 	/** A private item has a required flag. */
 	ITEM_REQUIRED_NOT_ALLOWED("item-required-not-allowed", "A private item has no required flag."),
 
+	/** A private item has no text, which gives the rule for its value. */
+	MISSING_ITEM_TEXT("missing-item-text", "A private item has a text, which gives the rule for its value."),
+
+	/** The default value of a public item has a placeholder or a step reference. */
+	ITEM_REFERENCE_NOT_ALLOWED("item-reference-not-allowed",
+			"The default value of a public item has no placeholder and no step reference. "
+					+ "A backslash before an opening brace gives the brace as a character."),
+
+	/** An item that is no computed item has the attribute {@code encode}. */
+	ENCODE_NOT_ALLOWED("encode-not-allowed",
+			"Only a computed item has the attribute encode: a private item whose text is no step reference."),
+
+	/** An item that is no step item has the attribute {@code lifetime}. */
+	LIFETIME_NOT_ALLOWED("lifetime-not-allowed",
+			"Only a step item has the attribute lifetime: a private item whose text is a step reference."),
+
+	/** The {@code lifetime} of a step item is no whole number of seconds and no step reference to its own step. */
+	INVALID_LIFETIME("invalid-lifetime", "A lifetime is a whole number from 1 to 2147483647 without a 0 at the start, "
+			+ "or a step reference to the authentication step of the text of the item."),
+
 	/** A text has an opening brace without a closing brace, or a placeholder with an item name that is not correct. */
 	INVALID_PLACEHOLDER("invalid-placeholder",
 			"A placeholder has no closing brace, or its item name is not correct."),
 
 	/** A placeholder names an item that the config does not have. */
 	UNKNOWN_ITEM("unknown-item", "The placeholder names no item of the config."),
+
+	/** A step reference is in a text that is neither the text of a step item nor a {@code lifetime}. */
+	STEP_REFERENCE_NOT_ALLOWED("step-reference-not-allowed",
+			"A step reference occurs only in the text of a step item and in a lifetime."),
+
+	/** The step ID of a step reference is the ID of no authentication step. */
+	UNKNOWN_STEP("unknown-step", "The step reference names no authentication step of the invoker."),
+
+	/** The text of a step item has text before its step reference or after its closing brace. */
+	EXTRA_STEP_ITEM_TEXT("extra-step-item-text", "The text of a step item is 1 step reference and no other character."),
+
+	/** A step reference has no closing brace, no step ID or no path. */
+	INVALID_STEP_REFERENCE("invalid-step-reference",
+			"A step reference is an opening brace, #, a step ID, a dot, a path and a closing brace."),
 
 	/** The URL of a request has a query string. */
 	QUERY_IN_URL("query-in-url",
@@ -163,7 +197,10 @@ enum CheckErrorCode {
 	INVALID_ERROR_CONDITION("invalid-error-condition",
 			"An error condition has exactly 1 of exists, equals and contains. exists and equals need a path."),
 
-	/** The path of an error condition is outside the path dialect: its form, its JSONPath or its length. */
+	/**
+	 * The path of an error condition or of a step reference is outside the path dialect: its form, its JSONPath or its
+	 * length.
+	 */
 	INVALID_PATH("invalid-path",
 			"A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~."),
 

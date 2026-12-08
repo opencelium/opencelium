@@ -25,6 +25,10 @@ import io.opencelium.common.invoker.Response;
  * its value is read as plain text too; its other fields are not.</li>
  * <li>A text with an incorrect placeholder, as {@link PlaceholderText} defines it, has the error
  * {@link CheckErrorCode#INVALID_PLACEHOLDER} and no other placeholder error.</li>
+ * <li>A step reference does not occur in these texts, so a text with an unescaped opening brace followed by {@code #}
+ * has the error {@link CheckErrorCode#STEP_REFERENCE_NOT_ALLOWED} and no other placeholder error, also when the
+ * reference is incomplete and when a placeholder before it names no item. An incorrect placeholder before the step
+ * reference has its own error.</li>
  * <li>A placeholder names an item of the config, which can come after the placeholder in the file. A text has 1 error
  * {@link CheckErrorCode#UNKNOWN_ITEM}, also when several of its placeholders name no item: the error names the text,
  * and it holds no part of it.</li>
@@ -146,6 +150,7 @@ final class PlaceholderAndUrlRules implements RuleSet {
 				}
 				case INCORRECT_PLACEHOLDER -> errors.add(part, attribute, CheckErrorCode.INVALID_PLACEHOLDER);
 				case UNKNOWN_ITEM -> errors.add(part, attribute, CheckErrorCode.UNKNOWN_ITEM);
+				case STEP_REFERENCE -> errors.add(part, attribute, CheckErrorCode.STEP_REFERENCE_NOT_ALLOWED);
 			}
 		}
 

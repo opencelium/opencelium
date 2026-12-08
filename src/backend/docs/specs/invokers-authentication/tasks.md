@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVA-01. **Status:** done
 
 ## Task 2: feat(invoker): examine the items and the step references
-- **Criteria:** IVA-02, IVA-03
-- **Read:** plan: Interfaces and contracts, decisions 2, 5; architecture: 3.3, decisions 37, 38
-- **Function:** The check names each incorrect item and each incorrect step reference with its error code.
-- **Tests:** PlaceholderTextExamineTest (unit, common), StepReferenceTest (unit, execution), ItemKindRulesTest, StepReferenceRulesTest (unit, core)
-- **Hand test:** 1. Start core and log in as admin. 2. In the example file, give the item `url` the text `{username}`. 3. Add `encode="base64"` to the item `token`. 4. Change the text of `token` to `Bearer {#method-B.header.$.Authorization}`. 5. Send each file to the check; expected: `item-reference-not-allowed`, `encode-not-allowed`, `extra-step-item-text`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** IVA-02, IVA-03. **Status:** done
 
 ## Task 3: feat(invoker): find reference cycles and incorrect authentication steps
 - **Criteria:** IVA-04, IVA-05

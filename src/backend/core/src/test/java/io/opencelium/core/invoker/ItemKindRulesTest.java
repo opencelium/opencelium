@@ -64,13 +64,18 @@ class ItemKindRulesTest {
 		return Stream.of(
 				arguments("an empty element", "<item name=\"region\" access=\"private\"/>"),
 				arguments("a start tag and an end tag", "<item name=\"region\" access=\"private\"></item>"),
-				arguments("only spaces and a tab", "<item name=\"region\" access=\"private\">  \t </item>"));
+				arguments("only spaces and a tab", "<item name=\"region\" access=\"private\">  \t </item>"),
+				arguments("encode without a text", "<item name=\"region\" access=\"private\" encode=\"base64\"/>"),
+				arguments("a lifetime without a text", "<item name=\"region\" access=\"private\" lifetime=\"60\"/>"));
 	}
 
-	/** 2 placeholders and 2 step references, each alone and in a longer text. */
+	/**
+	 * 2 placeholders and 2 step references, each alone and in a longer text, and 2 incorrect placeholders: a public item
+	 * has no placeholder at all, so an incorrect one has the same error.
+	 */
 	@ParameterizedTest(name = "\"{0}\"")
 	@ValueSource(strings = { "{username}", "https://{username}.desk.example.com", "{#method-A.body.$.sessionID}",
-			"https://desk.example.com/{#method-A.body.$.tenant}" })
+			"https://desk.example.com/{#method-A.body.$.tenant}", "{user name}", "https://desk.example.com/{tenant" })
 	void checkGivesItemReferenceNotAllowedAtTheItemWhenAPublicItemHasAPlaceholderOrAStepReference(String text) {
 		String file = authentication(URL_ITEM, urlItem(text));
 
@@ -177,6 +182,15 @@ class ItemKindRulesTest {
 				SESSION_ITEM.replace("access=\"private\"", "access=\"private\" lifetime=\"0\""));
 
 		assertThat(errorsOf(file)).containsExactly(new Found(7, CONFIG + "/item[4]/@lifetime", "invalid-lifetime"));
+	}
+
+	/** The text of the step item has its own error, so its lifetime, a correct reference to the same step, has none. */
+	@Test
+	void checkGivesOnlyExtraStepItemTextWhenTheTextOfAStepItemHasExtraTextAndItsLifetimeIsACorrectReference() {
+		String file = authentication(TOKEN_ITEM, "    <item name=\"token\" access=\"private\" "
+				+ "lifetime=\"{#method-B.body.$.expires_in}\">Bearer {#method-B.header.$.Authorization}</item>");
+
+		assertThat(errorsOf(file)).containsExactly(new Found(9, CONFIG + "/item[6]", "extra-step-item-text"));
 	}
 
 	@Test
