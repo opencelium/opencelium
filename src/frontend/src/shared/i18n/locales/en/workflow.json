@@ -613,7 +613,9 @@
     "constant": "Constant",
     "selectMethodFirst": "Select method first",
     "selectConnector": "Select connector...",
-    "noPreviousMethods": "No previous methods"
+    "noPreviousMethods": "No previous methods",
+    "globalPath": "Path, e.g. .new_devices[i].hostname",
+    "globalPathHint": "Optional path into the value of the variable: .field, [0], ['key'] and [i] for the iterator of the loop."
   },
   "conditionBuilder": {
     "dialogTitleIf": "IF Condition",

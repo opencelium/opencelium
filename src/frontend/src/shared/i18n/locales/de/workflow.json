@@ -613,7 +613,9 @@
     "constant": "Konstante",
     "selectMethodFirst": "Zuerst Methode auswählen",
     "selectConnector": "Konnektor auswählen...",
-    "noPreviousMethods": "Keine vorherigen Methoden"
+    "noPreviousMethods": "Keine vorherigen Methoden",
+    "globalPath": "Pfad, z. B. .neue_geraete[i].hostname",
+    "globalPathHint": "Optionaler Pfad in den Wert der Variablen: .feld, [0], ['schlüssel'] und [i] für den Iterator der Schleife."
   },
   "conditionBuilder": {
     "dialogTitleIf": "IF-Bedingung",

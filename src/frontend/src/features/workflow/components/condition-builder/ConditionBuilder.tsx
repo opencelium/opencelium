@@ -57,8 +57,7 @@ import { ResponseTypeSelect } from '../reference-source/ResponseTypeSelect';
 import { useGlobalPickerScope } from '@entities/globalVariable/ui/picker/globalPicker';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import { Loading } from '@shared/ui/primitives/Loading/Loading';
-import { GlobalVariableSelect } from '@entities/globalVariable/ui/picker/GlobalVariableSelect';
-import { buildGlobalReference, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
+import { GlobalOperandInput } from './GlobalOperandInput';
 import { CopyButton } from '@shared/ui/actions/CopyButton';
 import { DeleteIconButton } from '@shared/ui/actions/DeleteIconButton';
 import { MethodColorDot } from '../MethodColorDot/MethodColorDot';
@@ -410,11 +409,11 @@ function ConditionValueInput({
 		return (
 			<div className="conditionValueInput conditionValueInputWebhook">
 				<ReferenceSourceSelect value={source} sources={sources} popupZIndex={popupZIndex ?? 13010} testId={`workflow-condition-source-${side}`} onChange={setSource} />
-				<GlobalVariableSelect
-					value={parseGlobalReference(fieldValue)?.name}
+				<GlobalOperandInput
+					value={fieldValue}
+					side={side}
 					popupZIndex={popupZIndex}
-					testId={`workflow-condition-global-${side}`}
-					onChange={(name) => onChange({ [fieldKey]: buildGlobalReference(name) })}
+					onChange={(reference) => onChange({ [fieldKey]: reference })}
 				/>
 			</div>
 		);
