@@ -24,11 +24,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVF-07. **Status:** done
 
 ## Task 7: feat(core): examine the test operation and record the invoker format
-- **Criteria:** IVF-08
-- **Read:** plan: Interfaces and contracts, Test strategy, Definition of done, decision 6; architecture: 3.2, 3.3, 3.4, section 7, open decisions
-- **Function:** The check names an incorrect test operation with its line number and its element path. The architecture document gets record 37 of the plan, the rows of sections 3.2, 3.3 and 3.4 and the open-list entry for the placeholder and OCEL.
-- **Tests:** TestOperationRulesTest (unit)
-- **Hand test:** 1. Set `test` to an unknown operation ID: 1 error. 2. Give the test operation a required parameter without a default value: 1 error. 3. Send the example file of the spec: `valid`.
-- **Size:** approximately 100 lines and the architecture document
-- **Depends on:** tasks 4, 5 and 6
-- **Status:** in work
+- **Criteria:** IVF-08. **Status:** done

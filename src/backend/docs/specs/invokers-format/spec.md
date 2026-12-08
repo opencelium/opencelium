@@ -4,7 +4,7 @@
 As an OpenCelium user who writes invoker files, I want 1 strict invoker format and a check of a file, so that I find each error before an upload.
 
 ## Context
-Sections 3.2, 3.4, 6.1 and 6.4 of the architecture document apply.
+Sections 3.2, 3.3, 3.4, 6.1 and 6.4 of the architecture document apply.
 
 ## Scope
 The invoker format has 1 model in 2 forms with the same names:
@@ -107,7 +107,7 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file and reads no 
   3. `private`: the connector form does not show the item.
 - An optional **type** is `string`, `integer`, `number`, `boolean`, `object` or `array`. `nullable="true"` permits null. A number has 1000 characters or less.
 - The attribute `format` makes a type more exact, and `binary` marks a file of a multipart body. In a body, only a field of a multipart body has the format `binary`. Its values come from OpenAPI 3.0 and JSON Schema 2020-12, for the same types, without `password`.
-- An **operation** has an ID, a name, an optional description, a request and the responses. The optional attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
+- An **operation** has an ID, a name, an optional description, a request and the responses. The optional attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value. A required `object` or `array` field gets its value from its child fields and its `items`.
 - A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
 - A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0: `matrix`, `label` or `simple` in the path, `form`, `spaceDelimited` or `pipeDelimited` in the query.
 - A **header** has a name that is not case-sensitive and an optional value. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
@@ -174,7 +174,7 @@ An incorrect part breaks a rule of its term. A file with IVF-03 errors gets no o
 - The connector test and the execution of an operation.
 
 ## Decisions that apply
-Decisions 6, 13, 18, 19, 22 and a new invoker-format decision.
+Decisions 6, 13, 18, 19, 22 and 37.
 
 ## Open questions
 1. Which RBAC role does the check endpoint need? None, a session JWT is sufficient (assumption).
