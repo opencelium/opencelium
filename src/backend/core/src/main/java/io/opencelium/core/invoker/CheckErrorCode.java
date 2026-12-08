@@ -165,7 +165,14 @@ enum CheckErrorCode {
 
 	/** The path of an error condition is outside the path dialect: its form, its JSONPath or its length. */
 	INVALID_PATH("invalid-path",
-			"A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~.");
+			"A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~."),
+
+	/** The attribute {@code test} of the operations is not the ID of an operation of the file. */
+	UNKNOWN_TEST_OPERATION("unknown-test-operation", "The attribute test names no operation of the invoker."),
+
+	/** A required parameter, header or field of the request of the test operation has no default value. */
+	MISSING_TEST_DEFAULT("missing-test-default", "The test operation runs without input, "
+			+ "so each of its required parameters, headers and fields has a default value.");
 
 	private final String code;
 

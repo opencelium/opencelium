@@ -47,7 +47,8 @@ final class RuleErrors {
 	/**
 	 * Reports an error of a part as a whole, for example of its text.
 	 *
-	 * @param part a record of the invoker model that the model builder made, found by identity
+	 * @param part a record of the invoker model that the model builder made, found by identity, or
+	 *             {@link LocatedInvoker#OPERATIONS}
 	 * @param code the error code
 	 */
 	void add(Object part, CheckErrorCode code) {
@@ -57,7 +58,8 @@ final class RuleErrors {
 	/**
 	 * Reports an error of a part, and of 1 attribute of it when the name is given.
 	 *
-	 * @param part      a record of the invoker model that the model builder made, found by identity
+	 * @param part      a record of the invoker model that the model builder made, found by identity, or
+	 *                  {@link LocatedInvoker#OPERATIONS}
 	 * @param attribute the name of the attribute that breaks the rule; {@code null} for the part as a whole
 	 * @param code      the error code
 	 */

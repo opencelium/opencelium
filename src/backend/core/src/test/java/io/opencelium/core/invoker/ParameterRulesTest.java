@@ -114,7 +114,8 @@ class ParameterRulesTest {
 	@MethodSource("incorrectPathParameterNames")
 	void checkGivesOnlyInvalidPathParameterNameAtTheNameWhenTheNameOfAPathParameterBreaksTheRule(String form,
 			String name) {
-		String file = example(TICKET_ID, TICKET_ID + "<param name=\"" + name + "\" in=\"path\"/>");
+		String file = withoutTestOperation(
+				example(TICKET_ID, TICKET_ID + "<param name=\"" + name + "\" in=\"path\"/>"));
 
 		assertThat(errorsOf(file)).containsExactly(new Found(11, PARAM_2 + "/@name", "invalid-path-parameter-name"));
 	}
@@ -222,8 +223,8 @@ class ParameterRulesTest {
 	/** Each path parameter is compared with the URL, so each one that the URL does not name has an error. */
 	@Test
 	void checkGivesPathParameterNotInUrlAtEachParameterInTheOrderOfTheFileWhenTheUrlNamesNeitherOfTwoParameters() {
-		String file = example(TICKET_ID, "          " + TICKET_ID_PARAM
-				+ "\n          <param name=\"noteId\" in=\"path\"/>\n          <param name=\"lineId\" in=\"path\"/>");
+		String file = withoutTestOperation(example(TICKET_ID, "          " + TICKET_ID_PARAM
+				+ "\n          <param name=\"noteId\" in=\"path\"/>\n          <param name=\"lineId\" in=\"path\"/>"));
 
 		assertThat(errorsOf(file)).containsExactly(new Found(12, PARAM_2, "path-parameter-not-in-url"),
 				new Found(13, PARAM_3, "path-parameter-not-in-url"));
@@ -479,9 +480,20 @@ class ParameterRulesTest {
 				new Found(29, OPERATION_2 + "/request/params/param[1]", "missing-items"));
 	}
 
-	/** The example file with the parameters in place of the path parameter of the first request, on the line 11. */
+	/**
+	 * The example file without a test operation, with the parameters in place of the path parameter of the first
+	 * request, on the line 11.
+	 */
 	private static String params1(String... params) {
-		return example(TICKET_ID, "          " + String.join("", params));
+		return withoutTestOperation(example(TICKET_ID, "          " + String.join("", params)));
+	}
+
+	/**
+	 * The file without the attribute {@code test}, so that no request is the request of the test operation: a required
+	 * parameter without a default value is then correct, and each error comes from the rules of the parameters.
+	 */
+	private static String withoutTestOperation(String file) {
+		return changed(file, "  <operations test=\"getTicket\">", "  <operations>");
 	}
 
 	/** The request of the first operation with another URL. */

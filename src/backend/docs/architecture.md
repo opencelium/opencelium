@@ -87,7 +87,8 @@ The module `common` holds contracts only, with almost no framework dependencies.
 | Block | Responsibility | Package |
 |---|---|---|
 | **Workflow model** | The node and edge model, and the node types, with Wait-for-Human. | `common.workflow` |
-| **Descriptors** | The invoker and connector descriptors. | `common.invoker`, `common.connector` |
+| **Descriptors** | The invoker and connector descriptors. The invoker descriptor is the invoker model, with 1 type for each term of the invoker format (decision 37). | `common.invoker`, `common.connector` |
+| **Invoker format** | The description of the invoker format gives each element, each attribute, each type, and each fixed list. The XSD file and the JSON schema of the format come from it (decision 37). | `common.invoker` |
 | **Access-control model** | Subjects and the permission levels View to Admin (decision 7). | `common.acl` |
 | **Tenant context** | The tenant identifier, with the reserved values `self-host-tenant` and `system`, and the check of a tenant ID from outside core (decisions 11, 15). | `common.tenant` |
 | **Secret contract** | The secret provider SPI and the secret reference. A secret reference does not show the value. | `common.secret` |
@@ -105,6 +106,7 @@ The module `execution` is the engine library. It is identical in the 2 applicati
 | **State machine** | The execution states, the checkpoints, and the graph reconstruction (decision 12). | `execution.state` |
 | **Debugger** | Debug sessions, breakpoints, pause and continue. | `execution.debug` |
 | **Request Builder** | It evaluates the OCEL expressions and builds the request. HTTP(S) through Spring RestClient is the first protocol. The design permits other protocols. | `execution.request` |
+| **Path dialect** | It parses a path of an invoker: `body.$` or `header.$`, then a JSONPath of the Jayway dialect without the filter `=~`. It uses Jayway JsonPath and refuses a path outside the dialect (decision 37). The invoker check of core and the engine read each path through it. | `execution.path` |
 | **Execution logger** | The log stream of one execution. It writes the stream to local files (the spool) and sends it as events. | `execution.logging` |
 
 ### 3.4 Level 2: core
@@ -121,7 +123,8 @@ The module `core` has one package for each feature (modular monolith, decision 1
 | **Users** | The OpenCelium users of a tenant, with the password hash and never the password. Password changes and the first-admin command. The OIDC links of an OpenCelium user, and the rules that find or make the OpenCelium user of an OIDC login. The LDAP link of an OpenCelium user, and the rules that find or make the OpenCelium user of an LDAP account. The TOTP field of the user document (decisions 34, 35). It holds the state of TOTP, the secret references, and the last accepted time step. It also holds the wrong-code count and the end of the TOTP block. The user repository is on the tenant-document access (decision 16). | `core.user` |
 | **Current tenant** | The tenant runner binds the current tenant of a request or a background task (decision 15). The request filter, the task decorator and each background task call it. The principal contract gives the tenant of a principal. The tenant-document access is the 1 path from a repository to its tenant documents. | `core.tenant` |
 | **Tenant catalog** | The system database and the per-tenant Mongo connections (decision 11). | `core.tenant` |
-| **Management** | CRUD of workflows, connectors, and invokers. The invoker XML parser and importer. | `core.workflow`, `core.connector`, `core.invoker` |
+| **Management** | CRUD of workflows, connectors, and invokers. The invoker importer. | `core.workflow`, `core.connector`, `core.invoker` |
+| **Invoker check** | The check endpoint `POST /api/invokers/check` examines 1 invoker file, keeps nothing, and sends no request (decision 37). The XML parser reads the file in 1 pass, refuses a document type definition, and limits the depth. The rules of the invoker format examine the invoker model. The check result gives the JSON form of a valid file, or the errors with their codes. The block declares the installation setting `invokers.max-size-mb`. | `core.invoker` |
 | **Execution quota** | The quota check for each execution. See the note below the table. | `core.subscription` |
 | **Triggers** | Quartz, webhook, manual, and test. | `core.trigger` |
 | **Execution Dispatcher** | It sends jobs through the transport SPI (decision 4). It enforces the quota. | `core.dispatch` |
@@ -844,6 +847,19 @@ The decisions are recorded so that they are not discussed again without a reason
     - **The published type.** A feature can give a name to a sub-package or to a type of a sub-package. Another feature can use it only when its feature declaration has that name. The build can limit a name to 1 feature.
     - **The library.** The annotations of Spring Modulith are in the code. Core does not have the library at runtime.
 
+37. **The invoker format has 1 model in `common`, with an XML form for the invoker files and a JSON form for the REST API. 1 building block of `execution` reads each path of an invoker.** *(Extends decisions 3 and 19.)*
+
+    *Why:* OpenCelium users write invoker files, and the engine evaluates the paths of an uploaded file on shared workers. The reader of a path uses Jayway JsonPath with its dependency json-smart, so it is not in `common`. A worker has no `core`, so the reader is not in `core`. The filter `=~` runs a regular expression of the file without a time limit, so 1 regular expression can use a CPU without an end. A later version can add a feature of the dialect, but a removed feature breaks files. No decision says which change of the format needs a new version.
+
+    - **The contract of the format.** The package `common.invoker` holds the invoker model, the description of the format, the XSD file, and the JSON schema. The description is the 1 source of the structure: the check of core uses it, and the build compares the 2 files with it. The XSD file accepts some files that the check refuses.
+    - **The fields of a body.** The fields help the workflow editor. They are not a rule for the real data, and a workflow can use other data. In the JSON form, each body also has a sample body. Core makes it from the fields, and the invoker model does not hold it.
+    - **The path dialect.** A path of an invoker uses the Jayway dialect of JSONPath, without the filter `=~`. 1 building block of `execution.path` parses each path with Jayway JsonPath and refuses a path outside this dialect. The check and the engine use it (decision 3), and the invoker model holds a path as text.
+    - **The version of the format.** A new optional element or attribute keeps the value of `formatVersion`. A change that refuses a valid file, or that changes its meaning, gets a new version. Core converts a file of an earlier version at the check and at the upload. An earlier core refuses a later optional element as an unknown element.
+    - **The error codes of the check.** The check result is not an error response (decision 19). The package `core.invoker` keeps its error codes in 1 list, each with 1 fixed message. A code does not change, and the build fails when a change removes a code.
+    - **The size limit.** The installation setting `invokers.max-size-mb` gives the largest size of 1 invoker (decisions 13, 20). The package `core.invoker` declares the setting and reads it at each check (decision 24).
+
+    *(The relation of the placeholder of an invoker and OCEL is on the [open decisions](#open-decisions) list.)*
+
 ### Open decisions
 
 These decisions are open on purpose. The first feature that needs one closes it:
@@ -863,6 +879,7 @@ These decisions are open on purpose. The first feature that needs one closes it:
 - **The database of the indexes of a tenant collection in the cloud mode.** At the start, core makes the indexes of a tenant collection, for example `sessions`, in the database that the yml file names. In the cloud mode the tenant documents are in the database of each tenant (decision 11).
 - **The login record of a Service Portal login.** A login record is a tenant document (decision 29). A Service Portal login has no tenant before the Service Portal answers, so its login record must have another place.
 - **The encryption of a connection that carries a secret.** Core sends a secret to another system, for example the bind password to an LDAP server and the broker password to the broker. No decision says if core permits such a connection without TLS (decision 13).
+- **The relation of the placeholder of an invoker and OCEL.** An invoker file names an item of its config with the placeholder `{name}`, and the Request Builder evaluates OCEL expressions ([3.3](#33-level-2-execution), decision 8). No decision says if this placeholder is an OCEL expression, or which building block replaces it at an execution. Until a decision, the placeholder has only the form `{name}`, and an item name does not start with `#`.
 
 ## 8. Glossary
 

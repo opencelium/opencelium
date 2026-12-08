@@ -31,7 +31,7 @@ import io.opencelium.common.invoker.ValueType;
  */
 final class InvokerModelBuilder {
 
-	/** The element of each record of the model, found by the identity of the record. */
+	/** The element of each record of the model and of the element {@code operations}, found by identity. */
 	private final Map<Object, XmlElement> origins = new IdentityHashMap<>();
 
 	private InvokerModelBuilder() {
@@ -49,6 +49,7 @@ final class InvokerModelBuilder {
 
 	private Invoker invoker(XmlElement root) {
 		XmlElement operations = root.child("operations");
+		origin(LocatedInvoker.OPERATIONS, operations);
 		return origin(new Invoker(Integer.parseInt(root.attribute(InvokerFormat.VERSION_ATTRIBUTE)),
 				text(root.child("name")), text(root.child("description")), text(root.child("hint")),
 				text(root.child("license")), list(root.child("tags"), "tag", InvokerModelBuilder::text),
@@ -125,7 +126,7 @@ final class InvokerModelBuilder {
 		return fields.isEmpty() ? null : fields.stream().map(this::field).toList();
 	}
 
-	/** Notes the element of a record of the model, so that a rule can name the record and the check find its line. */
+	/** Notes the element of a part of the model, so that a rule can name the part and the check find its line. */
 	private <T> T origin(T part, XmlElement element) {
 		origins.put(part, element);
 		return part;
