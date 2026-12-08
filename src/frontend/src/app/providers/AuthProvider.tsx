@@ -1,3 +1,4 @@
+import { ApiFetchError } from '@shared/api/apiFetch'
 import { CORE_SESSION_EVENT, readCoreTokens } from '@features/auth/core/session'
 import { runtimeConfig } from '@shared/config/runtimeConfig'
 import React, {useEffect, useMemo} from "react";
@@ -32,6 +33,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     useEffect(() => {
         let isMounted = true; // Guard against race conditions
 
+        let retryTimer: ReturnType<typeof setTimeout> | undefined
+        let retryAttempt = 0
         const init = async () => {
             dispatch(authActions.setLoading());
             try {
@@ -44,13 +47,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
                         dispatch(authActions.clearSession());
                     }
                 }
-            } catch {
+            } catch (error) {
+                if (!isMounted) return
+                if (runtimeConfig.authBackend === 'core' && readCoreTokens() &&
+                    (!(error instanceof ApiFetchError) || (error.status !== 401 && error.code !== 'secure-context-required'))) {
+                    retryTimer = setTimeout(() => { void init() }, Math.min(60_000, 1000 * 2 ** Math.min(retryAttempt++, 6)))
+                    return
+                }
                 if (isMounted) dispatch(authActions.clearSession());
             }
         };
 
         init();
-        return () => { isMounted = false; };
+        return () => { isMounted = false; clearTimeout(retryTimer); };
     }, [authService, dispatch]); // authService is now stable
 
     useEffect(() => {

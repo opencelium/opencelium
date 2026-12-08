@@ -59,6 +59,8 @@ export function LoginForm() {
                 // separate failure to load the account, so don't report it as bad
                 // credentials (see PasswordStrategy.completeLogin).
                 errorBus.emit({ type: 'UNKNOWN', messageKey: 'login.sessionLoadFailed' })
+            } else if (core && e instanceof ApiFetchError && e.code && ['secure-context-required', 'totp-unsupported', 'ldap-unavailable', 'username-taken', 'email-taken'].includes(e.code)) {
+                errorBus.emit({ type: 'VALIDATION', messageKey: `login.${e.code}` })
             } else if (core && e instanceof ApiFetchError && e.code === 'user-locked') {
                 errorBus.emit({ type: 'VALIDATION', messageKey: 'login.userLocked' })
             } else if (e instanceof ApiFetchError && (core ? e.status === 401 : isBadCredentials(e))) {

@@ -1,7 +1,7 @@
 import type { AuthSession, AuthUser, LoginResult } from '@entities/auth/model/types'
 import { SessionHydrationError } from './PasswordStrategy'
 import type { AuthStrategy } from './AuthStrategy'
-import { coreRaw, coreRequest, readCoreTokens, saveCoreTokens, clearCoreSession, refreshCore } from '../core/session'
+import { coreRaw, coreRequest, readCoreTokens, saveCoreTokens, clearCoreSession, refreshCore, requireCoreBrowserSupport } from '../core/session'
 import type { CoreTokens } from '../core/session'
 import { ApiFetchError } from '@shared/api/apiFetch'
 import { errorBus } from '@shared/errors/api/errorBus'
@@ -20,16 +20,24 @@ export async function loadCoreSession(): Promise<AuthSession> {
     return { accessToken: readCoreTokens()!.sessionJwt, user: mapped, normalizedUser: { roles: user.roles, permissions: [] } }
 }
 export class CoreSessionStrategy implements AuthStrategy<{ email: string; password: string; remember?: boolean }> {
+    private restoringToken?: string
     async login({ email, password, remember = true }: { email: string; password: string; remember?: boolean }): Promise<LoginResult> {
-        const tokens = await coreRaw<CoreTokens>('/auth', undefined, 'POST', { username: email, password })
+        requireCoreBrowserSupport()
+        const response = await coreRaw<CoreTokens | { totpChallenge: unknown }>('/auth', undefined, 'POST', { username: email, password })
+        if ('totpChallenge' in response) throw new ApiFetchError('TOTP is not supported yet', { status: 400, code: 'totp-unsupported' })
+        const tokens = response
         saveCoreTokens(tokens, remember)
         try { return { status: 'authenticated', session: await loadCoreSession() } }
         catch (error) { clearCoreSession(); throw new SessionHydrationError(error) }
     }
     async refresh() {
-        if (!readCoreTokens()) return null
-        await refreshCore(true)
-        return loadCoreSession()
+        const tokens = readCoreTokens()
+        if (!tokens) { this.restoringToken = undefined; return null }
+        this.restoringToken ??= tokens.refreshToken
+        await refreshCore(true, this.restoringToken)
+        const session = await loadCoreSession()
+        this.restoringToken = undefined
+        return session
     }
     async logout() {
         try {

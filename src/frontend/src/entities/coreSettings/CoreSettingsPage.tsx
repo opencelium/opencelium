@@ -18,6 +18,7 @@ export default function CoreSettingsPage() {
     const [errors, setErrors] = useState<Record<string, string>>({})
     const [busy, setBusy] = useState(false)
     const [denied, setDenied] = useState(false)
+    const [loadFailed, setLoadFailed] = useState(false)
     const admin = normalizedUser?.roles.includes('ADMIN')
     const report = useCallback((error: unknown) => {
         if (error instanceof ApiFetchError && error.status === 403) { setDenied(true); return }
@@ -37,7 +38,21 @@ export default function CoreSettingsPage() {
         setProviders((data['oidc.providers']?.value as Provider[] ?? []).map(provider => ({ ...provider, 'client-secret': undefined })))
         setChanges({}); setErrors({})
     }, [])
-    useEffect(() => { if (admin) void load().catch(report) }, [admin, load, report])
+    useEffect(() => {
+        if (!admin) return
+        let active = true
+        void coreRequest<Settings>('/settings').then(data => {
+            if (!active) return
+            setSettings(data)
+            setProviders((data['oidc.providers']?.value as Provider[] ?? []).map(provider => ({ ...provider, 'client-secret': undefined })))
+            setLoadFailed(false)
+        }).catch(error => {
+            if (!active) return
+            setLoadFailed(true)
+            report(error)
+        })
+        return () => { active = false }
+    }, [admin, report])
     const changeProvider = (index: number, key: keyof Provider, value: string | boolean) => {
         const next = providers.map((provider, i) => i === index ? { ...provider, [key]: value } : provider)
         setProviders(next); setChanges(previous => ({ ...previous, 'oidc.providers': next }))
@@ -45,6 +60,7 @@ export default function CoreSettingsPage() {
     const save = async () => {
         const fieldErrors: Record<string, string> = {}
         const patch = { ...changes }
+        if (patch['broker.port'] === '') fieldErrors['broker.port'] = t('settings.invalidPort')
         if (patch['broker.password'] === '****') fieldErrors['broker.password'] = t('settings.masked')
         if (patch['oidc.providers'] !== undefined && patch['oidc.providers'] !== null) {
             const original = settings?.['oidc.providers']?.value as Provider[] ?? []
@@ -66,6 +82,7 @@ export default function CoreSettingsPage() {
         try { await coreRequest('/settings', 'PATCH', patch); await load() } catch (error) { report(error) } finally { setBusy(false) }
     }
     if (!admin || denied) return <Alert data-testid="settings-access-denied" type="error" title={t('settings.accessDenied')} />
+    if (loadFailed && !settings) return <Alert data-testid="settings-load-error" type="error" title={t('settings.failed')} />
     if (!settings) return <Spin data-testid="settings-loading" />
     return <Card title={t('settings.title')} data-testid="core-settings">
         <Form autoComplete="off" layout="vertical" onFinish={() => void save()}>
@@ -74,7 +91,7 @@ export default function CoreSettingsPage() {
                 const value = changed ? changes[key] : key === 'broker.password' ? '' : settings[key]?.value
                 return <Form.Item key={key} label={t(`settings.fields.${key.replace('broker.', '')}`)} validateStatus={errors[key] ? 'error' : undefined} help={errors[key]}>
                     <Space wrap>
-                        {key === 'broker.port' ? <InputNumber data-testid={key} value={value === null ? null : Number(value)} onChange={v => setChanges(previous => ({ ...previous, [key]: v }))} /> :
+                        {key === 'broker.port' ? <InputNumber data-testid={key} value={value === null || value === '' ? null : Number(value)} onChange={v => setChanges(previous => ({ ...previous, [key]: v ?? '' }))} /> :
                             key === 'broker.password' ? <Input.Password name="broker-secret" autoComplete="new-password" data-testid={key} placeholder={String(settings[key]?.value ?? '')} value={String(value ?? '')} onChange={e => setChanges(previous => { const next = { ...previous }; if (e.target.value) next[key] = e.target.value; else delete next[key]; return next })} /> :
                             <Input name={key} autoComplete="off" data-testid={key} value={String(value ?? '')} onChange={e => setChanges(previous => ({ ...previous, [key]: e.target.value }))} />}
                         <Typography.Text type="secondary">{t(settings[key]?.default ? 'settings.default' : 'settings.custom')}</Typography.Text>

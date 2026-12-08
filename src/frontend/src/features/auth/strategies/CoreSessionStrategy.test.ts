@@ -16,7 +16,7 @@ beforeEach(() => {
         sessionJwtExpiresAt: new Date(Date.now() + 900_000).toISOString(),
         refreshTokenExpiresAt: new Date(Date.now() + 18_000_000).toISOString() }, true)
 })
-afterEach(() => { clearCoreSession(); vi.unstubAllGlobals() })
+afterEach(() => { clearCoreSession(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 describe('Core logout', () => {
     it.each([204, 401, 500, 'offline'] as const)('finishes intentional logout when Core returns %s', async status => {
@@ -40,4 +40,36 @@ describe('Core logout', () => {
             window.removeEventListener(CORE_SESSION_EVENT, listener)
         }
     })
+})
+
+describe('Core login responses', () => {
+    it('rejects a TOTP challenge before storing it as session tokens', async () => {
+        clearCoreSession()
+        vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ totpChallenge: 'challenge' }), { status: 200 }))
+        await expect(new CoreSessionStrategy().login({ email: 'admin', password: 'test' })).rejects.toMatchObject({ code: 'totp-unsupported' })
+        expect(readCoreTokens()).toBeNull()
+        expect(fetch).toHaveBeenCalledTimes(1)
+    })
+    it('requires secure browser APIs before posting credentials', async () => {
+        clearCoreSession()
+        vi.stubGlobal('crypto', { getRandomValues: vi.fn() })
+        await expect(new CoreSessionStrategy().login({ email: 'admin', password: 'test' })).rejects.toMatchObject({ code: 'secure-context-required' })
+        expect(fetch).not.toHaveBeenCalled()
+        expect(readCoreTokens()).toBeNull()
+    })
+})
+
+it('does not rotate twice when background retry recovers bootstrap', async () => {
+    vi.useFakeTimers()
+    const strategy = new CoreSessionStrategy()
+    const rotated = { sessionJwt: 'rotated-jwt', refreshToken: 'rotated-refresh', sessionJwtExpiresAt: new Date(Date.now() + 900_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 18_000_000).toISOString() }
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 503 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify(rotated), { status: 200 }))
+        .mockResolvedValueOnce(new Response(JSON.stringify({ id: 'user', username: 'admin', email: null, tenantId: 'tenant', roles: ['ADMIN'] }), { status: 200 }))
+    await expect(strategy.refresh()).rejects.toMatchObject({ status: 503 })
+    await vi.advanceTimersByTimeAsync(1000)
+    await vi.waitFor(() => expect(readCoreTokens()?.refreshToken).toBe('rotated-refresh'))
+    const session = await strategy.refresh()
+    expect(session?.user.username).toBe('admin')
+    expect(vi.mocked(fetch).mock.calls.map(call => call[0])).toEqual(['/api/auth/refresh', '/api/auth/refresh', '/api/auth/me'])
 })

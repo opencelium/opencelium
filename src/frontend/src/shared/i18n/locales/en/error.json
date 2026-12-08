@@ -11,6 +11,11 @@
     "CATEGORY_NOT_FOUND": "This category was not found. It may have already been deleted.",
     "socketDisconnected": "Live connection lost. Metrics are no longer updating.",
     "login": {
+      "secure-context-required": "Use HTTPS or localhost to sign in securely.",
+      "totp-unsupported": "TOTP is not supported yet",
+      "ldap-unavailable": "The LDAP service is temporarily unavailable",
+      "username-taken": "Username is already in use",
+      "email-taken": "Email is already in use",
       "network": "Could not reach the server. Please try again.",
       "invalidCredentials": "Invalid email/username or password",
       "failed": "Sign-in failed",
@@ -42,6 +47,8 @@
       "serverUnreachable": "Could not reach the OpenCelium server. Please try again."
     },
     "oidc": {
+      "ldap-unavailable": "The LDAP service is temporarily unavailable",
+      "username-taken": "Username is already in use",
       "unknown-provider": "Unknown login provider",
       "bad-request": "Invalid login request",
       "idp-error": "Identity provider login failed",

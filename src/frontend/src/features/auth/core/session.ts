@@ -10,12 +10,45 @@ const KEY = 'oc_core_session'
 export const CORE_SESSION_EVENT = 'oc-core-session'
 let pending: Promise<CoreTokens> | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
+let retryAttempt = 0
+let retryAt = 0
+let retryError: unknown
+let deadline: { token: string; at: number } | undefined
+type StoredTokens = CoreTokens & { receivedAt?: number; lifetimeMs?: number }
+export function requireCoreBrowserSupport() {
+    if (!navigator.locks || !globalThis.crypto?.subtle) {
+        throw new ApiFetchError('HTTPS or localhost is required', { status: 0, code: 'secure-context-required' })
+    }
+}
+function lifetime(tokens: CoreTokens): number {
+    const fallback = Math.max(0, Date.parse(tokens.sessionJwtExpiresAt) - Date.now())
+    try {
+        const payload = tokens.sessionJwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+        const { iat, exp } = JSON.parse(atob(payload)) as { iat: number; exp: number }
+        if (Number.isFinite(iat) && Number.isFinite(exp) && exp > iat) return (exp - iat) * 1000
+    } catch { return fallback }
+    return fallback
+}
+function refreshDeadline(tokens: StoredTokens): number {
+    if (deadline?.token !== tokens.sessionJwt) {
+        const elapsed = tokens.receivedAt === undefined ? 0 : Math.max(0, Date.now() - tokens.receivedAt)
+        deadline = { token: tokens.sessionJwt, at: performance.now() + (tokens.lifetimeMs ?? lifetime(tokens)) - elapsed - 30_000 }
+    }
+    return deadline.at
+}
+function scheduleRetry(observed: string) {
+    clearTimeout(timer)
+    const delay = Math.min(60_000, 1000 * 2 ** Math.min(retryAttempt++, 6))
+    retryAt = performance.now() + delay
+    timer = setTimeout(() => { void refreshCore(true, observed).catch(() => undefined) }, delay)
+}
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('oc-core-tokens') : undefined
 const digest = async (token: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))), byte => byte.toString(16).padStart(2, '0')).join('')
 const consumedKey = (fingerprint: string) => `oc_core_consumed_${fingerprint}`
 channel?.addEventListener('message', event => {
     const message = event.data as { type: string; fingerprint?: string; tokens?: CoreTokens }
     const current = readCoreTokens()
+    if (!globalThis.crypto?.subtle) return
     if (message.type === 'rotated' && current && message.tokens) {
         void digest(current.refreshToken).then(fingerprint => {
             if (fingerprint === message.fingerprint && readCoreTokens()?.refreshToken === current.refreshToken) saveCoreTokens(message.tokens!)
@@ -31,20 +64,23 @@ export function clearCoreSession(intentional = false) {
     localStorage.removeItem(KEY)
     sessionStorage.removeItem(KEY)
     clearTimeout(timer)
+    retryAttempt = 0; retryAt = 0; retryError = undefined; deadline = undefined
     window.dispatchEvent(new CustomEvent(CORE_SESSION_EVENT, { detail: { intentional } }))
 }
 export function saveCoreTokens(tokens: CoreTokens, remember = localStorage.getItem(KEY) !== null) {
     const target = remember ? localStorage : sessionStorage
     const other = remember ? sessionStorage : localStorage
     other.removeItem(KEY)
-    target.setItem(KEY, JSON.stringify(tokens))
+    target.setItem(KEY, JSON.stringify({ ...tokens, receivedAt: (tokens as StoredTokens).receivedAt ?? Date.now(), lifetimeMs: (tokens as StoredTokens).lifetimeMs ?? lifetime(tokens) }))
+    retryAttempt = 0; retryAt = 0; retryError = undefined
     scheduleRefresh(tokens)
     window.dispatchEvent(new Event(CORE_SESSION_EVENT))
 }
 function scheduleRefresh(tokens: CoreTokens) {
+    if (retryAt > performance.now()) return
     clearTimeout(timer)
-    timer = setTimeout(() => { void refreshCore().catch(() => undefined) },
-        Math.max(1000, Date.parse(tokens.sessionJwtExpiresAt) - Date.now() - 30_000))
+    timer = setTimeout(() => { void refreshCore(true, tokens.refreshToken).catch(() => undefined) },
+        Math.max(1000, Math.ceil(refreshDeadline(tokens) - performance.now())))
 }
 export async function coreRaw<T>(path: string, token?: string, method = 'GET', body?: unknown): Promise<T> {
     const response = await fetch(`/api${path}`, {
@@ -64,12 +100,14 @@ export async function coreRaw<T>(path: string, token?: string, method = 'GET', b
 export function refreshCore(force = false, observed = readCoreTokens()?.refreshToken): Promise<CoreTokens> {
     if (pending) return pending
     const run = async () => {
+        requireCoreBrowserSupport()
         const tokens = readCoreTokens()
         if (!tokens) throw new ApiFetchError('Session ended', { status: 401 })
-        if (tokens.refreshToken !== observed || (!force && Date.parse(tokens.sessionJwtExpiresAt) > Date.now() + 30_000)) {
+        if (tokens.refreshToken !== observed || (!force && refreshDeadline(tokens) > performance.now())) {
             scheduleRefresh(tokens)
             return tokens
         }
+        if (performance.now() < retryAt) throw retryError
         for (let index = localStorage.length - 1; index >= 0; index--) {
             const key = localStorage.key(index)
             if (key?.startsWith('oc_core_consumed_') && Date.parse(localStorage.getItem(key) ?? '') < Date.now()) localStorage.removeItem(key)
@@ -79,25 +117,30 @@ export function refreshCore(force = false, observed = readCoreTokens()?.refreshT
             await new Promise(resolve => setTimeout(resolve, 100))
             const updated = readCoreTokens()
             if (updated && updated.refreshToken !== tokens.refreshToken) return updated
-            clearCoreSession()
-            throw new ApiFetchError('Session ended', { status: 401 })
+            retryError = new ApiFetchError('Refresh is pending in another tab', { status: 409 })
+            scheduleRetry(tokens.refreshToken)
+            throw retryError
         }
         localStorage.setItem(consumedKey(fingerprint), tokens.refreshTokenExpiresAt)
         try {
             const next = await coreRaw<CoreTokens>('/auth/refresh', tokens.refreshToken, 'POST')
             if (readCoreTokens()?.refreshToken === tokens.refreshToken) {
                 saveCoreTokens(next)
-                channel?.postMessage({ type: 'rotated', fingerprint, tokens: next })
+                channel?.postMessage({ type: 'rotated', fingerprint, tokens: readCoreTokens() })
             }
             else throw new ApiFetchError('Session ended', { status: 401 })
             return next
         } catch (error) {
-            clearCoreSession()
+            if (error instanceof ApiFetchError && error.status === 401) clearCoreSession()
+            else {
+                localStorage.removeItem(consumedKey(fingerprint))
+                if (readCoreTokens()?.refreshToken === tokens.refreshToken) { retryError = error; scheduleRetry(tokens.refreshToken) }
+            }
             throw error
         }
     }
-    pending = (navigator.locks ? navigator.locks.request('oc-core-refresh', run) :
-        Promise.reject(new Error('This browser needs Web Locks for safe session refresh')))
+    pending = (navigator.locks ? (async () => await navigator.locks.request('oc-core-refresh', run))() :
+        Promise.reject(new ApiFetchError('HTTPS or localhost is required', { status: 0, code: 'secure-context-required' })))
         .finally(() => { pending = undefined })
     return pending!
 }

@@ -1,11 +1,11 @@
 import { StrictMode } from 'react'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 
-const mocks = vi.hoisted(() => ({ raw: vi.fn(), save: vi.fn(), clear: vi.fn(), load: vi.fn(), dispatch: vi.fn(), notify: vi.fn() }))
-vi.mock('./session', () => ({ coreRaw: mocks.raw, saveCoreTokens: mocks.save, clearCoreSession: mocks.clear }))
+const mocks = vi.hoisted(() => ({ raw: vi.fn(), save: vi.fn(), clear: vi.fn(), load: vi.fn(), dispatch: vi.fn(), notify: vi.fn(), support: vi.fn() }))
+vi.mock('./session', () => ({ coreRaw: mocks.raw, saveCoreTokens: mocks.save, clearCoreSession: mocks.clear, requireCoreBrowserSupport: mocks.support }))
 vi.mock('../strategies/CoreSessionStrategy', () => ({ loadCoreSession: mocks.load }))
 vi.mock('@shared/lib/storeHooks', () => ({ useAppDispatch: () => mocks.dispatch }))
 vi.mock('@shared/ui/feedback/notifyError', () => ({ notifyError: mocks.notify }))
@@ -84,4 +84,13 @@ it.each(['empty', 'failed'])('hides providers when discovery is %s', async resul
     await waitFor(() => expect(mocks.raw).toHaveBeenCalledWith('/auth/oidc/providers'))
     expect(screen.queryByRole('button')).toBeNull()
     expect(mocks.notify).not.toHaveBeenCalled()
+})
+
+it('reports HTTPS requirements before starting an OIDC redirect', async () => {
+    mocks.raw.mockResolvedValue([{ id: 'example', displayName: 'Example' }])
+    mocks.support.mockImplementationOnce(() => { throw new ApiFetchError('Insecure context', { status: 0, code: 'secure-context-required' }) })
+    render(<OidcProviders remember />)
+    fireEvent.click(await screen.findByTestId('oidc-provider-example'))
+    expect(mocks.notify).toHaveBeenCalledWith('error:api.login.secure-context-required')
+    expect(sessionStorage.getItem('oc_oidc_verifier')).toBeNull()
 })

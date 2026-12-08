@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, Alert, Space } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { coreRaw, saveCoreTokens, clearCoreSession } from './session'
+import { coreRaw, saveCoreTokens, clearCoreSession, requireCoreBrowserSupport } from './session'
 import type { CoreTokens } from './session'
 import { loadCoreSession } from '../strategies/CoreSessionStrategy'
 import { useAppDispatch } from '@shared/lib/storeHooks'
@@ -21,13 +21,16 @@ export function OidcProviders({ remember }: { remember: boolean }) {
     useEffect(() => { let active = true; void coreRaw<typeof providers>('/auth/oidc/providers').then(list => { if (active) setProviders(list) }).catch(() => undefined); return () => { active = false } }, [])
     const start = async (id: string) => {
         try {
+            requireCoreBrowserSupport()
             const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)))
             sessionStorage.setItem(VERIFIER, verifier)
             sessionStorage.setItem(REMEMBER, String(remember))
             sessionStorage.setItem(RETURN, JSON.stringify(history.state?.usr?.from ?? null))
             const hash = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
             window.location.assign(`/api/auth/oidc/${encodeURIComponent(id)}/login?login-verifier-hash=${hash}`)
-        } catch { notifyError(t('error:api.login.failed')) }
+        } catch (cause) {
+            notifyError(t(cause instanceof ApiFetchError && cause.code === 'secure-context-required' ? 'error:api.login.secure-context-required' : 'error:api.login.failed'))
+        }
     }
     return <Space orientation="vertical">{providers.map(provider => <Button key={provider.id} data-testid={`oidc-provider-${provider.id}`} onClick={() => void start(provider.id)}>{t('core.provider', { name: provider.displayName })}</Button>)}</Space>
 }

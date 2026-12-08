@@ -94,3 +94,17 @@ it('shows access denied for a backend 403', async () => {
     render(<CoreSettingsPage />)
     expect(await screen.findByTestId('settings-access-denied')).toBeInTheDocument()
 })
+
+it('does not reset the port when its input is cleared', async () => {
+    render(<CoreSettingsPage />)
+    fireEvent.change(await screen.findByTestId('broker.port'), { target: { value: '' } })
+    fireEvent.click(screen.getByTestId('settings-save'))
+    expect(await screen.findByText('settings.invalidPort')).toBeInTheDocument()
+    expect(vi.mocked(coreRequest).mock.calls.every(call => call[1] !== 'PATCH')).toBe(true)
+})
+it('shows a load error instead of an endless spinner', async () => {
+    vi.mocked(coreRequest).mockRejectedValue(new Error('Offline'))
+    render(<CoreSettingsPage />)
+    expect(await screen.findByTestId('settings-load-error')).toHaveTextContent('settings.failed')
+    expect(screen.queryByTestId('settings-loading')).not.toBeInTheDocument()
+})

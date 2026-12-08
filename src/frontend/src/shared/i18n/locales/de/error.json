@@ -11,6 +11,11 @@
     "CATEGORY_NOT_FOUND": "Diese Kategorie wurde nicht gefunden. Sie wurde möglicherweise bereits gelöscht.",
     "socketDisconnected": "Live-Verbindung verloren. Metriken werden nicht mehr aktualisiert.",
     "login": {
+      "secure-context-required": "Verwenden Sie HTTPS oder localhost für eine sichere Anmeldung.",
+      "totp-unsupported": "TOTP wird noch nicht unterstützt",
+      "ldap-unavailable": "Der LDAP-Dienst ist vorübergehend nicht verfügbar",
+      "username-taken": "Benutzername wird bereits verwendet",
+      "email-taken": "E-Mail wird bereits verwendet",
       "network": "Der Server ist nicht erreichbar. Bitte versuchen Sie es erneut.",
       "invalidCredentials": "E-Mail-Adresse/Benutzername oder Passwort ist falsch.",
       "failed": "Anmeldung fehlgeschlagen",
@@ -42,6 +47,8 @@
       "serverUnreachable": "Der OpenCelium-Server ist nicht erreichbar. Bitte versuchen Sie es erneut."
     },
     "oidc": {
+      "ldap-unavailable": "Der LDAP-Dienst ist vorübergehend nicht verfügbar",
+      "username-taken": "Benutzername wird bereits verwendet",
       "unknown-provider": "Unbekannter Anmeldeanbieter",
       "bad-request": "Ungültige Anmeldeanfrage",
       "idp-error": "Anmeldung beim Identitätsanbieter fehlgeschlagen",

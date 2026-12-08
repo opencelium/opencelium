@@ -10,6 +10,7 @@ import { useGetAppVersionQuery } from '@entities/updateAssistant/api/updateAssis
 import { useBreakpoints } from '@app/hooks/useBreakpoints.tsx';
 import type { IconName } from '@shared/ui/primitives/Icon/Icon.types';
 import { docsUrl } from '@shared/docs/docsUrl';
+import { runtimeConfig } from '@shared/config/runtimeConfig';
 
 const OPENCELIUM_URL = 'https://www.opencelium.io/';
 const GIT_URL = 'https://github.com/opencelium';
@@ -33,7 +34,7 @@ export const AppFooter = ({ hasBorder = true, leadingSlot }: AppFooterProps) => 
     const { theme } = useTheme();
     const { isAuthenticated } = useAuth();
     const { isMobile } = useBreakpoints();
-    const { data: appVersion } = useGetAppVersionQuery(undefined, { skip: !isAuthenticated });
+    const { data: appVersion } = useGetAppVersionQuery(undefined, { skip: !isAuthenticated || runtimeConfig.authBackend === 'core' });
     const year = new Date().getFullYear();
     const version = appVersion?.version?.trim() || FALLBACK_APP_VERSION;
 
