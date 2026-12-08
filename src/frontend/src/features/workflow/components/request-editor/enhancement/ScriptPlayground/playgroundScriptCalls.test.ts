@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialReferenceInput, type PlaygroundGlobal } from './playgroundGlobals';
-import { findScriptRefs, refGlobalNames, resolveGlobalPath, splitGlobalWrites, withScriptCalls } from './playgroundScriptCalls';
+import { findScriptRefs, namesLoopIterator, refGlobalNames, resolveGlobalPath, splitGlobalWrites, withScriptCalls } from './playgroundScriptCalls';
 
 // Runs code the way the sandbox would: the bound variables as globals, print() into the output.
 const runInSandbox = (code: string, variables: Record<string, unknown>) => {
@@ -67,5 +67,20 @@ describe('ref() and set() in the playground', () => {
 		expect(initialReferenceInput(secret.reference, globals).text).toBe('');
 		expect(initialReferenceInput(method.reference, globals).text).toBe('');
 		expect(resolveGlobalPath({ a: [1] }, '.a[3]')).toBeNull();
+	});
+
+	it('walks quoted keys and leaves a loop iterator to the run', () => {
+		const regions = { url: 'wrong', 'eu-west': { url: 'eu' }, list: [{ host: 'a' }] };
+		expect(resolveGlobalPath(regions, "['eu-west'].url")).toBe('eu');
+		expect(resolveGlobalPath(regions, '["eu-west"].url')).toBe('eu');
+		expect(resolveGlobalPath(regions, '.list[i].host')).toBeNull();
+		expect(namesLoopIterator('.list[i].host')).toBe(true);
+		expect(namesLoopIterator("['i'].host")).toBe(false);
+
+		const globals: PlaygroundGlobal[] = [{ kind: 'value', name: 'regions', value: regions, isSecret: false }];
+		const [quoted, iterated] = findScriptRefs(
+			"ref(\"{{global.regions['eu-west'].url}}\"); ref(\"{{global.regions.list[i].host}}\");");
+		expect(initialReferenceInput(quoted.reference, globals)).toEqual({ mode: 'json', text: '"eu"' });
+		expect(initialReferenceInput(iterated.reference, globals).text).toBe('');
 	});
 });
