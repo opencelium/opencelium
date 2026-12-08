@@ -21,14 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVF-06, IVF-01. **Status:** done
 
 ## Task 6: feat(core): examine the responses, error conditions and paths
-- **Criteria:** IVF-07
-- **Read:** plan: Modules and packages, Interfaces and contracts, Test strategy, Risks, decisions 2, 6; architecture: 3.3, decision 3
-- **Function:** The check names each incorrect response, error condition and path with its line number and its element path. The path dialect is in `execution`, with the dependency Jayway JsonPath of the plan; the security reviewer examines its known vulnerabilities in this PR.
-- **Tests:** InvokerPathTest (unit, execution), ResponseRulesTest (unit), ErrorConditionRulesTest (unit)
-- **Hand test:** 1. Give the example file the path `body.$[?(@.a =~ /x/)]`: 1 error. 2. Give a response with the status `404` an error condition: 1 error. 3. Write the path `body.$..[`: 1 error.
-- **Size:** approximately 300 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** IVF-07. **Status:** done
 
 ## Task 7: feat(core): examine the test operation and record the invoker format
 - **Criteria:** IVF-08

@@ -6,9 +6,20 @@ package io.opencelium.execution.path;
 public enum PathSource {
 
 	/** The response body, the prefix {@code body.$}. */
-	BODY,
+	BODY("body."),
 
 	/** The response headers, with names that are not case-sensitive, the prefix {@code header.$}. */
-	HEADER
+	HEADER("header.");
+
+	private final String prefix;
+
+	PathSource(String prefix) {
+		this.prefix = prefix;
+	}
+
+	/** @return the text that starts a path of this source and ends before the {@code $}, for example {@code body.} */
+	String prefix() {
+		return prefix;
+	}
 
 }

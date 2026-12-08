@@ -125,10 +125,11 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file and reads no 
   4. In an XML body, a name is an XML name with an optional prefix, `@` and such a name, or `#text`. An attribute and `#text` have the type `string`, `integer`, `number` or `boolean`. In the other bodies, these names are usual names.
 - A **response** has a status, headers and a body. A status is an HTTP status code from 100 to 599, a range from `1XX` to `5XX` or `default`. The most exact status applies. A status in `2XX` is a **success status**. Other statuses are errors and need no response.
 - Only a response for a success status or `default` has **error conditions** (`errorIf`). An error condition marks the response as an error. It has `exists` or `equals` with a path, or `contains`. `contains` examines the text at the path, or of the full body without a path.
-- A **path** is `body.$` or `header.$` and a JSONPath of the Jayway dialect after the `$`, without the text `=~`, also in a quoted value:
+- A **path** is `body.$` or `header.$` and a JSONPath of the Jayway dialect after the `$`:
   1. `body.$` is the response body. `header.$` is the response headers, with names that are not case-sensitive.
   2. `header.$.cookies` gives the name=value pairs of all `Set-Cookie` headers, with `; ` between them. `header.$.cookies.NAME` gives 1 cookie.
   3. A path has 500 characters or less.
+  4. A path has no text `=~`, also in a quoted value, and no white space at the end.
 
 ## Acceptance criteria
 

@@ -126,6 +126,23 @@ class InvokerPathTest {
 				arguments("a chain of 164 indexes", "body.$.a" + "[0]".repeat(164)));
 	}
 
+	/** A character outside the Basic Multilingual Plane is 1 character of the limit, although Java keeps it in 2. */
+	@Test
+	void parseGivesThePathWhenItHas500CharactersOutsideTheBasicMultilingualPlaneInAQuotedName() {
+		String text = "body.$['" + "😀".repeat(MAX_LENGTH - "body.$['']".length()) + "']";
+		assertEquals(MAX_LENGTH, text.codePointCount(0, text.length()), "the characters of the path");
+
+		assertEquals(text.substring("body.".length()), InvokerPath.parse(text).jsonPath());
+	}
+
+	@Test
+	void parseThrowsIllegalArgumentExceptionWhenThePathHas501CharactersOutsideTheBasicMultilingualPlane() {
+		String text = "body.$['" + "😀".repeat(MAX_LENGTH + 1 - "body.$['']".length()) + "']";
+		assertEquals(MAX_LENGTH + 1, text.codePointCount(0, text.length()), "the characters of the path");
+
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("pathsOf501Characters")
 	void parseThrowsIllegalArgumentExceptionWhenThePathHas501Characters(String form, String text) {
