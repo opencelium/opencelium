@@ -1268,7 +1268,9 @@
         "xml": "XML",
         "urlencoded": "x-www-form-urlencoded"
       },
-      "lastValidSent": "Der letzte gültige Body wird gesendet."
+      "lastValidSent": "Der letzte gültige Body wird gesendet.",
+      "emptyObject": "Sendet ein leeres JSON-Objekt: {}",
+      "emptyBody": "Der Body ist leer."
     },
     "response": {
       "title": "Antwort",
@@ -1689,5 +1691,16 @@
     "queue": "Läuft immer nur einmal gleichzeitig: Ein zweiter Start wartet, bis die laufende Ausführung endet (wegen {{names}}).",
     "refuse": "Läuft immer nur einmal gleichzeitig: Ein zweiter Start wird abgelehnt (wegen {{names}}).",
     "hint": "Festgelegt durch das Verhalten bei laufender Ausführung dieser veränderbaren globalen Variablen, nicht durch den Workflow."
+  },
+  "requestBody": {
+    "label": "Request-Body",
+    "none": "Kein Body",
+    "body": "Body",
+    "noneNote": "Diese Anfrage wird ohne Body gesendet.",
+    "noneHint": "Wählen Sie Body, um Felder zu senden, oder ein leeres JSON-Objekt {}, wenn die API eines erwartet.",
+    "removeConfirm": {
+      "title": "Anfrage ohne Body senden?",
+      "message": "Die Body-Felder und die Referenzen darin werden aus diesem Schritt entfernt."
+    }
   }
 }

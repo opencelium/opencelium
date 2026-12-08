@@ -1268,7 +1268,9 @@
         "xml": "XML",
         "urlencoded": "x-www-form-urlencoded"
       },
-      "lastValidSent": "The last valid body is sent."
+      "lastValidSent": "The last valid body is sent.",
+      "emptyObject": "Sends an empty JSON object: {}",
+      "emptyBody": "The body is empty."
     },
     "response": {
       "title": "Response",
@@ -1689,5 +1691,16 @@
     "queue": "Runs one at a time: a second start waits until the running one ends (because of {{names}}).",
     "refuse": "Runs one at a time: a second start is refused (because of {{names}}).",
     "hint": "Set by the busy policy of these mutable global variables, not by the workflow."
+  },
+  "requestBody": {
+    "label": "Request body",
+    "none": "No body",
+    "body": "Body",
+    "noneNote": "This request is sent without a body.",
+    "noneHint": "Choose Body to send fields, or an empty JSON object {} if the API expects one.",
+    "removeConfirm": {
+      "title": "Send the request without a body?",
+      "message": "The body fields, and the references in them, are removed from this step."
+    }
   }
 }
