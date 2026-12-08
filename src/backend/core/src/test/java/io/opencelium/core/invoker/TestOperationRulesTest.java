@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import io.opencelium.core.invoker.InvokerCheckRun.Found;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
+import static io.opencelium.core.invoker.InvokerCheckRun.authentication;
 import static io.opencelium.core.invoker.InvokerCheckRun.changed;
 import static io.opencelium.core.invoker.InvokerCheckRun.errorsOf;
 import static io.opencelium.core.invoker.InvokerCheckRun.example;
@@ -29,10 +30,14 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * required with {@code required="true"}. A required object or array field gets its value from its child fields, so only
  * its child fields are examined, at each depth. A field that can be null needs a default value too, and a placeholder
  * is a default value.</li>
+ * <li>An authentication step also runs without input from a workflow, so the same rule applies to the request of each
+ * authentication step, with the error {@code missing-step-default}. It applies also in a file without a test operation
+ * and in a file whose test operation is unknown, and the test operation keeps its own error code.</li>
  * <li>The responses of the test operation and the requests of the other operations are not examined.</li>
  * </ul>
- * Each test changes parts of the example file, so that the file has exactly the errors of those parts. A missing
- * default value has the path of its parameter, header or field, and the errors are in the order of the file.
+ * Each test changes parts of the example file, or of the example file of the authentication for a step, so that the
+ * file has exactly the errors of those parts. A missing default value has the path of its parameter, header or field,
+ * and the errors are in the order of the file.
  */
 class TestOperationRulesTest {
 
@@ -75,6 +80,31 @@ class TestOperationRulesTest {
 
 	/** The first field of the body of the second request, on the line 31; it is required and has no default value. */
 	private static final String SUBJECT = "<field name=\"subject\" type=\"string\" required=\"true\"/>";
+
+	/** The first authentication step of the example file of the authentication, from the line 12. */
+	private static final String STEP_1 = "/invoker/authentication/operation[1]";
+
+	/** The second authentication step of the example file of the authentication, from the line 21. */
+	private static final String STEP_2 = "/invoker/authentication/operation[2]";
+
+	/** The start tag of the first step and of its request, on the lines 12 and 13; the request has a form body. */
+	private static final String STEP_1_REQUEST = "    <operation id=\"method-A\">\n"
+			+ "      <request method=\"POST\" url=\"{url}/oauth2/token\">";
+
+	/** The second field of the form body of the first step, on the line 16. */
+	private static final String STEP_1_FIELD = "<field name=\"password\">{password}</field>";
+
+	/** The field of the JSON body of the second step, on the line 24. */
+	private static final String STEP_2_FIELD = "<field name=\"grant_type\">{group}</field>";
+
+	/** The test operation of the example file of the authentication, from the line 30. */
+	private static final String AUTHENTICATION_OPERATION = "/invoker/operations/operation[1]";
+
+	/** The start tag of the operations of the example file of the authentication, on the line 29. */
+	private static final String AUTHENTICATION_OPERATIONS = "  <operations test=\"getUsers\">";
+
+	/** The header of the test operation of the example file of the authentication, on the line 32. */
+	private static final String AUTHENTICATION_OPERATION_HEADER = "<header name=\"Authorization\">{token}</header>";
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("unknownTestOperations")
@@ -346,9 +376,119 @@ class TestOperationRulesTest {
 				new Found(32, BODY_2 + "/field[2]/field[1]", "missing-test-default"));
 	}
 
+	/**
+	 * A required header without a value in the first authentication step. A step runs
+	 * without input from a workflow, so the rule of the test operation applies to it, with its own error code.
+	 */
+	@Test
+	void checkGivesMissingStepDefaultAtTheHeaderWhenARequiredHeaderOfAnAuthenticationStepHasNoValue() {
+		String file = step1Request("<headers><header name=\"X-Tenant\" required=\"true\"/></headers>");
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(13, STEP_1 + "/request/headers/header[1]", "missing-step-default"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("stepParametersWithoutDefault")
+	void checkGivesMissingStepDefaultAtTheParameterWhenARequiredParameterOfAnAuthenticationStepHasNoDefaultValue(
+			String form, String url, String params) {
+		String file = authentication(STEP_1_REQUEST, STEP_1_REQUEST.replace("{url}/oauth2/token", url) + params);
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(13, STEP_1 + "/request/params/param[1]", "missing-step-default"));
+	}
+
+	static Stream<Arguments> stepParametersWithoutDefault() {
+		return Stream.of(
+				arguments("a required query parameter", "{url}/oauth2/token",
+						"<params><param name=\"scope\" in=\"query\" required=\"true\"/></params>"),
+				arguments("a path parameter", "{url}/oauth2/:realm/token",
+						"<params><param name=\"realm\" in=\"path\"/></params>"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("stepFieldsWithoutDefault")
+	void checkGivesMissingStepDefaultAtTheFieldWhenARequiredFieldOfAnAuthenticationStepHasNoDefaultValue(String form,
+			String part, String changed, int line, String path) {
+		assertThat(errorsOf(authentication(part, changed))).containsExactly(new Found(line, path,
+				"missing-step-default"));
+	}
+
+	static Stream<Arguments> stepFieldsWithoutDefault() {
+		return Stream.of(
+				arguments("a field of the form body of the first step", STEP_1_FIELD,
+						STEP_1_FIELD + "<field name=\"client_id\" required=\"true\"/>", 16,
+						STEP_1 + "/request/body/field[3]"),
+				arguments("a field of an object in the JSON body of the second step", STEP_2_FIELD,
+						STEP_2_FIELD + "<field name=\"client\" type=\"object\"><field name=\"id\" type=\"string\" "
+								+ "required=\"true\"/></field>",
+						24, STEP_2 + "/request/body/field[2]/field[1]"),
+				arguments("a field of the items of a required array in the JSON body of the second step", STEP_2_FIELD,
+						STEP_2_FIELD + "<field name=\"scopes\" type=\"array\" required=\"true\"><items "
+								+ "type=\"object\"><field name=\"id\" type=\"string\" required=\"true\"/></items>"
+								+ "</field>",
+						24, STEP_2 + "/request/body/field[2]/items/field[1]"));
+	}
+
+	/**
+	 * The step and the test operation both have a required header without a value: the step gets the error of a step,
+	 * and the test operation keeps the error of the test operation.
+	 */
+	@Test
+	void checkGivesMissingStepDefaultAndMissingTestDefaultWhenAStepAndTheTestOperationLackAValueOfARequiredHeader() {
+		String file = changed(step1Request("<headers><header name=\"X-Tenant\" required=\"true\"/></headers>"),
+				AUTHENTICATION_OPERATION_HEADER,
+				AUTHENTICATION_OPERATION_HEADER + "<header name=\"X-Tenant\" required=\"true\"/>");
+
+		assertThat(errorsOf(file)).containsExactly(
+				new Found(13, STEP_1 + "/request/headers/header[1]", "missing-step-default"),
+				new Found(32, AUTHENTICATION_OPERATION + "/request/headers/header[2]", "missing-test-default"));
+	}
+
+	/**
+	 * A new operation on the line 36, which is not the test operation, has a required header without a value, and
+	 * the step has one too: only the step has an error.
+	 */
+	@Test
+	void checkGivesMissingStepDefaultOnlyAtTheStepWhenAnotherOperationAlsoHasARequiredHeaderWithoutValue() {
+		String file = changed(step1Request("<headers><header name=\"X-Tenant\" required=\"true\"/></headers>"),
+				"  </operations>", "<operation id=\"getGroups\" name=\"Get groups\"><request method=\"GET\" "
+						+ "url=\"{url}/groups\"><headers><header name=\"X-Tenant\" required=\"true\"/></headers>"
+						+ "</request><responses><response status=\"200\"/></responses></operation>\n  </operations>");
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(13, STEP_1 + "/request/headers/header[1]", "missing-step-default"));
+	}
+
+	/** Each authentication step runs without input, also in a file without a test operation. */
+	@Test
+	void checkGivesMissingStepDefaultWhenTheFileHasNoTestAttributeAndAStepHasARequiredHeaderWithoutValue() {
+		String file = changed(step1Request("<headers><header name=\"X-Tenant\" required=\"true\"/></headers>"),
+				AUTHENTICATION_OPERATIONS, "  <operations>");
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(13, STEP_1 + "/request/headers/header[1]", "missing-step-default"));
+	}
+
+	/** The attribute {@code test} names no operation, and that error does not hide the error of the step. */
+	@Test
+	void checkGivesUnknownTestOperationAndMissingStepDefaultWhenTheTestAttributeNamesNoOperationAndAStepHasNoDefault() {
+		String file = changed(step1Request("<headers><header name=\"X-Tenant\" required=\"true\"/></headers>"),
+				AUTHENTICATION_OPERATIONS, "  <operations test=\"getGroups\">");
+
+		assertThat(errorsOf(file)).containsExactly(
+				new Found(13, STEP_1 + "/request/headers/header[1]", "missing-step-default"),
+				new Found(29, TEST, "unknown-test-operation"));
+	}
+
 	/** The start tag of the operations with the attribute {@code test}. */
 	private static String operations(String test) {
 		return "  <operations test=\"" + test + "\">";
+	}
+
+	/** @return the example file of the authentication with the text after the start tag of the first request */
+	private static String step1Request(String text) {
+		return authentication(STEP_1_REQUEST, STEP_1_REQUEST + text);
 	}
 
 	/** The file with another test operation; the file has the start tag of the operations of the example file. */

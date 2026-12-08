@@ -115,7 +115,7 @@ class CheckErrorCodeTest {
 			invalid-status              | A status is an HTTP status code from 100 to 599, a range from 1XX to 5XX, or default.
 			error-condition-not-allowed | Only a response for a success status (2XX) or default has error conditions.
 			invalid-error-condition     | An error condition has exactly 1 of exists, equals and contains. exists and equals need a path.
-			invalid-path                | A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~.
+			invalid-path                | A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~. In a step item, repair the path first: until then, the check does not look for unused authentication steps.
 			""")
 	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfAResponseErrorConditionOrPath(String code,
 			String message) {
@@ -139,12 +139,40 @@ class CheckErrorCodeTest {
 			.isEqualTo(message);
 	}
 
+	/**
+	 * The text of a step item that is not 1 correct step reference hides the search for the unused authentication
+	 * steps, so the message of its error says that the user repairs the text first.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			extra-step-item-text   | The text of a step item is 1 step reference and no other character. Repair this text first: until then, the check does not look for unused authentication steps.
+			invalid-step-reference | A step reference is an opening brace, #, a step ID, a dot, a path and a closing brace. Repair this text first: until then, the check does not look for unused authentication steps.
+			""")
+	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfTheTextOfAStepItem(String code, String message) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.isEqualTo(message);
+	}
+
 	/** The fixed message of each of these codes is not part of the rules, so the test asks only for a message. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "missing-item-text", "item-reference-not-allowed", "encode-not-allowed",
-			"lifetime-not-allowed", "invalid-lifetime", "step-reference-not-allowed", "unknown-step",
-			"extra-step-item-text", "invalid-step-reference" })
+			"lifetime-not-allowed", "invalid-lifetime", "step-reference-not-allowed", "unknown-step" })
 	void valuesHaveTheCodeWithAMessageWhenTheCodeIsAnErrorOfAnItemKindOrAStepReference(String code) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.asString()
+			.isNotBlank();
+	}
+
+	/** The fixed message of each of these codes is not part of the rules, so the test asks only for a message. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "reference-cycle", "unused-step", "missing-step-default", "step-id-in-use" })
+	void valuesHaveTheCodeWithAMessageWhenTheCodeIsAnErrorOfAReferenceCycleOrAnAuthenticationStep(String code) {
 		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
 			.as("the error codes with the code %s", code)
 			.singleElement()

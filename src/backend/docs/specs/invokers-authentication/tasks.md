@@ -19,4 +19,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core and log in as admin. 2. In the example file, change the header of `method-B` to `{token}`. 3. Add a step `method-C` that no item names. 4. Add a required header without a value to `method-A`. 5. Send each file to the check; expected: `reference-cycle`, `unused-step`, `missing-step-default`.
 - **Size:** approximately 280 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work

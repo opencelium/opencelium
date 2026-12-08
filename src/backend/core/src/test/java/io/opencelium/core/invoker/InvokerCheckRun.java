@@ -100,6 +100,11 @@ final class InvokerCheckRun {
 		return changed(InvokerFiles.example(), part, changed);
 	}
 
+	/** @return the example file of the authentication with 1 part changed; the part occurs 1 time in it */
+	static String authentication(String part, String changed) {
+		return changed(InvokerFiles.authenticationExample(), part, changed);
+	}
+
 	/** @return the file with 1 part changed; the part occurs 1 time in the file */
 	static String changed(String file, String part, String changed) {
 		assertThat(file).as("the file").containsOnlyOnce(part);
