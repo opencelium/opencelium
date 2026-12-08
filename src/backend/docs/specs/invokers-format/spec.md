@@ -4,15 +4,15 @@
 As an OpenCelium user who writes invoker files, I want 1 strict invoker format and a check of a file, so that I find each error before an upload.
 
 ## Context
-The invoker files of OpenCelium 5 have different placeholder forms and no strict types. Sections 3.2, 3.4, 6.1 and 6.4 of the architecture document apply.
+The invoker files of OpenCelium 5 have no strict format. Sections 3.2, 3.4, 6.1 and 6.4 of the architecture document apply.
 
 ## Scope
-The feature defines the invoker format and the check endpoint. The format has 1 model in 2 forms with the same names:
+The invoker format has 1 model in 2 forms with the same names:
 
-- The **XML form** is for the files that an OpenCelium user uploads and downloads.
+- The **XML form** is for the invoker files.
 - The **JSON form** is for the REST API.
 
-The XML form has no namespace: `formatVersion` gives the version. Child elements can be in any order. The repository holds the XSD file and the JSON schema. The JSON form follows these rules:
+The XML form has no namespace. Child elements can be in any order. The repository holds the XSD file and the JSON schema. The JSON form follows these rules:
 
 1. An attribute becomes a field, and a list element becomes an array, with the same name. An attribute of a list element goes to the parent object.
 2. A child element that repeats without a list element becomes an array with the plural name, for example `fields`.
@@ -99,10 +99,10 @@ An example:
 }
 ```
 
-The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check result** is its response. The check reads no tenant document.
+The **check endpoint** `POST /api/invokers/check` takes 1 XML file and reads no tenant document. Its response is the **check result**.
 
 - An **invoker** has the root element `invoker` with the attribute `formatVersion` (only `1`). Its child elements are a name, `config`, `operations` and an optional description, hint, license text and list of tags. The name has 1 to 100 characters and no control character. Without `formatVersion`, the file is an old invoker file (invokers-legacy-format spec).
-- An **ID** has 1 to 100 characters. It starts with a letter and has only letters, digits, `_` and `-` (assumption).
+- An **ID** has 1 to 100 characters. It starts with an ASCII letter and has only ASCII letters, digits, `_` and `-` (assumption).
 - An **item** of `config` is a text value of a connector. It has a name, an **access** and, if it is not private, a **required flag**. The REST API gives only the value of a public item:
   1. `public`: the connector form shows the value. Only it has a default value, the element text.
   2. `protected`: the connector form shows an empty field.
@@ -112,8 +112,8 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check 
 - An **operation** has an ID, a name, an optional description, a request and the responses. The optional attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
 - A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
 - A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path part of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0.
-- A **header** has a name that is not case-sensitive and an optional text value with placeholders. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
-- A **placeholder** `{name}` names an item of `config`. An item name has no `{`, `}` or space and does not start with `#`. `\{` and `\:` give the characters `{` and `:`. Placeholders can occur in the URL, a header value and the default value of a parameter or a field.
+- A **header** has a name that is not case-sensitive and an optional text value. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
+- A **placeholder** `{name}` names an item of `config`. An item name has no `{`, `}` or space and does not start with `#`. `\{` and `\:` give the characters `{` and `:`. Placeholders can occur in the URL, a header value and the default value of a parameter or a field. An `integer`, `number` or `boolean` default value can be 1 placeholder (a JSON string).
 - A **body** has a media type (`contentType`). It sets the header `Content-Type` and the kind:
   1. JSON: `application/json` and each `+json` type. XML: `application/xml`, `text/xml` and each `+xml` type.
   2. Form: `application/x-www-form-urlencoded`. Multipart: `multipart/form-data`.
@@ -146,7 +146,7 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file. The **check 
 
 ### The rules of the invoker format
 
-An incorrect part breaks a rule of its term.
+An incorrect part breaks a rule of its term. A file with IVF-03 errors gets no other errors.
 
 - **IVF-03** Given an incorrect file structure, when core examines it, then the check result must name each error.
   1. An unknown or repeated part.
