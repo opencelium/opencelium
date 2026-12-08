@@ -1,8 +1,9 @@
 .. _upgrade-to-5:
+.. _start-whats-new-5-0:
 
-######################
-Upgrading from 4.x
-######################
+####################
+What is new in 5.0
+####################
 
 .. contents::
    :local:
@@ -10,8 +11,10 @@ Upgrading from 4.x
 .. warning::
    Take a full backup before you start. See :doc:`../operations/backup-and-restore`.
 
-5.0 is a major release. Read this page before upgrading — most of it is
-reassuring, but three items will silently break things if you skip them.
+5.0 is a major release. This page covers what changed in 5.0 and what to do when
+you upgrade from 4.x. Read it before upgrading — most of it is reassuring, but
+three items will silently break things if you skip them. A short overview of the
+5.0 features is in :doc:`introduction`.
 
 The three things that bite
 ==========================
