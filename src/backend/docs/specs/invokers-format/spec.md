@@ -4,7 +4,7 @@
 As an OpenCelium user who writes invoker files, I want 1 strict invoker format and a check of a file, so that I find each error before an upload.
 
 ## Context
-The invoker files of OpenCelium 5 have no strict format. Sections 3.2, 3.4, 6.1 and 6.4 of the architecture document apply.
+Sections 3.2, 3.4, 6.1 and 6.4 of the architecture document apply.
 
 ## Scope
 The invoker format has 1 model in 2 forms with the same names:
@@ -20,8 +20,6 @@ The XML form has no namespace. Child elements can be in any order. The repositor
 4. A value gets the JSON type of its type. A number keeps its exact value.
 5. The element `body` becomes the field `schema`. The field `body` holds a sample body from the fields and their defaults. Each `items` gives 1 element.
 6. In the `body` field of an XML body, `@name` is an attribute, `#text` is the text of an element and `@xmlns:prefix` is a namespace.
-
-An example:
 
 ```xml
 <invoker formatVersion="1">
@@ -111,8 +109,8 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file and reads no 
 - The attribute `format` makes a type more exact, and `binary` marks a file of a multipart body. Its values come from OpenAPI 3.0 and JSON Schema 2020-12, for the same types, without `password`.
 - An **operation** has an ID, a name, an optional description, a request and the responses. The optional attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
 - A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
-- A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path part of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0.
-- A **header** has a name that is not case-sensitive and an optional text value. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
+- A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0: `matrix`, `label` or `simple` in the path, `form`, `spaceDelimited` or `pipeDelimited` in the query.
+- A **header** has a name that is not case-sensitive and an optional value. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
 - A **placeholder** `{name}` names an item of `config`. An item name has no `{`, `}` or space and does not start with `#`. `\{` and `\:` give the characters `{` and `:`. Placeholders can occur in the URL, a header value and the default value of a parameter or a field. An `integer`, `number` or `boolean` default value can be 1 placeholder (a JSON string).
 - A **body** has a media type (`contentType`). It sets the header `Content-Type` and the kind:
   1. JSON: `application/json` and each `+json` type. XML: `application/xml`, `text/xml` and each `+xml` type.

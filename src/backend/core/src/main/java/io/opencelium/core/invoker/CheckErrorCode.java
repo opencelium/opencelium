@@ -67,7 +67,38 @@ enum CheckErrorCode {
 
 	/** The URL of a request has a query string. */
 	QUERY_IN_URL("query-in-url",
-			"The URL has a query string. Give each query parameter as a parameter of the request.");
+			"The URL has a query string. Give each query parameter as a parameter of the request."),
+
+	/** A path parameter has the required flag {@code false}. */
+	PATH_PARAMETER_NOT_REQUIRED("path-parameter-not-required", "A path parameter is always required."),
+
+	/** The name of a path parameter is not an ID, or it has a hyphen. */
+	INVALID_PATH_PARAMETER_NAME("invalid-path-parameter-name",
+			"The name of a path parameter has 1 to 100 characters. It starts with a letter A to Z or a to z "
+					+ "and has only these letters, digits and _."),
+
+	/** The path of the URL of a request has no {@code :name} for 1 of its path parameters. */
+	PATH_PARAMETER_NOT_IN_URL("path-parameter-not-in-url",
+			"The path of the URL has no :name for this path parameter."),
+
+	/** The path of the URL of a request has a {@code :name} that names no path parameter of the request. */
+	UNKNOWN_PATH_PARAMETER("unknown-path-parameter",
+			"A :name in the path of the URL names no path parameter of the request."),
+
+	/** An array parameter has no element {@code items}. */
+	MISSING_ITEMS("missing-items", "An array has items, the shape of each element."),
+
+	/** A parameter that is no array has the attribute {@code style} or {@code explode}. */
+	ARRAY_OPTION_NOT_ALLOWED("array-option-not-allowed",
+			"Only an array parameter has the attributes style and explode."),
+
+	/** The style of an array parameter does not fit its place. */
+	INVALID_STYLE("invalid-style", "The style does not fit the place: matrix, label or simple for a path parameter; "
+			+ "form, spaceDelimited or pipeDelimited for a query parameter."),
+
+	/** A request has the header {@code Content-Type}, which the media type of its body gives. */
+	CONTENT_TYPE_HEADER_NOT_ALLOWED("content-type-header-not-allowed",
+			"A request has no header Content-Type. The contentType of the body gives it.");
 
 	private final String code;
 
