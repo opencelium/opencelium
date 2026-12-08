@@ -8,12 +8,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Invoker;
 
 /**
  * The JSON form of an invoker model, as the tree of maps, lists and values that the REST API writes. The fields have
  * the names of the record components, in their order. A part that the model does not have is not in the JSON form; an
  * empty list is an empty array. A decimal keeps each digit, so that a number of the file is not rounded.
+ * <p>
+ * The shape of a body, the field {@code schema} of a request or a response, is followed by the field {@code body}: the
+ * sample body that {@link SampleBody} builds from the shape. The sample is no component of the model, because the
+ * engine reads the model and sends no sample. A body with a text or binary media type has no sample, so it has no
+ * field {@code body}.
  * <p>
  * A model can hold millions of records, so the components and their accessors are looked up once for each record
  * class. A lookup for each record would copy the components of the class and build a new accessor each time.
@@ -28,6 +34,9 @@ final class InvokerJsonForm {
 		}
 
 	};
+
+	/** The field of a request and of a response that holds the sample body. */
+	private static final String SAMPLE_BODY = "body";
 
 	private InvokerJsonForm() {
 	}
@@ -46,6 +55,9 @@ final class InvokerJsonForm {
 			Object value = component.valueOf(model);
 			if (value != null) {
 				fields.put(component.name(), json(value));
+				if (value instanceof Body body) {
+					SampleBody.of(body).ifPresent(sample -> fields.put(SAMPLE_BODY, sample));
+				}
 			}
 		}
 		return fields;

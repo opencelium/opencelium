@@ -23,8 +23,9 @@ import static org.mockito.Mockito.mock;
  * The check names each error of the structure of an invoker file with its line number, its element path and its error
  * code: an unknown element or attribute, a missing mandatory element or attribute, an element that occurs more times
  * than the format permits, a text in an element without a text, a value outside its type, its format or its fixed list,
- * and 2 equal names, IDs or statuses on 1 level. Each test changes 1 part of the example file, so that the file has
- * exactly the errors of that part.
+ * and 2 equal names, IDs or statuses on 1 level. The names of indexed fields are not compared: only fields without an
+ * index must have different names. Each test changes 1 part of the example file, so that the file has exactly the
+ * errors of that part.
  * <p>
  * The element path has the XPath form. An element that the format permits more than 1 time at its place has its
  * position among the elements with its name, from 1, also when it is the only one: {@code /invoker/config/item[1]}.
@@ -338,6 +339,30 @@ class InvokerStructureTest {
 						OPERATION_2 + "/request/body/field[3]/@name"));
 	}
 
+	/**
+	 * The indexed fields of an XML array are repeated elements, so they can have 1 name: the names of indexed fields
+	 * are not compared. The array is on the line 33, and its 2 indexed fields on the lines 34 and 35.
+	 */
+	@Test
+	void checkGivesNoErrorWhenTwoIndexedFieldsOfAnXmlArrayHaveTheSameName() {
+		String file = InvokerCheckRun
+			.withRequestBody(xmlBodyWithFiles("<field name=\"p:file\" index=\"1\" type=\"string\"/>"));
+
+		assertThat(errorsOf(file)).isEmpty();
+	}
+
+	/**
+	 * Only the fields without an index must have different names, so a field without an index can have the name of an
+	 * indexed field. In an array, it is no indexed field, which is the only error.
+	 */
+	@Test
+	void checkGivesNoDuplicateValueButMissingIndexWhenAnIndexedFieldAndAFieldWithoutAnIndexOfAnArrayHaveOneName() {
+		String file = InvokerCheckRun.withRequestBody(xmlBodyWithFiles("<field name=\"p:file\" type=\"string\"/>"));
+
+		assertThat(errorsOf(file)).containsExactly(
+				new Found(35, OPERATION_2 + "/request/body/field[1]/field[2]/field[2]", "missing-index"));
+	}
+
 	/** Both errors are on the line of the root element. */
 	@Test
 	void checkGivesBothErrorsWhenTheRootHasAnUnknownAttributeAndNoName() {
@@ -382,6 +407,27 @@ class InvokerStructureTest {
 		String example = InvokerFiles.example();
 		assertThat(example).as("the example").containsOnlyOnce(part);
 		return example.replace(part, changed);
+	}
+
+	/**
+	 * An XML body for the body of the second request, from the line 30: the root element with its namespace, and on
+	 * the line 33 an array field {@code p:files} with items, whose first indexed field {@code p:file} with the index 0
+	 * is on the line 34 and the second field on the line 35.
+	 *
+	 * @param secondField the second field of the array
+	 */
+	private static String xmlBodyWithFiles(String secondField) {
+		return """
+				        <body contentType="application/xml">
+				          <field name="p:receipt" type="object">
+				            <field name="@xmlns:p" type="string">urn:example:desk</field>
+				            <field name="p:files" type="array">
+				              <field name="p:file" index="0" type="string"/>
+				              %s
+				              <items type="string"/>
+				            </field>
+				          </field>
+				        </body>""".formatted(secondField);
 	}
 
 	/** The example file without the lines from the first to the last, counted from 1. */

@@ -43,7 +43,7 @@ final class PlaceholderAndUrlRules implements RuleSet {
 	private static final char QUERY = '?';
 
 	/** The name of the field that holds the query of a GraphQL body. */
-	private static final String GRAPHQL_QUERY = "query";
+	static final String GRAPHQL_QUERY = "query";
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {

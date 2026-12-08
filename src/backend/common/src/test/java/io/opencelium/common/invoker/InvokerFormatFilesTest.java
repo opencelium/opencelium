@@ -48,7 +48,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The JSON schema has the dialect 2020-12. Its root refers to the definition of the element {@code invoker}, and
  * {@code $defs} has the definition of each element that becomes a JSON object, by the name of the element. The
  * invoker model has 1 record for each such element, and the components of the record are the properties of its
- * definition: the JSON form and the JSON schema thus have the same names.
+ * definition: the JSON form and the JSON schema thus have the same names. The 1 exception is the read-only property
+ * {@code body} of a request and of a response: the sample body that the check makes from the fields, which is not a
+ * part of the model.
  */
 class InvokerFormatFilesTest {
 
@@ -216,11 +218,21 @@ class InvokerFormatFilesTest {
 				texts(definitions.path("operation").path("required")), "the required fields of an operation");
 	}
 
+	/** A client reads the sample body and never sends it; no other property is read-only. */
+	@Test
+	void jsonSchemaFileMarksOnlyTheSampleBodyOfARequestAndOfAResponseAsReadOnly() throws IOException {
+		JsonNode definitions = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE)).path("$defs");
+
+		assertEquals(Set.of("request.body", "response.body"), readOnlyProperties(definitions),
+				"the read-only properties, as definition.property");
+	}
+
 	@Test
 	void modelsHaveARecordForEachElementThatBecomesAJsonObject() {
 		assertEquals(new TreeSet<>(OBJECT_ELEMENTS), new TreeSet<>(InvokerFormat.version1().models().keySet()));
 	}
 
+	/** The read-only properties are left out: only the check writes them, and the model does not hold them. */
 	@Test
 	void modelsHaveOneComponentForEachPropertyOfTheDefinitionOfTheirElementInTheJsonSchema() throws IOException {
 		InvokerFormat format = InvokerFormat.version1();
@@ -229,8 +241,7 @@ class InvokerFormatFilesTest {
 		for (Map.Entry<String, Class<? extends Record>> model : format.models().entrySet()) {
 			JsonNode definition = definitions.path(model.getKey());
 			assertTrue(definition.isObject(), "The JSON schema has no definition of the element " + model.getKey() + ".");
-			assertEquals(new TreeSet<>(namesOf(definition.path("properties").fieldNames())),
-					new TreeSet<>(componentsOf(model.getValue())),
+			assertEquals(new TreeSet<>(writableProperties(definition)), new TreeSet<>(componentsOf(model.getValue())),
 					"the properties of the element " + model.getKey() + " and the components of the record "
 							+ model.getValue().getSimpleName());
 		}
@@ -275,6 +286,28 @@ class InvokerFormatFilesTest {
 		Set<String> texts = new HashSet<>();
 		array.forEach(item -> texts.add(item.asText()));
 		return texts;
+	}
+
+	/** @return the names of the properties of the definition that are not read-only */
+	private static Set<String> writableProperties(JsonNode definition) {
+		JsonNode properties = definition.path("properties");
+		Set<String> names = new HashSet<>(namesOf(properties.fieldNames()));
+		names.removeIf(name -> properties.path(name).path("readOnly").asBoolean(false));
+		return names;
+	}
+
+	/** @return each read-only property of the definitions, as the name of the definition, a dot and its name */
+	private static Set<String> readOnlyProperties(JsonNode definitions) {
+		Set<String> readOnly = new HashSet<>();
+		definitions.fieldNames().forEachRemaining(definition -> {
+			JsonNode properties = definitions.path(definition).path("properties");
+			properties.fieldNames().forEachRemaining(property -> {
+				if (properties.path(property).path("readOnly").asBoolean(false)) {
+					readOnly.add(definition + "." + property);
+				}
+			});
+		});
+		return readOnly;
 	}
 
 	private static Set<String> namesOf(Iterator<String> names) {

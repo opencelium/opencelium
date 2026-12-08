@@ -18,14 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVF-10. **Status:** done
 
 ## Task 5: feat(core): examine the bodies and fields and give each body a sample
-- **Criteria:** IVF-06, IVF-01 (the sample bodies of the JSON form)
-- **Read:** plan: Modules and packages, Interfaces and contracts, Test strategy, decisions 1, 6
-- **Function:** The check names each incorrect body and field with its line number and its element path. The JSON form of a valid file shows the sample body of each request and each response.
-- **Tests:** BodyRulesTest (unit), FieldRulesTest (unit), SampleBodyTest (unit, each kind of body)
-- **Hand test:** 1. Send the example file: the request and the response show a sample `body`. 2. Give a body of the type `text/plain` a field: 1 error. 3. Give 2 indexed fields the indexes 0 and 2: 1 error.
-- **Size:** approximately 400 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** IVF-06, IVF-01. **Status:** done
 
 ## Task 6: feat(core): examine the responses, error conditions and paths
 - **Criteria:** IVF-07

@@ -85,7 +85,7 @@ enum CheckErrorCode {
 	UNKNOWN_PATH_PARAMETER("unknown-path-parameter",
 			"A :name in the path of the URL names no path parameter of the request."),
 
-	/** An array parameter has no element {@code items}. */
+	/** An array parameter, field, {@code items} or body has no element {@code items}. */
 	MISSING_ITEMS("missing-items", "An array has items, the shape of each element."),
 
 	/** A parameter that is no array has the attribute {@code style} or {@code explode}. */
@@ -98,7 +98,58 @@ enum CheckErrorCode {
 
 	/** A request has the header {@code Content-Type}, which the media type of its body gives. */
 	CONTENT_TYPE_HEADER_NOT_ALLOWED("content-type-header-not-allowed",
-			"A request has no header Content-Type. The contentType of the body gives it.");
+			"A request has no header Content-Type. The contentType of the body gives it."),
+
+	/** The {@code contentType} of a body is no type and subtype, it has a wildcard, or it has a control character. */
+	INVALID_MEDIA_TYPE("invalid-media-type", "The contentType is not a media type such as application/json."),
+
+	/** A body with a text or binary media type has a type, a field or {@code items}. */
+	BODY_FIELDS_NOT_ALLOWED("body-fields-not-allowed",
+			"A body with a text or binary media type has no type, no fields and no items."),
+
+	/** A body that is not a JSON body has the attribute {@code graphql}. */
+	GRAPHQL_NOT_ALLOWED("graphql-not-allowed", "Only a JSON body has the attribute graphql."),
+
+	/** A GraphQL body has no top-level field {@code query} with a text. */
+	MISSING_GRAPHQL_QUERY("missing-graphql-query", "A GraphQL body has the field query, a text."),
+
+	/** An XML body is an array, or it has no field or more than 1, or its field is an attribute, a text or an array. */
+	INVALID_XML_ROOT("invalid-xml-root", "An XML body is an object with exactly 1 field, the root element."),
+
+	/** The name of a field of an XML body is no XML name, no attribute name and not {@code #text}. */
+	INVALID_XML_NAME("invalid-xml-name",
+			"In an XML body, a field name is an XML name with an optional prefix, @ and such a name, or #text."),
+
+	/** An attribute or the text of an element of an XML body has the type {@code object} or {@code array}. */
+	XML_VALUE_NOT_SIMPLE("xml-value-not-simple",
+			"An attribute and #text have a value of the type string, integer, number or boolean."),
+
+	/** A field or {@code items} that is neither an object nor an array has child fields. */
+	FIELDS_NOT_ALLOWED("fields-not-allowed", "Only an object or an array has child fields."),
+
+	/** A body, field or {@code items} that is not an array has {@code items}. */
+	ITEMS_NOT_ALLOWED("items-not-allowed", "Only an array has items."),
+
+	/** A field that is not in an array has an index. */
+	INDEXED_FIELD_NOT_ALLOWED("indexed-field-not-allowed", "Only an array has indexed fields."),
+
+	/** A field of an array has no index. */
+	MISSING_INDEX("missing-index", "A field of an array is an indexed field: it has an index."),
+
+	/** The index of an indexed field is not less than the number of indexed fields of its array, or it repeats. */
+	INVALID_INDEX("invalid-index",
+			"The indexes of the indexed fields of an array start at 0 and have no gap and no repeat."),
+
+	/** A field has no name where it needs one. */
+	MISSING_NAME("missing-name",
+			"A field has a name. Only an indexed field of an array outside an XML body has none."),
+
+	/** An indexed field of an array outside an XML body has a name. */
+	NAME_WITH_INDEX_NOT_ALLOWED("name-with-index-not-allowed",
+			"Outside an XML body, an indexed field has no name: the index is in its place."),
+
+	/** A field or {@code items} outside a multipart body has the format {@code binary}. */
+	BINARY_NOT_ALLOWED("binary-not-allowed", "Only a field of a multipart body has the format binary.");
 
 	private final String code;
 

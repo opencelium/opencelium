@@ -106,22 +106,23 @@ The **check endpoint** `POST /api/invokers/check` takes 1 XML file and reads no 
   2. `protected`: the connector form shows an empty field.
   3. `private`: the connector form does not show the item.
 - An optional **type** is `string`, `integer`, `number`, `boolean`, `object` or `array`. `nullable="true"` permits null. A number has 1000 characters or less.
-- The attribute `format` makes a type more exact, and `binary` marks a file of a multipart body. Its values come from OpenAPI 3.0 and JSON Schema 2020-12, for the same types, without `password`.
+- The attribute `format` makes a type more exact, and `binary` marks a file of a multipart body. In a body, only a field of a multipart body has the format `binary`. Its values come from OpenAPI 3.0 and JSON Schema 2020-12, for the same types, without `password`.
 - An **operation** has an ID, a name, an optional description, a request and the responses. The optional attribute `test` of `operations` gives the **test operation**. A connector test executes it without input, so each of its required parameters, headers and fields has a default value.
 - A **request** has an HTTP method, a URL without a query string, parameters, headers and an optional body. The methods are `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` and `OPTIONS`.
 - A **parameter** has a name, a place (`path` or `query`), a type, a `format`, a required flag and an optional default value. A path parameter is always required. It occurs as `:name` in the path of the URL, and each `:name` names a path parameter. Its name is an ID without `-`. An `array` parameter has `items`. Only it has `style` and `explode` of OpenAPI 3.0: `matrix`, `label` or `simple` in the path, `form`, `spaceDelimited` or `pipeDelimited` in the query.
 - A **header** has a name that is not case-sensitive and an optional value. Without a value, the workflow gives it, and `required="true"` makes this necessary. A request has no header `Content-Type`.
 - A **placeholder** `{name}` names an item of `config`. An item name has no `{`, `}` or space and does not start with `#`. `\{` and `\:` give the characters `{` and `:`. Placeholders can occur in the URL, a header value and the default value of a parameter or a field. An `integer`, `number` or `boolean` default value can be 1 placeholder (a JSON string).
-- A **body** has a media type (`contentType`). It sets the header `Content-Type` and the kind:
+- A **body** has a media type (`contentType`) with a type and a subtype, without a wildcard and without a control character other than the tab. It sets the header `Content-Type` and the kind:
   1. JSON: `application/json` and each `+json` type. XML: `application/xml`, `text/xml` and each `+xml` type.
   2. Form: `application/x-www-form-urlencoded`. Multipart: `multipart/form-data`.
-  3. Text or binary: each other media type. These bodies have no fields.
-  4. The other kinds have fields, with the type `object` (the default) or `array` with `items`. An XML body has 1 top-level field, the root element.
-  5. A **GraphQL body** is a JSON body with `graphql="true"`. The field `query` holds the query text, without placeholders.
-- A **field** has a name, a type, a `format`, required and nullable flags and an optional default value. The fields help the workflow editor. Core compares no real data with them, and a workflow can use other data. An `object` field has child fields. An `array` field has `items`, the shape of each element, and **indexed fields**:
-  1. An indexed field has an **index** in place of a name. The indexes start at 0 and have no gap. Then `items` is the shape of the elements after them.
+  3. Text or binary: each other media type. These bodies have no type, no fields and no items. The rules of the fields do not apply to them, or to a body with an incorrect media type.
+  4. The other kinds have fields, with the type `object` (the default) or `array` with `items`. An XML body has 1 top-level field, the root element. The root element is not an attribute, not `#text` and not an array.
+  5. A **GraphQL body** is a JSON body with `graphql="true"`. Only a JSON body has the attribute `graphql`, also with the value `false`. The top-level field `query` holds the query text, without placeholders. It has the type `string` or no type.
+- A **field** has a name, a type, a `format`, required and nullable flags and an optional default value. The fields help the workflow editor. Core compares no real data with them, and a workflow can use other data. Only an `object` or an `array` field has child fields, and only an `array` field has `items`. An `array` field always has `items`, the shape of each element, and **indexed fields**:
+  1. An indexed field has an **index** in place of a name. The indexes start at 0 and have no gap and no repeat. Then `items` is the shape of the elements after them.
   2. Only an array has indexed fields, and an array has no other fields.
-  3. In an XML body, an indexed field also has a name. Only an XML body has attributes and namespaces with a prefix.
+  3. In an XML body, each field has a name, also an indexed field. 2 indexed fields of 1 array can have the same name. Only an XML body has attributes and namespaces with a prefix.
+  4. In an XML body, a name is an XML name with an optional prefix, `@` and such a name, or `#text`. An attribute and `#text` have the type `string`, `integer`, `number` or `boolean`. In the other bodies, these names are usual names.
 - A **response** has a status, headers and a body. A status is an HTTP status code from 100 to 599, a range from `1XX` to `5XX` or `default`. The most exact status applies. A status in `2XX` is a **success status**. Other statuses are errors and need no response.
 - Only a response for a success status or `default` has **error conditions** (`errorIf`). An error condition marks the response as an error. It has `exists` or `equals` with a path, or `contains`. `contains` examines the text at the path, or of the full body without a path.
 - A **path** is `body.$` or `header.$` and a JSONPath of the Jayway dialect after the `$`, without the filter `=~`:
@@ -150,7 +151,7 @@ An incorrect part breaks a rule of its term. A file with IVF-03 errors gets no o
   1. An unknown or repeated part.
   2. No mandatory element or attribute.
   3. A value outside its type, fixed list or `int32`/`int64` range.
-  4. Equal names, IDs or statuses on 1 level.
+  4. Equal names, IDs or statuses on 1 level. The indexed fields of 1 array can have equal names.
 - **IVF-04** Given an incorrect ID, item, placeholder or URL, when core examines it, then the check result must name each error.
 - **IVF-10** Given an incorrect parameter or header, when core examines the file, then the check result must name each error.
 - **IVF-06** Given an incorrect body or field, when core examines the file, then the check result must name each error.

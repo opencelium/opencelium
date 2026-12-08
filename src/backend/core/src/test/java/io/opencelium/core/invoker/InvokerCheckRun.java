@@ -3,6 +3,7 @@ package io.opencelium.core.invoker;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,9 +24,58 @@ final class InvokerCheckRun {
 	private static final InvokerCheckService CHECK = new InvokerCheckService(mock(SettingReader.class),
 			new InvokerFileParser());
 
+	/** Reads each number as a decimal, so that a test sees each digit of the JSON text. */
+	private static final JsonMapper EXACT = JsonMapper.builder()
+		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+		.build();
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
+	/** The body of the response of the first operation of the example file, from the line 19 to the line 22. */
+	private static final String RESPONSE_1_BODY = "          <body contentType=\"application/json\">\n"
+			+ "            <field name=\"id\" type=\"integer\" format=\"int64\"/>\n"
+			+ "            <field name=\"labels\" type=\"array\"><items type=\"string\"/></field>\n"
+			+ "          </body>";
+
+	/** The body of the request of the second operation of the example file, from the line 30 to the line 33. */
+	private static final String REQUEST_2_BODY = "        <body contentType=\"application/json\">\n"
+			+ "          <field name=\"subject\" type=\"string\" required=\"true\"/>\n"
+			+ "          <field name=\"priority\" type=\"integer\">3</field>\n"
+			+ "        </body>";
+
 	private InvokerCheckRun() {
+	}
+
+	/**
+	 * @param body the text of the body element in place of the 4 lines of the body of the second request
+	 * @return the example file with another body of the second request; the body starts on the line 30
+	 */
+	static String withRequestBody(String body) {
+		return example(REQUEST_2_BODY, body);
+	}
+
+	/**
+	 * @param body the text of the body element in place of the 4 lines of the body of the first response
+	 * @return the example file with another body of the first response; the body starts on the line 19
+	 */
+	static String withResponseBody(String body) {
+		return example(RESPONSE_1_BODY, body);
+	}
+
+	/**
+	 * The body of the request starts 8 lines after the last line of the body of the response: on the line 27 when
+	 * the body of the response has 1 line.
+	 *
+	 * @return the example file with other bodies of the first response and of the second request; the body of the
+	 *         response starts on the line 19
+	 */
+	static String withBodies(String responseBody, String requestBody) {
+		return changed(withResponseBody(responseBody), REQUEST_2_BODY, requestBody);
+	}
+
+	/** @return the JSON text read as {@link #invokerOf(String)} reads the JSON form, with each number exact */
+	static JsonNode jsonOf(String text) {
+		return EXACT.readTree(text);
 	}
 
 	/** @return the errors of the check result of the file, in the order of the check result */
@@ -35,11 +85,14 @@ final class InvokerCheckRun {
 			.toList();
 	}
 
-	/** @return the JSON form in the check result of the file, as the check endpoint writes it; the file must be valid */
+	/**
+	 * @return the JSON form in the check result of the file, as the check endpoint writes it, with each number read as
+	 *         its exact decimal; the file must be valid
+	 */
 	static JsonNode invokerOf(String file) {
 		CheckResult result = CHECK.check(file.getBytes(StandardCharsets.UTF_8));
 		assertThat(result.errors()).as("the errors of the file").isEmpty();
-		return JSON.readTree(JSON.writeValueAsString(InvokerCheckController.CheckResponse.of(result))).get("invoker");
+		return EXACT.readTree(JSON.writeValueAsString(InvokerCheckController.CheckResponse.of(result))).get("invoker");
 	}
 
 	/** @return the example file with 1 part changed; the part occurs 1 time in the example file */
