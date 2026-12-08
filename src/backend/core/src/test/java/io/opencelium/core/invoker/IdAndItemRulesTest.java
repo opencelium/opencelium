@@ -23,8 +23,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * letter of an ID is an ASCII letter, because an ID also names a path parameter in a URL.</li>
  * <li>An item name is not empty, has no brace and no white space character, and does not start with {@code #}. Each
  * other character is permitted, also a digit at the start and a letter outside ASCII.</li>
- * <li>Only a public item has a default value, the text of the element; a text of only spaces and line breaks is no
- * text.</li>
+ * <li>A protected item has no default value, the text of the element; a text of only spaces and line breaks is no
+ * text. The text of a private item is no default value: it gives the rule for the value of the item.</li>
  * <li>A private item has no required flag, also not {@code required="false"}.</li>
  * </ul>
  * Each test changes 1 part of the example file, so that the file has exactly the errors of that part. The element path
@@ -115,8 +115,8 @@ class IdAndItemRulesTest {
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("itemsWithAValue")
-	void checkGivesItemValueNotAllowedAtTheItemWhenAProtectedOrPrivateItemHasADefaultValue(String form,
-			String changed, String path) {
+	void checkGivesItemValueNotAllowedAtTheItemWhenAProtectedItemHasADefaultValue(String form, String changed,
+			String path) {
 		String file = example(ITEM_2, changed);
 
 		assertThat(errorsOf(file)).containsExactly(new Found(5, path, "item-value-not-allowed"));
@@ -126,9 +126,7 @@ class IdAndItemRulesTest {
 		return Stream.of(
 				arguments("a protected item",
 						"    <item name=\"apiKey\" access=\"protected\" required=\"true\">default</item>",
-						"/invoker/config/item[2]"),
-				arguments("a private item", ITEM_2 + "<item name=\"region\" access=\"private\">eu</item>",
-						"/invoker/config/item[3]"));
+						"/invoker/config/item[2]"));
 	}
 
 	@ParameterizedTest(name = "required=\"{0}\"")
@@ -141,13 +139,13 @@ class IdAndItemRulesTest {
 				new Found(5, "/invoker/config/item[3]/@required", "item-required-not-allowed"));
 	}
 
+	/** The text of a private item is the rule for its value, so only the required flag is an error. */
 	@Test
-	void checkGivesBothErrorsWhenAPrivateItemHasADefaultValueAndARequiredFlag() {
+	void checkGivesOnlyItemRequiredNotAllowedWhenAPrivateItemHasATextAndARequiredFlag() {
 		String file = example(ITEM_2, ITEM_2 + "<item name=\"region\" access=\"private\" required=\"true\">eu</item>");
 
-		assertThat(errorsOf(file)).containsExactlyInAnyOrder(
-				new Found(5, "/invoker/config/item[3]/@required", "item-required-not-allowed"),
-				new Found(5, "/invoker/config/item[3]", "item-value-not-allowed"));
+		assertThat(errorsOf(file)).containsExactly(
+				new Found(5, "/invoker/config/item[3]/@required", "item-required-not-allowed"));
 	}
 
 	/** The item is before the operation in the file, so its error comes first. */

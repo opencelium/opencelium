@@ -12,8 +12,9 @@ import static org.mockito.Mockito.mock;
 
 /**
  * Spring writes the body of a response to the log at the level DEBUG, with the text of the response. The JSON form of a
- * valid invoker file holds the values of the file, which can be credentials: the default value of an item, of a header,
- * of a parameter and of a field, and the text of an error condition. The text of the check response shows none of them.
+ * valid invoker file holds the values of the file, which can be credentials: the text of an item, also of a private
+ * item, the default value of a header, of a parameter and of a field, also in an authentication step, and the text of an
+ * error condition. The text of the check response shows none of them.
  */
 class CheckResponseTest {
 

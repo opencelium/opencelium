@@ -52,7 +52,7 @@ enum CheckErrorCode {
 	INVALID_ITEM_NAME("invalid-item-name",
 			"An item name is not empty, has no brace and no white space, and does not start with #."),
 
-	/** A protected or a private item has a default value. */
+	/** A protected item has a default value. */
 	ITEM_VALUE_NOT_ALLOWED("item-value-not-allowed", "Only a public item has a default value."),
 
 	/** A private item has a required flag. */

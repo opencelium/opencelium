@@ -27,7 +27,7 @@ class RuleErrorsTest {
 	private static final int LIMIT = 100;
 
 	private static final Invoker NO_INVOKER = new Invoker(1, "Desk", null, null, null, null, List.of(), null,
-			List.of());
+			null, List.of());
 
 	@Test
 	void inFileOrderKeepsTheFirstErrorsWhenMoreErrorsComeInTheOrderOfTheFile() {

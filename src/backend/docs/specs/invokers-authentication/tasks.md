@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(invoker): accept authentication steps in the invoker check
-- **Criteria:** IVA-01
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, decisions 1, 5; architecture: 3.2, 3.4, decisions 37, 38
-- **Function:** The check accepts the example file of the spec. Its JSON form shows each authentication step and the text of each private item, and each rule of an operation applies to a step.
-- **Tests:** InvokerFormatFilesTest (unit, common), InvokerStructureTest, ElementPathsTest, InvokerJsonFormTest, AuthenticationStepCheckTest (unit, core), InvokerCheckEndpointTest (slice)
-- **Hand test:** 1. Start core and log in as admin. 2. Send the example file of the spec to `POST /api/invokers/check`. 3. Remove the name of `getUsers`, then send the file again. 4. Expected: step 2 is valid, with the steps and the private texts in its JSON form. 5. Expected: step 3 gives `missing-attribute`.
-- **Size:** approximately 300 lines
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** IVA-01. **Status:** done
 
 ## Task 2: feat(invoker): examine the items and the step references
 - **Criteria:** IVA-02, IVA-03

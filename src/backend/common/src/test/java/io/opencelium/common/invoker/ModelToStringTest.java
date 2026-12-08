@@ -14,9 +14,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * A log line can show the text of a record, for example when Spring writes the body of a response to the log. A value
- * of an invoker file can be a credential: the default value of an item, a header, a parameter or a field, and the text
- * of an error condition. The text of a record that carries such a value shows a mask in its place, and the text of a
- * record that holds such a record, for example an operation, shows no value either.
+ * of an invoker file can be a credential: the text and the lifetime of an item, the default value of a header, a
+ * parameter or a field, and the text of an error condition. The text of a record that carries such a value shows a mask
+ * in its place, and the text of a record that holds such a record, for example an operation, shows no value either.
  */
 class ModelToStringTest {
 
@@ -29,7 +29,7 @@ class ModelToStringTest {
 
 	static Stream<Arguments> recordsWithAValue() {
 		String marker = "ocMarker" + UUID.randomUUID().toString().replace("-", "");
-		ConfigItem item = new ConfigItem("url", "public", true, marker);
+		ConfigItem item = new ConfigItem("url", "public", true, null, marker, marker);
 		Header header = new Header("X-Api-Key", true, marker);
 		Parameter parameter = new Parameter("id", "query", "string", null, null, null, null, null, marker);
 		Field field = new Field("subject", null, "string", null, null, null, null, null, marker);
@@ -44,7 +44,8 @@ class ModelToStringTest {
 				arguments("an error condition with equals", marker, equals),
 				arguments("an error condition with contains", marker, contains),
 				arguments("an invoker with each of them", marker,
-						new Invoker(1, "Desk", null, null, null, null, List.of(item), null, List.of(operation))));
+						new Invoker(1, "Desk", null, null, null, null, List.of(item), List.of(operation), null,
+								List.of(operation))));
 	}
 
 }

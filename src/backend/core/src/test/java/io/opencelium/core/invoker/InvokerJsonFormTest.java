@@ -38,6 +38,10 @@ import static org.mockito.Mockito.mock;
  * the file does not change the JSON form, and an array keeps the order of its elements in the file. The text of an
  * element is the text after the XML reader: an entity and a CDATA section give their characters, and a comment gives
  * nothing.
+ * <p>
+ * The element {@code authentication} becomes the array {@code authentication} of operations. A private item gives its
+ * text in the field {@code value}. The {@code lifetime} of an item is a number for a whole number of seconds, and a
+ * string for a step reference.
  */
 class InvokerJsonFormTest {
 
@@ -62,6 +66,45 @@ class InvokerJsonFormTest {
 	void checkGivesTheJsonFormOfEachElementAndAttributeWhenTheFileHasEachPartOfTheFormat() throws JSONException {
 		JSONAssert.assertEquals(validResult(InvokerFiles.eachPartJsonForm("")), resultOf(InvokerFiles.eachPart("")),
 				JSONCompareMode.STRICT);
+	}
+
+	@Test
+	void checkGivesTheJsonFormWithEachStepAndTheTextOfEachPrivateItemWhenTheFileHasAuthenticationSteps()
+			throws JSONException {
+		JSONAssert.assertEquals(validResult(InvokerFiles.authenticationExampleJsonForm()),
+				resultOf(InvokerFiles.authenticationExample()), JSONCompareMode.STRICT);
+	}
+
+	@Test
+	void checkGivesTheLifetimeAsANumberWhenTheLifetimeIsAWholeNumberOfSeconds() {
+		JsonNode lifetime = invokerOf(InvokerFiles.authenticationExample()).at("/config/5/lifetime");
+
+		assertThat(lifetime.isIntegralNumber()).as("the lifetime %s is a whole number", lifetime).isTrue();
+		assertThat(lifetime.intValue()).isEqualTo(3600);
+	}
+
+	@Test
+	void checkGivesTheLifetimeAsAStringWhenTheLifetimeIsAStepReference() {
+		String file = InvokerCheckRun.changed(InvokerFiles.authenticationExample(), "lifetime=\"3600\"",
+				"lifetime=\"{#method-B.body.$.expires_in}\"");
+
+		JsonNode lifetime = invokerOf(file).at("/config/5/lifetime");
+
+		assertThat(lifetime.isString()).as("the lifetime %s is a string", lifetime).isTrue();
+		assertThat(lifetime.asString()).isEqualTo("{#method-B.body.$.expires_in}");
+	}
+
+	@Test
+	void checkGivesTheEncodeAndTheTextWhenAComputedItemHasEncode() throws JSONException {
+		String item = "    <item name=\"group\" access=\"private\">{#method-A.body.$.admin}</item>";
+		String file = InvokerCheckRun.changed(InvokerFiles.authenticationExample(), item,
+				item + "<item name=\"basicAuth\" access=\"private\" encode=\"base64\">{username}:{password}</item>");
+
+		JsonNode basicAuth = invokerOf(file).at("/config/5");
+
+		JSONAssert.assertEquals("""
+				{ "name": "basicAuth", "access": "private", "encode": "base64", "value": "{username}:{password}" }
+				""", basicAuth.toString(), JSONCompareMode.STRICT);
 	}
 
 	/** The example file with the child elements and the attributes of each element in another order. */

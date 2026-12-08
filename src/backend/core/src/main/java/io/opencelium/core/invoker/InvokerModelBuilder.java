@@ -24,7 +24,8 @@ import io.opencelium.common.invoker.ValueType;
 /**
  * The invoker model of an element tree whose structure is correct, with the element that each record of the model
  * comes from. A part that the file does not give is {@code null} in the model, and a list element that the file gives
- * without a child is an empty list. The tree must have passed the examination of {@link InvokerStructure}: the builder
+ * without a child is an empty list. An authentication step is an operation of the model, in the list
+ * {@code authentication}. The tree must have passed the examination of {@link InvokerStructure}: the builder
  * trusts each attribute and each value.
  * <p>
  * A builder makes 1 model: it keeps the origins of the records that it has made.
@@ -53,14 +54,14 @@ final class InvokerModelBuilder {
 		return origin(new Invoker(Integer.parseInt(root.attribute(InvokerFormat.VERSION_ATTRIBUTE)),
 				text(root.child("name")), text(root.child("description")), text(root.child("hint")),
 				text(root.child("license")), list(root.child("tags"), "tag", InvokerModelBuilder::text),
-				list(root.child("config"), "item", this::configItem), operations.attribute("test"),
+				list(root.child("config"), "item", this::configItem),
+				list(root.child("authentication"), "operation", this::operation), operations.attribute("test"),
 				list(operations, "operation", this::operation)), root);
 	}
 
 	private ConfigItem configItem(XmlElement item) {
-		return origin(
-				new ConfigItem(item.attribute("name"), item.attribute("access"), flag(item, "required"), item.value()),
-				item);
+		return origin(new ConfigItem(item.attribute("name"), item.attribute("access"), flag(item, "required"),
+				item.attribute("encode"), lifetime(item), item.value()), item);
 	}
 
 	private Operation operation(XmlElement operation) {
@@ -141,6 +142,18 @@ final class InvokerModelBuilder {
 		ValueType type = ValueType.of(element.attribute(InvokerFormat.TYPE_ATTRIBUTE)).orElse(null);
 		ValueFormat format = ValueFormat.of(element.attribute(InvokerFormat.FORMAT_ATTRIBUTE)).orElse(null);
 		return new TypedValue(type, format, text).value();
+	}
+
+	/**
+	 * The lifetime of an item: a whole number of seconds as an {@link Integer}, else the text of the file, for example
+	 * a step reference. It is {@code null} when the item has none.
+	 */
+	private static Object lifetime(XmlElement item) {
+		String text = item.attribute("lifetime");
+		if (text == null) {
+			return null;
+		}
+		return InvokerStructure.isInt32(text) ? Integer.valueOf(text) : text;
 	}
 
 	private static String text(XmlElement element) {

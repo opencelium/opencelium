@@ -8,7 +8,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Response;
 
 /**
- * The rules of the responses of an operation:
+ * The rules of the responses of an operation and of an authentication step:
  * <ul>
  * <li>A status is an HTTP status code from {@code 100} to {@code 599}, a range from {@code 1XX} to {@code 5XX}, or
  * {@code default}. The check is exact: the digits are ASCII digits, the range ends with the upper-case {@code XX},
@@ -32,7 +32,7 @@ final class ResponseRules implements RuleSet {
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
-		for (Operation operation : invoker.operations()) {
+		for (Operation operation : OperationsAndSteps.of(invoker)) {
 			for (Response response : operation.responses()) {
 				examine(response, errors);
 			}

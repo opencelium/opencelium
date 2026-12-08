@@ -35,6 +35,13 @@
             "$ref": "#/$defs/item"
           }
         },
+        "authentication": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/authenticationOperation"
+          },
+          "minItems": 1
+        },
         "operations": {
           "type": "array",
           "items": {
@@ -61,11 +68,43 @@
         "required": {
           "type": "boolean"
         },
+        "encode": {
+          "type": "string",
+          "enum": [ "base64" ]
+        },
+        "lifetime": {
+          "type": [ "integer", "string" ]
+        },
         "value": {
           "type": "string"
         }
       },
       "required": [ "name", "access" ],
+      "additionalProperties": false
+    },
+    "authenticationOperation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/request"
+        },
+        "responses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/response"
+          }
+        }
+      },
+      "required": [ "id", "request", "responses" ],
       "additionalProperties": false
     },
     "operation": {

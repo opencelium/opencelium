@@ -6,9 +6,9 @@ import java.util.UUID;
 
 /**
  * Invoker files for the tests of the check: a complete file with 2 operations, the same file with an exact size, a
- * file with each element and attribute of the format, a file with a given depth, a file with a document type
- * definition and a file with a wrong end tag, and the JSON form of each valid file. Each file is ASCII, so 1 character
- * is 1 byte.
+ * file with 2 authentication steps, a file with each element and attribute of the format, a file with a given depth,
+ * a file with a document type definition and a file with a wrong end tag, and the JSON form of each valid file. Each
+ * file is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -126,11 +126,133 @@ public final class InvokerFiles {
 			""";
 
 	/**
+	 * The example file of the authentication: 2 authentication steps without a name, private items whose text is a
+	 * step reference, a step item with a lifetime, and the test operation, which uses that step item. The lines:
+	 * <ul>
+	 * <li>4 to 9: the items {@code url}, {@code username}, {@code password}, {@code sessionID}, {@code group} and
+	 * {@code token}.</li>
+	 * <li>12 to 20: the step {@code method-A}, with its request on the line 13, the form body on the line 14, its 2
+	 * fields on the lines 15 and 16, and its responses on the line 19.</li>
+	 * <li>21 to 27: the step {@code method-B}, with its request on the line 22, its header on the line 23, its JSON
+	 * body with 1 field on the line 24, and its response with 1 error condition on the line 26.</li>
+	 * <li>30 to 35: the operation {@code getUsers}.</li>
+	 * </ul>
+	 */
+	private static final String AUTHENTICATION_EXAMPLE = """
+			<invoker formatVersion="1">
+			  <name>Example Token Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			    <item name="username" access="protected" required="true"/>
+			    <item name="password" access="protected" required="true"/>
+			    <item name="sessionID" access="private">{#method-A.body.$.sessionID}</item>
+			    <item name="group" access="private">{#method-A.body.$.admin}</item>
+			    <item name="token" access="private" lifetime="3600">{#method-B.header.$.Authorization}</item>
+			  </config>
+			  <authentication>
+			    <operation id="method-A">
+			      <request method="POST" url="{url}/oauth2/token">
+			        <body contentType="application/x-www-form-urlencoded">
+			          <field name="username">{username}</field>
+			          <field name="password">{password}</field>
+			        </body>
+			      </request>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			    <operation id="method-B">
+			      <request method="POST" url="{url}/oauth2/token">
+			        <headers><header name="sessionID">{sessionID}</header></headers>
+			        <body contentType="application/json"><field name="grant_type">{group}</field></body>
+			      </request>
+			      <responses><response status="200"><errorIf path="body.$.error" exists="true"/></response></responses>
+			    </operation>
+			  </authentication>
+			  <operations test="getUsers">
+			    <operation id="getUsers" name="Get users">
+			      <request method="GET" url="{url}/users">
+			        <headers><header name="Authorization">{token}</header></headers>
+			      </request>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
+	 * The JSON form of {@link #AUTHENTICATION_EXAMPLE}: the array {@code authentication} holds the 2 steps as
+	 * operations, each private item gives its text in the field {@code value}, and the lifetime of a whole number of
+	 * seconds is a number.
+	 */
+	private static final String AUTHENTICATION_EXAMPLE_JSON_FORM = """
+			{
+			  "formatVersion": 1,
+			  "name": "Example Token Desk",
+			  "config": [
+			    { "name": "url", "access": "public", "required": true },
+			    { "name": "username", "access": "protected", "required": true },
+			    { "name": "password", "access": "protected", "required": true },
+			    { "name": "sessionID", "access": "private", "value": "{#method-A.body.$.sessionID}" },
+			    { "name": "group", "access": "private", "value": "{#method-A.body.$.admin}" },
+			    { "name": "token", "access": "private", "lifetime": 3600, "value": "{#method-B.header.$.Authorization}" }
+			  ],
+			  "authentication": [
+			    {
+			      "id": "method-A",
+			      "request": {
+			        "method": "POST",
+			        "url": "{url}/oauth2/token",
+			        "schema": {
+			          "contentType": "application/x-www-form-urlencoded",
+			          "fields": [
+			            { "name": "username", "value": "{username}" },
+			            { "name": "password", "value": "{password}" }
+			          ]
+			        },
+			        "body": { "username": "{username}", "password": "{password}" }
+			      },
+			      "responses": [ { "status": "200" } ]
+			    },
+			    {
+			      "id": "method-B",
+			      "request": {
+			        "method": "POST",
+			        "url": "{url}/oauth2/token",
+			        "headers": [ { "name": "sessionID", "value": "{sessionID}" } ],
+			        "schema": {
+			          "contentType": "application/json",
+			          "fields": [ { "name": "grant_type", "value": "{group}" } ]
+			        },
+			        "body": { "grant_type": "{group}" }
+			      },
+			      "responses": [
+			        { "status": "200", "errorIfs": [ { "path": "body.$.error", "exists": true } ] }
+			      ]
+			    }
+			  ],
+			  "test": "getUsers",
+			  "operations": [
+			    {
+			      "id": "getUsers",
+			      "name": "Get users",
+			      "request": {
+			        "method": "GET",
+			        "url": "{url}/users",
+			        "headers": [ { "name": "Authorization", "value": "{token}" } ]
+			      },
+			      "responses": [ { "status": "200" } ]
+			    }
+			  ]
+			}
+			""";
+
+	/**
 	 * A valid file with each element and each attribute of the format at least once, with an XML declaration, a
 	 * comment, an entity and a CDATA section. It has a body of each kind: JSON, GraphQL, XML with attributes, a
 	 * namespace with a prefix, a text of an element and a named indexed field, multipart with a file, and text. Its
-	 * arrays have items and indexed fields. {@code %1$s} is the place of a text in each part that can hold a free text: a
-	 * name, an ID, a value, a path and a text of an element.
+	 * arrays have items and indexed fields. It has 1 authentication step with a name, a computed item with
+	 * {@code encode} that the step uses, and a step item with a lifetime. {@code %1$s} is the place of a text in each
+	 * part that can hold a free text: a name, an ID, a value, a path and a text of an element. The ID of the step has no
+	 * {@code %1$s}, because the step reference of the step item holds it, and a step reference has no free text.
 	 */
 	private static final String EACH_PART = """
 			<?xml version="1.0" encoding="UTF-8"?>
@@ -147,8 +269,30 @@ public final class InvokerFiles {
 			  <config>
 			    <item name="url" access="public" required="true">https://desk.example.com</item>
 			    <item name="apiKey" access="protected" required="true"/>
-			    <item name="tenant%1$s" access="private"/>
+			    <item name="tenant%1$s" access="private" encode="base64">{apiKey}:desk%1$s</item>
+			    <item name="session" access="private" lifetime="1800">{#login.body.$.session}</item>
 			  </config>
+			  <authentication>
+			    <operation id="login" name="Log in%1$s">
+			      <description>Gets a session%1$s</description>
+			      <request method="POST" url="{url}/login">
+			        <headers>
+			          <header name="Authorization" required="true">Basic {tenant%1$s}</header>
+			        </headers>
+			        <body contentType="application/json">
+			          <field name="client" type="string" required="true">desk%1$s</field>
+			        </body>
+			      </request>
+			      <responses>
+			        <response status="200">
+			          <body contentType="application/json">
+			            <field name="session" type="string"/>
+			          </body>
+			          <errorIf path="body.$.error" exists="true"/>
+			        </response>
+			      </responses>
+			    </operation>
+			  </authentication>
 			  <operations test="listTickets%1$s">
 			    <operation id="listTickets%1$s" name="List the tickets%1$s">
 			      <description>Gives 1 page of tickets%1$s</description>
@@ -281,7 +425,33 @@ public final class InvokerFiles {
 			  "config": [
 			    { "name": "url", "access": "public", "required": true, "value": "https://desk.example.com" },
 			    { "name": "apiKey", "access": "protected", "required": true },
-			    { "name": "tenant%1$s", "access": "private" }
+			    { "name": "tenant%1$s", "access": "private", "encode": "base64", "value": "{apiKey}:desk%1$s" },
+			    { "name": "session", "access": "private", "lifetime": 1800, "value": "{#login.body.$.session}" }
+			  ],
+			  "authentication": [
+			    {
+			      "id": "login",
+			      "name": "Log in%1$s",
+			      "description": "Gets a session%1$s",
+			      "request": {
+			        "method": "POST",
+			        "url": "{url}/login",
+			        "headers": [ { "name": "Authorization", "required": true, "value": "Basic {tenant%1$s}" } ],
+			        "schema": {
+			          "contentType": "application/json",
+			          "fields": [ { "name": "client", "type": "string", "required": true, "value": "desk%1$s" } ]
+			        },
+			        "body": { "client": "desk%1$s" }
+			      },
+			      "responses": [
+			        {
+			          "status": "200",
+			          "schema": { "contentType": "application/json", "fields": [ { "name": "session", "type": "string" } ] },
+			          "body": { "session": null },
+			          "errorIfs": [ { "path": "body.$.error", "exists": true } ]
+			        }
+			      ]
+			    }
 			  ],
 			  "test": "listTickets%1$s",
 			  "operations": [
@@ -446,6 +616,19 @@ public final class InvokerFiles {
 	/** The JSON form of {@link #example()}, with the sample body of each request and each response with a body. */
 	public static String exampleJsonForm() {
 		return EXAMPLE_JSON_FORM;
+	}
+
+	/**
+	 * The example file of the authentication, safe and well-formed: 2 authentication steps without a name, 3 private
+	 * items with a text, a step item with the lifetime 3600, and 1 operation.
+	 */
+	public static String authenticationExample() {
+		return AUTHENTICATION_EXAMPLE;
+	}
+
+	/** The JSON form of {@link #authenticationExample()}, with the sample body of each request with a body. */
+	public static String authenticationExampleJsonForm() {
+		return AUTHENTICATION_EXAMPLE_JSON_FORM;
 	}
 
 	/**
