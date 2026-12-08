@@ -28,11 +28,15 @@ import io.opencelium.common.invoker.ValueType;
  * <li>A required object or an array gets its value from its child fields and its {@code items}, so it has no error
  * itself and the rule examines the fields below it, at each depth, also those of the {@code items} and the indexed
  * fields of an array.</li>
+ * <li>No workflow gives input to an authentication step, so the same rule applies to the request of each
+ * authentication step, with the error {@link CheckErrorCode#MISSING_STEP_DEFAULT}. It applies also when the file has
+ * no attribute {@code test} and when the attribute names no operation, and the test operation keeps its own error
+ * {@link CheckErrorCode#MISSING_TEST_DEFAULT}.</li>
  * </ul>
- * The responses of the test operation and the other operations are not examined, because the connector test sends no
- * response and executes no other operation. The body of a text or binary media type and the body of an incorrect media
- * type have no field rules, so their fields are not examined, as in {@link FieldRules}. The nesting of the model is at
- * most as deep as the parser lets the file be, so the walk may recurse.
+ * The responses of the test operation, of the steps and of the other operations are not examined, because the
+ * connector test sends no response and executes no other operation. The body of a text or binary media type and the
+ * body of an incorrect media type have no field rules, so their fields are not examined, as in {@link FieldRules}. The
+ * nesting of the model is at most as deep as the parser lets the file be, so the walk may recurse.
  */
 final class TestOperationRules implements RuleSet {
 
@@ -46,6 +50,15 @@ final class TestOperationRules implements RuleSet {
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
+		if (invoker.authentication() != null) {
+			for (Operation step : invoker.authentication()) {
+				requiredValues(step.request(), CheckErrorCode.MISSING_STEP_DEFAULT, errors);
+			}
+		}
+		testOperation(invoker, errors);
+	}
+
+	private static void testOperation(Invoker invoker, RuleErrors errors) {
 		String test = invoker.test();
 		if (test == null) {
 			return;
@@ -55,10 +68,14 @@ final class TestOperationRules implements RuleSet {
 			errors.add(LocatedInvoker.OPERATIONS, TEST, CheckErrorCode.UNKNOWN_TEST_OPERATION);
 			return;
 		}
-		Request request = operation.get().request();
-		parameters(request.params(), errors);
-		headers(request.headers(), errors);
-		body(request.schema(), errors);
+		requiredValues(operation.get().request(), CheckErrorCode.MISSING_TEST_DEFAULT, errors);
+	}
+
+	/** @param missing the error code of a required parameter, header or field without a default value */
+	private static void requiredValues(Request request, CheckErrorCode missing, RuleErrors errors) {
+		parameters(request.params(), missing, errors);
+		headers(request.headers(), missing, errors);
+		body(request.schema(), missing, errors);
 	}
 
 	/** @return the operation with the ID, in the same case; empty for an empty ID and for an ID that no operation has */
@@ -70,32 +87,32 @@ final class TestOperationRules implements RuleSet {
 	}
 
 	/** @param params the parameters of the request; {@code null} when the file gives no list */
-	private static void parameters(List<Parameter> params, RuleErrors errors) {
+	private static void parameters(List<Parameter> params, CheckErrorCode missing, RuleErrors errors) {
 		if (params == null) {
 			return;
 		}
 		for (Parameter parameter : params) {
 			boolean required = PATH.equals(parameter.in()) || Boolean.TRUE.equals(parameter.required());
 			if (required && parameter.value() == null) {
-				errors.add(parameter, CheckErrorCode.MISSING_TEST_DEFAULT);
+				errors.add(parameter, missing);
 			}
 		}
 	}
 
 	/** @param headers the headers of the request; {@code null} when the file gives no list */
-	private static void headers(List<Header> headers, RuleErrors errors) {
+	private static void headers(List<Header> headers, CheckErrorCode missing, RuleErrors errors) {
 		if (headers == null) {
 			return;
 		}
 		for (Header header : headers) {
 			if (Boolean.TRUE.equals(header.required()) && header.value() == null) {
-				errors.add(header, CheckErrorCode.MISSING_TEST_DEFAULT);
+				errors.add(header, missing);
 			}
 		}
 	}
 
 	/** @param body the body of the request; {@code null} when the file gives none */
-	private static void body(Body body, RuleErrors errors) {
+	private static void body(Body body, CheckErrorCode missing, RuleErrors errors) {
 		if (body == null) {
 			return;
 		}
@@ -103,32 +120,32 @@ final class TestOperationRules implements RuleSet {
 		if (kind.isEmpty() || kind.get() == BodyKind.TEXT) {
 			return;
 		}
-		fields(body.fields(), errors);
-		items(body.items(), errors);
+		fields(body.fields(), missing, errors);
+		items(body.items(), missing, errors);
 	}
 
 	/** @param fields the child fields of a part; {@code null} when it has none */
-	private static void fields(List<Field> fields, RuleErrors errors) {
+	private static void fields(List<Field> fields, CheckErrorCode missing, RuleErrors errors) {
 		if (fields == null) {
 			return;
 		}
 		for (Field field : fields) {
 			boolean container = OBJECT_TYPE.equals(field.type()) || ARRAY_TYPE.equals(field.type());
 			if (!container && Boolean.TRUE.equals(field.required()) && field.value() == null) {
-				errors.add(field, CheckErrorCode.MISSING_TEST_DEFAULT);
+				errors.add(field, missing);
 			}
-			fields(field.fields(), errors);
-			items(field.items(), errors);
+			fields(field.fields(), missing, errors);
+			items(field.items(), missing, errors);
 		}
 	}
 
 	/** @param items the shape of each element of an array; {@code null} when there is none */
-	private static void items(Items items, RuleErrors errors) {
+	private static void items(Items items, CheckErrorCode missing, RuleErrors errors) {
 		if (items == null) {
 			return;
 		}
-		fields(items.fields(), errors);
-		items(items.items(), errors);
+		fields(items.fields(), missing, errors);
+		items(items.items(), missing, errors);
 	}
 
 }

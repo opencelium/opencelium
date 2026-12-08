@@ -1,5 +1,6 @@
 package io.opencelium.common.invoker;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -23,6 +24,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code \\{url}} the first backslash is plain text and the second one escapes the brace. A backslash before another
  * character and a closing brace without an opening brace are plain text. The constructor refuses a text with an
  * incorrect placeholder with an {@link IllegalArgumentException} whose message holds no part of the text.
+ * <p>
+ * {@link PlaceholderText#forEachName} gives the item names of a text 1 at a time, by the same rules: in the order of
+ * the text, 1 time for each placeholder. It refuses a text with an incorrect placeholder or a step reference with an
+ * {@link IllegalArgumentException} whose message holds no part of the text, after it has given the names before the
+ * refused part.
  */
 class PlaceholderTextTest {
 
@@ -113,6 +119,84 @@ class PlaceholderTextTest {
 				arguments("an opening brace in the item name", "{%s{x}"));
 	}
 
+	/** A name that occurs 2 times is given 2 times, so that each placeholder is 1 call. */
+	@Test
+	void forEachNameGivesEachItemNameInTheOrderOfTheTextWhenANameOccursTwice() {
+		assertEquals(List.of("url", "tenant", "url"), namesOf("{url}/{tenant}/{url}"));
+	}
+
+	@ParameterizedTest(name = "\"{0}\"")
+	@ValueSource(strings = { "https://desk.example.com/tickets", "Example Desk", "3", "", "a}b" })
+	void forEachNameGivesNoNameWhenTheTextHasNoPlaceholder(String text) {
+		assertEquals(List.of(), namesOf(text));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("textsWithEscapes")
+	void forEachNameGivesNoNameForAnEscapedBraceWhenABackslashStandsBeforeABraceOrAColon(String form, String text,
+			List<String> names) {
+		assertEquals(names, namesOf(text));
+	}
+
+	static Stream<Arguments> textsWithEscapes() {
+		return Stream.of(
+				arguments("an escaped opening brace", "\\{url}/{tenant}", List.of("tenant")),
+				arguments("an escaped colon", "{url}/tickets\\:search", List.of("url")),
+				arguments("only escaped braces", "\\{url}\\{tenant}", List.of()));
+	}
+
+	/** {@code %s} is the place of the marker in the text. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("refusedTextsWithAMarker")
+	void forEachNameThrowsWithoutAPartOfTheTextInTheMessageWhenTheTextHasAnIncorrectPlaceholderOrAStepReference(
+			String form, String text) {
+		String marker = marker();
+
+		String message = assertThrows(IllegalArgumentException.class,
+				() -> PlaceholderText.forEachName(text.formatted(marker), name -> {
+				}))
+			.getMessage();
+
+		assertFalse(message != null && message.contains(marker), "The message of the refusal holds the text.");
+	}
+
+	static Stream<Arguments> refusedTextsWithAMarker() {
+		return Stream.of(
+				arguments("an opening brace without a closing brace", "{%s"),
+				arguments("a space in the item name", "{%s key}"),
+				arguments("an opening brace in the item name", "{%s{x}"),
+				arguments("a step reference", "{#%s.body.$.token}"),
+				arguments("a step reference after a placeholder", "{url}/{#login.body.$.%s}"));
+	}
+
+	@ParameterizedTest(name = "\"{0}\"")
+	@MethodSource("textsWithALaterRefusedPart")
+	void forEachNameGivesTheNamesBeforeTheRefusedPartAndThenThrowsWhenTheTextHasALaterIncorrectPart(String text,
+			List<String> names) {
+		List<String> given = new ArrayList<>();
+
+		assertThrows(IllegalArgumentException.class, () -> PlaceholderText.forEachName(text, given::add));
+
+		assertEquals(names, given);
+	}
+
+	static Stream<Arguments> textsWithALaterRefusedPart() {
+		return Stream.of(
+				arguments("{a}{b}{c d}{e}", List.of("a", "b")),
+				arguments("{a}{#login.body.$.token}{b}", List.of("a")));
+	}
+
+	@Test
+	void forEachNameThrowsNullPointerExceptionWhenTheTextIsNull() {
+		assertThrows(NullPointerException.class, () -> PlaceholderText.forEachName(null, name -> {
+		}));
+	}
+
+	@Test
+	void forEachNameThrowsNullPointerExceptionWhenTheActionIsNull() {
+		assertThrows(NullPointerException.class, () -> PlaceholderText.forEachName("{url}", null));
+	}
+
 	/** A header value can hold a credential, and a log line can show the text of a record. */
 	@Test
 	void toStringShowsNoPartOfTheTextWhenTheTextHasAValue() {
@@ -121,6 +205,13 @@ class PlaceholderTextTest {
 		String text = new PlaceholderText("Bearer " + marker + " {url}").toString();
 
 		assertFalse(text.contains(marker), "The text of the record shows the value: " + text);
+	}
+
+	/** @return the item names that {@link PlaceholderText#forEachName} gives for the text, in the order of the calls */
+	private static List<String> namesOf(String text) {
+		List<String> names = new ArrayList<>();
+		PlaceholderText.forEachName(text, names::add);
+		return names;
 	}
 
 	/** A text that occurs in no other place; letters and digits only. */

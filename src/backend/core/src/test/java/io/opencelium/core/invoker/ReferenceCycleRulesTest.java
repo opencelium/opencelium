@@ -33,6 +33,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A step that uses its own step item, as a rotating refresh token does, is a cycle and stays refused.</li>
  * <li>When the text of a step item is not 1 correct step reference, the check cannot find the step of the item, so the
  * item refers to no step and is on no cycle through a step. The item has only the error of its text.</li>
+ * <li>A text with an incorrect placeholder, and a request text of a step with a step reference, give no reference. A
+ * cycle through such a text shows after the repair of the text, and the other cycles of the file stay named. A text
+ * with a placeholder that names no item keeps its references.</li>
  * <li>The search finds a cycle of 100,000 items and walks a chain of 100,000 items without a stack overflow, and the
  * check result keeps the first 100 errors in the order of the file. The check of such a file ends in 10 seconds, so a
  * search whose time grows faster than the items and the references fails.</li>
@@ -108,6 +111,12 @@ class ReferenceCycleRulesTest {
 		return Stream.of(
 				arguments("the header of the step", STEP_2_HEADER, "<header name=\"sessionID\">{token}</header>"),
 				arguments("a field of the step", STEP_2_FIELD, "<field name=\"grant_type\">{token}</field>"),
+				arguments("a child field of an object field of the step", STEP_2_FIELD,
+						STEP_2_FIELD + "<field name=\"client\" type=\"object\"><field name=\"secret\" "
+								+ "type=\"string\">{token}</field></field>"),
+				arguments("a field of the items of an array field of the step", STEP_2_FIELD,
+						STEP_2_FIELD + "<field name=\"rows\" type=\"array\"><items type=\"object\"><field "
+								+ "name=\"secret\" type=\"string\">{token}</field></items></field>"),
 				arguments("the URL of the step", STEP_2_REQUEST,
 						STEP_2_REQUEST.replace("{url}/oauth2/token", "{url}/oauth2/{token}")),
 				arguments("the default value of a parameter of the step", STEP_2_REQUEST,
@@ -127,6 +136,34 @@ class ReferenceCycleRulesTest {
 				"<response status=\"200\"><headers><header name=\"X-Token\">{token}</header></headers><errorIf");
 
 		assertThat(errorsOf(file)).containsExactly(new Found(6, item(4), CYCLE));
+	}
+
+	/**
+	 * The text of the item {@code loop} names itself, but an incorrect placeholder follows, so it gives no reference.
+	 * The item {@code other}, which names itself, shows that the text does not stop the search for the other cycles.
+	 */
+	@Test
+	void checkGivesInvalidPlaceholderAndOnlyTheOtherReferenceCycleWhenTheTextThatNamesItselfHasAnIncorrectPlaceholder() {
+		String file = withItemsAfterPassword("<item name=\"loop\" access=\"private\">{loop}{bad name}</item>",
+				"<item name=\"other\" access=\"private\">{other}</item>");
+
+		assertThat(errorsOf(file)).containsExactly(new Found(6, item(4), "invalid-placeholder"),
+				new Found(6, item(5), CYCLE));
+	}
+
+	/**
+	 * The header of the step {@code method-B} names {@code token}, a step item of {@code method-B}, but the header also
+	 * has a step reference, which a request text may not have. So the header gives no reference, and {@code token} is
+	 * on no cycle. The item {@code other}, which names itself, shows that the header does not stop the search for the
+	 * other cycles.
+	 */
+	@Test
+	void checkGivesStepReferenceNotAllowedAndOnlyTheOtherReferenceCycleWhenTheClosingHeaderHasAStepReference() {
+		String file = changed(withItemsAfterPassword("<item name=\"other\" access=\"private\">{other}</item>"),
+				STEP_2_HEADER, "<header name=\"sessionID\">{token}{#method-B.header.$.x}</header>");
+
+		assertThat(errorsOf(file)).containsExactly(new Found(6, item(4), CYCLE), new Found(23,
+				"/invoker/authentication/operation[2]/request/headers/header[1]", "step-reference-not-allowed"));
 	}
 
 	/**
