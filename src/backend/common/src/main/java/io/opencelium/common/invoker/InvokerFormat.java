@@ -15,7 +15,8 @@ import java.util.Optional;
  * The child elements of an element can be in any order, and its attributes too. An element is known by its name, so 1
  * name has 1 description at each place where it occurs. The 1 exception is a child element that its parent describes
  * on its own, as {@link #element(String, String)} says: the operation in the element {@code authentication} has an
- * optional name, and the operation in the element {@code operations} has a mandatory name.
+ * optional name and no pagination, and the operation in the element {@code operations} has a mandatory name and an
+ * optional pagination.
  */
 public final class InvokerFormat {
 
@@ -72,7 +73,8 @@ public final class InvokerFormat {
 
 	/**
 	 * A parent element can give its own description to a child element, for example the operation in the element
-	 * {@code authentication}, whose name is optional. Each other child element has the description of its name.
+	 * {@code authentication}, whose name is optional and which has no pagination. Each other child element has the
+	 * description of its name.
 	 *
 	 * @param parentName the name of the parent element
 	 * @param name       the name of the child element
@@ -105,8 +107,8 @@ public final class InvokerFormat {
 				Map.entry("operation", Operation.class), Map.entry("authenticationOperation", Operation.class),
 				Map.entry("request", Request.class), Map.entry("param", Parameter.class),
 				Map.entry("header", Header.class), Map.entry("body", Body.class), Map.entry("field", Field.class),
-				Map.entry("items", Items.class), Map.entry("response", Response.class),
-				Map.entry("errorIf", ErrorCondition.class));
+				Map.entry("items", Items.class), Map.entry("pagination", Pagination.class),
+				Map.entry("response", Response.class), Map.entry("errorIf", ErrorCondition.class));
 	}
 
 	private static InvokerFormat describeVersion1() {
@@ -132,7 +134,12 @@ public final class InvokerFormat {
 				List.of(optional("description"), one("request"), one("responses")));
 		add(elements, "operations", TextKind.NONE, List.of(text("test")), List.of(many("operation")));
 		add(elements, "operation", TextKind.NONE, List.of(key("id", Uniqueness.EXACT), text("name", true)),
-				List.of(optional("description"), one("request"), one("responses")));
+				List.of(optional("description"), one("request"), optional("pagination"), one("responses")));
+		add(elements, "pagination", TextKind.NONE,
+				List.of(choice("kind", true, List.of("offset", "page", "cursor", "link")), text("param"),
+						text("header"), text("field"), text("next"), text("items", true), text("total"),
+						text("more")),
+				List.of());
 		add(elements, "request", TextKind.NONE,
 				List.of(choice("method", true,
 						List.of("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")), text("url", true)),

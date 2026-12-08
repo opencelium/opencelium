@@ -14,6 +14,7 @@ import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.Items;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
@@ -25,8 +26,8 @@ import io.opencelium.common.invoker.ValueType;
  * The invoker model of an element tree whose structure is correct, with the element that each record of the model
  * comes from. A part that the file does not give is {@code null} in the model, and a list element that the file gives
  * without a child is an empty list. An authentication step is an operation of the model, in the list
- * {@code authentication}. The tree must have passed the examination of {@link InvokerStructure}: the builder
- * trusts each attribute and each value.
+ * {@code authentication}, and it has no pagination, because the structure check refuses one there. The tree must
+ * have passed the examination of {@link InvokerStructure}: the builder trusts each attribute and each value.
  * <p>
  * A builder makes 1 model: it keeps the origins of the records that it has made.
  */
@@ -67,7 +68,18 @@ final class InvokerModelBuilder {
 	private Operation operation(XmlElement operation) {
 		return origin(new Operation(operation.attribute("id"), operation.attribute("name"),
 				text(operation.child("description")), request(operation.child("request")),
+				pagination(operation.child("pagination")),
 				list(operation.child("responses"), "response", this::response)), operation);
+	}
+
+	private Pagination pagination(XmlElement pagination) {
+		if (pagination == null) {
+			return null;
+		}
+		return origin(new Pagination(pagination.attribute("kind"), pagination.attribute("param"),
+				pagination.attribute("header"), pagination.attribute("field"), pagination.attribute("next"),
+				pagination.attribute("items"), pagination.attribute("total"), pagination.attribute("more")),
+				pagination);
 	}
 
 	private Request request(XmlElement request) {

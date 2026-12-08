@@ -322,13 +322,14 @@ public final class InvokerFiles {
 			""";
 
 	/**
-	 * A valid file with each element and each attribute of the format at least once, with an XML declaration, a
-	 * comment, an entity and a CDATA section. It has a body of each kind: JSON, GraphQL, XML with attributes, a
-	 * namespace with a prefix, a text of an element and a named indexed field, multipart with a file, and text. Its
-	 * arrays have items and indexed fields. It has 1 authentication step with a name, a computed item with
-	 * {@code encode} that the step uses, and a step item with a lifetime. {@code %1$s} is the place of a text in each
-	 * part that can hold a free text: a name, an ID, a value, a path and a text of an element. The ID of the step has no
-	 * {@code %1$s}, because the step reference of the step item holds it, and a step reference has no free text.
+	 * A valid file with each element and each attribute of the format at least once, except the pagination, with an XML
+	 * declaration, a comment, an entity and a CDATA section. {@link #paginationExample()} has a pagination. It has a
+	 * body of each kind: JSON, GraphQL, XML with attributes, a namespace with a prefix, a text of an element and a
+	 * named indexed field, multipart with a file, and text. Its arrays have items and indexed fields. It has 1
+	 * authentication step with a name, a computed item with {@code encode} that the step uses, and a step item with a
+	 * lifetime. {@code %1$s} is the place of a text in each part that can hold a free text: a name, an ID, a value, a
+	 * path and a text of an element. The ID of the step has no {@code %1$s}, because the step reference of the step
+	 * item holds it, and a step reference has no free text.
 	 */
 	private static final String EACH_PART = """
 			<?xml version="1.0" encoding="UTF-8"?>
@@ -721,7 +722,7 @@ public final class InvokerFiles {
 	}
 
 	/**
-	 * A valid file with each element and each attribute of the format at least once.
+	 * A valid file with each element and each attribute of the format at least once, except the pagination.
 	 *
 	 * @param text the text at the end of each part that can hold a free text, for example a {@link #marker()}; empty
 	 *             for the plain file. Letters and digits only, so each name and each ID stays valid.

@@ -122,6 +122,9 @@
         "request": {
           "$ref": "#/$defs/request"
         },
+        "pagination": {
+          "$ref": "#/$defs/pagination"
+        },
         "responses": {
           "type": "array",
           "items": {
@@ -130,6 +133,38 @@
         }
       },
       "required": [ "id", "name", "request", "responses" ],
+      "additionalProperties": false
+    },
+    "pagination": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [ "offset", "page", "cursor", "link" ]
+        },
+        "param": {
+          "type": "string"
+        },
+        "header": {
+          "type": "string"
+        },
+        "field": {
+          "type": "string"
+        },
+        "next": {
+          "type": "string"
+        },
+        "items": {
+          "type": "string"
+        },
+        "total": {
+          "type": "string"
+        },
+        "more": {
+          "type": "string"
+        }
+      },
+      "required": [ "kind", "items" ],
       "additionalProperties": false
     },
     "request": {

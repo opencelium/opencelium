@@ -858,7 +858,7 @@ The decisions are recorded so that they are not discussed again without a reason
     - **The error codes of the check.** The check result is not an error response (decision 19). The package `core.invoker` keeps its error codes in 1 list, each with 1 fixed message. A code does not change, and the build fails when a change removes a code.
     - **The size limit.** The installation setting `invokers.max-size-mb` gives the largest size of 1 invoker (decisions 13, 20). The package `core.invoker` declares the setting and reads it at each check (decision 24).
 
-    *(The relation of the placeholder of an invoker and OCEL is on the [open decisions](#open-decisions) list. The step reference and the exception to the version rule for the text of an item are in decision 38.)*
+    *(The relation of the placeholder of an invoker and OCEL is on the [open decisions](#open-decisions) list. The step reference and the exception to the version rule for the text of an item are in decision 38. Paging and the exception to the version rule for the path `header.$.link.NAME` are in decision 39.)*
 
 38. **The values of an invoker go through the config, and the step references give the order of the authentication steps. A step reference is a second form next to the placeholder.** *(Extends decisions 3, 13 and 37. Changes the clause of decision 37 on the version of the format, for the text of an item only.)*
 
@@ -872,7 +872,20 @@ The decisions are recorded so that they are not discussed again without a reason
     - **The text of an item.** The check result and the REST API give the text of each item. The text is not a secret, and core does not encrypt it. Thus an invoker file is not a place for a credential (decision 13).
     - **The version of the format.** The rules of this decision for the text of an item are part of version 1 of the format. They refuse a private item without a text, and a placeholder in the default value of an asked item. In the text of an item, `\{` gives the character `{`, and `\:` gives the character `:`. This is the 1 exception to the version rule of decision 37.
 
-    *(The relation of the 2 forms and OCEL stays on the [open decisions](#open-decisions) list. The place of the value of a step item is also on that list.)*
+    *(The relation of the 2 forms and OCEL stays on the [open decisions](#open-decisions) list. The place of the value of a step item is also on that list. The second exception to the version rule of decision 37 is in decision 39.)*
+
+39. **Paging is a part of the execution of 1 operation in the engine. The engine sends the page requests in sequence and gives 1 response.** *(Extends decisions 3, 12 and 37. Changes the clause of decision 37 on the version of the format, for the path `header.$.link.NAME` only. Changes the clause of decision 38 on the 1 exception to that rule.)*
+
+    *Why:* Many external APIs give a long list in pages, and a workflow node must get the list as 1 response. The response of a page gives the value for the next request. The engine reads 1 next value and writes all array elements at 1 place, so each path of a pagination must name 1 place. A response gives the next URL, and a page request to another host sends the credentials of the connector to that host. Without this decision, a header value is a text, and the path `header.$.link.NAME` reads no value from it. Thus no valid file uses this path for a value, and a second version gives little.
+
+    - **Paging in the engine.** Paging is a part of the execution of 1 operation, and it is in `execution`. The 2 deployment shapes get paging from the same engine (decision 3). The check of core examines a pagination and sends no page request.
+    - **The 1 response.** The engine sends the page requests of 1 operation in sequence. It gives 1 response, with the array elements of all pages in 1 page array. A checkpoint holds this response and no page (decision 12).
+    - **The model and the rules.** An operation of the invoker model holds its pagination. An authentication step has the same model, and its pagination is always empty. The description of the format gives the structure of a pagination, with the fixed list of the paging kinds. The rules of each paging kind are rules of the check in `core.invoker` (decision 37).
+    - **The paths and the target.** Each path of a pagination is a definite path: it names 1 place of the response. The reader of a path in `execution.path` tells if a path is a definite path. A target names 1 place of the request and is not a path, so its reader is in `common.invoker`. The check and the engine use the same 2 readers (decision 3).
+    - **The next URL.** A next URL has the scheme, the host and the port of the first request of the operation. If not, paging stops with an error. The engine follows no redirect of a page request to another scheme, host or port. Thus the credentials of a connector go only to the external system of the first request.
+    - **The version of the format.** The pagination is a new optional element, so it keeps `formatVersion` 1. In each path of an invoker, `header.$.link.NAME` gives the URL of the link with the relation type `NAME` (RFC 8288). This meaning is a part of version 1 of the format. It is the second exception to the version rule of decision 37, and decision 38 holds the first.
+
+    *(The limit of paging is on the [open decisions](#open-decisions) list.)*
 
 ### Open decisions
 
@@ -895,6 +908,7 @@ These decisions are open on purpose. The first feature that needs one closes it:
 - **The encryption of a connection that carries a secret.** Core sends a secret to another system, for example the bind password to an LDAP server and the broker password to the broker. No decision says if core permits such a connection without TLS (decision 13).
 - **The relation of the placeholder of an invoker and OCEL.** An invoker file names an item of its config with the placeholder `{name}`. It names a value in the response of an authentication step with the step reference `{#stepId.path}` (decision 38). The Request Builder evaluates OCEL expressions ([3.3](#33-level-2-execution), decision 8). No decision says if these 2 forms are OCEL expressions, or which building block replaces them at an execution. Until a decision, an invoker file has only these 2 forms, and an item name does not start with `#`.
 - **The place of the value of a step item.** A step item keeps its value for its `lifetime` (decision 38). A worker has no state (decision 9), and no code caches a plaintext ([6.4](#64-configuration-placement)). No decision says which building block keeps the value, or how a worker gets it.
+- **The limit of paging.** The engine sends the page requests of 1 operation until the last page (decision 39). The 1 response holds the array elements of all pages. No decision limits the number of pages or the size of the result. No decision says if a limit is a value of the workflow, a runtime setting or a fixed value (decision 13). No decision says if a tenant can remove a limit on a worker that executes the workflows of many tenants.
 
 ## 8. Glossary
 
