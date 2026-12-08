@@ -1,0 +1,241 @@
+package io.opencelium.execution.path;
+
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/**
+ * The path dialect of the invoker format: {@code body.$} or {@code header.$} and a JSONPath of the Jayway dialect
+ * after the {@code $}, without the text {@code =~}, also in a quoted value, with 500 characters or less. A path
+ * outside the dialect is refused with an {@link IllegalArgumentException} whose messages hold no part of the path, also
+ * through the causes. The constructor refuses the same paths as {@link InvokerPath#parse(String)}, and a missing
+ * component with a {@link NullPointerException}. A path of 500 characters with nested brackets parses, and a deep
+ * nesting of brackets and a long chain are refused and do not overflow the stack.
+ */
+class InvokerPathTest {
+
+	private static final int DEPTH = 10_000;
+
+	/** The largest number of characters of a path. */
+	private static final int MAX_LENGTH = 500;
+
+	@Test
+	void parseGivesTheBodyAndTheJsonPathAfterThePrefixWhenThePathStartsWithBody() {
+		InvokerPath path = InvokerPath.parse("body.$..id");
+
+		assertAll(() -> assertEquals(PathSource.BODY, path.source()), () -> assertEquals("$..id", path.jsonPath()));
+	}
+
+	@Test
+	void parseGivesTheHeadersAndTheJsonPathAfterThePrefixWhenThePathStartsWithHeader() {
+		InvokerPath path = InvokerPath.parse("header.$.cookies.SESSION");
+
+		assertAll(() -> assertEquals(PathSource.HEADER, path.source()),
+				() -> assertEquals("$.cookies.SESSION", path.jsonPath()));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("paths")
+	void parseGivesTheSourceAndTheJsonPathWhenThePathIsInTheDialect(String text, PathSource source,
+			String jsonPath) {
+		InvokerPath path = InvokerPath.parse(text);
+
+		assertAll(() -> assertEquals(source, path.source()), () -> assertEquals(jsonPath, path.jsonPath()));
+	}
+
+	static Stream<Arguments> paths() {
+		return Stream.of(arguments("body.$", PathSource.BODY, "$"), arguments("header.$", PathSource.HEADER, "$"),
+				arguments("header.$.cookies", PathSource.HEADER, "$.cookies"),
+				arguments("header.$['Content-Type']", PathSource.HEADER, "$['Content-Type']"),
+				arguments("body.$[0].a", PathSource.BODY, "$[0].a"),
+				arguments("body.$[*].id", PathSource.BODY, "$[*].id"),
+				arguments("body.$.a[0:2]", PathSource.BODY, "$.a[0:2]"),
+				arguments("body.$['a b']", PathSource.BODY, "$['a b']"),
+				arguments("body.$.items.length()", PathSource.BODY, "$.items.length()"),
+				arguments("body.$[?(@.a == 'x')]", PathSource.BODY, "$[?(@.a == 'x')]"),
+				arguments("body.$[?(@.a[?(@.b[?(@.c == 1)])])]", PathSource.BODY, "$[?(@.a[?(@.b[?(@.c == 1)])])]"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "", "body", "body.", "body.a", "$.a", "Body.$.a", "HEADER.$.a", "response.$.a",
+			"body.$a", "body.$.", "body.$..", "header.$.a.", "body.$[", "body.$..[", "body.$.a b", "body.$[?]",
+			"body.$[?(@.a ==)]", " body.$.a", "body.$.a " })
+	void parseThrowsIllegalArgumentExceptionWhenThePathIsOutsideTheDialect(String text) {
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$[?(@.a =~ /x/)]", "body.$[?(@.a=~/x/)]", "body.$[?(@.a =~ /x/i)]",
+			"header.$[?(@.a =~ /x/)]", "body.$[?(@.a == 1 || @.b =~ /x/)]", "body.$[?(@.a[?(@.b =~ /x/)])]",
+			"body.$[?(@.a == 'y' && @.b =~ /(a+)+$/)]", "body.$[?(@.a == 'it\\'s' && @.b =~ /x/)]",
+			"body.$[?(@.a == \"it's\" && @.b =~ /x/)]", "body.$[?(/x/ =~ @.a)]", "body.$[?(@.a == 'x =~ y')]",
+			"body.$[?(@.a in ['=~'])]", "body.$['=~']" })
+	void parseThrowsIllegalArgumentExceptionWhenThePathHasTheTextRegexMatch(String text) {
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	/**
+	 * The reader of Jayway JsonPath names a part of the path in some messages, for example the text of a broken
+	 * filter or the name of a function; a refusal of the dialect gives none of it, also not in a cause.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$[?(@.%s ==)]", "body.$[?(@.%s == 'x)]", "body.$.%s(", "body.$[?(@.%s =~ /x/)]",
+			"%s.$.a", "body.$.%s." })
+	void parseThrowsAnExceptionWithoutThePathTextWhenThePathIsOutsideTheDialect(String form) {
+		String marker = "ocMarker" + UUID.randomUUID().toString().replace("-", "");
+		String text = form.formatted(marker);
+
+		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+				() -> InvokerPath.parse(text));
+
+		for (Throwable cause = refusal; cause != null; cause = cause.getCause()) {
+			assertFalse(String.valueOf(cause.getMessage()).contains(marker),
+					"the message of " + cause.getClass().getName() + " holds the path text");
+		}
+	}
+
+	/** The length counts the whole text, the prefix included. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("pathsOf500Characters")
+	void parseGivesTheSourceAndTheJsonPathWhenThePathHas500Characters(String form, String text) {
+		assertEquals(MAX_LENGTH, text.length(), "the length of the path");
+
+		InvokerPath path = InvokerPath.parse(text);
+
+		assertAll(() -> assertEquals(PathSource.BODY, path.source()),
+				() -> assertEquals(text.substring("body.".length()), path.jsonPath()));
+	}
+
+	static Stream<Arguments> pathsOf500Characters() {
+		return Stream.of(arguments("a chain of 247 properties", chain(MAX_LENGTH)),
+				arguments("1 quoted property", quoted(MAX_LENGTH)),
+				arguments("240 nested parentheses",
+						"body.$[?(" + "(".repeat(240) + "@.ab == 1" + ")".repeat(240) + ")]"),
+				arguments("61 nested filters", "body.$.aaaaa" + "[?(@.a".repeat(61) + ")]".repeat(61)),
+				arguments("a chain of 164 indexes", "body.$.a" + "[0]".repeat(164)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("pathsOf501Characters")
+	void parseThrowsIllegalArgumentExceptionWhenThePathHas501Characters(String form, String text) {
+		assertEquals(MAX_LENGTH + 1, text.length(), "the length of the path");
+
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	static Stream<Arguments> pathsOf501Characters() {
+		return Stream.of(arguments("a chain of 247 properties, the last with 2 letters", chain(MAX_LENGTH + 1)),
+				arguments("1 quoted property", quoted(MAX_LENGTH + 1)));
+	}
+
+	/** @return {@code body.$.a.a...}, with a last property {@code ab} when the length is odd */
+	private static String chain(int length) {
+		String path = "body.$" + ".a".repeat((length - "body.$".length()) / 2);
+		return path.length() == length ? path : path + "b";
+	}
+
+	/** @return {@code body.$['aaa...']} */
+	private static String quoted(int length) {
+		return "body.$['" + "a".repeat(length - "body.$['']".length()) + "']";
+	}
+
+	/** @return {@code $['aaa...']} whose path with the prefix of the source has the number of characters */
+	private static String quotedJsonPath(PathSource source, int length) {
+		String prefix = source == PathSource.BODY ? "body." : "header.";
+		return "$['" + "a".repeat(length - prefix.length() - "$['']".length()) + "']";
+	}
+
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("components")
+	void constructorKeepsTheComponentsWhenThePathIsInTheDialect(PathSource source, String jsonPath) {
+		InvokerPath path = new InvokerPath(source, jsonPath);
+
+		assertAll(() -> assertEquals(source, path.source()), () -> assertEquals(jsonPath, path.jsonPath()));
+	}
+
+	/** The last 2 paths have 500 characters with the prefix of their source. */
+	static Stream<Arguments> components() {
+		return Stream.of(arguments(PathSource.HEADER, "$.cookies.SESSION"), arguments(PathSource.BODY, "$"),
+				arguments(PathSource.BODY, quotedJsonPath(PathSource.BODY, MAX_LENGTH)),
+				arguments(PathSource.HEADER, quotedJsonPath(PathSource.HEADER, MAX_LENGTH)));
+	}
+
+	/** The last 2 paths have 501 characters with the prefix of their source. */
+	@ParameterizedTest(name = "{0} {1}")
+	@MethodSource("refusedComponents")
+	void constructorThrowsIllegalArgumentExceptionWhenThePathIsOutsideTheDialect(PathSource source,
+			String jsonPath) {
+		assertThrows(IllegalArgumentException.class, () -> new InvokerPath(source, jsonPath));
+	}
+
+	static Stream<Arguments> refusedComponents() {
+		return Stream.of(arguments(PathSource.BODY, "$[?(@.a =~ /x/)]"), arguments(PathSource.HEADER, "$['=~']"),
+				arguments(PathSource.BODY, "$..["), arguments(PathSource.BODY, ".a"),
+				arguments(PathSource.BODY, "a"), arguments(PathSource.BODY, ""),
+				arguments(PathSource.BODY, quotedJsonPath(PathSource.BODY, MAX_LENGTH + 1)),
+				arguments(PathSource.HEADER, quotedJsonPath(PathSource.HEADER, MAX_LENGTH + 1)));
+	}
+
+	@Test
+	void constructorThrowsNullPointerExceptionWhenTheSourceIsNull() {
+		assertThrows(NullPointerException.class, () -> new InvokerPath(null, "$.a"));
+	}
+
+	@Test
+	void constructorThrowsNullPointerExceptionWhenTheJsonPathIsNull() {
+		assertThrows(NullPointerException.class, () -> new InvokerPath(PathSource.BODY, null));
+	}
+
+	@Test
+	void constructorThrowsAnExceptionWithoutThePathTextWhenThePathIsOutsideTheDialect() {
+		String marker = "ocMarker" + UUID.randomUUID().toString().replace("-", "");
+
+		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+				() -> new InvokerPath(PathSource.BODY, "$[?(@." + marker + " ==)]"));
+
+		for (Throwable cause = refusal; cause != null; cause = cause.getCause()) {
+			assertFalse(String.valueOf(cause.getMessage()).contains(marker),
+					"the message of " + cause.getClass().getName() + " holds the path text");
+		}
+	}
+
+	@Test
+	void parseThrowsIllegalArgumentExceptionAndNoStackOverflowWhenAChainHasTenThousandIndexes() {
+		String text = "body.$" + "[0]".repeat(DEPTH);
+
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	@Test
+	void parseThrowsIllegalArgumentExceptionAndNoStackOverflowWhenTenThousandFiltersAreNested() {
+		String text = "body.$" + "[?(@".repeat(DEPTH) + ")]".repeat(DEPTH);
+
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	@Test
+	void parseThrowsIllegalArgumentExceptionAndNoStackOverflowWhenTenThousandParenthesesAreNested() {
+		String text = "body.$[?(" + "(".repeat(DEPTH) + "@.a == 1" + ")".repeat(DEPTH) + ")]";
+
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	@Test
+	void parseThrowsIllegalArgumentExceptionAndNoStackOverflowWhenTenThousandSquareBracketsAreNested() {
+		String text = "body.$" + "[".repeat(DEPTH) + "]".repeat(DEPTH);
+
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+}

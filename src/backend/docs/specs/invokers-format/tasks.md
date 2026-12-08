@@ -28,7 +28,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Give the example file the path `body.$[?(@.a =~ /x/)]`: 1 error. 2. Give a response with the status `404` an error condition: 1 error. 3. Write the path `body.$..[`: 1 error.
 - **Size:** approximately 300 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): examine the test operation and record the invoker format
 - **Criteria:** IVF-08
