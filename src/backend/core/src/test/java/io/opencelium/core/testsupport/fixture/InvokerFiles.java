@@ -60,8 +60,8 @@ public final class InvokerFiles {
 			""";
 
 	/**
-	 * The JSON form of {@link #EXAMPLE}: each element {@code body} is the field {@code schema}, and the 2 error
-	 * conditions are the array {@code errorIfs}.
+	 * The JSON form of {@link #EXAMPLE}: each element {@code body} is the field {@code schema}, followed by its sample
+	 * body in the field {@code body}, and the 2 error conditions are the array {@code errorIfs}.
 	 */
 	private static final String EXAMPLE_JSON_FORM = """
 			{
@@ -96,6 +96,7 @@ public final class InvokerFiles {
 			              { "name": "labels", "type": "array", "items": { "type": "string" } }
 			            ]
 			          },
+			          "body": { "id": null, "labels": [ null ] },
 			          "errorIfs": [
 			            { "path": "body.$.error", "exists": true },
 			            { "contains": "Invalid session" }
@@ -115,7 +116,8 @@ public final class InvokerFiles {
 			            { "name": "subject", "type": "string", "required": true },
 			            { "name": "priority", "type": "integer", "value": 3 }
 			          ]
-			        }
+			        },
+			        "body": { "subject": null, "priority": 3 }
 			      },
 			      "responses": [ { "status": "201" } ]
 			    }
@@ -125,8 +127,10 @@ public final class InvokerFiles {
 
 	/**
 	 * A valid file with each element and each attribute of the format at least once, with an XML declaration, a
-	 * comment, an entity and a CDATA section. {@code %1$s} is the place of a text in each part that can hold a free
-	 * text: a name, an ID, a value, a path and a text of an element.
+	 * comment, an entity and a CDATA section. It has a body of each kind: JSON, GraphQL, XML with attributes, a
+	 * namespace with a prefix, a text of an element and a named indexed field, multipart with a file, and text. Its
+	 * arrays have items and indexed fields. {@code %1$s} is the place of a text in each part that can hold a free text: a
+	 * name, an ID, a value, a path and a text of an element.
 	 */
 	private static final String EACH_PART = """
 			<?xml version="1.0" encoding="UTF-8"?>
@@ -185,7 +189,9 @@ public final class InvokerFiles {
 			          <errorIf path="header.$.cookies.session" exists="false"/>
 			          <errorIf path="body.$.message" contains="expired%1$s"/>
 			        </response>
-			        <response status="4XX"/>
+			        <response status="4XX">
+			          <body contentType="text/plain"/>
+			        </response>
 			        <response status="default">
 			          <body contentType="application/json" type="array">
 			            <items type="object">
@@ -210,6 +216,53 @@ public final class InvokerFiles {
 			      </request>
 			      <responses>
 			        <response status="201"/>
+			      </responses>
+			    </operation>
+			    <operation id="searchTickets%1$s" name="Search the tickets%1$s">
+			      <request method="POST" url="{url}/graphql">
+			        <body contentType="application/json" graphql="true">
+			          <field name="query" type="string" required="true">query { tickets { id } }%1$s</field>
+			          <field name="variables" type="object">
+			            <field name="state" type="string">open%1$s</field>
+			          </field>
+			        </body>
+			      </request>
+			      <responses>
+			        <response status="200">
+			          <body contentType="application/json">
+			            <field name="data" type="object"/>
+			          </body>
+			        </response>
+			      </responses>
+			    </operation>
+			    <operation id="attachFile%1$s" name="Attach a file%1$s">
+			      <request method="POST" url="{url}/tickets/:ticketId/files">
+			        <params>
+			          <param name="ticketId" in="path" type="integer" format="int64"/>
+			        </params>
+			        <body contentType="multipart/form-data">
+			          <field name="file%1$s" type="string" format="binary" required="true"/>
+			          <field name="comment" type="string">Upload%1$s</field>
+			        </body>
+			      </request>
+			      <responses>
+			        <response status="201">
+			          <body contentType="application/xml">
+			            <field name="p:receipt" type="object">
+			              <field name="@xmlns:p" type="string">urn:example:desk</field>
+			              <field name="@id%1$s" type="string"/>
+			              <field name="p:file" type="array">
+			                <field name="p:file" index="0" type="object">
+			                  <field name="@size" type="integer">0</field>
+			                  <field name="#text" type="string">first%1$s</field>
+			                </field>
+			                <items type="object">
+			                  <field name="#text" type="string"/>
+			                </items>
+			              </field>
+			            </field>
+			          </body>
+			        </response>
 			      </responses>
 			    </operation>
 			  </operations>
@@ -268,20 +321,22 @@ public final class InvokerFiles {
 			                "items": { "type": "boolean" } }
 			            ]
 			          },
+			          "body": { "tickets": [ { "id": null, "closedAt%1$s": null } ], "pair": [ null, null, null ] },
 			          "errorIfs": [
 			            { "path": "body.$.status%1$s", "equals": "failed%1$s" },
 			            { "path": "header.$.cookies.session", "exists": false },
 			            { "path": "body.$.message", "contains": "expired%1$s" }
 			          ]
 			        },
-			        { "status": "4XX" },
+			        { "status": "4XX", "schema": { "contentType": "text/plain" } },
 			        {
 			          "status": "default",
 			          "schema": {
 			            "contentType": "application/json",
 			            "type": "array",
 			            "items": { "type": "object", "fields": [ { "name": "code%1$s", "type": "string" } ] }
-			          }
+			          },
+			          "body": [ { "code%1$s": null } ]
 			        }
 			      ]
 			    },
@@ -300,9 +355,79 @@ public final class InvokerFiles {
 			            { "name": "internal", "type": "boolean", "value": false },
 			            { "name": "author", "type": "object", "fields": [ { "name": "id", "type": "string" } ] }
 			          ]
-			        }
+			        },
+			        "body": { "text": "Note%1$s", "internal": false, "author": { "id": null } }
 			      },
 			      "responses": [ { "status": "201" } ]
+			    },
+			    {
+			      "id": "searchTickets%1$s",
+			      "name": "Search the tickets%1$s",
+			      "request": {
+			        "method": "POST",
+			        "url": "{url}/graphql",
+			        "schema": {
+			          "contentType": "application/json",
+			          "graphql": true,
+			          "fields": [
+			            { "name": "query", "type": "string", "required": true, "value": "query { tickets { id } }%1$s" },
+			            { "name": "variables", "type": "object",
+			              "fields": [ { "name": "state", "type": "string", "value": "open%1$s" } ] }
+			          ]
+			        },
+			        "body": { "query": "query { tickets { id } }%1$s", "variables": { "state": "open%1$s" } }
+			      },
+			      "responses": [
+			        {
+			          "status": "200",
+			          "schema": { "contentType": "application/json", "fields": [ { "name": "data", "type": "object" } ] },
+			          "body": { "data": {} }
+			        }
+			      ]
+			    },
+			    {
+			      "id": "attachFile%1$s",
+			      "name": "Attach a file%1$s",
+			      "request": {
+			        "method": "POST",
+			        "url": "{url}/tickets/:ticketId/files",
+			        "params": [ { "name": "ticketId", "in": "path", "type": "integer", "format": "int64" } ],
+			        "schema": {
+			          "contentType": "multipart/form-data",
+			          "fields": [
+			            { "name": "file%1$s", "type": "string", "format": "binary", "required": true },
+			            { "name": "comment", "type": "string", "value": "Upload%1$s" }
+			          ]
+			        },
+			        "body": { "file%1$s": null, "comment": "Upload%1$s" }
+			      },
+			      "responses": [
+			        {
+			          "status": "201",
+			          "schema": {
+			            "contentType": "application/xml",
+			            "fields": [
+			              { "name": "p:receipt", "type": "object", "fields": [
+			                { "name": "@xmlns:p", "type": "string", "value": "urn:example:desk" },
+			                { "name": "@id%1$s", "type": "string" },
+			                { "name": "p:file", "type": "array",
+			                  "fields": [ { "name": "p:file", "index": 0, "type": "object", "fields": [
+			                    { "name": "@size", "type": "integer", "value": 0 },
+			                    { "name": "#text", "type": "string", "value": "first%1$s" }
+			                  ] } ],
+			                  "items": { "type": "object", "fields": [ { "name": "#text", "type": "string" } ] } }
+			              ] }
+			            ]
+			          },
+			          "body": {
+			            "p:receipt": {
+			              "@xmlns:p": "urn:example:desk",
+			              "@id%1$s": null,
+			              "p:file": [ { "@size": 0, "#text": "first%1$s" }, { "#text": null } ]
+			            }
+			          }
+			        }
+			      ]
 			    }
 			  ]
 			}
@@ -318,7 +443,7 @@ public final class InvokerFiles {
 		return EXAMPLE;
 	}
 
-	/** The JSON form of {@link #example()}, without the sample bodies. */
+	/** The JSON form of {@link #example()}, with the sample body of each request and each response with a body. */
 	public static String exampleJsonForm() {
 		return EXAMPLE_JSON_FORM;
 	}
@@ -334,7 +459,8 @@ public final class InvokerFiles {
 	}
 
 	/**
-	 * The JSON form of {@link #eachPart(String)} with the same text, without the sample bodies.
+	 * The JSON form of {@link #eachPart(String)} with the same text, with the sample body of each request and each
+	 * response with a body of the kind JSON, XML, form or multipart.
 	 *
 	 * @param text the text at the end of each part that can hold a free text
 	 */

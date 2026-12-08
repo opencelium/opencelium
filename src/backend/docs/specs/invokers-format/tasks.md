@@ -25,7 +25,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Send the example file: the request and the response show a sample `body`. 2. Give a body of the type `text/plain` a field: 1 error. 3. Give 2 indexed fields the indexes 0 and 2: 1 error.
 - **Size:** approximately 400 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): examine the responses, error conditions and paths
 - **Criteria:** IVF-07

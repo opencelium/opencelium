@@ -31,7 +31,8 @@ import static org.mockito.Mockito.mock;
  * elements the text is the field {@code value}. Another child element becomes an object with its name.</li>
  * <li>A value has the JSON type of its type, and a number keeps its exact value. Only the formats {@code int32} and
  * {@code int64} limit a value: a text with another format, for example {@code date}, stays the text.</li>
- * <li>The element {@code body} becomes the field {@code schema}.</li>
+ * <li>The element {@code body} becomes the field {@code schema}. The field {@code body} after it holds a sample body
+ * from the fields and their default values.</li>
  * </ol>
  * An attribute or an element that the file does not give is not in the JSON form. The order of the child elements in
  * the file does not change the JSON form, and an array keeps the order of its elements in the file. The text of an
@@ -52,7 +53,7 @@ class InvokerJsonFormTest {
 			new InvokerFileParser());
 
 	@Test
-	void checkGivesTheJsonFormWithASchemaForEachBodyWhenTheFileIsTheExampleFile() throws JSONException {
+	void checkGivesTheJsonFormWithASchemaAndASampleForEachBodyWhenTheFileIsTheExampleFile() throws JSONException {
 		JSONAssert.assertEquals(validResult(InvokerFiles.exampleJsonForm()), resultOf(InvokerFiles.example()),
 				JSONCompareMode.STRICT);
 	}

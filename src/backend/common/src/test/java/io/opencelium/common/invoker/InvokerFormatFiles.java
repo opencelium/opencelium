@@ -26,6 +26,12 @@ final class InvokerFormatFiles {
 
 	private static final String JSON_SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema";
 
+	/** The element of a request and of a response that becomes the property {@code schema}. */
+	private static final String BODY_ELEMENT = "body";
+
+	/** The property of a request and of a response that holds the sample body of the JSON form. */
+	private static final String SAMPLE_BODY_PROPERTY = "body";
+
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	private InvokerFormatFiles() {
@@ -143,7 +149,8 @@ final class InvokerFormatFiles {
 	/**
 	 * Each element that becomes a JSON object has a definition in {@code $defs}, by the name of the element. A list
 	 * element becomes an array, an element with only a text becomes a text, and the element {@code body} becomes the
-	 * property {@code schema}.
+	 * property {@code schema}. Directly after it, the read-only property {@code body} holds the sample body that the
+	 * check makes from the fields: a client reads it and never sends it, and the invoker model has no component for it.
 	 *
 	 * @param format the description of the format
 	 * @return the text of the JSON schema of the JSON form, in the dialect 2020-12
@@ -186,6 +193,9 @@ final class InvokerFormatFiles {
 			Element childElement = format.element(child.element()).orElseThrow();
 			String property = propertyName(childElement, child);
 			properties.set(property, childSchema(format, childElement, child));
+			if (BODY_ELEMENT.equals(child.element())) {
+				properties.set(SAMPLE_BODY_PROPERTY, readOnly());
+			}
 			if (child.min() > 0) {
 				required.add(property);
 			}
@@ -215,7 +225,14 @@ final class InvokerFormatFiles {
 		if (child.max() > 1) {
 			return child.element() + "s";
 		}
-		return "body".equals(child.element()) ? "schema" : child.element();
+		return BODY_ELEMENT.equals(child.element()) ? "schema" : child.element();
+	}
+
+	/** A value without a type, because a sample body is an object or an array; only the check writes it. */
+	private static ObjectNode readOnly() {
+		ObjectNode schema = JSON.createObjectNode();
+		schema.put("readOnly", true);
+		return schema;
 	}
 
 	private static ObjectNode childSchema(InvokerFormat format, Element childElement, Child child) {

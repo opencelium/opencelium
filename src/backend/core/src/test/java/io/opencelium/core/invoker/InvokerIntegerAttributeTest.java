@@ -39,17 +39,28 @@ class InvokerIntegerAttributeTest {
 		assertThat(errorsOf(file)).containsExactly("1 /invoker/@formatVersion invalid-value");
 	}
 
+	/**
+	 * The structure accepts each such text, so it has no invalid value. The array has 1 indexed field, so only the
+	 * index 0 is correct: a larger index breaks the rule of the indexes.
+	 */
 	@ParameterizedTest(name = "index=\"{0}\"")
-	@ValueSource(strings = { "0", "7", "10", "2147483647" })
-	void checkGivesNoErrorWhenTheIndexOfAFieldIsAWholeNumberWithoutASignAndALeadingZero(String index) {
-		assertThat(errorsOf(withIndexedField(index))).isEmpty();
+	@MethodSource("wholeNumberIndexes")
+	void checkGivesNoInvalidValueWhenTheIndexOfAFieldIsAWholeNumberWithoutASignAndALeadingZero(String index,
+			List<String> errors) {
+		assertThat(errorsOf(withIndexedField(index))).containsExactlyElementsOf(errors);
+	}
+
+	static Stream<Arguments> wholeNumberIndexes() {
+		String invalidIndex = "31 /invoker/operations/operation[2]/request/body/field[1]/field[1]/@index invalid-index";
+		return Stream.of(arguments("0", List.of()), arguments("7", List.of(invalidIndex)),
+				arguments("10", List.of(invalidIndex)), arguments("2147483647", List.of(invalidIndex)));
 	}
 
 	@ParameterizedTest(name = "index=\"{0}\"")
 	@MethodSource("invalidIndexes")
 	void checkGivesInvalidValueAtTheIndexWhenTheTextIsNoWholeNumberOfDigitsInTheRangeOfInt32(String index) {
 		assertThat(errorsOf(withIndexedField(index))).containsExactly(
-				"31 /invoker/operations/operation[2]/request/body/field[1]/@index invalid-value");
+				"31 /invoker/operations/operation[2]/request/body/field[1]/field[1]/@index invalid-value");
 	}
 
 	static Stream<Arguments> invalidIndexes() {
@@ -65,9 +76,13 @@ class InvokerIntegerAttributeTest {
 		assertThat(InvokerCheckController.CheckResponse.of(result).invoker().toString()).contains("index=0");
 	}
 
-	/** The first field of the body of the second request has the index in place of its name. */
+	/**
+	 * The first field of the body of the second request is an array, on the line 31, with 1 indexed field that has the
+	 * index in place of a name, and with items: only an array has indexed fields.
+	 */
 	private static String withIndexedField(String index) {
-		return InvokerFiles.example().replace(BODY_FIELD, "<field index=\"" + index + "\" type=\"string\"/>");
+		return InvokerFiles.example().replace(BODY_FIELD, "<field name=\"subject\" type=\"array\"><field index=\""
+				+ index + "\" type=\"string\"/><items type=\"string\"/></field>");
 	}
 
 	private List<String> errorsOf(String file) {
