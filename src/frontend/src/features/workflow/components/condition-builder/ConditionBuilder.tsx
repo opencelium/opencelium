@@ -412,6 +412,7 @@ function ConditionValueInput({
 				<GlobalOperandInput
 					value={fieldValue}
 					side={side}
+					iterators={iterators}
 					popupZIndex={popupZIndex}
 					onChange={(reference) => onChange({ [fieldKey]: reference })}
 				/>
@@ -975,7 +976,7 @@ export function ConditionBuilderDialog({
 					data-testid="workflow-condition-save"
 					onClick={() => {
 						if (!node) return;
-						const result = validateConditionTreeWithErrors(tree, operatorType);
+						const result = validateConditionTreeWithErrors(tree, operatorType, iterators);
 						setTree(result.tree);
 						if (!result.isValid) return;
 						onSave(node.id, buildConditionConfig(operatorType, result.tree, loopIterator));

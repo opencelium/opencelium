@@ -10,7 +10,9 @@ const NAME = String.raw`[A-Za-z][A-Za-z0-9_]{0,63}`
 // A step of a path, as the backend reads it: a field, an index, the iterator of a loop (a single
 // letter, quoted or not) or a quoted key. `{{global.tenants[i].regions['eu-west'].url}}`.
 const STEP = String.raw`\.[A-Za-z0-9_-]+|\[\d+\]|\[[A-Za-z]\]|\['[^'\]{}]*'\]|\["[^"\]{}]*"\]`
-const PATH = String.raw`(?:${STEP})*`
+// The current part of a SplitString loop, `{{global.csv[k]~}}`: only ever the last step.
+const SPLIT_PART = String.raw`\[[A-Za-z]\]~`
+const PATH = String.raw`(?:${STEP})*(?:${SPLIT_PART})?`
 
 // Non-capturing on purpose: callers splice it into their own alternations and `split()` patterns.
 // A leading backslash escapes the token (`\{{global.x}}` is literal text), as on the backend.
@@ -42,6 +44,20 @@ const PATH_RE = new RegExp(String.raw`^${PATH}$`)
 
 /** Tells whether `path` is a path the backend can walk; the empty path, the whole value, is one. */
 export const isGlobalPath = (path: string): boolean => PATH_RE.test(path)
+
+export type GlobalPathIterator = { name: string; isQuoted: boolean }
+
+const ITERATOR_RE = /\[(?:'([A-Za-z])'|"([A-Za-z])"|([A-Za-z]))\]/g
+
+/**
+ * The loop iterators a path names: `[i]`, `[k]~`, and a quoted single letter `['j']`, which the
+ * backend puts in place of a running loop's key and otherwise reads as a key of that name.
+ */
+export const globalPathIterators = (path: string): GlobalPathIterator[] =>
+    Array.from(path.matchAll(ITERATOR_RE), ([, single, double, bare]) => ({
+        name: bare ?? single ?? double,
+        isQuoted: bare === undefined,
+    }))
 
 /**
  * Brings what a user typed into the shape of a path: `new_devices[0]` becomes `.new_devices[0]`,

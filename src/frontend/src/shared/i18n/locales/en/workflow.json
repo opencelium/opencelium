@@ -615,7 +615,8 @@
     "selectConnector": "Select connector...",
     "noPreviousMethods": "No previous methods",
     "globalPath": "Path, e.g. .new_devices[i].hostname",
-    "globalPathHint": "Optional path into the value of the variable: .field, [0], ['key'] and [i] for the iterator of the loop."
+    "globalPathHint": "Optional path into the value of the variable: .field, [0], ['key'], [i] for the iterator of a surrounding loop and [k]~ for the current part of a split.",
+    "globalPathStrayIterator": "{{iterators}} is not the iterator of a loop around this step, so a run cannot fill it in. A loop cannot use its own iterator in its source."
   },
   "conditionBuilder": {
     "dialogTitleIf": "IF Condition",

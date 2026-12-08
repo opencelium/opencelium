@@ -1,7 +1,7 @@
 import type { GlobalVariable, JsonValue, ScriptParameter } from '@entities/globalVariable/model/types';
-import { parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
+import { globalPathIterators, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
 import { emptyInput, type InputValue } from './playgroundInputs';
-import { namesLoopIterator, resolveGlobalPath } from './playgroundScriptCalls';
+import { resolveGlobalPath } from './playgroundScriptCalls';
 
 // What the playground needs of a global variable an arg or a ref() points at: a value it can
 // stand in for, or the script it defines as a function. A run resolves these on the backend; the
@@ -37,7 +37,8 @@ export const globalOfReference = (reference: string, globals: PlaygroundGlobal[]
 export function initialReferenceInput(reference: string, globals: PlaygroundGlobal[]): InputValue {
 	const parsed = parseGlobalReference(reference);
 	const global = globalOfReference(reference, globals);
-	if (!parsed || global?.kind !== 'value' || global.isSecret || namesLoopIterator(parsed.path)) return emptyInput;
+	if (!parsed || global?.kind !== 'value' || global.isSecret
+		|| globalPathIterators(parsed.path).length > 0) return emptyInput;
 	return { mode: 'json', text: JSON.stringify(resolveGlobalPath(global.value, parsed.path), null, 2) };
 }
 

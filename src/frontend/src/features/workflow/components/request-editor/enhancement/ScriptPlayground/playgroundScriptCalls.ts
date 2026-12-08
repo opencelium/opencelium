@@ -88,8 +88,8 @@ export function splitRunWrites(result: ScriptRunResult | null): { result: Script
 
 type PathStep = { kind: 'key'; key: string } | { kind: 'index'; index: number } | { kind: 'iterator' };
 
-// The steps of the shared reference grammar: `.field`, `[0]`, `['key']` / `["key"]`, and `[i]`,
-// the iterator of a loop, which only a run can fill in.
+// The steps of the shared reference grammar: `.field`, `[0]`, `['key']` / `["key"]`, and `[i]` or
+// a trailing `[k]~`, the iterator of a loop, which only a run can fill in.
 const PATH_STEP_RE = /\.([A-Za-z0-9_-]+)|\[(\d+)\]|\[([A-Za-z])\]|\['([^'\]{}]*)'\]|\["([^"\]{}]*)"\]/g;
 
 function globalPathSteps(path: string): PathStep[] {
@@ -100,10 +100,6 @@ function globalPathSteps(path: string): PathStep[] {
 		return quoted !== undefined ? { kind: 'key', key: quoted } : { kind: 'iterator' };
 	});
 }
-
-/** Whether the path names the iterator of a loop, so its value exists only inside a run. */
-export const namesLoopIterator = (path: string): boolean =>
-	globalPathSteps(path).some((step) => step.kind === 'iterator');
 
 /** The part of a global's value a reference with a path (`.a.b[0]`, `['eu-west']`) points at, null when it leads nowhere or names a loop iterator. */
 export function resolveGlobalPath(value: JsonValue, path: string): JsonValue {

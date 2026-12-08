@@ -16,7 +16,7 @@ import {
 } from './conditionBuilder.types';
 import type { ResponseType } from '../request-editor/body-editor/requestReferenceOptions';
 import { generateTreeByExpression as parseConditionExpression } from './conditionExpressionParser';
-import { isGlobalReference } from '@entities/globalVariable/lib/globalReference';
+import { globalPathIterators, isGlobalReference, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
 
 // Strips the `{% ... %}` enhancement-style wrapper a condition operand's
 // reference can arrive in (round-tripped through the expression string) —
@@ -294,6 +294,23 @@ const UNARY_OPERATORS = new Set<string>([
 	IfOperatorName.IsNotNull,
 ]);
 
+/**
+ * The iterators a global operand names that no enclosing loop has, `[i]` or `[k]~`. A run cannot
+ * fill them in and fails on the path; a loop's own iterator is one of them, because a loop reads
+ * its source before it starts. A quoted single letter is left out: the backend reads it as a key.
+ */
+export const getStrayIterators = (field: string | undefined, iterators: readonly string[]): string[] => {
+	const parsed = field ? parseGlobalReference(field) : null;
+	if (!parsed) return [];
+	return globalPathIterators(parsed.path)
+		.filter((iterator) => !iterator.isQuoted && !iterators.includes(iterator.name))
+		.map((iterator) => iterator.name);
+};
+
+const hasStrayIterators = (rule: ConditionRule, iterators: readonly string[]) =>
+	[rule.properties?.leftField, rule.properties?.rightField]
+		.some((field) => getStrayIterators(field, iterators).length > 0);
+
 export const validateConditionTree = (group: ConditionGroup, operatorType: 'if' | 'loop'): boolean => {
 	const items = group.items || [];
 	if (operatorType === 'if') {
@@ -323,16 +340,17 @@ const getGroupError = (group: ConditionGroup, operatorType: 'if' | 'loop') => {
 export const validateConditionTreeWithErrors = (
 	group: ConditionGroup,
 	operatorType: 'if' | 'loop',
+	iterators: readonly string[],
 ): { tree: ConditionGroup; isValid: boolean } => {
 	const groupError = getGroupError(group, operatorType);
 	let isValid = !groupError;
 	const items = (group.items || []).map((child) => {
 		if (child.type === 'group') {
-			const result = validateConditionTreeWithErrors(child, operatorType);
+			const result = validateConditionTreeWithErrors(child, operatorType, iterators);
 			if (!result.isValid) isValid = false;
 			return result.tree;
 		}
-		const ruleValid = isRuleValid(child, operatorType);
+		const ruleValid = isRuleValid(child, operatorType) && !hasStrayIterators(child, iterators);
 		if (!ruleValid) isValid = false;
 		return child;
 	});

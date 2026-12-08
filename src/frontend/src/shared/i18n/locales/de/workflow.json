@@ -615,7 +615,8 @@
     "selectConnector": "Konnektor auswählen...",
     "noPreviousMethods": "Keine vorherigen Methoden",
     "globalPath": "Pfad, z. B. .neue_geraete[i].hostname",
-    "globalPathHint": "Optionaler Pfad in den Wert der Variablen: .feld, [0], ['schlüssel'] und [i] für den Iterator der Schleife."
+    "globalPathHint": "Optionaler Pfad in den Wert der Variablen: .feld, [0], ['schlüssel'], [i] für den Iterator einer umgebenden Schleife und [k]~ für den aktuellen Teil einer Aufteilung.",
+    "globalPathStrayIterator": "{{iterators}} ist kein Iterator einer Schleife um diesen Schritt, ein Lauf kann ihn also nicht einsetzen. Eine Schleife kann ihren eigenen Iterator nicht in ihrer Quelle verwenden."
   },
   "conditionBuilder": {
     "dialogTitleIf": "IF-Bedingung",

@@ -4,6 +4,7 @@ import {
     buildGlobalReference,
     findGlobalReferences,
     GLOBAL_REFERENCE_TOKEN,
+    globalPathIterators,
     isGlobalPath,
     isGlobalReference,
     normalizeGlobalPath,
@@ -53,6 +54,28 @@ describe('globalReference', () => {
         expect(parseGlobalReference('{{global.regions["eu-west"]}}'))
             .toEqual({ name: 'regions', path: '["eu-west"]' })
         expect(parseGlobalReference('{{global.csv[k]}}')).toEqual({ name: 'csv', path: '[k]' })
+    })
+
+    it('reads the current part of a split, only as the last step', () => {
+        expect(parseGlobalReference('{{global.csv[k]~}}')).toEqual({ name: 'csv', path: '[k]~' })
+        expect(parseGlobalReference('{{global.lists.csv[k]~}}')).toEqual({ name: 'lists', path: '.csv[k]~' })
+        expect(parseGlobalReference('{{global.csv[k]~.x}}')).toBeNull()
+        expect(parseGlobalReference('{{global.csv[0]~}}')).toBeNull()
+        expect(findGlobalReferences('a {{global.csv[k]~}} b').map((reference) => reference.raw))
+            .toEqual(['{{global.csv[k]~}}'])
+    })
+
+    it('names the loop iterators of a path', () => {
+        expect(globalPathIterators('.list[i].tags[j][0]')).toEqual([
+            { name: 'i', isQuoted: false },
+            { name: 'j', isQuoted: false },
+        ])
+        expect(globalPathIterators(`['j'].url["k"]`)).toEqual([
+            { name: 'j', isQuoted: true },
+            { name: 'k', isQuoted: true },
+        ])
+        expect(globalPathIterators('.csv[k]~')).toEqual([{ name: 'k', isQuoted: false }])
+        expect(globalPathIterators("['eu-west'][12].x")).toEqual([])
     })
 
     it('rejects a path that is no path', () => {
