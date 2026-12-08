@@ -149,7 +149,23 @@ enum CheckErrorCode {
 			"Outside an XML body, an indexed field has no name: the index is in its place."),
 
 	/** A field or {@code items} outside a multipart body has the format {@code binary}. */
-	BINARY_NOT_ALLOWED("binary-not-allowed", "Only a field of a multipart body has the format binary.");
+	BINARY_NOT_ALLOWED("binary-not-allowed", "Only a field of a multipart body has the format binary."),
+
+	/** The status of a response is no HTTP status code from 100 to 599, no range from 1XX to 5XX and not default. */
+	INVALID_STATUS("invalid-status",
+			"A status is an HTTP status code from 100 to 599, a range from 1XX to 5XX, or default."),
+
+	/** A response for a status that is no success status and not default has an error condition. */
+	ERROR_CONDITION_NOT_ALLOWED("error-condition-not-allowed",
+			"Only a response for a success status (2XX) or default has error conditions."),
+
+	/** An error condition has not exactly 1 of {@code exists}, {@code equals} and {@code contains}, or lacks a path. */
+	INVALID_ERROR_CONDITION("invalid-error-condition",
+			"An error condition has exactly 1 of exists, equals and contains. exists and equals need a path."),
+
+	/** The path of an error condition is outside the path dialect: its form, its JSONPath or its length. */
+	INVALID_PATH("invalid-path",
+			"A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~.");
 
 	private final String code;
 

@@ -109,6 +109,22 @@ class CheckErrorCodeTest {
 			.isEqualTo(message);
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			invalid-status              | A status is an HTTP status code from 100 to 599, a range from 1XX to 5XX, or default.
+			error-condition-not-allowed | Only a response for a success status (2XX) or default has error conditions.
+			invalid-error-condition     | An error condition has exactly 1 of exists, equals and contains. exists and equals need a path.
+			invalid-path                | A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~.
+			""")
+	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfAResponseErrorConditionOrPath(String code,
+			String message) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.isEqualTo(message);
+	}
+
 	@Test
 	void codeHasOnlyLowerCaseLettersAndHyphensForEachErrorCode() {
 		assertThat(CheckErrorCode.values()).extracting(CheckErrorCode::code)
