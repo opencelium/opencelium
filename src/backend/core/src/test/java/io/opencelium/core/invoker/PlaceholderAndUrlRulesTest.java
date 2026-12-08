@@ -64,6 +64,9 @@ class PlaceholderAndUrlRulesTest {
 
 	private static final String ITEM_2 = "    <item name=\"apiKey\" access=\"protected\" required=\"true\"/>";
 
+	/** The body of the second request, on the line 30; the body of the response has more spaces. */
+	private static final String REQUEST_2_BODY = "\n        <body contentType=\"application/json\">";
+
 	/** The first field of the body of the second request, on the line 31. */
 	private static final String SUBJECT = "<field name=\"subject\" type=\"string\" required=\"true\"/>";
 
@@ -205,6 +208,20 @@ class PlaceholderAndUrlRulesTest {
 		file = changed(file, REQUEST_2, request2("{host}/tickets"));
 
 		assertThat(errorsOf(file)).containsExactly(new Found(29, URL_2, "unknown-item"));
+	}
+
+	/**
+	 * The field {@code query} of a GraphQL body holds the query text, which has no placeholder, so its braces are plain
+	 * text. The other fields of the body can hold placeholders.
+	 */
+	@Test
+	void checkGivesNoErrorAtTheQueryFieldWhenTheBodyIsAGraphqlBody() {
+		String file = changed(example(REQUEST_2_BODY, REQUEST_2_BODY.replace(">", " graphql=\"true\">")), SUBJECT,
+				"<field name=\"query\" type=\"string\">query { tickets(filter: {state}) { id } }</field>");
+		file = changed(file, PRIORITY, "<field name=\"priority\" type=\"string\">{draft}</field>");
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(32, OPERATION_2 + "/request/body/field[2]", "unknown-item"));
 	}
 
 	@ParameterizedTest(name = "{0}")

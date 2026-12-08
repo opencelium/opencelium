@@ -17,6 +17,11 @@ import java.util.regex.Pattern;
  * length, a file can hold a text of megabytes, and an exponent such as {@code 1e2147483647} is a short text for a
  * number of gigabytes. An object and an array have no text form, so each text is outside their type.
  * <p>
+ * The text of an integer, a number or a boolean can also be 1 placeholder, which a workflow replaces with a value of
+ * the type. The value is then the text of the placeholder without the spaces around it, as a {@link String}. A text
+ * with other characters around the placeholder is outside the type. The constructor does not examine the item name in
+ * the braces: {@link PlaceholderText} does that, so the check of a file can name an incorrect placeholder as such.
+ * <p>
  * The text of the record shows no content, because a default value can hold a credential.
  *
  * @param type   the type of the value; {@code null} when the file gives none, and then the value is a text
@@ -47,7 +52,8 @@ public record TypedValue(ValueType type, ValueFormat format, String text) {
 
 	/**
 	 * @return the value in its JSON type: a {@link java.math.BigDecimal} for an integer and for a number, a
-	 *         {@link Boolean} for a boolean, and the {@link String} of the file for a text
+	 *         {@link Boolean} for a boolean, and the {@link String} of the file for a text; the {@link String} of the
+	 *         placeholder, without the spaces around it, for an integer, a number or a boolean that is 1 placeholder
 	 */
 	public Object value() {
 		return valueOf(type, format, text);
@@ -56,6 +62,12 @@ public record TypedValue(ValueType type, ValueFormat format, String text) {
 	private static Object valueOf(ValueType type, ValueFormat format, String text) {
 		if (type == null) {
 			return text;
+		}
+		if (type == ValueType.INTEGER || type == ValueType.NUMBER || type == ValueType.BOOLEAN) {
+			String withoutSpaces = withoutSpacesAround(text);
+			if (PlaceholderText.isOnePlaceholderForm(withoutSpaces)) {
+				return withoutSpaces;
+			}
 		}
 		return switch (type) {
 			case STRING -> text;

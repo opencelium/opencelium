@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVF-03, IVF-01, IVF-02. **Status:** done
 
 ## Task 3: feat(core): examine the ids, items, placeholders and urls of an invoker
-- **Criteria:** IVF-04
-- **Read:** plan: Interfaces and contracts, Test strategy, Risks, decision 6
-- **Function:** The check names each incorrect ID, item, placeholder and URL with its line number and its element path.
-- **Tests:** PlaceholderTextTest (unit, common), IdAndItemRulesTest (unit), PlaceholderAndUrlRulesTest (unit)
-- **Hand test:** 1. Send the example file with `{unknown}` in a URL: 1 error. 2. Give the protected item a default value: 1 error. 3. Give an operation an ID that starts with a digit: 1 error with its element path.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** IVF-04. **Status:** done
 
 ## Task 4: feat(core): examine the parameters and headers of an invoker
 - **Criteria:** IVF-10

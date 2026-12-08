@@ -118,6 +118,9 @@ class InvokerFileParser {
 
 		private XmlElement root;
 
+		/** The number of the next start tag. */
+		private int nextOrder;
+
 		int depth() {
 			return open.size();
 		}
@@ -130,7 +133,7 @@ class InvokerFileParser {
 				String value = reader.getAttributeValue(i);
 				attributes[2 * i + 1] = value.isEmpty() ? "" : value;
 			}
-			open.addLast(new Open(reader.getLocalName(), lineOf(reader.getLocation()), attributes));
+			open.addLast(new Open(reader.getLocalName(), lineOf(reader.getLocation()), nextOrder++, attributes));
 		}
 
 		/** A text outside the root element is no part of an element; the reader refuses it before. */
@@ -175,15 +178,18 @@ class InvokerFileParser {
 
 		private final int line;
 
+		private final int order;
+
 		private final String[] attributes;
 
 		private StringBuilder text;
 
 		private List<XmlElement> children;
 
-		Open(String name, int line, String[] attributes) {
+		Open(String name, int line, int order, String[] attributes) {
 			this.name = name;
 			this.line = line;
+			this.order = order;
 			this.attributes = attributes;
 		}
 
@@ -203,7 +209,7 @@ class InvokerFileParser {
 
 		XmlElement build() {
 			XmlElement[] childArray = children == null ? new XmlElement[0] : children.toArray(new XmlElement[0]);
-			return new XmlElement(name, line, attributes, text == null ? "" : text.toString(), childArray);
+			return new XmlElement(name, line, order, attributes, text == null ? "" : text.toString(), childArray);
 		}
 
 	}
