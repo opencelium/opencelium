@@ -126,17 +126,13 @@ class PlaceholderAndUrlRulesTest {
 				arguments("an empty item name", HEADER, header("{}"), 14, HEADER_1),
 				arguments("a space in the item name", HEADER, header("{api Key}"), 14, HEADER_1),
 				arguments("a tab in the item name", HEADER, header("{api\tKey}"), 14, HEADER_1),
-				arguments("an item name that starts with #", HEADER, header("{#apiKey}"), 14, HEADER_1),
 				arguments("an opening brace in the item name", HEADER, header("{api{Key}"), 14, HEADER_1),
 				arguments("an opening brace without a closing brace", HEADER, header("{apiKey"), 14, HEADER_1),
 				arguments("an opening brace at the end", HEADER, header("{apiKey}{"), 14, HEADER_1),
 				arguments("an incorrect placeholder before a placeholder that names no item", HEADER,
 						header("{api Key}{token}"), 14, HEADER_1),
 				arguments("an opening brace without a closing brace in a URL", REQUEST_2, request2("{url/tickets"), 29,
-						URL_2),
-				arguments("an item name that starts with # in the integer default value of a field", PRIORITY,
-						"<field name=\"priority\" type=\"integer\">{#token}</field>", 32,
-						OPERATION_2 + "/request/body/field[2]"));
+						URL_2));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -195,13 +191,12 @@ class PlaceholderAndUrlRulesTest {
 	}
 
 	/**
-	 * The name of the invoker, the name and the description of an operation, the value of an item and the text of an
-	 * error condition hold no placeholder, so only the URL has an error.
+	 * The name of the invoker, the name and the description of an operation and the text of an error condition hold no
+	 * placeholder, so only the URL has an error.
 	 */
 	@Test
 	void checkGivesOnlyTheErrorOfTheUrlWhenTheOtherBracesAreInPartsThatHoldNoPlaceholder() {
 		String file = example("<name>Example Desk</name>", "<name>Example {desk} Desk</name>");
-		file = changed(file, ">https://desk.example.com</item>", ">https://desk.example.com/{tenant}</item>");
 		file = changed(file, "    <operation id=\"createTicket\" name=\"Create a ticket\">",
 				"    <operation id=\"createTicket\" name=\"Create a {ticket}\"><description>Makes a {ticket}</description>");
 		file = changed(file, "<errorIf contains=\"Invalid session\"/>", "<errorIf contains=\"Invalid {session}\"/>");

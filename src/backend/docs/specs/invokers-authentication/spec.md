@@ -17,7 +17,7 @@ The feature adds the `authentication` element and the text of a private item to 
   2. A **computed item** is private. Its value is its text, with the value of each item that a placeholder names. The text can also have no placeholder.
   3. A **step item** is private. Its text is 1 step reference and no other character. Its value comes from the response of that authentication step.
 - `encode="base64"` changes the value of a computed item to the Base64 form (RFC 4648, section 4) of its UTF-8 bytes. Only a computed item has `encode`.
-- `lifetime` gives the number of seconds that the value of a step item stays valid. It is a whole number above 0, or a step reference to the same authentication step. Only a step item has `lifetime`.
+- `lifetime` gives the number of seconds that the value of a step item stays valid. It is a whole number from 1 to 2147483647 without a 0 at the start, or a step reference to the same authentication step. Only a step item has `lifetime`.
 - A private item always has text. This text is not a default value: it gives the rule for the value. The check result and the REST API give this text, but never the value.
 - A **step reference** `{#stepId.path}` names an authentication step and a path in its response, for example `{#login.body.$.access_token}` or `{#login.header.$.cookies}`. The path follows the rules of the invoker-format spec. A step reference ends at the brace that closes its opening brace. A brace in a quoted text of the path does not count. A step reference occurs only in the text of a step item and in `lifetime`.
 - In the text of an item, `\{` gives the character `{`, and `\:` gives the character `:`.

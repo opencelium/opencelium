@@ -129,20 +129,15 @@ class IdAndItemRulesTest {
 						"/invoker/config/item[2]"));
 	}
 
+	/**
+	 * The text of a private item is the rule for its value, so only the required flag is an error. The item has a
+	 * text, because a private item without a text has a second error.
+	 */
 	@ParameterizedTest(name = "required=\"{0}\"")
 	@ValueSource(strings = { "true", "false" })
-	void checkGivesItemRequiredNotAllowedAtTheRequiredFlagWhenAPrivateItemHasOne(String required) {
+	void checkGivesOnlyItemRequiredNotAllowedAtTheRequiredFlagWhenAPrivateItemWithATextHasOne(String required) {
 		String file = example(ITEM_2,
-				ITEM_2 + "<item name=\"region\" access=\"private\" required=\"" + required + "\"/>");
-
-		assertThat(errorsOf(file)).containsExactly(
-				new Found(5, "/invoker/config/item[3]/@required", "item-required-not-allowed"));
-	}
-
-	/** The text of a private item is the rule for its value, so only the required flag is an error. */
-	@Test
-	void checkGivesOnlyItemRequiredNotAllowedWhenAPrivateItemHasATextAndARequiredFlag() {
-		String file = example(ITEM_2, ITEM_2 + "<item name=\"region\" access=\"private\" required=\"true\">eu</item>");
+				ITEM_2 + "<item name=\"region\" access=\"private\" required=\"" + required + "\">eu</item>");
 
 		assertThat(errorsOf(file)).containsExactly(
 				new Found(5, "/invoker/config/item[3]/@required", "item-required-not-allowed"));

@@ -3,6 +3,7 @@ package io.opencelium.core.invoker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -136,6 +137,20 @@ class CheckErrorCodeTest {
 			.singleElement()
 			.extracting(CheckErrorCode::message)
 			.isEqualTo(message);
+	}
+
+	/** The fixed message of each of these codes is not part of the rules, so the test asks only for a message. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "missing-item-text", "item-reference-not-allowed", "encode-not-allowed",
+			"lifetime-not-allowed", "invalid-lifetime", "step-reference-not-allowed", "unknown-step",
+			"extra-step-item-text", "invalid-step-reference" })
+	void valuesHaveTheCodeWithAMessageWhenTheCodeIsAnErrorOfAnItemKindOrAStepReference(String code) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.asString()
+			.isNotBlank();
 	}
 
 	@Test

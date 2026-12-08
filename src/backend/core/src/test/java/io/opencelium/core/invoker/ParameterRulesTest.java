@@ -353,10 +353,24 @@ class ParameterRulesTest {
 	 */
 	@Test
 	void checkGivesOnlyInvalidPlaceholderAtTheUrlWhenTheUrlHasAnIncorrectPlaceholderAndAColonNameOfNoParameter() {
-		String file = changed(example(REQUEST_1, request1("{url}/tickets/{#token}/:noteId")), REQUEST_2,
+		String file = changed(example(REQUEST_1, request1("{url}/tickets/{api key}/:noteId")), REQUEST_2,
 				request2("{url}/tickets/:noteId"));
 
 		assertThat(errorsOf(file)).containsExactly(new Found(9, URL_1, "invalid-placeholder"),
+				new Found(29, URL_2, "unknown-path-parameter"));
+	}
+
+	/**
+	 * A step reference is the only error of the first URL: its end depends on the quotes of its path, so the colon in
+	 * its quoted name and the {@code :name} after it are not compared with the path parameters. The second URL shows
+	 * that the comparison runs.
+	 */
+	@Test
+	void checkGivesOnlyStepReferenceNotAllowedAtTheUrlWhenTheUrlHasAStepReferenceAndAColonNameOfNoParameter() {
+		String file = changed(example(REQUEST_1, request1("{url}/tickets/{#login.body.$['}:x']}/:noteId")), REQUEST_2,
+				request2("{url}/tickets/:noteId"));
+
+		assertThat(errorsOf(file)).containsExactly(new Found(9, URL_1, "step-reference-not-allowed"),
 				new Found(29, URL_2, "unknown-path-parameter"));
 	}
 

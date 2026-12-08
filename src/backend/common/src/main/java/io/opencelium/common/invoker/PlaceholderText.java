@@ -12,9 +12,15 @@ import java.util.Set;
  * with {@code #}. A backslash before an opening brace or a colon gives that character, which then is no part of a
  * placeholder; a backslash before another character, and a closing brace without an opening brace, are plain text.
  * <p>
+ * An opening brace that no backslash escapes, followed by {@code #}, starts a step reference
+ * <code>{#stepId.path}</code>. It is no placeholder, and this class does not read it: the end of a step reference
+ * depends on the quotes of its path, so the scan stops at its start. A step reference occurs only in the text of an
+ * item, so the record holds no text with one.
+ * <p>
  * The constructor refuses a text with an incorrect placeholder, an opening brace without a closing brace or a
- * placeholder with an incorrect item name, with an {@link IllegalArgumentException}. The message of the refusal holds
- * no part of the text, and the text of the record shows no content of it, because a header value can hold a credential.
+ * placeholder with an incorrect item name, and a text with a step reference, with an {@link IllegalArgumentException}.
+ * The message of the refusal holds no part of the text, and the text of the record shows no content of it, because a
+ * header value can hold a credential.
  * <p>
  * A file can hold a text of megabytes, so each operation reads the text once, from left to right, and builds no
  * collection of the placeholders unless it must give them. The static {@link #examine(String, Set)} gives the result
@@ -35,7 +41,16 @@ public record PlaceholderText(String text) {
 		INCORRECT_PLACEHOLDER,
 
 		/** Each placeholder is correct, and at least 1 names no item. */
-		UNKNOWN_ITEM
+		UNKNOWN_ITEM,
+
+		/**
+		 * The text has a step reference: an opening brace that no backslash escapes, followed by {@code #}. An item
+		 * name never starts with {@code #}, so this is never a placeholder, also when the step reference is
+		 * incomplete. The reader stops there, because the end of a step reference depends on the quotes of its path,
+		 * and a text outside an item never holds one. It decides the result over a placeholder that names no item
+		 * before it; an incorrect placeholder before it decides the result over it.
+		 */
+		STEP_REFERENCE
 
 	}
 
@@ -53,20 +68,23 @@ public record PlaceholderText(String text) {
 
 	public PlaceholderText {
 		Objects.requireNonNull(text, "text");
-		if (scan(text, null, null) == Outcome.INCORRECT_PLACEHOLDER) {
+		Outcome outcome = scan(text, null, null);
+		if (outcome == Outcome.INCORRECT_PLACEHOLDER || outcome == Outcome.STEP_REFERENCE) {
 			throw incorrectPlaceholder();
 		}
 	}
 
 	/**
 	 * Examines a text with 1 scan, in 1 pass over the text: it builds no list and throws no exception. It stops at the
-	 * first incorrect placeholder, and else it goes to the end of the text, because a later placeholder can still be
-	 * incorrect, and an incorrect placeholder decides the result.
+	 * first incorrect placeholder and at the start of the first step reference, and else it goes to the end of the
+	 * text, because a later placeholder can still be incorrect, and an incorrect placeholder decides the result.
 	 *
 	 * @param text      a text of an invoker file
 	 * @param itemNames the names of the items of the config
-	 * @return {@link Outcome#INCORRECT_PLACEHOLDER} when a placeholder is incorrect, else {@link Outcome#UNKNOWN_ITEM}
-	 *         when a placeholder names an item that {@code itemNames} lacks, else {@link Outcome#CORRECT}
+	 * @return {@link Outcome#INCORRECT_PLACEHOLDER} when a placeholder before the first step reference is incorrect,
+	 *         else {@link Outcome#STEP_REFERENCE} when the text has a step reference, else
+	 *         {@link Outcome#UNKNOWN_ITEM} when a placeholder names an item that {@code itemNames} lacks, else
+	 *         {@link Outcome#CORRECT}
 	 */
 	public static Outcome examine(String text, Set<String> itemNames) {
 		Objects.requireNonNull(itemNames, "itemNames");
@@ -119,8 +137,9 @@ public record PlaceholderText(String text) {
 	/**
 	 * The one reader of the text. It reads from left to right, once. A backslash before an opening brace or a colon is
 	 * an escape and the reader goes past both characters; so in {@code \\{url}} the first backslash is plain text and
-	 * the second one escapes the brace. An opening brace starts a placeholder, which ends at the next closing brace and
-	 * must not hold an opening brace. It stops at the first incorrect placeholder.
+	 * the second one escapes the brace. An opening brace followed by {@code #} starts a step reference, and the reader
+	 * stops there. Another opening brace starts a placeholder, which ends at the next closing brace and must not hold
+	 * an opening brace. It stops at the first incorrect placeholder.
 	 *
 	 * @param itemNames the items of the config, to find a placeholder that names none; {@code null} when the caller
 	 *                  does not look for it
@@ -136,6 +155,9 @@ public record PlaceholderText(String text) {
 				i += 2;
 			}
 			else if (character == OPEN) {
+				if (i + 1 < length && text.charAt(i + 1) == RESERVED_START) {
+					return Outcome.STEP_REFERENCE;
+				}
 				int close = closingBrace(text, i);
 				if (close < 0 || !isItemName(text, i + 1, close)) {
 					return Outcome.INCORRECT_PLACEHOLDER;
@@ -200,7 +222,7 @@ public record PlaceholderText(String text) {
 
 	/** The message names no part of the text. */
 	private static IllegalArgumentException incorrectPlaceholder() {
-		return new IllegalArgumentException("The text has an incorrect placeholder.");
+		return new IllegalArgumentException("The text has an incorrect placeholder or a step reference.");
 	}
 
 }
