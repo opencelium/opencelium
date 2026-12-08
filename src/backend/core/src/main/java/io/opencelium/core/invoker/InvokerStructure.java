@@ -58,7 +58,7 @@ final class InvokerStructure {
 			return List.of(new CheckError(root.line(), path, CheckErrorCode.UNKNOWN_ELEMENT));
 		}
 		if (root.attribute(InvokerFormat.VERSION_ATTRIBUTE) == null) {
-			return List.of(new CheckError(root.line(), path + "/@" + InvokerFormat.VERSION_ATTRIBUTE,
+			return List.of(new CheckError(root.line(), ElementPaths.attribute(path, InvokerFormat.VERSION_ATTRIBUTE),
 					CheckErrorCode.MISSING_ATTRIBUTE));
 		}
 		List<CheckError> errors = new ArrayList<>();
@@ -74,7 +74,7 @@ final class InvokerStructure {
 
 	private void examineAttributes(XmlElement element, Element description, String path, List<CheckError> errors) {
 		for (int i = 0; i < element.attributeCount(); i++) {
-			String attributePath = path + "/@" + element.attributeName(i);
+			String attributePath = ElementPaths.attribute(path, element.attributeName(i));
 			Optional<Attribute> known = description.attribute(element.attributeName(i));
 			if (known.isEmpty()) {
 				add(errors, element.line(), attributePath, CheckErrorCode.UNKNOWN_ATTRIBUTE);
@@ -85,7 +85,8 @@ final class InvokerStructure {
 		}
 		for (Attribute attribute : description.attributes()) {
 			if (attribute.mandatory() && element.attribute(attribute.name()) == null) {
-				add(errors, element.line(), path + "/@" + attribute.name(), CheckErrorCode.MISSING_ATTRIBUTE);
+				add(errors, element.line(), ElementPaths.attribute(path, attribute.name()),
+						CheckErrorCode.MISSING_ATTRIBUTE);
 			}
 		}
 	}
@@ -119,7 +120,8 @@ final class InvokerStructure {
 		}
 		for (Child child : description.children()) {
 			if (counts.getOrDefault(child.element(), 0) < child.min()) {
-				add(errors, element.line(), path + "/" + child.element(), CheckErrorCode.MISSING_ELEMENT);
+				add(errors, element.line(), ElementPaths.child(path, child.element(), false, 0),
+						CheckErrorCode.MISSING_ELEMENT);
 			}
 		}
 		Map<String, Integer> positions = new HashMap<>();
@@ -130,11 +132,12 @@ final class InvokerStructure {
 			}
 			Optional<Child> known = description.child(child.name());
 			if (known.isEmpty()) {
-				add(errors, child.line(), path + "/" + child.name(), CheckErrorCode.UNKNOWN_ELEMENT);
+				add(errors, child.line(), ElementPaths.child(path, child.name(), false, 0),
+						CheckErrorCode.UNKNOWN_ELEMENT);
 				continue;
 			}
 			int position = positions.merge(child.name(), 1, Integer::sum);
-			String childPath = path + "/" + child.name() + (known.get().max() > 1 ? "[" + position + "]" : "");
+			String childPath = ElementPaths.child(path, child.name(), known.get().max() > 1, position);
 			if (position > known.get().max()) {
 				add(errors, child.line(), childPath, CheckErrorCode.REPEATED_ELEMENT);
 			}
@@ -158,7 +161,7 @@ final class InvokerStructure {
 			value = value.toLowerCase(Locale.ROOT);
 		}
 		if (!keys.computeIfAbsent(child.name(), name -> new HashSet<>()).add(value)) {
-			add(errors, child.line(), path + "/@" + key.get().name(), CheckErrorCode.DUPLICATE_VALUE);
+			add(errors, child.line(), ElementPaths.attribute(path, key.get().name()), CheckErrorCode.DUPLICATE_VALUE);
 		}
 	}
 

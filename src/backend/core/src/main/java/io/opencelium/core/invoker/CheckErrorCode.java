@@ -42,7 +42,32 @@ enum CheckErrorCode {
 			"The value is outside its type, its format, its fixed list or the limits of its text."),
 
 	/** An element has the same name, ID or status as an earlier element on its level. */
-	DUPLICATE_VALUE("duplicate-value", "Another element on the same level has the same name, ID or status.");
+	DUPLICATE_VALUE("duplicate-value", "Another element on the same level has the same name, ID or status."),
+
+	/** An ID has a wrong length, does not start with a letter, or has a character that is not allowed. */
+	INVALID_ID("invalid-id", "An ID has 1 to 100 characters. It starts with a letter A to Z or a to z "
+			+ "and has only these letters, digits, _ and -."),
+
+	/** The name of an item is empty, has a brace or a white space character, or starts with a hash. */
+	INVALID_ITEM_NAME("invalid-item-name",
+			"An item name is not empty, has no brace and no white space, and does not start with #."),
+
+	/** A protected or a private item has a default value. */
+	ITEM_VALUE_NOT_ALLOWED("item-value-not-allowed", "Only a public item has a default value."),
+
+	/** A private item has a required flag. */
+	ITEM_REQUIRED_NOT_ALLOWED("item-required-not-allowed", "A private item has no required flag."),
+
+	/** A text has an opening brace without a closing brace, or a placeholder with an item name that is not correct. */
+	INVALID_PLACEHOLDER("invalid-placeholder",
+			"A placeholder has no closing brace, or its item name is not correct."),
+
+	/** A placeholder names an item that the config does not have. */
+	UNKNOWN_ITEM("unknown-item", "The placeholder names no item of the config."),
+
+	/** The URL of a request has a query string. */
+	QUERY_IN_URL("query-in-url",
+			"The URL has a query string. Give each query parameter as a parameter of the request.");
 
 	private final String code;
 

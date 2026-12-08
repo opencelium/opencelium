@@ -1,0 +1,206 @@
+package io.opencelium.common.invoker;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * A text of an invoker file that can hold placeholders: the URL of a request, the value of a header, and the default
+ * value of a parameter or of a field. A placeholder is an item name between an opening and a closing brace, and it
+ * names an item of the config. An item name is not empty, has no brace and no white space character, and does not start
+ * with {@code #}. A backslash before an opening brace or a colon gives that character, which then is no part of a
+ * placeholder; a backslash before another character, and a closing brace without an opening brace, are plain text.
+ * <p>
+ * The constructor refuses a text with an incorrect placeholder, an opening brace without a closing brace or a
+ * placeholder with an incorrect item name, with an {@link IllegalArgumentException}. The message of the refusal holds
+ * no part of the text, and the text of the record shows no content of it, because a header value can hold a credential.
+ * <p>
+ * A file can hold a text of megabytes, so each operation reads the text once, from left to right, and builds no
+ * collection of the placeholders unless it must give them. The static {@link #examine(String, Set)} gives the result
+ * without a list and without an exception: a reader of many texts, for example a check of a file, uses it and not the
+ * constructor.
+ *
+ * @param text the text as the file gives it
+ */
+public record PlaceholderText(String text) {
+
+	/** The result of the examination of a text against the items of a config. */
+	public enum Outcome {
+
+		/** Each placeholder is correct and names an item; the text can have no placeholder. */
+		CORRECT,
+
+		/** The text has an incorrect placeholder, also when it has a placeholder that names no item. */
+		INCORRECT_PLACEHOLDER,
+
+		/** Each placeholder is correct, and at least 1 names no item. */
+		UNKNOWN_ITEM
+
+	}
+
+	private static final char OPEN = '{';
+
+	private static final char CLOSE = '}';
+
+	private static final char ESCAPE = '\\';
+
+	private static final char COLON = ':';
+
+	private static final char RESERVED_START = '#';
+
+	private static final int NEXT_LINE = 0x85;
+
+	public PlaceholderText {
+		Objects.requireNonNull(text, "text");
+		if (scan(text, null, null) == Outcome.INCORRECT_PLACEHOLDER) {
+			throw incorrectPlaceholder();
+		}
+	}
+
+	/**
+	 * Examines a text with 1 scan, in 1 pass over the text: it builds no list and throws no exception. It stops at the
+	 * first incorrect placeholder, and else it goes to the end of the text, because a later placeholder can still be
+	 * incorrect, and an incorrect placeholder decides the result.
+	 *
+	 * @param text      a text of an invoker file
+	 * @param itemNames the names of the items of the config
+	 * @return {@link Outcome#INCORRECT_PLACEHOLDER} when a placeholder is incorrect, else {@link Outcome#UNKNOWN_ITEM}
+	 *         when a placeholder names an item that {@code itemNames} lacks, else {@link Outcome#CORRECT}
+	 */
+	public static Outcome examine(String text, Set<String> itemNames) {
+		Objects.requireNonNull(itemNames, "itemNames");
+		return scan(text, itemNames, null);
+	}
+
+	/**
+	 * @param name a text that a placeholder can hold between its braces
+	 * @return {@code true} when the text is an item name: it is not empty, has no brace and no white space character,
+	 *         and does not start with {@code #}. A white space character is a space, a tab, a line break, a no-break
+	 *         space or any other character that Unicode counts as white space.
+	 */
+	public static boolean isItemName(String name) {
+		return isItemName(name, 0, name.length());
+	}
+
+	/**
+	 * The form of a text that stands for 1 value, for example for a number: an opening brace, characters without a
+	 * brace, and a closing brace, and nothing around them. The characters between the braces are not examined, so an
+	 * incorrect item name is also of this form, and the constructor of this record gives the error for it.
+	 *
+	 * @param text a text without spaces around it
+	 * @return {@code true} when the text has the form of 1 placeholder
+	 */
+	static boolean isOnePlaceholderForm(String text) {
+		int last = text.length() - 1;
+		if (last < 1 || text.charAt(0) != OPEN || text.charAt(last) != CLOSE) {
+			return false;
+		}
+		for (int i = 1; i < last; i++) {
+			if (text.charAt(i) == OPEN || text.charAt(i) == CLOSE) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */
+	public List<String> names() {
+		List<String> names = new ArrayList<>();
+		scan(text, null, names);
+		return List.copyOf(names);
+	}
+
+	@Override
+	public String toString() {
+		return "PlaceholderText[text=" + ModelSupport.masked(text) + "]";
+	}
+
+	/**
+	 * The one reader of the text. It reads from left to right, once. A backslash before an opening brace or a colon is
+	 * an escape and the reader goes past both characters; so in {@code \\{url}} the first backslash is plain text and
+	 * the second one escapes the brace. An opening brace starts a placeholder, which ends at the next closing brace and
+	 * must not hold an opening brace. It stops at the first incorrect placeholder.
+	 *
+	 * @param itemNames the items of the config, to find a placeholder that names none; {@code null} when the caller
+	 *                  does not look for it
+	 * @param names     the list that gets the item name of each placeholder; {@code null} when the caller needs no list
+	 */
+	private static Outcome scan(String text, Set<String> itemNames, List<String> names) {
+		Outcome outcome = Outcome.CORRECT;
+		int length = text.length();
+		int i = 0;
+		while (i < length) {
+			char character = text.charAt(i);
+			if (character == ESCAPE && i + 1 < length && isEscapable(text.charAt(i + 1))) {
+				i += 2;
+			}
+			else if (character == OPEN) {
+				int close = closingBrace(text, i);
+				if (close < 0 || !isItemName(text, i + 1, close)) {
+					return Outcome.INCORRECT_PLACEHOLDER;
+				}
+				boolean lookUp = itemNames != null && outcome == Outcome.CORRECT;
+				if (lookUp || names != null) {
+					String name = text.substring(i + 1, close);
+					if (names != null) {
+						names.add(name);
+					}
+					if (lookUp && !itemNames.contains(name)) {
+						outcome = Outcome.UNKNOWN_ITEM;
+					}
+				}
+				i = close + 1;
+			}
+			else {
+				i++;
+			}
+		}
+		return outcome;
+	}
+
+	/**
+	 * @return the index of the closing brace of the placeholder that opens at the index; -1 when the text has no
+	 *         closing brace after it, or has an opening brace before the closing brace
+	 */
+	private static int closingBrace(String text, int open) {
+		for (int i = open + 1; i < text.length(); i++) {
+			char character = text.charAt(i);
+			if (character == CLOSE) {
+				return i;
+			}
+			if (character == OPEN) {
+				return -1;
+			}
+		}
+		return -1;
+	}
+
+	/** The item name rule for the characters from the index {@code from} up to, but not including, {@code to}. */
+	private static boolean isItemName(String text, int from, int to) {
+		if (from >= to || text.charAt(from) == RESERVED_START) {
+			return false;
+		}
+		for (int i = from; i < to; i += Character.charCount(text.codePointAt(i))) {
+			if (isForbiddenInItemName(text.codePointAt(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isEscapable(char character) {
+		return character == OPEN || character == COLON;
+	}
+
+	private static boolean isForbiddenInItemName(int codePoint) {
+		return codePoint == OPEN || codePoint == CLOSE || Character.isWhitespace(codePoint)
+				|| Character.isSpaceChar(codePoint) || codePoint == NEXT_LINE;
+	}
+
+	/** The message names no part of the text. */
+	private static IllegalArgumentException incorrectPlaceholder() {
+		return new IllegalArgumentException("The text has an incorrect placeholder.");
+	}
+
+}

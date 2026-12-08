@@ -45,6 +45,25 @@ class CheckErrorCodeTest {
 			.isEqualTo(message);
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			invalid-id                | An ID has 1 to 100 characters. It starts with a letter A to Z or a to z and has only these letters, digits, _ and -.
+			invalid-item-name         | An item name is not empty, has no brace and no white space, and does not start with #.
+			item-value-not-allowed    | Only a public item has a default value.
+			item-required-not-allowed | A private item has no required flag.
+			invalid-placeholder       | A placeholder has no closing brace, or its item name is not correct.
+			unknown-item              | The placeholder names no item of the config.
+			query-in-url              | The URL has a query string. Give each query parameter as a parameter of the request.
+			""")
+	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsAnErrorOfAnIdItemPlaceholderOrUrl(String code,
+			String message) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.isEqualTo(message);
+	}
+
 	@Test
 	void codeHasOnlyLowerCaseLettersAndHyphensForEachErrorCode() {
 		assertThat(CheckErrorCode.values()).extracting(CheckErrorCode::code)

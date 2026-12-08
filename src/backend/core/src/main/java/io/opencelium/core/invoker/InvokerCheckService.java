@@ -10,8 +10,9 @@ import io.opencelium.core.settings.SettingReader;
 /**
  * The check of an invoker file. It gives the check result of the bytes of 1 file and the largest size that a file can
  * have. It reads the file once. A file that is not safe and well-formed XML has its error and no more. Else the check
- * examines the structure of the file, and a valid file gets its invoker model. It keeps nothing and sends no request,
- * so each check stands alone.
+ * examines the structure of the file. A file with a correct structure gets its invoker model, and the rules of the
+ * format examine the model; a file without an error gets the model in its check result. It keeps nothing and sends no
+ * request, so each check stands alone.
  */
 @Service
 final class InvokerCheckService {
@@ -23,6 +24,8 @@ final class InvokerCheckService {
 	private final InvokerFileParser parser;
 
 	private final InvokerStructure structure = new InvokerStructure(InvokerFormat.version1());
+
+	private final InvokerRules rules = new InvokerRules(InvokerFormat.version1());
 
 	InvokerCheckService(SettingReader settings, InvokerFileParser parser) {
 		this.settings = settings;
@@ -48,8 +51,12 @@ final class InvokerCheckService {
 			case ParsedFile.Refused refused -> CheckResult.invalid(List.of(refused.error()));
 			case ParsedFile.Tree tree -> {
 				List<CheckError> errors = structure.examine(tree.root());
-				yield errors.isEmpty() ? CheckResult.valid(InvokerModelBuilder.build(tree.root()))
-						: CheckResult.invalid(errors);
+				if (!errors.isEmpty()) {
+					yield CheckResult.invalid(errors);
+				}
+				LocatedInvoker model = InvokerModelBuilder.build(tree.root());
+				errors = rules.examine(tree.root(), model);
+				yield errors.isEmpty() ? CheckResult.valid(model.invoker()) : CheckResult.invalid(errors);
 			}
 		};
 	}

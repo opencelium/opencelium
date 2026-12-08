@@ -1,6 +1,8 @@
 package io.opencelium.core.invoker;
 
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import io.opencelium.common.invoker.Body;
@@ -20,94 +22,113 @@ import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
 
 /**
- * The invoker model of an element tree whose structure is correct. A part that the file does not give is {@code null}
- * in the model, and a list element that the file gives without a child is an empty list. The tree must have passed the
- * examination of {@link InvokerStructure}: the builder trusts each attribute and each value.
+ * The invoker model of an element tree whose structure is correct, with the element that each record of the model
+ * comes from. A part that the file does not give is {@code null} in the model, and a list element that the file gives
+ * without a child is an empty list. The tree must have passed the examination of {@link InvokerStructure}: the builder
+ * trusts each attribute and each value.
+ * <p>
+ * A builder makes 1 model: it keeps the origins of the records that it has made.
  */
 final class InvokerModelBuilder {
+
+	/** The element of each record of the model, found by the identity of the record. */
+	private final Map<Object, XmlElement> origins = new IdentityHashMap<>();
 
 	private InvokerModelBuilder() {
 	}
 
 	/**
 	 * @param root the root element of a file whose structure is correct
-	 * @return the invoker model of the file
+	 * @return the invoker model of the file with the origin of each of its records
 	 */
-	static Invoker build(XmlElement root) {
+	static LocatedInvoker build(XmlElement root) {
+		InvokerModelBuilder builder = new InvokerModelBuilder();
+		Invoker invoker = builder.invoker(root);
+		return new LocatedInvoker(invoker, builder.origins);
+	}
+
+	private Invoker invoker(XmlElement root) {
 		XmlElement operations = root.child("operations");
-		return new Invoker(Integer.parseInt(root.attribute(InvokerFormat.VERSION_ATTRIBUTE)),
+		return origin(new Invoker(Integer.parseInt(root.attribute(InvokerFormat.VERSION_ATTRIBUTE)),
 				text(root.child("name")), text(root.child("description")), text(root.child("hint")),
 				text(root.child("license")), list(root.child("tags"), "tag", InvokerModelBuilder::text),
-				list(root.child("config"), "item", InvokerModelBuilder::configItem), operations.attribute("test"),
-				list(operations, "operation", InvokerModelBuilder::operation));
+				list(root.child("config"), "item", this::configItem), operations.attribute("test"),
+				list(operations, "operation", this::operation)), root);
 	}
 
-	private static ConfigItem configItem(XmlElement item) {
-		return new ConfigItem(item.attribute("name"), item.attribute("access"), flag(item, "required"), item.value());
+	private ConfigItem configItem(XmlElement item) {
+		return origin(
+				new ConfigItem(item.attribute("name"), item.attribute("access"), flag(item, "required"), item.value()),
+				item);
 	}
 
-	private static Operation operation(XmlElement operation) {
-		return new Operation(operation.attribute("id"), operation.attribute("name"),
+	private Operation operation(XmlElement operation) {
+		return origin(new Operation(operation.attribute("id"), operation.attribute("name"),
 				text(operation.child("description")), request(operation.child("request")),
-				list(operation.child("responses"), "response", InvokerModelBuilder::response));
+				list(operation.child("responses"), "response", this::response)), operation);
 	}
 
-	private static Request request(XmlElement request) {
-		return new Request(request.attribute("method"), request.attribute("url"),
-				list(request.child("params"), "param", InvokerModelBuilder::parameter),
-				list(request.child("headers"), "header", InvokerModelBuilder::header),
-				body(request.child("body")));
+	private Request request(XmlElement request) {
+		return origin(new Request(request.attribute("method"), request.attribute("url"),
+				list(request.child("params"), "param", this::parameter),
+				list(request.child("headers"), "header", this::header), body(request.child("body"))), request);
 	}
 
-	private static Parameter parameter(XmlElement param) {
-		return new Parameter(param.attribute("name"), param.attribute("in"), param.attribute("type"),
+	private Parameter parameter(XmlElement param) {
+		return origin(new Parameter(param.attribute("name"), param.attribute("in"), param.attribute("type"),
 				param.attribute("format"), flag(param, "required"), param.attribute("style"), flag(param, "explode"),
-				items(param.child("items")), typedValue(param));
+				items(param.child("items")), typedValue(param)), param);
 	}
 
-	private static Header header(XmlElement header) {
-		return new Header(header.attribute("name"), flag(header, "required"), header.value());
+	private Header header(XmlElement header) {
+		return origin(new Header(header.attribute("name"), flag(header, "required"), header.value()), header);
 	}
 
-	private static Body body(XmlElement body) {
+	private Body body(XmlElement body) {
 		if (body == null) {
 			return null;
 		}
-		return new Body(body.attribute("contentType"), body.attribute("type"), flag(body, "graphql"),
-				fields(body), items(body.child("items")));
+		return origin(new Body(body.attribute("contentType"), body.attribute("type"), flag(body, "graphql"),
+				fields(body), items(body.child("items"))), body);
 	}
 
-	private static Field field(XmlElement field) {
+	private Field field(XmlElement field) {
 		String index = field.attribute("index");
-		return new Field(field.attribute("name"), index == null ? null : Integer.valueOf(index),
+		return origin(new Field(field.attribute("name"), index == null ? null : Integer.valueOf(index),
 				field.attribute("type"), field.attribute("format"), flag(field, "required"), flag(field, "nullable"),
-				fields(field), items(field.child("items")), typedValue(field));
+				fields(field), items(field.child("items")), typedValue(field)), field);
 	}
 
-	private static Items items(XmlElement items) {
+	private Items items(XmlElement items) {
 		if (items == null) {
 			return null;
 		}
-		return new Items(items.attribute("type"), items.attribute("format"), flag(items, "nullable"), fields(items),
-				items(items.child("items")));
+		return origin(new Items(items.attribute("type"), items.attribute("format"), flag(items, "nullable"),
+				fields(items), items(items.child("items"))), items);
 	}
 
-	private static Response response(XmlElement response) {
+	private Response response(XmlElement response) {
 		List<XmlElement> conditions = response.children("errorIf");
-		return new Response(response.attribute("status"), list(response.child("headers"), "header",
-				InvokerModelBuilder::header), body(response.child("body")),
-				conditions.isEmpty() ? null : conditions.stream().map(InvokerModelBuilder::errorCondition).toList());
+		return origin(new Response(response.attribute("status"),
+				list(response.child("headers"), "header", this::header), body(response.child("body")),
+				conditions.isEmpty() ? null : conditions.stream().map(this::errorCondition).toList()), response);
 	}
 
-	private static ErrorCondition errorCondition(XmlElement condition) {
-		return new ErrorCondition(condition.attribute("path"), flag(condition, "exists"),
-				condition.attribute("equals"), condition.attribute("contains"));
+	private ErrorCondition errorCondition(XmlElement condition) {
+		return origin(new ErrorCondition(condition.attribute("path"), flag(condition, "exists"),
+				condition.attribute("equals"), condition.attribute("contains")), condition);
 	}
 
 	/** The child fields as a list; {@code null} when there is none. */
-	private static List<Field> fields(XmlElement parent) {
+	private List<Field> fields(XmlElement parent) {
 		List<XmlElement> fields = parent.children("field");
-		return fields.isEmpty() ? null : fields.stream().map(InvokerModelBuilder::field).toList();
+		return fields.isEmpty() ? null : fields.stream().map(this::field).toList();
+	}
+
+	/** Notes the element of a record of the model, so that a rule can name the record and the check find its line. */
+	private <T> T origin(T part, XmlElement element) {
+		origins.put(part, element);
+		return part;
 	}
 
 	/** The default value in the JSON type of the type; {@code null} when the element has none. */

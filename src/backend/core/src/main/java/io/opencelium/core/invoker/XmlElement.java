@@ -14,6 +14,13 @@ import java.util.List;
  * text, an attribute or a child element shares the empty text and the empty arrays. A text of only spaces, tabs and
  * line breaks is no text. The element is a class and not a record, so that the arrays stay inside it, and nothing
  * changes it after the constructor.
+ * <p>
+ * The position has 2 numbers. The line is for the reader of the check result. The order is the number of the start tag
+ * among all start tags of the file, from 0: it is the same for the same file, it grows from an element to its first
+ * child and from an element to the next one, and so it puts any 2 elements in the order of the file, also when they
+ * stand on 1 line. The line alone cannot do this, and a file can have all its elements on 1 line. The order costs 4
+ * bytes in an element, and an object of this size grows by 8 bytes (from 32 to 40 bytes with compressed references),
+ * because the JVM aligns objects to 8 bytes.
  */
 final class XmlElement {
 
@@ -25,6 +32,8 @@ final class XmlElement {
 
 	private final int line;
 
+	private final int order;
+
 	private final String[] attributes;
 
 	private final String text;
@@ -34,6 +43,7 @@ final class XmlElement {
 	/**
 	 * @param name       the name of the element
 	 * @param line       the line where the start tag of the element ends, from 1
+	 * @param order      the number of the start tag of the element among all start tags of the file, from 0
 	 * @param attributes the name and the value of each attribute, in the order of the file: the name at an even index,
 	 *                   its value at the next index. The element keeps the array, so the caller gives up the array.
 	 * @param text       the text that stands directly in the element, from text, entities and CDATA sections: no text
@@ -41,9 +51,10 @@ final class XmlElement {
 	 * @param children   the child elements in the order of the file. The element keeps the array, so the caller gives
 	 *                   up the array.
 	 */
-	XmlElement(String name, int line, String[] attributes, String text, XmlElement[] children) {
+	XmlElement(String name, int line, int order, String[] attributes, String text, XmlElement[] children) {
 		this.name = name;
 		this.line = line;
+		this.order = order;
 		this.attributes = attributes.length == 0 ? NO_ATTRIBUTES : attributes;
 		this.text = hasContent(text) ? text : "";
 		this.children = children.length == 0 ? NO_CHILDREN : children;
@@ -56,6 +67,11 @@ final class XmlElement {
 	/** @return the line where the start tag of the element ends, from 1 */
 	int line() {
 		return line;
+	}
+
+	/** @return the number of the start tag of the element among all start tags of the file, from 0 */
+	int order() {
+		return order;
 	}
 
 	/** @return the number of attributes */
