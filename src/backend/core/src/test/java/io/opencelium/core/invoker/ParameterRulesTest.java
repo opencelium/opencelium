@@ -24,7 +24,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A path parameter is always required, so it has no {@code required="false"}.</li>
  * <li>The name of a path parameter has 1 to 100 characters. It starts with an ASCII letter and has only ASCII letters,
  * digits and {@code _}: no {@code -}, because a {@code :name} in a URL ends at the hyphen. The name of a query
- * parameter has no such rule. A path parameter with an incorrect name has only this error.</li>
+ * parameter has no such rule. A path parameter with an incorrect name needs no {@code :name} in the URL, and a
+ * {@code :name} that spells it names no path parameter.</li>
  * <li>Each path parameter with a correct name occurs as {@code :name} in the path of the URL of its request, and each
  * {@code :name} names a path parameter of the same request. The names are compared case-sensitively, and a query
  * parameter with the name does not count. Each path parameter that the URL does not name has its own error. A URL has
@@ -129,6 +130,28 @@ class ParameterRulesTest {
 				arguments("a dot", "ticket.id"),
 				arguments("a space", "ticket id"),
 				arguments("a letter outside ASCII", "tickétId"));
+	}
+
+	/**
+	 * The URL names the path parameter with the incorrect name. An incorrect name is no name of a path parameter, so
+	 * the {@code :name} that the URL reads names no path parameter: with a hyphen the URL reads {@code :ticket}, and
+	 * with 101 letters it reads the whole name. The parameter with the correct name is in the URL.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incorrectNamesInTheUrl")
+	void checkGivesUnknownPathParameterAndInvalidPathParameterNameWhenTheUrlSpellsAnIncorrectName(String form,
+			String name) {
+		String file = changed(params1(TICKET_ID_PARAM, "<param name=\"" + name + "\" in=\"path\"/>"), REQUEST_1,
+				request1("{url}/tickets/:ticketId/:" + name));
+
+		assertThat(errorsOf(file)).containsExactly(new Found(9, URL_1, "unknown-path-parameter"),
+				new Found(11, PARAM_2 + "/@name", "invalid-path-parameter-name"));
+	}
+
+	static Stream<Arguments> incorrectNamesInTheUrl() {
+		return Stream.of(
+				arguments("a hyphen", "ticket-id"),
+				arguments("101 letters", "a".repeat(101)));
 	}
 
 	/**

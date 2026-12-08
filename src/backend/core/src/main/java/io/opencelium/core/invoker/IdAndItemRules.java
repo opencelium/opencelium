@@ -69,7 +69,8 @@ final class IdAndItemRules implements RuleSet {
 		}
 	}
 
-	private static boolean isAsciiLetter(char character) {
+	/** @return {@code true} for a letter A to Z or a to z, and for no other character */
+	static boolean isAsciiLetter(char character) {
 		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z';
 	}
 
