@@ -17,7 +17,7 @@ import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
 
 /**
- * The rules of the placeholders and of the URL of a request:
+ * The rules of the placeholders and of the URL of a request, of an operation and of an authentication step:
  * <ul>
  * <li>A placeholder can occur in the URL of a request, in the value of a header of a request or of a response, and in
  * the default value of a parameter or of a field, also of a child field and of a field in {@code items}. In each other
@@ -31,7 +31,9 @@ import io.opencelium.common.invoker.Response;
  * <li>The URL of a request has no query string, so it has no {@code ?}.</li>
  * </ul>
  * A default value of an integer, a number or a boolean that is 1 placeholder is a text in the model, so the rules
- * examine it like the other texts.
+ * examine it like the other texts. The texts of an authentication step are examined like the texts of an operation, and
+ * a placeholder in them can name each item of the config, also a private one. The rule set reads the texts of the
+ * requests only, and no text of an item.
  * <p>
  * A text can be megabytes long, so the rule set reads each text once with {@link PlaceholderText#examine}, which builds
  * no list and throws no exception.
@@ -52,7 +54,7 @@ final class PlaceholderAndUrlRules implements RuleSet {
 			itemNames.add(item.name());
 		}
 		Examination examination = new Examination(itemNames, errors);
-		for (Operation operation : invoker.operations()) {
+		for (Operation operation : OperationsAndSteps.of(invoker)) {
 			examination.operation(operation);
 		}
 	}

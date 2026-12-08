@@ -26,6 +26,7 @@ public record Invoker(int formatVersion, String name, String description, String
 	public Invoker {
 		tags = ModelSupport.copyOf(tags);
 		config = ModelSupport.copyOf(config);
+		authentication = ModelSupport.copyOf(authentication);
 		operations = ModelSupport.copyOf(operations);
 	}
 

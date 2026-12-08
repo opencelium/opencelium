@@ -12,7 +12,7 @@ import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.ValueType;
 
 /**
- * The rules of the parameters of a request:
+ * The rules of the parameters of a request, of an operation and of an authentication step:
  * <ul>
  * <li>A path parameter is always required, so it has no required flag {@code false}.</li>
  * <li>The name of a path parameter is an ID without {@code -}, as {@link IdAndItemRules#isId(String)} defines the ID.
@@ -77,7 +77,7 @@ final class ParameterRules implements RuleSet {
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
-		for (Operation operation : invoker.operations()) {
+		for (Operation operation : OperationsAndSteps.of(invoker)) {
 			Request request = operation.request();
 			List<Parameter> params = request.params() == null ? List.of() : request.params();
 			for (Parameter parameter : params) {

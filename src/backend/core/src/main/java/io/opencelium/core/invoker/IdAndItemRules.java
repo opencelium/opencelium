@@ -6,14 +6,15 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.PlaceholderText;
 
 /**
- * The rules of the IDs of the operations and of the items of the config:
+ * The rules of the IDs of the operations and the authentication steps and of the items of the config:
  * <ul>
- * <li>An ID has {@value #MAX_ID_LENGTH} characters or less, at least 1. It starts with a letter, and has only letters,
- * digits, {@code _} and {@code -}. A letter is an ASCII letter, because an ID also names a path parameter in a
- * URL.</li>
+ * <li>An ID of an operation or of an authentication step has {@value #MAX_ID_LENGTH} characters or less, at least 1.
+ * It starts with a letter, and has only letters, digits, {@code _} and {@code -}. A letter is an ASCII letter, because
+ * an ID also names a path parameter in a URL.</li>
  * <li>The name of an item is an item name of {@link PlaceholderText#isItemName(String)}, so that a placeholder can name
  * each item.</li>
- * <li>Only a public item has a default value, the text of its element.</li>
+ * <li>A protected item has no default value, the text of its element. The text of a private item is no default value:
+ * it gives the rule for the value of the item, so it is no error here.</li>
  * <li>A private item has no required flag, also not the flag {@code false}: the connector form does not show it.</li>
  * </ul>
  */
@@ -22,7 +23,7 @@ final class IdAndItemRules implements RuleSet {
 	/** The largest number of characters in an ID. */
 	static final int MAX_ID_LENGTH = 100;
 
-	private static final String PUBLIC = "public";
+	private static final String PROTECTED = "protected";
 
 	private static final String PRIVATE = "private";
 
@@ -31,7 +32,7 @@ final class IdAndItemRules implements RuleSet {
 		for (ConfigItem item : invoker.config()) {
 			examine(item, errors);
 		}
-		for (Operation operation : invoker.operations()) {
+		for (Operation operation : OperationsAndSteps.of(invoker)) {
 			if (!isId(operation.id())) {
 				errors.add(operation, "id", CheckErrorCode.INVALID_ID);
 			}
@@ -64,7 +65,7 @@ final class IdAndItemRules implements RuleSet {
 		if (PRIVATE.equals(item.access()) && item.required() != null) {
 			errors.add(item, "required", CheckErrorCode.ITEM_REQUIRED_NOT_ALLOWED);
 		}
-		if (!PUBLIC.equals(item.access()) && item.value() != null) {
+		if (PROTECTED.equals(item.access()) && item.value() != null) {
 			errors.add(item, CheckErrorCode.ITEM_VALUE_NOT_ALLOWED);
 		}
 	}

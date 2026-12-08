@@ -12,8 +12,10 @@ import java.util.Optional;
  * elements with their counts, and its text. It is the 1 source of the structure of an invoker file: the check of a
  * file examines the structure with it, and the XSD file and the JSON schema of the format are derived from it.
  * <p>
- * The child elements of an element can be in any order, and its attributes too. An element is known by its name alone,
- * so 1 name has 1 description at each place where it occurs.
+ * The child elements of an element can be in any order, and its attributes too. An element is known by its name, so 1
+ * name has 1 description at each place where it occurs. The 1 exception is a child element that its parent describes
+ * on its own, as {@link #element(String, String)} says: the operation in the element {@code authentication} has an
+ * optional name, and the operation in the element {@code operations} has a mandatory name.
  */
 public final class InvokerFormat {
 
@@ -42,9 +44,9 @@ public final class InvokerFormat {
 
 	private final String root;
 
-	private final Map<String, Element> elements;
+	private final Map<Place, Element> elements;
 
-	private InvokerFormat(String root, Map<String, Element> elements) {
+	private InvokerFormat(String root, Map<Place, Element> elements) {
 		this.root = root;
 		this.elements = Collections.unmodifiableMap(new LinkedHashMap<>(elements));
 	}
@@ -56,15 +58,16 @@ public final class InvokerFormat {
 
 	/** @return the root element of a file */
 	public Element rootElement() {
-		return elements.get(root);
+		return elements.get(Place.byName(root));
 	}
 
 	/**
 	 * @param name the name of an element
-	 * @return the description of the element; empty when the format has no such element
+	 * @return the description of the element by its name, which a parent element can replace for its own child with
+	 *         the same name, as {@link #element(String, String)} says; empty when the format has no such element
 	 */
 	public Optional<Element> element(String name) {
-		return Optional.ofNullable(elements.get(name));
+		return Optional.ofNullable(elements.get(Place.byName(name)));
 	}
 
 	/**
@@ -77,10 +80,14 @@ public final class InvokerFormat {
 	 *         such element
 	 */
 	public Optional<Element> element(String parentName, String name) {
-		throw new UnsupportedOperationException();
+		Element own = elements.get(new Place(parentName, name));
+		return own == null ? element(name) : Optional.of(own);
 	}
 
-	/** @return each element of the format, in the order of the description, the root element first */
+	/**
+	 * @return each description of the format, in the order of the description, the root element first. The list has
+	 *         the description of each name, and the own description that a parent element gives to a child
+	 */
 	List<Element> elements() {
 		return List.copyOf(elements.values());
 	}
@@ -89,21 +96,24 @@ public final class InvokerFormat {
 	 * A list element becomes an array and an element with only a text becomes a text in the JSON form, so only the
 	 * other elements have a record.
 	 *
-	 * @return the record of the invoker model of each element that becomes a JSON object, by the name of the element
+	 * @return the record of the invoker model of each description that becomes a JSON object, by the name of the
+	 *         element; for an own description of a child element, by the name of the parent followed by the name of the
+	 *         child with an upper-case first letter, as the definitions of the JSON schema are named
 	 */
 	Map<String, Class<? extends Record>> models() {
 		return Map.ofEntries(Map.entry("invoker", Invoker.class), Map.entry("item", ConfigItem.class),
-				Map.entry("operation", Operation.class), Map.entry("request", Request.class),
-				Map.entry("param", Parameter.class), Map.entry("header", Header.class), Map.entry("body", Body.class),
-				Map.entry("field", Field.class), Map.entry("items", Items.class),
-				Map.entry("response", Response.class), Map.entry("errorIf", ErrorCondition.class));
+				Map.entry("operation", Operation.class), Map.entry("authenticationOperation", Operation.class),
+				Map.entry("request", Request.class), Map.entry("param", Parameter.class),
+				Map.entry("header", Header.class), Map.entry("body", Body.class), Map.entry("field", Field.class),
+				Map.entry("items", Items.class), Map.entry("response", Response.class),
+				Map.entry("errorIf", ErrorCondition.class));
 	}
 
 	private static InvokerFormat describeVersion1() {
-		Map<String, Element> elements = new LinkedHashMap<>();
+		Map<Place, Element> elements = new LinkedHashMap<>();
 		add(elements, "invoker", TextKind.NONE, List.of(integer(VERSION_ATTRIBUTE, List.of("1"))),
 				List.of(one("name"), optional("description"), optional("hint"), optional("license"), optional("tags"),
-						one("config"), one("operations")));
+						one("config"), optional("authentication"), one("operations")));
 		add(elements, "name", TextKind.NAME, List.of(), List.of());
 		add(elements, "description", TextKind.FREE, List.of(), List.of());
 		add(elements, "hint", TextKind.FREE, List.of(), List.of());
@@ -113,8 +123,13 @@ public final class InvokerFormat {
 		add(elements, "config", TextKind.NONE, List.of(), List.of(many("item")));
 		add(elements, "item", TextKind.FREE,
 				List.of(key("name", Uniqueness.EXACT),
-						choice("access", true, List.of("public", "protected", "private")), flag("required")),
+						choice("access", true, List.of("public", "protected", "private")), flag("required"),
+						choice("encode", false, List.of("base64")), integerOrText("lifetime")),
 				List.of());
+		add(elements, "authentication", TextKind.NONE, List.of(), List.of(oneOrMore("operation")));
+		addOwn(elements, "authentication", "operation", TextKind.NONE,
+				List.of(key("id", Uniqueness.EXACT), text("name")),
+				List.of(optional("description"), one("request"), one("responses")));
 		add(elements, "operations", TextKind.NONE, List.of(text("test")), List.of(many("operation")));
 		add(elements, "operation", TextKind.NONE, List.of(key("id", Uniqueness.EXACT), text("name", true)),
 				List.of(optional("description"), one("request"), one("responses")));
@@ -151,9 +166,15 @@ public final class InvokerFormat {
 		return new InvokerFormat("invoker", elements);
 	}
 
-	private static void add(Map<String, Element> elements, String name, TextKind text, List<Attribute> attributes,
+	private static void add(Map<Place, Element> elements, String name, TextKind text, List<Attribute> attributes,
 			List<Child> children) {
-		elements.put(name, new Element(name, text, attributes, children));
+		elements.put(Place.byName(name), new Element(name, text, attributes, children));
+	}
+
+	/** The description that a parent element gives to a child element, in place of the description of its name. */
+	private static void addOwn(Map<Place, Element> elements, String parentName, String name, TextKind text,
+			List<Attribute> attributes, List<Child> children) {
+		elements.put(new Place(parentName, name), new Element(name, text, attributes, children));
 	}
 
 	private static Child one(String element) {
@@ -166,6 +187,10 @@ public final class InvokerFormat {
 
 	private static Child many(String element) {
 		return new Child(element, 0, UNBOUNDED);
+	}
+
+	private static Child oneOrMore(String element) {
+		return new Child(element, 1, UNBOUNDED);
 	}
 
 	private static Attribute text(String name) {
@@ -189,6 +214,10 @@ public final class InvokerFormat {
 		return new Attribute(name, AttributeKind.INTEGER, true, values, Uniqueness.NONE);
 	}
 
+	private static Attribute integerOrText(String name) {
+		return new Attribute(name, AttributeKind.INTEGER_OR_TEXT, false, List.of(), Uniqueness.NONE);
+	}
+
 	private static Attribute choice(String name, boolean mandatory, List<String> values) {
 		return new Attribute(name, AttributeKind.CHOICE, mandatory, values, Uniqueness.NONE);
 	}
@@ -200,6 +229,21 @@ public final class InvokerFormat {
 	private static Attribute format() {
 		return new Attribute(FORMAT_ATTRIBUTE, AttributeKind.FORMAT, false,
 				Arrays.stream(ValueFormat.values()).map(ValueFormat::formatName).toList(), Uniqueness.NONE);
+	}
+
+	/**
+	 * The place of a description in the format: the name of an element, with the name of the parent element when the
+	 * parent gives the description to its own child.
+	 *
+	 * @param parent the name of the parent element; {@code null} for the description of the name of an element
+	 * @param name   the name of the element
+	 */
+	private record Place(String parent, String name) {
+
+		static Place byName(String name) {
+			return new Place(null, name);
+		}
+
 	}
 
 	/** What the value of an attribute is. */

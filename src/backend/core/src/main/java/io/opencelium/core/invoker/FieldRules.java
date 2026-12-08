@@ -16,8 +16,9 @@ import io.opencelium.common.invoker.ValueType;
 
 /**
  * The rules of the fields and of the {@code items} of a body, also of the child fields and of the {@code items} below
- * them. A body with a text or binary media type, or with a media type that is not correct, has no field rule: the
- * rules of the body, as {@link BodyRules} defines them, report it. A part is the body, a field or an {@code items}:
+ * them, in an operation and in an authentication step. A body with a text or binary media type, or with a media type
+ * that is not correct, has no field rule: the rules of the body, as {@link BodyRules} defines them, report it. A part
+ * is the body, a field or an {@code items}:
  * <ul>
  * <li>Only an object or an array has child fields. A body without a type is an object, and a field or an
  * {@code items} without a type is a text.</li>
@@ -49,7 +50,7 @@ final class FieldRules implements RuleSet {
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
-		for (Operation operation : invoker.operations()) {
+		for (Operation operation : OperationsAndSteps.of(invoker)) {
 			examine(operation.request().schema(), errors);
 			for (Response response : operation.responses()) {
 				examine(response.schema(), errors);

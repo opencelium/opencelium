@@ -11,8 +11,8 @@ import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.ValueType;
 
 /**
- * The rules of the body of a request and of a response as a whole. The media type of the body, {@code contentType},
- * gives its kind, as {@link BodyKind} defines it:
+ * The rules of the body of a request and of a response as a whole, in an operation and in an authentication step. The
+ * media type of the body, {@code contentType}, gives its kind, as {@link BodyKind} defines it:
  * <ul>
  * <li>A media type that is no type and subtype, that has a wildcard, or that has a control character, also in a
  * parameter, is an error, and the body has no other error: without a kind, no rule of a kind and no rule of the fields
@@ -43,7 +43,7 @@ final class BodyRules implements RuleSet {
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
-		for (Operation operation : invoker.operations()) {
+		for (Operation operation : OperationsAndSteps.of(invoker)) {
 			examine(operation.request().schema(), errors);
 			for (Response response : operation.responses()) {
 				examine(response.schema(), errors);

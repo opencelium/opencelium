@@ -9,6 +9,7 @@
       <xs:element name="license" type="xs:string" minOccurs="0"/>
       <xs:element name="tags" type="tagsType" minOccurs="0"/>
       <xs:element name="config" type="configType"/>
+      <xs:element name="authentication" type="authenticationType" minOccurs="0"/>
       <xs:element name="operations" type="operationsType"/>
     </xs:all>
     <xs:attribute name="formatVersion" use="required">
@@ -43,8 +44,30 @@
           </xs:simpleType>
         </xs:attribute>
         <xs:attribute name="required" type="xs:boolean"/>
+        <xs:attribute name="encode">
+          <xs:simpleType>
+            <xs:restriction base="xs:string">
+              <xs:enumeration value="base64"/>
+            </xs:restriction>
+          </xs:simpleType>
+        </xs:attribute>
+        <xs:attribute name="lifetime" type="xs:string"/>
       </xs:extension>
     </xs:simpleContent>
+  </xs:complexType>
+  <xs:complexType name="authenticationType">
+    <xs:sequence>
+      <xs:element name="operation" type="authenticationOperationType" minOccurs="1" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+  <xs:complexType name="authenticationOperationType">
+    <xs:all>
+      <xs:element name="description" type="xs:string" minOccurs="0"/>
+      <xs:element name="request" type="requestType"/>
+      <xs:element name="responses" type="responsesType"/>
+    </xs:all>
+    <xs:attribute name="id" use="required" type="xs:string"/>
+    <xs:attribute name="name" type="xs:string"/>
   </xs:complexType>
   <xs:complexType name="operationsType">
     <xs:sequence>

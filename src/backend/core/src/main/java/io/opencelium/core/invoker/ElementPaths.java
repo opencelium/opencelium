@@ -38,7 +38,8 @@ final class ElementPaths {
 	 * each level it takes the child element that holds the element: the last child that starts at or before the element
 	 * in the file, found by a binary search on the order of the start tags. So it visits only the elements on the way,
 	 * and it writes the paths of those elements only. The cost is the depth of the element, and for each level the
-	 * logarithm of the number of children and a count of the earlier children with the same name.
+	 * logarithm of the number of children and a count of the earlier children with the same name. The description of
+	 * each child is the one that its parent gives it, for example the operation in the element {@code authentication}.
 	 *
 	 * @param format the description of the format of the file
 	 * @param root   the root element of the tree
@@ -58,7 +59,7 @@ final class ElementPaths {
 			XmlElement child = children.get(index);
 			Child permitted = description.child(child.name()).orElseThrow();
 			path = child(path, child.name(), permitted.max() > 1, positionAmongSameName(children, index));
-			description = format.element(child.name()).orElseThrow();
+			description = format.element(description.name(), child.name()).orElseThrow();
 			element = child;
 		}
 		return path;

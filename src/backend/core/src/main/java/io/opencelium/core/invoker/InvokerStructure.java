@@ -23,7 +23,9 @@ import io.opencelium.common.invoker.ValueType;
  * The examination of the structure of an invoker file against the description of the format: an unknown or repeated
  * element, an unknown attribute, a missing mandatory element or attribute, a text in an element without a text, a value
  * outside its type, its format, its fixed list or its limits, and equal names, IDs or statuses on 1 level. The names of
- * the indexed fields of an array are not compared, because the indexes tell them apart.
+ * the indexed fields of an array are not compared, because the indexes tell them apart. A child element is examined
+ * against the description that its parent gives it, so the name of an authentication step is optional and the name of
+ * an operation is mandatory. An attribute that can hold a whole number or a text accepts each text.
  * <p>
  * The errors are in the order of the file, and the examination stops at {@value #MAX_ERRORS} errors. The line of an
  * error is the line of the element that it names, and the line of the parent for a missing element. An unknown element
@@ -142,7 +144,7 @@ final class InvokerStructure {
 			if (position > known.get().max()) {
 				add(errors, child.line(), childPath, CheckErrorCode.REPEATED_ELEMENT);
 			}
-			Element childDescription = format.element(child.name()).orElseThrow();
+			Element childDescription = format.element(description.name(), child.name()).orElseThrow();
 			examineKey(child, childDescription, childPath, keys, errors);
 			examine(child, childDescription, childPath, errors);
 		}
@@ -176,19 +178,21 @@ final class InvokerStructure {
 
 	private static boolean isValid(Attribute attribute, String value, XmlElement element) {
 		return switch (attribute.kind()) {
-			case TEXT -> true;
+			case TEXT, INTEGER_OR_TEXT -> true;
 			case BOOLEAN -> value.equals("true") || value.equals("false");
 			case INTEGER -> attribute.values().isEmpty() ? isInt32(value) : attribute.values().contains(value);
 			case CHOICE -> attribute.values().contains(value);
 			case FORMAT -> ValueFormat.of(value)
 				.filter(valueFormat -> belongsToTypeOf(valueFormat, element))
 				.isPresent();
-			case INTEGER_OR_TEXT -> throw new UnsupportedOperationException();
 		};
 	}
 
-	/** A whole number of digits, without a sign and without a leading zero, in the range of {@code int32}. */
-	private static boolean isInt32(String value) {
+	/**
+	 * A whole number of digits, without a sign and without a leading zero, in the range of {@code int32}. The model
+	 * builder uses it to tell a whole number from a text in an attribute that can have both.
+	 */
+	static boolean isInt32(String value) {
 		if (!INT32_TEXT.matcher(value).matches()) {
 			return false;
 		}

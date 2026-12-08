@@ -9,7 +9,8 @@ import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.InvokerPath;
 
 /**
- * The rules of the error conditions of a response, of each response whatever its status:
+ * The rules of the error conditions of a response of an operation or of an authentication step, of each response
+ * whatever its status:
  * <ul>
  * <li>An error condition has exactly 1 of {@code exists}, {@code equals} and {@code contains}. {@code exists} and
  * {@code equals} need a path; {@code contains} has a path or none, and then it reads the full body. A condition that
@@ -25,7 +26,7 @@ final class ErrorConditionRules implements RuleSet {
 
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
-		for (Operation operation : invoker.operations()) {
+		for (Operation operation : OperationsAndSteps.of(invoker)) {
 			for (Response response : operation.responses()) {
 				// The list is null when the response has no error condition.
 				List<ErrorCondition> conditions = response.errorIfs();
