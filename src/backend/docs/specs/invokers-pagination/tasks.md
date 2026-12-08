@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Expect the error `unknown-element` at the pagination.
 - **Size:** approximately 150 lines, without the XSD file and the JSON schema
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(invoker): examine the paging kind and the target of a pagination
 - **Criteria:** IVP-03, IVP-04. The other sub-items of IVP-03 get their tests here.

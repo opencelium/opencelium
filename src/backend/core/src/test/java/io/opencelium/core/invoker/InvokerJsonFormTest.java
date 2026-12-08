@@ -42,6 +42,9 @@ import static org.mockito.Mockito.mock;
  * The element {@code authentication} becomes the array {@code authentication} of operations. A private item gives its
  * text in the field {@code value}. The {@code lifetime} of an item is a number for a whole number of seconds, and a
  * string for a step reference.
+ * <p>
+ * The element {@code pagination} of an operation becomes the object {@code pagination}, with a field for each
+ * attribute that the file gives. An operation without the element has no field {@code pagination}.
  */
 class InvokerJsonFormTest {
 
@@ -73,6 +76,12 @@ class InvokerJsonFormTest {
 			throws JSONException {
 		JSONAssert.assertEquals(validResult(InvokerFiles.authenticationExampleJsonForm()),
 				resultOf(InvokerFiles.authenticationExample()), JSONCompareMode.STRICT);
+	}
+
+	@Test
+	void checkGivesThePaginationAsAnObjectOfItsOperationWhenAnOperationHasAPagination() throws JSONException {
+		JSONAssert.assertEquals(validResult(InvokerFiles.paginationExampleJsonForm()),
+				resultOf(InvokerFiles.paginationExample()), JSONCompareMode.STRICT);
 	}
 
 	@Test
