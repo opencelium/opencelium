@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** INV-02, INV-04 (the tests of the ZIP limits are in task 3). **Status:** done
 
 ## Task 3: feat(core): upload invoker files in a zip file
-- **Criteria:** INV-01.4, INV-04 (the ZIP limits)
-- **Read:** plan: Interfaces and contracts (the upload reader, the error codes), Risks; architecture: decision 19
-- **Function:** An OpenCelium user uploads 1 ZIP file, and core reads each invoker file in it. The file name of each item is the path in the ZIP file.
-- **Tests:** InvokerUploadReaderTest (unit), InvokerUploadIntegrationTest (full application)
-- **Hand test:** 1. Make a ZIP file of a folder with 3 invoker files, 1 text file and 1 hidden file. 2. Upload it to `POST /api/invokers`. 3. Upload an encrypted ZIP file. 4. The first upload gives 3 items with their paths; the second gives 400.
-- **Size:** approximately 250 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** INV-01.4, INV-04 (the ZIP limits). **Status:** done
 
 ## Task 4: feat(core): number a used invoker name and replace an invoker
 - **Criteria:** INV-03

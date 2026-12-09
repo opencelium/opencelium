@@ -25,16 +25,37 @@ enum InvokerError {
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
 			"The body must be an XML file with the media type application/xml or text/xml."),
 
-	/** The request of an upload is larger than the limit of the request. */
+	/**
+	 * The request of an upload is larger than the limit of the request. It has the code of {@link #ZIP_TOO_LARGE},
+	 * and the 2 differ in their text, because each text names the limit that the upload broke.
+	 */
 	UPLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "upload-too-large",
 			"The upload is larger than " + MultipartConfig.MAX_REQUEST_MB + " MB."),
 
-	/** An upload has no invoker file, or more files than the limit. */
+	/** The entries of the ZIP file of an upload unpack to more bytes than the limit. */
+	ZIP_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "upload-too-large",
+			"The entries of the ZIP file are larger than " + ZipInvokerFiles.MAX_UNPACKED_MB + " MB when unpacked."),
+
+	/** An upload, or its ZIP file, has no invoker file, or more files than the limit. */
 	INVOKER_FILE_COUNT(HttpStatus.BAD_REQUEST, "invoker-file-count",
 			"An upload has 1 to " + UploadReader.MAX_FILES + " invoker files."),
 
-	/** A part of an upload is not a file. */
+	/**
+	 * A part of an upload is not a file. It has the code of {@link #UPLOAD_ZIP_MIX}, and the 2 differ in their text,
+	 * because each text names the rule that the upload broke.
+	 */
 	UPLOAD_FILE_MIX(HttpStatus.BAD_REQUEST, "upload-file-mix", "Each part of an upload is an invoker file."),
+
+	/** An upload has an XML file and a ZIP file, or 2 ZIP files. */
+	UPLOAD_ZIP_MIX(HttpStatus.BAD_REQUEST, "upload-file-mix",
+			"An upload has XML files or 1 ZIP file, not both and not 2 ZIP files."),
+
+	/**
+	 * The ZIP file of an upload is damaged or encrypted, or the part with the file name of a ZIP file is no ZIP file.
+	 * Core also cannot read a ZIP file in a form that the reader of the JDK does not support.
+	 */
+	ZIP_UNREADABLE(HttpStatus.BAD_REQUEST, "zip-unreadable",
+			"The ZIP file cannot be read. It is damaged, it is encrypted, or it is not a ZIP file."),
 
 	/** The request of an upload is not a multipart request. */
 	UPLOAD_NOT_MULTIPART(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",

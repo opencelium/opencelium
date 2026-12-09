@@ -1,9 +1,13 @@
 package io.opencelium.core.invoker;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.Test;
@@ -150,6 +154,26 @@ class InvokerUploadReaderTest {
 		assertThat(files).extracting(ReadFile::name).containsExactly("jira/jira.xml");
 	}
 
+	/**
+	 * The entry unpacks to 30 MB, which is far above the largest invoker file that the setting allows, so the reader
+	 * gives only its first bytes: 1 byte more than that largest size, which the invoker service refuses by its length.
+	 * The invoker file after it is whole.
+	 */
+	@Test
+	void readGivesOnlyTheFirstBytesOfAnEntryAboveTheLargestFileSizeAndTheNextInvokerFileWholeWhenTheEntryIsLarge()
+			throws Exception {
+		long largestFile = InvokerConfig.MAX_SIZE_MB_UPPER_BOUND * MB;
+		byte[] zip = ZipFiles.zip().zeros("big.xml", 30 * MB).entry("desk.xml", desk("Desk")).bytes();
+
+		List<InvokerFile> files = new ArrayList<>();
+		reader.read(upload(zipFile("invokers.zip", zip))).forEach(files::add);
+
+		assertThat(files).extracting(InvokerFile::name).containsExactly("big.xml", "desk.xml");
+		assertThat(files.get(0).content()).as("the content of the large entry").hasSize((int) largestFile + 1);
+		assertThat(new String(files.get(1).content(), StandardCharsets.UTF_8)).as("the content of the next entry")
+			.isEqualTo(desk("Desk"));
+	}
+
 	/** The skipped entry counts for the unpacked size too. */
 	@Test
 	void readGivesTheInvokerFilesWhenAllEntriesUnpackToExactly50Mb() throws Exception {
@@ -259,6 +283,39 @@ class InvokerUploadReaderTest {
 
 		assertRefused(upload(zipFile("invokers.zip", ZipFiles.cutInEntry(zip, "jira/jira.xml"))),
 				HttpStatus.BAD_REQUEST, "zip-unreadable");
+	}
+
+	/**
+	 * The ZIP file ends in its central directory, after the data of each entry: all entries are whole, and the end
+	 * record is lost, as in a download that stopped too early.
+	 */
+	@Test
+	void readRefusesWithZipUnreadableWhenTheZipFileHasWholeEntriesAndNoEndRecord() {
+		byte[] zip = ZipFiles.zip()
+			.entry("desk.xml", desk("Desk"))
+			.entry("jira/jira.xml", desk("Jira"))
+			.bytes();
+
+		assertRefused(upload(zipFile("invokers.zip", Arrays.copyOf(zip, zip.length - 30))), HttpStatus.BAD_REQUEST,
+				"zip-unreadable");
+	}
+
+	/**
+	 * The second entry has a name with an umlaut in the code page ISO 8859-1, as an old Windows tool writes it, and
+	 * without the flag for UTF-8 names. The reader decodes names as UTF-8, so it cannot read the name.
+	 */
+	@Test
+	void readRefusesWithZipUnreadableWhenTheNameOfAnEntryIsNotUtf8() throws Exception {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		try (ZipOutputStream out = new ZipOutputStream(bytes, StandardCharsets.ISO_8859_1)) {
+			for (String name : List.of("desk.xml", "jira/\u00e4.xml")) {
+				out.putNextEntry(new ZipEntry(name));
+				out.write(desk("Desk").getBytes(StandardCharsets.UTF_8));
+				out.closeEntry();
+			}
+		}
+
+		assertRefused(upload(zipFile("invokers.zip", bytes.toByteArray())), HttpStatus.BAD_REQUEST, "zip-unreadable");
 	}
 
 	/**

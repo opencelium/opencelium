@@ -61,7 +61,7 @@ Plan decisions 1, 2, 3 and 5 give the identity, the owner and the storage of an 
 | `upload-too-large` | 413 | The request is larger than 20 MB, or the entries of the ZIP file unpack to more than 50 MB |
 | `invoker-file-count` | 400 | No invoker file, or more than 100 |
 | `upload-file-mix` | 400 | XML files and a ZIP file, 2 ZIP files, or a part that is not a file |
-| `zip-unreadable` | 400 | A damaged or encrypted ZIP file |
+| `zip-unreadable` | 400 | A damaged, encrypted or non-ZIP `.zip` file |
 | `unsupported-media-type` | 415 | The upload is not a multipart request |
 | `invalid-download-request` | 400 | A body that is not 1 of the 2 forms, or 0 or more than 100 keys |
 | `invoker-not-found` | 404 | An unknown key at a read or a download. At a download, the more field `keys` lists the unknown keys |

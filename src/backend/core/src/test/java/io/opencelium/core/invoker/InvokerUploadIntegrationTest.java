@@ -338,6 +338,26 @@ class InvokerUploadIntegrationTest {
 			.containsExactlyInAnyOrder("Example Desk Jira", "Example Desk Support", "Example Desk Tracker");
 	}
 
+	/**
+	 * The entry unpacks to 30 MB, which is above the limit of the setting, 10 MB by default, and below the 50 MB of
+	 * all entries. The ZIP file is small, because the entry has only zero bytes.
+	 */
+	@Test
+	void uploadGivesInvalidWithOnlyInvokerTooLargeForTheLargeEntryAndKeepsOnlyTheValidFileWhenTheZipFileHasAnEntryAbove10Mb()
+			throws Exception {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		byte[] zip = ZipFiles.zip().zeros("big/big.xml", 30L * MB).entry("desk.xml", desk("Desk")).bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(), zipFile("invokers.zip", zip));
+
+		assertThat(upload).hasStatusOk();
+		String body = LoginRequests.bodyOf(upload);
+		String key = JsonPath.read(body, "$[1].key");
+		JSONAssert.assertEquals("[" + UploadItems.tooLarge("big/big.xml") + ", "
+				+ UploadItems.created("desk.xml", key, "Example Desk Desk") + "]", body, JSONCompareMode.STRICT);
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isEqualTo(1L);
+	}
+
 	/** The skipped entry of zero bytes makes the unpacked size of all entries 1 byte larger than 50 MB. */
 	@Test
 	void uploadGivesUploadTooLargeAndKeepsNothingWhenTheEntriesOfTheZipFileUnpackToMoreThan50Mb() {
