@@ -11,15 +11,37 @@ sealed interface UploadResult {
 	/**
 	 * Core keeps a new invoker.
 	 *
-	 * @param file the name of the invoker file
-	 * @param key  the invoker key of the new invoker
-	 * @param name the invoker name of the new invoker
+	 * @param file     the name of the invoker file
+	 * @param key      the invoker key of the new invoker
+	 * @param name     the invoker name of the new invoker; it differs from the name in the file when the owner used the
+	 *                 name already
+	 * @param warnings what core changed in the file, in the order of the changes; empty when core changed nothing
 	 */
-	record Created(String file, String key, String name) implements UploadResult {
+	record Created(String file, String key, String name, List<UploadWarning> warnings) implements UploadResult {
+
+		public Created {
+			warnings = List.copyOf(warnings);
+		}
 
 		@Override
 		public String toString() {
 			return "Created[key=" + key + "]";
+		}
+
+	}
+
+	/**
+	 * Core replaced the parts of an invoker of the owner with the parts of the file. The invoker keeps its invoker key.
+	 *
+	 * @param file the name of the invoker file
+	 * @param key  the invoker key of the replaced invoker
+	 * @param name the invoker name of the file, which is now the invoker name of the invoker
+	 */
+	record Replaced(String file, String key, String name) implements UploadResult {
+
+		@Override
+		public String toString() {
+			return "Replaced[key=" + key + "]";
 		}
 
 	}

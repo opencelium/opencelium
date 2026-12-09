@@ -28,6 +28,9 @@ public final class InvokerRequests {
 	 */
 	public static final String FILE_PART = "files";
 
+	/** The query parameter of an upload that permits a file to replace an invoker of the owner. */
+	public static final String REPLACE_QUERY = "replace=true";
+
 	private InvokerRequests() {
 	}
 
@@ -44,6 +47,25 @@ public final class InvokerRequests {
 	/** An upload of the files, in their order, as a multipart request with the session JWT as the bearer token. */
 	public static MvcTestResult upload(MockMvcTester mvc, String sessionJwt, MockPart... files) {
 		return mvc.post().uri(PATH).multipart().part(files)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * An upload of the files as {@link #upload} sends it, with the query parameter {@value #REPLACE_QUERY}: a file
+	 * replaces the invoker of the owner with its invoker name.
+	 */
+	public static MvcTestResult uploadWithReplace(MockMvcTester mvc, String sessionJwt, MockPart... files) {
+		return uploadWithQuery(mvc, sessionJwt, REPLACE_QUERY, files);
+	}
+
+	/**
+	 * An upload of the files as {@link #upload} sends it, with the query, for example {@code replace=false}.
+	 *
+	 * @param query the query of the URL without the {@code ?}; the values must need no URL escape
+	 */
+	public static MvcTestResult uploadWithQuery(MockMvcTester mvc, String sessionJwt, String query,
+			MockPart... files) {
+		return mvc.post().uri(PATH + "?" + query).multipart().part(files)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
 

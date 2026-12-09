@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
@@ -27,7 +28,9 @@ import io.opencelium.core.config.ApiPath;
  * The upload takes a multipart request with XML files or with 1 ZIP file of invoker files. Its response has 1 item for
  * each invoker file, in the order of the request or of the entries of the ZIP file, and the file name of an item of a
  * ZIP file is the path of its entry. An upload that breaks a limit gets its error response and keeps no invoker. The
- * read gives the JSON form of 1 invoker to its owner.
+ * query parameter {@value #REPLACE_PARAMETER} with the only value {@value #REPLACE_VALUE} permits a file to replace
+ * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The read gives
+ * the JSON form of 1 invoker to its owner.
  */
 @RestController
 class InvokerController {
@@ -36,9 +39,15 @@ class InvokerController {
 
 	static final String KEY_PATH = PATH + "/{key}";
 
+	private static final String REPLACE_PARAMETER = "replace";
+
+	private static final String REPLACE_VALUE = "true";
+
 	private static final Log log = LogFactory.getLog(InvokerController.class);
 
 	private static final String CREATED = "created";
+
+	private static final String REPLACED = "replaced";
 
 	private static final String INVALID = "invalid";
 
@@ -59,7 +68,7 @@ class InvokerController {
 	@PostMapping(PATH)
 	ResponseEntity<?> upload(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request) {
 		try {
-			List<UploadResult> results = invokers.upload(principal, reader.read(request));
+			List<UploadResult> results = invokers.upload(principal, reader.read(request), permitsReplace(request));
 			return ResponseEntity.ok(results.stream().map(UploadItem::of).toList());
 		}
 		catch (UploadRefusedException refused) {
@@ -72,6 +81,20 @@ class InvokerController {
 		}
 	}
 
+	/**
+	 * Reads the query string, not the parameters of the request: a read of a parameter of a multipart request makes the
+	 * servlet container read the parts at once, before the upload reader reads them, and the reader could then no longer
+	 * answer a limit of the container with its own error response.
+	 */
+	private static boolean permitsReplace(HttpServletRequest request) {
+		List<String> values = UriComponentsBuilder.newInstance()
+			.query(request.getQueryString())
+			.build()
+			.getQueryParams()
+			.get(REPLACE_PARAMETER);
+		return List.of(REPLACE_VALUE).equals(values);
+	}
+
 	/** An unknown key and the key of the invoker of another owner give the same response. */
 	@GetMapping(KEY_PATH)
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
@@ -82,23 +105,28 @@ class InvokerController {
 
 	/**
 	 * The item of an upload result in the JSON form: {@code key} and {@code name} are only in the item of a kept
-	 * invoker, and {@code errors} is only in the item of a file with errors.
+	 * invoker, {@code warnings} is only in the item of a file that core changed, and {@code errors} is only in the
+	 * item of a file with errors.
 	 *
-	 * @param file   the name of the invoker file
-	 * @param key    the invoker key of the new invoker
-	 * @param name   the invoker name of the new invoker
-	 * @param result {@code created} or {@code invalid}
-	 * @param errors the errors of the file in the form of the check result
+	 * @param file     the name of the invoker file
+	 * @param key      the invoker key of the new or the replaced invoker
+	 * @param name     the invoker name of the new or the replaced invoker
+	 * @param result   {@code created}, {@code replaced} or {@code invalid}
+	 * @param warnings what core changed in the file
+	 * @param errors   the errors of the file in the form of the check result
 	 */
 	record UploadItem(String file, @JsonInclude(JsonInclude.Include.NON_NULL) String key,
 			@JsonInclude(JsonInclude.Include.NON_NULL) String name, String result,
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<WarningField> warnings,
 			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<InvokerCheckController.ErrorField> errors) {
 
 		static UploadItem of(UploadResult result) {
 			return switch (result) {
-				case UploadResult.Created created ->
-					new UploadItem(created.file(), created.key(), created.name(), CREATED, List.of());
-				case UploadResult.Invalid invalid -> new UploadItem(invalid.file(), null, null, INVALID,
+				case UploadResult.Created created -> new UploadItem(created.file(), created.key(), created.name(),
+						CREATED, created.warnings().stream().map(WarningField::of).toList(), List.of());
+				case UploadResult.Replaced replaced ->
+					new UploadItem(replaced.file(), replaced.key(), replaced.name(), REPLACED, List.of(), List.of());
+				case UploadResult.Invalid invalid -> new UploadItem(invalid.file(), null, null, INVALID, List.of(),
 						invalid.errors().stream().map(InvokerCheckController.ErrorField::of).toList());
 			};
 		}
@@ -110,6 +138,20 @@ class InvokerController {
 		@Override
 		public String toString() {
 			return "UploadItem[result=" + result + "]";
+		}
+
+	}
+
+	/**
+	 * A warning of an upload item in the JSON form, with its fixed code and its fixed message.
+	 *
+	 * @param code    the code that the HTTP client compares
+	 * @param message the fixed text for a person
+	 */
+	record WarningField(String code, String message) {
+
+		static WarningField of(UploadWarning warning) {
+			return new WarningField(warning.code(), warning.message());
 		}
 
 	}

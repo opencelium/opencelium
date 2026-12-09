@@ -70,6 +70,15 @@ enum InvokerError {
 	 */
 	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
 
+	/**
+	 * Other uploads of the owner with the same invoker name ran at the same time, and each try of 1 file met one of
+	 * them: a name that another upload kept, or a replace that another upload made first. The invokers of the files
+	 * before that file stay.
+	 */
+	INVOKER_NAME_CONFLICT(HttpStatus.CONFLICT, "invoker-name-conflict",
+			"Other uploads with the same invoker name ran at the same time, so the upload stopped at 1 file."
+					+ " The invokers of the files before it are kept."),
+
 	/** The upload ended with an unexpected error. */
 	UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "upload-failed", "The upload of the invoker files failed.");
 

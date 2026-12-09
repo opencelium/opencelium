@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Answers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
@@ -27,6 +28,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -91,6 +93,10 @@ class InvokerCheckEndpointTest {
 	/** The slice loads each bean of the package, also the invoker repository; the check reads no invoker. */
 	@MockitoBean
 	TenantDocuments tenantDocuments;
+
+	/** The slice loads each bean of the package, also the invoker indexes, which create their index at the start. */
+	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
+	MongoTemplate mongo;
 
 	@Autowired
 	MockMvcTester mvc;
