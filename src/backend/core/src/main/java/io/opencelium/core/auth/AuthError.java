@@ -21,6 +21,14 @@ public enum AuthError {
 	ACCESS_DENIED("access-denied", HttpStatus.FORBIDDEN, "The OpenCelium user has no permission for this request."),
 
 	/**
+	 * A multipart request to an endpoint that needs no session JWT. The main chain refuses it before anything reads the
+	 * request, because the servlet container reads a multipart body into memory and a caller without a token must not
+	 * make it do so.
+	 */
+	UNSUPPORTED_MEDIA_TYPE("unsupported-media-type", HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+			"This endpoint takes no multipart request."),
+
+	/**
 	 * A locked OpenCelium user with the correct password. At the end of a login with a TOTP challenge, a locked user gets
 	 * it only with a correct TOTP code that core did not accept before.
 	 */
@@ -55,7 +63,10 @@ public enum AuthError {
 	 */
 	SESSION_ENDED("session-ended", HttpStatus.UNAUTHORIZED, "The session ended. Log in again."),
 
-	/** A login body that is not JSON, that lacks a field, or that has a field that is too long. */
+	/**
+	 * A login body that is not JSON, that lacks a field, or that has a field that is too long. A multipart body never
+	 * reaches the login: the security chain refuses it first with {@link #UNSUPPORTED_MEDIA_TYPE}.
+	 */
 	BAD_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a username and a password of at most " + AuthError.MAX_LENGTH
 					+ " characters each."),

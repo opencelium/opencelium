@@ -114,12 +114,13 @@ class InvokerCheckController {
 	}
 
 	/**
-	 * @param line    the line number of the error, from 1
+	 * @param line    the line number of the error, from 1; not in the JSON form for an error about the whole file
 	 * @param path    the element path of the error; not in the JSON form when no element is open at the error
 	 * @param code    the error code
 	 * @param message the fixed message of the error code
 	 */
-	record ErrorField(int line, @JsonInclude(JsonInclude.Include.NON_NULL) String path, String code, String message) {
+	record ErrorField(@JsonInclude(JsonInclude.Include.NON_NULL) Integer line,
+			@JsonInclude(JsonInclude.Include.NON_NULL) String path, String code, String message) {
 
 		static ErrorField of(CheckError error) {
 			return new ErrorField(error.line(), error.path(), error.code().code(), error.code().message());

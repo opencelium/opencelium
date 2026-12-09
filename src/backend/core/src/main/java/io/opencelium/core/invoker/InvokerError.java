@@ -4,6 +4,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
+import io.opencelium.core.config.MultipartConfig;
+
 /**
  * The error responses of the invoker endpoints. Each has the problem-details form of RFC 9457 with the extra field
  * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response
@@ -12,13 +14,31 @@ import org.springframework.http.ResponseEntity;
  */
 enum InvokerError {
 
-	/** The body is larger than the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}. */
-	INVOKER_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "invoker-too-large",
-			"The invoker file is larger than the limit of the setting " + InvokerConfig.MAX_SIZE_MB + "."),
+	/**
+	 * The body is larger than the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}. The code and the text are
+	 * those of the check error of a file above the limit, so the 2 never differ.
+	 */
+	INVOKER_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, CheckErrorCode.INVOKER_TOO_LARGE.code(),
+			CheckErrorCode.INVOKER_TOO_LARGE.message()),
 
 	/** The media type of the body is not {@code application/xml} or {@code text/xml}. */
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
 			"The body must be an XML file with the media type application/xml or text/xml."),
+
+	/** The request of an upload is larger than the limit of the request. */
+	UPLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "upload-too-large",
+			"The upload is larger than " + MultipartConfig.MAX_REQUEST_MB + " MB."),
+
+	/** An upload has no invoker file, or more files than the limit. */
+	INVOKER_FILE_COUNT(HttpStatus.BAD_REQUEST, "invoker-file-count",
+			"An upload has 1 to " + UploadReader.MAX_FILES + " invoker files."),
+
+	/** A part of an upload is not a file. */
+	UPLOAD_FILE_MIX(HttpStatus.BAD_REQUEST, "upload-file-mix", "Each part of an upload is an invoker file."),
+
+	/** The request of an upload is not a multipart request. */
+	UPLOAD_NOT_MULTIPART(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
+			"The upload must be a multipart request with the media type multipart/form-data."),
 
 	/** The check ended with an unexpected error. */
 	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the invoker file failed."),
