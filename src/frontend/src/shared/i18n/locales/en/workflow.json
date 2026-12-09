@@ -1101,7 +1101,9 @@
       "unknownPath": "{{count}} field links read a field the method's response does not declare",
       "unknownPath_one": "{{count}} field link reads a field the method's response does not declare",
       "invalidPath": "{{count}} references have a path that is not valid JsonPath",
-      "invalidPath_one": "{{count}} reference has a path that is not valid JsonPath"
+      "invalidPath_one": "{{count}} reference has a path that is not valid JsonPath",
+      "strayIterator": "Global references use {{iterators}}, which are not iterators of a loop around this step, so a run cannot fill them in",
+      "strayIterator_one": "Global reference uses {{iterators}}, which is not the iterator of a loop around this step, so a run cannot fill it in"
     },
     "showDetails": "Show error details",
     "hideDetails": "Hide error details"

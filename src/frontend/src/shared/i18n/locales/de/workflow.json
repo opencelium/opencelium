@@ -1101,7 +1101,9 @@
       "unknownPath": "{{count}} Feldverknüpfungen lesen ein Feld, das die Antwort der Methode nicht deklariert",
       "unknownPath_one": "{{count}} Feldverknüpfung liest ein Feld, das die Antwort der Methode nicht deklariert",
       "invalidPath": "{{count}} Referenzen haben einen Pfad, der kein gültiger JsonPath ist",
-      "invalidPath_one": "{{count}} Referenz hat einen Pfad, der kein gültiger JsonPath ist"
+      "invalidPath_one": "{{count}} Referenz hat einen Pfad, der kein gültiger JsonPath ist",
+      "strayIterator": "Globale Referenzen verwenden {{iterators}}, die keine Iteratoren einer Schleife um diesen Schritt sind, ein Lauf kann sie also nicht einsetzen",
+      "strayIterator_one": "Globale Referenz verwendet {{iterators}}, das kein Iterator einer Schleife um diesen Schritt ist, ein Lauf kann ihn also nicht einsetzen"
     },
     "showDetails": "Fehlerdetails anzeigen",
     "hideDetails": "Fehlerdetails ausblenden"
