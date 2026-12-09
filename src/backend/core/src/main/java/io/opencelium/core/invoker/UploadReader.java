@@ -16,16 +16,20 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 /**
- * Gives the invoker files of a multipart request to the invoker service. Each part with a file name is 1 invoker file,
- * whatever the name of the part. The files are in the order of the request: the parts of the servlet container keep it,
- * and the file map of Spring groups the files by the name of their part. A file is read into memory and never written
- * to a disk by this class.
+ * Gives the invoker files of a multipart request to the invoker service. An upload is XML files or 1 ZIP file. A part
+ * is a ZIP file when its file name ends with {@code .zip}, not case-sensitive: the media type and the content of the
+ * part do not decide. Each other part with a file name is 1 invoker file, whatever the name of the part, and the files
+ * are in the order of the request: the parts of the servlet container keep it, and the file map of Spring groups the
+ * files by the name of their part. The invoker files of a ZIP file are its entries, in their order, with the path of the
+ * entry as the file name ({@link ZipInvokerFiles}). A part is read into memory and never written to a disk by this
+ * class.
  * <p>
- * The reader holds the limits of an upload and examines them before it reads the content of a file, so that the invoker
- * service keeps nothing of an upload that breaks a limit. A request that is not multipart, a part that is not a file,
- * no file, and more than {@value #MAX_FILES} files each refuse the upload. The servlet container refuses a request
- * above its size limit and a request with more parts than its part limit, and the reader changes each of these 2
- * failures into its own refusal. The reader examines no rule of the invoker format.
+ * The reader holds the limits of an upload and examines each of them before it returns, so that the invoker service
+ * keeps nothing of an upload that breaks a limit. A request that is not multipart, a part that is not a file, no file,
+ * more than {@value #MAX_FILES} files, XML files with a ZIP file, 2 ZIP files, a ZIP file that is unreadable and a ZIP
+ * file that unpacks to too many bytes each refuse the upload. The servlet container refuses a request above its size
+ * limit and a request with more parts than its part limit, and the reader changes each of these 2 failures into its
+ * own refusal. The reader examines no rule of the invoker format.
  */
 @Component
 final class UploadReader {
@@ -35,12 +39,13 @@ final class UploadReader {
 
 	/**
 	 * @param request a request of an upload
-	 * @return the invoker files of the request, in the order of the request; never empty
+	 * @return the invoker files of the request, in the order of the request; never empty. The files of a ZIP file come
+	 *         1 at a time while the caller reads them, so the caller reads the result once and keeps no file.
 	 * @throws UploadRefusedException when the request breaks a limit of an upload or is not a multipart request
 	 * @throws ServletException       when the container fails in a way that is no limit of an upload
 	 * @throws IOException            when the container cannot read a part
 	 */
-	List<InvokerFile> read(HttpServletRequest request) throws IOException, ServletException {
+	Iterable<InvokerFile> read(HttpServletRequest request) throws IOException, ServletException {
 		if (!isMultipartForm(request)) {
 			throw new UploadRefusedException(InvokerError.UPLOAD_NOT_MULTIPART);
 		}
@@ -50,16 +55,26 @@ final class UploadReader {
 				throw new UploadRefusedException(InvokerError.UPLOAD_FILE_MIX);
 			}
 		}
+		if (parts.stream().anyMatch(part -> ZipInvokerFiles.isZipFileName(part.getSubmittedFileName()))) {
+			if (parts.size() > 1) {
+				throw new UploadRefusedException(InvokerError.UPLOAD_ZIP_MIX);
+			}
+			return new ZipInvokerFiles(contentOf(parts.iterator().next()));
+		}
 		if (parts.isEmpty() || parts.size() > MAX_FILES) {
 			throw new UploadRefusedException(InvokerError.INVOKER_FILE_COUNT);
 		}
 		List<InvokerFile> files = new ArrayList<>(parts.size());
 		for (Part part : parts) {
-			try (InputStream content = part.getInputStream()) {
-				files.add(new InvokerFile(part.getSubmittedFileName(), content.readAllBytes()));
-			}
+			files.add(new InvokerFile(part.getSubmittedFileName(), contentOf(part)));
 		}
 		return files;
+	}
+
+	private static byte[] contentOf(Part part) throws IOException {
+		try (InputStream content = part.getInputStream()) {
+			return content.readAllBytes();
+		}
 	}
 
 	private static boolean isMultipartForm(HttpServletRequest request) {

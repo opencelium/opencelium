@@ -15,10 +15,10 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 - The **invoker name** is unique for each owner, not case-sensitive. Thus an upload shows no invoker name of another OpenCelium user.
 - The **owner** is the OpenCelium user who uploaded the invoker. The invokers-access spec gives the access of the other OpenCelium users.
 
-**The upload.** `POST /api/invokers` takes a multipart request with 1 or more XML files or 1 ZIP file. From a ZIP file, core reads only the invoker files:
+**The upload.** `POST /api/invokers` takes a multipart request with 1 or more XML files or 1 ZIP file (by its extension `.zip`). An extension is not case-sensitive. From a ZIP file:
 
 1. Core reads each entry with the extension `.xml`, in each folder.
-2. Core skips the entries in `__MACOSX/`, the hidden entries (the name starts with `.`) and all other entries, also a ZIP file.
+2. Core skips the entries in `__MACOSX` folders, the hidden entries (a name in the path starts with `.`) and each other entry, also ZIP files.
 3. Core writes no file to a disk.
 
 Each invoker file gets the check of the invoker-format spec. Core converts an old invoker file before the check, by the rules of the invokers-legacy-format spec. The **upload result** has 1 item for each invoker file, in the order of the upload. An item has the file name, the result, and the invoker name and the invoker key when core knows them. In a ZIP file, the file name is the path, for example `jira/jira.xml`. The results:

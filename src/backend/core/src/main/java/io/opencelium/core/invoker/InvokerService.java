@@ -45,15 +45,17 @@ final class InvokerService {
 	}
 
 	/**
-	 * The size limit is read once for the whole upload, so that 1 limit applies to each file of it.
+	 * The size limit is read once for the whole upload, so that 1 limit applies to each file of it. The files are read
+	 * once, 1 at a time, and the service keeps none of them after its result: the files of a ZIP file are in memory
+	 * 1 at a time.
 	 *
 	 * @param owner the OpenCelium user who uploads; the owner of each new invoker
 	 * @param files the invoker files in the order of the upload
 	 * @return 1 result for each file, in the same order
 	 */
-	List<UploadResult> upload(UserPrincipal owner, List<InvokerFile> files) {
+	List<UploadResult> upload(UserPrincipal owner, Iterable<InvokerFile> files) {
 		long maxFileBytes = checks.maxFileBytes();
-		List<UploadResult> results = new ArrayList<>(files.size());
+		List<UploadResult> results = new ArrayList<>();
 		for (InvokerFile file : files) {
 			results.add(upload(owner, file, maxFileBytes));
 		}

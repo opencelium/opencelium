@@ -24,9 +24,10 @@ import io.opencelium.core.config.ApiPath;
  * The endpoints of the invokers of an OpenCelium user. Each endpoint makes 1 call of {@link InvokerService}, which holds
  * the rules, and changes the result into a response. A session JWT is sufficient.
  * <p>
- * The upload takes a multipart request with 1 or more invoker files. Its response has 1 item for each file, in the
- * order of the request. An upload that breaks a limit gets its error response and keeps no invoker. The read gives the
- * JSON form of 1 invoker to its owner.
+ * The upload takes a multipart request with XML files or with 1 ZIP file of invoker files. Its response has 1 item for
+ * each invoker file, in the order of the request or of the entries of the ZIP file, and the file name of an item of a
+ * ZIP file is the path of its entry. An upload that breaks a limit gets its error response and keeps no invoker. The
+ * read gives the JSON form of 1 invoker to its owner.
  */
 @RestController
 class InvokerController {
