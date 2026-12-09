@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.jayway.jsonpath.JsonPath;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -132,6 +133,28 @@ class InvokerUploadIntegrationTest {
 			assertThat(stored.getList("acl", Object.class)).as("the ACL entries").isEmpty();
 			assertThat(stored.get("invoker")).as("the parts of the invoker").isInstanceOf(Map.class);
 		});
+	}
+
+	@Test
+	void uploadGivesInvalidWithTheErrorsAndKeepsOnlyTheValidFileWhenOneFileHasACheckError() throws Exception {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+				InvokerRequests.xmlFile("broken.xml", InvokerFiles.withWrongEndTag("description")),
+				InvokerRequests.xmlFile("desk.xml", InvokerFiles.example()));
+
+		assertThat(upload).hasStatusOk();
+		String body = LoginRequests.bodyOf(upload);
+		JSONAssert.assertEquals("[{ \"file\": \"broken.xml\", \"result\": \"invalid\" },"
+				+ " { \"file\": \"desk.xml\", \"name\": \"Example Desk\", \"result\": \"created\" }]", body,
+				JSONCompareMode.LENIENT);
+		Map<String, Object> invalid = JsonPath.read(body, "$[0]");
+		assertThat(invalid).as("the item of the incorrect file").doesNotContainKeys("key", "name");
+		List<Map<String, Object>> errors = JsonPath.read(body, "$[0].errors");
+		assertThat(errors).as("the errors of the incorrect file").isNotEmpty()
+			.allSatisfy(error -> assertThat(error).containsKeys("line", "code", "message"));
+		assertThat(mongo.getCollection(COLLECTION).countDocuments(new Document("owner", user.userId())))
+			.as("the kept invokers of the user").isEqualTo(1L);
 	}
 
 	@Test

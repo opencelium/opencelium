@@ -85,6 +85,22 @@ class InvokerStorageMappingTest {
 			.allSatisfy(value -> assertThat(value).isInstanceOf(BigDecimal.class));
 	}
 
+	/**
+	 * A decimal with a positive exponent has a text of at most 1,000 characters in the file, but the scientific text of
+	 * the JDK puts a point and a longer exponent into it. The stored text must stay readable for each such value.
+	 */
+	@Test
+	void toInvokerGivesTheDecimalWhenALongDecimalHasAPositiveExponentAndItsTextInTheFileIsNear1000Characters() {
+		Invoker model = withParameters(
+				parameter("wide", "number", null, new BigDecimal("9".repeat(995) + "e1")),
+				parameter("wider", "number", null, new BigDecimal("9".repeat(998) + "e1")),
+				parameter("negative", "number", null, new BigDecimal("-" + "9".repeat(994) + "e1")));
+
+		Invoker read = roundTrip(model);
+
+		assertThat(read).isEqualTo(model);
+	}
+
 	@Test
 	void toInvokerGivesThePlaceholderAsATextWhenATypedDefaultValueIsOnePlaceholder() {
 		Invoker model = withParameters(parameter("limit", "integer", "int32", "{limit}"),

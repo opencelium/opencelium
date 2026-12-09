@@ -1,0 +1,128 @@
+package io.opencelium.core.invoker;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonValue;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiPath;
+
+/**
+ * The endpoints of the invokers of an OpenCelium user. Each endpoint makes 1 call of {@link InvokerService}, which holds
+ * the rules, and changes the result into a response. A session JWT is sufficient.
+ * <p>
+ * The upload takes a multipart request with 1 or more invoker files. Its response has 1 item for each file, in the
+ * order of the request. The read gives the JSON form of 1 invoker to its owner.
+ */
+@RestController
+class InvokerController {
+
+	static final String PATH = ApiPath.PREFIX + "/invokers";
+
+	static final String KEY_PATH = PATH + "/{key}";
+
+	private static final Log log = LogFactory.getLog(InvokerController.class);
+
+	private static final String CREATED = "created";
+
+	private static final String INVALID = "invalid";
+
+	private final UploadReader reader;
+
+	private final InvokerService invokers;
+
+	InvokerController(UploadReader reader, InvokerService invokers) {
+		this.reader = reader;
+		this.invokers = invokers;
+	}
+
+	/**
+	 * An unexpected error of the upload gets the error response {@code upload-failed}. The log line and the response
+	 * name no value of a file, because the text of an exception can hold one: the log line holds only the class of the
+	 * exception. The invokers of the files before the error stay.
+	 */
+	@PostMapping(PATH)
+	ResponseEntity<?> upload(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request) {
+		try {
+			List<UploadResult> results = invokers.upload(principal, reader.read(request));
+			return ResponseEntity.ok(results.stream().map(UploadItem::of).toList());
+		}
+		catch (IOException | ServletException | RuntimeException failure) {
+			log.error("The upload of invoker files failed with an exception of the class "
+					+ failure.getClass().getName() + ".");
+			return InvokerError.UPLOAD_FAILED.response();
+		}
+	}
+
+	/** An unknown key and the key of the invoker of another owner give the same response. */
+	@GetMapping(KEY_PATH)
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
+		return invokers.read(principal, key)
+			.<ResponseEntity<?>>map(invoker -> ResponseEntity.ok(new ReadResponse(InvokerJsonForm.of(invoker))))
+			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
+	}
+
+	/**
+	 * The item of an upload result in the JSON form: {@code key} and {@code name} are only in the item of a kept
+	 * invoker, and {@code errors} is only in the item of a file with errors.
+	 *
+	 * @param file   the name of the invoker file
+	 * @param key    the invoker key of the new invoker
+	 * @param name   the invoker name of the new invoker
+	 * @param result {@code created} or {@code invalid}
+	 * @param errors the errors of the file in the form of the check result
+	 */
+	record UploadItem(String file, @JsonInclude(JsonInclude.Include.NON_NULL) String key,
+			@JsonInclude(JsonInclude.Include.NON_NULL) String name, String result,
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<InvokerCheckController.ErrorField> errors) {
+
+		static UploadItem of(UploadResult result) {
+			return switch (result) {
+				case UploadResult.Created created ->
+					new UploadItem(created.file(), created.key(), created.name(), CREATED, List.of());
+				case UploadResult.Invalid invalid -> new UploadItem(invalid.file(), null, null, INVALID,
+						invalid.errors().stream().map(InvokerCheckController.ErrorField::of).toList());
+			};
+		}
+
+		/**
+		 * Without the file name and the invoker name: Spring writes the body of a response to the log, and a name can
+		 * hold a value of the file.
+		 */
+		@Override
+		public String toString() {
+			return "UploadItem[result=" + result + "]";
+		}
+
+	}
+
+	/**
+	 * The JSON form of an invoker as the body of a response: the fields of the map are the JSON object. It is no bare
+	 * map, because Spring writes the text form of a body to the log, and the JSON form holds the values of the file,
+	 * which can be credentials.
+	 *
+	 * @param invoker the fields of the JSON object of the invoker
+	 */
+	record ReadResponse(@JsonValue Map<String, Object> invoker) {
+
+		@Override
+		public String toString() {
+			return "ReadResponse[invoker=present]";
+		}
+
+	}
+
+}
