@@ -2,6 +2,7 @@ package io.opencelium.core.invoker;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +42,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
+import io.opencelium.core.testsupport.fixture.ZipFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -62,6 +64,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * error response, and core keeps no invoker of it: a part that is not a file gives {@code upload-file-mix}, a multipart
  * request without a file gives {@code invoker-file-count}, and a request that is not multipart gives
  * {@code unsupported-media-type}.
+ * <p>
+ * An upload of 1 ZIP file gives 1 item for each invoker file in it, in the order of the entries, with the path of the
+ * entry as the file name, and core keeps exactly these invokers: the entries in {@code __MACOSX}, the hidden entries,
+ * the folder entries, the entries with another extension and a ZIP file in the ZIP file give no item. An upload that
+ * breaks a limit of a ZIP file gets its error response, and core keeps none of the valid invoker files in it: entries
+ * that unpack to more than 50 MB give {@code upload-too-large}; 101 invoker files or none give
+ * {@code invoker-file-count}; an XML file with a ZIP file and 2 ZIP files give {@code upload-file-mix}; a damaged and an
+ * encrypted ZIP file, and a part with a ZIP file name that is not a ZIP file, give {@code zip-unreadable}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -91,6 +101,11 @@ class InvokerUploadIntegrationTest {
 
 	/** 1 MB of the setting {@value #MAX_SIZE}. */
 	private static final int MB = 1_048_576;
+
+	private static final MediaType ZIP = MediaType.parseMediaType("application/zip");
+
+	/** The largest number of invoker files in 1 upload. */
+	private static final int MAX_FILES = 100;
 
 	@TempDir
 	static Path dataDir;
@@ -285,6 +300,158 @@ class InvokerUploadIntegrationTest {
 		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
 	}
 
+	/**
+	 * Each skipped entry holds a valid invoker file with its own invoker name, so an item or a kept invoker of a skipped
+	 * entry shows.
+	 */
+	@Test
+	void uploadGivesCreatedWithThePathForEachInvokerFileInTheOrderOfTheEntriesAndKeepsOnlyThemWhenTheUploadIsAZipFile()
+			throws Exception {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		byte[] inner = ZipFiles.zip().entry("inner.xml", desk("Inner")).bytes();
+		byte[] zip = ZipFiles.zip()
+			.folder("jira/")
+			.entry("jira/jira.xml", desk("Jira"))
+			.entry("readme.txt", desk("Text"))
+			.entry(".desk.xml", desk("Hidden"))
+			.entry("jira/.cache/jira.xml", desk("In Hidden Folder"))
+			.entry("nested/inner.zip", inner)
+			.entry("desks/support/desk.xml", desk("Support"))
+			.folder("__MACOSX/")
+			.entry("__MACOSX/jira/._jira.xml", desk("Finder"))
+			.entry("tracker.xml", desk("Tracker"))
+			.bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(), zipFile("invokers.zip", zip));
+
+		assertThat(upload).hasStatusOk();
+		List<String> keys = InvokerRequests.keysOf(upload);
+		assertThat(keys).as("the invoker keys").hasSize(3).doesNotHaveDuplicates();
+		String expected = "[" + UploadItems.created("jira/jira.xml", keys.get(0), "Example Desk Jira") + ", "
+				+ UploadItems.created("desks/support/desk.xml", keys.get(1), "Example Desk Support") + ", "
+				+ UploadItems.created("tracker.xml", keys.get(2), "Example Desk Tracker") + "]";
+		JSONAssert.assertEquals(expected, LoginRequests.bodyOf(upload), JSONCompareMode.STRICT);
+		List<String> kept = new ArrayList<>();
+		mongo.getCollection(COLLECTION).find(new Document("owner", user.userId()))
+			.forEach(stored -> kept.add(stored.getString("name")));
+		assertThat(kept).as("the invoker names of the kept invokers")
+			.containsExactlyInAnyOrder("Example Desk Jira", "Example Desk Support", "Example Desk Tracker");
+	}
+
+	/** The skipped entry of zero bytes makes the unpacked size of all entries 1 byte larger than 50 MB. */
+	@Test
+	void uploadGivesUploadTooLargeAndKeepsNothingWhenTheEntriesOfTheZipFileUnpackToMoreThan50Mb() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String desk = desk("Desk");
+		byte[] zip = ZipFiles.zip()
+			.entry("desk.xml", desk)
+			.zeros("padding.bin", 50L * MB - desk.getBytes(StandardCharsets.UTF_8).length + 1)
+			.bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(), zipFile("invokers.zip", zip));
+
+		LoginRequests.assertProblem(upload, HttpStatus.CONTENT_TOO_LARGE, "upload-too-large");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
+	@Test
+	void uploadGivesInvokerFileCountAndKeepsNothingWhenTheZipFileHas101InvokerFiles() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		ZipFiles.Builder builder = ZipFiles.zip();
+		for (int number = 1; number <= MAX_FILES + 1; number++) {
+			builder.entry("desks/desk-" + number + ".xml", desk(String.valueOf(number)));
+		}
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(), zipFile("invokers.zip", builder.bytes()));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "invoker-file-count");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
+	@Test
+	void uploadGivesInvokerFileCountAndKeepsNothingWhenTheZipFileHasOnlyEntriesToSkip() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		byte[] zip = ZipFiles.zip()
+			.entry("readme.txt", desk("Text"))
+			.entry("__MACOSX/._desk.xml", desk("Finder"))
+			.entry("jira/.jira.xml", desk("Hidden"))
+			.bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(), zipFile("invokers.zip", zip));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "invoker-file-count");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
+	@Test
+	void uploadGivesUploadFileMixAndKeepsNothingWhenTheRequestHasAnXmlFileAndAZipFile() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		byte[] zip = ZipFiles.zip().entry("jira/jira.xml", desk("Jira")).bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+				InvokerRequests.xmlFile("desk.xml", desk("Desk")), zipFile("invokers.zip", zip));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "upload-file-mix");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
+	@Test
+	void uploadGivesUploadFileMixAndKeepsNothingWhenTheRequestHasTwoZipFiles() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		byte[] first = ZipFiles.zip().entry("jira/jira.xml", desk("Jira")).bytes();
+		byte[] second = ZipFiles.zip().entry("desk.xml", desk("Desk")).bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(), zipFile("first.zip", first),
+				zipFile("second.zip", second));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "upload-file-mix");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
+	/** The ZIP file ends in the compressed data of its second entry, after a whole valid first entry. */
+	@Test
+	void uploadGivesZipUnreadableAndKeepsNothingWhenTheZipFileIsDamaged() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		byte[] zip = ZipFiles.zip()
+			.entry("desk.xml", desk("Desk"))
+			.entry("jira/jira.xml", desk("Jira"))
+			.bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+				zipFile("invokers.zip", ZipFiles.cutInEntry(zip, "jira/jira.xml")));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "zip-unreadable");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
+	/** The first entry is a plain valid invoker file, and the second entry is encrypted. */
+	@Test
+	void uploadGivesZipUnreadableAndKeepsNothingWhenAnEntryOfTheZipFileIsEncrypted() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		byte[] zip = ZipFiles.zip()
+			.entry("desk.xml", desk("Desk"))
+			.entry("jira/jira.xml", desk("Jira"))
+			.bytes();
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+				zipFile("invokers.zip", ZipFiles.withEncryptedEntry(zip, "jira/jira.xml")));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "zip-unreadable");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
+	/** The content of the part with the ZIP file name is a valid invoker file, so a kept invoker would show. */
+	@Test
+	void uploadGivesZipUnreadableAndKeepsNothingWhenThePartWithAZipFileNameIsNotAZipFile() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+				zipFile("invokers.zip", desk("Desk").getBytes(StandardCharsets.UTF_8)));
+
+		LoginRequests.assertProblem(upload, HttpStatus.BAD_REQUEST, "zip-unreadable");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
 	private void changeTheLimitTo1Mb(String admin) {
 		MvcTestResult change = SettingsRequests.change(mvc, admin, SettingsRequests.changeBody(MAX_SIZE, "1"));
 		assertThat(change).as("the change of the limit to 1 MB").hasStatusOk();
@@ -326,6 +493,19 @@ class InvokerUploadIntegrationTest {
 	/** An XML file of an upload in the part {@value InvokerRequests#FILE_PART}, with the file name and the bytes. */
 	private static MockPart xmlFile(String fileName, byte[] content) {
 		return new MockPart(InvokerRequests.FILE_PART, fileName, content, MediaType.APPLICATION_XML);
+	}
+
+	/** A ZIP file of an upload in the part {@value InvokerRequests#FILE_PART}, with the file name and the bytes. */
+	private static MockPart zipFile(String fileName, byte[] zip) {
+		return new MockPart(InvokerRequests.FILE_PART, fileName, zip, ZIP);
+	}
+
+	/**
+	 * The example file with the invoker name {@code Example Desk <suffix>}: each invoker of 1 owner has its own invoker
+	 * name.
+	 */
+	private static String desk(String suffix) {
+		return InvokerFiles.example().replace("<name>Example Desk</name>", "<name>Example Desk " + suffix + "</name>");
 	}
 
 	private static void assertKeyForm(String key) {

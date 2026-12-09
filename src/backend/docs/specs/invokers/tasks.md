@@ -19,7 +19,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make a ZIP file of a folder with 3 invoker files, 1 text file and 1 hidden file. 2. Upload it to `POST /api/invokers`. 3. Upload an encrypted ZIP file. 4. The first upload gives 3 items with their paths; the second gives 400.
 - **Size:** approximately 250 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): number a used invoker name and replace an invoker
 - **Criteria:** INV-03
