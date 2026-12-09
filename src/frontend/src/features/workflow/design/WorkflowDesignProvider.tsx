@@ -1,30 +1,18 @@
-import { useLayoutEffect, useMemo, type ReactNode } from 'react';
-import { ConfigProvider } from 'antd';
-import { useTheme } from '@shared/theme/hooks/useTheme';
-import { WORKFLOW_PALETTE } from './workflowPalette';
-import { buildWorkflowDesignVars } from './workflowDesignVars';
-import { buildWorkflowAntdTheme } from './workflowAntdTheme';
+import { useLayoutEffect, type ReactNode } from 'react';
+import { ConfigProvider, type ThemeConfig } from 'antd';
+
+const EDITOR_ANTD_THEME: ThemeConfig = { components: { Tabs: { horizontalMargin: '0' } } };
 
 /*
- * The variables go on <body>, not on the page element: the context menu, dialogs,
- * dropdowns and popovers the editor opens are portalled there and must look the same.
- * They are removed again when the editor unmounts, so the rest of the app keeps its theme.
+ * Colours and control styling come from the app theme. This only adds the editor's
+ * own shapes: `.workflowDesign` goes on <body>, not on the page element, because the
+ * context menu, dialogs and popovers the editor opens are portalled there.
  */
 export function WorkflowDesignProvider({ children }: { children: ReactNode }) {
-	const { themeMode } = useTheme();
-	const palette = WORKFLOW_PALETTE[themeMode];
-	const antdTheme = useMemo(() => buildWorkflowAntdTheme(palette, themeMode), [palette, themeMode]);
-
 	useLayoutEffect(() => {
-		const { body } = document;
-		const vars = buildWorkflowDesignVars(palette);
-		Object.entries(vars).forEach(([name, value]) => body.style.setProperty(name, value));
-		body.classList.add('workflowDesign');
-		return () => {
-			Object.keys(vars).forEach((name) => body.style.removeProperty(name));
-			body.classList.remove('workflowDesign');
-		};
-	}, [palette]);
+		document.body.classList.add('workflowDesign');
+		return () => document.body.classList.remove('workflowDesign');
+	}, []);
 
-	return <ConfigProvider theme={antdTheme}>{children}</ConfigProvider>;
+	return <ConfigProvider theme={EDITOR_ANTD_THEME}>{children}</ConfigProvider>;
 }

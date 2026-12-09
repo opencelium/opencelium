@@ -79,7 +79,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  color: var(--wf-code-string, inherit);
+  color: var(--color-code-string, inherit);
   font-family: var(--typography-font-family-mono);
   font-size: 12px;
 }
@@ -118,13 +118,13 @@
 }
 
 .bodyFieldFx--set {
-  border-color: var(--wf-teal, var(--color-action-primary)) !important;
-  color: var(--wf-teal, var(--color-action-primary)) !important;
-  background: var(--wf-teal-weak, var(--color-action-primary-subtle)) !important;
+  border-color: var(--color-action-secondary, var(--color-action-primary)) !important;
+  color: var(--color-action-secondary, var(--color-action-primary)) !important;
+  background: var(--color-action-secondary-subtle, var(--color-action-primary-subtle)) !important;
 }
 
 .bodyFieldFx--open {
-  box-shadow: 0 0 0 2px var(--wf-teal-weak, var(--color-action-primary-subtle));
+  box-shadow: 0 0 0 2px var(--color-action-secondary-subtle, var(--color-action-primary-subtle));
 }
 
 /* The field's transformation, opened in place under it. */

@@ -1,6 +1,13 @@
 import type { ThemeMode } from '@shared/theme/types';
 
-export type WorkflowPalette = {
+/**
+ * Layer 1 for the OpenCelium design ("Workflow-Editor Ansichten" mockup): every role
+ * the design names, as one finished value each. The CI themes take it value for value
+ * (buildTheme's `design` option); themes built from seeds derive the same roles from
+ * their palette instead and borrow only the brand-free ones below (shadows, scrim,
+ * code colours).
+ */
+export type DesignPalette = {
 	page: string;
 	canvas: string;
 	grid: string;
@@ -35,13 +42,18 @@ export type WorkflowPalette = {
 	shadowSmall: string;
 	shadow: string;
 	scrim: string;
+	/** The navigation rail: its surface, text and the picked item's fill and text. */
+	side: string;
+	sideFg: string;
+	sideAct: string;
+	sideActFg: string;
 };
 
-export const WORKFLOW_FONT = "'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
-export const WORKFLOW_MONO_FONT = "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace";
+export const DESIGN_FONT = "'Open Sans', system-ui, -apple-system, 'Segoe UI', sans-serif";
+export const DESIGN_MONO_FONT = "'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace";
 
 /* The palette of the "Workflow-Editor Ansichten" mockup, value for value. */
-export const WORKFLOW_PALETTE: Record<ThemeMode, WorkflowPalette> = {
+export const CI_DESIGN_PALETTE: Record<ThemeMode, DesignPalette> = {
 	light: {
 		page: '#e6e9ec',
 		canvas: '#eef0f2',
@@ -77,6 +89,10 @@ export const WORKFLOW_PALETTE: Record<ThemeMode, WorkflowPalette> = {
 		shadowSmall: '0 2px 8px rgba(44, 61, 73, 0.10)',
 		shadow: '0 8px 28px rgba(44, 61, 73, 0.16)',
 		scrim: 'rgba(20, 28, 36, 0.55)',
+		side: '#2c3d49',
+		sideFg: '#c9d3db',
+		sideAct: '#007bff',
+		sideActFg: '#ffffff',
 	},
 	dark: {
 		page: '#10151b',
@@ -113,5 +129,9 @@ export const WORKFLOW_PALETTE: Record<ThemeMode, WorkflowPalette> = {
 		shadowSmall: '0 2px 8px rgba(0, 0, 0, 0.35)',
 		shadow: '0 8px 28px rgba(0, 0, 0, 0.5)',
 		scrim: 'rgba(0, 0, 0, 0.6)',
+		side: '#1b2530',
+		sideFg: '#aebbc6',
+		sideAct: '#2f8cff',
+		sideActFg: '#ffffff',
 	},
 };

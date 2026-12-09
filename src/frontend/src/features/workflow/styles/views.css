@@ -220,7 +220,7 @@
   border-radius: 999px;
   background: radial-gradient(circle closest-side, var(--color-background-surface) 78%,
     var(--color-background-subtle) 80%);
-  border: 2px solid var(--wf-ring, var(--color-border-default));
+  border: 2px solid var(--color-canvas-ring, var(--color-border-default));
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
   display: flex;
   align-items: center;
@@ -242,7 +242,7 @@
   width: 42px;
   height: 42px;
   background: var(--color-background-subtle);
-  border: 2px solid var(--wf-ring, var(--color-border-default));
+  border: 2px solid var(--color-canvas-ring, var(--color-border-default));
   border-radius: 3px;
   transform: rotate(45deg);
   display: flex;
@@ -353,8 +353,8 @@
 }
 
 .workflowViewBadge--link {
-  background: var(--wf-teal-weak, var(--color-action-primary-subtle));
-  color: var(--wf-teal, var(--color-action-primary));
+  background: var(--color-action-secondary-subtle, var(--color-action-primary-subtle));
+  color: var(--color-action-secondary, var(--color-action-primary));
 }
 
 .workflowViewBadge--error,

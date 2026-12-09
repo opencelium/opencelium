@@ -32,7 +32,7 @@
 .responseFieldName {
   min-width: 0;
   overflow: hidden;
-  color: var(--wf-code-key, var(--color-text-primary));
+  color: var(--color-code-key, var(--color-text-primary));
   font-family: var(--typography-font-family-mono);
   text-overflow: ellipsis;
   white-space: nowrap;

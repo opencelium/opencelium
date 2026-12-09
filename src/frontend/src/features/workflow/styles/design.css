@@ -1,9 +1,16 @@
-/* The editor's skin from the "Workflow-Editor Ansichten" mockup for the parts the
+/* The editor's shapes from the "Workflow-Editor Ansichten" mockup for the parts the
    other stylesheets share with the rest of the app (header, menus, flow nodes,
    reference chips). `.workflowDesign` sits on <body> while the editor is mounted
    (design/WorkflowDesignProvider.tsx), so portalled menus are covered too, and it
-   lifts these rules over the ones they replace. Colours come from the palette the
-   provider writes; only sizes and shapes are set here. */
+   lifts these rules over the ones they replace. Colours come from the app theme
+   (shared/theme); only sizes and shapes are set here. */
+
+/* Canvas: the design's canvas fill with its dot grid and edge colour. */
+.workflowDesign .react-flow {
+  --xy-background-color: var(--color-canvas-bg);
+  --xy-background-pattern-color: var(--color-canvas-grid);
+  --xy-edge-stroke: var(--color-canvas-edge);
+}
 
 /* Page header: a flat bar with a hairline under it. */
 .workflowDesign .headerCard {
@@ -79,13 +86,13 @@
 /* Flow canvas steps: a grey ring around a white disc carrying the logo. */
 .workflowDesign .startNode,
 .workflowDesign .circleNode {
-  border-color: var(--wf-ring);
+  border-color: var(--color-canvas-ring);
   background: radial-gradient(circle closest-side, var(--color-background-surface) 78%,
     var(--color-background-subtle) 80%);
 }
 
 .workflowDesign .ifNode {
-  border-color: var(--wf-ring);
+  border-color: var(--color-canvas-ring);
   border-radius: 3px;
   background: var(--color-background-subtle);
 }
@@ -238,48 +245,4 @@
   font-size: 10.5px;
   letter-spacing: 0;
   text-transform: none;
-}
-
-/* Field links: a teal tag with the source's dot, its name in the body font. */
-.workflowDesign .wfReferenceChip {
-  border-color: transparent;
-  background: var(--wf-teal-weak);
-  color: var(--wf-teal);
-  font-size: 11.5px;
-}
-
-.workflowDesign .wfReferenceChip::before {
-  width: 7px;
-  height: 7px;
-}
-
-.workflowDesign .wfReferenceChip[data-source]::after {
-  content: attr(data-source) ' ›';
-  font-family: var(--typography-font-family-body);
-  font-weight: 600;
-}
-
-.workflowDesign .wfReferenceChip--warning {
-  border-color: var(--color-status-warning-border);
-  background: var(--color-status-warning-bg);
-  color: var(--color-text-primary);
-}
-
-.workflowDesign .wfReferenceChip--error {
-  border-color: var(--color-status-error-border);
-  background: var(--color-status-error-bg);
-  color: var(--color-text-primary);
-}
-
-.workflowDesign .wfReferenceChip--clickable:hover {
-  border-color: var(--wf-teal);
-}
-
-/* Keyboard hints in the header and menus. */
-.workflowDesign kbd {
-  font-family: var(--typography-font-family-mono);
-}
-
-.workflowDesign :focus-visible {
-  outline-color: var(--color-action-primary);
 }

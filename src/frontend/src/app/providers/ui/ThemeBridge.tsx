@@ -1,8 +1,9 @@
-import {ConfigProvider, message, notification, theme as antdTheme} from 'antd'
+import {ConfigProvider, message, notification} from 'antd'
 import type {ThemeConfig} from 'antd'
 import {useTheme} from "@shared/theme/hooks/useTheme.tsx";
+import {buildAntdTheme} from "@shared/theme/antdTheme";
 import {createTheme, ThemeProvider} from "@mui/material";
-import {useEffect, useMemo} from "react";
+import {useEffect, useMemo, type ReactNode} from "react";
 
 message.config({
     top: 50,
@@ -18,9 +19,8 @@ notification.config({
     maxCount: 3,
 });
 
-export const ThemeBridge = ({ children }) => {
+export const ThemeBridge = ({ children }: { children: ReactNode }) => {
     const { theme, themeMode } = useTheme()
-    const isDark = themeMode === 'dark';
 
     const muiTheme = useMemo(() => createTheme({
         palette: {
@@ -85,53 +85,7 @@ export const ThemeBridge = ({ children }) => {
         },
     }), [theme, themeMode]);
 
-    const antdThemeConfig = useMemo<ThemeConfig>(() => {
-        // Form controls share colorBgContainer with cards/dialogs by default, so an
-        // input nested in a surface becomes invisible. Override the fill per control
-        // so fields render on background.input (white in light mode) instead.
-        // colorBgElevated drives the popup/options panel, so the dropdown list matches
-        // the field background too.
-        const controlBg = {
-            colorBgContainer: theme.color.background.input,
-            colorBgElevated: theme.color.background.input,
-        };
-
-        return {
-            algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
-            token: {
-                colorPrimary: theme.color.action.primary,
-                colorSuccess: theme.color.status.success.fg,
-                colorWarning: theme.color.status.warning.fg,
-                colorError: theme.color.status.error.fg,
-                colorInfo: theme.color.status.info.fg,
-                colorLink: theme.color.action.primary,
-
-                colorBgLayout: theme.color.background.app,
-                colorBgContainer: theme.color.background.surface,
-                colorBgElevated: theme.color.background.elevated,
-
-                colorText: theme.color.text.primary,
-                colorTextSecondary: theme.color.text.secondary,
-                colorTextDisabled: theme.color.text.secondary,
-                colorTextPlaceholder: theme.color.text.disabled,
-
-                colorBorder: theme.color.border.default,
-                colorBorderSecondary: theme.color.border.subtle,
-
-                fontFamily: theme.typography.fontFamily.body,
-                borderRadius: theme.radius.md,
-            },
-            components: {
-                Input: controlBg,
-                InputNumber: controlBg,
-                Select: controlBg,
-                DatePicker: controlBg,
-                Cascader: controlBg,
-                TreeSelect: controlBg,
-                Mentions: controlBg,
-            },
-        };
-    }, [isDark, theme]);
+    const antdThemeConfig = useMemo<ThemeConfig>(() => buildAntdTheme(theme, themeMode), [theme, themeMode]);
 
     // antd's static message/notification render in their own root and can't read this
     // ConfigProvider, so they'd stay light while the app is dark. The global config is

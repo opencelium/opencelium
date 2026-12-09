@@ -31,7 +31,11 @@ export type ThemeTokens = {
             /** Fill for form controls (inputs, selects, pickers); kept distinct from surface so fields don't melt into cards. */
             input: string
             hover: string
+            /** Sunken fill: segment tracks, chips, tags, step rings. */
+            subtle: string
             disabled: string
+            /** Dimming layer behind modal dialogs. */
+            scrim: string
         }
         border: {
             subtle: string
@@ -44,6 +48,7 @@ export type ThemeTokens = {
             primaryActive: string
             primarySubtle: string
             secondary: string
+            secondarySubtle: string
             danger: string
             dangerHover: string
         }
@@ -54,6 +59,20 @@ export type ThemeTokens = {
             info: StatusTokens
         }
         sidebar: SidebarTokens
+        /** The workflow graph: canvas fill, its dot grid, edges and the ring around steps. */
+        canvas: {
+            bg: string
+            grid: string
+            edge: string
+            ring: string
+        }
+        /** Syntax colours for JSON, scripts and field values. */
+        code: {
+            string: string
+            keyword: string
+            number: string
+            key: string
+        }
     }
 
     typography: {

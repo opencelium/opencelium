@@ -115,6 +115,10 @@ export const NavigationMenu = () => {
                         itemSelectedBg: sidebar.selectedBg,
                         itemSelectedColor: sidebar.selectedFg,
                         popupBg: sidebar.bg,
+                        itemBorderRadius: 5,
+                        itemHeight: 38,
+                        itemMarginInline: 8,
+                        fontSize: 13.5,
                     },
                 },
             }}

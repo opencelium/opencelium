@@ -32,6 +32,17 @@ body {
   font-family: var(--typography-font-family-body);
 }
 
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--typography-font-family-mono);
+}
+
+:focus-visible {
+  outline-color: var(--color-action-primary);
+}
+
 #root {
   flex: 1;
 }

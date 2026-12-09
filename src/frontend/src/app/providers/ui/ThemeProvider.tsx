@@ -91,6 +91,7 @@ export const ThemeProvider: React.FC<{
         () => buildTheme(definition.palette, definition.mode, {
             fontFamily: definition.fontFamily,
             sidebar: definition.sidebar,
+            design: definition.design,
         }),
         [definition],
     );

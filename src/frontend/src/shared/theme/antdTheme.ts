@@ -1,0 +1,167 @@
+import { theme as antdTheme, type ThemeConfig } from 'antd'
+import type { ThemeTokens } from '@shared/theme/tokens'
+import type { ThemeMode } from '@shared/theme/types'
+
+type MappingAlgorithm = typeof antdTheme.darkAlgorithm
+
+/**
+ * antd's dark algorithm re-derives every seed colour (#4da3ff comes out as #448edc), so
+ * the theme's finished colours are written back over the derived map tokens.
+ */
+const pinColors = (c: ThemeTokens['color']): MappingAlgorithm => (seed, map = antdTheme.defaultAlgorithm(seed)) => ({
+    ...map,
+    colorPrimary: c.action.primary,
+    colorPrimaryHover: c.action.primaryHover,
+    colorPrimaryActive: c.action.primaryActive,
+    colorPrimaryBg: c.action.primarySubtle,
+    colorPrimaryText: c.action.primary,
+    colorPrimaryTextHover: c.action.primaryHover,
+    colorPrimaryTextActive: c.action.primaryActive,
+    colorLink: c.action.primary,
+    colorLinkHover: c.action.primaryHover,
+    colorLinkActive: c.action.primaryActive,
+    colorInfo: c.status.info.fg,
+    colorSuccess: c.status.success.fg,
+    colorSuccessBg: c.status.success.bg,
+    colorWarning: c.status.warning.fg,
+    colorWarningBg: c.status.warning.bg,
+    colorError: c.status.error.fg,
+    colorErrorHover: c.action.dangerHover,
+    colorErrorBg: c.status.error.bg,
+})
+
+/** The antd side of the design: controls sized and coloured as in the mockup, for every theme. */
+export function buildAntdTheme(t: ThemeTokens, mode: ThemeMode): ThemeConfig {
+    const c = t.color
+    // Form controls share colorBgContainer with cards/dialogs by default, so an input nested
+    // in a surface becomes invisible; fields and their option panels use background.input.
+    const field = {
+        colorBgContainer: c.background.input,
+        colorBgElevated: c.background.input,
+        colorBorder: c.border.default,
+        borderRadius: 5,
+        activeShadow: 'none',
+    }
+    return {
+        algorithm: [mode === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm, pinColors(c)],
+        token: {
+            colorPrimary: c.action.primary,
+            colorInfo: c.status.info.fg,
+            colorLink: c.action.primary,
+            colorSuccess: c.status.success.fg,
+            colorWarning: c.status.warning.fg,
+            colorError: c.status.error.fg,
+            colorText: c.text.primary,
+            colorTextSecondary: c.text.secondary,
+            colorTextTertiary: c.text.secondary,
+            // Read-only forms render their values as disabled fields; they must stay readable.
+            colorTextDisabled: c.text.secondary,
+            colorTextPlaceholder: c.text.disabled,
+            colorTextLightSolid: c.text.onAction,
+            colorBgLayout: c.background.app,
+            colorBgContainer: c.background.surface,
+            colorBgElevated: c.background.elevated,
+            colorBgMask: c.background.scrim,
+            colorBorder: c.border.default,
+            colorBorderSecondary: c.border.subtle,
+            colorSplit: c.border.subtle,
+            colorFillSecondary: c.background.subtle,
+            colorFillTertiary: c.background.hover,
+            colorFillQuaternary: c.background.hover,
+            controlItemBgHover: c.action.primarySubtle,
+            controlItemBgActive: c.action.primarySubtle,
+            controlOutline: c.action.primarySubtle,
+            fontFamily: t.typography.fontFamily.body,
+            fontFamilyCode: t.typography.fontFamily.mono,
+            fontSize: 13,
+            borderRadius: t.radius.md,
+            borderRadiusSM: t.radius.sm,
+            borderRadiusLG: t.radius.lg,
+            boxShadow: t.shadow.md,
+            boxShadowSecondary: t.shadow.md,
+        },
+        components: {
+            Button: {
+                defaultShadow: 'none',
+                primaryShadow: 'none',
+                dangerShadow: 'none',
+                defaultBorderColor: c.border.subtle,
+                defaultColor: c.text.primary,
+                defaultBg: c.background.surface,
+                contentFontSize: 12.5,
+                contentFontSizeSM: 12,
+                paddingInline: 10,
+                paddingInlineSM: 7,
+                textHoverBg: c.action.primarySubtle,
+                primaryColor: c.text.onAction,
+            },
+            Segmented: {
+                trackBg: c.background.subtle,
+                trackPadding: 3,
+                itemColor: c.text.secondary,
+                itemHoverColor: c.text.primary,
+                itemHoverBg: 'transparent',
+                itemActiveBg: 'transparent',
+                itemSelectedBg: c.background.surface,
+                itemSelectedColor: c.text.primary,
+                borderRadius: 7,
+                borderRadiusSM: 5,
+                borderRadiusXS: 5,
+                fontSize: 12.5,
+                fontSizeSM: 12.5,
+            },
+            Tabs: {
+                itemColor: c.text.secondary,
+                itemHoverColor: c.text.primary,
+                itemSelectedColor: c.text.primary,
+                itemActiveColor: c.text.primary,
+                inkBarColor: c.action.primary,
+                titleFontSize: 12.5,
+                titleFontSizeSM: 12.5,
+                horizontalItemPadding: '8px 10px',
+                horizontalItemPaddingSM: '8px 10px',
+                horizontalItemGutter: 2,
+            },
+            Table: {
+                headerBg: c.background.hover,
+                headerColor: c.text.secondary,
+                headerSplitColor: 'transparent',
+                borderColor: c.border.subtle,
+                rowHoverBg: c.background.hover,
+                rowSelectedBg: c.action.primarySubtle,
+                rowSelectedHoverBg: c.action.primarySubtle,
+                cellPaddingBlock: 7,
+                cellPaddingInline: 10,
+                cellPaddingBlockSM: 5,
+                cellPaddingInlineSM: 8,
+                cellFontSize: 12.5,
+                cellFontSizeSM: 12.5,
+                headerBorderRadius: 0,
+            },
+            Input: field,
+            InputNumber: field,
+            Select: { ...field, optionSelectedBg: c.action.primarySubtle, optionActiveBg: c.background.hover },
+            DatePicker: field,
+            Cascader: field,
+            TreeSelect: field,
+            Mentions: field,
+            Checkbox: { colorPrimary: c.action.primary },
+            Tooltip: { fontSize: 12 },
+            Modal: {
+                contentBg: c.background.surface,
+                headerBg: c.background.surface,
+                footerBg: c.background.surface,
+                titleFontSize: 15,
+            },
+            Popover: { colorBgElevated: c.background.surface },
+            Dropdown: { controlItemBgHover: c.action.primarySubtle, controlItemBgActive: c.action.primarySubtle },
+            Menu: {
+                itemHoverBg: c.action.primarySubtle,
+                itemSelectedBg: c.action.primarySubtle,
+                itemSelectedColor: c.action.primary,
+            },
+            Tag: { defaultBg: c.background.subtle, defaultColor: c.text.secondary },
+            Card: { headerFontSize: 14, boxShadowTertiary: t.shadow.sm },
+        },
+    }
+}

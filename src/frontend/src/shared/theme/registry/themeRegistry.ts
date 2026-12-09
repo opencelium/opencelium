@@ -1,6 +1,7 @@
 import type { SidebarSeed, ThemeFontFamily } from '@shared/theme/buildTheme'
 import { CI_SEEDS, createCiPalette } from '@shared/theme/palette/ciPalette'
 import { createCustomPalette } from '@shared/theme/palette/customPalette'
+import { CI_DESIGN_PALETTE, DESIGN_FONT, type DesignPalette } from '@shared/theme/palette/designPalette'
 import type { Palette } from '@shared/theme/palette/types'
 import { readCustomThemeSeeds, readSystemThemeSeeds } from '@shared/theme/themeStorage'
 import type { ThemeMode } from '@shared/theme/types'
@@ -16,6 +17,8 @@ export type ThemeDefinition = {
     fontFamily?: ThemeFontFamily
     /** Own sidebar surface color; the sidebar follows the theme surface when absent. */
     sidebar?: SidebarSeed
+    /** Finished design values; the CI themes carry the mockup's palette value for value. */
+    design?: DesignPalette
 }
 
 export class ThemeRegistry {
@@ -75,7 +78,8 @@ export const themeRegistry = new ThemeRegistry()
 
 // OpenCelium Corporate Identity themes (Open Sans is the corporate font; the
 // sidebar carries the brand slate, same tone the landing page uses for sections).
-const CI_FONT: ThemeFontFamily = { body: "'Open Sans', Inter, system-ui, sans-serif" }
+// Their colours are the design mockup's palette ("Workflow-Editor Ansichten").
+const CI_FONT: ThemeFontFamily = { body: DESIGN_FONT }
 const CI_SIDEBAR: SidebarSeed = { bg: CI_SEEDS.neutral }
 themeRegistry.register({
     id: 'ci-light',
@@ -85,6 +89,7 @@ themeRegistry.register({
     palette: createCiPalette('light'),
     fontFamily: CI_FONT,
     sidebar: CI_SIDEBAR,
+    design: CI_DESIGN_PALETTE.light,
 })
 themeRegistry.register({
     id: 'ci-dark',
@@ -94,6 +99,7 @@ themeRegistry.register({
     palette: createCiPalette('dark'),
     fontFamily: CI_FONT,
     sidebar: CI_SIDEBAR,
+    design: CI_DESIGN_PALETTE.dark,
 })
 
 // A previously saved user theme re-registers itself on startup so it shows up
