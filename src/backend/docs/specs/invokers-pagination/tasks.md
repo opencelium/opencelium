@@ -20,7 +20,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. Expect the errors `pagination-attribute-not-allowed` and `unknown-target` at the pagination.
 - **Size:** approximately 200 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(invoker): examine the paths of a pagination
 - **Criteria:** IVP-05
