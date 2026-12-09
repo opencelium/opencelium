@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start the core jar on a scratch MongoDB and get a session JWT of the admin with curl. 2. Upload 2 example invoker files to `POST /api/invokers` as a multipart request. 3. Send `GET /api/invokers/{key}` with each key of the upload result. 4. Each file gives `created`, and each read gives the JSON form of its file.
 - **Size:** approximately 500 lines. Above the target of 400: the storage mapping and the repository have no user without the upload, and the read is their smallest second user.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): report invalid invoker files and refuse uploads over a limit
 - **Criteria:** INV-02, INV-04 (the tests of the ZIP limits are in task 3)

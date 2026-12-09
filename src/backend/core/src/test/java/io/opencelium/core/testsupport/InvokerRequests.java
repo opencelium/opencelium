@@ -1,0 +1,68 @@
+package io.opencelium.core.testsupport;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+import com.jayway.jsonpath.JsonPath;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockPart;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
+ * request, the read of an invoker by its invoker key, and the check of an invoker file.
+ */
+public final class InvokerRequests {
+
+	public static final String PATH = "/api/invokers";
+
+	public static final String CHECK_PATH = "/api/invokers/check";
+
+	/**
+	 * The name of a file part of an upload when a test gives none. The upload reads each part of the request as a
+	 * file, whatever its name, so the name of a part does not select it.
+	 */
+	public static final String FILE_PART = "files";
+
+	private InvokerRequests() {
+	}
+
+	/** An XML file of an upload in the part {@value #FILE_PART}, with the file name and the text in UTF-8. */
+	public static MockPart xmlFile(String fileName, String text) {
+		return xmlFile(FILE_PART, fileName, text);
+	}
+
+	/** An XML file of an upload in the part with the name, with the file name and the text in UTF-8. */
+	public static MockPart xmlFile(String partName, String fileName, String text) {
+		return new MockPart(partName, fileName, text.getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_XML);
+	}
+
+	/** An upload of the files, in their order, as a multipart request with the session JWT as the bearer token. */
+	public static MvcTestResult upload(MockMvcTester mvc, String sessionJwt, MockPart... files) {
+		return mvc.post().uri(PATH).multipart().part(files)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/** The invoker keys of the items of an upload result, in the order of the items. */
+	public static List<String> keysOf(MvcTestResult upload) {
+		assertThat(upload).as("the upload").hasStatusOk();
+		return JsonPath.read(LoginRequests.bodyOf(upload), "$[*].key");
+	}
+
+	/** A read of the invoker with the invoker key, with the session JWT as the bearer token. */
+	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/** A check of the invoker file, with the session JWT as the bearer token. */
+	public static MvcTestResult check(MockMvcTester mvc, String sessionJwt, String file) {
+		return mvc.post().uri(CHECK_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_XML).content(file.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+}

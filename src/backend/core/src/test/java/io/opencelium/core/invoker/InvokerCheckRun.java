@@ -7,6 +7,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
@@ -15,8 +16,8 @@ import static org.mockito.Mockito.mock;
 
 /**
  * The check of 1 invoker file for the tests of the rules: a changed example file, its errors as the check result gives
- * them, or its JSON form. The check result and its errors are package-private, so the helper is in the package of the
- * check and not in {@code testsupport}.
+ * them, its JSON form, or its invoker model. The check result and its errors are package-private, so the helper is
+ * in the package of the check and not in {@code testsupport}.
  */
 final class InvokerCheckRun {
 
@@ -93,6 +94,13 @@ final class InvokerCheckRun {
 		CheckResult result = CHECK.check(file.getBytes(StandardCharsets.UTF_8));
 		assertThat(result.errors()).as("the errors of the file").isEmpty();
 		return EXACT.readTree(JSON.writeValueAsString(InvokerCheckController.CheckResponse.of(result))).get("invoker");
+	}
+
+	/** @return the invoker model in the check result of the file; the file must be valid */
+	static Invoker modelOf(String file) {
+		CheckResult result = CHECK.check(file.getBytes(StandardCharsets.UTF_8));
+		assertThat(result.errors()).as("the errors of the file").isEmpty();
+		return result.invoker();
 	}
 
 	/** @return the example file with 1 part changed; the part occurs 1 time in the example file */

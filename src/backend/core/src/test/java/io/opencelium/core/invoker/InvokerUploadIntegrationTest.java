@@ -1,0 +1,178 @@
+package io.opencelium.core.invoker;
+
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.bson.Document;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.InvokerRequests;
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.fixture.InvokerFiles;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * An OpenCelium user uploads valid invoker files to {@code POST /api/invokers} as a multipart request. The upload
+ * result has the status code 200 and 1 item for each file, in the order of the upload. The item of a valid file has
+ * the file name, the invoker name, a new invoker key and the result {@code created}, and nothing more. Core keeps each
+ * invoker as a document of the collection {@code invokers}: the invoker key is its ID, the OpenCelium user is its
+ * owner, the revision is 1, the ACL is empty, and the tenant is the current tenant. An invoker key is a random value of
+ * 128 bits in base64url, so 2 invokers never get 1 invoker key. The upload reads each file part of the request,
+ * whatever its name. No log line holds a text of a file at the upload and at the read of the invoker, also with the
+ * log of the web layer at the level TRACE and the log of the data access of Spring and of core at the level DEBUG, as
+ * an operator can set them.
+ */
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+class InvokerUploadIntegrationTest {
+
+	private static final String COLLECTION = "invokers";
+
+	/**
+	 * The log of the web layer of Spring. At the level TRACE it writes the whole text form of each request body and
+	 * each response body, and at DEBUG only its first 100 characters, so the test sets TRACE.
+	 */
+	private static final String WEB_LOGGER = "org.springframework.web";
+
+	/**
+	 * The loggers that an operator sets to DEBUG to follow a request: none of them may show a text of a file. The log
+	 * of the MongoDB driver is not in the list: at DEBUG the driver writes each command document that it sends, so also
+	 * each stored invoker, and core sets no limit for the length of a document in these lines.
+	 */
+	private static final List<String> DEBUG_LOGGERS = List.of("org.springframework.data.mongodb", "io.opencelium");
+
+	/** A base64url text of 16 bytes: 22 characters, with or without the padding. */
+	private static final String KEY_FORM = "[A-Za-z0-9_-]{22}(==)?";
+
+	private static final int KEY_BYTES = 16;
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, InvokerUploadIntegrationTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	MongoTemplate mongo;
+
+	@Autowired
+	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
+
+	@Test
+	void uploadGivesCreatedAndANewInvokerKeyForEachFileInTheOrderOfTheUploadWhenTwoValidFilesArriveInTwoParts()
+			throws Exception {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+				InvokerRequests.xmlFile("files", "every-part.xml", InvokerFiles.eachPart("")),
+				InvokerRequests.xmlFile("invoker", "desk.xml", InvokerFiles.example()));
+
+		assertThat(upload).hasStatusOk();
+		List<String> keys = InvokerRequests.keysOf(upload);
+		assertThat(keys).as("the invoker keys").hasSize(2).doesNotHaveDuplicates()
+			.allSatisfy(InvokerUploadIntegrationTest::assertKeyForm);
+		String expected = "[" + item("every-part.xml", keys.get(0), "Every Part Desk") + ", "
+				+ item("desk.xml", keys.get(1), "Example Desk") + "]";
+		JSONAssert.assertEquals(expected, LoginRequests.bodyOf(upload), JSONCompareMode.STRICT);
+	}
+
+	@Test
+	void uploadKeepsEachInvokerWithTheOpenCeliumUserAsItsOwnerWhenTheFilesAreValid() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+
+		MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+				InvokerRequests.xmlFile("desk.xml", InvokerFiles.example()),
+				InvokerRequests.xmlFile("tracker.xml", InvokerFiles.paginationExample()));
+
+		List<String> keys = InvokerRequests.keysOf(upload);
+		Map<String, String> names = new LinkedHashMap<>();
+		names.put(keys.get(0), "Example Desk");
+		names.put(keys.get(1), "Example Issue Tracker");
+		names.forEach((key, name) -> {
+			Document stored = mongo.getCollection(COLLECTION).find(new Document("_id", key)).first();
+			assertThat(stored).as("the document of the invoker key %s", key).isNotNull();
+			assertThat(stored.get("owner")).as("the owner").isEqualTo(user.userId());
+			assertThat(stored.get("tenantId")).as("the tenant").isEqualTo(TenantId.SELF_HOST.value());
+			assertThat(stored.get("name")).as("the invoker name").isEqualTo(name);
+			assertThat(stored.get("revision")).as("the revision").isInstanceOf(Number.class);
+			assertThat(((Number) stored.get("revision")).longValue()).as("the revision").isEqualTo(1L);
+			assertThat(stored.getList("acl", Object.class)).as("the ACL entries").isEmpty();
+			assertThat(stored.get("invoker")).as("the parts of the invoker").isInstanceOf(Map.class);
+		});
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void uploadAndReadWriteNoTextOfTheFileToTheLogWhenTheWebLogIsAtTraceAndTheDataAccessAndCoreLogsAreAtDebug(
+			CapturedOutput output) {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String marker = InvokerFiles.marker();
+		Map<String, LogLevel> levels = new LinkedHashMap<>();
+		levels.put(WEB_LOGGER, LogLevel.TRACE);
+		DEBUG_LOGGERS.forEach(logger -> levels.put(logger, LogLevel.DEBUG));
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		Map<String, LogLevel> configured = new LinkedHashMap<>();
+		levels.keySet().forEach(logger -> configured.put(logger,
+				logging.getLoggerConfiguration(logger).getConfiguredLevel()));
+		try {
+			levels.forEach(logging::setLogLevel);
+			levels.forEach((logger, level) -> assertThat(logging.getLoggerConfiguration(logger).getEffectiveLevel())
+				.as("the level of the log %s", logger).isEqualTo(level));
+			MvcTestResult upload = InvokerRequests.upload(mvc, user.sessionJwt(),
+					InvokerRequests.xmlFile("every-part.xml", InvokerFiles.eachPart(marker)));
+			List<String> keys = InvokerRequests.keysOf(upload);
+			assertThat(keys).as("the invoker keys").hasSize(1);
+			MvcTestResult read = InvokerRequests.read(mvc, user.sessionJwt(), keys.get(0));
+			assertThat(read).as("the read of the owner").hasStatusOk();
+		}
+		finally {
+			configured.forEach(logging::setLogLevel);
+		}
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	private static void assertKeyForm(String key) {
+		assertThat(key).as("the invoker key").matches(KEY_FORM);
+		assertThat(Base64.getUrlDecoder().decode(key)).as("the bytes of the invoker key").hasSize(KEY_BYTES);
+	}
+
+	/** The JSON text of the item of a valid file in the upload result. */
+	private static String item(String file, String key, String name) {
+		return "{ \"file\": \"" + file + "\", \"key\": \"" + key + "\", \"name\": \"" + name
+				+ "\", \"result\": \"created\" }";
+	}
+
+}

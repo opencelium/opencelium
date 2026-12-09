@@ -2,7 +2,10 @@ package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
@@ -12,7 +15,11 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.setup.steps.SetupContext;
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.fixture.TotpFixture;
+import io.opencelium.core.testsupport.fixture.UserFixture;
+import io.opencelium.core.user.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -296,6 +303,35 @@ public final class LoginRequests {
 	/** The JSON body of an end of TOTP; the password and the code must need no JSON escape. */
 	public static String totpDisableBody(String password, String code) {
 		return "{\"password\": \"" + password + "\", \"code\": \"" + code + "\"}";
+	}
+
+	/**
+	 * Stores a new OpenCelium user without a role, with a username and a password that no other test uses, and logs it
+	 * in with the local login. A test that logs in a new user for each case keeps the data of 2 cases of 1 class
+	 * apart.
+	 */
+	public static LoggedInUser logInANewUser(MockMvcTester mvc, TenantRunner tenantRunner, TenantDocuments documents) {
+		String username = "user" + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong());
+		String password = "Pw-" + UUID.randomUUID();
+		UserDocument user = UserFixture.aUser(username, password).storeIn(tenantRunner, documents);
+		MvcTestResult login = logIn(mvc, username, password);
+		assertThat(login).as("the login of the user %s", username).hasStatusOk();
+		return new LoggedInUser(user.id(), sessionJwtOf(login));
+	}
+
+	/**
+	 * An OpenCelium user with a session.
+	 *
+	 * @param userId     the ID of the OpenCelium user
+	 * @param sessionJwt the session JWT of its login
+	 */
+	public record LoggedInUser(String userId, String sessionJwt) {
+
+		@Override
+		public String toString() {
+			return "LoggedInUser[userId=" + userId + "]";
+		}
+
 	}
 
 }
