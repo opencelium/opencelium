@@ -231,7 +231,33 @@ enum CheckErrorCode {
 
 	/** A required parameter, header or field of the request of an authentication step has no default value. */
 	MISSING_STEP_DEFAULT("missing-step-default", "An authentication step runs without input, "
-			+ "so each of its required parameters, headers and fields has a default value.");
+			+ "so each of its required parameters, headers and fields has a default value."),
+
+	/** A pagination has an attribute that its paging kind does not permit. */
+	PAGINATION_ATTRIBUTE_NOT_ALLOWED("pagination-attribute-not-allowed",
+			"The paging kind does not permit this attribute. Only offset, page and cursor have a target "
+					+ "(param, header or field), and only cursor and link have next."),
+
+	/** A pagination of the kind {@code offset}, {@code page} or {@code cursor} has no target. */
+	MISSING_TARGET("missing-target",
+			"A pagination of the kind offset, page or cursor has a target: param, header or field."),
+
+	/** A pagination of the kind {@code cursor} or {@code link} has no {@code next}. */
+	MISSING_NEXT("missing-next", "A pagination of the kind cursor or link has the attribute next."),
+
+	/** A pagination has a second or a third target. */
+	EXTRA_TARGET("extra-target", "A pagination has 1 target only: param, header or field."),
+
+	/** The target of a pagination names no parameter, header or field of the request of its operation. */
+	UNKNOWN_TARGET("unknown-target", "The target names no parameter, header or field of the request. "
+			+ "A field target is the names of the parent fields and the field, with . between them."),
+
+	/** A {@code param} target names a parameter that is not a query parameter. */
+	TARGET_NOT_QUERY("target-not-query", "A param target names a query parameter of the request."),
+
+	/** The target of an {@code offset} or {@code page} pagination has no type or default value that fits. */
+	INVALID_START_VALUE("invalid-start-value", "The target of an offset or page pagination has the type integer "
+			+ "or no type, and a whole number of 0 or more as its default value.");
 
 	private final String code;
 

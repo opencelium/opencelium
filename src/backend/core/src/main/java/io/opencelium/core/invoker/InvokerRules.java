@@ -20,7 +20,7 @@ final class InvokerRules {
 	private final List<RuleSet> ruleSets = List.of(new IdAndItemRules(), new ItemKindRules(), new StepReferenceRules(),
 			new ReferenceCycleRules(), new AuthenticationStepRules(), new PlaceholderAndUrlRules(),
 			new ParameterRules(), new HeaderRules(), new BodyRules(), new FieldRules(), new ResponseRules(),
-			new ErrorConditionRules(), new TestOperationRules());
+			new ErrorConditionRules(), new TestOperationRules(), new PaginationRules());
 
 	InvokerRules(InvokerFormat format) {
 		this.format = format;
