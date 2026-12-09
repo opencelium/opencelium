@@ -15,8 +15,9 @@ import io.opencelium.core.auth.UserPrincipal;
 /**
  * The invokers of an OpenCelium user: the upload of invoker files and the read of 1 invoker. An upload checks each file
  * in its order, and it keeps the invoker of each valid file with the OpenCelium user as its owner. Each invoker gets
- * its own invoker key. A file with errors is kept nowhere and does not stop the upload of the next file. A read gives
- * an invoker only to its owner, so the invoker of another owner and a key that no invoker has give the same result.
+ * its own invoker key. A file with errors, and a file above the limit of the setting {@value InvokerConfig#MAX_SIZE_MB},
+ * is kept nowhere and does not stop the upload of the next file. A read gives an invoker only to its owner, so the
+ * invoker of another owner and a key that no invoker has give the same result.
  */
 @Service
 final class InvokerService {
@@ -44,14 +45,17 @@ final class InvokerService {
 	}
 
 	/**
+	 * The size limit is read once for the whole upload, so that 1 limit applies to each file of it.
+	 *
 	 * @param owner the OpenCelium user who uploads; the owner of each new invoker
 	 * @param files the invoker files in the order of the upload
 	 * @return 1 result for each file, in the same order
 	 */
 	List<UploadResult> upload(UserPrincipal owner, List<InvokerFile> files) {
+		long maxFileBytes = checks.maxFileBytes();
 		List<UploadResult> results = new ArrayList<>(files.size());
 		for (InvokerFile file : files) {
-			results.add(upload(owner, file));
+			results.add(upload(owner, file, maxFileBytes));
 		}
 		return results;
 	}
@@ -66,7 +70,10 @@ final class InvokerService {
 			.map(stored -> InvokerStorageMapping.toInvoker(stored.invoker()));
 	}
 
-	private UploadResult upload(UserPrincipal owner, InvokerFile file) {
+	private UploadResult upload(UserPrincipal owner, InvokerFile file, long maxFileBytes) {
+		if (file.content().length > maxFileBytes) {
+			return new UploadResult.Invalid(file.name(), List.of(CheckError.ofFile(CheckErrorCode.INVOKER_TOO_LARGE)));
+		}
 		CheckResult checked = checks.check(file.content());
 		if (!checked.valid()) {
 			return new UploadResult.Invalid(file.name(), checked.errors());

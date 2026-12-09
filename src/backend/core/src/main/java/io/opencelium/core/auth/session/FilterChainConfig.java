@@ -1,8 +1,10 @@
 package io.opencelium.core.auth.session;
 
+import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 
+import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -27,8 +29,10 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.session.DisableEncodeUrlFilter;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatchers;
+import org.springframework.util.StringUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.auth.AuthError;
@@ -45,6 +49,9 @@ class FilterChainConfig {
 
 	/** The error page of Spring Boot: an error of an open endpoint must reach it without a login. */
 	private static final String ERROR_PATH = "/error";
+
+	/** The start of each multipart media type, for example {@code multipart/form-data}. */
+	private static final String MULTIPART_PREFIX = "multipart/";
 
 	/**
 	 * The login-code chain matches the exchange endpoint, with each method, and comes before the refresh chain and the
@@ -105,6 +112,10 @@ class FilterChainConfig {
 	 * A request that a permission rule of the access control refuses gets the answer of {@link #denial}: the rules run
 	 * before the code of an endpoint, so the chain writes that response for each endpoint.
 	 * <p>
+	 * A multipart request to an open endpoint gets the answer of {@link #multipartRefusal}, from the first filter of the
+	 * chain. No open endpoint takes a multipart body, and the servlet container reads a whole multipart body into
+	 * memory when anything asks it for a parameter or a part, so a caller without a token must never reach that read.
+	 * <p>
 	 * The chain adds the bearer-token filter of Spring Security itself. The resource-server configurer of Spring
 	 * Security would also open an endpoint with the metadata of the resource, and core opens no endpoint that a
 	 * feature does not declare.
@@ -122,32 +133,62 @@ class FilterChainConfig {
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(new ProviderManager(tokens.sessionJwts()),
 				bearerTokens);
 		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
+		JsonMapper problems = problemMapper(jsonMapper);
 		return http
 				.authorizeHttpRequests(requests -> requests.requestMatchers(open).permitAll()
 						.requestMatchers(ERROR_PATH).permitAll().anyRequest().authenticated())
+				.addFilterBefore(multipartRefusal(open, problems), DisableEncodeUrlFilter.class)
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse)
-					.accessDeniedHandler(denial(jsonMapper)))
+					.accessDeniedHandler(denial(problems)))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.csrf(AbstractHttpConfigurer::disable).logout(AbstractHttpConfigurer::disable).build();
 	}
 
 	/**
 	 * The answer to a request that a permission rule refuses: the status code 403 and the error {@code access-denied}
-	 * in the problem-details form, the same form as the errors that an endpoint writes: the path of the request is
-	 * the instance, and the JSON mapper of the application writes it with the mix-in that Spring MVC uses for a
-	 * problem detail, so the error code is a field of its own.
+	 * in the problem-details form, the same form as the errors that an endpoint writes.
 	 */
-	private static AccessDeniedHandler denial(JsonMapper jsonMapper) {
-		JsonMapper problems = jsonMapper.rebuild().addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class)
-			.build();
-		return (request, response, refusal) -> {
-			ProblemDetail problem = AuthError.ACCESS_DENIED.problem();
-			problem.setInstance(URI.create(request.getRequestURI()));
-			response.setStatus(problem.getStatus());
-			response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-			problems.writeValue(response.getOutputStream(), problem);
+	private static AccessDeniedHandler denial(JsonMapper problems) {
+		return (request, response, refusal) -> writeProblem(problems, AuthError.ACCESS_DENIED, request, response);
+	}
+
+	/**
+	 * The filter that refuses a request with a {@code multipart/} media type to an open endpoint, with the status code
+	 * 415 and the error {@code unsupported-media-type} in the problem-details form. It reads only the header of the
+	 * media type and the method and the path of the request, and it never asks for a parameter, a part or the body.
+	 * Another request goes on to the next filter, also a multipart request to an endpoint that needs a session JWT: its
+	 * endpoint can take files, and the chain refuses it without a token before any read.
+	 */
+	private static Filter multipartRefusal(RequestMatcher open, JsonMapper problems) {
+		return (request, response, chain) -> {
+			HttpServletRequest httpRequest = (HttpServletRequest) request;
+			if (StringUtils.startsWithIgnoreCase(httpRequest.getContentType(), MULTIPART_PREFIX)
+					&& open.matches(httpRequest)) {
+				writeProblem(problems, AuthError.UNSUPPORTED_MEDIA_TYPE, httpRequest, (HttpServletResponse) response);
+			}
+			else {
+				chain.doFilter(request, response);
+			}
 		};
+	}
+
+	/**
+	 * The JSON mapper of the application with the mix-in that Spring MVC uses for a problem detail, so that the error
+	 * code is a field of its own.
+	 */
+	private static JsonMapper problemMapper(JsonMapper jsonMapper) {
+		return jsonMapper.rebuild().addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class).build();
+	}
+
+	/** Writes the error as the response; the path of the request is the instance of the problem detail. */
+	private static void writeProblem(JsonMapper problems, AuthError error, HttpServletRequest request,
+			HttpServletResponse response) throws IOException {
+		ProblemDetail problem = error.problem();
+		problem.setInstance(URI.create(request.getRequestURI()));
+		response.setStatus(problem.getStatus());
+		response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+		problems.writeValue(response.getOutputStream(), problem);
 	}
 
 	/**

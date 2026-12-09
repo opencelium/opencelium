@@ -749,17 +749,28 @@ public final class InvokerFiles {
 	 * @param bytes the size of the file, at least the size of the example
 	 */
 	public static byte[] exampleOfSize(int bytes) {
-		int rootEnd = EXAMPLE.lastIndexOf(ROOT_END_TAG);
-		byte[] head = EXAMPLE.substring(0, rootEnd).getBytes(StandardCharsets.US_ASCII);
-		byte[] tail = EXAMPLE.substring(rootEnd).getBytes(StandardCharsets.US_ASCII);
+		return ofSize(EXAMPLE, bytes);
+	}
+
+	/**
+	 * The file with spaces before the end tag of its root element, so that it has exactly the number of bytes in
+	 * UTF-8. A well-formed file stays well-formed, and each text of the file stays in the first part of the bytes.
+	 *
+	 * @param file  an invoker file with the end tag of the root element {@code invoker}
+	 * @param bytes the size of the file, at least the size of the given file
+	 */
+	public static byte[] ofSize(String file, int bytes) {
+		int rootEnd = file.lastIndexOf(ROOT_END_TAG);
+		byte[] head = file.substring(0, rootEnd).getBytes(StandardCharsets.UTF_8);
+		byte[] tail = file.substring(rootEnd).getBytes(StandardCharsets.UTF_8);
 		if (bytes < head.length + tail.length) {
-			throw new IllegalArgumentException("The example has more than " + bytes + " bytes.");
+			throw new IllegalArgumentException("The file has more than " + bytes + " bytes.");
 		}
-		byte[] file = new byte[bytes];
-		System.arraycopy(head, 0, file, 0, head.length);
-		Arrays.fill(file, head.length, bytes - tail.length, (byte) ' ');
-		System.arraycopy(tail, 0, file, bytes - tail.length, tail.length);
-		return file;
+		byte[] sized = new byte[bytes];
+		System.arraycopy(head, 0, sized, 0, head.length);
+		Arrays.fill(sized, head.length, bytes - tail.length, (byte) ' ');
+		System.arraycopy(tail, 0, sized, bytes - tail.length, tail.length);
+		return sized;
 	}
 
 	/**

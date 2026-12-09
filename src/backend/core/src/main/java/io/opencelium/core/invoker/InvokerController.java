@@ -25,7 +25,8 @@ import io.opencelium.core.config.ApiPath;
  * the rules, and changes the result into a response. A session JWT is sufficient.
  * <p>
  * The upload takes a multipart request with 1 or more invoker files. Its response has 1 item for each file, in the
- * order of the request. The read gives the JSON form of 1 invoker to its owner.
+ * order of the request. An upload that breaks a limit gets its error response and keeps no invoker. The read gives the
+ * JSON form of 1 invoker to its owner.
  */
 @RestController
 class InvokerController {
@@ -50,15 +51,18 @@ class InvokerController {
 	}
 
 	/**
-	 * An unexpected error of the upload gets the error response {@code upload-failed}. The log line and the response
-	 * name no value of a file, because the text of an exception can hold one: the log line holds only the class of the
-	 * exception. The invokers of the files before the error stay.
+	 * A refused upload gets the error response of its limit. An unexpected error of the upload gets the error response
+	 * {@code upload-failed}. The log line and the response name no value of a file, because the text of an exception
+	 * can hold one: the log line holds only the class of the exception. The invokers of the files before the error stay.
 	 */
 	@PostMapping(PATH)
 	ResponseEntity<?> upload(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request) {
 		try {
 			List<UploadResult> results = invokers.upload(principal, reader.read(request));
 			return ResponseEntity.ok(results.stream().map(UploadItem::of).toList());
+		}
+		catch (UploadRefusedException refused) {
+			return refused.error().response();
 		}
 		catch (IOException | ServletException | RuntimeException failure) {
 			log.error("The upload of invoker files failed with an exception of the class "

@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** INV-01, INV-07. **Status:** done
 
 ## Task 2: feat(core): report invalid invoker files and refuse uploads over a limit
-- **Criteria:** INV-02, INV-04 (the tests of the ZIP limits are in task 3)
-- **Read:** plan: Interfaces and contracts (the error codes), plan decision 6, Risks; architecture: 6.4, decisions 19, 23, 37
-- **Function:** An upload keeps the valid files and gives `invalid` with the errors for each other file. An upload that breaks a limit gets its error response, and core keeps nothing.
-- **Tests:** InvokerUploadIntegrationTest (full application), InvokerUploadLimitsIntegrationTest (full application on a random port with Tomcat)
-- **Hand test:** 1. Upload 1 valid and 1 incorrect invoker file in 1 request. 2. Upload 101 invoker files in 1 request. 3. Upload a file of 21 MB. 4. The first upload keeps 1 invoker and lists the errors; the others give 400 and 413.
-- **Size:** approximately 200 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** INV-02, INV-04 (the tests of the ZIP limits are in task 3). **Status:** done
 
 ## Task 3: feat(core): upload invoker files in a zip file
 - **Criteria:** INV-01.4, INV-04 (the ZIP limits)

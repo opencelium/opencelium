@@ -93,7 +93,7 @@ The upload result has the item form of the spec. The warning `name-in-use` has a
 |---|---|
 | A ZIP file with a header that gives a small size unpacks to gigabytes | The upload reader counts the unpacked bytes and stops at 50 MB and 1 byte. It never uses the size of a header. |
 | The limits of INV-04 must hold before core keeps an invoker | The upload reader reads the ZIP file 2 times. The first pass counts the files and the bytes, and core keeps nothing. In the second pass, the invoker service checks and keeps each entry in turn. Thus only 1 entry is in memory at a time. |
-| 20 MB in memory for each upload | The security filter chain refuses a request without a session JWT before the multipart read. Many uploads of logged-in OpenCelium users at the same time can fill the memory, also of many tenants in the cloud mode. Accepted risk. |
+| 20 MB in memory for each upload | The security filter chain refuses a request without a session JWT before the multipart read. An open endpoint refuses a multipart request with 415 before a read. Many uploads at the same time can fill the memory. Accepted risk. |
 | The JDK ZIP reader refuses some valid ZIP files, for example a stored entry with a data descriptor | The result is `zip-unreadable`. The hand test uses ZIP files of macOS Finder and of Windows Explorer. |
 | A database error or `invoker-name-conflict` stops an upload after some files | The kept invokers stay. The response has no upload result, so a second upload gives `_2` names. 1 MongoDB server has no transaction. Accepted risk. |
 | In the cloud mode, the index of plan decision 3 is only in the database of the yml file | The open decision on the indexes also applies to the users and the sessions. Accepted risk until it closes. |

@@ -19,6 +19,13 @@ enum CheckErrorCode {
 	/** An element of the file is deeper than 64 levels. */
 	TOO_DEEP("too-deep", "The XML is deeper than 64 levels."),
 
+	/**
+	 * The file is larger than the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}. The error is about the whole
+	 * file, so it has no line number and no element path.
+	 */
+	INVOKER_TOO_LARGE("invoker-too-large",
+			"The invoker file is larger than the limit of the setting " + InvokerConfig.MAX_SIZE_MB + "."),
+
 	/** The invoker format has no element with this name at this place. */
 	UNKNOWN_ELEMENT("unknown-element", "The invoker format has no such element at this place."),
 

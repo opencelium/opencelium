@@ -29,6 +29,18 @@ class CheckErrorCodeTest {
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', textBlock = """
+			invoker-too-large | The invoker file is larger than the limit of the setting invokers.max-size-mb.
+			""")
+	void valuesHaveTheCodeWithItsFixedMessageWhenTheCodeIsTheErrorOfTheSizeLimitOfAFile(String code, String message) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.isEqualTo(message);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
 			unknown-element   | The invoker format has no such element at this place.
 			unknown-attribute | The invoker format has no such attribute for this element.
 			missing-element   | A mandatory element is missing.
