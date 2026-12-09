@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	conditionTreeToExpression,
 	getSourceFromField,
-	getStrayIterators,
 	validateConditionTreeWithErrors,
 } from './conditionBuilder.utils';
+import { getStrayIterators } from '@entities/globalVariable/lib/globalReference';
 import { generateTreeByExpression } from './conditionExpressionParser';
 import type { ConditionGroup, ConditionRule } from './conditionBuilder.types';
 

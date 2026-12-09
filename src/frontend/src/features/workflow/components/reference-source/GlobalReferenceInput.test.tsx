@@ -1,12 +1,15 @@
 import { useState, type ReactNode } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { GlobalOperandInput } from './GlobalOperandInput';
+import { GlobalReferenceInput } from './GlobalReferenceInput';
 
 // Provider-free stand-ins: the picker needs its scope provider and the API, neither is tested here.
 vi.mock('@entities/globalVariable/ui/picker/GlobalVariableSelect', () => ({
-	GlobalVariableSelect: ({ value, onChange }: { value?: string; onChange: (name: string) => void }) => (
-		<button data-testid="variable" onClick={() => onChange('other')}>{value ?? ''}</button>
+	GlobalVariableSelect: ({ value, onChange }: { value?: string; onChange: (name: string, item?: { kind: string }) => void }) => (
+		<>
+			<button data-testid="variable" onClick={() => onChange('other', { kind: 'CONSTANT' })}>{value ?? ''}</button>
+			<button data-testid="script" onClick={() => onChange('format', { kind: 'SCRIPT' })} />
+		</>
 	),
 }));
 vi.mock('@shared/i18n/hooks/useI18n', () => ({
@@ -17,10 +20,17 @@ vi.mock('@shared/ui/primitives/Tooltip', () => ({
 }));
 
 /** The rule that holds the operand: it keeps whatever the input writes, as the real one does. */
-function Host({ initial, iterators = [] }: { initial: string; iterators?: string[] }) {
+function Host({ initial, iterators = [], onPendingChange, onSubmit }: {
+	initial: string;
+	iterators?: string[];
+	onPendingChange?: (isPending: boolean) => void;
+	onSubmit?: () => void;
+}) {
 	const [value, setValue] = useState(initial);
 	return <>
-		<GlobalOperandInput value={value} side="left" iterators={iterators} onChange={setValue} />
+		<GlobalReferenceInput value={value} iterators={iterators} selectTestId="variable-select"
+			pathTestId="workflow-condition-global-path-left" onChange={setValue}
+			onPendingChange={onPendingChange} onSubmit={onSubmit} />
 		<output data-testid="operand">{value}</output>
 	</>;
 }
@@ -32,7 +42,7 @@ const type = (text: string) => {
 	fireEvent.change(pathInput(), { target: { value: text } });
 };
 
-describe('GlobalOperandInput', () => {
+describe('GlobalReferenceInput', () => {
 	it('shows the variable and its path apart', () => {
 		render(<Host initial="{{global.devices.new_devices}}" />);
 		expect(screen.getByTestId('variable').textContent).toBe('devices');
@@ -87,5 +97,40 @@ describe('GlobalOperandInput', () => {
 	it('has no path field before a variable is picked', () => {
 		render(<Host initial="" />);
 		expect(pathInput().disabled).toBe(true);
+	});
+
+	it('is the whole variable again once the path is cleared', () => {
+		render(<Host initial="{{global.devices.new_devices[0].hostname}}" />);
+		type('');
+		expect(operand()).toBe('{{global.devices}}');
+		expect(pathInput().getAttribute('aria-invalid')).toBe('false');
+	});
+
+	it('says while the typed path is not yet in the reference', () => {
+		const onPendingChange = vi.fn();
+		render(<Host initial="{{global.devices}}" onPendingChange={onPendingChange} />);
+		type('.new_devices[');
+		expect(onPendingChange).toHaveBeenLastCalledWith(true);
+		type('.new_devices[0]');
+		expect(onPendingChange).toHaveBeenLastCalledWith(false);
+		type('.new_devices[');
+		fireEvent.blur(pathInput());
+		expect(onPendingChange).toHaveBeenLastCalledWith(false);
+	});
+
+	it('submits on Enter in the path field', () => {
+		const onSubmit = vi.fn();
+		render(<Host initial="{{global.devices}}" onSubmit={onSubmit} />);
+		fireEvent.keyDown(pathInput(), { key: 'Enter', code: 'Enter', keyCode: 13, charCode: 13 });
+		expect(onSubmit).toHaveBeenCalledOnce();
+	});
+
+	it('drops the path and locks the field for a script, which has no value to walk', () => {
+		render(<Host initial="{{global.devices.new_devices}}" />);
+		fireEvent.click(screen.getByTestId('script'));
+		expect(operand()).toBe('{{global.format}}');
+		expect(pathInput().disabled).toBe(true);
+		fireEvent.click(screen.getByTestId('variable'));
+		expect(pathInput().disabled).toBe(false);
 	});
 });

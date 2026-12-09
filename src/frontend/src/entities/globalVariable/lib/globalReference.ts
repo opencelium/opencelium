@@ -60,6 +60,18 @@ export const globalPathIterators = (path: string): GlobalPathIterator[] =>
     }))
 
 /**
+ * The iterators the path of `reference` names that none of `iterators`, the loops around it, has:
+ * a run cannot fill them in. A quoted single letter is a key when no loop runs, so it never counts.
+ */
+export const getStrayIterators = (reference: string | undefined, iterators: readonly string[]): string[] => {
+    const parsed = reference ? parseGlobalReference(reference) : null
+    if (!parsed) return []
+    return globalPathIterators(parsed.path)
+        .filter((iterator) => !iterator.isQuoted && !iterators.includes(iterator.name))
+        .map((iterator) => iterator.name)
+}
+
+/**
  * Brings what a user typed into the shape of a path: `new_devices[0]` becomes `.new_devices[0]`,
  * a pasted whole reference keeps only its path. The result is not necessarily valid - an input
  * that is still half-typed stays as it is, so {@link isGlobalPath} has the last word.
