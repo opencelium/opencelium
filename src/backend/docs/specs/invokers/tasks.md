@@ -35,7 +35,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload an example invoker file. 2. Download it with `{"keys": ["<key>"]}`. 3. Download an unknown key. 4. The first download has equal content with the file; the second gives 404 and names the key.
 - **Size:** approximately 450 lines. Above the target of 400: the invoker writer has no smaller user than the download of 1 invoker.
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): download many invokers as a zip file
 - **Criteria:** INV-08, INV-09

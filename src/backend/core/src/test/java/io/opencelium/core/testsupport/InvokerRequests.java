@@ -1,7 +1,9 @@
 package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
@@ -14,13 +16,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
- * request, the read of an invoker by its invoker key, and the check of an invoker file.
+ * request, the read of an invoker by its invoker key, the download of invokers by their invoker keys, and the check of
+ * an invoker file.
  */
 public final class InvokerRequests {
 
 	public static final String PATH = "/api/invokers";
 
 	public static final String CHECK_PATH = "/api/invokers/check";
+
+	public static final String DOWNLOAD_PATH = "/api/invokers/download";
 
 	/**
 	 * The name of a file part of an upload when a test gives none. The upload reads each part of the request as a
@@ -42,6 +47,14 @@ public final class InvokerRequests {
 	/** An XML file of an upload in the part with the name, with the file name and the text in UTF-8. */
 	public static MockPart xmlFile(String partName, String fileName, String text) {
 		return new MockPart(partName, fileName, text.getBytes(StandardCharsets.UTF_8), MediaType.APPLICATION_XML);
+	}
+
+	/**
+	 * An XML file of an upload in the part {@value #FILE_PART}, with the file name and the bytes, for example the bytes
+	 * of a download.
+	 */
+	public static MockPart xmlFile(String fileName, byte[] content) {
+		return new MockPart(FILE_PART, fileName, content, MediaType.APPLICATION_XML);
 	}
 
 	/** An upload of the files, in their order, as a multipart request with the session JWT as the bearer token. */
@@ -79,6 +92,25 @@ public final class InvokerRequests {
 	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	/**
+	 * A download of the invokers with the invoker keys, with the body {@code {"keys": [...]}} and the session JWT as the
+	 * bearer token. The keys must need no JSON escape.
+	 */
+	public static MvcTestResult download(MockMvcTester mvc, String sessionJwt, String... keys) {
+		String body = Arrays.stream(keys).map(key -> "\"" + key + "\"")
+			.collect(Collectors.joining(", ", "{\"keys\": [", "]}"));
+		return downloadWithBody(mvc, sessionJwt, body);
+	}
+
+	/**
+	 * A download with the text as the JSON body, also a body that is not 1 of the 2 forms of a download, and the
+	 * session JWT as the bearer token.
+	 */
+	public static MvcTestResult downloadWithBody(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.post().uri(DOWNLOAD_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 
 	/** A check of the invoker file, with the session JWT as the bearer token. */
