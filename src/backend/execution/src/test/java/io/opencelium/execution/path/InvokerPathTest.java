@@ -90,6 +90,16 @@ class InvokerPathTest {
 	}
 
 	/**
+	 * The reader of Jayway JsonPath takes a last {@code [} for the end of the path and reads the steps before it, so
+	 * the path would read as another text than it has.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$.issues[", "body.$.a.b[", "header.$.a[", "body.$['a'][", "body.$[0][" })
+	void parseThrowsIllegalArgumentExceptionWhenThePathEndsWithAnOpeningBracket(String text) {
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	/**
 	 * The reader of Jayway JsonPath names a part of the path in some messages, for example the text of a broken
 	 * filter or the name of a function; a refusal of the dialect gives none of it, also not in a cause.
 	 */

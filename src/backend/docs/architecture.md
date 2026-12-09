@@ -106,7 +106,7 @@ The module `execution` is the engine library. It is identical in the 2 applicati
 | **State machine** | The execution states, the checkpoints, and the graph reconstruction (decision 12). | `execution.state` |
 | **Debugger** | Debug sessions, breakpoints, pause and continue. | `execution.debug` |
 | **Request Builder** | It evaluates the OCEL expressions and builds the request. HTTP(S) through Spring RestClient is the first protocol. The design permits other protocols. | `execution.request` |
-| **Path dialect** | It parses a path of an invoker: `body.$` or `header.$`, then a JSONPath of the Jayway dialect without the filter `=~`. It uses Jayway JsonPath and refuses a path outside the dialect (decision 37). The invoker check of core and the engine read each path through it. It also reads a step reference: the step ID and the path (decision 38). | `execution.path` |
+| **Path dialect** | It parses a path of an invoker: `body.$` or `header.$`, then a JSONPath of the Jayway dialect without the filter `=~`. It uses Jayway JsonPath and refuses a path outside the dialect (decision 37). It also tells if a path is a definite path, a path that names 1 place (decision 39). The invoker check of core and the engine read each path through it. It also reads a step reference: the step ID and the path (decision 38). | `execution.path` |
 | **Execution logger** | The log stream of one execution. It writes the stream to local files (the spool) and sends it as events. | `execution.logging` |
 
 ### 3.4 Level 2: core

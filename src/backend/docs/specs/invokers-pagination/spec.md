@@ -34,7 +34,8 @@ The feature adds the `pagination` element to the invoker format. The check endpo
 | `total` | The number of array elements of the full list | Optional | Optional | Optional | Optional |
 | `more` | `false` for the last page | Optional | Optional | Optional | Optional |
 
-- Each path of `pagination` is a **definite path**: it names 1 place. Thus it has no `*`, no `..`, no filter, no slice and no list of names or indexes.
+- An attribute that the paging kind does not permit has only 1 error. The check does not examine it as a target or as a path.
+- Each path of `pagination` is a **definite path**: it names 1 place. Thus it has no `*`, no `..`, no filter, no slice and no list of names or indexes. It also has no function, for example `length()`, because the result of a function is not a place in the response.
 - The **page array** is the value at `items`. An `items` path is a `body.$` path, and it reads an XML body in its JSON form, with `@name` and `#text`.
 - No value and null give an empty page array. A value that is not an array is a page array with 1 array element, for example an XML list of 1 element.
 - `total` gives a whole number, and `more` gives `true` or `false`. A text gives the same value, because a header value is always text, for example `"120"` or `"false"`.
