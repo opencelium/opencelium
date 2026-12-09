@@ -122,6 +122,18 @@ describe('buildInvokerXml', () => {
         expect(operation.response.fail.body).toBeNull()
     })
 
+    it('writes an array body as the fields of one element, also when they are wrapped in a list', () => {
+        const element = { id: '', name: '' }
+        const arrayBody = (bodyJson: unknown) => buildInvokerXml({ ...(mapInvokerToForm(invoker) as unknown as Record<string, unknown>),
+            operations: [{ ...(mapInvokerToForm(invoker) as unknown as { operations: Record<string, unknown>[] }).operations[0],
+                response: { success: { status: '200', headersJson: '{}', format: 'json', data: 'raw', type: 'array',
+                    bodyJson: JSON.stringify(bodyJson) } } }] })
+        for (const bodyJson of [element, [element]]) {
+            const success = readInvoker(arrayBody(bodyJson)).operations[0].response.success
+            expect(success.body).toEqual({ data: 'raw', format: 'json', type: 'array', fields: element })
+        }
+    })
+
     it('writes required data as the backend reads it', () => {
         expect(read.requiredData).toEqual([
             { name: 'url', type: 'string', visibility: 'public', value: '' },

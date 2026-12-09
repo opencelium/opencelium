@@ -9,10 +9,11 @@ const isBodyTypeValid = (body: BodyConfig | undefined): boolean => {
 
     try {
         const parsed = JSON.parse(body.bodyJson)
-        if (body.type === 'array') return Array.isArray(parsed)
-        if (body.type === 'object') {
-            return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
-        }
+        const isObject = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+        // An array body is described by the fields of one element, as the backend stores it; a
+        // list of elements is accepted too and written as its first one.
+        if (body.type === 'array') return isObject || Array.isArray(parsed)
+        if (body.type === 'object') return isObject
         return true
     } catch {
         return true

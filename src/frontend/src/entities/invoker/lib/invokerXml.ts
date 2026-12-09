@@ -55,7 +55,9 @@ function buildBodySection(section: Record<string, unknown>, indent: string): str
     const type = escapeXml(String(section.type ?? 'object'))
     const open = `<body data="${data}" format="${format}" type="${type}">`
     if (format === 'xml') return `${open}${String(section.bodyJson ?? '').trim()}</body>`
-    const body = parseJsonSafe(section.bodyJson)
+    const parsed = parseJsonSafe(section.bodyJson)
+    // The backend describes an array body by the fields of one element.
+    const body = Array.isArray(parsed) ? parsed[0] : parsed
     const content = isPlainObject(body) ? fieldsXml(body, `${indent}    `) : ''
     return content ? `${open}\n${content}${indent}</body>` : `${open}</body>`
 }
