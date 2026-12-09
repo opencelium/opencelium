@@ -188,6 +188,18 @@ class TenantDocumentsTest {
 		assertThat(mongo.count(new Query(), TestDocument.class)).isZero();
 	}
 
+	/** The access runs a change on the collection itself, and it would leave out the array filters of a change. */
+	@Test
+	void updateStopsAndChangesNothingWhenTheChangeHasArrayFilters() {
+		store(OWN, "x");
+		Update change = new Update().set(TestDocument.NUMBER, 7).filterArray(where("element").is(1));
+
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> asSelfHost(() -> documents.update(TestDocument.class, named("x"), change)))
+			.withMessageContaining("array filters");
+		assertThat(storedOf(OWN)).singleElement().satisfies(stored -> assertThat(stored.number()).isZero());
+	}
+
 	@Test
 	void updateStopsWhenTheChangeNamesTheFieldTenantId() {
 		store(OWN, "x");
