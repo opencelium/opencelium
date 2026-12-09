@@ -263,6 +263,37 @@ class InvokerServiceImpTest {
                 .isEqualTo("INVALID_FILE_NAME");
     }
 
+    // ── findRawXmlByName ──────────────────────────────────────────────────────
+
+    @Test
+    void findRawXmlByNameReturnsTheStoredBytesWhenTheDeclaredNameDiffersOnlyInCase() throws IOException {
+        writeInvokerFile("dellwarranty.xml", DELL_WARRANTY);
+        byte[] stored = Files.readAllBytes(invokerFolder.resolve("dellwarranty.xml"));
+
+        assertThat(invokerService.findRawXmlByName("DELL WARRANTY")).hasValue(stored);
+    }
+
+    @Test
+    void findRawXmlByNameMatchesTheDeclaredNameNotTheFileName() throws IOException {
+        writeInvokerFile("legacy-file.xml", DELL_WARRANTY);
+
+        assertThat(invokerService.findRawXmlByName(DELL_WARRANTY)).isPresent();
+        assertThat(invokerService.findRawXmlByName("legacy-file")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Jira", "../dellwarranty", "dellwarranty.xml", " "})
+    void findRawXmlByNameReturnsEmptyWhenNoFileDeclaresTheName(String name) throws IOException {
+        writeInvokerFile("dellwarranty.xml", DELL_WARRANTY);
+
+        assertThat(invokerService.findRawXmlByName(name)).isEmpty();
+    }
+
+    @Test
+    void findRawXmlByNameReturnsEmptyWhenTheNameIsNull() {
+        assertThat(invokerService.findRawXmlByName(null)).isEmpty();
+    }
+
     // ── deleteQuietly ─────────────────────────────────────────────────────────
 
     @Test

@@ -18,10 +18,12 @@ package com.becon.opencelium.backend.controller;
 
 import com.becon.opencelium.backend.database.mysql.entity.Connection;
 import com.becon.opencelium.backend.database.mysql.entity.Connector;
+import com.becon.opencelium.backend.constant.ExceptionConstant;
 import com.becon.opencelium.backend.constant.props.OnlineServicesProps;
 import com.becon.opencelium.backend.database.mysql.service.ConnectionService;
 import com.becon.opencelium.backend.database.mysql.service.ConnectorService;
 import com.becon.opencelium.backend.database.mysql.service.InvokerSyncService;
+import com.becon.opencelium.backend.exception.GeneralServiceException;
 import com.becon.opencelium.backend.invoker.entity.FunctionInvoker;
 import com.becon.opencelium.backend.invoker.entity.Invoker;
 import com.becon.opencelium.backend.invoker.parser.InvokerParserImp;
@@ -48,6 +50,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -111,6 +114,35 @@ public class InvokerController {
     public ResponseEntity<?> get(@PathVariable String name) throws Exception {
         InvokerDTO invokerResources = invokerMapper.toDTO(invokerService.findByName(name));
         return ResponseEntity.ok(setManualChangeValue(invokerResources));
+    }
+
+    @Operation(summary = "Retrieves the raw XML file of an invoker by its 'name', exactly as it is stored "
+            + "in the invoker folder")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200",
+                    description = "Raw invoker XML",
+                    content = @Content(mediaType = MediaType.APPLICATION_XML_VALUE,
+                            schema = @Schema(type = "string"))),
+            @ApiResponse(responseCode = "401",
+                    description = "Unauthorized",
+                    content = @Content(schema = @Schema(implementation = ErrorResource.class))),
+            @ApiResponse(responseCode = "404",
+                    description = "No invoker file declares that name",
+                    content = @Content(schema = @Schema(implementation = ErrorResource.class))),
+            @ApiResponse(responseCode = "500",
+                    description = "Internal Error",
+                    content = @Content(schema = @Schema(implementation = ErrorResource.class))),
+    })
+    @GetMapping(value = "/{name}/xml",
+            produces = {MediaType.APPLICATION_XML_VALUE, MediaType.APPLICATION_JSON_VALUE})
+    public ResponseEntity<byte[]> getRawXml(@PathVariable String name) {
+        // JSON stays producible so that a 404 can still be rendered as an ErrorResource.
+        byte[] xml = invokerService.findRawXmlByName(name)
+                .orElseThrow(() -> new GeneralServiceException(HttpStatus.NOT_FOUND,
+                        ExceptionConstant.INVOKER_NOT_FOUND, "Invoker '" + name + "' not found."));
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_XML)
+                .body(xml);
     }
 
     @Operation(
