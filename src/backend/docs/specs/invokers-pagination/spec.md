@@ -17,6 +17,11 @@ The feature adds the `pagination` element to the invoker format. The check endpo
   2. `header`: the name of a header of the operation.
   3. `field`: the name of a field of the request body. The names of its parent fields come before it, with `.` between them, for example `variables.after`.
 - A target is never a path, because `body.$` always reads a response.
+- The `.` characters cut a `field` target into parts, and each part names a field with a name. Thus these fields cannot be a target:
+  1. A field with `.` in its name.
+  2. An indexed field, and a field below an indexed field.
+  3. A field below `items`.
+- A `param` target has the same case as the name of its parameter. A `header` target can have a different case, because the case of a header name is not important.
 - The **start value** is the default value of the target. An `offset` or `page` target has the type `integer` or no type, and a whole number of 0 or more as its default value.
 - A `cursor` target can have no default value. Then the first request has no value in the target.
 - The other attributes are paths in the response of a page. They follow the path form of the invoker-format spec. The paging kind gives the necessary attributes:

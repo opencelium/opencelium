@@ -9,18 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVP-01, IVP-02, IVP-03.1, IVP-03.3 for `kind` and `items`. **Status:** done
 
 ## Task 2: feat(invoker): examine the paging kind and the target of a pagination
-- **Criteria:** IVP-03, IVP-04. The other sub-items of IVP-03 get their tests here.
-- **Read:** plan: Interfaces and contracts, Test strategy, decisions 2, 4; architecture: decisions 37, 38
-- **Function:** The check names each attribute that the paging kind does not permit or that it needs, and each incorrect target. The PR adds the spec sentence of plan decision 4.
-- **Tests:** PaginationTargetTest (unit, `common`); PaginationRulesTest, CheckErrorCodeTest (unit, `core`)
-- **Hand test:**
-  1. Start core on a scratch MongoDB, and log in as the admin.
-  2. In the operation example of the spec, add `next="body.$.next"` to the pagination.
-  3. Change the target to `param="start"`, and send the file to `POST /api/invokers/check`.
-  4. Expect the errors `pagination-attribute-not-allowed` and `unknown-target` at the pagination.
-- **Size:** approximately 200 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** IVP-03, IVP-04. **Status:** done
 
 ## Task 3: feat(invoker): examine the paths of a pagination
 - **Criteria:** IVP-05
