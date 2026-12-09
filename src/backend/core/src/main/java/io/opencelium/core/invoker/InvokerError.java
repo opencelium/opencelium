@@ -5,10 +5,10 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
 /**
- * The error responses of the check endpoint. Each has the problem-details form of RFC 9457 with the extra field
+ * The error responses of the invoker endpoints. Each has the problem-details form of RFC 9457 with the extra field
  * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response
  * never repeats a value of the file: a value can be a credential. A file with errors is not an error response; it gets
- * the check result.
+ * the check result at the check, and its item at the upload.
  */
 enum InvokerError {
 
@@ -21,7 +21,16 @@ enum InvokerError {
 			"The body must be an XML file with the media type application/xml or text/xml."),
 
 	/** The check ended with an unexpected error. */
-	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the invoker file failed.");
+	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the invoker file failed."),
+
+	/**
+	 * No invoker of the OpenCelium user has the invoker key. An invoker key that no invoker has and the key of the
+	 * invoker of another owner give this same response, so that the response does not show that the invoker exists.
+	 */
+	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
+
+	/** The upload ended with an unexpected error. */
+	UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "upload-failed", "The upload of the invoker files failed.");
 
 	static final String CODE_FIELD = "code";
 

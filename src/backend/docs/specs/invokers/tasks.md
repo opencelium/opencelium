@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): upload invoker xml files and read an invoker by its key
-- **Criteria:** INV-01 (the test of INV-01.4 is in task 3), INV-07
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, plan decisions 1, 2, 4, 5, 6; architecture: 3.4, 6.3, 6.4, decisions 15, 16, 19, 22, 36, 37
-- **Function:** An OpenCelium user uploads 1 or more XML invoker files and gets the upload result with the new invoker keys. The owner reads each invoker by its key as its JSON form.
-- **Tests:** InvokerStorageMappingTest (unit), InvokerFormatCoverageTest (unit), InvokerUploadIntegrationTest (full application), InvokerReadIntegrationTest (full application)
-- **Hand test:** 1. Start the core jar on a scratch MongoDB and get a session JWT of the admin with curl. 2. Upload 2 example invoker files to `POST /api/invokers` as a multipart request. 3. Send `GET /api/invokers/{key}` with each key of the upload result. 4. Each file gives `created`, and each read gives the JSON form of its file.
-- **Size:** approximately 500 lines. Above the target of 400: the storage mapping and the repository have no user without the upload, and the read is their smallest second user.
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** INV-01, INV-07. **Status:** done
 
 ## Task 2: feat(core): report invalid invoker files and refuse uploads over a limit
 - **Criteria:** INV-02, INV-04 (the tests of the ZIP limits are in task 3)

@@ -39,6 +39,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
 import io.opencelium.core.settings.SettingReader;
+import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
@@ -86,6 +87,10 @@ class InvokerCheckEndpointTest {
 
 	@MockitoBean
 	SettingReader settings;
+
+	/** The slice loads each bean of the package, also the invoker repository; the check reads no invoker. */
+	@MockitoBean
+	TenantDocuments tenantDocuments;
 
 	@Autowired
 	MockMvcTester mvc;
