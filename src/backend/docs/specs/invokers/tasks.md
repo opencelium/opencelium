@@ -38,4 +38,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload 3 invoker files, 2 of them with the names `a/b` and `a:b`. 2. Download with `{"all": true}`. 3. Unpack the ZIP file. 4. The ZIP file holds 3 XML files, with `a_b.xml` and `a_b-2.xml`.
 - **Size:** approximately 180 lines
 - **Depends on:** task 6
-- **Status:** open
+- **Status:** in work

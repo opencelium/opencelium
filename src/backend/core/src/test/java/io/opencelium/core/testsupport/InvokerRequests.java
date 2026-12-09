@@ -105,6 +105,14 @@ public final class InvokerRequests {
 	}
 
 	/**
+	 * A download of all invokers of the OpenCelium user, with the body {@code {"all": true}} and the session JWT as the
+	 * bearer token.
+	 */
+	public static MvcTestResult downloadAll(MockMvcTester mvc, String sessionJwt) {
+		return downloadWithBody(mvc, sessionJwt, "{\"all\": true}");
+	}
+
+	/**
 	 * A download with the text as the JSON body, also a body that is not 1 of the 2 forms of a download, and the
 	 * session JWT as the bearer token.
 	 */
