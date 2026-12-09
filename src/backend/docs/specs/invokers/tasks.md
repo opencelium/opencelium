@@ -22,7 +22,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload the same invoker file 2 times. 2. Upload it again with `?replace=true`. 3. The second upload gives the name with `_2` and the warning; the third gives `replaced` with the first key.
 - **Size:** approximately 200 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): list the invokers of the current owner
 - **Criteria:** INV-06

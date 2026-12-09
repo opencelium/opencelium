@@ -1,8 +1,9 @@
 package io.opencelium.core.invoker;
 
 /**
- * The JSON texts of the items of an upload result that a test expects: the item of a kept invoker and the item of a
- * file above the limit of the size. The values must need no JSON escape.
+ * The JSON texts of the items of an upload result that a test expects: the item of a kept invoker, of a kept invoker
+ * with a name in use, of a replaced invoker and of a file above the limit of the size. The values must need no JSON
+ * escape.
  */
 final class UploadItems {
 
@@ -13,6 +14,25 @@ final class UploadItems {
 	static String created(String file, String key, String name) {
 		return "{ \"file\": \"" + file + "\", \"key\": \"" + key + "\", \"name\": \"" + name
 				+ "\", \"result\": \"created\" }";
+	}
+
+	/**
+	 * The item of a valid file whose invoker name the owner used already: the file name, the invoker key, the invoker
+	 * name with the number, {@code created} and exactly 1 warning, {@code name-in-use} with its fixed message.
+	 */
+	static String createdWithNameInUse(String file, String key, String name) {
+		return "{ \"file\": \"" + file + "\", \"key\": \"" + key + "\", \"name\": \"" + name
+				+ "\", \"result\": \"created\", \"warnings\": [ { \"code\": \"" + UploadWarning.NAME_IN_USE.code()
+				+ "\", \"message\": \"" + UploadWarning.NAME_IN_USE.message() + "\" } ] }";
+	}
+
+	/**
+	 * The item of a file that replaced an invoker of the owner: the file name, the invoker key of the replaced invoker,
+	 * the invoker name and {@code replaced}, nothing more.
+	 */
+	static String replaced(String file, String key, String name) {
+		return "{ \"file\": \"" + file + "\", \"key\": \"" + key + "\", \"name\": \"" + name
+				+ "\", \"result\": \"replaced\" }";
 	}
 
 	/**

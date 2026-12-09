@@ -63,6 +63,16 @@ final class InvokerService {
 	}
 
 	/**
+	 * @param owner   the OpenCelium user who uploads; the owner of each new invoker
+	 * @param files   the invoker files in the order of the upload
+	 * @param replace {@code true} permits a file to replace the invoker of the owner with its name key
+	 * @return 1 result for each file, in the same order
+	 */
+	List<UploadResult> upload(UserPrincipal owner, Iterable<InvokerFile> files, boolean replace) {
+		throw new UnsupportedOperationException("not implemented");
+	}
+
+	/**
 	 * @param owner the OpenCelium user who reads
 	 * @param key   the invoker key
 	 * @return the invoker model; nothing when no invoker has the key or when the OpenCelium user is not its owner
