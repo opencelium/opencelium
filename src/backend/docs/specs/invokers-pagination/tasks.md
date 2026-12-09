@@ -12,16 +12,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVP-03, IVP-04. **Status:** done
 
 ## Task 3: feat(invoker): examine the paths of a pagination
-- **Criteria:** IVP-05
-- **Read:** plan: Interfaces and contracts, Test strategy, decision 3; architecture: 3.3, decision 37
-- **Function:** The check names each pagination path that is not a definite path or that has an incorrect form. The PR adds the spec sentence of plan decision 3 and the definite path to section 3.3.
-- **Tests:** InvokerPathTest (unit, `execution`); PaginationRulesTest (unit, `core`)
-- **Hand test:**
-  1. Start core on a scratch MongoDB, and log in as the admin.
-  2. In the operation example of the spec, change `items` to `body.$.issues[*]`.
-  3. Change `total` to `header.$.total`, and send the file to `POST /api/invokers/check`.
-  4. Expect the error `indefinite-path` at `items` and no error at `total`.
-  5. Change `items` to `header.$.issues`, and expect the error `items-not-body-path`.
-- **Size:** approximately 120 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** IVP-05. **Status:** done

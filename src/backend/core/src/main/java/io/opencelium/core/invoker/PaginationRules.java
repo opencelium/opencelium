@@ -13,12 +13,15 @@ import io.opencelium.common.invoker.PaginationTarget;
 import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.ValueType;
+import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.path.PathSource;
 
 /**
  * The rules of the pagination of an operation: the attributes that its paging kind needs and permits, the 1 target,
- * and the place of the target in the request with its start value. Only an operation of {@code operations} has a
- * pagination, because the structure check refuses one in an authentication step. A pagination with an unknown paging
- * kind has a structure error and reaches no rule set; the rule set skips it all the same.
+ * the place of the target in the request with its start value, and the paths in the response. Only an operation of
+ * {@code operations} has a pagination, because the structure check refuses one in an authentication step. A
+ * pagination with an unknown paging kind has a structure error and reaches no rule set; the rule set skips it all the
+ * same.
  * <ul>
  * <li>The paging kind gives the attributes. {@code offset} and {@code page} need a target and permit no {@code next}.
  * {@code cursor} needs a target and {@code next}. {@code link} needs {@code next} and permits no target. A target is 1
@@ -36,13 +39,17 @@ import io.opencelium.common.invoker.ValueType;
  * {@code integer} or none, and its default value is a whole number of 0 or more. A default value of a target without
  * a type is a text, so the text has the digits 0 to 9 only; the same holds for the value of a header. A placeholder
  * is no whole number. A {@code cursor} target can have any type and no default value.</li>
+ * <li>Each path that the pagination gives, {@code items}, {@code next}, {@code total} and {@code more}, is a path of
+ * the dialect of {@link InvokerPath} that names 1 place, a definite path: no wildcard, no deep scan, no filter, no
+ * slice, no list of names or indexes and no function. A path outside the dialect has the error of the dialect and no
+ * other path error. A path that is not definite has its own error, and so has an {@code items} path that reads the
+ * headers, because the page array is in the body; a path of the headers with a wildcard has both errors. A
+ * {@code next} that the paging kind does not permit has only the error of that attribute, and no path error.</li>
  * </ul>
- * The error of a target is at the attribute of the target. The rule set reads each text a constant number of times, and
+ * The error of a target or of a path is at the attribute. The rule set reads each text a constant number of times, and
  * the errors hold no value of the file.
  */
 final class PaginationRules implements RuleSet {
-
-	private static final String NEXT = "next";
 
 	private static final String QUERY = "query";
 
@@ -62,10 +69,39 @@ final class PaginationRules implements RuleSet {
 	private static void examine(Request request, Pagination pagination, PagingKind kind, RuleErrors errors) {
 		examineTargets(request, pagination, kind, errors);
 		if (pagination.next() != null && !kind.hasNext()) {
-			errors.add(pagination, NEXT, CheckErrorCode.PAGINATION_ATTRIBUTE_NOT_ALLOWED);
+			errors.add(pagination, PathAttribute.NEXT.attribute(), CheckErrorCode.PAGINATION_ATTRIBUTE_NOT_ALLOWED);
 		}
 		if (pagination.next() == null && kind.hasNext()) {
-			errors.add(pagination, NEXT, CheckErrorCode.MISSING_NEXT);
+			errors.add(pagination, PathAttribute.NEXT.attribute(), CheckErrorCode.MISSING_NEXT);
+		}
+		examinePaths(pagination, kind, errors);
+	}
+
+	/** Examines each path that the pagination has and the kind permits. */
+	private static void examinePaths(Pagination pagination, PagingKind kind, RuleErrors errors) {
+		for (PathAttribute attribute : PathAttribute.values()) {
+			String text = attribute.textIn(pagination);
+			if (text != null && attribute.isPermittedBy(kind)) {
+				examinePath(pagination, attribute, text, errors);
+			}
+		}
+	}
+
+	/** A path outside the dialect has no other error, because a path that is not read has no source and no steps. */
+	private static void examinePath(Pagination pagination, PathAttribute attribute, String text, RuleErrors errors) {
+		InvokerPath path;
+		try {
+			path = InvokerPath.parse(text);
+		}
+		catch (IllegalArgumentException outsideTheDialect) {
+			errors.add(pagination, attribute.attribute(), CheckErrorCode.INVALID_PATH);
+			return;
+		}
+		if (!path.isDefinite()) {
+			errors.add(pagination, attribute.attribute(), CheckErrorCode.INDEFINITE_PATH);
+		}
+		if (attribute.readsBody() && path.source() != PathSource.BODY) {
+			errors.add(pagination, attribute.attribute(), CheckErrorCode.ITEMS_NOT_BODY_PATH);
 		}
 	}
 
@@ -223,6 +259,49 @@ final class PaginationRules implements RuleSet {
 		/** @return {@code true} when the next value is a number that counts from the start value */
 		boolean countsFromNumber() {
 			return this == OFFSET || this == PAGE;
+		}
+
+	}
+
+	/** The attributes that hold a path in the response of a page, in the order in which the rules read them. */
+	private enum PathAttribute {
+
+		ITEMS("items"),
+
+		NEXT("next"),
+
+		TOTAL("total"),
+
+		MORE("more");
+
+		private final String attribute;
+
+		PathAttribute(String attribute) {
+			this.attribute = attribute;
+		}
+
+		String attribute() {
+			return attribute;
+		}
+
+		/** @return the text of the attribute in the pagination; {@code null} when the pagination has none */
+		String textIn(Pagination pagination) {
+			return switch (this) {
+				case ITEMS -> pagination.items();
+				case NEXT -> pagination.next();
+				case TOTAL -> pagination.total();
+				case MORE -> pagination.more();
+			};
+		}
+
+		/** @return {@code false} for {@code next} of a paging kind that has no {@code next}; else {@code true} */
+		boolean isPermittedBy(PagingKind kind) {
+			return this != NEXT || kind.hasNext();
+		}
+
+		/** @return {@code true} when the path must read the body of the response, as the page array is in the body */
+		boolean readsBody() {
+			return this == ITEMS;
 		}
 
 	}

@@ -16,9 +16,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * The check names each error of the paging kind and of the target of a pagination, at the pagination: an attribute
- * that the paging kind does not permit, a necessary attribute that is not there, each target after the first, a target
- * that the request does not have, a {@code param} target that is not a query parameter, and an incorrect start value.
+ * The check names each error of the paging kind, of the target and of the paths of a pagination, at the pagination:
+ * an attribute that the paging kind does not permit, a necessary attribute that is not there, each target after the
+ * first, a target that the request does not have, a {@code param} target that is not a query parameter, an incorrect
+ * start value, a path outside the dialect, a path that is not a definite path, and an {@code items} path that is not a
+ * {@code body.$} path.
  * <p>
  * The paging kind gives the attributes: {@code offset} and {@code page} need a target and permit no {@code next};
  * {@code cursor} needs a target and {@code next}; {@code link} needs {@code next} and permits no target. A target is
@@ -29,11 +31,19 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * the type {@code integer} or no type, and a whole number of 0 or more as its default value; a {@code cursor} target
  * can have no default value.
  * <p>
+ * The paths of a pagination are {@code items}, {@code next}, {@code total} and {@code more}. Each is a definite path:
+ * it names 1 place, so it has no wildcard, no deep scan, no filter, no slice, no list of names or indexes and no
+ * function. A quoted name, a negative index and the URL of a link in the {@code Link} headers,
+ * {@code header.$.link.NAME}, name 1 place. A path outside the dialect has only the error of the dialect at its
+ * attribute. A path in an attribute that the paging kind does not permit has only the error of that attribute, as a
+ * target that the kind does not permit has.
+ * <p>
  * Each test changes the example file of the paging, so that the file has exactly the errors of the changed parts. An
  * error of an attribute has the path of that attribute of the pagination; an error of the pagination as a whole, for
  * example a target that is not there, has the path of the pagination. A test of a correct pagination also gives the
  * second operation a pagination without {@code next}, so that the file has exactly 1 known error and the check result
- * shows that the rule set has run.
+ * shows that the rule set has run. A test of a correct path gives another path of the pagination 1 indefinite path, so
+ * that the check result shows that the path rules have run.
  */
 class PaginationRulesTest {
 
@@ -354,6 +364,196 @@ class PaginationRulesTest {
 						"<param name=\"startAt\" in=\"query\" type=\"integer\">1</param>", "page"),
 				arguments("page, the type integer with the format int64, the default value 120",
 						"<param name=\"startAt\" in=\"query\" type=\"integer\" format=\"int64\">120</param>", "page"));
+	}
+
+	// A path with an incorrect form or JSONPath
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("pathsOutsideTheDialect")
+	void checkGivesOnlyInvalidPathAtThePathWhenThePathIsOutsideTheDialect(String form, String pagination,
+			String attribute) {
+		String file = withPagination(InvokerFiles.paginationExample(), pagination);
+
+		assertThat(errorsOf(file)).containsExactly(new Found(14, PAGINATION + "/@" + attribute, "invalid-path"));
+	}
+
+	static Stream<Arguments> pathsOutsideTheDialect() {
+		return Stream.of(
+				arguments("an empty total",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\" total=\"\"/>", "total"),
+				arguments("items with a broken JSONPath",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues[\""
+								+ " total=\"body.$.total\"/>",
+						"items"),
+				arguments("items without body. or header.",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"response.$.issues\"/>", "items"),
+				arguments("items of the headers with a broken JSONPath",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"header.$[\"/>", "items"),
+				arguments("items with a broken deep scan",
+						"<pagination kind=\"page\" param=\"startAt\" items=\"body.$..[\"/>", "items"),
+				arguments("total with a JSONPath that ends with a dot",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\""
+								+ " total=\"body.$.total.\"/>",
+						"total"),
+				arguments("more with the filter =~",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\""
+								+ " more=\"body.$[?(@.more =~ /x/)]\"/>",
+						"more"),
+				arguments("next of a cursor without $",
+						"<pagination kind=\"cursor\" param=\"startAt\" next=\"body.next\" items=\"body.$.issues\"/>",
+						"next"),
+				arguments("next of a link without body. or header.",
+						"<pagination kind=\"link\" next=\"$.next\" items=\"body.$.issues\"/>", "next"));
+	}
+
+	// A path that is not a definite path
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("indefinitePaths")
+	void checkGivesIndefinitePathAtThePathWhenThePathIsNotADefinitePath(String form, String pagination,
+			String attribute) {
+		String file = withPagination(InvokerFiles.paginationExample(), pagination);
+
+		assertThat(errorsOf(file)).containsExactly(new Found(14, PAGINATION + "/@" + attribute, "indefinite-path"));
+	}
+
+	static Stream<Arguments> indefinitePaths() {
+		return Stream.of(
+				arguments("items with a wildcard index",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues[*]\""
+								+ " total=\"body.$.total\"/>",
+						"items"),
+				arguments("items with a slice",
+						"<pagination kind=\"page\" param=\"startAt\" items=\"body.$.issues[0:50]\"/>", "items"),
+				arguments("total with a deep scan",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\""
+								+ " total=\"body.$..total\"/>",
+						"total"),
+				arguments("total with a function",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\""
+								+ " total=\"body.$.issues.length()\"/>",
+						"total"),
+				arguments("more with a filter",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\""
+								+ " more=\"body.$.pages[?(@.last)].more\"/>",
+						"more"),
+				arguments("more with a wildcard name",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues\" more=\"header.$.*\"/>",
+						"more"),
+				arguments("next of a cursor with a list of indexes",
+						"<pagination kind=\"cursor\" param=\"startAt\" next=\"body.$.cursors[0,1]\""
+								+ " items=\"body.$.issues\"/>",
+						"next"),
+				arguments("next of a link with a list of names",
+						"<pagination kind=\"link\" next=\"body.$['next','prev']\" items=\"body.$.issues\"/>", "next"));
+	}
+
+	/** A header path is correct for {@code total}, and only the wildcard of {@code items} is an error. */
+	@Test
+	void checkGivesIndefinitePathAtItemsAndNoErrorAtTotalWhenItemsHasAWildcardAndTotalIsAHeaderPath() {
+		String file = withPagination(InvokerFiles.paginationExample(),
+				"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues[*]\" total=\"header.$.total\"/>");
+
+		assertThat(errorsOf(file)).containsExactly(new Found(14, PAGINATION + "/@items", "indefinite-path"));
+	}
+
+	// An items path that is not a body.$ path
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("itemsPathsOfTheHeaders")
+	void checkGivesItemsNotBodyPathAtItemsWhenTheItemsPathStartsWithHeader(String form, String pagination) {
+		String file = withPagination(InvokerFiles.paginationExample(), pagination);
+
+		assertThat(errorsOf(file)).containsExactly(new Found(14, PAGINATION + "/@items", "items-not-body-path"));
+	}
+
+	static Stream<Arguments> itemsPathsOfTheHeaders() {
+		return Stream.of(
+				arguments("offset with a header name",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"header.$.issues\""
+								+ " total=\"body.$.total\"/>"),
+				arguments("link with the root of the headers",
+						"<pagination kind=\"link\" next=\"header.$.link.next\" items=\"header.$\"/>"));
+	}
+
+	// A path in an attribute that the paging kind does not permit
+
+	@Test
+	void checkGivesOnlyAttributeNotAllowedAtNextAndIndefinitePathAtItemsWhenOffsetNextAndItemsAreIndefinite() {
+		String file = withPagination(InvokerFiles.paginationExample(),
+				"<pagination kind=\"offset\" param=\"startAt\" next=\"body.$..next\" items=\"body.$.issues[*]\"/>");
+
+		assertThat(errorsOf(file)).containsExactlyInAnyOrder(
+				new Found(14, PAGINATION + "/@next", "pagination-attribute-not-allowed"),
+				new Found(14, PAGINATION + "/@items", "indefinite-path"));
+	}
+
+	// More than 1 path error
+
+	@Test
+	void checkGivesIndefinitePathAndItemsNotBodyPathAtItemsWhenTheItemsPathOfTheHeadersHasAWildcard() {
+		String file = withPagination(InvokerFiles.paginationExample(),
+				"<pagination kind=\"offset\" param=\"startAt\" items=\"header.$.issues[*]\"/>");
+
+		assertThat(errorsOf(file)).containsExactlyInAnyOrder(new Found(14, PAGINATION + "/@items", "indefinite-path"),
+				new Found(14, PAGINATION + "/@items", "items-not-body-path"));
+	}
+
+	@Test
+	void checkGivesAnErrorAtEachPathWhenEachPathOfTheCursorPaginationHasAnError() {
+		String file = withPagination(InvokerFiles.paginationExample(),
+				"<pagination kind=\"cursor\" param=\"startAt\" next=\"body.$..next\" items=\"header.$.issues\""
+						+ " total=\"body.$.total[\" more=\"body.$.more[0:1]\"/>");
+
+		assertThat(errorsOf(file)).containsExactlyInAnyOrder(new Found(14, PAGINATION + "/@next", "indefinite-path"),
+				new Found(14, PAGINATION + "/@items", "items-not-body-path"),
+				new Found(14, PAGINATION + "/@total", "invalid-path"),
+				new Found(14, PAGINATION + "/@more", "indefinite-path"));
+	}
+
+	// Correct paths: the 1 indefinite path at another attribute shows that the path rules have run
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("correctPaths")
+	void checkGivesNoErrorAtADefinitePathOfTheDialectWhenAnotherPathOfThePaginationIsIndefinite(String form,
+			String pagination, String indefinite) {
+		String file = withPagination(InvokerFiles.paginationExample(), pagination);
+
+		assertThat(errorsOf(file)).containsExactly(new Found(14, PAGINATION + "/@" + indefinite, "indefinite-path"));
+	}
+
+	/** The last argument is the 1 attribute with an indefinite path; each other path is correct. */
+	static Stream<Arguments> correctPaths() {
+		return Stream.of(
+				arguments("total and more as header paths",
+						"<pagination kind=\"offset\" param=\"startAt\" items=\"body.$.issues[*]\""
+								+ " total=\"header.$.total\""
+								+ " more=\"header.$.x-more\"/>",
+						"items"),
+				arguments("items at the root of the body",
+						"<pagination kind=\"page\" param=\"startAt\" items=\"body.$\" total=\"body.$..total\"/>",
+						"total"),
+				arguments("items with an index and a negative index",
+						"<pagination kind=\"page\" param=\"startAt\" items=\"body.$.pages[0].groups[-1].issues\""
+								+ " more=\"body.$.more.*\"/>",
+						"more"),
+				arguments("next of a cursor in a deep body path",
+						"<pagination kind=\"cursor\" param=\"startAt\" next=\"body.$.response_metadata.next_cursor\""
+								+ " items=\"body.$.members[*]\"/>",
+						"items"),
+				arguments("next of a cursor as a header path",
+						"<pagination kind=\"cursor\" param=\"startAt\" next=\"header.$.x-ms-continuation\""
+								+ " items=\"body.$.Documents\" total=\"body.$.Documents.length()\"/>",
+						"total"),
+				arguments("next of a link as a quoted name",
+						"<pagination kind=\"link\" next=\"body.$['@odata.nextLink']\" items=\"body.$..value\"/>",
+						"items"),
+				arguments("next of a link as the URL of a link in the Link headers",
+						"<pagination kind=\"link\" next=\"header.$.link.next\" items=\"body.$[0:10]\"/>", "items"),
+				arguments("items as quoted names with a colon",
+						"<pagination kind=\"page\" param=\"startAt\" items=\"body.$['p:receipt']['p:items']\""
+								+ " total=\"body.$.counts[*]\"/>",
+						"total"));
 	}
 
 	/** @return the example file of the paging with another pagination of the operation {@code searchIssues} */

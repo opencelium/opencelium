@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -22,6 +23,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * through the causes. The constructor refuses the same paths as {@link InvokerPath#parse(String)}, and a missing
  * component with a {@link NullPointerException}. A path of 500 characters with nested brackets parses, and a deep
  * nesting of brackets and a long chain are refused and do not overflow the stack.
+ * <p>
+ * A parsed path tells if it is a definite path: a path that names 1 place. A definite path has no wildcard, no deep
+ * scan, no filter, no slice, no list of names or indexes and no function.
  */
 class InvokerPathTest {
 
@@ -82,6 +86,16 @@ class InvokerPathTest {
 			"body.$[?(@.a == \"it's\" && @.b =~ /x/)]", "body.$[?(/x/ =~ @.a)]", "body.$[?(@.a == 'x =~ y')]",
 			"body.$[?(@.a in ['=~'])]", "body.$['=~']" })
 	void parseThrowsIllegalArgumentExceptionWhenThePathHasTheTextRegexMatch(String text) {
+		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
+	}
+
+	/**
+	 * The reader of Jayway JsonPath takes a last {@code [} for the end of the path and reads the steps before it, so
+	 * the path would read as another text than it has.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$.issues[", "body.$.a.b[", "header.$.a[", "body.$['a'][", "body.$[0][" })
+	void parseThrowsIllegalArgumentExceptionWhenThePathEndsWithAnOpeningBracket(String text) {
 		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
 	}
 
@@ -225,6 +239,51 @@ class InvokerPathTest {
 			assertFalse(String.valueOf(cause.getMessage()).contains(marker),
 					"the message of " + cause.getClass().getName() + " holds the path text");
 		}
+	}
+
+	/**
+	 * A definite path names 1 place. A quoted name names 1 place, also when it holds a character of a refused form,
+	 * for example {@code :}, {@code ,}, {@code *}, {@code ..}, {@code ?} or parentheses. A negative index names 1
+	 * place, and so does the path of the URL of 1 link in the {@code Link} headers.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$", "header.$", "body.$.issues",
+			"body.$.data.viewer.repositories.pageInfo.endCursor", "body.$['@odata.nextLink']",
+			"header.$['Content-Type']", "body.$['a.b'].c", "body.$['p:receipt']['p:file']", "body.$['a,b']",
+			"body.$['a*b']", "body.$['a..b']", "body.$['a?b']", "body.$['f(x)']", "body.$.issues[0]",
+			"body.$.pages[-1].items", "body.$[0].a", "body.$.a[2][3]", "header.$.link.next",
+			"header.$.x-ms-continuation", "header.$.total" })
+	void isDefiniteGivesTrueWhenThePathNamesOnePlace(String text) {
+		assertTrue(InvokerPath.parse(text).isDefinite());
+	}
+
+	/**
+	 * A path with a wildcard, a deep scan, a filter, a slice, a list of names or indexes, or a function is not a
+	 * definite path, also when Jayway JsonPath calls it definite, as for a function and a list of names at the end.
+	 */
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("indefinitePaths")
+	void isDefiniteGivesFalseWhenThePathCanNameMoreThanOnePlaceOrHasAFunction(String form, String text) {
+		assertFalse(InvokerPath.parse(text).isDefinite());
+	}
+
+	static Stream<Arguments> indefinitePaths() {
+		return Stream.of(arguments("a wildcard index", "body.$.issues[*]"),
+				arguments("a wildcard index in the middle", "body.$.issues[*].id"),
+				arguments("a wildcard index at the root", "body.$[*]"),
+				arguments("a wildcard name", "body.$.issues.*"), arguments("a wildcard name at the root", "body.$.*"),
+				arguments("a wildcard in a header path", "header.$.link[*]"),
+				arguments("a deep scan", "body.$..id"), arguments("a deep scan in the middle", "body.$.data..nodes"),
+				arguments("a filter", "body.$.issues[?(@.a)]"),
+				arguments("a filter with a comparison", "body.$.issues[?(@.a == 1)].id"),
+				arguments("a slice", "body.$.issues[0:2]"), arguments("a slice without a start", "body.$.issues[:2]"),
+				arguments("a slice of the last elements", "body.$.issues[-2:]"),
+				arguments("a list of names at the end", "body.$.a['b','c']"),
+				arguments("a list of names in the middle", "body.$['a','b'].c"),
+				arguments("a list of indexes at the end", "body.$.a[0,1]"),
+				arguments("a list of indexes in the middle", "body.$.a[0,1].b"),
+				arguments("a function", "body.$.issues.length()"),
+				arguments("a function in a header path", "header.$.total.length()"));
 	}
 
 	@Test

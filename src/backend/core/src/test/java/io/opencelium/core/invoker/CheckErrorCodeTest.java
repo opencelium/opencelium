@@ -194,6 +194,18 @@ class CheckErrorCodeTest {
 			.isNotBlank();
 	}
 
+	/** The fixed message of each of these codes is not part of the rules, so the test asks only for a message. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "indefinite-path", "items-not-body-path" })
+	void valuesHaveTheCodeWithAMessageWhenTheCodeIsAnErrorOfAPathOfAPagination(String code) {
+		assertThat(CheckErrorCode.values()).filteredOn(error -> error.code().equals(code))
+			.as("the error codes with the code %s", code)
+			.singleElement()
+			.extracting(CheckErrorCode::message)
+			.asString()
+			.isNotBlank();
+	}
+
 	@Test
 	void codeHasOnlyLowerCaseLettersAndHyphensForEachErrorCode() {
 		assertThat(CheckErrorCode.values()).extracting(CheckErrorCode::code)

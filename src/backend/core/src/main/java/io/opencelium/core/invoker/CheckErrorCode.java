@@ -214,8 +214,8 @@ enum CheckErrorCode {
 			"An error condition has exactly 1 of exists, equals and contains. exists and equals need a path."),
 
 	/**
-	 * The path of an error condition or of a step reference is outside the path dialect: its form, its JSONPath or its
-	 * length.
+	 * The path of an error condition, of a step reference or of an attribute of a pagination is outside the path
+	 * dialect: its form, its JSONPath or its length.
 	 */
 	INVALID_PATH("invalid-path",
 			"A path has 500 characters or less. It is body.$ or header.$ and a JSONPath without the text =~. "
@@ -257,7 +257,15 @@ enum CheckErrorCode {
 
 	/** The target of an {@code offset} or {@code page} pagination has no type or default value that fits. */
 	INVALID_START_VALUE("invalid-start-value", "The target of an offset or page pagination has the type integer "
-			+ "or no type, and a whole number of 0 or more as its default value.");
+			+ "or no type, and a whole number of 0 or more as its default value."),
+
+	/** A path of a pagination can name more than 1 place, or it has a function. */
+	INDEFINITE_PATH("indefinite-path", "A path of a pagination names 1 place. It has no wildcard, no deep scan (..), "
+			+ "no filter, no slice, no list of names or indexes and no function."),
+
+	/** The {@code items} path of a pagination does not read the response body. */
+	ITEMS_NOT_BODY_PATH("items-not-body-path",
+			"The items path of a pagination starts with body.$, because the page array is in the response body.");
 
 	private final String code;
 
