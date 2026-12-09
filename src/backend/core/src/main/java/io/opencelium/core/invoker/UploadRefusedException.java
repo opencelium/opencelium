@@ -7,17 +7,17 @@ package io.opencelium.core.invoker;
  * {@link InvokerError#INVOKER_NAME_CONFLICT}, the invokers of the files before the file stay. The text of the exception
  * is the name of the error and holds no value of the request.
  */
-final class UploadRefusedException extends RuntimeException {
+public final class UploadRefusedException extends RuntimeException {
 
 	private final InvokerError error;
 
-	UploadRefusedException(InvokerError error) {
+	public UploadRefusedException(InvokerError error) {
 		super(error.name());
 		this.error = error;
 	}
 
 	/** @return the error that gives the response to the request */
-	InvokerError error() {
+	public InvokerError error() {
 		return error;
 	}
 

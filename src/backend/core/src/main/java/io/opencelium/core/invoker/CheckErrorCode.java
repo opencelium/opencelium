@@ -7,7 +7,7 @@ package io.opencelium.core.invoker;
  * <p>
  * The code is a literal and not the name of the constant, so that a rename of a constant never changes a code.
  */
-enum CheckErrorCode {
+public enum CheckErrorCode {
 
 	/** The file has a document type definition. */
 	DOCTYPE_NOT_ALLOWED("doctype-not-allowed",
@@ -284,12 +284,12 @@ enum CheckErrorCode {
 	}
 
 	/** @return the error code in the check result: lower-case letters and hyphens */
-	String code() {
+	public String code() {
 		return code;
 	}
 
 	/** @return the fixed message of the error code */
-	String message() {
+	public String message() {
 		return message;
 	}
 

@@ -2,6 +2,7 @@ package io.opencelium.core;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -11,7 +12,7 @@ import com.tngtech.archunit.library.dependencies.SliceAssignment;
 import com.tngtech.archunit.library.dependencies.SliceIdentifier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.modulith.ApplicationModule;
 import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.modulith.core.JavaPackage;
@@ -24,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The boundaries of the feature packages of core. A feature package is a package directly under
  * {@code io.opencelium.core}. Its {@code package-info.java} names each other feature that it can use. A sub-package is
  * private to its feature, unless the sub-package or a type in it has a name of its own, which another feature must
- * also name. Inside the authentication and inside the setup, the packages also make no dependency cycle.
+ * also name. Inside each feature, the packages also make no dependency cycle.
  */
 class FeatureBoundariesTest {
 
@@ -37,10 +38,6 @@ class FeatureBoundariesTest {
 
 	/** Each name that opens types of the secrets, and the 1 feature that can have that name in its list. */
 	private static final Map<String, String> KEY_GROUPS = Map.of("token-signature", "auth", "root-key", "setup");
-
-	private static final String AUTHENTICATION = "io.opencelium.core.auth";
-
-	private static final String SETUP = "io.opencelium.core.setup";
 
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
@@ -106,11 +103,11 @@ class FeatureBoundariesTest {
 
 	/**
 	 * Spring Modulith examines the uses between the features, and not the uses between the packages of 1 feature. In
-	 * the authentication and in the setup, the uses between the package of the feature and the packages under it have
-	 * 1 direction, so no package uses a package that uses it.
+	 * each feature, the uses between the package of the feature and the packages under it have 1 direction, so no
+	 * package uses a package that uses it. A new feature is examined without a change of this test.
 	 */
 	@ParameterizedTest
-	@ValueSource(strings = { AUTHENTICATION, SETUP })
+	@MethodSource("featurePackages")
 	void thePackagesOfTheFeatureMakeNoCycleWhenTheCodeOfCoreIsExamined(String feature) {
 		JavaClasses classes = new ClassFileImporter()
 			.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
@@ -118,6 +115,11 @@ class FeatureBoundariesTest {
 
 		assertThat(classes).as("the classes of " + feature).isNotEmpty();
 		slices().assignedFrom(EACH_PACKAGE).should().beFreeOfCycles().check(classes);
+	}
+
+	/** @return the package of each feature of core */
+	static Stream<String> featurePackages() {
+		return FEATURES.stream().map(feature -> feature.getBasePackage().getName());
 	}
 
 	private static boolean canName(String feature, String name) {

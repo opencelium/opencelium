@@ -1,6 +1,18 @@
 /**
- * The invokers: the check of an invoker file, the upload of invoker files and the read of an invoker.
+ * The invokers: the check of an invoker file, the upload of invoker files, and the read of an invoker.
  * <p>
+ * This package holds what 2 or more parts of the feature use: the setting and the limits, the check result with its
+ * error codes, the element tree of a file and the model that comes from it, the kind of a body, and the error
+ * responses. Each part is in a sub-package, and this package uses none of them. Another part uses only the entry class
+ * of a part:
+ * <ul>
+ * <li>{@code check}, entry {@code InvokerCheckService}: reads 1 invoker file, examines its structure, and builds its
+ * model.</li>
+ * <li>{@code rules}, entry {@code InvokerRules}: examines the model against the rules of the format.</li>
+ * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
+ * <li>{@code store}, entry {@code InvokerService}: keeps, replaces and reads the invokers of an owner.</li>
+ * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker.</li>
+ * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "config", "settings", "tenant" })

@@ -10,9 +10,12 @@ import io.opencelium.common.invoker.Invoker;
  * @param errors  the errors of the file, in the order of the file; empty when the file is valid
  * @param invoker the invoker model of the file; {@code null} when the file has errors
  */
-record CheckResult(List<CheckError> errors, Invoker invoker) {
+public record CheckResult(List<CheckError> errors, Invoker invoker) {
 
-	CheckResult {
+	/** The largest number of errors of 1 file: the structure check and the rule sets each stop there. */
+	public static final int MAX_ERRORS = 100;
+
+	public CheckResult {
 		errors = List.copyOf(errors);
 		if (errors.isEmpty() == (invoker == null)) {
 			throw new IllegalArgumentException("A valid file has a model and no error; an invalid file the reverse.");
@@ -20,17 +23,17 @@ record CheckResult(List<CheckError> errors, Invoker invoker) {
 	}
 
 	/** @return the result of a file without an error */
-	static CheckResult valid(Invoker invoker) {
+	public static CheckResult valid(Invoker invoker) {
 		return new CheckResult(List.of(), invoker);
 	}
 
 	/** @return the result of a file with errors */
-	static CheckResult invalid(List<CheckError> errors) {
+	public static CheckResult invalid(List<CheckError> errors) {
 		return new CheckResult(errors, null);
 	}
 
 	/** @return {@code true} when the file has no error */
-	boolean valid() {
+	public boolean valid() {
 		return errors.isEmpty();
 	}
 

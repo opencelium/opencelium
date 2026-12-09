@@ -32,6 +32,7 @@ A class has 1 role. The role says what the class does:
 9. **A new kind is a new implementation.** When the behaviour differs by a kind, 1 contract has 1 implementation for each kind, and 1 place selects. A new kind adds a class and changes no other implementation.
 10. **An implementation does all of its contract.** No operation of an implementation refuses with "not supported". A contract that is too large for 1 implementation is 2 contracts.
 11. **An interface and a pattern must have a reason.** The reason for an interface is rule 6, 2 or more implementations, or a framework that implements it. The reason for a pattern is its trigger in the table below. Without a reason, write the simple code.
+12. **A feature with 2 or more parts has 1 sub-package for each part.** A part has 1 responsibility of the feature, for example the login or the session of the authentication, and the check or the upload of the invokers. The API of a part is 1 class, and the values and the exceptions of its operations. Another part uses only this API. The package of the feature holds only the types that 2 or more parts use, and it uses no sub-package. In a feature, the dependencies between the packages have 1 direction. A feature with 1 part has no sub-package.
 
 ## The patterns
 

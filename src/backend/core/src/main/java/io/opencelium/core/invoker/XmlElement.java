@@ -22,7 +22,7 @@ import java.util.List;
  * bytes in an element, and an object of this size grows by 8 bytes (from 32 to 40 bytes with compressed references),
  * because the JVM aligns objects to 8 bytes.
  */
-final class XmlElement {
+public final class XmlElement {
 
 	private static final String[] NO_ATTRIBUTES = new String[0];
 
@@ -51,7 +51,7 @@ final class XmlElement {
 	 * @param children   the child elements in the order of the file. The element keeps the array, so the caller gives
 	 *                   up the array.
 	 */
-	XmlElement(String name, int line, int order, String[] attributes, String text, XmlElement[] children) {
+	public XmlElement(String name, int line, int order, String[] attributes, String text, XmlElement[] children) {
 		this.name = name;
 		this.line = line;
 		this.order = order;
@@ -60,32 +60,32 @@ final class XmlElement {
 		this.children = children.length == 0 ? NO_CHILDREN : children;
 	}
 
-	String name() {
+	public String name() {
 		return name;
 	}
 
 	/** @return the line where the start tag of the element ends, from 1 */
-	int line() {
+	public int line() {
 		return line;
 	}
 
 	/** @return the number of the start tag of the element among all start tags of the file, from 0 */
-	int order() {
+	public int order() {
 		return order;
 	}
 
 	/** @return the number of attributes */
-	int attributeCount() {
+	public int attributeCount() {
 		return attributes.length / 2;
 	}
 
 	/** @return the name of the attribute at the index, in the order of the file */
-	String attributeName(int index) {
+	public String attributeName(int index) {
 		return attributes[2 * index];
 	}
 
 	/** @return the value of the attribute at the index, in the order of the file */
-	String attributeValue(int index) {
+	public String attributeValue(int index) {
 		return attributes[2 * index + 1];
 	}
 
@@ -93,7 +93,7 @@ final class XmlElement {
 	 * @param attributeName the name of an attribute
 	 * @return the value of the attribute; {@code null} when the element has none
 	 */
-	String attribute(String attributeName) {
+	public String attribute(String attributeName) {
 		for (int i = 0; i < attributes.length; i += 2) {
 			if (attributes[i].equals(attributeName)) {
 				return attributes[i + 1];
@@ -103,22 +103,22 @@ final class XmlElement {
 	}
 
 	/** @return the text of the element; empty when it has none, also when it has only spaces and line breaks */
-	String text() {
+	public String text() {
 		return text;
 	}
 
 	/** @return {@code true} when the element has a text */
-	boolean hasText() {
+	public boolean hasText() {
 		return !text.isEmpty();
 	}
 
 	/** @return the text of an element that can have none: the text; {@code null} when the element has none */
-	String value() {
+	public String value() {
 		return text.isEmpty() ? null : text;
 	}
 
 	/** @return the child elements in the order of the file, as a view of the children that nobody can change */
-	List<XmlElement> children() {
+	public List<XmlElement> children() {
 		return children.length == 0 ? List.of() : Collections.unmodifiableList(Arrays.asList(children));
 	}
 
@@ -126,7 +126,7 @@ final class XmlElement {
 	 * @param childName the name of a child element
 	 * @return the first child element with the name; {@code null} when the element has none
 	 */
-	XmlElement child(String childName) {
+	public XmlElement child(String childName) {
 		for (XmlElement child : children) {
 			if (child.name.equals(childName)) {
 				return child;
@@ -139,7 +139,7 @@ final class XmlElement {
 	 * @param childName the name of a child element
 	 * @return the child elements with the name, in the order of the file
 	 */
-	List<XmlElement> children(String childName) {
+	public List<XmlElement> children(String childName) {
 		List<XmlElement> named = new ArrayList<>();
 		for (XmlElement child : children) {
 			if (child.name.equals(childName)) {

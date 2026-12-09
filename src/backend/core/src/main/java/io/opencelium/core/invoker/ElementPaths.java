@@ -11,13 +11,13 @@ import io.opencelium.common.invoker.InvokerFormat.Element;
  * the same methods, so a path has 1 form: a position from 1 marks a child element that the format permits more than 1
  * time at its place, and {@code @name} marks an attribute.
  */
-final class ElementPaths {
+public final class ElementPaths {
 
 	private ElementPaths() {
 	}
 
 	/** @return the path of the attribute of the element with the path */
-	static String attribute(String elementPath, String attributeName) {
+	public static String attribute(String elementPath, String attributeName) {
 		return elementPath + "/@" + attributeName;
 	}
 
@@ -29,7 +29,7 @@ final class ElementPaths {
 	 *                   child element repeats
 	 * @return the path of the child element
 	 */
-	static String child(String parentPath, String childName, boolean repeats, int position) {
+	public static String child(String parentPath, String childName, boolean repeats, int position) {
 		return repeats ? parentPath + "/" + childName + "[" + position + "]" : parentPath + "/" + childName;
 	}
 
@@ -46,7 +46,7 @@ final class ElementPaths {
 	 * @param target an element of the tree
 	 * @return the path of the target element
 	 */
-	static String of(InvokerFormat format, XmlElement root, XmlElement target) {
+	public static String of(InvokerFormat format, XmlElement root, XmlElement target) {
 		String path = "/" + root.name();
 		Element description = format.rootElement();
 		XmlElement element = root;

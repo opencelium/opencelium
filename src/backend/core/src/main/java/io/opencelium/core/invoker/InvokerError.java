@@ -12,7 +12,7 @@ import io.opencelium.core.config.MultipartConfig;
  * never repeats a value of the file: a value can be a credential. A file with errors is not an error response; it gets
  * the check result at the check, and its item at the upload.
  */
-enum InvokerError {
+public enum InvokerError {
 
 	/**
 	 * The body is larger than the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}. The code and the text are
@@ -34,11 +34,11 @@ enum InvokerError {
 
 	/** The entries of the ZIP file of an upload unpack to more bytes than the limit. */
 	ZIP_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "upload-too-large",
-			"The entries of the ZIP file are larger than " + ZipInvokerFiles.MAX_UNPACKED_MB + " MB when unpacked."),
+			"The entries of the ZIP file are larger than " + InvokerConfig.MAX_ZIP_UNPACKED_MB + " MB when unpacked."),
 
 	/** An upload, or its ZIP file, has no invoker file, or more files than the limit. */
 	INVOKER_FILE_COUNT(HttpStatus.BAD_REQUEST, "invoker-file-count",
-			"An upload has 1 to " + UploadReader.MAX_FILES + " invoker files."),
+			"An upload has 1 to " + InvokerConfig.MAX_UPLOAD_FILES + " invoker files."),
 
 	/**
 	 * A part of an upload is not a file. It has the code of {@link #UPLOAD_ZIP_MIX}, and the 2 differ in their text,
@@ -82,7 +82,7 @@ enum InvokerError {
 	/** The upload ended with an unexpected error. */
 	UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "upload-failed", "The upload of the invoker files failed.");
 
-	static final String CODE_FIELD = "code";
+	public static final String CODE_FIELD = "code";
 
 	private final HttpStatus status;
 
@@ -97,7 +97,7 @@ enum InvokerError {
 	}
 
 	/** The response with a new problem detail: a problem detail is mutable, so no response shares one. */
-	ResponseEntity<ProblemDetail> response() {
+	public ResponseEntity<ProblemDetail> response() {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setProperty(CODE_FIELD, code);
 		return ResponseEntity.status(status).body(problem);

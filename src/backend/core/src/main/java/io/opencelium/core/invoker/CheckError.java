@@ -11,10 +11,10 @@ package io.opencelium.core.invoker;
  *             open, for example a document type definition before the root element, or a second root element
  * @param code the error code
  */
-record CheckError(Integer line, String path, CheckErrorCode code) {
+public record CheckError(Integer line, String path, CheckErrorCode code) {
 
 	/** @return an error about the whole file, without a line number and without an element path */
-	static CheckError ofFile(CheckErrorCode code) {
+	public static CheckError ofFile(CheckErrorCode code) {
 		return new CheckError(null, null, code);
 	}
 

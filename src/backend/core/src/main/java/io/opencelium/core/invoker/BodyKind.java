@@ -21,7 +21,7 @@ import java.util.Optional;
  * with a cache of the texts that it has read, and a text of a file must not stay in memory after its check, so the
  * media type is read here, without a copy of the text.
  */
-enum BodyKind {
+public enum BodyKind {
 
 	JSON,
 
@@ -45,7 +45,7 @@ enum BodyKind {
 	 * @return the kind of the body; empty when the text is no media type of a type and a subtype, has a wildcard, or
 	 *         has a control character
 	 */
-	static Optional<BodyKind> of(String contentType) {
+	public static Optional<BodyKind> of(String contentType) {
 		if (hasControlCharacter(contentType)) {
 			return Optional.empty();
 		}
@@ -103,7 +103,7 @@ enum BodyKind {
 		}
 		for (int i = start; i < end; i++) {
 			char character = text.charAt(i);
-			boolean token = IdAndItemRules.isAsciiLetter(character) || character >= '0' && character <= '9'
+			boolean token = isAsciiLetter(character) || character >= '0' && character <= '9'
 					|| TOKEN_SYMBOLS.indexOf(character) >= 0;
 			if (!token) {
 				return false;
@@ -128,6 +128,11 @@ enum BodyKind {
 
 	private static boolean isBlank(char character) {
 		return character == ' ' || character == '\t';
+	}
+
+	/** @return {@code true} for a letter A to Z or a to z, and for no other character */
+	private static boolean isAsciiLetter(char character) {
+		return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z';
 	}
 
 }

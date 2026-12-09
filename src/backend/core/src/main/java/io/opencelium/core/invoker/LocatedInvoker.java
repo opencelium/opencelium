@@ -16,16 +16,16 @@ import io.opencelium.common.invoker.Invoker;
  * @param origins the element of each record of the model, and of the element {@code operations}, found by the identity
  *                of the record or of {@link #OPERATIONS}; the model builder gives up the map
  */
-record LocatedInvoker(Invoker invoker, Map<Object, XmlElement> origins) {
+public record LocatedInvoker(Invoker invoker, Map<Object, XmlElement> origins) {
 
 	/**
 	 * The part that stands for the element {@code operations}. The model has no record for that element: its attribute
 	 * and its children are components of the invoker, so a rule that reports the attribute names this part. The list
 	 * of the operations cannot be the part: an empty list can be 1 object that all empty lists share.
 	 */
-	static final Object OPERATIONS = new Object();
+	public static final Object OPERATIONS = new Object();
 
-	LocatedInvoker {
+	public LocatedInvoker {
 		origins = Collections.unmodifiableMap(origins);
 	}
 
@@ -40,7 +40,7 @@ record LocatedInvoker(Invoker invoker, Map<Object, XmlElement> origins) {
 	 * @return the element that the part comes from
 	 * @throws IllegalArgumentException when the part is not a part of this model
 	 */
-	XmlElement originOf(Object part) {
+	public XmlElement originOf(Object part) {
 		XmlElement origin = origins.get(part);
 		if (origin == null) {
 			throw new IllegalArgumentException("The part is not a part of the invoker model.");
