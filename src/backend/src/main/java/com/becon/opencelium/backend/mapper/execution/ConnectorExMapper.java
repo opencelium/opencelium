@@ -14,6 +14,7 @@ import com.becon.opencelium.backend.execution.globalvariable.GlobalVariableSnaps
 import com.becon.opencelium.backend.execution.rdata.ConnectorTokenCache;
 import com.becon.opencelium.backend.execution.rdata.RequiredDataService;
 import com.becon.opencelium.backend.execution.rdata.RequiredDataServiceImp;
+import com.becon.opencelium.backend.invoker.entity.FunctionInvoker;
 import com.becon.opencelium.backend.invoker.entity.Invoker;
 import com.becon.opencelium.backend.invoker.service.InvokerService;
 import com.becon.opencelium.backend.resource.execution.ConnectorEx;
@@ -85,6 +86,7 @@ public class ConnectorExMapper {
         } else {
             connectorEx.setMethods(operationExMapper.toOperationAll(dto.getMethods(), null));
             connectorEx.setInvoker(ConnectionConstants.DEFAULT_INVOKER_NAME);
+            setMethodConnectorTypes(connectorEx.getMethods());
         }
 
         connectorEx.setName(dto.getTitle());
@@ -221,27 +223,44 @@ public class ConnectorExMapper {
 
     private void setPagination(ConnectorEx connectorEx, Invoker invoker) {
         connectorEx.setPagination(invoker.getPagination());
+        connectorEx.getMethods().forEach(operation -> setOperationType(operation, invoker));
+    }
 
-        List<OperationDTO> operations = connectorEx.getMethods();
-
+    /**
+     * Gives each method of the default connector the type and pagination of its operation in the
+     * invoker of the method's own connector, so a paged operation pages like it does under a real
+     * fromConnector. A method without a connector is a plain request and is left as it is.
+     */
+    private void setMethodConnectorTypes(List<OperationDTO> operations) {
+        Map<Integer, Invoker> invokerByConnectorId = new HashMap<>();
         for (OperationDTO operation : operations) {
-            invoker.getOperations().stream()
-                    .filter(f -> f.getName().equals(operation.getName()))
-                    .findAny()
-                    .ifPresentOrElse(ff -> {
-                        if (ff.getType().equals("page")) {
-                            if (ff.getPagination() == null) {
-                                operation.setPagination(invoker.getPagination());
-                            } else {
-                                operation.setPagination(ff.getPagination());
-                            }
-                            operation.setOperationType(OpType.PAGINATION);
-                        } else {
-                            operation.setOperationType(OpType.fromValue(ff.getType()));
-                        }
-                    }, () -> {
-                        throw new RuntimeException("Method not found with name: " + operation.getName());
-                    });
+            Integer connectorId = operation.getConnectorId();
+            if (connectorId == null) {
+                continue;
+            }
+            Invoker invoker = invokerByConnectorId.computeIfAbsent(connectorId,
+                    id -> invokerService.findByName(connectorService.getById(id).getInvoker()));
+            setOperationType(operation, invoker);
+        }
+    }
+
+    /**
+     * Sets the type of {@code operation} from its operation in {@code invoker}; a paged one also
+     * gets its pagination: the operation's own, otherwise the one of the whole invoker.
+     */
+    private static void setOperationType(OperationDTO operation, Invoker invoker) {
+        FunctionInvoker function = invoker.getOperations().stream()
+                .filter(f -> f.getName().equals(operation.getName()))
+                .findAny()
+                .orElseThrow(() -> new RuntimeException("Method not found with name: " + operation.getName()));
+
+        if (OpType.PAGINATION.getValue().equals(function.getType())) {
+            operation.setPagination(function.getPagination() == null
+                    ? invoker.getPagination()
+                    : function.getPagination());
+            operation.setOperationType(OpType.PAGINATION);
+        } else {
+            operation.setOperationType(OpType.fromValue(function.getType()));
         }
     }
 }
