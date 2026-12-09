@@ -1,8 +1,13 @@
 package io.opencelium.core.invoker.store;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonValue;
@@ -10,6 +15,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +27,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.ErrorField;
@@ -25,6 +35,7 @@ import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.UploadRefusedException;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.upload.UploadReader;
+import io.opencelium.core.invoker.xml.InvokerXmlWriter;
 
 /**
  * The endpoints of the invokers of an OpenCelium user. Each endpoint makes 1 call of {@link InvokerService}, which holds
@@ -35,7 +46,8 @@ import io.opencelium.core.invoker.upload.UploadReader;
  * ZIP file is the path of its entry. An upload that breaks a limit gets its error response and keeps no invoker. The
  * query parameter {@value #REPLACE_PARAMETER} with the only value {@value #REPLACE_VALUE} permits a file to replace
  * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The read gives
- * the JSON form of 1 invoker to its owner.
+ * the JSON form of 1 invoker to its owner. The download takes the body {@code {"keys": ["<invoker key>"]}} and gives the
+ * owner the XML file of the invoker. A body of another form gets the error {@code invalid-download-request}.
  */
 @RestController
 class InvokerController {
@@ -43,6 +55,20 @@ class InvokerController {
 	static final String PATH = ApiPath.PREFIX + "/invokers";
 
 	static final String KEY_PATH = PATH + "/{key}";
+
+	static final String DOWNLOAD_PATH = PATH + "/download";
+
+	private static final String FILE_EXTENSION = ".xml";
+
+	/**
+	 * The text form of the body of the download. Spring writes the text form of a response body to the log, at the level
+	 * TRACE without a cut, so the body is not a bare array of bytes: the text form of an array is its bytes as numbers,
+	 * and the file can hold credentials. The text form of an {@link InputStreamResource} is its description. It is no
+	 * {@code ByteArrayResource}, because Spring adds the header {@code Accept-Ranges} to a response with that type and
+	 * answers a request with the header {@code Range} with a part of the file. Spring cannot find the length of an
+	 * {@code InputStreamResource}, so the response gives the length of the file itself.
+	 */
+	private static final String FILE_DESCRIPTION = "invoker file";
 
 	private static final String REPLACE_PARAMETER = "replace";
 
@@ -106,6 +132,36 @@ class InvokerController {
 		return invokers.read(principal, key)
 			.<ResponseEntity<?>>map(invoker -> ResponseEntity.ok(new ReadResponse(InvokerJsonForm.of(invoker))))
 			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
+	}
+
+	/**
+	 * The XML file of an invoker, with the invoker name and the extension {@value #FILE_EXTENSION} as its file name. The
+	 * media type of the body is not examined: a body that is not a download request gets the error response, whatever
+	 * its media type is. An unknown key and the key of the invoker of another owner give the same response, with the key
+	 * of the request in the field {@code keys}. The file is complete in memory before the first byte of the response, so
+	 * a failure of the writer gives no part of a file.
+	 */
+	@PostMapping(DOWNLOAD_PATH)
+	ResponseEntity<?> download(@AuthenticationPrincipal UserPrincipal principal, InputStream body) throws IOException {
+		Optional<DownloadRequest> request = DownloadRequest.read(body);
+		if (request.isEmpty()) {
+			return InvokerError.INVALID_DOWNLOAD_REQUEST.response();
+		}
+		String key = request.get().key();
+		Optional<Invoker> invoker = invokers.read(principal, key);
+		if (invoker.isEmpty()) {
+			return InvokerError.INVOKER_NOT_FOUND.response(List.of(key));
+		}
+		ByteArrayOutputStream file = new ByteArrayOutputStream();
+		InvokerXmlWriter.write(invoker.get(), file);
+		ContentDisposition disposition = ContentDisposition.attachment()
+			.filename(invoker.get().name() + FILE_EXTENSION, StandardCharsets.UTF_8)
+			.build();
+		return ResponseEntity.ok()
+			.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
+			.contentType(MediaType.APPLICATION_XML)
+			.contentLength(file.size())
+			.body(new InputStreamResource(new ByteArrayInputStream(file.toByteArray()), FILE_DESCRIPTION));
 	}
 
 	/**

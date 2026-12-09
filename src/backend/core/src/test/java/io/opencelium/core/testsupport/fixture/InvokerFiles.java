@@ -11,8 +11,10 @@ import java.util.UUID;
  * Invoker files for the tests of the check: a complete file with 2 operations, the same file with an exact size, a
  * file with 2 authentication steps, a file with an operation with paging, a file with each element and attribute of
  * the format, a file with a given depth, a file with a document type definition and a file with a wrong end tag, and
- * the JSON form of each valid file. For the tests of the download, the valid files of each part of the scope list of
- * equal content. Each file except the file of the default values is ASCII, so 1 character is 1 byte.
+ * the JSON form of each valid file. For the tests of the download, valid files that together have each part of the
+ * invoker format that the rules of equal content name: the escaped characters, a step reference as a lifetime, a
+ * pagination of each target, and default values in each form of the XML. Each file except the file of the default
+ * values is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -831,10 +833,14 @@ public final class InvokerFiles {
 
 	/**
 	 * The valid files for the rules of equal content: the example files, the file with each part, and a file for each
-	 * part of the scope list of equal content that these files do not have. The indexed fields, the items, the XML
-	 * body with attributes and a namespace, the GraphQL body, the config items with each access, {@code encode} and a
-	 * lifetime of a whole number, and the authentication steps are in the file with each part. Each file has its own
-	 * invoker name, so that 1 owner can upload them all without a number.
+	 * part of the invoker format that the rules of equal content name and that these files do not have. The rules name
+	 * indexed fields and items, the attributes and the namespaces of an XML body, a GraphQL body, the characters
+	 * <code>\{</code> and <code>\:</code>, the config items with each access, {@code encode} and lifetime, the
+	 * authentication steps, the pagination with each target, and default values with spaces, new lines, CDATA
+	 * sections, entity references and characters outside ASCII. The indexed fields, the items, the XML body with
+	 * attributes and a namespace, the GraphQL body, the config items with each access, {@code encode} and a lifetime
+	 * of a whole number, and the authentication steps are in the file with each part. Each file has its own invoker
+	 * name, so that 1 owner can upload them all without a number.
 	 *
 	 * @return each file by a description of it, in a fixed order
 	 */

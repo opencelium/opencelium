@@ -1,6 +1,5 @@
 package io.opencelium.core.invoker.store;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +22,7 @@ import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.TypedValue;
 import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
+import io.opencelium.core.invoker.DefaultValueText;
 
 /**
  * The stored form of an invoker model: the parts of the invoker as 1 document, and the model again from that document.
@@ -264,7 +264,7 @@ final class InvokerStorageMapping {
 			.put(STYLE, parameter.style())
 			.put(EXPLODE, parameter.explode())
 			.put(ITEMS, one(parameter.items(), InvokerStorageMapping::items))
-			.put(VALUE, text(parameter.value()))
+			.put(VALUE, DefaultValueText.of(parameter.value()))
 			.document();
 	}
 
@@ -306,7 +306,7 @@ final class InvokerStorageMapping {
 			.put(NULLABLE, field.nullable())
 			.put(FIELDS, each(field.fields(), InvokerStorageMapping::field))
 			.put(ITEMS, one(field.items(), InvokerStorageMapping::items))
-			.put(VALUE, text(field.value()))
+			.put(VALUE, DefaultValueText.of(field.value()))
 			.document();
 	}
 
@@ -357,33 +357,6 @@ final class InvokerStorageMapping {
 	/** @return the document of the part; {@code null} for a part that the model does not have */
 	private static <T> Document one(T part, Function<T, Document> toDocument) {
 		return part == null ? null : toDocument.apply(part);
-	}
-
-	/**
-	 * A default value of a parameter or a field is kept as its text: the decimal of an integer or a number, the flag of
-	 * a boolean, and the text of the file for another value.
-	 */
-	private static String text(Object defaultValue) {
-		if (defaultValue instanceof BigDecimal decimal) {
-			return decimalText(decimal);
-		}
-		return defaultValue instanceof Boolean ? defaultValue.toString() : (String) defaultValue;
-	}
-
-	/**
-	 * The text of a decimal that reads back as an equal decimal: the same digits and the same scale, within the limit
-	 * of 1,000 characters for the text of a number. A decimal with a negative scale, a number with a positive exponent
-	 * in the file, is its digits, {@code E} and the negated scale. That text is never longer than the text in the file.
-	 * The text form of {@link BigDecimal} would add a point and a sign to the exponent, so a long number would pass the
-	 * limit, and the plain form would add zeros and lose the scale. A decimal with another scale has the text form of
-	 * {@link BigDecimal}, which is never longer than its plain form, and the plain form of a decimal of a valid file is
-	 * within the limit.
-	 */
-	private static String decimalText(BigDecimal decimal) {
-		if (decimal.scale() < 0) {
-			return decimal.unscaledValue() + "E" + -(long) decimal.scale();
-		}
-		return decimal.toString();
 	}
 
 	/**
