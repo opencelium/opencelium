@@ -186,12 +186,17 @@ function tryParseObject(value: string): object | null {
 export function JsonStringView({
   value,
   bare = false,
+  emptyText,
 }: {
   value: string;
   bare?: boolean;
+  // Said instead of the value when nothing was logged, so an empty body is not mistaken for `{}`.
+  emptyText?: string;
 }) {
   if (!value || !value.trim()) {
-    return <LogJsonView data={{}} bare={bare} />;
+    return emptyText
+      ? <div className="oc-log-empty-value" data-testid="logs-empty-value">{emptyText}</div>
+      : <LogJsonView data={{}} bare={bare} />;
   }
   const parsed = tryParseObject(value);
   if (parsed) {
