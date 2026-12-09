@@ -65,10 +65,14 @@
 }
 
 .editorWindowHost--popover {
-  width: 460px;
+  width: 380px;
   max-height: min(560px, calc(100% - 90px));
-  border-radius: var(--radius-lg);
+  border-radius: 9px;
   overflow: hidden;
+}
+
+.editorWindowHost--drawer {
+  box-shadow: 0 -6px 18px color-mix(in srgb, var(--color-text-primary) 8%, transparent);
 }
 
 /* Docked windows are narrower than the dialog: a rule's controls wrap onto a
@@ -95,8 +99,21 @@
   top: -3px;
   left: 0;
   right: 0;
-  height: 6px;
+  height: 8px;
   cursor: ns-resize;
+}
+
+/* The drawer's grip: a short bar centred on its top edge. */
+.editorWindowHost--drawer .editorWindowResize::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 40px;
+  height: 3px;
+  margin-left: -20px;
+  border-radius: 2px;
+  background: var(--color-border-default);
 }
 
 .editorWindowResize:hover {
@@ -139,8 +156,8 @@
 }
 
 .editorWindowLogo {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
 }
 
 .editorWindowTitle {
@@ -153,7 +170,8 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 15px;
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .editorWindowTitle small {
@@ -161,11 +179,21 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: 11.5px;
+}
+
+/* The head's icon actions in the mockup's quiet style: muted, a soft fill on hover. */
+.editorWindowHead .ant-btn {
+  color: var(--color-text-secondary);
+}
+
+.editorWindowHead .ant-btn:hover {
+  background: var(--color-background-subtle) !important;
+  color: var(--color-text-primary) !important;
 }
 
 .editorWindowTabs {
-  padding: 0 14px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--color-border-subtle);
   overflow-x: auto;
 }
@@ -187,13 +215,13 @@
 }
 
 .editorWindowTabCount {
-  min-width: 18px;
+  min-width: 16px;
   padding: 0 5px;
-  border-radius: 9px;
-  background: var(--color-background-hover);
+  border-radius: 8px;
+  background: var(--color-background-subtle);
   color: var(--color-text-secondary);
-  font-size: 11px;
-  line-height: 18px;
+  font-size: 10px;
+  line-height: 16px;
   text-align: center;
 }
 
@@ -207,8 +235,8 @@
 .editorWindowFoot {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  padding: 10px 14px;
+  gap: 6px;
+  padding: 8px 12px;
   border-top: 1px solid var(--color-border-subtle);
 }
 

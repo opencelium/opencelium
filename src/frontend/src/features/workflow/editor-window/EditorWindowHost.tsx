@@ -21,8 +21,8 @@ export function EditorWindowHost({ hasOverlaidLogsBar }: Props) {
 	const setAsideSlot = useEditorWindowHostStore((state) => state.setAsideSlot);
 	const anchorNodeId = useEditorWindowHostStore((state) => state.anchorNodeId);
 	const hostRef = useRef<HTMLDivElement | null>(null);
-	const inspector = useResizeHandle({ axis: 'x', initial: 560, min: 380, maxRatio: 0.8 });
-	const drawer = useResizeHandle({ axis: 'y', initial: 380, min: 200, maxRatio: 0.85 });
+	const inspector = useResizeHandle({ axis: 'x', initial: 470, min: 380, maxRatio: 0.8 });
+	const drawer = useResizeHandle({ axis: 'y', initial: 340, min: 200, maxRatio: 0.85 });
 	const placement = usePopoverPlacement(hostRef, anchorNodeId, windowStyle === 'popover');
 
 	if (windowStyle === 'modal') return null;

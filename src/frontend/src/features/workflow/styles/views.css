@@ -65,7 +65,7 @@
 
 .workflowViewEdge .react-flow__edge-path {
   stroke: var(--color-border-strong);
-  stroke-width: 1.6;
+  stroke-width: 1.5;
 }
 
 .workflowViewLinkEdge .react-flow__edge-path {
@@ -74,7 +74,7 @@
 
 .workflowViewEdge .react-flow__edge-text {
   fill: var(--color-text-secondary);
-  font-size: 11px;
+  font-size: 12.5px;
 }
 
 .workflowViewEdge .react-flow__edge-textbg {
@@ -102,8 +102,8 @@
 
 .workflowViewCard {
   width: 230px;
-  padding: 8px 10px 8px 14px;
-  border-radius: var(--radius-md);
+  padding: 8px 10px 8px 13px;
+  border-radius: 8px;
   display: grid;
   gap: 4px;
 }
@@ -138,6 +138,11 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 13px;
+  font-weight: 700;
+}
+
+.workflowViewPillTitle {
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -148,7 +153,7 @@
 
 .workflowViewCardRowLabel {
   flex: none;
-  width: 68px;
+  width: 66px;
   color: var(--color-text-secondary);
 }
 
@@ -184,7 +189,7 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  background: var(--color-background-hover);
+  background: var(--color-background-subtle);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -213,8 +218,10 @@
   width: 62px;
   height: 62px;
   border-radius: 999px;
-  background: var(--color-background-surface);
-  border: 2px solid var(--color-border-default);
+  background: radial-gradient(circle closest-side, var(--color-background-surface) 78%,
+    var(--color-background-subtle) 80%);
+  border: 2px solid var(--wf-ring, var(--color-border-default));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -234,8 +241,9 @@
 .workflowViewDiamond {
   width: 42px;
   height: 42px;
-  background: var(--color-background-surface);
-  border: 2px solid var(--color-border-default);
+  background: var(--color-background-subtle);
+  border: 2px solid var(--wf-ring, var(--color-border-default));
+  border-radius: 3px;
   transform: rotate(45deg);
   display: flex;
   align-items: center;
@@ -256,7 +264,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.3;
   text-align: center;
 }
@@ -280,7 +288,7 @@
 .workflowViewNodeSelected .workflowViewCircle,
 .workflowViewNodeSelected .workflowViewDiamond {
   border-color: var(--color-action-primary);
-  box-shadow: 0 0 0 4px var(--color-action-primary-subtle);
+  box-shadow: 0 0 0 3px var(--color-action-primary-subtle);
 }
 
 .workflowViewNodeError .workflowViewCard,
@@ -322,8 +330,8 @@
 .workflowViewVerb {
   flex: none;
   padding: 0 4px;
-  border-radius: var(--radius-sm);
-  background: var(--color-background-hover);
+  border-radius: 3px;
+  background: var(--color-background-subtle);
   font-family: var(--typography-font-family-mono);
   font-size: 10px;
   font-weight: 600;
@@ -336,17 +344,17 @@
   gap: 3px;
   padding: 0 5px;
   border-radius: var(--radius-sm);
-  background: var(--color-background-hover);
+  background: var(--color-background-subtle);
   color: var(--color-text-secondary);
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 17px;
   white-space: nowrap;
 }
 
 .workflowViewBadge--link {
-  background: var(--color-action-primary-subtle);
-  color: var(--color-action-primary);
+  background: var(--wf-teal-weak, var(--color-action-primary-subtle));
+  color: var(--wf-teal, var(--color-action-primary));
 }
 
 .workflowViewBadge--error,
@@ -405,15 +413,16 @@
 /* Floating panels (custom view, version compare) — styled like the minimap card. */
 
 .workflowViewPanel {
-  width: 300px;
-  max-height: calc(100% - 30px);
+  width: 290px;
+  max-height: calc(100% - 28px);
   overflow: auto;
   border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
+  border-radius: 8px;
   background: var(--color-background-surface);
   color: var(--color-text-primary);
   box-shadow: var(--shadow-md);
   font-family: var(--typography-font-family-body);
+  font-size: 12.5px;
 }
 
 .workflowViewPanelHead {
@@ -421,22 +430,89 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 9px 12px;
   border-bottom: 1px solid var(--color-border-subtle);
-  font-size: var(--typography-font-size-md);
-  font-weight: var(--typography-font-weight-bold);
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .workflowViewPanelBody {
   display: grid;
-  gap: 12px;
-  padding: 12px;
+  gap: 10px;
+  padding: 10px 12px;
 }
 
 .workflowViewPanelHint {
   margin: 0;
   color: var(--color-text-secondary);
-  font-size: var(--typography-font-size-sm);
+  font-size: 11.5px;
+}
+
+/* The panel's choices as the mockup's bordered segment strip: the picked one filled. */
+.workflowViewPanel .ant-segmented {
+  padding: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-background-surface);
+  overflow: hidden;
+}
+
+.workflowViewPanel .ant-segmented-group {
+  flex-wrap: wrap;
+}
+
+.workflowViewPanel .ant-segmented-item {
+  border-radius: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.workflowViewPanel .ant-segmented-item + .ant-segmented-item {
+  border-left: 1px solid var(--color-border-default);
+}
+
+.workflowViewPanel .ant-segmented-item-label {
+  min-height: 22px;
+  padding: 0 8px;
+  line-height: 22px;
+}
+
+.workflowViewPanel .ant-segmented-item-selected,
+.workflowViewPanel .ant-segmented-thumb {
+  border-radius: 0;
+  background: var(--color-action-primary);
+  color: var(--color-text-on-action);
+  box-shadow: none;
+}
+
+.workflowViewPanel .ant-segmented-item-selected .ant-segmented-item-label {
+  color: var(--color-text-on-action);
+}
+
+.workflowViewPanel .ant-checkbox-wrapper {
+  font-size: 12.5px;
+}
+
+/* Presets and saved views as round pills; the active one outlined in the accent. */
+.workflowViewPresets .ant-btn,
+.workflowViewSaved .ant-btn {
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 999px;
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.workflowViewPresets .ant-btn-primary,
+.workflowViewSaved .ant-btn-primary {
+  border-color: var(--color-action-primary);
+  background: var(--color-action-primary-subtle) !important;
+  color: var(--color-action-primary) !important;
+  font-weight: 600;
 }
 
 .workflowViewOption {
@@ -452,16 +528,20 @@
   text-transform: uppercase;
 }
 
+.workflowViewOption {
+  gap: 5px;
+}
+
 .workflowViewPresets {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .workflowViewChecks {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 2px 10px;
+  gap: 3px 10px;
 }
 
 .workflowViewChanges {
@@ -649,6 +729,19 @@
 
 .workflowViewListRowSelected > td {
   background: var(--color-action-primary-subtle) !important;
+}
+
+.workflowViewList th {
+  color: var(--color-text-secondary) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.workflowViewList td {
+  font-size: 12.5px;
 }
 
 /* List toolbar */

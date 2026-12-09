@@ -3,7 +3,7 @@ import { useEffect, useState, type RefObject } from 'react';
 export type PopoverPlacement = { left: number; top: number; side: 'right' | 'left' };
 
 /** Until the popover has been laid out; after that its own width counts (a condition's is wider). */
-const DEFAULT_WIDTH = 460;
+const DEFAULT_WIDTH = 380;
 const GAP = 14;
 const MARGIN = 12;
 // The page header floats over the top of the canvas.

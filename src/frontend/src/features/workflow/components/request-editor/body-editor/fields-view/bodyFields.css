@@ -36,11 +36,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
-  padding: 4px 8px 4px calc(10px + var(--body-field-depth, 0) * 18px);
+  min-height: 32px;
+  padding: 4px 8px 4px calc(8px + var(--body-field-depth, 0) * 16px);
   border-bottom: 1px solid var(--color-border-subtle);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .bodyFieldRow:last-child {
@@ -59,10 +59,11 @@
 /* One column for the names, so the values line up; a nested name loses its indent from it. */
 .bodyFieldKey {
   flex: none;
-  width: calc(150px - var(--body-field-depth, 0) * 18px);
+  width: calc(150px - var(--body-field-depth, 0) * 16px);
   overflow: hidden;
   text-overflow: ellipsis;
   font-family: var(--typography-font-family-mono);
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -78,22 +79,24 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  color: var(--wf-code-string, inherit);
   font-family: var(--typography-font-family-mono);
+  font-size: 12px;
 }
 
 .bodyFieldMuted {
   color: var(--color-text-secondary);
   font-style: italic;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .bodyFieldVariable {
   padding: 0 6px;
   border-radius: var(--radius-sm);
-  background: var(--color-background-hover);
+  background: var(--color-background-subtle, var(--color-background-hover));
   color: var(--color-text-secondary);
   font-family: var(--typography-font-family-mono);
-  font-size: 12px;
+  font-size: 11.5px;
   line-height: 20px;
 }
 
@@ -105,26 +108,29 @@
 }
 
 .bodyFieldFx {
-  height: 24px !important;
-  padding: 0 7px !important;
+  height: 20px !important;
+  padding: 0 6px !important;
+  border-color: var(--color-border-subtle) !important;
+  border-radius: var(--radius-sm) !important;
+  color: var(--color-text-secondary) !important;
   font-weight: 700;
-  font-size: 12px !important;
+  font-size: 11px !important;
 }
 
 .bodyFieldFx--set {
-  border-color: var(--color-action-primary) !important;
-  color: var(--color-action-primary) !important;
-  background: var(--color-action-primary-subtle) !important;
+  border-color: var(--wf-teal, var(--color-action-primary)) !important;
+  color: var(--wf-teal, var(--color-action-primary)) !important;
+  background: var(--wf-teal-weak, var(--color-action-primary-subtle)) !important;
 }
 
 .bodyFieldFx--open {
-  box-shadow: 0 0 0 2px var(--color-action-primary-subtle);
+  box-shadow: 0 0 0 2px var(--wf-teal-weak, var(--color-action-primary-subtle));
 }
 
 /* The field's transformation, opened in place under it. */
 .bodyFieldTransformation {
   min-height: 320px;
-  padding: 10px 10px 10px calc(10px + var(--body-field-depth, 0) * 18px);
+  padding: 10px 10px 12px calc(26px + var(--body-field-depth, 0) * 16px);
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-background-hover);
 }
@@ -153,9 +159,11 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 8px;
+  padding: 8px 10px;
   border: 1px dashed var(--color-border-default);
   border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: 12.5px;
 }
 
 .requestFieldsAddRow > * {
@@ -187,4 +195,10 @@
 .bodyFieldRow--dropTarget:hover {
   background: var(--color-action-primary-subtle);
   box-shadow: inset 0 0 0 2px var(--color-action-primary);
+}
+
+/* The row is 32px high; the icon button's own 30px box (set inline) would stretch it. */
+.bodyFieldUseLink .ant-btn,
+.bodyFieldUseLink .icon-button__content {
+  height: 22px !important;
 }

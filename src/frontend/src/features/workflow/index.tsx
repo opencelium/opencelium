@@ -34,6 +34,7 @@ import { WorkflowViewSwitcher } from './views/switcher/WorkflowViewSwitcher';
 import { EditorWindowStyleSelect } from './editor-window/EditorWindowStyleSelect';
 import { EditorWindowContext } from './editor-window/EditorWindowContext';
 import { useEditorWindows } from './editor-window/useEditorWindows';
+import { WorkflowDesignProvider } from './design/WorkflowDesignProvider';
 
 type WorkflowProps = {
   readOnly?: boolean;
@@ -145,6 +146,7 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
   if (connection.loadFailed) return <WorkflowLoadError onRetry={retryLoad} onCancel={() => navigate(returnUrl)} />;
 
   return (
+    <WorkflowDesignProvider>
     <GlobalPickerScopeProvider scope={workflowPickerScope(Number(activeConnectionId) || null, categoryId)}>
     <TestRunProvider connectionId={connectionId} connectionTitle={headerState.title}
       buildTestPayload={buildTestPayload}
@@ -370,5 +372,6 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     </div>
     </TestRunProvider>
     </GlobalPickerScopeProvider>
+    </WorkflowDesignProvider>
   );
 }

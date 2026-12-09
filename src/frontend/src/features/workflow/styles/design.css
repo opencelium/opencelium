@@ -1,0 +1,285 @@
+/* The editor's skin from the "Workflow-Editor Ansichten" mockup for the parts the
+   other stylesheets share with the rest of the app (header, menus, flow nodes,
+   reference chips). `.workflowDesign` sits on <body> while the editor is mounted
+   (design/WorkflowDesignProvider.tsx), so portalled menus are covered too, and it
+   lifts these rules over the ones they replace. Colours come from the palette the
+   provider writes; only sizes and shapes are set here. */
+
+/* Page header: a flat bar with a hairline under it. */
+.workflowDesign .headerCard {
+  border: 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+  box-shadow: none;
+}
+
+.workflowDesign .headerInlineName {
+  font-size: 15.5px;
+}
+
+.workflowDesign .headerInlineDescription {
+  font-size: 12.5px;
+}
+
+.workflowDesign .canvasCard,
+.workflowDesign .logsCard {
+  box-shadow: none;
+}
+
+.workflowDesign .logsCard {
+  border: 0;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.workflowDesign .logsHeader {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+/* Header and menu buttons: 6px corners, hairline border, small type. */
+.workflowDesign .primaryButton,
+.workflowDesign .iconButton {
+  height: 32px;
+  border-color: var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 12.5px;
+}
+
+.workflowDesign .primaryButton {
+  padding: 0 14px;
+  border-color: var(--color-action-primary);
+  font-weight: 600;
+}
+
+.workflowDesign .primaryButton:disabled {
+  border-color: var(--color-background-disabled);
+  color: var(--color-text-disabled);
+}
+
+.workflowDesign .iconButton {
+  padding: 0 9px;
+  color: var(--color-text-primary);
+}
+
+.workflowDesign .iconButton:hover:not(:disabled) {
+  border-color: var(--color-border-default);
+}
+
+/* The view switcher: a sunken track, the picked view raised on it. */
+.workflowDesign .workflowViewSwitcher .ant-segmented-item-label {
+  padding: 0 7px;
+  min-height: 24px;
+  line-height: 24px;
+}
+
+.workflowDesign .workflowViewSwitcher .ant-segmented-item-selected,
+.workflowDesign .workflowViewSwitcher .ant-segmented-thumb {
+  box-shadow: var(--shadow-sm);
+}
+
+/* Flow canvas steps: a grey ring around a white disc carrying the logo. */
+.workflowDesign .startNode,
+.workflowDesign .circleNode {
+  border-color: var(--wf-ring);
+  background: radial-gradient(circle closest-side, var(--color-background-surface) 78%,
+    var(--color-background-subtle) 80%);
+}
+
+.workflowDesign .ifNode {
+  border-color: var(--wf-ring);
+  border-radius: 3px;
+  background: var(--color-background-subtle);
+}
+
+.workflowDesign .addCircle {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--color-border-strong);
+  background: var(--color-background-subtle);
+  color: var(--color-text-primary);
+}
+
+/* The selected step's toolbar. */
+.workflowDesign .nodeToolbar {
+  gap: 2px;
+  padding: 3px;
+  border-color: var(--color-border-subtle);
+  border-radius: 7px;
+  box-shadow: var(--shadow-md);
+}
+
+.workflowDesign .nodeToolbar .ant-btn {
+  border-radius: 5px;
+}
+
+.workflowDesign .nodeToolbar .ant-btn:hover:not(:disabled) {
+  background: var(--color-action-primary-subtle) !important;
+  color: var(--color-action-primary) !important;
+}
+
+/* Context and header menus: compact 30px rows, quiet section labels, hairline rules. */
+.workflowDesign .contextMenu,
+.workflowDesign .headerMenu {
+  padding: 4px;
+  border-radius: 8px;
+  box-shadow: var(--shadow-md);
+  font-size: 12.5px;
+}
+
+.workflowDesign .contextMenu {
+  min-width: 248px;
+}
+
+.workflowDesign .contextMenuHeader {
+  margin-bottom: 4px;
+  padding: 6px 9px 2px;
+}
+
+.workflowDesign .contextMenuTitle {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.workflowDesign .contextMenuDescription {
+  margin-top: 2px;
+  font-size: 11.5px;
+}
+
+.workflowDesign .contextMenuSections {
+  gap: 4px;
+}
+
+.workflowDesign .contextMenuSection {
+  gap: 0;
+}
+
+.workflowDesign .contextMenuSection + .contextMenuSection {
+  margin: 0 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.workflowDesign .contextMenuGroupLabel {
+  padding: 6px 9px 2px;
+  color: var(--color-text-secondary);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.workflowDesign .contextMenuItem,
+.workflowDesign .headerMenuItem {
+  gap: 9px;
+  min-height: 30px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  font-size: 12.5px;
+}
+
+.workflowDesign .contextMenuItemIndented {
+  padding-left: 32px;
+}
+
+.workflowDesign .contextMenuItem:hover,
+.workflowDesign .contextMenuItem:focus-visible,
+.workflowDesign .headerMenuItem:hover:not(:disabled) {
+  background: var(--color-action-primary-subtle);
+  color: var(--color-text-primary);
+}
+
+.workflowDesign .contextMenuItemDanger,
+.workflowDesign .contextMenuItemDanger:hover {
+  color: var(--color-status-error-fg);
+}
+
+.workflowDesign .contextMenuShortcut {
+  padding: 0;
+  border: 0;
+  font-size: 10.5px;
+}
+
+.workflowDesign .contextMenuInlineRow {
+  padding: 4px 9px;
+  font-size: 12.5px;
+}
+
+.workflowDesign .contextMenuInlineLabel {
+  gap: 9px;
+}
+
+.workflowDesign .contextMenuChip {
+  padding: 1px 7px;
+  border-color: var(--color-border-subtle);
+  border-radius: 5px;
+  font-size: 11.5px;
+}
+
+.workflowDesign .contextMenuInput {
+  height: 30px;
+  border-radius: 5px;
+}
+
+.workflowDesign .contextMenuActionButton {
+  height: 28px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+}
+
+.workflowDesign .headerMenuSection + .headerMenuSection {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.workflowDesign .headerMenuBadge {
+  border-radius: 4px;
+  background: var(--color-background-subtle);
+  font-size: 10.5px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* Field links: a teal tag with the source's dot, its name in the body font. */
+.workflowDesign .wfReferenceChip {
+  border-color: transparent;
+  background: var(--wf-teal-weak);
+  color: var(--wf-teal);
+  font-size: 11.5px;
+}
+
+.workflowDesign .wfReferenceChip::before {
+  width: 7px;
+  height: 7px;
+}
+
+.workflowDesign .wfReferenceChip[data-source]::after {
+  content: attr(data-source) ' ›';
+  font-family: var(--typography-font-family-body);
+  font-weight: 600;
+}
+
+.workflowDesign .wfReferenceChip--warning {
+  border-color: var(--color-status-warning-border);
+  background: var(--color-status-warning-bg);
+  color: var(--color-text-primary);
+}
+
+.workflowDesign .wfReferenceChip--error {
+  border-color: var(--color-status-error-border);
+  background: var(--color-status-error-bg);
+  color: var(--color-text-primary);
+}
+
+.workflowDesign .wfReferenceChip--clickable:hover {
+  border-color: var(--wf-teal);
+}
+
+/* Keyboard hints in the header and menus. */
+.workflowDesign kbd {
+  font-family: var(--typography-font-family-mono);
+}
+
+.workflowDesign :focus-visible {
+  outline-color: var(--color-action-primary);
+}
