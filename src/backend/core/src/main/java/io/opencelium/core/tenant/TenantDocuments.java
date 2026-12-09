@@ -1,13 +1,19 @@
 package io.opencelium.core.tenant;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
+import org.springframework.data.mongodb.core.convert.MongoConverter;
+import org.springframework.data.mongodb.core.convert.QueryMapper;
+import org.springframework.data.mongodb.core.convert.UpdateMapper;
+import org.springframework.data.mongodb.core.mapping.MongoPersistentEntity;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -34,6 +40,12 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <li>It refuses a new document of another tenant or of no tenant, and a change of the field
  * {@value TenantDocument#TENANT_ID}, so that a document never moves to another tenant.</li>
  * </ol>
+ * No operation writes a value of its condition or of its change to the log. A read, a change and a delete map the
+ * condition and the change with the mappers of the template and run on the collection itself, because the operations
+ * of the template write each query and each change with its values at the level DEBUG, and a value of a tenant
+ * document can be a username, an email or a credential. A new document goes through the template, which writes only
+ * the field names.
+ * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
  * here.
@@ -49,8 +61,8 @@ public final class TenantDocuments {
 
 	private final MongoClientFactory clients;
 
-	/** 1 template for each database; tenants on the same cluster share the client of the factory. */
-	private final Map<MongoConnection, MongoTemplate> templates = new ConcurrentHashMap<>();
+	/** 1 store for each database; tenants on the same cluster share the client of the factory. */
+	private final Map<MongoConnection, Store> stores = new ConcurrentHashMap<>();
 
 	TenantDocuments(CurrentTenant currentTenant, MongoConnectionResolver connections, MongoClientFactory clients) {
 		this.currentTenant = currentTenant;
@@ -60,20 +72,30 @@ public final class TenantDocuments {
 
 	/** The first document of the current tenant that matches the condition. */
 	public <T extends TenantDocument> Optional<T> findOne(Class<T> type, Criteria condition) {
-		Scope scope = scope(condition);
-		return Optional.ofNullable(scope.template().findOne(scope.query(), type));
+		Scope scope = scope(type, condition);
+		Document found = scope.store().template()
+			.execute(type, collection -> collection.find(scope.filter()).limit(1).first());
+		return Optional.ofNullable(found).map(document -> scope.store().read(type, document));
 	}
 
 	/** Each document of the current tenant that matches the condition. */
 	public <T extends TenantDocument> List<T> find(Class<T> type, Criteria condition) {
-		Scope scope = scope(condition);
-		return scope.template().find(scope.query(), type);
+		Scope scope = scope(type, condition);
+		List<T> found = new ArrayList<>();
+		scope.store().template().execute(type, collection -> {
+			for (Document document : collection.find(scope.filter())) {
+				found.add(scope.store().read(type, document));
+			}
+			return null;
+		});
+		return found;
 	}
 
 	/** The number of documents of the current tenant that match the condition. */
 	public long count(Class<? extends TenantDocument> type, Criteria condition) {
-		Scope scope = scope(condition);
-		return scope.template().count(scope.query(), type);
+		Scope scope = scope(type, condition);
+		Long count = scope.store().template().execute(type, collection -> collection.countDocuments(scope.filter()));
+		return Objects.requireNonNull(count, "count");
 	}
 
 	/**
@@ -94,7 +116,7 @@ public final class TenantDocuments {
 			throw new IllegalArgumentException("Cannot insert a " + type + " of the tenant '" + document.tenantId()
 					+ "': the current tenant is '" + tenant + "'.");
 		}
-		return templateOf(tenant).insert(document);
+		return storeOf(tenant).template().insert(document);
 	}
 
 	/**
@@ -102,16 +124,24 @@ public final class TenantDocuments {
 	 *
 	 * @return the number of documents that match the condition, also the ones that held the new values already
 	 * @throws IllegalArgumentException when the change sets, removes or renames the field
-	 *                                  {@value TenantDocument#TENANT_ID}, or renames another field to it
+	 *                                  {@value TenantDocument#TENANT_ID}, or renames another field to it, and when
+	 *                                  the change has array filters, which this access does not apply
 	 */
 	public long update(Class<? extends TenantDocument> type, Criteria condition, Update change) {
 		Objects.requireNonNull(change, "change");
-		Scope scope = scope(condition);
+		Scope scope = scope(type, condition);
 		if (changesTenantId(change)) {
 			throw new IllegalArgumentException("Cannot change the field " + TenantDocument.TENANT_ID + " of a "
 					+ type.getSimpleName() + ": a document stays with its tenant.");
 		}
-		return scope.template().updateMulti(scope.query(), change, type).getMatchedCount();
+		if (change.hasArrayFilters()) {
+			throw new IllegalArgumentException("Cannot change a " + type.getSimpleName()
+					+ " with array filters: the tenant-document access does not apply them.");
+		}
+		Document mappedChange = scope.store().mapChange(type, change);
+		Long matched = scope.store().template().execute(type,
+				collection -> collection.updateMany(scope.filter(), mappedChange).getMatchedCount());
+		return Objects.requireNonNull(matched, "matched");
 	}
 
 	/**
@@ -121,8 +151,10 @@ public final class TenantDocuments {
 	 * @return the deleted document, or nothing when no document of the current tenant matches the condition
 	 */
 	public <T extends TenantDocument> Optional<T> findAndDelete(Class<T> type, Criteria condition) {
-		Scope scope = scope(condition);
-		return Optional.ofNullable(scope.template().findAndRemove(scope.query(), type));
+		Scope scope = scope(type, condition);
+		Document taken = scope.store().template()
+			.execute(type, collection -> collection.findOneAndDelete(scope.filter()));
+		return Optional.ofNullable(taken).map(document -> scope.store().read(type, document));
 	}
 
 	/**
@@ -131,17 +163,20 @@ public final class TenantDocuments {
 	 * @return the number of deleted documents
 	 */
 	public long delete(Class<? extends TenantDocument> type, Criteria condition) {
-		Scope scope = scope(condition);
-		return scope.template().remove(scope.query(), type).getDeletedCount();
+		Scope scope = scope(type, condition);
+		Long deleted = scope.store().template()
+			.execute(type, collection -> collection.deleteMany(scope.filter()).getDeletedCount());
+		return Objects.requireNonNull(deleted, "deleted");
 	}
 
-	/** The database of the current tenant and the condition limited to that tenant. */
-	private Scope scope(Criteria condition) {
+	/** The store of the database of the current tenant and the condition limited to that tenant, mapped. */
+	private Scope scope(Class<? extends TenantDocument> type, Criteria condition) {
 		Objects.requireNonNull(condition, "condition");
 		TenantId tenant = currentTenant.get();
 		// The condition stays a separate clause: a tenant ID in it can narrow the result, never widen it.
 		Query query = new Query(where(TenantDocument.TENANT_ID).is(tenant.value()).andOperator(condition));
-		return new Scope(templateOf(tenant), query);
+		Store store = storeOf(tenant);
+		return new Scope(store, store.mapQuery(type, query));
 	}
 
 	/**
@@ -172,12 +207,42 @@ public final class TenantDocuments {
 				&& (name.equals(TenantDocument.TENANT_ID) || name.startsWith(TenantDocument.TENANT_ID + "."));
 	}
 
-	private MongoTemplate templateOf(TenantId tenant) {
-		return templates.computeIfAbsent(connections.resolve(tenant), connection -> new MongoTemplate(
-				new SimpleMongoClientDatabaseFactory(clients.clientFor(connection), connection.databaseName())));
+	private Store storeOf(TenantId tenant) {
+		return stores.computeIfAbsent(connections.resolve(tenant), connection -> Store.of(new MongoTemplate(
+				new SimpleMongoClientDatabaseFactory(clients.clientFor(connection), connection.databaseName()))));
 	}
 
-	private record Scope(MongoTemplate template, Query query) {
+	/**
+	 * The template of 1 database with the mappers of its converter. The mappers give a condition and a change the same
+	 * form in the database that the operations of the template give them.
+	 */
+	private record Store(MongoTemplate template, QueryMapper queries, UpdateMapper changes) {
+
+		static Store of(MongoTemplate template) {
+			MongoConverter converter = template.getConverter();
+			return new Store(template, new QueryMapper(converter), new UpdateMapper(converter));
+		}
+
+		Document mapQuery(Class<?> type, Query query) {
+			return queries.getMappedObject(query.getQueryObject(), entityOf(type));
+		}
+
+		Document mapChange(Class<?> type, Update change) {
+			return changes.getMappedObject(change.getUpdateObject(), entityOf(type));
+		}
+
+		<T> T read(Class<T> type, Document document) {
+			return template.getConverter().read(type, document);
+		}
+
+		private MongoPersistentEntity<?> entityOf(Class<?> type) {
+			return template.getConverter().getMappingContext().getPersistentEntity(type);
+		}
+
+	}
+
+	/** The store of the database of the current tenant and the mapped condition with the tenant clause. */
+	private record Scope(Store store, Document filter) {
 	}
 
 }

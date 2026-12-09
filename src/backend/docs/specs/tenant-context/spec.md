@@ -49,6 +49,8 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 ### Logs
 
 - **TC-09** Given a current tenant, when core writes an application log line, then the line must contain the tenant ID.
+- **TC-10** Given a query of a tenant document, when core runs it, then no application log line must hold its values.
+  1. The rule applies to the condition and to the change of a read, a change and a delete.
 
 ## Out of scope
 - The database of each tenant, the system database and the tenant catalog. The tenant catalog feature finds the database of a tenant in the cloud mode. In the self-host mode all data is in the database that the yml file names.
