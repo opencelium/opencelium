@@ -31,6 +31,7 @@ import org.xml.sax.SAXParseException;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -50,9 +51,15 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * operation in the element {@code authentication}, an authentication step, has its own definition, because its name is
  * optional: {@code authenticationOperation}, the name of its parent and its name. The invoker model has 1 record for
  * each such definition, and the components of the record are the properties of its
- * definition: the JSON form and the JSON schema thus have the same names. The 1 exception is the read-only property
- * {@code body} of a request and of a response: the sample body that the check makes from the fields, which is not a
- * part of the model.
+ * definition: the JSON form and the JSON schema thus have the same names. There are 2 exceptions. The read-only
+ * property {@code body} of a request and of a response is the sample body that the check makes from the fields, which
+ * is not a part of the model. An authentication step and an operation share 1 record, but only an operation has a
+ * pagination: the component {@code pagination} of the record has no property in the definition
+ * {@code authenticationOperation}.
+ * <p>
+ * The element {@code pagination} is an optional child of an operation in the element {@code operations}. It has no
+ * text and no child element. Its attribute {@code kind} is mandatory and has the fixed list of the paging kinds, its
+ * attribute {@code items} is a mandatory text, and its other attributes are optional texts.
  */
 class InvokerFormatFilesTest {
 
@@ -69,7 +76,21 @@ class InvokerFormatFilesTest {
 	 * own definition.
 	 */
 	private static final Set<String> OBJECT_ELEMENTS = Set.of("invoker", "item", "operation",
-			"authenticationOperation", "request", "param", "header", "body", "field", "items", "response", "errorIf");
+			"authenticationOperation", "request", "param", "header", "body", "field", "items", "response", "errorIf",
+			"pagination");
+
+	/** The definition of an authentication step, whose record is the record of an operation. */
+	private static final String AUTHENTICATION_STEP = "authenticationOperation";
+
+	/** The 1 component of the record of an operation that an authentication step does not have. */
+	private static final String PAGINATION = "pagination";
+
+	/** The paging kinds, the fixed list of the attribute {@code kind} of a pagination. */
+	private static final Set<String> PAGING_KINDS = Set.of("offset", "page", "cursor", "link");
+
+	/** The attributes of a pagination: the paging kind, the page array, the 3 targets and the 3 other paths. */
+	private static final Set<String> PAGINATION_ATTRIBUTES = Set.of("kind", "items", "param", "header", "field", "next",
+			"total", "more");
 
 	private static final String DEFINITION_REFERENCE = "#/$defs/";
 
@@ -207,6 +228,13 @@ class InvokerFormatFilesTest {
 			</invoker>
 			""";
 
+	/** A pagination of the paging kind {@code link}, which has no target. */
+	private static final String LINK_PAGINATION = "<pagination kind=\"link\" next=\"header.$.link.next\""
+			+ " items=\"body.$\"/>";
+
+	/** The tag of the second operation of the example file, after which a test puts a pagination. */
+	private static final String CREATE_TICKET_TAG = "<operation id=\"createTicket\" name=\"Create a ticket\">";
+
 	private static final ObjectMapper JSON = new ObjectMapper();
 
 	@Test
@@ -241,6 +269,54 @@ class InvokerFormatFilesTest {
 		Validator validator = validator(repositoryFile(XSD_FILE));
 
 		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(AUTHENTICATION_EXAMPLE))));
+	}
+
+	/** Each attribute of a pagination, the 3 targets too: the XSD file does not give the rules of a paging kind. */
+	@Test
+	void xsdFileAcceptsTheFileWhenAnOperationOfTheOperationsHasAPagination() throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+		String file = EXAMPLE.replace(CREATE_TICKET_TAG, CREATE_TICKET_TAG
+				+ "<pagination kind=\"cursor\" param=\"cursor\" header=\"x-cursor\" field=\"variables.after\""
+				+ " next=\"body.$.next\" items=\"body.$.issues\" total=\"body.$.total\" more=\"body.$.more\"/>");
+
+		assertDoesNotThrow(() -> validator.validate(new StreamSource(new StringReader(file))));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("filesWithAPaginationAtAnIncorrectPlace")
+	void xsdFileRefusesTheFileWhenAnAuthenticationStepHasAPaginationOrAnOperationHasTwo(String form, String file)
+			throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+
+		assertThrows(SAXParseException.class, () -> validator.validate(new StreamSource(new StringReader(file))));
+	}
+
+	static Stream<Arguments> filesWithAPaginationAtAnIncorrectPlace() {
+		String step = "<operation id=\"method-A\">";
+		return Stream.of(
+				arguments("a pagination in an authentication step",
+						AUTHENTICATION_EXAMPLE.replace(step, step + LINK_PAGINATION)),
+				arguments("2 paginations in 1 operation",
+						EXAMPLE.replace(CREATE_TICKET_TAG, CREATE_TICKET_TAG + LINK_PAGINATION + LINK_PAGINATION)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("filesWithAnIncorrectPagingKindOrWithoutAMandatoryAttribute")
+	void xsdFileRefusesTheFileWhenThePagingKindIsUnknownOrThePaginationHasNoKindOrNoItems(String form, String file)
+			throws Exception {
+		Validator validator = validator(repositoryFile(XSD_FILE));
+
+		assertThrows(SAXParseException.class, () -> validator.validate(new StreamSource(new StringReader(file))));
+	}
+
+	static Stream<Arguments> filesWithAnIncorrectPagingKindOrWithoutAMandatoryAttribute() {
+		return Stream.of(
+				arguments("an unknown paging kind", EXAMPLE.replace(CREATE_TICKET_TAG,
+						CREATE_TICKET_TAG + LINK_PAGINATION.replace("kind=\"link\"", "kind=\"scroll\""))),
+				arguments("a pagination without a paging kind", EXAMPLE.replace(CREATE_TICKET_TAG,
+						CREATE_TICKET_TAG + LINK_PAGINATION.replace("kind=\"link\" ", ""))),
+				arguments("a pagination without items", EXAMPLE.replace(CREATE_TICKET_TAG,
+						CREATE_TICKET_TAG + LINK_PAGINATION.replace(" items=\"body.$\"", ""))));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -280,7 +356,7 @@ class InvokerFormatFilesTest {
 
 	/**
 	 * The invoker has the optional array {@code authentication} with 1 or more authentication steps. A step has each
-	 * property of an operation, and only its name is optional.
+	 * property of an operation except the pagination, and only its name is optional.
 	 */
 	@Test
 	void jsonSchemaFileGivesTheAuthenticationAsAnArrayOfOperationsWithAnOptionalName() throws IOException {
@@ -294,8 +370,42 @@ class InvokerFormatFilesTest {
 		JsonNode step = definitions.path(reference.substring(DEFINITION_REFERENCE.length()));
 		assertEquals(Set.of("id", "request", "responses"), texts(step.path("required")),
 				"the required fields of an authentication step");
-		assertEquals(namesOf(definitions.path("operation").path("properties").fieldNames()),
-				namesOf(step.path("properties").fieldNames()), "the properties of an authentication step");
+		Set<String> operationProperties = namesOf(definitions.path("operation").path("properties").fieldNames());
+		operationProperties.remove(PAGINATION);
+		assertEquals(operationProperties, namesOf(step.path("properties").fieldNames()),
+				"the properties of an authentication step");
+	}
+
+	/** An operation has 0 or 1 pagination, as an object; an authentication step has none. */
+	@Test
+	void jsonSchemaFileGivesAnOperationAnOptionalPaginationAndAnAuthenticationStepNone() throws IOException {
+		JsonNode definitions = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE)).path("$defs");
+		JsonNode operation = definitions.path("operation");
+
+		assertEquals(DEFINITION_REFERENCE + PAGINATION,
+				operation.path("properties").path(PAGINATION).path("$ref").asText(),
+				"the pagination of an operation");
+		assertFalse(texts(operation.path("required")).contains(PAGINATION),
+				"the pagination of an operation is optional");
+		assertTrue(definitions.path(AUTHENTICATION_STEP).path("properties").path(PAGINATION).isMissingNode(),
+				"an authentication step has no pagination");
+	}
+
+	/** Only {@code kind} and {@code items} are mandatory; the rules of each paging kind are not in the schema. */
+	@Test
+	void jsonSchemaFileGivesThePagingKindAsAFixedListAndTheItemsAsAMandatoryText() throws IOException {
+		JsonNode pagination = JSON.readTree(repositoryFile(JSON_SCHEMA_FILE)).path("$defs").path(PAGINATION);
+		JsonNode properties = pagination.path("properties");
+
+		assertEquals("object", pagination.path("type").asText(), "the type of a pagination");
+		assertEquals(PAGINATION_ATTRIBUTES, namesOf(properties.fieldNames()), "the properties of a pagination");
+		assertEquals(Set.of("kind", "items"), texts(pagination.path("required")),
+				"the required fields of a pagination");
+		assertEquals(PAGING_KINDS, texts(properties.path("kind").path("enum")), "the paging kinds");
+		for (String attribute : PAGINATION_ATTRIBUTES) {
+			assertEquals("string", properties.path(attribute).path("type").asText(), "the type of " + attribute);
+		}
+		assertFalse(pagination.path("additionalProperties").asBoolean(true), "a pagination permits other properties");
 	}
 
 	/** {@code encode} has the fixed list {@code base64}; {@code lifetime} is a number of seconds or a step reference. */
@@ -322,7 +432,11 @@ class InvokerFormatFilesTest {
 		assertEquals(new TreeSet<>(OBJECT_ELEMENTS), new TreeSet<>(InvokerFormat.version1().models().keySet()));
 	}
 
-	/** The read-only properties are left out: only the check writes them, and the model does not hold them. */
+	/**
+	 * The read-only properties are left out: only the check writes them, and the model does not hold them. The
+	 * component {@code pagination} of the record of an authentication step is left out too: only an operation has a
+	 * pagination.
+	 */
 	@Test
 	void modelsHaveOneComponentForEachPropertyOfTheDefinitionOfTheirElementInTheJsonSchema() throws IOException {
 		InvokerFormat format = InvokerFormat.version1();
@@ -331,7 +445,11 @@ class InvokerFormatFilesTest {
 		for (Map.Entry<String, Class<? extends Record>> model : format.models().entrySet()) {
 			JsonNode definition = definitions.path(model.getKey());
 			assertTrue(definition.isObject(), "The JSON schema has no definition of the element " + model.getKey() + ".");
-			assertEquals(new TreeSet<>(writableProperties(definition)), new TreeSet<>(componentsOf(model.getValue())),
+			Set<String> components = new TreeSet<>(componentsOf(model.getValue()));
+			if (AUTHENTICATION_STEP.equals(model.getKey())) {
+				components.remove(PAGINATION);
+			}
+			assertEquals(new TreeSet<>(writableProperties(definition)), components,
 					"the properties of the element " + model.getKey() + " and the components of the record "
 							+ model.getValue().getSimpleName());
 		}

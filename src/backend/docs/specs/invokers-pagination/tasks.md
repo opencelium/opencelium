@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(invoker): accept a pagination in the invoker check
-- **Criteria:** IVP-01, IVP-02. IVP-03.1 and the sub-item IVP-03.3 for `kind` and `items` get their tests here.
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts, decisions 1, 2, 5; architecture: 3.2, 6.8, decisions 37, 38
-- **Function:** The check accepts an operation with a pagination and shows it in the JSON form. The check refuses a pagination at an incorrect place. The PR adds the section 7 record of plan decision 5 and its open decision.
-- **Tests:** InvokerFormatFilesTest (unit, `common`); InvokerStructureTest, InvokerJsonFormTest, PaginationCheckTest (unit, `core`); InvokerCheckEndpointTest (slice, `core`)
-- **Hand test:**
-  1. Start core on a scratch MongoDB, and log in as the admin.
-  2. Send the operation example of the spec to `POST /api/invokers/check`.
-  3. Expect a valid result, with the `pagination` object of `searchIssues` in the JSON form.
-  4. Move the pagination into an authentication step, and send the file again.
-  5. Expect the error `unknown-element` at the pagination.
-- **Size:** approximately 150 lines, without the XSD file and the JSON schema
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** IVP-01, IVP-02, IVP-03.1, IVP-03.3 for `kind` and `items`. **Status:** done
 
 ## Task 2: feat(invoker): examine the paging kind and the target of a pagination
 - **Criteria:** IVP-03, IVP-04. The other sub-items of IVP-03 get their tests here.

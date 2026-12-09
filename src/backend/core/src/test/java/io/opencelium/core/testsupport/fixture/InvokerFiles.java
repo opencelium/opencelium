@@ -6,9 +6,9 @@ import java.util.UUID;
 
 /**
  * Invoker files for the tests of the check: a complete file with 2 operations, the same file with an exact size, a
- * file with 2 authentication steps, a file with each element and attribute of the format, a file with a given depth,
- * a file with a document type definition and a file with a wrong end tag, and the JSON form of each valid file. Each
- * file is ASCII, so 1 character is 1 byte.
+ * file with 2 authentication steps, a file with an operation with paging, a file with each element and attribute of
+ * the format, a file with a given depth, a file with a document type definition and a file with a wrong end tag, and
+ * the JSON form of each valid file. Each file is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -246,13 +246,90 @@ public final class InvokerFiles {
 			""";
 
 	/**
-	 * A valid file with each element and each attribute of the format at least once, with an XML declaration, a
-	 * comment, an entity and a CDATA section. It has a body of each kind: JSON, GraphQL, XML with attributes, a
-	 * namespace with a prefix, a text of an element and a named indexed field, multipart with a file, and text. Its
-	 * arrays have items and indexed fields. It has 1 authentication step with a name, a computed item with
-	 * {@code encode} that the step uses, and a step item with a lifetime. {@code %1$s} is the place of a text in each
-	 * part that can hold a free text: a name, an ID, a value, a path and a text of an element. The ID of the step has no
-	 * {@code %1$s}, because the step reference of the step item holds it, and a step reference has no free text.
+	 * The example file of the paging: the operation {@code searchIssues} gets a list of issues in pages, with the
+	 * paging kind {@code offset} and its target, the query parameter {@code startAt}. The operation
+	 * {@code listProjects} has no pagination. The lines:
+	 * <ul>
+	 * <li>7 to 18: the operation {@code searchIssues}, with its request on the line 8, its parameters on the lines 10
+	 * and 11, and its pagination on the line 14.</li>
+	 * <li>19 to 24: the operation {@code listProjects}.</li>
+	 * </ul>
+	 */
+	private static final String PAGINATION_EXAMPLE = """
+			<invoker formatVersion="1">
+			  <name>Example Issue Tracker</name>
+			  <config>
+			    <item name="url" access="public" required="true">https://tracker.example.com</item>
+			  </config>
+			  <operations test="searchIssues">
+			    <operation id="searchIssues" name="Search issues">
+			      <request method="GET" url="{url}/rest/api/3/search">
+			        <params>
+			          <param name="startAt" in="query" type="integer">0</param>
+			          <param name="maxResults" in="query" type="integer">50</param>
+			        </params>
+			      </request>
+			      <pagination kind="offset" param="startAt" items="body.$.issues" total="body.$.total"/>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			    <operation id="listProjects" name="List projects">
+			      <request method="GET" url="{url}/rest/api/3/project"/>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
+	 * The JSON form of {@link #PAGINATION_EXAMPLE}: the pagination is an object of its operation, with a field for each
+	 * attribute of the file, and an operation without a pagination has no field {@code pagination}.
+	 */
+	private static final String PAGINATION_EXAMPLE_JSON_FORM = """
+			{
+			  "formatVersion": 1,
+			  "name": "Example Issue Tracker",
+			  "config": [
+			    { "name": "url", "access": "public", "required": true, "value": "https://tracker.example.com" }
+			  ],
+			  "test": "searchIssues",
+			  "operations": [
+			    {
+			      "id": "searchIssues",
+			      "name": "Search issues",
+			      "request": {
+			        "method": "GET",
+			        "url": "{url}/rest/api/3/search",
+			        "params": [
+			          { "name": "startAt", "in": "query", "type": "integer", "value": 0 },
+			          { "name": "maxResults", "in": "query", "type": "integer", "value": 50 }
+			        ]
+			      },
+			      "pagination": { "kind": "offset", "param": "startAt", "items": "body.$.issues", "total": "body.$.total" },
+			      "responses": [ { "status": "200" } ]
+			    },
+			    {
+			      "id": "listProjects",
+			      "name": "List projects",
+			      "request": { "method": "GET", "url": "{url}/rest/api/3/project" },
+			      "responses": [ { "status": "200" } ]
+			    }
+			  ]
+			}
+			""";
+
+	/**
+	 * A valid file with each element and each attribute of the format at least once, except the pagination, with an XML
+	 * declaration, a comment, an entity and a CDATA section. {@link #paginationExample()} has a pagination. It has a
+	 * body of each kind: JSON, GraphQL, XML with attributes, a namespace with a prefix, a text of an element and a
+	 * named indexed field, multipart with a file, and text. Its arrays have items and indexed fields. It has 1
+	 * authentication step with a name, a computed item with {@code encode} that the step uses, and a step item with a
+	 * lifetime. {@code %1$s} is the place of a text in each part that can hold a free text: a name, an ID, a value, a
+	 * path and a text of an element. The ID of the step has no {@code %1$s}, because the step reference of the step
+	 * item holds it, and a step reference has no free text.
 	 */
 	private static final String EACH_PART = """
 			<?xml version="1.0" encoding="UTF-8"?>
@@ -632,7 +709,20 @@ public final class InvokerFiles {
 	}
 
 	/**
-	 * A valid file with each element and each attribute of the format at least once.
+	 * The example file of the paging, safe and well-formed: the operation {@code searchIssues} with a pagination of
+	 * the paging kind {@code offset} and its target, and the operation {@code listProjects} without a pagination.
+	 */
+	public static String paginationExample() {
+		return PAGINATION_EXAMPLE;
+	}
+
+	/** The JSON form of {@link #paginationExample()}, with the pagination of {@code searchIssues} as an object. */
+	public static String paginationExampleJsonForm() {
+		return PAGINATION_EXAMPLE_JSON_FORM;
+	}
+
+	/**
+	 * A valid file with each element and each attribute of the format at least once, except the pagination.
 	 *
 	 * @param text the text at the end of each part that can hold a free text, for example a {@link #marker()}; empty
 	 *             for the plain file. Letters and digits only, so each name and each ID stays valid.

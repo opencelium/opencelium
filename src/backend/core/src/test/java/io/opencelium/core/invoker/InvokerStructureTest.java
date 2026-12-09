@@ -41,6 +41,10 @@ import static org.mockito.Mockito.mock;
  * The optional element {@code authentication} holds 1 or more authentication steps. A step is an operation whose name
  * is optional; an operation of the element {@code operations} keeps its mandatory name. An item has the optional
  * attributes {@code encode}, with the fixed list {@code base64}, and {@code lifetime}.
+ * <p>
+ * Only an operation of the element {@code operations} has the optional element {@code pagination}, 0 or 1 time. Its
+ * attribute {@code kind}, the paging kind, is mandatory and has the fixed list {@code offset}, {@code page},
+ * {@code cursor} and {@code link}, in that case. Its attribute {@code items} is mandatory.
  */
 class InvokerStructureTest {
 
@@ -64,6 +68,13 @@ class InvokerStructureTest {
 	private static final String STEP_1_TAG = "    <operation id=\"method-A\">";
 
 	private static final String STEP_2_TAG = "    <operation id=\"method-B\">";
+
+	/** A pagination of the paging kind {@code page}, with its target, the query parameter {@code page}. */
+	private static final String PAGE_PAGINATION = "<pagination kind=\"page\" param=\"page\" items=\"body.$\"/>";
+
+	private static final String PAGINATION_2 = OPERATION_2 + "/pagination";
+
+	private static final String OPERATIONS_TAG = "  <operations test=\"getTicket\">";
 
 	/** The check of a file reads no setting; the read of the limit is a part of the endpoint. */
 	private final InvokerCheckService check = new InvokerCheckService(mock(SettingReader.class),
@@ -451,6 +462,82 @@ class InvokerStructureTest {
 						"    <item name=\"sessionID\" access=\"private\">",
 						"    <item name=\"sessionID\" access=\"private\" encode=\"base32\">",
 						new Found(7, "/invoker/config/item[4]/@encode", "invalid-value")));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("paginationsOutsideAnOperation")
+	void checkGivesUnknownElementAtThePaginationWhenThePaginationIsOutsideAnOperationOfTheOperations(String form,
+			String file, Found error) {
+		assertThat(errorsOf(file)).containsExactly(error);
+	}
+
+	static Stream<Arguments> paginationsOutsideAnOperation() {
+		return Stream.of(
+				arguments("a pagination in the first authentication step",
+						authenticationExample(STEP_1_TAG, STEP_1_TAG + PAGE_PAGINATION),
+						new Found(12, AUTHENTICATION + "/operation[1]/pagination", "unknown-element")),
+				arguments("a pagination in a request", example(REQUEST_2, REQUEST_2 + PAGE_PAGINATION),
+						new Found(29, OPERATION_2 + "/request/pagination", "unknown-element")),
+				arguments("a pagination in the operations",
+						example(OPERATIONS_TAG, OPERATIONS_TAG + PAGE_PAGINATION),
+						new Found(7, "/invoker/operations/pagination", "unknown-element")),
+				arguments("a pagination in a response", example("        <response status=\"201\"/>",
+						"        <response status=\"201\">" + PAGE_PAGINATION + "</response>"),
+						new Found(36, OPERATION_2 + "/responses/response[1]/pagination", "unknown-element")));
+	}
+
+	/**
+	 * The pagination of the operation {@code getUsers} on the line 30 is at its place, so only the pagination of the
+	 * step {@code method-A} on the line 12 is an error. A pagination of the paging kind {@code link} needs no target.
+	 */
+	@Test
+	void checkGivesUnknownElementOnlyAtTheStepPaginationWhenAStepAndAnOperationOfTheOperationsHaveAPagination() {
+		String linkPagination = "<pagination kind=\"link\" next=\"header.$.link.next\" items=\"body.$\"/>";
+		String getUsersTag = "    <operation id=\"getUsers\" name=\"Get users\">";
+		String file = InvokerCheckRun.changed(authenticationExample(STEP_1_TAG, STEP_1_TAG + linkPagination),
+				getUsersTag, getUsersTag + linkPagination);
+
+		assertThat(errorsOf(file))
+			.containsExactly(new Found(12, AUTHENTICATION + "/operation[1]/pagination", "unknown-element"));
+	}
+
+	/** The second pagination is on the line 30, after the first on the line 29. */
+	@Test
+	void checkGivesRepeatedElementAtTheSecondPaginationWhenAnOperationHasTwoPaginations() {
+		String file = example(OPERATION_2_TAG,
+				OPERATION_2_TAG + "\n      " + PAGE_PAGINATION + "\n      " + PAGE_PAGINATION);
+
+		assertThat(errorsOf(file)).containsExactly(new Found(30, PAGINATION_2, "repeated-element"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "scroll", "OFFSET", "Page", "" })
+	void checkGivesInvalidValueAtTheKindWhenTheKindIsNotAPagingKind(String kind) {
+		String file = example(OPERATION_2_TAG,
+				OPERATION_2_TAG + PAGE_PAGINATION.replace("kind=\"page\"", "kind=\"" + kind + "\""));
+
+		assertThat(errorsOf(file)).containsExactly(new Found(28, PAGINATION_2 + "/@kind", "invalid-value"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("paginationsWithoutKindOrItems")
+	void checkGivesMissingAttributeAtTheKindOrTheItemsWhenThePaginationHasNoKindOrNoItems(String form,
+			String pagination, List<Found> expected) {
+		String file = example(OPERATION_2_TAG, OPERATION_2_TAG + pagination);
+
+		assertThat(errorsOf(file)).containsExactlyInAnyOrderElementsOf(expected);
+	}
+
+	/** The name {@code type} is not the name of the paging kind, so it is an unknown attribute. */
+	static Stream<Arguments> paginationsWithoutKindOrItems() {
+		Found kind = new Found(28, PAGINATION_2 + "/@kind", "missing-attribute");
+		Found items = new Found(28, PAGINATION_2 + "/@items", "missing-attribute");
+		return Stream.of(
+				arguments("no kind", PAGE_PAGINATION.replace("kind=\"page\" ", ""), List.of(kind)),
+				arguments("no items", PAGE_PAGINATION.replace(" items=\"body.$\"", ""), List.of(items)),
+				arguments("no kind and no items", "<pagination param=\"page\"/>", List.of(kind, items)),
+				arguments("the paging kind in the attribute type", PAGE_PAGINATION.replace("kind=", "type="),
+						List.of(kind, new Found(28, PAGINATION_2 + "/@type", "unknown-attribute"))));
 	}
 
 	private List<Found> errorsOf(String file) {

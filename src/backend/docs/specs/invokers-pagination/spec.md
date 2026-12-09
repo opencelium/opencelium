@@ -49,7 +49,7 @@ The feature adds the `pagination` element to the invoker format. The check endpo
   4. For `cursor` and `link`, `next` gives no value, null or an empty text.
 - A page array that is smaller than the page size does not stop paging, because an API can make the page size smaller.
 
-An operation with paging. The root element and `config` are not shown:
+An operation with paging. The root element, `config` and `responses` are not shown:
 
 ```xml
 <operation id="searchIssues" name="Search issues">
@@ -127,9 +127,7 @@ An incorrect part breaks a rule of its term.
 - The conversion of an old invoker file.
 
 ## Decisions that apply
-Decisions 3, 6, 8, 13 and 19 of the architecture document.
-
-A new decision is necessary for paging in the engine: 1 operation gives 1 response from more than 1 request. The architect agent drafts it.
+Decisions 3, 6, 8, 13, 19 and 39 of the architecture document.
 
 ## Open questions
 None.

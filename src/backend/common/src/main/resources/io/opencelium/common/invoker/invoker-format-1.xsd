@@ -79,10 +79,30 @@
     <xs:all>
       <xs:element name="description" type="xs:string" minOccurs="0"/>
       <xs:element name="request" type="requestType"/>
+      <xs:element name="pagination" type="paginationType" minOccurs="0"/>
       <xs:element name="responses" type="responsesType"/>
     </xs:all>
     <xs:attribute name="id" use="required" type="xs:string"/>
     <xs:attribute name="name" use="required" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="paginationType">
+    <xs:attribute name="kind" use="required">
+      <xs:simpleType>
+        <xs:restriction base="xs:string">
+          <xs:enumeration value="offset"/>
+          <xs:enumeration value="page"/>
+          <xs:enumeration value="cursor"/>
+          <xs:enumeration value="link"/>
+        </xs:restriction>
+      </xs:simpleType>
+    </xs:attribute>
+    <xs:attribute name="param" type="xs:string"/>
+    <xs:attribute name="header" type="xs:string"/>
+    <xs:attribute name="field" type="xs:string"/>
+    <xs:attribute name="next" type="xs:string"/>
+    <xs:attribute name="items" use="required" type="xs:string"/>
+    <xs:attribute name="total" type="xs:string"/>
+    <xs:attribute name="more" type="xs:string"/>
   </xs:complexType>
   <xs:complexType name="requestType">
     <xs:all>

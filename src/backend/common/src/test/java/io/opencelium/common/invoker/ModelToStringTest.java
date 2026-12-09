@@ -37,7 +37,7 @@ class ModelToStringTest {
 		ErrorCondition contains = new ErrorCondition(null, null, null, marker);
 		Body body = new Body("application/json", null, null, List.of(field), null);
 		Request request = new Request("GET", "https://desk.example.com", List.of(parameter), List.of(header), body);
-		Operation operation = new Operation("get", "Get", null, request,
+		Operation operation = new Operation("get", "Get", null, request, null,
 				List.of(new Response("200", List.of(header), body, List.of(equals, contains))));
 		return Stream.of(arguments("a config item", marker, item), arguments("a header", marker, header),
 				arguments("a parameter", marker, parameter), arguments("a field", marker, field),

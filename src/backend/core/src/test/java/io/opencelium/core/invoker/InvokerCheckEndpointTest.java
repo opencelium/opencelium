@@ -58,7 +58,8 @@ import static org.mockito.BDDMockito.given;
  * and no log line holds a value of the file.
  * <p>
  * A file with authentication steps is valid with each step and the text of each private item in its JSON form. The
- * check runs no step: a step whose URL points to a server gets no request.
+ * check runs no step: a step whose URL points to a server gets no request. A file with a pagination is valid with the
+ * pagination of its operation in its JSON form.
  * <p>
  * The slice has the endpoint and each component of the check, and a mock of the read of the settings that gives the
  * limit 1 MB. It has no security filter chain and no tenant: the full-application test logs in and changes the limit
@@ -145,6 +146,15 @@ class InvokerCheckEndpointTest {
 
 		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		String validResult = "{ \"valid\": true, \"invoker\": " + InvokerFiles.authenticationExampleJsonForm() + " }";
+		assertThat(check).bodyJson().isStrictlyEqualTo(validResult);
+	}
+
+	@Test
+	void checkGivesValidWithThePaginationOfItsOperationWhenTheFileHasAPagination() {
+		MvcTestResult check = check(MediaType.APPLICATION_XML, InvokerFiles.paginationExample());
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		String validResult = "{ \"valid\": true, \"invoker\": " + InvokerFiles.paginationExampleJsonForm() + " }";
 		assertThat(check).bodyJson().isStrictlyEqualTo(validResult);
 	}
 
