@@ -85,6 +85,14 @@ public record InvokerPath(PathSource source, String jsonPath) {
 		throw refusal(NO_SOURCE);
 	}
 
+	/**
+	 * @return {@code true} when the path names 1 place: it has no wildcard, no deep scan, no filter, no slice, no list
+	 *         of names or indexes and no function; else {@code false}
+	 */
+	public boolean isDefinite() {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
 	private static IllegalArgumentException refusal(String message) {
 		return new IllegalArgumentException(message);
 	}

@@ -24,4 +24,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. Change `items` to `header.$.issues`, and expect the error `items-not-body-path`.
 - **Size:** approximately 120 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
