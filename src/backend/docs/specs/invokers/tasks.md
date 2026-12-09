@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload 1 valid and 1 incorrect invoker file in 1 request. 2. Upload 101 invoker files in 1 request. 3. Upload a file of 21 MB. 4. The first upload keeps 1 invoker and lists the errors; the others give 400 and 413.
 - **Size:** approximately 200 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): upload invoker files in a zip file
 - **Criteria:** INV-01.4, INV-04 (the ZIP limits)
