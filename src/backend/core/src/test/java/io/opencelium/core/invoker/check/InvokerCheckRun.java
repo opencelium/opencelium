@@ -107,7 +107,15 @@ public final class InvokerCheckRun {
 
 	/** @return the invoker model in the check result of the file; the file must be valid */
 	public static Invoker modelOf(String file) {
-		CheckResult result = CHECK.check(file.getBytes(StandardCharsets.UTF_8));
+		return modelOf(file.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * @param file the bytes of an invoker file, for example a file that the invoker writer gave
+	 * @return the invoker model in the check result of the file; the file must be valid
+	 */
+	public static Invoker modelOf(byte[] file) {
+		CheckResult result = CHECK.check(file);
 		assertThat(result.errors()).as("the errors of the file").isEmpty();
 		return result.invoker();
 	}

@@ -6,7 +6,7 @@ Core keeps each invoker as a tenant document of the collection `invokers`. The u
 ## Modules and packages
 - **`core.invoker`** gets each building block of "Interfaces and contracts".
   - The repository and the indexes use MongoDB, and only core has a database (decision 9).
-  - The invoker writer is the reverse of the parser and uses its tables of XML names. A worker never writes an invoker file, so `common` gets nothing.
+  - The invoker writer is the reverse of the parser and holds the XML names itself. A worker never writes an invoker file, so `common` gets nothing.
 - **`core.user`** publishes 1 lookup: the usernames of a set of user IDs.
 - **`core.config`** gets the multipart configuration of the servlet (plan decision 6), because it applies to each endpoint of core.
 - The feature declaration of `core.invoker` adds `auth` (the user of a request), `tenant` (the tenant-document access) and `user`. None of the 3 uses `invoker`, so the features make no cycle (decision 36).

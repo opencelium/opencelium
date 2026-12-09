@@ -28,14 +28,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Status:** open
 
 ## Task 6: feat(core): download an invoker as its xml file
-- **Criteria:** INV-05, INV-08 (the tests of INV-08.1 and INV-08.2 are in task 7), INV-09 (the test of INV-09.3 is in task 7)
-- **Read:** plan: Approach, Modules and packages, Test strategy, plan decision 1; architecture: decision 37
-- **Function:** `POST /api/invokers/download` with 1 invoker key gives the XML file of the invoker. The file has equal content with the uploaded file.
-- **Tests:** InvokerXmlWriterTest (unit), InvokerRoundTripTest (unit, XMLUnit), InvokerFormatCoverageTest (unit), InvokerDownloadIntegrationTest (full application)
-- **Hand test:** 1. Upload an example invoker file. 2. Download it with `{"keys": ["<key>"]}`. 3. Download an unknown key. 4. The first download has equal content with the file; the second gives 404 and names the key.
-- **Size:** approximately 450 lines. Above the target of 400: the invoker writer has no smaller user than the download of 1 invoker.
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** INV-05, INV-08 (the tests of INV-08.1 and INV-08.2 are in task 7), INV-09 (the test of INV-09.3 is in task 7). **Status:** done
 
 ## Task 7: feat(core): download many invokers as a zip file
 - **Criteria:** INV-08, INV-09

@@ -2,13 +2,19 @@ package io.opencelium.core.testsupport.fixture;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
  * Invoker files for the tests of the check: a complete file with 2 operations, the same file with an exact size, a
  * file with 2 authentication steps, a file with an operation with paging, a file with each element and attribute of
  * the format, a file with a given depth, a file with a document type definition and a file with a wrong end tag, and
- * the JSON form of each valid file. Each file is ASCII, so 1 character is 1 byte.
+ * the JSON form of each valid file. For the tests of the download, valid files that together have each part of the
+ * invoker format that the rules of equal content name: the escaped characters, a step reference as a lifetime, a
+ * pagination of each target, and default values in each form of the XML. Each file except the file of the default
+ * values is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -680,9 +686,205 @@ public final class InvokerFiles {
 			}
 			""";
 
+	/**
+	 * A valid file with the escaped characters <code>\{</code> and <code>\:</code>: in the text of a public item, in the
+	 * URL after the name of a path parameter, in the default value of a query parameter and in the value of a header.
+	 */
+	private static final String ESCAPED_CHARACTERS = """
+			<invoker formatVersion="1">
+			  <name>Escape Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true">https://desk.example.com</item>
+			    <item name="greeting" access="public">Hello \\{name} at 10\\:30</item>
+			    <item name="apiKey" access="protected" required="true"/>
+			  </config>
+			  <operations test="getTicket">
+			    <operation id="getTicket" name="Get a ticket">
+			      <request method="GET" url="{url}/tickets/:ticketId\\:close">
+			        <params>
+			          <param name="ticketId" in="path" type="integer" format="int64">1</param>
+			          <param name="filter" in="query" type="string">state\\:open \\{raw}</param>
+			        </params>
+			        <headers>
+			          <header name="X-Api-Key">\\{apiKey} {apiKey}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
+	 * A valid file with a pagination of each paging kind and each target: {@code offset} and {@code page} with a query
+	 * parameter, {@code cursor} with a header and with a field of a GraphQL body, and {@code link} without a target.
+	 */
+	private static final String PAGINATION_TARGETS = """
+			<invoker formatVersion="1">
+			  <name>Paging Target Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true">https://desk.example.com</item>
+			  </config>
+			  <operations>
+			    <operation id="searchIssues" name="Search issues">
+			      <request method="GET" url="{url}/rest/api/3/search">
+			        <params>
+			          <param name="startAt" in="query" type="integer">0</param>
+			        </params>
+			      </request>
+			      <pagination kind="offset" param="startAt" items="body.$.issues" total="body.$.total"/>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			    <operation id="listProjects" name="List projects">
+			      <request method="GET" url="{url}/projects">
+			        <params><param name="page" in="query" type="integer">1</param></params>
+			      </request>
+			      <pagination kind="page" param="page" items="body.$.values" more="body.$.hasMore"/>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			    <operation id="listDocuments" name="List documents">
+			      <request method="GET" url="{url}/docs">
+			        <headers><header name="x-ms-continuation"/></headers>
+			      </request>
+			      <pagination kind="cursor" header="x-ms-continuation" next="header.$.x-ms-continuation"
+			          items="body.$.Documents"/>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			    <operation id="listRepositories" name="List repositories">
+			      <request method="POST" url="{url}/graphql">
+			        <body contentType="application/json" graphql="true">
+			          <field name="query" type="string"/>
+			          <field name="variables" type="object">
+			            <field name="after" type="string"/>
+			          </field>
+			        </body>
+			      </request>
+			      <pagination kind="cursor" field="variables.after"
+			          next="body.$.data.viewer.repositories.pageInfo.endCursor"
+			          more="body.$.data.viewer.repositories.pageInfo.hasNextPage"
+			          items="body.$.data.viewer.repositories.nodes"/>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			    <operation id="listUsers" name="List users">
+			      <request method="GET" url="{url}/users"/>
+			      <pagination kind="link" next="header.$.link.next" items="body.$"/>
+			      <responses><response status="200"/></responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
+	 * A valid file with default values and texts in each form that the XML gives: spaces around and inside a text, new
+	 * lines as characters and as character references, a carriage return, CDATA sections, entity references, character
+	 * references, and characters outside ASCII, also outside the Basic Multilingual Plane. The typed default values
+	 * have a sign and spaces around them. The attributes of the error conditions have a tab, a new line, a carriage
+	 * return, quotation marks and the characters of markup.
+	 */
+	private static final String DEFAULT_VALUES = """
+			<?xml version="1.0" encoding="UTF-8"?>
+			<invoker formatVersion="1">
+			  <name>Default Value Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true">https://desk.example.com</item>
+			    <item name="greeting" access="public">  Grüezi  mitenand  </item>
+			  </config>
+			  <operations test="listTickets">
+			    <operation id="listTickets" name="List the tickets">
+			      <request method="GET" url="{url}/tickets">
+			        <params>
+			          <param name="state" in="query" type="string"> open  and  new </param>
+			          <param name="limit" in="query" type="integer"> +50 </param>
+			          <param name="ratio" in="query" type="number">+0.50</param>
+			          <param name="open" in="query" type="boolean"> true </param>
+			        </params>
+			      </request>
+			      <responses>
+			        <response status="200">
+			          <errorIf path="body.$.error" equals="tab&#9;line&#10;return&#13;end"/>
+			          <errorIf contains="say &quot;no&quot; &amp; &lt;stop&gt; &apos;now&apos;"/>
+			        </response>
+			      </responses>
+			    </operation>
+			    <operation id="addNote" name="Add a note">
+			      <request method="POST" url="{url}/notes">
+			        <body contentType="application/json">
+			          <field name="lines" type="string">first line
+			            second line&#13;&#10;third line</field>
+			          <field name="markup" type="string"><![CDATA[<b>bold</b> & more]]> and ]]&gt; after</field>
+			          <field name="entities" type="string">&lt;&amp;&gt;&quot;&apos; &#x263A; &#9731;</field>
+			          <field name="world" type="string">Zürich – 東京 – 😀 – &#x1F600;</field>
+			        </body>
+			      </request>
+			      <responses>
+			        <response status="201"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
 	private static final String ROOT_END_TAG = "</invoker>";
 
 	private InvokerFiles() {
+	}
+
+	/**
+	 * The valid files for the rules of equal content: the example files, the file with each part, and a file for each
+	 * part of the invoker format that the rules of equal content name and that these files do not have. The rules name
+	 * indexed fields and items, the attributes and the namespaces of an XML body, a GraphQL body, the characters
+	 * <code>\{</code> and <code>\:</code>, the config items with each access, {@code encode} and lifetime, the
+	 * authentication steps, the pagination with each target, and default values with spaces, new lines, CDATA
+	 * sections, entity references and characters outside ASCII. The indexed fields, the items, the XML body with
+	 * attributes and a namespace, the GraphQL body, the config items with each access, {@code encode} and a lifetime
+	 * of a whole number, and the authentication steps are in the file with each part. Each file has its own invoker
+	 * name, so that 1 owner can upload them all without a number.
+	 *
+	 * @return each file by a description of it, in a fixed order
+	 */
+	public static Map<String, String> equalContentFiles() {
+		Map<String, String> files = new LinkedHashMap<>();
+		files.put("the example file", example());
+		files.put("the file with each part", eachPart(""));
+		files.put("the example file of the authentication", authenticationExample());
+		files.put("the example file of the paging", paginationExample());
+		files.put("the escaped characters", escapedCharacters());
+		files.put("a lifetime as a step reference", stepReferenceLifetime());
+		files.put("a pagination of each target", paginationTargets());
+		files.put("the default values", defaultValues());
+		return Collections.unmodifiableMap(files);
+	}
+
+	/**
+	 * A valid file with <code>\{</code> and <code>\:</code> in the text of an item, in a URL, in a default value and in
+	 * the value of a header.
+	 */
+	public static String escapedCharacters() {
+		return ESCAPED_CHARACTERS;
+	}
+
+	/**
+	 * The example file of the authentication with the invoker name {@code Step Lifetime Desk}, whose step item has a
+	 * step reference to its own step as its lifetime.
+	 */
+	public static String stepReferenceLifetime() {
+		return AUTHENTICATION_EXAMPLE.replace("<name>Example Token Desk</name>", "<name>Step Lifetime Desk</name>")
+			.replace("lifetime=\"3600\"", "lifetime=\"{#method-B.body.$.expires_in}\"");
+	}
+
+	/** A valid file with a pagination of each paging kind and of each target. */
+	public static String paginationTargets() {
+		return PAGINATION_TARGETS;
+	}
+
+	/**
+	 * A valid file with default values and attribute values with spaces, new lines, CDATA sections, entity references,
+	 * character references and characters outside ASCII. The file is UTF-8 and not ASCII.
+	 */
+	public static String defaultValues() {
+		return DEFAULT_VALUES;
 	}
 
 	/** A complete invoker file with 2 operations, safe and well-formed: the example file. */

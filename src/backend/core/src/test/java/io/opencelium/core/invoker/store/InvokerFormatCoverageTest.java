@@ -1,5 +1,7 @@
 package io.opencelium.core.invoker.store;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -9,12 +11,15 @@ import java.util.Set;
 
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.w3c.dom.Node;
 
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.InvokerFormat.Attribute;
 import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
 import io.opencelium.common.invoker.InvokerFormat.TextKind;
+import io.opencelium.core.invoker.xml.InvokerXmlWriter;
+import io.opencelium.core.testsupport.assertion.InvokerFileAssertions;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,6 +38,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <li>The element {@code body} is the field {@code schema}.</li>
  * </ol>
  * A typed default value, the text of an element with a type, is kept as its text.
+ * <p>
+ * The invoker writer also writes each part of the format: the test walks the description and the invoker file that the
+ * writer gives for the same model, side by side, so that a new element, attribute or text of the description that the
+ * writer does not write fails the build. The file has the names of the description.
  */
 class InvokerFormatCoverageTest {
 
@@ -91,6 +100,83 @@ class InvokerFormatCoverageTest {
 				.filter(value -> value != null).toList();
 			assertThat(values).as("the default values of the element %s", element.name()).isNotEmpty()
 				.allSatisfy(value -> assertThat(value).isInstanceOf(String.class));
+		}
+	}
+
+	@Test
+	void writeGivesEachElementEachAttributeAndEachTextOfTheFormatWhenTheModelHasEachPart() throws IOException {
+		ByteArrayOutputStream file = new ByteArrayOutputStream();
+		InvokerXmlWriter.write(InvokerModels.withEachPart(), file);
+
+		org.w3c.dom.Element root = InvokerFileAssertions.document(file.toByteArray()).getDocumentElement();
+		assertThat(root.getTagName()).as("the root element of the file").isEqualTo(FORMAT.rootElement().name());
+		Map<Element, List<org.w3c.dom.Element>> found = new LinkedHashMap<>();
+		visitFile(FORMAT.rootElement(), List.of(root), found);
+		List<String> missing = new ArrayList<>();
+		for (Element element : eachDescription()) {
+			List<org.w3c.dom.Element> elements = found.get(element);
+			if (elements == null) {
+				missing.add(element.name() + ": no element in the file");
+				continue;
+			}
+			for (Attribute attribute : element.attributes()) {
+				if (elements.stream().noneMatch(written -> written.hasAttribute(attribute.name()))) {
+					missing.add(element.name() + "/@" + attribute.name());
+				}
+			}
+			if (element.text() != TextKind.NONE && elements.stream().noneMatch(written -> hasText(written))) {
+				missing.add(element.name() + "/text()");
+			}
+		}
+		assertThat(missing).as("the parts of the format that the invoker file does not have").isEmpty();
+	}
+
+	/**
+	 * @param element  the description of an element of the file
+	 * @param elements the elements of the file with this description, found at this step of the walk
+	 */
+	private static void visitFile(Element element, List<org.w3c.dom.Element> elements,
+			Map<Element, List<org.w3c.dom.Element>> found) {
+		found.computeIfAbsent(element, key -> new ArrayList<>()).addAll(elements);
+		for (Child child : element.children()) {
+			Element described = FORMAT.element(element.name(), child.element()).orElseThrow();
+			List<org.w3c.dom.Element> children = new ArrayList<>();
+			for (org.w3c.dom.Element parent : elements) {
+				for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+					if (node instanceof org.w3c.dom.Element written && written.getTagName().equals(child.element())) {
+						children.add(written);
+					}
+				}
+			}
+			if (!children.isEmpty()) {
+				visitFile(described, children, found);
+			}
+		}
+	}
+
+	/** @return {@code true} when the element has a text of its own that is not only spaces and line breaks */
+	private static boolean hasText(org.w3c.dom.Element element) {
+		for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+			if (node.getNodeType() == Node.TEXT_NODE && !node.getNodeValue().isBlank()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Each description of the format, also an element with only a text, from the root element down. */
+	private static Set<Element> eachDescription() {
+		Set<Element> found = new LinkedHashSet<>();
+		collectEach(FORMAT.rootElement(), found);
+		return found;
+	}
+
+	private static void collectEach(Element element, Set<Element> found) {
+		if (!found.add(element)) {
+			return;
+		}
+		for (Child child : element.children()) {
+			collectEach(FORMAT.element(element.name(), child.element()).orElseThrow(), found);
 		}
 	}
 

@@ -1,5 +1,7 @@
 package io.opencelium.core.invoker;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -10,7 +12,9 @@ import io.opencelium.core.config.MultipartConfig;
  * The error responses of the invoker endpoints. Each has the problem-details form of RFC 9457 with the extra field
  * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response
  * never repeats a value of the file: a value can be a credential. A file with errors is not an error response; it gets
- * the check result at the check, and its item at the upload.
+ * the check result at the check, and its item at the upload. The download of an unknown invoker key has 1 more field in
+ * its response, {@value #KEYS_FIELD}, which names the invoker keys of the request: the HTTP client sent them, and they
+ * are no value of a file. The read of an unknown invoker key gives the same error without that field.
  */
 public enum InvokerError {
 
@@ -71,6 +75,13 @@ public enum InvokerError {
 	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
 
 	/**
+	 * The body of a download is not {@code {"keys": ["<invoker key>"]}} with 1 invoker key, for example because it is not
+	 * JSON, it has another field, or it has no or more than 1 invoker key.
+	 */
+	INVALID_DOWNLOAD_REQUEST(HttpStatus.BAD_REQUEST, "invalid-download-request",
+			"The body of a download must be {\"keys\": [\"<invoker key>\"]} with 1 invoker key."),
+
+	/**
 	 * Other uploads of the owner with the same invoker name ran at the same time, and each try of 1 file met one of
 	 * them: a name that another upload kept, or a replace that another upload made first. The invokers of the files
 	 * before that file stay.
@@ -83,6 +94,8 @@ public enum InvokerError {
 	UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "upload-failed", "The upload of the invoker files failed.");
 
 	public static final String CODE_FIELD = "code";
+
+	public static final String KEYS_FIELD = "keys";
 
 	private final HttpStatus status;
 
@@ -98,9 +111,24 @@ public enum InvokerError {
 
 	/** The response with a new problem detail: a problem detail is mutable, so no response shares one. */
 	public ResponseEntity<ProblemDetail> response() {
+		return ResponseEntity.status(status).body(problem());
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}.
+	 *
+	 * @param keys the invoker keys of the request that no invoker of the OpenCelium user has, in the order of the request
+	 */
+	public ResponseEntity<ProblemDetail> response(List<String> keys) {
+		ProblemDetail problem = problem();
+		problem.setProperty(KEYS_FIELD, keys);
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	private ProblemDetail problem() {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setProperty(CODE_FIELD, code);
-		return ResponseEntity.status(status).body(problem);
+		return problem;
 	}
 
 }
