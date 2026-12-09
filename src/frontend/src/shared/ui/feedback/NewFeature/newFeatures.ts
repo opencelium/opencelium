@@ -20,6 +20,10 @@ export const NEW_FEATURES = {
         since: '5.3',
         descriptionKey: 'newFeature.workflowTemplateJsonEdit.description',
     },
+    'invoker-xml-edit': {
+        since: '5.3',
+        descriptionKey: 'newFeature.invokerXmlEdit.description',
+    },
     'enhancement-script-sandbox': {
         since: '5.3',
         descriptionKey: 'newFeature.enhancementScriptSandbox.description',

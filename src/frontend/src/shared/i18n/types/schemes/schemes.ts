@@ -222,6 +222,9 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             workflowTemplateJsonEdit: {
                 description: string
             }
+            invokerXmlEdit: {
+                description: string
+            }
             enhancementScriptSandbox: {
                 description: string
             }

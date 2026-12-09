@@ -129,6 +129,9 @@
     "workflowTemplateJsonEdit": {
       "description": "Workflow-Vorlagen lassen sich jetzt direkt in der Vorlagenliste als JSON bearbeiten."
     },
+    "invokerXmlEdit": {
+      "description": "API-Definitionen lassen sich jetzt direkt in der Liste als XML bearbeiten. Die gespeicherte Datei wird unverändert geöffnet, beim Speichern geht nichts verloren."
+    },
     "enhancementScriptSandbox": {
       "description": "Führen Sie ein Erweiterungsskript vor dem Speichern im Browser mit Beispieleingaben aus."
     },

@@ -17,6 +17,7 @@ import {
 import type { Invoker } from '@entities/invoker/model/types'
 import { InvokerUploadButton } from '@entities/invoker/components/InvokerUploadButton'
 import { InvokerDownloadAction } from '@entities/invoker/components/InvokerDownloadAction'
+import { InvokerXmlEditAction } from '@entities/invoker/components/InvokerXmlEditAction'
 import { pickInvokerFile, uploadInvoker } from '@entities/invoker/lib/uploadInvoker'
 import { buildInvokerXml } from '@entities/invoker/lib/invokerXml'
 import { mapInvokerToForm } from '@entities/invoker/lib/mapInvokerToForm'
@@ -65,6 +66,12 @@ export const invokerDefinition: EntityDefinition = {
                 key: 'download',
                 permissionAction: 'READ',
                 render: (ctx) => <InvokerDownloadAction {...ctx} />,
+            },
+            {
+                type: 'custom',
+                key: 'edit-xml',
+                permissionAction: 'UPDATE',
+                render: (ctx) => <InvokerXmlEditAction {...ctx} />,
             },
             {
                 type: 'delete',

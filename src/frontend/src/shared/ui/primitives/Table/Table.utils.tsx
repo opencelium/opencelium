@@ -45,9 +45,14 @@ export const truncateCellText = (text: string): string => {
  * checkboxes, links, inputs) or a cell explicitly opted out with
  * `data-row-click-ignore`. Lets a row-level `onRowClick` coexist with in-row
  * controls without hijacking their clicks.
+ *
+ * Also true for a click outside the row's own DOM: React bubbles events from a portal
+ * through its React parents, so a click inside a dialog that a row action opened would
+ * otherwise open the row as well.
  */
-export const isRowClickIgnored = (target: EventTarget | null): boolean => {
+export const isRowClickIgnored = (target: EventTarget | null, row?: EventTarget | null): boolean => {
     const el = target as HTMLElement | null;
+    if (row instanceof Node && !(target instanceof Node && row.contains(target))) return true;
     return !!el?.closest?.('button, a, input, select, textarea, label, [data-row-click-ignore]');
 };
 

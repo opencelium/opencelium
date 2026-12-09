@@ -129,6 +129,9 @@
     "workflowTemplateJsonEdit": {
       "description": "Workflow templates can now be edited directly as JSON from the template list."
     },
+    "invokerXmlEdit": {
+      "description": "API definitions can now be edited as XML directly from the list. The stored file is opened as it is, so nothing in it is lost on save."
+    },
     "enhancementScriptSandbox": {
       "description": "Run an enhancement script in the browser against sample input before saving it."
     },

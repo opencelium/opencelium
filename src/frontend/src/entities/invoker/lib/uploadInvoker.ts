@@ -43,8 +43,21 @@ async function postFile<T>(url: string, file: File): Promise<T> {
         body: formData,
         credentials: 'include',
     })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    if (!res.ok) throw new Error(await readServerMessage(res))
     return (await res.json()) as T
+}
+
+/** The backend's own reason (e.g. a refused invoker name), so a caller can show why a save failed. */
+async function readServerMessage(res: Response): Promise<string> {
+    try {
+        const body: unknown = await res.json()
+        if (body && typeof body === 'object' && 'message' in body && typeof body.message === 'string' && body.message) {
+            return body.message
+        }
+    } catch {
+        // not JSON: the status is all there is
+    }
+    return `HTTP ${res.status}`
 }
 
 const invalidateInvokerList = () =>
@@ -133,4 +146,13 @@ export async function uploadInvoker(
             return _exhaustive
         }
     }
+}
+
+/**
+ * Stores an edited invoker XML. The backend writes it into the file that already carries the
+ * invoker's name, so the stored file keeps its name; the upload file name only has to end in .xml.
+ */
+export async function saveInvokerXml(name: string, xml: string): Promise<void> {
+    await postFile<StoredInvoker>(UPLOAD_URL, new File([xml], `${name}.xml`, { type: 'application/xml' }))
+    invalidateInvokerList()
 }
