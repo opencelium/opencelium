@@ -15,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -37,10 +38,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The tenant-document access limits each operation to the current tenant. In the self-host mode the 1 database holds
  * the documents of 2 tenant IDs: the test writes them with the plain template, then reads, changes and deletes them
  * through the access for the self-host tenant, also with the read and delete in 1 operation. A document of the other
- * tenant stays as it is.
+ * tenant stays as it is. The read of named fields gives each matching document of the current tenant with its ID and
+ * the named fields only, in the order of the sort, and it refuses a read without a field name before a query.
  */
 @MongoIntegrationTest
 class TenantDocumentsTest {
+
+	/** The field of the ID of a document in the database. */
+	private static final String ID = "_id";
 
 	private static final String OWN = TenantId.SELF_HOST.value();
 
@@ -87,6 +92,57 @@ class TenantDocumentsTest {
 
 		assertThat(found).extracting(TestDocument::name).containsExactlyInAnyOrder("a", "c");
 		assertThat(found).extracting(TestDocument::tenantId).containsOnly(OWN);
+	}
+
+	@Test
+	void findFieldsGivesOnlyTheDocumentsOfTheCurrentTenantWhenAnotherTenantHasMatchingDocuments() {
+		mongo.insert(new TestDocument(null, OWN, "x", 1));
+		mongo.insert(new TestDocument(null, OTHER, "x", 2));
+		mongo.insert(new TestDocument(null, OTHER, "x", 3));
+
+		List<Document> found = asSelfHost(() -> documents.findFields(TestDocument.class, named("x"),
+				Sort.by(TestDocument.NUMBER), TestDocument.NUMBER));
+
+		assertThat(found).extracting(document -> document.get(TestDocument.NUMBER)).containsExactly(1);
+	}
+
+	@Test
+	void findFieldsGivesTheDocumentsInTheOrderOfTheSortWhenTheInsertOrderDiffers() {
+		store(OWN, "b");
+		store(OWN, "c");
+		store(OWN, "a");
+
+		List<Document> ascending = asSelfHost(() -> documents.findFields(TestDocument.class, new Criteria(),
+				Sort.by(TestDocument.NAME), TestDocument.NAME));
+		List<Document> descending = asSelfHost(() -> documents.findFields(TestDocument.class, new Criteria(),
+				Sort.by(Sort.Direction.DESC, TestDocument.NAME), TestDocument.NAME));
+
+		assertThat(ascending).as("the documents in the ascending order")
+			.extracting(document -> document.getString(TestDocument.NAME))
+			.containsExactly("a", "b", "c");
+		assertThat(descending).as("the documents in the descending order")
+			.extracting(document -> document.getString(TestDocument.NAME))
+			.containsExactly("c", "b", "a");
+	}
+
+	/** Each stored document also holds the tenant ID, the number and the type hint that the template writes. */
+	@Test
+	void findFieldsGivesOnlyTheIdAndTheNamedFieldsWhenTheDocumentsHaveMoreFields() {
+		TestDocument first = mongo.insert(new TestDocument(null, OWN, "a", 1));
+		TestDocument second = mongo.insert(new TestDocument(null, OWN, "b", 2));
+		assertThat(mongo.getCollection(TestDocument.COLLECTION).find().first()).as("a stored document")
+			.containsKeys(TenantDocument.TENANT_ID, TestDocument.NUMBER);
+
+		List<Document> found = asSelfHost(() -> documents.findFields(TestDocument.class, new Criteria(),
+				Sort.by(TestDocument.NAME), TestDocument.NAME));
+
+		assertThat(found).as("the found documents")
+			.hasSize(2)
+			.allSatisfy(document -> assertThat(document.keySet()).as("the fields of a found document")
+				.containsExactlyInAnyOrder(ID, TestDocument.NAME));
+		assertThat(found).extracting(document -> String.valueOf(document.get(ID)))
+			.containsExactly(first.id(), second.id());
+		assertThat(found).extracting(document -> document.getString(TestDocument.NAME)).containsExactly("a", "b");
 	}
 
 	@Test
@@ -254,6 +310,30 @@ class TenantDocumentsTest {
 
 		assertThatExceptionOfType(NoCurrentTenantException.class)
 				.isThrownBy(() -> documents.find(TestDocument.class, refusedByTheServer));
+	}
+
+	@Test
+	void findFieldsStopsBeforeAQueryWhenNoTenantIsBound() {
+		// MongoDB refuses this condition, so an operation that sends the query ends with the error of the server.
+		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
+		assertThatExceptionOfType(DataAccessException.class)
+				.isThrownBy(() -> mongo.find(new Query(refusedByTheServer), TestDocument.class));
+
+		assertThatExceptionOfType(NoCurrentTenantException.class).isThrownBy(() -> documents
+			.findFields(TestDocument.class, refusedByTheServer, Sort.by(TestDocument.NAME), TestDocument.NAME));
+	}
+
+	/** A read without a field name has no projection, and MongoDB would give each whole document. */
+	@Test
+	void findFieldsThrowsIllegalArgumentExceptionBeforeAQueryWhenItNamesNoField() {
+		store(OWN, "a");
+		// MongoDB refuses this condition, so a read that sends the query ends with the error of the server.
+		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
+		assertThatExceptionOfType(DataAccessException.class)
+				.isThrownBy(() -> mongo.find(new Query(refusedByTheServer), TestDocument.class));
+
+		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(
+				() -> documents.findFields(TestDocument.class, refusedByTheServer, Sort.by(TestDocument.NAME))));
 	}
 
 	@Test

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
@@ -84,7 +85,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * the keys of other invokers, and the response has no file: the field {@code keys} of the response names each unknown
  * invoker key once, in the order of the body, also for {@value #MAX_KEYS} unknown keys. The invoker of another owner
  * gives the same response as an invoker key that no invoker has. The body {@code {"all": true}} gives the status code
- * 404 and the error {@code no-invokers} when the owner has no invoker, also when another owner has invokers. A body
+ * 404 and the error {@code no-invokers} when the owner has no invoker, also when another owner has invokers. A stored
+ * invoker that core cannot read gives the status code 500 and the error {@code download-failed} when it is the only
+ * invoker or the first invoker of a ZIP file, because the failure comes before the first byte: the response has no
+ * file and no header {@code Content-Disposition}. The log line of the failure names only the class of the exception,
+ * and no value of the stored invoker, also with the logs at the levels TRACE and DEBUG. A body
  * that is not {@code {"keys": [...]}} with 1 to {@value #MAX_KEYS} invoker keys or {@code {"all": true}} gives the
  * status code 400 and the error {@code invalid-download-request}: also a body that is not JSON, an empty body, a body
  * with a field 2 times, a body with text after the JSON value, a key that is not a text, a field {@code all} with
@@ -124,6 +129,13 @@ class InvokerDownloadIntegrationTest {
 	 * of the MongoDB driver is not in the list, as in the log test of the upload.
 	 */
 	private static final List<String> DEBUG_LOGGERS = List.of("org.springframework.data.mongodb", "io.opencelium");
+
+	/**
+	 * A log line at the level ERROR that names a Java class of an exception with its package, for example
+	 * {@code java.lang.IllegalStateException}.
+	 */
+	private static final Pattern ERROR_WITH_AN_EXCEPTION_CLASS = Pattern
+		.compile("\\bERROR\\b.*\\b(?:[a-z_][a-z0-9_]*\\.)+[A-Z][A-Za-z0-9_$]*(?:Exception|Error)\\b");
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -480,6 +492,80 @@ class InvokerDownloadIntegrationTest {
 	}
 
 	/**
+	 * The first invoker of the body cannot be read, so the download fails before the first byte of the ZIP file: the
+	 * response is the error and no part of a file.
+	 */
+	@Test
+	void downloadGivesTheErrorDownloadFailedAndNoFileWhenCoreCannotReadTheFirstInvokerOfTheKeys() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		List<String> keys = upload(owner, deskAndIssueTracker());
+		damage(keys.get(0), InvokerFiles.marker());
+
+		MvcTestResult download = InvokerRequests.download(mvc, owner.sessionJwt(), keys.get(0), keys.get(1));
+
+		assertDownloadFailed("the download of the 2 keys", download);
+	}
+
+	@Test
+	void downloadGivesTheErrorDownloadFailedAndNoFileWhenCoreCannotReadTheInvokerOfTheOnlyKey() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = upload(owner, Map.of(DESK, InvokerFiles.example())).get(0);
+		damage(key, InvokerFiles.marker());
+
+		MvcTestResult download = InvokerRequests.download(mvc, owner.sessionJwt(), key);
+
+		assertDownloadFailed("the download of the key", download);
+	}
+
+	/**
+	 * The download of all invokers reads only the invoker keys and the invoker names before the ZIP file. The first
+	 * invoker of the list, {@value #DESK}, cannot be read, so the download fails before the first byte of the ZIP file.
+	 */
+	@Test
+	void downloadGivesTheErrorDownloadFailedWhenTheBodyIsAllTrueAndCoreCannotReadTheFirstInvokerOfTheList() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		List<String> keys = upload(owner, deskAndIssueTracker());
+		damage(keys.get(0), InvokerFiles.marker());
+
+		MvcTestResult download = InvokerRequests.downloadAll(mvc, owner.sessionJwt());
+
+		assertDownloadFailed("the download of all invokers", download);
+	}
+
+	/**
+	 * The damaged invoker holds the marker in place of its parts. The test looks for the marker as in the other log
+	 * tests, and for the line of each failure: a line at the level ERROR that names the class of an exception.
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void downloadWritesOnlyTheClassOfTheExceptionToTheLogWhenCoreCannotReadAStoredInvoker(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String marker = InvokerFiles.marker();
+		List<String> keys = upload(owner, deskAndIssueTracker());
+		damage(keys.get(0), marker);
+
+		int startOfTheFirst = output.getAll().length();
+		MvcTestResult downloadOfOneKey = withTheLogsAtTraceAndDebug(
+				() -> InvokerRequests.download(mvc, owner.sessionJwt(), keys.get(0)));
+		int startOfTheSecond = output.getAll().length();
+		MvcTestResult downloadOfTwoKeys = withTheLogsAtTraceAndDebug(
+				() -> InvokerRequests.download(mvc, owner.sessionJwt(), keys.get(0), keys.get(1)));
+
+		assertDownloadFailed("the download of 1 key", downloadOfOneKey);
+		assertDownloadFailed("the download of 2 keys", downloadOfTwoKeys);
+		String log = output.getAll();
+		assertThat(log.substring(startOfTheFirst, startOfTheSecond)).as("the log of the download of 1 key")
+			.containsPattern(ERROR_WITH_AN_EXCEPTION_CLASS);
+		assertThat(log.substring(startOfTheSecond)).as("the log of the download of 2 keys")
+			.containsPattern(ERROR_WITH_AN_EXCEPTION_CLASS);
+		byte[] markerBytes = bytes(marker);
+		assertThat(log).as("the log")
+			.doesNotContain(marker)
+			.doesNotContainIgnoringCase(HexFormat.of().formatHex(markerBytes))
+			.doesNotContain(decimalNumbers(markerBytes));
+	}
+
+	/**
 	 * The keys of the body need not belong to an invoker: core refuses the form of the body before it looks for an
 	 * invoker.
 	 */
@@ -670,6 +756,35 @@ class InvokerDownloadIntegrationTest {
 		assertThat(JsonPath.<List<String>>read(LoginRequests.bodyOf(upload), "$[*].name"))
 			.as("the invoker names of the upload").containsExactlyElementsOf(files.keySet());
 		return keys;
+	}
+
+	/** The example file and the example file of the paging, by their invoker names, in the order of their names. */
+	private static Map<String, String> deskAndIssueTracker() {
+		Map<String, String> files = new LinkedHashMap<>();
+		files.put(DESK, InvokerFiles.example());
+		files.put("Example Issue Tracker", InvokerFiles.paginationExample());
+		return files;
+	}
+
+	/**
+	 * Makes the stored invoker unreadable for core: the text takes the place of its parts. The invoker keeps its key,
+	 * its tenant, its owner and its invoker name, so core still finds it by its key and in the list of its owner.
+	 */
+	private void damage(String key, String text) {
+		long changed = mongo.getCollection(COLLECTION)
+			.updateOne(new Document(InvokerDocument.ID, key),
+					new Document("$set", new Document(InvokerDocument.INVOKER, text)))
+			.getModifiedCount();
+		assertThat(changed).as("the damaged invoker").isEqualTo(1L);
+	}
+
+	/** Asserts that the download is the error {@code download-failed}, with no file name and no part of a file. */
+	private static void assertDownloadFailed(String description, MvcTestResult download) {
+		assertThat(download).as(description).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+		LoginRequests.assertProblem(download, HttpStatus.INTERNAL_SERVER_ERROR, "download-failed");
+		assertThat(download.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION))
+			.as("the header %s of %s", HttpHeaders.CONTENT_DISPOSITION, description)
+			.isNull();
 	}
 
 	/**

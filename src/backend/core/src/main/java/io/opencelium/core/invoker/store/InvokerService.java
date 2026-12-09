@@ -3,8 +3,13 @@ package io.opencelium.core.invoker.store;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,10 +28,11 @@ import io.opencelium.core.invoker.check.InvokerCheckService;
 import io.opencelium.core.invoker.upload.InvokerFile;
 
 /**
- * The invokers of an OpenCelium user: the upload of invoker files and the read of 1 invoker. An upload checks each file
- * in its order, and it keeps the invoker of each valid file with the OpenCelium user as its owner. Each invoker gets
- * its own invoker key. A file with errors, and a file above the limit of the setting {@value InvokerConfig#MAX_SIZE_MB},
- * is kept nowhere and does not stop the upload of the next file.
+ * The invokers of an OpenCelium user: the upload of invoker files, the read of 1 invoker, and the lookup of the
+ * invokers of a download. An upload checks each file in its order, and it keeps the invoker of each valid file with
+ * the OpenCelium user as its owner. Each invoker gets its own invoker key. A file with errors, and a file above the
+ * limit of the setting {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next
+ * file.
  * <p>
  * The invoker names of 1 owner are unique, not case-sensitive. A file with an invoker name that the owner uses already
  * gets the name with {@code _} and the lowest available number, and the warning. When the upload permits a replace, the
@@ -34,7 +40,9 @@ import io.opencelium.core.invoker.upload.InvokerFile;
  * same upload never replaces an invoker that an earlier file of the upload wrote. The database keeps the names unique
  * when uploads run at the same time: a file that meets a name or a replace of another upload tries again, up to
  * {@value #MAX_TRIES} tries. A read gives an invoker only to its owner, so the invoker of another owner and a key that
- * no invoker has give the same result.
+ * no invoker has give the same result. A download finds each invoker before it gives a result, so that a key that no
+ * invoker of the owner has stops it before the response has a byte, and it reads the model of an invoker only when its
+ * file is due.
  */
 @Service
 final class InvokerService {
@@ -98,6 +106,69 @@ final class InvokerService {
 	Optional<Invoker> read(UserPrincipal owner, String key) {
 		return invokers.findOfOwner(key, owner.userId())
 			.map(stored -> InvokerStorageMapping.toInvoker(stored.invoker()));
+	}
+
+	/**
+	 * Finds the invokers of a download, before any byte of the response. The invoker keys and the invoker names come
+	 * from 1 read of these 2 fields, so that the models, which can be large, are not in memory. 1 invoker, also 1
+	 * invoker key that the request names 2 times, gives its file with its model. 2 or more invokers give their files as
+	 * a sequence in the order of the invoker keys of the request, or in the order of the invoker names, not
+	 * case-sensitive, for a request of all invokers: the sequence reads the model of an invoker only when it reaches
+	 * its file. Each file has the file name of {@link DownloadFileNames}.
+	 * <p>
+	 * An invoker key that no invoker of the owner has gives no file at all, and the result names each such key 1 time.
+	 * A read of a model that fails, here for 1 invoker or later in the sequence, gives the failure to the caller.
+	 *
+	 * @param owner   the OpenCelium user who downloads
+	 * @param request the invoker keys, or all invokers of the owner
+	 * @return the files; the unknown invoker keys when some key has no invoker of the owner; no invoker when the
+	 *         request is for all invokers and the owner has none
+	 */
+	InvokerDownload download(UserPrincipal owner, DownloadRequest request) {
+		if (request.all()) {
+			List<InvokerIdentity> identities = invokers.findIdentitiesOfOwnerOrderedByName(owner.userId());
+			return identities.isEmpty() ? new InvokerDownload.NoInvokers() : filesOf(owner, identities);
+		}
+		List<String> keys = List.copyOf(new LinkedHashSet<>(request.keys()));
+		Map<String, InvokerIdentity> found = new HashMap<>();
+		invokers.findIdentitiesOfOwnerByKeys(keys, owner.userId())
+			.forEach(identity -> found.put(identity.key(), identity));
+		List<String> unknown = keys.stream().filter(key -> !found.containsKey(key)).toList();
+		return unknown.isEmpty() ? filesOf(owner, keys.stream().map(found::get).toList())
+				: new InvokerDownload.NotFound(unknown);
+	}
+
+	private InvokerDownload filesOf(UserPrincipal owner, List<InvokerIdentity> identities) {
+		if (identities.size() == 1) {
+			InvokerIdentity identity = identities.get(0);
+			return new InvokerDownload.Single(fileOf(owner, identity, DownloadFileNames.fileName(identity.name())));
+		}
+		List<String> fileNames = DownloadFileNames.fileNames(identities.stream().map(InvokerIdentity::name).toList());
+		return new InvokerDownload.Many(() -> new Iterator<>() {
+
+			private int position;
+
+			@Override
+			public boolean hasNext() {
+				return position < identities.size();
+			}
+
+			@Override
+			public DownloadFile next() {
+				if (!hasNext()) {
+					throw new NoSuchElementException();
+				}
+				DownloadFile file = fileOf(owner, identities.get(position), fileNames.get(position));
+				position++;
+				return file;
+			}
+
+		});
+	}
+
+	/** @throws NoSuchElementException when the invoker is gone since the first read */
+	private DownloadFile fileOf(UserPrincipal owner, InvokerIdentity identity, String fileName) {
+		return new DownloadFile(fileName, read(owner, identity.key()).orElseThrow());
 	}
 
 	private UploadResult upload(UserPrincipal owner, InvokerFile file, long maxFileBytes, boolean replace,

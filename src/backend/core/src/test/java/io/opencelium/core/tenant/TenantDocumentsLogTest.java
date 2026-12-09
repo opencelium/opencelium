@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,6 +17,7 @@ import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -83,6 +85,15 @@ class TenantDocumentsLogTest {
 	@Test
 	void findWritesNoValueOfTheConditionToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
 		List<TestDocument> found = atDebug(() -> documents.find(TestDocument.class, marked()));
+
+		assertThat(found).as("the found documents").hasSize(1);
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(MARKER);
+	}
+
+	@Test
+	void findFieldsWritesNoValueOfTheConditionToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
+		List<Document> found = atDebug(() -> documents.findFields(TestDocument.class, marked(),
+				Sort.by(TestDocument.NAME), TestDocument.NAME));
 
 		assertThat(found).as("the found documents").hasSize(1);
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(MARKER);

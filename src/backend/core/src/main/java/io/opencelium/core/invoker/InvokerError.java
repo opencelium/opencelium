@@ -12,9 +12,9 @@ import io.opencelium.core.config.MultipartConfig;
  * The error responses of the invoker endpoints. Each has the problem-details form of RFC 9457 with the extra field
  * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response
  * never repeats a value of the file: a value can be a credential. A file with errors is not an error response; it gets
- * the check result at the check, and its item at the upload. The download of an unknown invoker key has 1 more field in
- * its response, {@value #KEYS_FIELD}, which names the invoker keys of the request: the HTTP client sent them, and they
- * are no value of a file. The read of an unknown invoker key gives the same error without that field.
+ * the check result at the check, and its item at the upload. The download of unknown invoker keys has 1 more field in
+ * its response, {@value #KEYS_FIELD}, which names the unknown invoker keys of the request: the HTTP client sent them,
+ * and they are no value of a file. The read of an unknown invoker key gives the same error without that field.
  */
 public enum InvokerError {
 
@@ -69,17 +69,23 @@ public enum InvokerError {
 	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the invoker file failed."),
 
 	/**
-	 * No invoker of the OpenCelium user has the invoker key. An invoker key that no invoker has and the key of the
-	 * invoker of another owner give this same response, so that the response does not show that the invoker exists.
+	 * No invoker of the OpenCelium user has the invoker key, or a download names invoker keys that no invoker of the
+	 * OpenCelium user has. An invoker key that no invoker has and the key of the invoker of another owner give this
+	 * same response, so that the response does not show that the invoker exists.
 	 */
 	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
 
+	/** The body of a download is {@code {"all": true}}, and the OpenCelium user has no invoker. */
+	NO_INVOKERS(HttpStatus.NOT_FOUND, "no-invokers", "The OpenCelium user has no invoker."),
+
 	/**
-	 * The body of a download is not {@code {"keys": ["<invoker key>"]}} with 1 invoker key, for example because it is not
-	 * JSON, it has another field, or it has no or more than 1 invoker key.
+	 * The body of a download is neither {@code {"keys": ["<invoker key>", ...]}} with 1 to
+	 * {@value InvokerConfig#MAX_DOWNLOAD_KEYS} invoker keys nor {@code {"all": true}}, for example because it is not
+	 * JSON, it has another field, or it has no invoker key or more than {@value InvokerConfig#MAX_DOWNLOAD_KEYS}.
 	 */
 	INVALID_DOWNLOAD_REQUEST(HttpStatus.BAD_REQUEST, "invalid-download-request",
-			"The body of a download must be {\"keys\": [\"<invoker key>\"]} with 1 invoker key."),
+			"The body of a download must be {\"keys\": [\"<invoker key>\", ...]} with 1 to "
+					+ InvokerConfig.MAX_DOWNLOAD_KEYS + " invoker keys, or {\"all\": true}."),
 
 	/**
 	 * Other uploads of the owner with the same invoker name ran at the same time, and each try of 1 file met one of
@@ -91,7 +97,13 @@ public enum InvokerError {
 					+ " The invokers of the files before it are kept."),
 
 	/** The upload ended with an unexpected error. */
-	UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "upload-failed", "The upload of the invoker files failed.");
+	UPLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "upload-failed", "The upload of the invoker files failed."),
+
+	/**
+	 * The download ended with an unexpected error before the first byte of the response, for example because core
+	 * cannot read a stored invoker. A download that fails after the first byte has no error response.
+	 */
+	DOWNLOAD_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "download-failed", "The download of the invoker files failed.");
 
 	public static final String CODE_FIELD = "code";
 
@@ -117,7 +129,8 @@ public enum InvokerError {
 	/**
 	 * The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}.
 	 *
-	 * @param keys the invoker keys of the request that no invoker of the OpenCelium user has, in the order of the request
+	 * @param keys the invoker keys of the request that no invoker of the OpenCelium user has, each 1 time, in the order
+	 *             of the request
 	 */
 	public ResponseEntity<ProblemDetail> response(List<String> keys) {
 		ProblemDetail problem = problem();

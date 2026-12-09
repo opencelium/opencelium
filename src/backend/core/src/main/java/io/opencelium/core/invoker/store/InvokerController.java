@@ -2,17 +2,22 @@ package io.opencelium.core.invoker.store;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonValue;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.core.io.InputStreamResource;
@@ -27,7 +32,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.ErrorField;
@@ -46,8 +50,11 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * ZIP file is the path of its entry. An upload that breaks a limit gets its error response and keeps no invoker. The
  * query parameter {@value #REPLACE_PARAMETER} with the only value {@value #REPLACE_VALUE} permits a file to replace
  * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The read gives
- * the JSON form of 1 invoker to its owner. The download takes the body {@code {"keys": ["<invoker key>"]}} and gives the
- * owner the XML file of the invoker. A body of another form gets the error {@code invalid-download-request}.
+ * the JSON form of 1 invoker to its owner. The download takes the body {@code {"keys": ["<invoker key>", ...]}} or the
+ * body {@code {"all": true}} and gives the owner the XML file of 1 invoker, or the ZIP file
+ * {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers. A body of another form gets the error
+ * {@code invalid-download-request}, and a download that fails to read an invoker gets the error
+ * {@code download-failed}.
  */
 @RestController
 class InvokerController {
@@ -58,7 +65,10 @@ class InvokerController {
 
 	static final String DOWNLOAD_PATH = PATH + "/download";
 
-	private static final String FILE_EXTENSION = ".xml";
+	/** The file name of the download of 2 or more invokers. */
+	private static final String ZIP_FILE_NAME = "invokers.zip";
+
+	private static final MediaType ZIP = new MediaType("application", "zip");
 
 	/**
 	 * The text form of the body of the download. Spring writes the text form of a response body to the log, at the level
@@ -69,6 +79,11 @@ class InvokerController {
 	 * {@code InputStreamResource}, so the response gives the length of the file itself.
 	 */
 	private static final String FILE_DESCRIPTION = "invoker file";
+
+	/**
+	 * The text of the error that ends a response after its status code, when a read fails. It names no value of a file.
+	 */
+	private static final String DOWNLOAD_STOPPED = "The download of the invoker files stopped.";
 
 	private static final String REPLACE_PARAMETER = "replace";
 
@@ -135,33 +150,148 @@ class InvokerController {
 	}
 
 	/**
-	 * The XML file of an invoker, with the invoker name and the extension {@value #FILE_EXTENSION} as its file name. The
-	 * media type of the body is not examined: a body that is not a download request gets the error response, whatever
-	 * its media type is. An unknown key and the key of the invoker of another owner give the same response, with the key
-	 * of the request in the field {@code keys}. The file is complete in memory before the first byte of the response, so
-	 * a failure of the writer gives no part of a file.
+	 * The download of 1 invoker is its XML file, and the download of 2 or more invokers is the ZIP file
+	 * {@value #ZIP_FILE_NAME} with 1 XML file for each invoker. Each file has the file name that the service gives it.
+	 * The media type of the body is not examined: a body that is not a download request gets the error response,
+	 * whatever its media type is. Unknown invoker keys, and the keys of invokers of other owners, give 1 response: the
+	 * error {@code invoker-not-found} with the unknown keys in the field {@code keys}, and no file. A request of all
+	 * invokers of an owner without an invoker gets the error {@code no-invokers}. The service finds each invoker before
+	 * this method writes the first byte, so the status code is known when the first byte goes out.
+	 * <p>
+	 * The ZIP file goes straight to the response in the request thread, which is the only thread with the current
+	 * tenant, so the method returns no response entity for it. The service gives the files as a sequence that reads
+	 * each invoker when the ZIP file reaches it, so only 1 invoker model is in memory at a time.
+	 * <p>
+	 * A failure to read or to convert an invoker, before the response has a status code, gives the error response
+	 * {@code download-failed} and no part of a file. After that point the response cannot change, so the method gives
+	 * the container an error, which ends the response by closing the connection, and no client gets a ZIP file that
+	 * looks complete. The log line holds only the class of the exception, because its text can hold a value of a file.
+	 * An {@link IOException} of the response stream, for example a client that closed the connection, holds no value of
+	 * a file and goes to the container as it is.
 	 */
 	@PostMapping(DOWNLOAD_PATH)
-	ResponseEntity<?> download(@AuthenticationPrincipal UserPrincipal principal, InputStream body) throws IOException {
+	ResponseEntity<?> download(@AuthenticationPrincipal UserPrincipal principal, InputStream body,
+			HttpServletResponse response) throws IOException {
 		Optional<DownloadRequest> request = DownloadRequest.read(body);
 		if (request.isEmpty()) {
 			return InvokerError.INVALID_DOWNLOAD_REQUEST.response();
 		}
-		String key = request.get().key();
-		Optional<Invoker> invoker = invokers.read(principal, key);
-		if (invoker.isEmpty()) {
-			return InvokerError.INVOKER_NOT_FOUND.response(List.of(key));
+		try {
+			return switch (invokers.download(principal, request.get())) {
+				case InvokerDownload.Single single -> xmlFile(single.file());
+				case InvokerDownload.Many many -> {
+					writeZip(many.files(), response);
+					yield null;
+				}
+				case InvokerDownload.NotFound notFound -> InvokerError.INVOKER_NOT_FOUND.response(notFound.keys());
+				case InvokerDownload.NoInvokers none -> InvokerError.NO_INVOKERS.response();
+			};
 		}
-		ByteArrayOutputStream file = new ByteArrayOutputStream();
-		InvokerXmlWriter.write(invoker.get(), file);
+		catch (RuntimeException failure) {
+			return downloadFailed(failure, response);
+		}
+	}
+
+	private static ResponseEntity<InputStreamResource> xmlFile(DownloadFile file) throws IOException {
+		ByteArrayOutputStream content = new ByteArrayOutputStream();
+		InvokerXmlWriter.write(file.invoker(), content);
 		ContentDisposition disposition = ContentDisposition.attachment()
-			.filename(invoker.get().name() + FILE_EXTENSION, StandardCharsets.UTF_8)
+			.filename(file.fileName(), StandardCharsets.UTF_8)
 			.build();
 		return ResponseEntity.ok()
 			.header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
 			.contentType(MediaType.APPLICATION_XML)
-			.contentLength(file.size())
-			.body(new InputStreamResource(new ByteArrayInputStream(file.toByteArray()), FILE_DESCRIPTION));
+			.contentLength(content.size())
+			.body(new InputStreamResource(new ByteArrayInputStream(content.toByteArray()), FILE_DESCRIPTION));
+	}
+
+	/**
+	 * Writes the ZIP file to the response, with 1 entry for each file in the order of the files. The ZIP stream is
+	 * closed only when the ZIP file is complete: after a failure, closing it would write the list of the entries so
+	 * far, and the ZIP file would look complete. The stream then only gives up its native memory.
+	 * <p>
+	 * The ZIP stream writes to the response through {@link UnflushedStream}. The writer of an XML file flushes its
+	 * output at the end of each file, and a flush that reaches the response commits it: its status code and its headers
+	 * go out with the first file, and a later read that fails could then give no error response. Without the flush the
+	 * container sends bytes when its buffer is full and at the end, so a failure while all bytes so far fit in the
+	 * buffer still gives the error response {@code download-failed}.
+	 */
+	private static void writeZip(Iterable<DownloadFile> files, HttpServletResponse response) throws IOException {
+		response.setContentType(ZIP.toString());
+		response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+				ContentDisposition.attachment().filename(ZIP_FILE_NAME).build().toString());
+		AbortableZipStream zip = new AbortableZipStream(new UnflushedStream(response.getOutputStream()));
+		boolean complete = false;
+		try {
+			for (DownloadFile file : files) {
+				zip.putNextEntry(new ZipEntry(file.fileName()));
+				InvokerXmlWriter.write(file.invoker(), zip);
+				zip.closeEntry();
+			}
+			zip.close();
+			complete = true;
+		}
+		finally {
+			if (!complete) {
+				zip.abort();
+			}
+		}
+	}
+
+	/**
+	 * Logs the class of the failure, and gives the error response when no part of the response is out yet: the response
+	 * has no header and no byte of a file after the reset.
+	 *
+	 * @throws IOException with a fixed text and no cause, when the response has its status code already
+	 */
+	private ResponseEntity<?> downloadFailed(RuntimeException failure, HttpServletResponse response)
+			throws IOException {
+		log.error("The download of invoker files failed with an exception of the class " + failure.getClass().getName()
+				+ ".");
+		if (response.isCommitted()) {
+			throw new IOException(DOWNLOAD_STOPPED);
+		}
+		response.reset();
+		return InvokerError.DOWNLOAD_FAILED.response();
+	}
+
+	/**
+	 * An output stream that ignores {@link #flush()}, so that a flush of a writer above it does not commit the response
+	 * below it. It passes each range of bytes to the wrapped stream as it is, so the wrapped stream gets no write of 1
+	 * byte. {@link #close()} closes the wrapped stream.
+	 */
+	private static final class UnflushedStream extends FilterOutputStream {
+
+		UnflushedStream(OutputStream out) {
+			super(out);
+		}
+
+		@Override
+		public void write(byte[] bytes, int offset, int length) throws IOException {
+			out.write(bytes, offset, length);
+		}
+
+		@Override
+		public void flush() {
+		}
+
+	}
+
+	/**
+	 * A ZIP stream that can end without {@link #finish()}. The deflater of the stream holds native memory, and a stream
+	 * that is not closed frees it only when the collector runs.
+	 */
+	private static final class AbortableZipStream extends ZipOutputStream {
+
+		AbortableZipStream(OutputStream out) {
+			super(out, StandardCharsets.UTF_8);
+		}
+
+		/** Frees the deflater and writes nothing: no list of the entries, and the output stream stays open. */
+		void abort() {
+			def.end();
+		}
+
 	}
 
 	/**
