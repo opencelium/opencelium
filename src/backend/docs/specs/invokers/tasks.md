@@ -15,14 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** INV-01.4, INV-04 (the ZIP limits). **Status:** done
 
 ## Task 4: feat(core): number a used invoker name and replace an invoker
-- **Criteria:** INV-03
-- **Read:** plan: Interfaces and contracts (the document, the indexes), plan decision 3, Risks; architecture: 6.9, decisions 16, 25, the open decision on the indexes in the cloud mode
-- **Function:** An upload of a name that the owner already uses gives a new name with a number and the warning `name-in-use`. With `replace=true`, the upload replaces that invoker and keeps its key.
-- **Tests:** InvokerNamesTest (unit), InvokerReplaceIntegrationTest (full application)
-- **Hand test:** 1. Upload the same invoker file 2 times. 2. Upload it again with `?replace=true`. 3. The second upload gives the name with `_2` and the warning; the third gives `replaced` with the first key.
-- **Size:** approximately 200 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** INV-03. **Status:** done
 
 ## Task 5: feat(core): list the invokers of the current owner
 - **Criteria:** INV-06

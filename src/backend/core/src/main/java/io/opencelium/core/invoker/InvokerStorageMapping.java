@@ -138,11 +138,21 @@ final class InvokerStorageMapping {
 
 	/**
 	 * @param invoker the invoker model of a valid file
-	 * @return the document of the parts of the invoker
+	 * @return the document of the parts of the invoker, with the invoker name of the model
 	 */
 	static Document toDocument(Invoker invoker) {
+		return toDocument(invoker, invoker.name());
+	}
+
+	/**
+	 * @param invoker the invoker model of a valid file
+	 * @param name    the invoker name to store in place of the name of the model, for an invoker that core names with a
+	 *                number
+	 * @return the document of the parts of the invoker, with the given invoker name
+	 */
+	static Document toDocument(Invoker invoker, String name) {
 		return new Fields().put(FORMAT_VERSION, invoker.formatVersion())
-			.put(NAME, invoker.name())
+			.put(NAME, name)
 			.put(DESCRIPTION, invoker.description())
 			.put(HINT, invoker.hint())
 			.put(LICENSE, invoker.license())

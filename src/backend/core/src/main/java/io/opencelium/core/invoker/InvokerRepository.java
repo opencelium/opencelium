@@ -2,6 +2,7 @@ package io.opencelium.core.invoker;
 
 import java.util.Optional;
 
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.core.tenant.TenantDocuments;
@@ -37,7 +38,8 @@ class InvokerRepository {
 	 * @return {@code true} when an invoker of the owner has the name key
 	 */
 	boolean nameKeyInUse(String ownerId, String nameKey) {
-		throw new UnsupportedOperationException("not implemented");
+		return documents.count(InvokerDocument.class,
+				where(InvokerDocument.OWNER).is(ownerId).and(InvokerDocument.NAME_KEY).is(nameKey)) > 0;
 	}
 
 	/**
@@ -46,7 +48,8 @@ class InvokerRepository {
 	 * @return the invoker of the owner with the name key; nothing when the owner has none
 	 */
 	Optional<InvokerDocument> findOfOwnerByNameKey(String ownerId, String nameKey) {
-		throw new UnsupportedOperationException("not implemented");
+		return documents.findOne(InvokerDocument.class,
+				where(InvokerDocument.OWNER).is(ownerId).and(InvokerDocument.NAME_KEY).is(nameKey));
 	}
 
 	/**
@@ -59,7 +62,14 @@ class InvokerRepository {
 	 *         example after another replace of the same invoker
 	 */
 	boolean replace(InvokerDocument replacement) {
-		throw new UnsupportedOperationException("not implemented");
+		return documents.update(InvokerDocument.class,
+				where(InvokerDocument.ID).is(replacement.id())
+					.and(InvokerDocument.OWNER).is(replacement.owner())
+					.and(InvokerDocument.REVISION).is(replacement.revision() - 1),
+				new Update().set(InvokerDocument.NAME, replacement.name())
+					.set(InvokerDocument.NAME_KEY, replacement.nameKey())
+					.set(InvokerDocument.REVISION, replacement.revision())
+					.set(InvokerDocument.INVOKER, replacement.invoker())) > 0;
 	}
 
 	/**

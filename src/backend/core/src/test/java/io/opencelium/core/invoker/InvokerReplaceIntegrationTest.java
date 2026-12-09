@@ -3,6 +3,7 @@ package io.opencelium.core.invoker;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,14 +14,20 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import com.jayway.jsonpath.JsonPath;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.IndexField;
@@ -76,6 +83,12 @@ class InvokerReplaceIntegrationTest {
 
 	/** The longest time of 1 upload of the race, far above its normal time. */
 	private static final long RACE_TIMEOUT_SECONDS = 60;
+
+	/**
+	 * The loggers that an operator sets to DEBUG to follow a request. The command log of the MongoDB driver is not in
+	 * the list, as in the log test of the upload.
+	 */
+	private static final List<String> DEBUG_LOGGERS = List.of("org.springframework.data.mongodb", "io.opencelium");
 
 	@TempDir
 	static Path dataDir;
@@ -178,6 +191,21 @@ class InvokerReplaceIntegrationTest {
 		JSONAssert.assertEquals("[" + UploadItems.createdWithNameInUse("long-copy.xml", key, numbered) + "]",
 				LoginRequests.bodyOf(upload), JSONCompareMode.STRICT);
 		assertThat(stored(key).get("name")).as("the stored invoker name").isEqualTo(numbered);
+	}
+
+	/** The JSON form of the read is the form of the file, with the name with the number and nothing else changed. */
+	@Test
+	void readGivesTheNameWithTheNumberWhenCoreNumbersTheNameAtTheUpload() throws Exception {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		upload(user, file("desk.xml", DESK));
+		String key = InvokerRequests.keysOf(upload(user, file("desk-copy.xml", DESK))).get(0);
+
+		MvcTestResult read = InvokerRequests.read(mvc, user.sessionJwt(), key);
+
+		assertThat(read).as("the read of the invoker with the number").hasStatusOk();
+		JSONAssert.assertEquals("the JSON form of the invoker with the number",
+				InvokerFiles.exampleJsonForm().replace("\"name\": \"" + DESK + "\"", "\"name\": \"" + DESK + "_2\""),
+				LoginRequests.bodyOf(read), JSONCompareMode.STRICT);
 	}
 
 	@Test
@@ -371,6 +399,26 @@ class InvokerReplaceIntegrationTest {
 			.satisfies(item -> assertThat(item.get("name")).as("the name without a number").isEqualTo(name));
 	}
 
+	/**
+	 * The marker is in the invoker name, so it is in each lookup of a name in use, in lower case, and in the change of
+	 * the replace with all parts of the file. The check is not case-sensitive for this reason.
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void uploadWritesNoInvokerNameToTheLogWhenCoreNumbersAndReplacesWithTheDataAccessLogAtDebug(CapturedOutput output) {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String name = "Desk " + InvokerFiles.marker();
+
+		List<MvcTestResult> uploads = atDebug(() -> List.of(upload(user, file("desk.xml", name)),
+				upload(user, file("desk-copy.xml", name)), replace(user, file("desk-v2.xml", name))));
+
+		assertThat(JsonPath.<String>read(LoginRequests.bodyOf(uploads.get(1)), "$[0].name"))
+			.as("the name of the second upload").isEqualTo(name + "_2");
+		assertThat(JsonPath.<String>read(LoginRequests.bodyOf(uploads.get(2)), "$[0].result"))
+			.as("the result of the replace").isEqualTo("replaced");
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(name.substring("Desk ".length()));
+	}
+
 	@Test
 	void startupCreatesAUniqueIndexOnTheTenantTheOwnerAndTheNameKey() {
 		List<IndexInfo> indexes = mongo.indexOps(COLLECTION).getIndexInfo();
@@ -395,6 +443,26 @@ class InvokerReplaceIntegrationTest {
 		MvcTestResult replace = InvokerRequests.uploadWithReplace(mvc, user.sessionJwt(), files);
 		assertThat(replace).as("the upload with replace").hasStatusOk();
 		return replace;
+	}
+
+	/**
+	 * Runs the step with the loggers of {@link #DEBUG_LOGGERS} at the level DEBUG, and sets the levels of before again
+	 * after the step.
+	 */
+	private static <T> T atDebug(Supplier<T> step) {
+		LoggingSystem logging = LoggingSystem.get(InvokerReplaceIntegrationTest.class.getClassLoader());
+		Map<String, LogLevel> configured = new LinkedHashMap<>();
+		DEBUG_LOGGERS.forEach(logger -> configured.put(logger,
+				logging.getLoggerConfiguration(logger).getConfiguredLevel()));
+		try {
+			DEBUG_LOGGERS.forEach(logger -> logging.setLogLevel(logger, LogLevel.DEBUG));
+			DEBUG_LOGGERS.forEach(logger -> assertThat(logging.getLoggerConfiguration(logger).getEffectiveLevel())
+				.as("the level of the log %s", logger).isEqualTo(LogLevel.DEBUG));
+			return step.get();
+		}
+		finally {
+			configured.forEach(logging::setLogLevel);
+		}
 	}
 
 	private Document stored(String key) {
