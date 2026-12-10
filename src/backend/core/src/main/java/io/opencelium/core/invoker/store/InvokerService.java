@@ -24,7 +24,9 @@ import io.opencelium.core.invoker.CheckErrorCode;
 import io.opencelium.core.invoker.CheckResult;
 import io.opencelium.core.invoker.InvokerConfig;
 import io.opencelium.core.invoker.InvokerError;
+import io.opencelium.core.invoker.InvokerWarning;
 import io.opencelium.core.invoker.UploadRefusedException;
+import io.opencelium.core.invoker.WarningCode;
 import io.opencelium.core.invoker.check.InvokerCheckService;
 import io.opencelium.core.invoker.upload.InvokerFile;
 import io.opencelium.core.user.UsernameLookup;
@@ -35,6 +37,10 @@ import io.opencelium.core.user.UsernameLookup;
  * valid file with the OpenCelium user as its owner. Each invoker gets its own invoker key. A file with errors, and a
  * file above the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload
  * of the next file.
+ * <p>
+ * The check converts an old invoker file, and each result of such a file tells so and holds the conversion warnings,
+ * also when the result is {@link UploadResult.Invalid}. The warning about an invoker name in use comes after them in the
+ * same list.
  * <p>
  * The invoker names of 1 owner are unique, not case-sensitive. A file with an invoker name that the owner uses already
  * gets the name with {@code _} and the lowest available number, and the warning. When the upload permits a replace, the
@@ -200,13 +206,14 @@ final class InvokerService {
 	private UploadResult upload(UserPrincipal owner, InvokerFile file, long maxFileBytes, boolean replace,
 			Set<String> writtenNameKeys) {
 		if (file.content().length > maxFileBytes) {
-			return new UploadResult.Invalid(file.name(), List.of(CheckError.ofFile(CheckErrorCode.INVOKER_TOO_LARGE)));
+			return new UploadResult.Invalid(file.name(), false, List.of(),
+					List.of(CheckError.ofFile(CheckErrorCode.INVOKER_TOO_LARGE)));
 		}
 		CheckResult checked = checks.check(file.content());
 		if (!checked.valid()) {
-			return new UploadResult.Invalid(file.name(), checked.errors());
+			return new UploadResult.Invalid(file.name(), checked.converted(), checked.warnings(), checked.errors());
 		}
-		return keep(owner, file.name(), checked.invoker(), replace, writtenNameKeys);
+		return keep(owner, file.name(), checked, replace, writtenNameKeys);
 	}
 
 	/**
@@ -217,15 +224,15 @@ final class InvokerService {
 	 * @param writtenNameKeys the name keys that the files of this upload wrote already; a key is added when the file
 	 *                        is kept
 	 */
-	private UploadResult keep(UserPrincipal owner, String fileName, Invoker model, boolean replace,
+	private UploadResult keep(UserPrincipal owner, String fileName, CheckResult checked, boolean replace,
 			Set<String> writtenNameKeys) {
-		String nameKey = InvokerNames.nameKey(model.name());
+		String nameKey = InvokerNames.nameKey(checked.invoker().name());
 		for (int attempt = 1; attempt <= MAX_TRIES; attempt++) {
 			Optional<InvokerDocument> replaced = replace && !writtenNameKeys.contains(nameKey)
 					? invokers.findOfOwnerByNameKey(owner.userId(), nameKey) : Optional.empty();
 			Optional<UploadResult> kept = replaced.isPresent()
-					? tryReplace(owner, fileName, model, nameKey, replaced.get(), writtenNameKeys)
-					: tryInsert(owner, fileName, model, nameKey, writtenNameKeys);
+					? tryReplace(owner, fileName, checked, nameKey, replaced.get(), writtenNameKeys)
+					: tryInsert(owner, fileName, checked, nameKey, writtenNameKeys);
 			if (kept.isPresent()) {
 				return kept.get();
 			}
@@ -239,15 +246,17 @@ final class InvokerService {
 	 *
 	 * @return the result; nothing when another replace of the invoker came first or the invoker is gone
 	 */
-	private Optional<UploadResult> tryReplace(UserPrincipal owner, String fileName, Invoker model, String nameKey,
-			InvokerDocument stored, Set<String> writtenNameKeys) {
+	private Optional<UploadResult> tryReplace(UserPrincipal owner, String fileName, CheckResult checked,
+			String nameKey, InvokerDocument stored, Set<String> writtenNameKeys) {
+		Invoker model = checked.invoker();
 		InvokerDocument replacement = new InvokerDocument(stored.id(), owner.tenantId().value(), owner.userId(),
 				model.name(), nameKey, stored.revision() + 1, stored.acl(), InvokerStorageMapping.toDocument(model));
 		if (!invokers.replace(replacement)) {
 			return Optional.empty();
 		}
 		writtenNameKeys.add(nameKey);
-		return Optional.of(new UploadResult.Replaced(fileName, stored.id(), model.name()));
+		return Optional.of(new UploadResult.Replaced(fileName, stored.id(), model.name(), checked.converted(),
+				checked.warnings()));
 	}
 
 	/**
@@ -256,8 +265,9 @@ final class InvokerService {
 	 *
 	 * @return the result; nothing when another upload kept the name between the lookup and the insert
 	 */
-	private Optional<UploadResult> tryInsert(UserPrincipal owner, String fileName, Invoker model, String nameKey,
-			Set<String> writtenNameKeys) {
+	private Optional<UploadResult> tryInsert(UserPrincipal owner, String fileName, CheckResult checked,
+			String nameKey, Set<String> writtenNameKeys) {
+		Invoker model = checked.invoker();
 		boolean inUse = invokers.nameKeyInUse(owner.userId(), nameKey);
 		String name = inUse ? lowestFreeNumberedName(owner, model.name()) : model.name();
 		String storedNameKey = inUse ? InvokerNames.nameKey(name) : nameKey;
@@ -270,8 +280,19 @@ final class InvokerService {
 			return Optional.empty();
 		}
 		writtenNameKeys.add(storedNameKey);
-		return Optional.of(new UploadResult.Created(fileName, key, name,
-				inUse ? List.of(UploadWarning.NAME_IN_USE) : List.of()));
+		return Optional.of(new UploadResult.Created(fileName, key, name, checked.converted(),
+				inUse ? withNameInUse(checked.warnings()) : checked.warnings()));
+	}
+
+	/**
+	 * The warning about the name comes after the conversion warnings, so the list keeps the order of the changes. It
+	 * has no line number and no element path, because it is about the whole file. The list is not cut after the join:
+	 * the converter limits the conversion warnings, and this warning comes on top of that limit.
+	 */
+	private static List<InvokerWarning> withNameInUse(List<InvokerWarning> conversionWarnings) {
+		List<InvokerWarning> warnings = new ArrayList<>(conversionWarnings);
+		warnings.add(new InvokerWarning(null, null, WarningCode.NAME_IN_USE));
+		return warnings;
 	}
 
 	private String lowestFreeNumberedName(UserPrincipal owner, String name) {

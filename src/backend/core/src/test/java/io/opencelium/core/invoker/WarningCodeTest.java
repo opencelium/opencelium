@@ -12,10 +12,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class WarningCodeTest {
 
-	/** The fixed message of each of these codes is not part of the rules, so the test asks only for a message. */
+	/**
+	 * The fixed message of each of these codes is not part of the rules, so the test asks only for a message. The
+	 * warning {@code name-in-use} of the upload is in the same list as the conversion warnings, so that an upload result
+	 * item gives its warnings in 1 list.
+	 */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "icon-removed" })
-	void valuesHaveTheCodeWithAMessageWhenTheCodeIsAWarningOfTheInvokerPart(String code) {
+	@ValueSource(strings = { "name-in-use", "icon-removed" })
+	void valuesHaveTheCodeWithAMessageWhenTheCodeIsAWarningOfAnInvokerFile(String code) {
 		assertThat(WarningCode.values()).filteredOn(warning -> warning.code().equals(code))
 			.as("the warning codes with the code %s", code)
 			.singleElement()

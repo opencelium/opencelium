@@ -1,6 +1,7 @@
 package io.opencelium.core.invoker.store;
 
 import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.WarningCode;
 
 /**
  * The JSON texts of the items of an upload result that a test expects: the item of a kept invoker, of a kept invoker
@@ -24,8 +25,8 @@ final class UploadItems {
 	 */
 	static String createdWithNameInUse(String file, String key, String name) {
 		return "{ \"file\": \"" + file + "\", \"key\": \"" + key + "\", \"name\": \"" + name
-				+ "\", \"result\": \"created\", \"warnings\": [ { \"code\": \"" + UploadWarning.NAME_IN_USE.code()
-				+ "\", \"message\": \"" + UploadWarning.NAME_IN_USE.message() + "\" } ] }";
+				+ "\", \"result\": \"created\", \"warnings\": [ { \"code\": \"" + WarningCode.NAME_IN_USE.code()
+				+ "\", \"message\": \"" + WarningCode.NAME_IN_USE.message() + "\" } ] }";
 	}
 
 	/**

@@ -11,18 +11,7 @@ ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of
 - **Criteria:** ILF-02, ILF-03, ILF-04, ILF-05. **Status:** done
 
 ## Task 2: feat(core): convert old invoker files at the upload
-- **Criteria:** ILF-01, ILF-03 (an upload that keeps nothing)
-- **Read:** plan: Interfaces and contracts, decision 4; architecture: 3.4, decision 37
-- **Function:** An upload of an old invoker file keeps the converted invoker. The upload result item has `"converted": true` and the conversion warnings with `name-in-use` in 1 list.
-- **Tests:** LegacyUploadIntegrationTest (full application) in core.invoker.store.
-- **Hand test:**
-  1. Start core with a scratch MongoDB and log in as the admin.
-  2. Upload the old invoker file of task 1 2 times to `POST /api/invokers`.
-  3. Download the first invoker of the 2 upload results.
-  4. Expected: the second item has `icon-removed` and `name-in-use`; the download has `formatVersion="1"`.
-- **Size:** approximately 150 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** ILF-01, ILF-03. **Status:** done
 
 ## Task 3: feat(core): convert the operations and URLs of an old invoker file
 - **Criteria:** ILF-06, ILF-04, ILF-05 (the step references, the items with more text than 1 step reference)

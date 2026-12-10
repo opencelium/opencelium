@@ -36,7 +36,9 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.ErrorField;
 import io.opencelium.core.invoker.InvokerError;
+import io.opencelium.core.invoker.InvokerWarning;
 import io.opencelium.core.invoker.UploadRefusedException;
+import io.opencelium.core.invoker.WarningField;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.upload.UploadReader;
 import io.opencelium.core.invoker.xml.InvokerXmlWriter;
@@ -47,7 +49,8 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * <p>
  * The upload takes a multipart request with XML files or with 1 ZIP file of invoker files. Its response has 1 item for
  * each invoker file, in the order of the request or of the entries of the ZIP file, and the file name of an item of a
- * ZIP file is the path of its entry. An upload that breaks a limit gets its error response and keeps no invoker. The
+ * ZIP file is the path of its entry. The item of an old invoker file tells that core converted the file, and it gives
+ * the conversion warnings. An upload that breaks a limit gets its error response and keeps no invoker. The
  * query parameter {@value #REPLACE_PARAMETER} with the only value {@value #REPLACE_VALUE} permits a file to replace
  * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The list gives
  * the owner a JSON array without pages: 1 item for each invoker of the owner, in the order of the invoker names, with
@@ -304,30 +307,37 @@ class InvokerController {
 
 	/**
 	 * The item of an upload result in the JSON form: {@code key} and {@code name} are only in the item of a kept
-	 * invoker, {@code warnings} is only in the item of a file that core changed, and {@code errors} is only in the
-	 * item of a file with errors.
+	 * invoker, {@code converted} is only in the item of an old invoker file that core converted, {@code warnings} is
+	 * only in the item of a file that core changed, and {@code errors} is only in the item of a file with errors.
 	 *
-	 * @param file     the name of the invoker file
-	 * @param key      the invoker key of the new or the replaced invoker
-	 * @param name     the invoker name of the new or the replaced invoker
-	 * @param result   {@code created}, {@code replaced} or {@code invalid}
-	 * @param warnings what core changed in the file
-	 * @param errors   the errors of the file in the form of the check result
+	 * @param file      the name of the invoker file
+	 * @param key       the invoker key of the new or the replaced invoker
+	 * @param name      the invoker name of the new or the replaced invoker
+	 * @param result    {@code created}, {@code replaced} or {@code invalid}
+	 * @param converted {@code true} when the file is an old invoker file that core converted
+	 * @param warnings  what core changed in the file: the conversion warnings, then the warning about the invoker name
+	 * @param errors    the errors of the file in the form of the check result
 	 */
 	record UploadItem(String file, @JsonInclude(JsonInclude.Include.NON_NULL) String key,
 			@JsonInclude(JsonInclude.Include.NON_NULL) String name, String result,
+			@JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean converted,
 			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<WarningField> warnings,
 			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<ErrorField> errors) {
 
 		static UploadItem of(UploadResult result) {
 			return switch (result) {
 				case UploadResult.Created created -> new UploadItem(created.file(), created.key(), created.name(),
-						CREATED, created.warnings().stream().map(WarningField::of).toList(), List.of());
-				case UploadResult.Replaced replaced ->
-					new UploadItem(replaced.file(), replaced.key(), replaced.name(), REPLACED, List.of(), List.of());
-				case UploadResult.Invalid invalid -> new UploadItem(invalid.file(), null, null, INVALID, List.of(),
+						CREATED, created.converted(), warningFields(created.warnings()), List.of());
+				case UploadResult.Replaced replaced -> new UploadItem(replaced.file(), replaced.key(), replaced.name(),
+						REPLACED, replaced.converted(), warningFields(replaced.warnings()), List.of());
+				case UploadResult.Invalid invalid -> new UploadItem(invalid.file(), null, null, INVALID,
+						invalid.converted(), warningFields(invalid.warnings()),
 						invalid.errors().stream().map(ErrorField::of).toList());
 			};
+		}
+
+		private static List<WarningField> warningFields(List<InvokerWarning> warnings) {
+			return warnings.stream().map(WarningField::of).toList();
 		}
 
 		/**
@@ -367,20 +377,6 @@ class InvokerController {
 		@Override
 		public String toString() {
 			return "ListItem[key=" + key + ", operations=" + operations + ", access=" + access + "]";
-		}
-
-	}
-
-	/**
-	 * A warning of an upload item in the JSON form, with its fixed code and its fixed message.
-	 *
-	 * @param code    the code that the HTTP client compares
-	 * @param message the fixed text for a person
-	 */
-	record WarningField(String code, String message) {
-
-		static WarningField of(UploadWarning warning) {
-			return new WarningField(warning.code(), warning.message());
 		}
 
 	}
