@@ -15,8 +15,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -226,6 +228,18 @@ class TenantDocumentsTest {
 			assertThat(stored.id()).isEqualTo(inserted.id());
 			assertThat(stored.name()).isEqualTo("new");
 		});
+	}
+
+	@Test
+	void insertGivesADuplicateKeyErrorWithoutTheValueWhenTheDocumentMeetsAUniqueIndex() {
+		String marker = "marker-c51f07";
+		mongo.indexOps(TestDocument.class).createIndex(new Index().on(TestDocument.NAME, Sort.Direction.ASC).unique());
+		store(OWN, marker);
+
+		assertThatExceptionOfType(DuplicateKeyException.class)
+			.isThrownBy(() -> asSelfHost(() -> documents.insert(TestDocument.of(OWN, marker))))
+			.withMessageNotContaining(marker)
+			.withNoCause();
 	}
 
 	@Test

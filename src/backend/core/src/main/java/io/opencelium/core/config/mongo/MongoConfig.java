@@ -6,7 +6,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.OpenCeliumProperties;
@@ -25,8 +24,10 @@ public final class MongoConfig {
 		return StaticMongoConnectionResolver.from(properties, environment);
 	}
 
+	// The filter is in place before the first client exists, so no failed command of the driver logs stored values.
 	@Bean
 	MongoClientFactory mongoClientFactory() {
+		MongoDriverFailureLogFilter.install();
 		return new MongoClientFactory();
 	}
 
@@ -45,7 +46,7 @@ public final class MongoConfig {
 
 	@Bean
 	MongoDatabaseFactory mongoDatabaseFactory(MongoClient client, MongoConnectionResolver resolver) {
-		return new SimpleMongoClientDatabaseFactory(client, resolver.resolve(TenantId.SYSTEM).databaseName());
+		return MongoClientFactory.databaseFactory(client, resolver.resolve(TenantId.SYSTEM).databaseName());
 	}
 
 	@Bean

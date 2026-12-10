@@ -11,7 +11,6 @@ import com.mongodb.client.FindIterable;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
-import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.convert.QueryMapper;
 import org.springframework.data.mongodb.core.convert.UpdateMapper;
@@ -250,7 +249,7 @@ public final class TenantDocuments {
 
 	private Store storeOf(TenantId tenant) {
 		return stores.computeIfAbsent(connections.resolve(tenant), connection -> Store.of(new MongoTemplate(
-				new SimpleMongoClientDatabaseFactory(clients.clientFor(connection), connection.databaseName()))));
+				MongoClientFactory.databaseFactory(clients.clientFor(connection), connection.databaseName()))));
 	}
 
 	/**

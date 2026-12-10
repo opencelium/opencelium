@@ -7,6 +7,8 @@ import com.mongodb.MongoClientSettings;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import org.bson.UuidRepresentation;
+import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 
 /**
  * Hands out one {@link MongoClient} per cluster, so tenants whose databases share a server and login share one
@@ -45,6 +47,16 @@ public final class MongoClientFactory implements AutoCloseable {
 			builder.applicationName("opencelium-core");
 		}
 		return builder;
+	}
+
+	/**
+	 * The access of core to 1 database of the client. A duplicate-key error from it holds no stored value: the
+	 * server's text quotes the values of the unique index, for example a username or an email.
+	 */
+	public static MongoDatabaseFactory databaseFactory(MongoClient client, String databaseName) {
+		var factory = new SimpleMongoClientDatabaseFactory(client, databaseName);
+		factory.setExceptionTranslator(new ValueFreeExceptionTranslator());
+		return factory;
 	}
 
 	private static MongoClientSettings settings(MongoConnection connection) {
