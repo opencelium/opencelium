@@ -136,7 +136,7 @@ final class UrlConversion {
 
 	/** @return the index in the path after the part that the brace at the index {@code open} gave to the URL */
 	private int brace(String path, int open, boolean inPath) {
-		int close = closingBrace(path, open);
+		int close = BraceEscape.closingBrace(path, open);
 		String name = close < 0 ? "" : path.substring(open + 1, close);
 		if (!name.isEmpty() && itemNames.contains(name)) {
 			url.append(OPEN).append(name).append(CLOSE);
@@ -198,52 +198,8 @@ final class UrlConversion {
 	 *         decoding of the value fails
 	 */
 	private String queryValue(String old) {
-		String decoded = escaped(old, true);
-		return decoded != null ? decoded : escaped(old, false);
-	}
-
-	/**
-	 * @param decode {@code true} to decode the text between the placeholders of items
-	 * @return the text with each placeholder of an item as it is and each other <code>{</code> as <code>\{</code>;
-	 *         {@code null} when {@code decode} is {@code true} and the decoding of a part fails
-	 */
-	private String escaped(String text, boolean decode) {
-		StringBuilder escaped = new StringBuilder(text.length());
-		int plain = 0;
-		int i = 0;
-		while (i < text.length()) {
-			int close = text.charAt(i) == OPEN ? closingBrace(text, i) : -1;
-			if (close > i + 1 && itemNames.contains(text.substring(i + 1, close))) {
-				if (!appendPlain(escaped, text.substring(plain, i), decode)) {
-					return null;
-				}
-				escaped.append(text, i, close + 1);
-				i = close + 1;
-				plain = i;
-			}
-			else {
-				i++;
-			}
-		}
-		return appendPlain(escaped, text.substring(plain), decode) ? escaped.toString() : null;
-	}
-
-	/** @return {@code false} when the text must be decoded and the decoding fails; else the text is in the builder */
-	private static boolean appendPlain(StringBuilder escaped, String plain, boolean decode) {
-		String text = decode ? decoded(plain) : plain;
-		if (text == null) {
-			return false;
-		}
-		for (int i = 0; i < text.length(); i++) {
-			char character = text.charAt(i);
-			if (character == OPEN) {
-				escaped.append(ESCAPED_OPEN);
-			}
-			else {
-				escaped.append(character);
-			}
-		}
-		return true;
+		String decoded = BraceEscape.escaped(old, itemNames, UrlConversion::decoded);
+		return decoded != null ? decoded : BraceEscape.escaped(old, itemNames);
 	}
 
 	/**
@@ -279,25 +235,8 @@ final class UrlConversion {
 			if (character == QUESTION_MARK) {
 				return i;
 			}
-			int close = character == OPEN ? closingBrace(text, i) : -1;
+			int close = character == OPEN ? BraceEscape.closingBrace(text, i) : -1;
 			i = close < 0 ? i + 1 : close + 1;
-		}
-		return -1;
-	}
-
-	/**
-	 * @return the index of the closing brace of the placeholder that opens at the index; -1 when the text has no closing
-	 *         brace after it, or has an opening brace before the closing brace
-	 */
-	private static int closingBrace(String text, int open) {
-		for (int i = open + 1; i < text.length(); i++) {
-			char character = text.charAt(i);
-			if (character == CLOSE) {
-				return i;
-			}
-			if (character == OPEN) {
-				return -1;
-			}
 		}
 		return -1;
 	}

@@ -11,9 +11,8 @@ import io.opencelium.core.invoker.XmlElement;
  * <ul>
  * <li>An operation gets its ID from {@link OldOperations}, and it keeps its name. Its attributes {@code type},
  * {@code method} and {@code protocol} go away, and another attribute and another child element, for example the
- * description, stay as they are. {@link RequestConversion} converts its {@code request}, and the element
- * {@code response} becomes {@code responses} with 1 {@code response} for each of its {@code success} and {@code fail},
- * which keeps the attributes (the status among them), the text and the child elements of the old element.</li>
+ * description, stay as they are. {@link RequestConversion} converts its {@code request}, and
+ * {@link ResponseConversion} converts its {@code response} into {@code responses}.</li>
  * <li>An operation that an item names becomes an authentication step, in the element {@code authentication}, with the
  * line of its first step. Another operation stays in {@code operations}.</li>
  * <li>The first operation with {@code type="test"} is the test operation, and each other one gives the warning
@@ -40,12 +39,6 @@ final class OperationConversion {
 
 	private static final String RESPONSE = "response";
 
-	private static final String RESPONSES = "responses";
-
-	private static final String SUCCESS = "success";
-
-	private static final String FAIL = "fail";
-
 	private final XmlElement operations;
 
 	private final String operationsPath;
@@ -53,6 +46,8 @@ final class OperationConversion {
 	private final OldOperations oldOperations;
 
 	private final RequestConversion requests;
+
+	private final ResponseConversion responses;
 
 	private final ConversionWarnings warnings;
 
@@ -65,15 +60,17 @@ final class OperationConversion {
 	 * @param operationsPath the element path of the old element, in the XPath form
 	 * @param oldOperations  the IDs of the operations of the old file, and the operations that items name
 	 * @param requests       the conversion of the requests
+	 * @param responses      the conversion of the responses
 	 * @param warnings       the collector of the warnings of the file
 	 * @param limit          the count of the bytes that the conversion adds to the XML form
 	 */
 	OperationConversion(XmlElement operations, String operationsPath, OldOperations oldOperations,
-			RequestConversion requests, ConversionWarnings warnings, SizeLimit limit) {
+			RequestConversion requests, ResponseConversion responses, ConversionWarnings warnings, SizeLimit limit) {
 		this.operations = operations;
 		this.operationsPath = operationsPath;
 		this.oldOperations = oldOperations;
 		this.requests = requests;
+		this.responses = responses;
 		this.warnings = warnings;
 		this.limit = limit;
 	}
@@ -146,7 +143,7 @@ final class OperationConversion {
 			}
 			switch (part.name()) {
 				case REQUEST -> operation.child(requests.convert(part, oldPath + "/" + REQUEST));
-				case RESPONSE -> operation.child(responses(part));
+				case RESPONSE -> operation.child(responses.convert(part, oldPath + "/" + RESPONSE));
 				default -> operation.child(part);
 			}
 		}
@@ -159,28 +156,6 @@ final class OperationConversion {
 			case InvokerFormat.TYPE_ATTRIBUTE, "method", "protocol" -> null;
 			default -> attribute;
 		};
-	}
-
-	private static XmlElement responses(XmlElement old) {
-		ElementBuilder responses = new ElementBuilder(RESPONSES, old.line())
-			.attributesOf(old, UnaryOperator.identity())
-			.text(old.text());
-		for (XmlElement part : old.children()) {
-			responses.child(part.name().equals(SUCCESS) || part.name().equals(FAIL) ? response(part) : part);
-		}
-		return responses.build();
-	}
-
-	/**
-	 * @return a response with the attributes, the text and the child elements of the old {@code success} or
-	 *         {@code fail}: the attribute {@code status} is the status of the response, and each part that no rule names
-	 *         stays as it is, so that the check names it
-	 */
-	private static XmlElement response(XmlElement old) {
-		return new ElementBuilder(RESPONSE, old.line()).attributesOf(old, UnaryOperator.identity())
-			.text(old.text())
-			.children(old.children())
-			.build();
 	}
 
 }

@@ -17,17 +17,7 @@ ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of
 - **Criteria:** ILF-06, ILF-04, ILF-05, ILF-03. **Status:** done
 
 ## Task 4: feat(core): convert the bodies and responses of an old invoker file
-- **Criteria:** ILF-07, ILF-04, ILF-03 (the depth of a converted invoker)
-- **Read:** plan: Modules and packages, decision 1, Interfaces and contracts, Risks; architecture: decision 37
-- **Function:** The check endpoint converts an old operation with headers, a request body and the responses `success` and `fail`. A converted invoker deeper than the limit gets the error `too-deep`.
-- **Tests:** BodyConversionTest (unit) in core.invoker.legacy, with an XML body with a namespace from a sample file; LegacyCheckEndpointTest (slice) gets `too-deep` for an old array at the depth limit.
-- **Hand test:**
-  1. Start core with a scratch MongoDB and log in as the admin.
-  2. Send an old file whose `success` and `fail` have the status 200 to `POST /api/invokers/check`.
-  3. Expected: 1 response with 1 `errorIf` for each field that only the `fail` body has.
-- **Size:** approximately 400 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** ILF-07, ILF-04, ILF-03. **Status:** done
 
 ## Task 5: feat(core): convert the pagination and the sample files of OpenCelium 5
 - **Criteria:** ILF-08, ILF-04, ILF-09

@@ -1,6 +1,7 @@
 package io.opencelium.core.invoker.check;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
@@ -30,6 +31,11 @@ import io.opencelium.core.settings.SettingReader;
  * the error about the whole file. The converter also stops when the bytes that it adds already pass the limit. The
  * converted invoker that has other errors is not measured. The caller examines the size of the old file itself.
  * <p>
+ * The converted invoker has the depth limit of the XML reader too, because it is deeper than its old file: an old array
+ * gets the element {@code items} 1 level below it. A converted invoker that has an element deeper than the limit gets the
+ * error {@code too-deep}, and no other error, before its structure is examined. The error has the line of the old part
+ * of that element and its element path in the converted invoker.
+ * <p>
  * The choice of the test operation is the one rule of the conversion that needs the check. When the old test operation
  * became an authentication step, the check gives the model of the converted invoker to the converter, which asks the
  * rules which operation a connector test can execute. The converted invoker of the result can differ from the first one
@@ -49,6 +55,8 @@ public final class InvokerCheckService {
 	private final InvokerStructure structure = new InvokerStructure(InvokerFormat.version1());
 
 	private final InvokerRules rules = new InvokerRules(InvokerFormat.version1());
+
+	private final ConvertedDepth depth = new ConvertedDepth(InvokerFormat.version1());
 
 	private final LegacyInvokerConverter converter = new LegacyInvokerConverter();
 
@@ -90,6 +98,10 @@ public final class InvokerCheckService {
 		Conversion conversion = converter.convert(oldRoot, limit);
 		if (conversion.tooLarge()) {
 			return tooLarge().convertedWith(conversion.warnings());
+		}
+		Optional<CheckError> tooDeep = depth.examine(conversion.invoker());
+		if (tooDeep.isPresent()) {
+			return CheckResult.invalid(List.of(tooDeep.get())).convertedWith(conversion.warnings());
 		}
 		Examination examination = examination(conversion.invoker());
 		if (examination.model() != null) {

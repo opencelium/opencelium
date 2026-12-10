@@ -58,7 +58,7 @@ A conversion warning has the fields `line`, `path`, `code` and `message`. The wa
 | `path-parameter-renamed` | The URL: a character that a path parameter name does not permit |
 | `content-type-header-removed` | The headers and the bodies: a request without a body |
 | `field-type-removed` | The headers and the bodies: an unknown type |
-| `error-condition-not-found` | The responses: no field that only the `fail` body has |
+| `error-condition-not-found` | The responses: no field that only the `fail` body has, or a status that is not a success status |
 | `pagination-part-removed` | The pagination: an element without its `@{x}` |
 | `pagination-removed` | ILF-08, item 1 |
 

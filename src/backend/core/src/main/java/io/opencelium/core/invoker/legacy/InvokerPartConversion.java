@@ -66,7 +66,10 @@ final class InvokerPartConversion {
 		String rootPath = "/" + root.name();
 		OldOperations oldOperations = new OldOperations(root);
 		Iterator<XmlElement> configs = configs(root, oldOperations).iterator();
-		RequestConversion requests = new RequestConversion(itemNames(root), warnings, limit);
+		Set<String> itemNames = itemNames(root);
+		MessageConversion messages = new MessageConversion(itemNames, warnings, limit);
+		RequestConversion requests = new RequestConversion(itemNames, messages, warnings, limit);
+		ResponseConversion responses = new ResponseConversion(messages, warnings, limit);
 		ElementBuilder invoker = new ElementBuilder(root.name(), root.line())
 			.attribute(InvokerFormat.VERSION_ATTRIBUTE, FORMAT_VERSION)
 			.attributesOf(root, attribute -> attribute.equals(InvokerFormat.TYPE_ATTRIBUTE) ? null : attribute)
@@ -83,7 +86,7 @@ final class InvokerPartConversion {
 				case REQUIRED_DATA -> invoker.child(configs.next());
 				case OPERATIONS -> {
 					OperationConversion operations = new OperationConversion(part, rootPath + "/" + OPERATIONS,
-							oldOperations, requests, warnings, limit);
+							oldOperations, requests, responses, warnings, limit);
 					operations.convertInto(invoker);
 					if (testOperationChange == null) {
 						testOperationChange = operations.testOperationChange();
@@ -115,7 +118,7 @@ final class InvokerPartConversion {
 		return configs;
 	}
 
-	/** @return the names of the items of the old file: what a placeholder in a URL can name */
+	/** @return the names of the items of the old file, in a set that nobody changes: what a placeholder can name */
 	private static Set<String> itemNames(XmlElement root) {
 		Set<String> names = new HashSet<>();
 		for (XmlElement requiredData : root.children(REQUIRED_DATA)) {
@@ -126,7 +129,7 @@ final class InvokerPartConversion {
 				}
 			}
 		}
-		return names;
+		return Set.copyOf(names);
 	}
 
 	/** The element {@code tags} with a {@code tag} for each {@code item}; another child element stays as it is. */

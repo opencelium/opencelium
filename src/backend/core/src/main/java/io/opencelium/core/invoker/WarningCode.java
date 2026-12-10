@@ -47,7 +47,30 @@ public enum WarningCode {
 	 * the converter changed each such character to {@code _}.
 	 */
 	PATH_PARAMETER_RENAMED("path-parameter-renamed",
-			"A path parameter name had a character that it does not permit, so the converter changed it to _.");
+			"A path parameter name had a character that it does not permit, so the converter changed it to _."),
+
+	/**
+	 * An old request has the header {@code Content-Type} and no body, so the media type has no body to describe. The
+	 * converter removed the header, because the request of the invoker format has no header {@code Content-Type}.
+	 */
+	CONTENT_TYPE_HEADER_REMOVED("content-type-header-removed",
+			"The request has no body, so the converter removed its header Content-Type."),
+
+	/**
+	 * An old field has a type that the invoker format does not have, so the converter removed the type. A field with
+	 * child fields gets the type {@code object}.
+	 */
+	FIELD_TYPE_REMOVED("field-type-removed",
+			"A field had a type that the invoker format does not have, so the converter removed the type."),
+
+	/**
+	 * An old {@code success} and {@code fail} have the same status, so the converter makes 1 response of them. The
+	 * response needs an error condition for the {@code fail}, and the converter found none: no field is only in the
+	 * {@code fail} body, or the status is not a success status, which has no error condition.
+	 */
+	ERROR_CONDITION_NOT_FOUND("error-condition-not-found",
+			"The success and the fail have the same status, but the converter made no error condition: no field is only "
+					+ "in the fail body, or the status is not a success status.");
 
 	private final String code;
 
