@@ -198,7 +198,9 @@
     "masterPasswordNotConfigured": "You can save without a master password — only the general data will be updated. To change the required credentials, ask an administrator to set opencelium.connector.master-password in /backend/src/main/resources/application.yml and restart the backend."
   },
   "masterPasswordGate": {
-    "editRequired": "Enter the master password to edit this item."
+    "dialogTitle": "{{header}}: {{name}}",
+    "editRequired": "Enter the master password to edit this item.",
+    "notConfigured": "No master password is configured, so this item cannot be edited. Ask an administrator to set opencelium.connector.master-password in /backend/src/main/resources/application.yml and restart the backend."
   },
   "hintLabel": "Hint",
   "importantLabel": "Important",

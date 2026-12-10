@@ -20,7 +20,7 @@ export const InvokerXmlEditAction: React.FC<CustomActionContext> = ({
     const [isLoading, setIsLoading] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
     const [xml, setXml] = useState<string | null>(null)
-    const [isUnlocking, setIsUnlocking] = useState(false)
+    const [unlock, setUnlock] = useState<'password' | 'notConfigured' | null>(null)
 
     const load = async () => {
         setIsLoading(true)
@@ -37,12 +37,11 @@ export const InvokerXmlEditAction: React.FC<CustomActionContext> = ({
     const open = async () => {
         if (!useMasterPasswordStore.getState().masterPassword) {
             setIsLoading(true)
-            const isLocked = await checkMasterPasswordExistsRaw()
+            const isConfigured = await checkMasterPasswordExistsRaw()
             setIsLoading(false)
-            if (isLocked) {
-                setIsUnlocking(true)
-                return
-            }
+            // The XML holds the invoker's credentials: without a master password it stays closed.
+            setUnlock(isConfigured ? 'password' : 'notConfigured')
+            return
         }
         await load()
     }
@@ -78,8 +77,8 @@ export const InvokerXmlEditAction: React.FC<CustomActionContext> = ({
             {isFirstRow
                 ? <NewFeature id="invoker-xml-edit" tooltip={tooltip} placement={tooltipPlacement}>{button}</NewFeature>
                 : <Tooltip content={tooltip} placement={tooltipPlacement}>{button}</Tooltip>}
-            {isUnlocking && <InvokerXmlUnlockDialog name={rowId} onClose={() => setIsUnlocking(false)}
-                onUnlock={() => { setIsUnlocking(false); void load() }} />}
+            {unlock && <InvokerXmlUnlockDialog name={rowId} isConfigured={unlock === 'password'}
+                onClose={() => setUnlock(null)} onUnlock={() => { setUnlock(null); void load() }} />}
             {xml !== null && <InvokerXmlEditorDialog name={rowId} xml={xml} isSaving={isSaving}
                 onClose={() => setXml(null)} onSave={(next) => void save(next)} />}
         </>

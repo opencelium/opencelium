@@ -171,7 +171,8 @@ export type WizardModeConfig = {
      */
     getSuccessContent?: (formData: any) => React.ReactNode,
     /**
-     * The wizard opens only after the master password is entered (when one is configured).
+     * The wizard opens only after the master password is entered. With no master password
+     * configured on the backend it does not open at all; a hint tells how to configure one.
      * A UI gate: it does not make the backend check the password.
      */
     requiresMasterPassword?: boolean,
