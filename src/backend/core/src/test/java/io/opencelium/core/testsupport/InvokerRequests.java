@@ -16,8 +16,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
- * request, the read of an invoker by its invoker key, the download of invokers by their invoker keys, and the check of
- * an invoker file.
+ * request, the list of the invokers, the read of an invoker by its invoker key, the download of invokers by their
+ * invoker keys, and the check of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -86,6 +86,11 @@ public final class InvokerRequests {
 	public static List<String> keysOf(MvcTestResult upload) {
 		assertThat(upload).as("the upload").hasStatusOk();
 		return JsonPath.read(LoginRequests.bodyOf(upload), "$[*].key");
+	}
+
+	/** A list of the invokers of the OpenCelium user, with the session JWT as the bearer token. */
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
 
 	/** A read of the invoker with the invoker key, with the session JWT as the bearer token. */
