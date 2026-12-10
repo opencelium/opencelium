@@ -5,7 +5,7 @@ A feature has 8 tasks or less. The status line is the only status in this folder
 A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
-ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of its own errors, its own warnings and its own rules of the items.
+ILF-03, ILF-04, ILF-05 and ILF-07 are in more than 1 task. Each task writes the tests of its own errors, its own warnings and its own rules of the items.
 
 ## Task 1: feat(core): convert the invoker part of an old file at the check
 - **Criteria:** ILF-02, ILF-03, ILF-04, ILF-05. **Status:** done
@@ -20,10 +20,10 @@ ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of
 - **Criteria:** ILF-07, ILF-04, ILF-03. **Status:** done
 
 ## Task 5: feat(core): convert the pagination and the sample files of OpenCelium 5
-- **Criteria:** ILF-08, ILF-04, ILF-09
+- **Criteria:** ILF-08, ILF-07, ILF-04, ILF-03, ILF-09
 - **Read:** plan: decisions 3, 6, Risks; architecture: decision 39
 - **Function:** The check endpoint converts an old pagination. Each sample file of OpenCelium 5 converts without an error.
-- **Tests:** PaginationConversionTest (unit) in core.invoker.legacy; SampleFileConversionTest (unit) in core.invoker.check, with the 14 sample files and their expected files.
+- **Tests:** PaginationConversionTest and BodyConversionTest (unit) in core.invoker.legacy; SampleFileConversionTest (unit) in core.invoker.check, with the 14 sample files and their expected files.
 - **Hand test:**
   1. Start core with a scratch MongoDB and log in as the admin.
   2. Make a ZIP file of the folder `runtime/invoker` of OpenCelium 5.
@@ -31,4 +31,4 @@ ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of
   4. Expected: 14 items with `"converted": true` and no error.
 - **Size:** approximately 300 lines, without the sample files and the expected files
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work

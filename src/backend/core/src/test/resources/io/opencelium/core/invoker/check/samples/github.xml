@@ -1,0 +1,72 @@
+<invoker type="openapi">
+    <name>github</name>
+    <description>Github description</description>
+    <hint>any hints here</hint>
+    <authType>token</authType>
+    <requiredData>
+        <item name="url" type="string" visibility="public">http://localhost:8081/api/git</item>
+        <item name="token" type="string" visibility="protected"/>
+    </requiredData>
+    <operations>
+        <operation name="CheckUser" type="test">
+            <request>
+                <header>
+                    <item name="Content-Type" type="string">application/json</item>
+                    <item name="Authorization" type="string">{token}</item>
+                </header>
+                <body data="raw" format="json" type="object"/>
+                <endpoint>{url}/user</endpoint>
+                <method>GET</method>
+            </request>
+            <response>
+                <success status="200">
+                    <body data="raw" format="json" type="array">
+                        <field name="id" type="string"/>
+                    </body>
+                    <header>
+                        <item name="Content-Type" type="string">application/json</item>
+                    </header>
+                </success>
+                <fail status="401">
+                    <body/>
+                </fail>
+            </response>
+        </operation>
+        <operation name="GetCommit" type="">
+            <request>
+                <header>
+                    <item name="Content-Type" type="string">application/json</item>
+                    <item name="Authorization" type="string">{token}</item>
+                </header>
+                <body data="raw" format="json" type="object">
+                    <field name="channel" type="string"/>
+                    <field name="text" type="string"/>
+                </body>
+                <endpoint>{url}/repos/OWNER/REPO/commits</endpoint>
+                <method>GET</method>
+            </request>
+            <response>
+                <success status="200">
+                    <body data="raw" format="json" type="array">
+                        <field name="sha" type="string"/>
+                        <field name="commit" type="object">
+                            <field name="message" type="string"/>
+                            <field name="author" type="object">
+                                <field name="name" type="string"/>
+                                <field name="email" type="string"/>
+                                <field name="date" type="string"/>
+                            </field>
+                        </field>
+                        <field name="html_url" type="string"/>
+                    </body>
+                    <header>
+                        <item name="Content-Type" type="string">application/json</item>
+                    </header>
+                </success>
+                <fail status="401">
+                    <body/>
+                </fail>
+            </response>
+        </operation>
+    </operations>
+</invoker>

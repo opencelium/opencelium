@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker type="RESTful">
+    <name>GraphQLZero</name>
+    <description>Public mock GraphQL API (https://graphqlzero.almansi.me) used for testing the workflow GraphQL body editor and schema introspection.</description>
+    <hint>No authentication required - set url to https://graphqlzero.almansi.me/api when creating the connector.</hint>
+    <icon/>
+    <authType>apikey</authType>
+    <requiredData>
+        <item name="url" type="text" visibility="public"></item>
+    </requiredData>
+    <operations>
+        <operation name="query" type="test">
+            <request>
+                <method>POST</method>
+                <endpoint>{url}</endpoint>
+                <header>
+                    <item name="Content-Type">application/json</item>
+                </header>
+                <body format="json" type="object" data="graphql">
+                    <field name="query" type="string">{ __typename }</field>
+                </body>
+            </request>
+            <response>
+                <success status="200">
+                    <header>
+                        <item name="Content-Type">application/json</item>
+                    </header>
+                    <body format="json" type="object" data="raw">
+                        <field name="data" type="object"></field>
+                    </body>
+                </success>
+                <fail status="400">
+                    <header>
+                        <item name="Content-Type">application/json</item>
+                    </header>
+                    <body format="json" type="object" data="raw">
+                        <field name="errors" type="array"></field>
+                    </body>
+                </fail>
+            </response>
+        </operation>
+    </operations>
+</invoker>

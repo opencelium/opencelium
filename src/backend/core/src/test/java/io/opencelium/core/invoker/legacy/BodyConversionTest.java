@@ -1,11 +1,17 @@
 package io.opencelium.core.invoker.legacy;
 
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import com.sun.management.ThreadMXBean;
+
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -24,6 +30,7 @@ import io.opencelium.core.testsupport.fixture.LegacyInvokerFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -41,7 +48,11 @@ import static org.mockito.Mockito.mock;
  * {@code application/xml}, {@code text/plain} and {@code application/x-www-form-urlencoded}, and a body without
  * {@code format} gets {@code application/json}. The attributes {@code format} and {@code data} go away, and the type
  * {@code object} or {@code array} of the body stays. A text body has no type. {@code data="graphql"} gives
- * {@code graphql="true"} to a request body, and a response body is no GraphQL body.</li>
+ * {@code graphql="true"} to a request body, and a response body is no GraphQL body. The field {@code query} of the
+ * type {@code object} of a GraphQL request body loses its type, without a warning, and another field keeps it.</li>
+ * <li>A body with a text or binary media type, for example {@code text/plain}, {@code text/html} or
+ * {@code application/octet-stream}, loses its fields, with 1 warning {@code body-fields-removed} at the old
+ * {@code body}. The removed fields give no warning of their own.</li>
  * <li>An old request or response body without a field and without a text gives no body. The header item
  * {@code Content-Type} of a request without a body, also of a request without an old body, goes away with the warning
  * {@code content-type-header-removed}.</li>
@@ -49,6 +60,10 @@ import static org.mockito.Mockito.mock;
  * fields has the type {@code object}, without a warning. A type that the invoker format does not have goes away, with
  * the warning {@code field-type-removed}, also from a field with child fields, which then has the type
  * {@code object}.</li>
+ * <li>Of the fields with 1 name in 1 parent, the last one stays with its child fields, and each field before it goes
+ * away with the warning {@code duplicate-field-removed}. Fields with 1 name in different parents stay. A child element
+ * of a field that is not a field goes away with the warning {@code field-part-removed}, and the fields in it go away
+ * with it, without a warning of their own.</li>
  * <li>The child fields of an array field or of an array body go into its {@code items} of the type {@code object}, and
  * an array without child fields and without a text gets {@code items} without a type. The text of an array field gives
  * 1 indexed field of the type {@code string} for each part between commas, with its spaces. Each indexed field counts
@@ -66,9 +81,9 @@ import static org.mockito.Mockito.mock;
  * </ul>
  * The tests read each old file through the check, so that the result is the converted invoker as the check gives it,
  * and compare it with the invoker model of its expected file of format version 1. A warning has the line number and the
- * element path of its old part: an old {@code field} and an old header {@code item} have a position among the child
- * elements with their name, from 1. The test of the namespaces of a real old file also reads the converted element
- * tree.
+ * element path of its old part: an old {@code field} and an old {@code item}, of a header or of a field, have a
+ * position among the child elements with their name, from 1, and the removed old fields count too. Another old element
+ * has no position. The test of the namespaces of a real old file also reads the converted element tree.
  */
 class BodyConversionTest {
 
@@ -87,6 +102,25 @@ class BodyConversionTest {
 	 * bytes or more. The old file has fewer bytes than this limit.
 	 */
 	private static final long ARRAY_PARTS_LIMIT = 20_000;
+
+	/**
+	 * The number of fields with different names in the request body of the file of the bound test: the old file has
+	 * about 2,300,000 bytes. On the machine where the test was written, a search that compares each field with each
+	 * later field of its parent took about 12 s for these fields alone, and about 1.8 s for 40,000 fields, which is
+	 * below the bound of 5 s.
+	 */
+	private static final int MANY_FIELDS = 100_000;
+
+	/** The default of the setting of the size limit in MB, which the file of the bound test is below. */
+	private static final int DEFAULT_MAX_SIZE_MB = 10;
+
+	/**
+	 * The largest number of MB that the check of the file of the bound test allocates in the thread of the test. On the
+	 * machine where the test was written, the check of that file without a search of the names allocated about 204 MB:
+	 * the read, the conversion, the check and the model of the {@value #MANY_FIELDS} fields. A search that keeps each
+	 * name once adds a few MB to it.
+	 */
+	private static final long MAX_MANY_FIELDS_ALLOCATED_MB = 320;
 
 	/** The public item {@code url}, on the line 4 of each old file; the endpoint starts with its placeholder. */
 	private static final String URL_ITEM = "    <item name=\"url\" type=\"string\" visibility=\"public\"/>\n";
@@ -712,6 +746,123 @@ class BodyConversionTest {
 		assertThat(result.warnings()).as("the conversion warnings").isEmpty();
 	}
 
+	/**
+	 * The form of the sample file {@code fake_invoker.xml} of OpenCelium 5: the field {@code query} of the GraphQL
+	 * request body has the type {@code object} and no text. It loses its type, without a warning, and the field
+	 * {@code variables} of the same body keeps its type.
+	 */
+	@Test
+	void checkGivesTheFieldQueryNoTypeWithoutAWarningWhenTheOldGraphqlRequestBodyHasAQueryOfTheTypeObject() {
+		String variables = "<field name=\"variables\" type=\"object\"><field name=\"first\" type=\"integer\">10</field>"
+				+ "</field>";
+
+		CheckResult result = assertConvertedTo(
+				oldFile("", "        <body data=\"graphql\" format=\"json\" type=\"object\">\n"
+						+ "          <field name=\"query\" type=\"object\"/>\n"
+						+ "          " + variables + "\n"
+						+ "        </body>\n"),
+				convertedFile("", "<body contentType=\"application/json\" type=\"object\" graphql=\"true\">"
+						+ "<field name=\"query\"/>" + variables + "</body>"));
+
+		assertThat(result.warnings()).as("the conversion warnings").isEmpty();
+	}
+
+	/** Only the top-level field {@code query} of a GraphQL request body loses its type. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("queryFieldsOutsideAGraphqlRequest")
+	void checkKeepsTheTypeOfTheFieldQueryWhenTheOldBodyIsNoGraphqlRequestBody(String rule, String oldFile,
+			String convertedFile) {
+		CheckResult result = assertConvertedTo(oldFile, convertedFile);
+
+		assertThat(result.warnings()).as("the conversion warnings").isEmpty();
+	}
+
+	static Stream<Arguments> queryFieldsOutsideAGraphqlRequest() {
+		String query = "<field name=\"query\" type=\"object\"><field name=\"text\" type=\"string\"/></field>";
+		String graphqlFields = "<field name=\"query\" type=\"string\">query { items { name } }</field>"
+				+ "<field name=\"variables\" type=\"object\">" + query + "</field>";
+		return Stream.of(
+				arguments("a request body without the data graphql",
+						oldFile("", "        <body data=\"raw\" format=\"json\" type=\"object\">" + query + "</body>\n"),
+						convertedFile("", "<body contentType=\"application/json\" type=\"object\">" + query + "</body>")),
+				arguments("a response body with the data graphql",
+						oldFile("", "", "        <success status=\"200\">\n"
+								+ "          <body data=\"graphql\" format=\"json\" type=\"object\">" + query + "</body>\n"
+								+ "        </success>\n", FAIL),
+						convertedFile("", "", "<response status=\"200\"><body contentType=\"application/json\" "
+								+ "type=\"object\">" + query + "</body></response><response status=\"401\"/>")),
+				arguments("a child field of a GraphQL request body",
+						oldFile("", "        <body data=\"graphql\" format=\"json\" type=\"object\">" + graphqlFields
+								+ "</body>\n"),
+						convertedFile("", "<body contentType=\"application/json\" type=\"object\" graphql=\"true\">"
+								+ graphqlFields + "</body>")));
+	}
+
+	/**
+	 * The media type of the converted body is a text or binary media type, so the body loses its fields and its type,
+	 * and the old {@code body} gives 1 warning {@code body-fields-removed} at its line and its old path, also for
+	 * several fields and child fields. A removed field with a part that has its own warning rule, an unknown type or a
+	 * name of another field, gives no warning of its own.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("textBodiesWithFields")
+	void checkGivesABodyWithoutFieldsWithBodyFieldsRemovedWhenTheOldBodyWithFieldsHasATextOrBinaryMediaType(
+			String rule, String oldFile, String convertedFile, String bodyPath) {
+		CheckResult result = assertConvertedTo(oldFile, convertedFile);
+
+		assertThat(result.warnings()).as("the conversion warnings")
+			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
+			.containsExactly(tuple(lineOf(oldFile, "<body"), bodyPath, "body-fields-removed"));
+	}
+
+	static Stream<Arguments> textBodiesWithFields() {
+		return Stream.of(
+				arguments("a fail with another status and the header item text/plain",
+						oldFile("", "", SUCCESS, "        <fail status=\"400\">\n"
+								+ "          <header>\n"
+								+ "            <item name=\"Content-Type\" type=\"string\">text/plain</item>\n"
+								+ "          </header>\n"
+								+ "          <body>\n"
+								+ "            <field name=\"error\" type=\"string\"/>\n"
+								+ "          </body>\n"
+								+ "        </fail>\n"),
+						convertedFile("", "", "<response status=\"200\"/><response status=\"400\">"
+								+ "<body contentType=\"text/plain\"/></response>"),
+						RESPONSE_PATH + "/fail/body"),
+				arguments("a request with the header item text/plain",
+						oldFile("", "        <header>\n"
+								+ "          <item name=\"Content-Type\" type=\"string\">text/plain</item>\n"
+								+ "        </header>\n"
+								+ "        <body data=\"raw\" format=\"json\" type=\"object\">" + VM_FIELD + "</body>\n"),
+						convertedFile("", "<body contentType=\"text/plain\"/>"), REQUEST_PATH + "/body"),
+				arguments("a request body with the format text",
+						oldFile("", "        <body data=\"raw\" format=\"text\" type=\"string\">"
+								+ "<field name=\"message\" type=\"string\"/></body>\n"),
+						convertedFile("", "<body contentType=\"text/plain\"/>"), REQUEST_PATH + "/body"),
+				arguments("a success with the header item text/html, several fields, child fields, an unknown type and "
+						+ "2 fields with 1 name",
+						oldFile("", "", "        <success status=\"200\">\n"
+								+ "          <header>\n"
+								+ "            <item name=\"Content-Type\" type=\"string\">text/html</item>\n"
+								+ "          </header>\n"
+								+ "          <body data=\"raw\" format=\"json\" type=\"object\">" + VM_FIELD
+								+ "<field name=\"footer\" type=\"string\"/><field name=\"footer\" type=\"string\"/>"
+								+ "<field name=\"links\" type=\"objects\"/><field name=\"tags\" type=\"array\">"
+								+ "<field name=\"tag\" type=\"string\"/></field></body>\n"
+								+ "        </success>\n", FAIL),
+						convertedFile("", "", "<response status=\"200\"><body contentType=\"text/html\"/></response>"
+								+ "<response status=\"401\"/>"),
+						RESPONSE_PATH + "/success/body"),
+				arguments("a request with the header item application/octet-stream",
+						oldFile("", "        <header>\n"
+								+ "          <item name=\"Content-Type\" type=\"string\">"
+								+ "application/octet-stream</item>\n"
+								+ "        </header>\n"
+								+ "        <body data=\"raw\" format=\"json\" type=\"object\">"
+								+ "<field name=\"file\" type=\"string\"/></body>\n"),
+						convertedFile("", "<body contentType=\"application/octet-stream\"/>"), REQUEST_PATH + "/body"));
+	}
+
 	@Test
 	void checkKeepsTheNameTheTypeTheFlagsAndTheDefaultValueOfEachFieldWhenTheOldFieldHasThem() {
 		String fields = "<field name=\"id\" type=\"integer\" required=\"true\">5</field>"
@@ -801,6 +952,180 @@ class BodyConversionTest {
 			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
 			.containsExactly(tuple(lineOf(oldFile, "name=\"managedDisk\""), REQUEST_PATH + "/body/field[1]/field[2]",
 					"field-type-removed"));
+	}
+
+	/**
+	 * The last old field with the name stays, and each old field before it gives the warning
+	 * {@code duplicate-field-removed} at its line and its old path, in the order of the file.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("duplicateFields")
+	void checkKeepsTheLastFieldWithDuplicateFieldRemovedForEachFieldBeforeItWhenAParentHasFieldsWithTheSameName(
+			String rule, String oldFile, String convertedFile, List<Tuple> warnings) {
+		CheckResult result = assertConvertedTo(oldFile, convertedFile);
+
+		assertThat(result.warnings()).as("the conversion warnings")
+			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
+			.containsExactlyElementsOf(warnings);
+	}
+
+	static Stream<Arguments> duplicateFields() {
+		String stringThenObject = oldFile("", "", "        <success status=\"200\">\n"
+				+ "          <body data=\"raw\" format=\"json\" type=\"object\">\n"
+				+ "            <field name=\"value\" type=\"array\">\n"
+				+ "              <field name=\"id\" type=\"string\"/>\n"
+				+ "              <field name=\"state\" type=\"string\"/>\n"
+				+ "              <field name=\"state\" type=\"object\">\n"
+				+ "                <field name=\"quotaId\" type=\"string\"/>\n"
+				+ "              </field>\n"
+				+ "            </field>\n"
+				+ "          </body>\n"
+				+ "        </success>\n", FAIL);
+		String equalArrays = oldFile("", "", "        <success status=\"200\">\n"
+				+ "          <body data=\"raw\" format=\"json\" type=\"object\">\n"
+				+ "            <field name=\"dns\" type=\"object\">\n"
+				+ "              <field name=\"ip_addresses\" type=\"array\"/>\n"
+				+ "              <field name=\"ip_addresses\" type=\"array\"/>\n"
+				+ "            </field>\n"
+				+ "            <field name=\"dns_values\" type=\"object\"/>\n"
+				+ "          </body>\n"
+				+ "        </success>\n", FAIL);
+		String threeFields = oldFile("", "        <body data=\"raw\" format=\"json\" type=\"object\">\n"
+				+ "          <field name=\"id\" type=\"integer\"/>\n"
+				+ "          <field name=\"note\" type=\"string\">first</field>\n"
+				+ "          <field name=\"note\" type=\"string\">second</field>\n"
+				+ "          <field name=\"note\" type=\"integer\">3</field>\n"
+				+ "        </body>\n");
+		String requestAndResponse = oldFile("", "        <body data=\"raw\" format=\"json\" type=\"object\">\n"
+				+ "          <field name=\"vm\" type=\"object\">\n"
+				+ "            <field name=\"name\" type=\"string\"/>\n"
+				+ "            <field name=\"name\" type=\"string\">web</field>\n"
+				+ "          </field>\n"
+				+ "        </body>\n", "        <success status=\"200\">\n"
+						+ "          <body data=\"raw\" format=\"json\" type=\"object\">\n"
+						+ "            <field name=\"id\" type=\"string\"/>\n"
+						+ "            <field name=\"id\" type=\"integer\"/>\n"
+						+ "          </body>\n"
+						+ "        </success>\n", FAIL);
+		return Stream.of(
+				arguments("a string field and then an object field in the items of an array of a response body",
+						stringThenObject,
+						convertedFile("", "", "<response status=\"200\"><body contentType=\"application/json\" "
+								+ "type=\"object\"><field name=\"value\" type=\"array\"><items type=\"object\">"
+								+ "<field name=\"id\" type=\"string\"/><field name=\"state\" type=\"object\">"
+								+ "<field name=\"quotaId\" type=\"string\"/></field></items></field></body></response>"
+								+ "<response status=\"401\"/>"),
+						List.of(tuple(lineOf(stringThenObject, "name=\"state\" type=\"string\""),
+								RESPONSE_PATH + "/success/body/field[1]/field[2]", "duplicate-field-removed"))),
+				arguments("2 equal array fields in an object field of a response body", equalArrays,
+						convertedFile("", "", "<response status=\"200\"><body contentType=\"application/json\" "
+								+ "type=\"object\"><field name=\"dns\" type=\"object\"><field name=\"ip_addresses\" "
+								+ "type=\"array\"><items/></field></field><field name=\"dns_values\" type=\"object\"/>"
+								+ "</body></response><response status=\"401\"/>"),
+						List.of(tuple(linesOf(equalArrays, "name=\"ip_addresses\"").getFirst(),
+								RESPONSE_PATH + "/success/body/field[1]/field[1]", "duplicate-field-removed"))),
+				arguments("3 fields with 1 name in a request body", threeFields,
+						convertedFile("", "<body contentType=\"application/json\" type=\"object\">"
+								+ "<field name=\"id\" type=\"integer\"/><field name=\"note\" type=\"integer\">3</field>"
+								+ "</body>"),
+						List.of(tuple(lineOf(threeFields, ">first<"), REQUEST_PATH + "/body/field[2]",
+								"duplicate-field-removed"),
+								tuple(lineOf(threeFields, ">second<"), REQUEST_PATH + "/body/field[3]",
+										"duplicate-field-removed"))),
+				arguments("child fields of a request body and fields of a response body", requestAndResponse,
+						convertedFile("", "<body contentType=\"application/json\" type=\"object\">"
+								+ "<field name=\"vm\" type=\"object\"><field name=\"name\" type=\"string\">web</field>"
+								+ "</field></body>",
+								"<response status=\"200\"><body contentType=\"application/json\" type=\"object\">"
+										+ "<field name=\"id\" type=\"integer\"/></body></response>"
+										+ "<response status=\"401\"/>"),
+						List.of(tuple(lineOf(requestAndResponse, "name=\"name\" type=\"string\"/>"),
+								REQUEST_PATH + "/body/field[1]/field[1]", "duplicate-field-removed"),
+								tuple(lineOf(requestAndResponse, "name=\"id\" type=\"string\""),
+										RESPONSE_PATH + "/success/body/field[1]", "duplicate-field-removed"))));
+	}
+
+	/** The field {@code name} is in the body, in the object {@code owner} and in the object {@code group}. */
+	@Test
+	void checkKeepsEachFieldWithoutAWarningWhenFieldsWithTheSameNameHaveDifferentParents() {
+		String fields = "<field name=\"name\" type=\"string\"/>"
+				+ "<field name=\"owner\" type=\"object\"><field name=\"name\" type=\"string\"/></field>"
+				+ "<field name=\"group\" type=\"object\"><field name=\"name\" type=\"string\"/></field>";
+
+		CheckResult result = assertConvertedTo(
+				oldFile("", "        <body data=\"raw\" format=\"json\" type=\"object\">" + fields + "</body>\n"),
+				convertedFile("", "<body contentType=\"application/json\" type=\"object\">" + fields + "</body>"));
+
+		assertThat(result.warnings()).as("the conversion warnings").isEmpty();
+	}
+
+	/**
+	 * The form of the sample file {@code fake_invoker.xml} of OpenCelium 5: the array field {@code items} has 2 child
+	 * elements {@code item}, each with 2 fields {@code query}. Each {@code item} goes away with its fields and gives the
+	 * warning {@code field-part-removed}, and the fields in it give no warning. The array then has no child field and no
+	 * text, so it gets {@code items} without a type.
+	 */
+	@Test
+	void checkGivesAnArrayWithoutChildFieldsWithFieldPartRemovedForEachItemWhenTheOldArrayFieldHasItemElements() {
+		String oldFile = oldFile("", "", "        <success status=\"200\">\n"
+				+ "          <body data=\"graphql\" format=\"json\" type=\"object\">\n"
+				+ "            <field name=\"data\" type=\"object\">\n"
+				+ "              <field name=\"items\" type=\"array\">\n"
+				+ "                <item index=\"0\">\n"
+				+ "                  <field name=\"query\" type=\"object\"/>\n"
+				+ "                  <field name=\"query\" type=\"object\"/>\n"
+				+ "                </item>\n"
+				+ "                <item index=\"1\">\n"
+				+ "                  <field name=\"query\" type=\"object\"/>\n"
+				+ "                  <field name=\"query\" type=\"object\"/>\n"
+				+ "                </item>\n"
+				+ "              </field>\n"
+				+ "            </field>\n"
+				+ "          </body>\n"
+				+ "        </success>\n", FAIL);
+
+		CheckResult result = assertConvertedTo(oldFile, convertedFile("", "",
+				"<response status=\"200\"><body contentType=\"application/json\" type=\"object\">"
+						+ "<field name=\"data\" type=\"object\"><field name=\"items\" type=\"array\"><items/></field>"
+						+ "</field></body></response><response status=\"401\"/>"));
+
+		String arrayPath = RESPONSE_PATH + "/success/body/field[1]/field[1]";
+		assertThat(result.warnings()).as("the conversion warnings")
+			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
+			.containsExactly(tuple(lineOf(oldFile, "<item index=\"0\">"), arrayPath + "/item[1]", "field-part-removed"),
+					tuple(lineOf(oldFile, "<item index=\"1\">"), arrayPath + "/item[2]", "field-part-removed"));
+	}
+
+	/**
+	 * The object field {@code vm} of the request body has a child element that is not a field between its child fields
+	 * {@code name} and {@code cpu}. The 2 child fields stay.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("childElementsThatAreNoField")
+	void checkKeepsTheChildFieldsWithFieldPartRemovedWhenAnOldObjectFieldHasAChildElementThatIsNotAField(
+			String element, String path) {
+		String oldFile = oldFile("", "        <body data=\"raw\" format=\"json\" type=\"object\">\n"
+				+ "          <field name=\"vm\" type=\"object\">\n"
+				+ "            <field name=\"name\" type=\"string\"/>\n"
+				+ "            " + element + "\n"
+				+ "            <field name=\"cpu\" type=\"integer\"/>\n"
+				+ "          </field>\n"
+				+ "        </body>\n");
+
+		CheckResult result = assertConvertedTo(oldFile,
+				convertedFile("", "<body contentType=\"application/json\" type=\"object\"><field name=\"vm\" "
+						+ "type=\"object\"><field name=\"name\" type=\"string\"/><field name=\"cpu\" type=\"integer\"/>"
+						+ "</field></body>"));
+
+		assertThat(result.warnings()).as("the conversion warnings")
+			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
+			.containsExactly(
+					tuple(lineOf(oldFile, element), REQUEST_PATH + "/body/field[1]" + path, "field-part-removed"));
+	}
+
+	static Stream<Arguments> childElementsThatAreNoField() {
+		return Stream.of(arguments("<item index=\"0\"><field name=\"id\" type=\"integer\"/></item>", "/item[1]"),
+				arguments("<example>web</example>", "/example"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -1061,6 +1386,65 @@ class BodyConversionTest {
 	}
 
 	/**
+	 * The {@code success} and the {@code fail} have the status 200, so the response keeps the {@code success} body, and
+	 * the {@code fail} body is no part of the converted invoker. The {@code fail} body has 2 fields {@code note} and an
+	 * array field {@code list} with an element {@code item}, and the {@code success} body has 1 field {@code note} and
+	 * the array {@code list} without child elements. Only the {@code fail} body has the field {@code error}, which gives
+	 * the 1 error condition. The rules of the fields apply only to a body that the converted invoker keeps, so the
+	 * {@code fail} body gives no warning.
+	 */
+	@Test
+	void checkGivesNoWarningOfTheFieldRulesWhenOnlyTheFailBodyThatTheResponseDoesNotKeepHasTheirParts() {
+		String successFields = "<field name=\"id\" type=\"integer\"/><field name=\"note\" type=\"string\"/>"
+				+ "<field name=\"list\" type=\"array\"/>";
+		String oldFile = oldFile("", "", sameStatus("success", successFields), sameStatus("fail",
+				"<field name=\"id\" type=\"integer\"/><field name=\"note\" type=\"string\"/>"
+						+ "<field name=\"note\" type=\"string\"/>"
+						+ "<field name=\"list\" type=\"array\">"
+						+ "<item index=\"0\"><field name=\"x\" type=\"string\"/></item></field>"
+						+ "<field name=\"error\" type=\"string\"/>"));
+
+		CheckResult result = assertConvertedTo(oldFile, convertedFile("", "",
+				"<response status=\"200\"><body contentType=\"application/json\" type=\"object\">"
+						+ "<field name=\"id\" type=\"integer\"/><field name=\"note\" type=\"string\"/>"
+						+ "<field name=\"list\" type=\"array\"><items/></field></body>"
+						+ "<errorIf path=\"body.$.error\" exists=\"true\"/></response>"));
+
+		assertThat(result.warnings()).as("the conversion warnings").isEmpty();
+	}
+
+	/**
+	 * The request body has {@value #MANY_FIELDS} fields with different names in 1 parent, in an old file below the
+	 * default of the size limit, {@value #DEFAULT_MAX_SIZE_MB} MB. No field has the name of another field, so no field
+	 * goes away, and the check gives no warning and no error. A search that compares each field with each later field of
+	 * its parent does about 5 billion steps, and the bounds of 5 s and {@value #MAX_MANY_FIELDS_ALLOCATED_MB} MB refuse
+	 * it. The check runs in the thread of the test, which the 2 bounds measure.
+	 */
+	@Test
+	void checkGivesEachFieldWithoutAWarningWithinTheBoundsWhenAnOldBodyHasManyFieldsWithDifferentNames() {
+		String fields = IntStream.range(0, MANY_FIELDS)
+			.mapToObj(number -> "          <field name=\"f%05d\"/>".formatted(number))
+			.collect(Collectors.joining("\n"));
+		byte[] oldFile = oldFile("", "        <body data=\"raw\" format=\"json\" type=\"object\">\n" + fields + "\n"
+				+ "        </body>\n").getBytes(StandardCharsets.UTF_8);
+		assertThat(oldFile).as("the bytes of the old file").hasSizeLessThan(DEFAULT_MAX_SIZE_MB * 1_048_576);
+		InvokerCheckService check = InvokerCheckRun.checkService(megabytes(DEFAULT_MAX_SIZE_MB));
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread").isTrue();
+		long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+		CheckResult result = assertTimeout(Duration.ofSeconds(5), () -> check.check(oldFile));
+
+		assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).as("the bytes that the check allocated")
+			.isLessThan(MAX_MANY_FIELDS_ALLOCATED_MB * 1_048_576L);
+		assertThat(result.errors()).as("the errors of the converted invoker").isEmpty();
+		assertThat(result.converted()).as("the file is converted").isTrue();
+		assertThat(result.warnings()).as("the conversion warnings").isEmpty();
+		assertThat(result.invoker().operations().getFirst().request().schema().fields()).as("the fields of the body")
+			.hasSize(MANY_FIELDS);
+	}
+
+	/**
 	 * The text of the old array field has {@value #ARRAY_PARTS} parts of 1 letter, so the converter adds
 	 * {@value #ARRAY_PARTS} indexed fields, and the conversion adds more bytes to the XML form than the limit of
 	 * {@value #ARRAY_PARTS_LIMIT} bytes: the conversion is too large, also when the old file has fewer bytes than the
@@ -1121,17 +1505,27 @@ class BodyConversionTest {
 	}
 
 	private static SettingReader oneMegabyte() {
+		return megabytes(1);
+	}
+
+	/** @return the settings with the size limit of the number of MB */
+	private static SettingReader megabytes(int limit) {
 		SettingReader settings = mock(SettingReader.class);
-		given(settings.integer(InvokerConfig.MAX_SIZE_MB)).willReturn(1);
+		given(settings.integer(InvokerConfig.MAX_SIZE_MB)).willReturn(limit);
 		return settings;
 	}
 
 	/** @return the line, from 1, of the 1 line of the file that holds the part */
 	private static int lineOf(String file, String part) {
-		List<String> lines = file.lines().toList();
-		List<Integer> found = IntStream.range(0, lines.size()).filter(i -> lines.get(i).contains(part)).boxed().toList();
+		List<Integer> found = linesOf(file, part);
 		assertThat(found).as("the lines with %s", part).hasSize(1);
-		return found.getFirst() + 1;
+		return found.getFirst();
+	}
+
+	/** @return the lines, from 1, of each line of the file that holds the part, in their order */
+	private static List<Integer> linesOf(String file, String part) {
+		List<String> lines = file.lines().toList();
+		return IntStream.range(0, lines.size()).filter(i -> lines.get(i).contains(part)).mapToObj(i -> i + 1).toList();
 	}
 
 	/** @return the names of the child fields of a body or of a field, in their order */

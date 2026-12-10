@@ -23,7 +23,7 @@ A lower module is not possible. The XML parser and the rules are in `core.invoke
 
 2. **The place of the conversion.** Where does core call the converter? Options: (a) in the check service, (b) in each caller: the check endpoint and the upload. Recommended: (a). The callers then get the same conversion, the same second pass and the same limits. With (b), each caller repeats the steps, and 1 caller can forget a step.
 
-3. **The 2 rules that the converter takes from the check.** ILF-08 removes a pagination that breaks a rule of the pagination spec. ILF-06 needs the first operation that a connector test can execute. Option (a): the second pass gets the model of the converted invoker and asks the pagination rules and the test-operation rules of the check. Option (b): the converter has its own copy of these rules. Recommended: (a). Each rule then has 1 source. A copy can disagree with the check after a change of the check. The cost is a second model of 1 file.
+3. **The 2 rules that the converter takes from the check.** ILF-08 removes a pagination that breaks a rule of the pagination spec. ILF-06 needs the first operation that a connector test can execute. Option (a): the second pass gets the model of the converted invoker and asks the pagination rules and the test-operation rules of the check. Option (b): the converter has its own copy of these rules. Recommended: (a). Each rule then has 1 source. A copy can disagree with the check after a change of the check. The cost is a second model of 1 file. A pagination with a structure error has no model, so the first pass removes it (ILF-08).
 
 4. **The list of the warning codes.** How does core keep the codes of the conversion warnings? Option (a): 1 fixed list in `core.invoker` with `name-in-use`, each code with 1 fixed message. A test stops the build when a change removes a code. Option (b): a second list next to the list of the upload warnings. Recommended: (a). The upload result item and the check result give the warnings in 1 list, and an HTTP client compares the codes of 1 list. The error codes of the check use the same rule (decision 37).
 
@@ -58,9 +58,12 @@ A conversion warning has the fields `line`, `path`, `code` and `message`. The wa
 | `path-parameter-renamed` | The URL: a character that a path parameter name does not permit |
 | `content-type-header-removed` | The headers and the bodies: a request without a body |
 | `field-type-removed` | The headers and the bodies: an unknown type |
+| `duplicate-field-removed` | The headers and the bodies: a field before the last one with the same name |
+| `field-part-removed` | The headers and the bodies: a child element of a field that is not a field |
+| `body-fields-removed` | The headers and the bodies: the fields of a body with a text or binary `contentType` |
 | `error-condition-not-found` | The responses: no field that only the `fail` body has, or a status that is not a success status |
 | `pagination-part-removed` | The pagination: an element without its `@{x}` |
-| `pagination-removed` | ILF-08, item 1 |
+| `pagination-removed` | ILF-08, item 1. The pagination: the `pagination` of another operation |
 
 **Error codes.** The feature adds no error code. The errors of a converted invoker use the codes of the check, `too-deep` and `invoker-too-large`.
 
