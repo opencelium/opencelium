@@ -14,7 +14,18 @@
 .wfDialog .ant-modal-close {
 	top: 16px;
 	right: 18px;
-	color: var(--color-action-primary);
+	color: var(--color-text-secondary);
+}
+
+/* Close and maximize in the quiet style of the editor's other heads: muted, a soft fill on hover. */
+.wfDialog .ant-modal-close:hover,
+.wfDialog .ant-dialog-header-actions .ant-btn:hover {
+	background: var(--color-background-subtle) !important;
+	color: var(--color-text-primary) !important;
+}
+
+.wfDialog .ant-dialog-header-actions .ant-btn {
+	color: var(--color-text-secondary);
 }
 
 .wfDialogClose {
@@ -23,8 +34,8 @@
 	line-height: 1;
 }
 
-/* The maximize toggle sits just left of the close icon. */
+/* The maximize toggle (30px) sits centred beside the 32px close button, 4px apart. */
 .wfDialog .ant-dialog-header-actions {
 	top: 17px;
-	inset-inline-end: 48px;
+	inset-inline-end: 54px;
 }

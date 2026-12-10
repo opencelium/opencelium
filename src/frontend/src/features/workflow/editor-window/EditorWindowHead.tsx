@@ -47,7 +47,7 @@ export function EditorWindowHead({ node, title, tabs, activeTab, tabCounts, styl
 	return <>
 		<header className='editorWindowHead'>
 			{backAction && <Tooltip content={t('editorWindow.backTo', { name: backAction.name })}>
-				<IconButton type='text' size='sm' iconProps={{ name: 'arrow-left' }}
+				<IconButton type='text' size='sm' iconProps={{ name: 'arrow-left', size: 14 }}
 					ariaLabel={t('editorWindow.backTo', { name: backAction.name })}
 					testId='workflow-editor-window-back' onClick={backAction.run} />
 			</Tooltip>}
@@ -58,11 +58,11 @@ export function EditorWindowHead({ node, title, tabs, activeTab, tabCounts, styl
 					<span key={index}>{index > 0 && ' · '}{part}</span>)}</small>
 			</span>
 			{styleAction && <Tooltip content={t(styleAction.labelKey)}>
-				<IconButton type='text' size='sm' iconProps={{ name: styleAction.icon }} ariaLabel={t(styleAction.labelKey)}
+				<IconButton type='text' size='sm' iconProps={{ name: styleAction.icon, size: 14 }} ariaLabel={t(styleAction.labelKey)}
 					testId='workflow-editor-window-style' onClick={styleAction.run} />
 			</Tooltip>}
 			{onClose && <Tooltip content={t('actions.close')}>
-				<IconButton type='text' size='sm' iconProps={{ name: 'close' }} ariaLabel={t('actions.close')}
+				<IconButton type='text' size='sm' iconProps={{ name: 'close', size: 14 }} ariaLabel={t('actions.close')}
 					testId='workflow-editor-window-close' onClick={onClose} />
 			</Tooltip>}
 		</header>

@@ -31,7 +31,7 @@ export function useMaximizableModal({ open, layout, testId, isEnabled = true }: 
 	const toggle = isEnabled ? (
 		<span className='ant-dialog-header-actions'>
 			<Tooltip content={t(isMaximized ? 'dialog.restore' : 'dialog.maximize')}>
-				<IconButton iconProps={{ name: isMaximized ? 'minimize' : 'maximize' }} size='xs' type='text'
+				<IconButton iconProps={{ name: isMaximized ? 'minimize' : 'maximize', size: 14 }} type='text'
 					onClick={() => setIsMaximized((current) => !current)} testId={testId} />
 			</Tooltip>
 		</span>

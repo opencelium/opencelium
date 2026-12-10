@@ -203,13 +203,13 @@ textarea {
   padding: 8px;
   display: inline-flex;
   align-items: center;
-  color: var(--color-action-primary);
+  color: var(--color-text-secondary);
   border-radius: 6px;
 }
 
 .logsHeaderIconButton:hover {
-  background: var(--color-background-hover);
-  color: var(--color-action-primary-hover);
+  background: var(--color-background-subtle);
+  color: var(--color-text-primary);
 }
 
 .logsHeaderIconButton--active,

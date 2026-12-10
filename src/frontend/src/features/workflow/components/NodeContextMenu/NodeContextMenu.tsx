@@ -32,14 +32,17 @@ export function NodeContextMenu({ menu, node, onClose, onChangeLabel, onOpenRequ
     if (menu) ref.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [menu]);
 
+  // Capture phase: xyflow's d3-zoom (pane) and d3-drag (nodes) stop the press from
+  // bubbling, so a window listener in the bubble phase never hears a click on the
+  // canvas of any view — only the classic canvas closed the menu, via its pane click.
   useEffect(() => {
     if (!menu) return;
     const onPointerDown = (event: MouseEvent) => !ref.current?.contains(event.target as Node) && onClose();
     const onEscape = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
-    window.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousedown', onPointerDown, true);
     window.addEventListener('keydown', onEscape);
     return () => {
-      window.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('mousedown', onPointerDown, true);
       window.removeEventListener('keydown', onEscape);
     };
   }, [menu, onClose]);
