@@ -3,8 +3,8 @@ package io.opencelium.core.invoker;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
- * The JSON form of 1 warning of an invoker file: in the response of the check endpoint. The fields of a warning about
- * the whole file are only {@code code} and {@code message}.
+ * The JSON form of 1 warning of an invoker file: in the check result and in the item of an upload result. The fields of
+ * a warning about the whole file are only {@code code} and {@code message}.
  *
  * @param line    the line number of the changed part, from 1; not in the JSON form for a warning about the whole file
  * @param path    the element path of the changed part; not in the JSON form for a warning about the whole file
