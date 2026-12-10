@@ -64,7 +64,7 @@ export const InvokerXmlEditAction: React.FC<CustomActionContext> = ({
     const tooltip = t('invoker.list.editXml.tooltip')
     const button = (
         <IconButton
-            iconProps={{ name: 'code', color: 'primary', size: iconSize }}
+            iconProps={{ name: 'xml', color: 'primary', size: iconSize }}
             type="text"
             size="xs"
             loading={isLoading}

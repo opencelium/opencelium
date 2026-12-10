@@ -84,6 +84,8 @@ export type IconName =
     | 'check-circle'
     | 'clock'
     | 'code'
+    | 'xml'
+    | 'json'
     | 'cloud'
     | 'package'
     | 'external-link'
