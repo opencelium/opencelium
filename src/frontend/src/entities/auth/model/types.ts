@@ -75,6 +75,7 @@ export type LoginResult =
     | { status: 'totp-required'; challenge: TotpChallenge }
 
 export type TotpValidateInput = {
+    remember?: boolean
     code: string
     sessionId: string
 }

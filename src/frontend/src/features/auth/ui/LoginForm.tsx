@@ -1,3 +1,5 @@
+import { Alert } from 'antd'
+import { CoreTotpStep } from '../core/CoreTotpStep'
 import { runtimeConfig } from '@shared/config/runtimeConfig'
 import { OidcProviders } from '../core/Oidc'
 import { useState } from 'react'
@@ -40,14 +42,17 @@ export function LoginForm() {
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [remember, setRemember] = useState(true)
     const core = runtimeConfig.authBackend === 'core'
+    const [totpNotice, setTotpNotice] = useState(false)
     const [totp, setTotp] = useState<TotpChallenge | null>(null)
 
     const onSubmit = async (data: LoginFormValues) => {
         setIsSubmitting(true)
+        setTotpNotice(false)
         try {
             const result = await login(core ? { ...data, remember } : data)
             if (result.status === 'totp-required') {
                 setTotp(result.challenge)
+                if (core) form.resetField('password')
             }
         } catch (e) {
             if (e instanceof Error && e.name === API_TIMEOUT_ERROR_NAME) {
@@ -59,7 +64,7 @@ export function LoginForm() {
                 // separate failure to load the account, so don't report it as bad
                 // credentials (see PasswordStrategy.completeLogin).
                 errorBus.emit({ type: 'UNKNOWN', messageKey: 'login.sessionLoadFailed' })
-            } else if (core && e instanceof ApiFetchError && e.code && ['secure-context-required', 'totp-unsupported', 'ldap-unavailable', 'username-taken', 'email-taken'].includes(e.code)) {
+            } else if (core && e instanceof ApiFetchError && e.code && ['secure-context-required', 'ldap-unavailable', 'username-taken', 'email-taken'].includes(e.code)) {
                 errorBus.emit({ type: 'VALIDATION', messageKey: `login.${e.code}` })
             } else if (core && e instanceof ApiFetchError && e.code === 'user-locked') {
                 errorBus.emit({ type: 'VALIDATION', messageKey: 'login.userLocked' })
@@ -82,8 +87,11 @@ export function LoginForm() {
     const emailErrorKey = errors.email?.message as AuthKey | undefined
     const passwordErrorKey = errors.password?.message as AuthKey | undefined
 
+    if (core && totp) return <CoreTotpStep challenge={totp} remember={remember} onBack={() => setTotp(null)} onExpired={() => { setTotp(null); setTotpNotice(true) }} />
+
     return (
         <>
+        {totpNotice && <Alert data-testid="core-totp-expired" role="alert" type="error" title={t('coreTotp.errors.ended')} />}
         <Card style={{ width: FORM_WIDTH }}>
             <FormProvider {...form}>
                 <FormConstraintsProvider constraints={constraints}>

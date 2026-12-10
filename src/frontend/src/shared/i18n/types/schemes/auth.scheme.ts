@@ -1,5 +1,23 @@
 export interface AuthSchema {
     auth: {
+        coreTotp: {
+            title: string
+            codeLabel: string
+            recoveryLabel: string
+            useRecovery: string
+            useAuthenticator: string
+            errors: {
+                sixDigits: string
+                requiredRecovery: string
+                'invalid-totp-code': string
+                ended: string
+                'totp-blocked': string
+                'user-locked': string
+                'totp-not-available': string
+                sessionLoadFailed: string
+                failed: string
+            }
+        }
         core: { remember: string; provider: string; back: string }
         fields: {
             email: {

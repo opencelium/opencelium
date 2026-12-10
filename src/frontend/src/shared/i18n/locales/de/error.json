@@ -12,7 +12,6 @@
     "socketDisconnected": "Live-Verbindung verloren. Metriken werden nicht mehr aktualisiert.",
     "login": {
       "secure-context-required": "Verwenden Sie HTTPS oder localhost für eine sichere Anmeldung.",
-      "totp-unsupported": "TOTP wird noch nicht unterstützt",
       "ldap-unavailable": "Der LDAP-Dienst ist vorübergehend nicht verfügbar",
       "username-taken": "Benutzername wird bereits verwendet",
       "email-taken": "E-Mail wird bereits verwendet",

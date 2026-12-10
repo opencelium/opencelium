@@ -43,12 +43,14 @@ describe('Core logout', () => {
 })
 
 describe('Core login responses', () => {
-    it('rejects a TOTP challenge before storing it as session tokens', async () => {
+    it('returns a TOTP challenge without storing it as session tokens', async () => {
         clearCoreSession()
         vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ totpChallenge: 'challenge' }), { status: 200 }))
-        await expect(new CoreSessionStrategy().login({ email: 'admin', password: 'test' })).rejects.toMatchObject({ code: 'totp-unsupported' })
+        await expect(new CoreSessionStrategy().login({ email: 'admin', password: 'test' })).resolves.toEqual({ status: 'totp-required', challenge: { mode: 'verify', sessionId: 'challenge' } })
         expect(readCoreTokens()).toBeNull()
         expect(fetch).toHaveBeenCalledTimes(1)
+        expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/auth')
+        expect(JSON.stringify([Object.values(localStorage), Object.values(sessionStorage)])).not.toContain('challenge')
     })
     it('requires secure browser APIs before posting credentials', async () => {
         clearCoreSession()
@@ -72,4 +74,51 @@ it('does not rotate twice when background retry recovers bootstrap', async () =>
     const session = await strategy.refresh()
     expect(session?.user.username).toBe('admin')
     expect(vi.mocked(fetch).mock.calls.map(call => call[0])).toEqual(['/api/auth/refresh', '/api/auth/refresh', '/api/auth/me'])
+})
+
+const sessionTokens = () => ({ sessionJwt: 'totp-session-jwt', refreshToken: 'totp-refresh-token',
+    sessionJwtExpiresAt: new Date(Date.now() + 900_000).toISOString(),
+    refreshTokenExpiresAt: new Date(Date.now() + 18_000_000).toISOString() })
+const currentUser = { id: 'core-user', username: 'admin', email: null, tenantId: 'tenant', roles: ['ADMIN'] }
+const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+describe('Core TOTP login', () => {
+    it.each([true, false])('stores tokens and loads /me after verification, remember=%s', async remember => {
+        clearCoreSession()
+        vi.mocked(fetch).mockResolvedValueOnce(response(sessionTokens())).mockResolvedValueOnce(response(currentUser))
+        const session = await new CoreSessionStrategy().validateTotp({ sessionId: 'memory-only-challenge', code: '012345', remember })
+        expect(session.user.username).toBe('admin')
+        expect(session.normalizedUser.roles).toEqual(['ADMIN'])
+        expect(vi.mocked(fetch).mock.calls.map(call => call[0])).toEqual(['/api/auth/totp/login', '/api/auth/me'])
+        expect(vi.mocked(fetch).mock.calls[0][1]).toMatchObject({ method: 'POST', body: JSON.stringify({ totpChallenge: 'memory-only-challenge', code: '012345' }) })
+        expect(vi.mocked(fetch).mock.calls[0][1]?.headers).not.toHaveProperty('Authorization')
+        expect((remember ? localStorage : sessionStorage).getItem('oc_core_session')).not.toBeNull()
+        expect((remember ? sessionStorage : localStorage).getItem('oc_core_session')).toBeNull()
+        expect(JSON.stringify([Object.values(localStorage), Object.values(sessionStorage)])).not.toContain('memory-only-challenge')
+    })
+    it('passes a recovery code unchanged to the same endpoint', async () => {
+        clearCoreSession()
+        vi.mocked(fetch).mockResolvedValueOnce(response(sessionTokens())).mockResolvedValueOnce(response(currentUser))
+        await new CoreSessionStrategy().validateTotp({ sessionId: 'challenge', code: 'ABCD-EFGH-1234' })
+        expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(JSON.stringify({ totpChallenge: 'challenge', code: 'ABCD-EFGH-1234' }))
+    })
+    it.each([
+        [401, 'invalid-totp-code'], [401, 'totp-challenge-ended'], [429, 'totp-blocked'],
+        [403, 'user-locked'], [409, 'totp-not-available'],
+    ])('preserves the TOTP problem code %s %s without starting a session', async (status, code) => {
+        clearCoreSession()
+        vi.mocked(fetch).mockResolvedValue(response({ code }, Number(status)))
+        await expect(new CoreSessionStrategy().validateTotp({ sessionId: 'challenge', code: '123456' })).rejects.toMatchObject({ status, code })
+        expect(readCoreTokens()).toBeNull()
+        expect(fetch).toHaveBeenCalledTimes(1)
+    })
+    it('still starts a normal login session without a challenge', async () => {
+        clearCoreSession()
+        vi.mocked(fetch).mockResolvedValueOnce(response(sessionTokens())).mockResolvedValueOnce(response(currentUser))
+        const result = await new CoreSessionStrategy().login({ email: 'admin', password: 'test', remember: false })
+        expect(result.status).toBe('authenticated')
+        expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/auth')
+        expect(readCoreTokens()?.sessionJwt).toBe('totp-session-jwt')
+        expect(localStorage.getItem('oc_core_session')).toBeNull()
+    })
 })

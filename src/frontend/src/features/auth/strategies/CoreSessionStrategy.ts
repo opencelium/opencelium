@@ -1,4 +1,4 @@
-import type { AuthSession, AuthUser, LoginResult } from '@entities/auth/model/types'
+import type { AuthSession, AuthUser, LoginResult, TotpValidateInput } from '@entities/auth/model/types'
 import { SessionHydrationError } from './PasswordStrategy'
 import type { AuthStrategy } from './AuthStrategy'
 import { coreRaw, coreRequest, readCoreTokens, saveCoreTokens, clearCoreSession, refreshCore, requireCoreBrowserSupport } from '../core/session'
@@ -23,11 +23,18 @@ export class CoreSessionStrategy implements AuthStrategy<{ email: string; passwo
     private restoringToken?: string
     async login({ email, password, remember = true }: { email: string; password: string; remember?: boolean }): Promise<LoginResult> {
         requireCoreBrowserSupport()
-        const response = await coreRaw<CoreTokens | { totpChallenge: unknown }>('/auth', undefined, 'POST', { username: email, password })
-        if ('totpChallenge' in response) throw new ApiFetchError('TOTP is not supported yet', { status: 400, code: 'totp-unsupported' })
-        const tokens = response
+        const response = await coreRaw<CoreTokens | { totpChallenge: string }>('/auth', undefined, 'POST', { username: email, password })
+        if ('totpChallenge' in response) return { status: 'totp-required', challenge: { mode: 'verify', sessionId: response.totpChallenge } }
+        return { status: 'authenticated', session: await this.completeLogin(response, remember) }
+    }
+    async validateTotp({ code, sessionId, remember = true }: TotpValidateInput): Promise<AuthSession> {
+        requireCoreBrowserSupport()
+        const tokens = await coreRaw<CoreTokens>('/auth/totp/login', undefined, 'POST', { totpChallenge: sessionId, code })
+        return this.completeLogin(tokens, remember)
+    }
+    private async completeLogin(tokens: CoreTokens, remember: boolean): Promise<AuthSession> {
         saveCoreTokens(tokens, remember)
-        try { return { status: 'authenticated', session: await loadCoreSession() } }
+        try { return await loadCoreSession() }
         catch (error) { clearCoreSession(); throw new SessionHydrationError(error) }
     }
     async refresh() {
