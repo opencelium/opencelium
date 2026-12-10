@@ -17,8 +17,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
  * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A read gives an
  * invoker only to its owner: the condition on the owner is part of the method, and no caller can leave it out. A read
- * of the invoker keys and the invoker names gives only these 2 fields, so that the parts of the invokers stay in the
- * database.
+ * of the invoker keys and the invoker names gives only these 2 fields, and a read of the summaries gives only the
+ * fields of the list, so that the parts of the invokers stay in the database.
  */
 @Repository
 class InvokerRepository {
@@ -104,6 +104,24 @@ class InvokerRepository {
 					Sort.by(Sort.Direction.ASC, InvokerDocument.NAME_KEY), InvokerDocument.NAME)
 			.stream()
 			.map(InvokerIdentity::of)
+			.toList();
+	}
+
+	/**
+	 * Reads only the fields of the summary of each invoker of the owner. The order is the same as in
+	 * {@link #findIdentitiesOfOwnerOrderedByName}. Of the operations, the database gives only their IDs, so that the
+	 * requests, the responses and the bodies of the operations stay in the database.
+	 *
+	 * @param ownerId the ID of the OpenCelium user
+	 * @return the summary of each invoker of the owner, in the order of the name keys; empty when the owner has no
+	 *         invoker
+	 */
+	List<InvokerSummary> findSummariesOfOwnerOrderedByName(String ownerId) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.OWNER).is(ownerId),
+					Sort.by(Sort.Direction.ASC, InvokerDocument.NAME_KEY), InvokerStorageMapping.summaryFields())
+			.stream()
+			.map(InvokerStorageMapping::toSummary)
 			.toList();
 	}
 

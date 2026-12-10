@@ -18,14 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** INV-03. **Status:** done
 
 ## Task 5: feat(core): list the invokers of the current owner
-- **Criteria:** INV-06
-- **Read:** plan: Interfaces and contracts, plan decisions 4, 5; architecture: decisions 7, 16, 36
-- **Function:** `GET /api/invokers` lists the invokers that the OpenCelium user owns, with the username of the owner. The invokers of another OpenCelium user are not in the list.
-- **Tests:** InvokerListIntegrationTest (full application), UsernameLookupIntegrationTest (full application)
-- **Hand test:** 1. Make a second local OpenCelium user and get its session JWT. 2. Upload 2 invoker files as the admin and 1 as the second user. 3. Send `GET /api/invokers` as the admin. 4. The list holds only the 2 invokers of the admin, in the order of their names.
-- **Size:** approximately 150 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** INV-06. **Status:** done
 
 ## Task 6: feat(core): download an invoker as its xml file
 - **Criteria:** INV-05, INV-08 (the tests of INV-08.1 and INV-08.2 are in task 7), INV-09 (the test of INV-09.3 is in task 7). **Status:** done

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -26,13 +27,14 @@ import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.UploadRefusedException;
 import io.opencelium.core.invoker.check.InvokerCheckService;
 import io.opencelium.core.invoker.upload.InvokerFile;
+import io.opencelium.core.user.UserService;
 
 /**
- * The invokers of an OpenCelium user: the upload of invoker files, the read of 1 invoker, and the lookup of the
- * invokers of a download. An upload checks each file in its order, and it keeps the invoker of each valid file with
- * the OpenCelium user as its owner. Each invoker gets its own invoker key. A file with errors, and a file above the
- * limit of the setting {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next
- * file.
+ * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers, the read of 1 invoker, and
+ * the lookup of the invokers of a download. An upload checks each file in its order, and it keeps the invoker of each
+ * valid file with the OpenCelium user as its owner. Each invoker gets its own invoker key. A file with errors, and a
+ * file above the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload
+ * of the next file.
  * <p>
  * The invoker names of 1 owner are unique, not case-sensitive. A file with an invoker name that the owner uses already
  * gets the name with {@code _} and the lowest available number, and the warning. When the upload permits a replace, the
@@ -70,9 +72,12 @@ final class InvokerService {
 
 	private final InvokerRepository invokers;
 
-	InvokerService(InvokerCheckService checks, InvokerRepository invokers) {
+	private final UserService users;
+
+	InvokerService(InvokerCheckService checks, InvokerRepository invokers, UserService users) {
 		this.checks = checks;
 		this.invokers = invokers;
+		this.users = users;
 	}
 
 	/**
@@ -96,6 +101,26 @@ final class InvokerService {
 			results.add(upload(owner, file, maxFileBytes, replace, writtenNameKeys));
 		}
 		return results;
+	}
+
+	/**
+	 * Lists the invokers of the owner in the order of their invoker names, not case-sensitive. The list reads the
+	 * summary of each invoker, not its model, and the usernames of the owners with 1 query, so that each username is the
+	 * current one. The invokers of other owners are not in the list.
+	 *
+	 * @param owner the OpenCelium user who lists; the owner of each invoker in the list
+	 * @return the invokers of the owner; empty when the owner has none
+	 */
+	List<InvokerListItem> list(UserPrincipal owner) {
+		List<InvokerSummary> summaries = invokers.findSummariesOfOwnerOrderedByName(owner.userId());
+		if (summaries.isEmpty()) {
+			return List.of();
+		}
+		Map<String, String> usernames = users
+			.usernamesOf(summaries.stream().map(InvokerSummary::owner).collect(Collectors.toSet()));
+		return summaries.stream()
+			.map(summary -> InvokerListItem.ofOwner(summary, usernames.get(summary.owner())))
+			.toList();
 	}
 
 	/**

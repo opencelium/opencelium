@@ -23,9 +23,11 @@ import io.opencelium.core.invoker.check.InvokerCheckRun;
 import io.opencelium.core.invoker.upload.InvokerFile;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
+import io.opencelium.core.user.UserService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.mockito.Mockito.mock;
 
 /**
  * The database refuses a second invoker with 1 name key of 1 owner with a duplicate-key error, also when another upload
@@ -137,7 +139,8 @@ class InvokerNameConflictTest {
 	}
 
 	private static InvokerService serviceWith(InvokerRepository invokers) {
-		return new InvokerService(InvokerCheckRun.checkService(new DefaultSizeLimit()), invokers);
+		return new InvokerService(InvokerCheckRun.checkService(new DefaultSizeLimit()), invokers,
+				mock(UserService.class));
 	}
 
 	/** The example file with the invoker name. */

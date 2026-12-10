@@ -1,9 +1,14 @@
 package io.opencelium.core.user;
 
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import org.bson.Document;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
@@ -271,6 +276,24 @@ class UserRepository {
 
 	Optional<UserDocument> findById(String id) {
 		return documents.findOne(UserDocument.class, where(UserDocument.ID).is(id));
+	}
+
+	/**
+	 * Reads only the ID and the username of each user with one of the IDs, in 1 query, so that the other fields of the
+	 * users, for example the password hash, stay in the database. The database compares an ID that is no valid ID of the
+	 * database as a text, so it finds no user for it and raises no error.
+	 *
+	 * @param ids the user IDs
+	 * @return the username of each user among the IDs, by its user ID; an ID without a user of the current tenant has no
+	 *         entry
+	 */
+	Map<String, String> findUsernamesByIds(Collection<String> ids) {
+		Map<String, String> usernames = new HashMap<>();
+		for (Document fields : documents.findFields(UserDocument.class, where(UserDocument.ID).in(ids), Sort.unsorted(),
+				UserDocument.USERNAME)) {
+			usernames.put(fields.get(UserDocument.ID).toString(), fields.getString(UserDocument.USERNAME));
+		}
+		return usernames;
 	}
 
 	boolean existsWithRole(String role) {

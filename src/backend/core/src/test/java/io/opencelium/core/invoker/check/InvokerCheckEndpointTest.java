@@ -45,6 +45,7 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
+import io.opencelium.core.user.UserService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
@@ -98,6 +99,10 @@ class InvokerCheckEndpointTest {
 	/** The slice loads each bean of the package, also the invoker indexes, which create their index at the start. */
 	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
 	MongoTemplate mongo;
+
+	/** The slice loads each bean of the package, also the invoker service, which reads the usernames of the owners. */
+	@MockitoBean
+	UserService users;
 
 	@Autowired
 	MockMvcTester mvc;

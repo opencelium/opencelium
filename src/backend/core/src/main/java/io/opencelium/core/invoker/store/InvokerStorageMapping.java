@@ -26,11 +26,12 @@ import io.opencelium.core.invoker.DefaultValueText;
 
 /**
  * The stored form of an invoker model: the parts of the invoker as 1 document, and the model again from that document.
- * The fields of the document have the names of the JSON form, and each default value is kept as its text, so that a
- * decimal keeps each digit and its scale, also beyond the 34 digits of a BSON decimal. The document holds only texts,
- * whole numbers, flags, lists and documents, and no Java class name, so that a rename of a class of the model does not
- * break a stored invoker. A flag with the value {@code false} and an empty list stay apart from a part that the model
- * does not have: a part that the model does not have is no field.
+ * It also reads the summary of an invoker for the list from a few of these fields, without the model. The fields of the
+ * document have the names of the JSON form, and each default value is kept as its text, so that a decimal keeps each
+ * digit and its scale, also beyond the 34 digits of a BSON decimal. The document holds only texts, whole numbers,
+ * flags, lists and documents, and no Java class name, so that a rename of a class of the model does not break a stored
+ * invoker. A flag with the value {@code false} and an empty list stay apart from a part that the model does not have: a
+ * part that the model does not have is no field.
  * <p>
  * Each field name is written here, and not read from the model, so that a rename of a component of the model changes
  * no stored invoker. A new part of the model needs a line in both directions.
@@ -175,6 +176,34 @@ final class InvokerStorageMapping {
 				stored.list(CONFIG, InvokerStorageMapping::configItem),
 				stored.list(AUTHENTICATION, InvokerStorageMapping::operation), stored.text(TEST),
 				stored.list(OPERATIONS, InvokerStorageMapping::operation));
+	}
+
+	/**
+	 * The paths of the stored fields that {@link #toSummary} reads: the invoker name and the owner of the invoker
+	 * document, and the description, the tags and the ID of each operation in the parts. The ID of an operation is the
+	 * only field of an operation that the read takes, so that the requests, the responses and the bodies of the
+	 * operations stay in the database. The operations are in their own list, and the authentication steps are in another
+	 * one, so the steps are never read and never counted.
+	 *
+	 * @return the paths, for a read of a few fields of an invoker document
+	 */
+	static String[] summaryFields() {
+		String parts = InvokerDocument.INVOKER + ".";
+		return new String[] { InvokerDocument.NAME, InvokerDocument.OWNER, parts + DESCRIPTION, parts + TAGS,
+				parts + OPERATIONS + "." + ID };
+	}
+
+	/**
+	 * @param fields a document with the fields of {@link #summaryFields()} as the database gives them back, and the
+	 *               invoker key
+	 * @return the summary of the invoker: the number of operations is the size of the stored list of operations, and an
+	 *         invoker without a stored list has 0
+	 */
+	static InvokerSummary toSummary(Document fields) {
+		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
+		return new InvokerSummary(fields.getString(InvokerDocument.ID), fields.getString(InvokerDocument.NAME),
+				fields.getString(InvokerDocument.OWNER), parts.text(DESCRIPTION), parts.texts(TAGS),
+				parts.count(OPERATIONS));
 	}
 
 	private static Document configItem(ConfigItem item) {
@@ -418,6 +447,11 @@ final class InvokerStorageMapping {
 		List<String> texts(String name) {
 			List<?> values = (List<?>) fields.get(name);
 			return values == null ? null : values.stream().map(String.class::cast).toList();
+		}
+
+		/** The number of items of a list; 0 for a list that the document does not have. */
+		int count(String name) {
+			return fields.get(name) instanceof List<?> values ? values.size() : 0;
 		}
 
 		<T> List<T> list(String name, Function<Stored, T> toPart) {
