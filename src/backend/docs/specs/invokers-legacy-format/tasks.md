@@ -22,7 +22,7 @@ ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of
   4. Expected: the second item has `icon-removed` and `name-in-use`; the download has `formatVersion="1"`.
 - **Size:** approximately 150 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): convert the operations and URLs of an old invoker file
 - **Criteria:** ILF-06, ILF-04, ILF-05 (the step references, the items with more text than 1 step reference)

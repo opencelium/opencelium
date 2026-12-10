@@ -9,6 +9,13 @@ package io.opencelium.core.invoker;
  */
 public enum WarningCode {
 
+	/**
+	 * At the upload, another invoker of the owner has the invoker name of the file, not case-sensitive, so the new
+	 * invoker has the name with {@code _} and a number.
+	 */
+	NAME_IN_USE("name-in-use",
+			"You have an invoker with this invoker name. The new invoker has the name with a number."),
+
 	/** An old invoker file has the element {@code icon}, which the invoker format does not have. */
 	ICON_REMOVED("icon-removed", "The invoker format has no icon, so the converter removed the element icon.");
 
