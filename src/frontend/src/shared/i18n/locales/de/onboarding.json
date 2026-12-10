@@ -162,7 +162,9 @@
       "openPage": "Zur Lizenzseite",
       "servicePortalHint": "Möchten Sie zusätzliche API-Aufrufe kaufen oder Ihre Lizenz online verwalten? Besuchen Sie das <1>OpenCelium-Service-Portal</1>.",
       "thisMonth": "Dieser Monat",
-      "usage": "{{used}} von {{total}} API-Aufrufen"
+      "usage": "{{used}} von {{total}} API-Aufrufen",
+      "unlimited": "Unbegrenzt",
+      "unlimitedUsage": "{{used}} API-Aufrufe in diesem Monat. Ihre Lizenz hat kein monatliches Limit."
     }
   },
   "dashboard": {
