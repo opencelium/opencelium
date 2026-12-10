@@ -61,6 +61,21 @@ final class TestOperationRules implements RuleSet {
 		testOperation(invoker, errors);
 	}
 
+	/**
+	 * Tells whether a connector test can execute an operation of the model as the test operation, by the rule of its
+	 * required parameters, headers and fields. It is the same rule that {@link #examine} applies to the test operation,
+	 * so the answer and the error {@link CheckErrorCode#MISSING_TEST_DEFAULT} always agree.
+	 *
+	 * @param model     the invoker model of a file whose structure is correct, with its origins
+	 * @param operation an operation of the model, not an authentication step
+	 * @return {@code true} when each required parameter, header and field of the request has a default value
+	 */
+	static boolean canBeTestOperation(LocatedInvoker model, Operation operation) {
+		RuleErrors errors = new RuleErrors(model, 1);
+		requiredValues(operation.request(), CheckErrorCode.MISSING_TEST_DEFAULT, errors);
+		return errors.inFileOrder().isEmpty();
+	}
+
 	private static void testOperation(Invoker invoker, RuleErrors errors) {
 		String test = invoker.test();
 		if (test == null) {

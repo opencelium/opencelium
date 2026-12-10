@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.rules;
 import java.util.List;
 
 import io.opencelium.common.invoker.InvokerFormat;
+import io.opencelium.common.invoker.Operation;
 import io.opencelium.core.invoker.CheckError;
 import io.opencelium.core.invoker.CheckResult;
 import io.opencelium.core.invoker.ElementPaths;
@@ -43,6 +44,20 @@ public final class InvokerRules {
 			ruleSet.examine(model.invoker(), errors);
 		}
 		return errors.inFileOrder().stream().map(error -> checkError(root, error)).toList();
+	}
+
+	/**
+	 * Tells whether a connector test can execute an operation as the test operation. The rule is the one that
+	 * {@link #examine} applies to the test operation of a file, so a caller that chooses a test operation gets the same
+	 * answer as the check of the file that it makes.
+	 *
+	 * @param model     the invoker model of a file whose structure is correct, with its origins
+	 * @param operation an operation of the model, not an authentication step
+	 * @return {@code true} when the check accepts the operation as the test operation, as far as the default values of
+	 *         its required parameters, headers and fields go
+	 */
+	public boolean canBeTestOperation(LocatedInvoker model, Operation operation) {
+		return TestOperationRules.canBeTestOperation(model, operation);
 	}
 
 	private CheckError checkError(XmlElement root, RuleErrors.Reported error) {

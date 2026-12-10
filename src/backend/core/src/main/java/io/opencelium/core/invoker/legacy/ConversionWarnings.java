@@ -26,6 +26,11 @@ final class ConversionWarnings {
 		}
 	}
 
+	/** @return the number of warnings kept so far: the position that the next warning of the file gets */
+	int count() {
+		return warnings.size();
+	}
+
 	/** @return a copy of the warnings in the order in which the converter gave them */
 	List<InvokerWarning> all() {
 		return List.copyOf(warnings);

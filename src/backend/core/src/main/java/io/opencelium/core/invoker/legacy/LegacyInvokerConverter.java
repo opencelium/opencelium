@@ -1,7 +1,9 @@
 package io.opencelium.core.invoker.legacy;
 
 import io.opencelium.common.invoker.InvokerFormat;
+import io.opencelium.core.invoker.LocatedInvoker;
 import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.rules.InvokerRules;
 
 /**
  * The converter of an old invoker file of OpenCelium 5: a file whose root element {@code invoker} has no attribute
@@ -28,12 +30,23 @@ public final class LegacyInvokerConverter {
 
 	/**
 	 * The conversion with a limit of the size of the XML form of the converted invoker. The converter counts the bytes
-	 * that it adds to the XML form: for each pair <code>{a:b}</code> of the file, the bytes in UTF-8 of the name of the
-	 * computed item, of its text <code>{a}:{b}</code>, and of the placeholder <code>{name}</code> that replaces the pair
-	 * in the old item. The XML form holds each of these parts, so it is at least as large as the count. When the count
-	 * passes the limit, the converter stops, and the conversion is too large: it has no converted invoker and no
-	 * warning, because the warnings before the stop would depend on the order of the file. The count passes the limit
-	 * only when it is larger than the limit.
+	 * that it adds to the XML form, and it counts these parts, in UTF-8:
+	 * <ul>
+	 * <li>for each pair <code>{a:b}</code> of the file: the name of the computed item, its text <code>{a}:{b}</code>, and
+	 * the placeholder <code>{name}</code> that replaces the pair in the old item;</li>
+	 * <li>for each step reference in a text with more text: the name of the step item, its text, which is the step
+	 * reference, and the placeholder <code>{name}</code> that replaces the reference in the old item;</li>
+	 * <li>for each parameter of a URL: its name, its default value, and the markup of its element, which is at least
+	 * <code>&lt;param name="" in="path"/&gt;</code>, 26 bytes, for a path parameter without a default value, 27 bytes
+	 * for a query parameter without one, and 34 bytes for a query parameter with one.</li>
+	 * </ul>
+	 * The XML form holds each of these parts, so it is at least as large as the count. When the count passes the limit,
+	 * the converter stops, and the conversion is too large: it has no converted invoker and no warning, because the
+	 * warnings before the stop would depend on the order of the file. The count passes the limit only when it is larger
+	 * than the limit.
+	 * <p>
+	 * When the old test operation became an authentication step, the conversion has the change that
+	 * {@link #chooseTestOperation} still has to make.
 	 *
 	 * @param root        the root element of an old invoker file that is safe and well-formed XML
 	 * @param maxXmlBytes the largest size of the XML form of the converted invoker in bytes
@@ -42,9 +55,29 @@ public final class LegacyInvokerConverter {
 	public Conversion convert(XmlElement root, long maxXmlBytes) {
 		ConversionWarnings warnings = new ConversionWarnings();
 		SizeLimit limit = new SizeLimit(maxXmlBytes);
-		XmlElement converted = new InvokerPartConversion(warnings, limit).convert(root);
+		InvokerPartConversion conversion = new InvokerPartConversion(warnings, limit);
+		XmlElement converted = conversion.convert(root);
 		return limit.passed() ? Conversion.stoppedAtLimit()
-				: Conversion.of(DocumentOrder.of(converted), warnings.all());
+				: Conversion.of(DocumentOrder.of(converted), warnings.all(), conversion.testOperationChange());
+	}
+
+	/**
+	 * The second pass of the conversion, for the rule that needs the check: the test operation. It applies when the old
+	 * test operation became an authentication step. Then the first operation that a connector test can execute becomes
+	 * the test operation, with the warning {@code test-operation-changed} at the old test operation, and without such an
+	 * operation the invoker has no test operation, with the warning {@code test-operation-removed}. The rules part
+	 * decides which operation a connector test can execute, so the answer is the rule of the check. The warning goes to
+	 * its place in the order of the file. The caller examines the converted invoker of the result again, because it
+	 * can differ from the invoker of the conversion.
+	 *
+	 * @param conversion a conversion that made a converted invoker
+	 * @param model      the invoker model of that converted invoker, with its origins; the tree has a correct structure
+	 * @param rules      the rules of the check
+	 * @return the conversion itself when the old file needs no second pass, else the conversion with the warning and with
+	 *         the converted invoker that has the test operation
+	 */
+	public Conversion chooseTestOperation(Conversion conversion, LocatedInvoker model, InvokerRules rules) {
+		return TestOperationChoice.apply(conversion, model, rules);
 	}
 
 }

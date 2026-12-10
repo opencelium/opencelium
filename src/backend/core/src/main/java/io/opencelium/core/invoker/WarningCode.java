@@ -17,7 +17,37 @@ public enum WarningCode {
 			"You have an invoker with this invoker name. The new invoker has the name with a number."),
 
 	/** An old invoker file has the element {@code icon}, which the invoker format does not have. */
-	ICON_REMOVED("icon-removed", "The invoker format has no icon, so the converter removed the element icon.");
+	ICON_REMOVED("icon-removed", "The invoker format has no icon, so the converter removed the element icon."),
+
+	/**
+	 * The old test operation of an old invoker file became an authentication step, so the converter made the first
+	 * operation that a connector test can execute the test operation.
+	 */
+	TEST_OPERATION_CHANGED("test-operation-changed",
+			"The old test operation became an authentication step, so another operation is the test operation."),
+
+	/**
+	 * The old test operation of an old invoker file became an authentication step, and no operation can be the test
+	 * operation of a connector test, so the invoker has no test operation.
+	 */
+	TEST_OPERATION_REMOVED("test-operation-removed",
+			"The old test operation became an authentication step, and no other operation can be the test operation, "
+					+ "so the invoker has no test operation."),
+
+	/**
+	 * An old invoker file has more than 1 operation with the type test. The first one is the test operation of the old
+	 * file, and the converter removed the type test of each other one.
+	 */
+	EXTRA_TEST_OPERATION("extra-test-operation",
+			"The old file has more than 1 operation with the type test, so the converter removed the type test of "
+					+ "this operation."),
+
+	/**
+	 * The name of a path parameter in an old endpoint has a character that a path parameter name does not permit, so
+	 * the converter changed each such character to {@code _}.
+	 */
+	PATH_PARAMETER_RENAMED("path-parameter-renamed",
+			"A path parameter name had a character that it does not permit, so the converter changed it to _.");
 
 	private final String code;
 
