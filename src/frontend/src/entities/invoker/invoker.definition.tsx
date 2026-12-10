@@ -386,6 +386,7 @@ export const invokerDefinition: EntityDefinition = {
                 header: `${baseKey}.wizard.modes.update.header`,
                 subheader: `${baseKey}.wizard.modes.update.subheader`,
                 successMessage: `${baseKey}.wizard.modes.update.successMessage`,
+                requiresMasterPassword: true,
             },
         },
 

@@ -4,6 +4,8 @@ import { EntityWizard } from '@/engine/entity/runtime/EntityWizard'
 import { useWizardSubmit } from './useWizardSubmit'
 import { useWizardInitialValues } from './useWizardInitialValues'
 import { WizardRecordFallback } from './WizardRecordFallback'
+import { MasterPasswordGate } from '@features/master-password'
+import { useI18n } from '@shared/i18n/hooks/useI18n'
 
 interface Props {
     entityName: string
@@ -15,7 +17,7 @@ interface Props {
     initialStepId?: string
 }
 
-export const GenericUpdateWizard: React.FC<Props> = ({
+const UpdateWizard: React.FC<Props> = ({
     entityName,
     identifier,
     initialRecord,
@@ -50,5 +52,17 @@ export const GenericUpdateWizard: React.FC<Props> = ({
             header={entity.wizard.modes?.update?.header || `${entity.name}: ${identifier}`}
             subheader={entity.wizard.modes?.update?.subheader}
         />
+    )
+}
+
+export const GenericUpdateWizard: React.FC<Props> = (props) => {
+    const { t: tCommon } = useI18n('common')
+    const entity = entityRegistry.get(props.entityName)
+    if (!entity?.wizard.modes?.update?.requiresMasterPassword) return <UpdateWizard {...props} />
+
+    return (
+        <MasterPasswordGate title={tCommon('masterPasswordGate.editRequired')}>
+            <UpdateWizard {...props} />
+        </MasterPasswordGate>
     )
 }

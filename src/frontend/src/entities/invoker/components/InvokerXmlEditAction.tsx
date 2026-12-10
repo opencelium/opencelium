@@ -8,6 +8,8 @@ import { useI18n } from '@shared/i18n/hooks/useI18n'
 import { fetchInvokerXml } from '@entities/invoker/lib/editInvokerXml'
 import { saveInvokerXml } from '@entities/invoker/lib/uploadInvoker'
 import { InvokerXmlEditorDialog } from '@entities/invoker/components/InvokerXmlEditorDialog'
+import { InvokerXmlUnlockDialog } from '@entities/invoker/components/InvokerXmlUnlockDialog'
+import { checkMasterPasswordExistsRaw, useMasterPasswordStore } from '@features/master-password'
 import type { CustomActionContext } from '@/engine/entity/EntityDefinition'
 
 /** Row action: edits the invoker's stored XML file as it is, nothing rebuilt from the JSON. */
@@ -18,8 +20,9 @@ export const InvokerXmlEditAction: React.FC<CustomActionContext> = ({
     const [isLoading, setIsLoading] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
     const [xml, setXml] = useState<string | null>(null)
+    const [isUnlocking, setIsUnlocking] = useState(false)
 
-    const open = async () => {
+    const load = async () => {
         setIsLoading(true)
         try {
             setXml(await fetchInvokerXml(rowId))
@@ -29,6 +32,19 @@ export const InvokerXmlEditAction: React.FC<CustomActionContext> = ({
         } finally {
             setIsLoading(false)
         }
+    }
+
+    const open = async () => {
+        if (!useMasterPasswordStore.getState().masterPassword) {
+            setIsLoading(true)
+            const isLocked = await checkMasterPasswordExistsRaw()
+            setIsLoading(false)
+            if (isLocked) {
+                setIsUnlocking(true)
+                return
+            }
+        }
+        await load()
     }
 
     const save = async (next: string) => {
@@ -62,6 +78,8 @@ export const InvokerXmlEditAction: React.FC<CustomActionContext> = ({
             {isFirstRow
                 ? <NewFeature id="invoker-xml-edit" tooltip={tooltip} placement={tooltipPlacement}>{button}</NewFeature>
                 : <Tooltip content={tooltip} placement={tooltipPlacement}>{button}</Tooltip>}
+            {isUnlocking && <InvokerXmlUnlockDialog name={rowId} onClose={() => setIsUnlocking(false)}
+                onUnlock={() => { setIsUnlocking(false); void load() }} />}
             {xml !== null && <InvokerXmlEditorDialog name={rowId} xml={xml} isSaving={isSaving}
                 onClose={() => setXml(null)} onSave={(next) => void save(next)} />}
         </>

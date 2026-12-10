@@ -197,6 +197,9 @@
     "updateWithoutMasterPassword": "Sie können auch ohne Master-Passwort speichern – es werden dann nur die allgemeinen Daten aktualisiert. Um die erforderlichen Anmeldedaten zu ändern, geben Sie zuerst das Master-Passwort ein.",
     "masterPasswordNotConfigured": "Sie können auch ohne Master-Passwort speichern – es werden dann nur die allgemeinen Daten aktualisiert. Um die erforderlichen Anmeldedaten zu ändern, bitten Sie einen Administrator, opencelium.connector.master-password in /backend/src/main/resources/application.yml zu setzen und das Backend neu zu starten."
   },
+  "masterPasswordGate": {
+    "editRequired": "Geben Sie das Master-Passwort ein, um diesen Eintrag zu bearbeiten."
+  },
   "hintLabel": "Hinweis",
   "importantLabel": "Wichtig",
   "errorBoundary": {

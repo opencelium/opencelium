@@ -170,6 +170,11 @@ export type WizardModeConfig = {
      * like an automatic logout) — see `updateAssistantDefinition` for the reference case.
      */
     getSuccessContent?: (formData: any) => React.ReactNode,
+    /**
+     * The wizard opens only after the master password is entered (when one is configured).
+     * A UI gate: it does not make the backend check the password.
+     */
+    requiresMasterPassword?: boolean,
 }
 
 export type WizardDefinition = {
