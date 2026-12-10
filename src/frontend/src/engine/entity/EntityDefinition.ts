@@ -263,8 +263,8 @@ export type OperationConfig = {
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
     /** Override the request URL. Receives baseUrl and (for update/delete) the identifier. */
     buildUrl?: (baseUrl: string, identifier?: string) => string;
-    /** Transform the mapped payload before it is sent. */
-    buildBody?: (payload: unknown, identifier?: string) => unknown;
+    /** Transform the mapped payload before it is sent; may be async (e.g. to read the stored record first). */
+    buildBody?: (payload: unknown, identifier?: string) => unknown | Promise<unknown>;
 };
 
 type EntityApi<TCtx = any> = {

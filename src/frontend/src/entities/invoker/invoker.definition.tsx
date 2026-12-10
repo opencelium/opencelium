@@ -20,6 +20,8 @@ import { InvokerDownloadAction } from '@entities/invoker/components/InvokerDownl
 import { InvokerXmlEditAction } from '@entities/invoker/components/InvokerXmlEditAction'
 import { pickInvokerFile, uploadInvoker } from '@entities/invoker/lib/uploadInvoker'
 import { buildInvokerXml } from '@entities/invoker/lib/invokerXml'
+import { keepStoredInvokerParts } from '@entities/invoker/lib/keepStoredInvokerParts'
+import { fetchInvokerXml } from '@entities/invoker/lib/editInvokerXml'
 import { mapInvokerToForm } from '@entities/invoker/lib/mapInvokerToForm'
 import { downloadInvoker } from '@entities/invoker/lib/downloadInvoker'
 import { installInvokersFromRepository } from '@entities/invoker/lib/installInvokersFromRepository'
@@ -112,8 +114,9 @@ export const invokerDefinition: EntityDefinition = {
             update: {
                 method: 'POST',
                 buildUrl: () => '/storage/invoker',
-                buildBody: (payload, identifier) => {
-                    const { xml } = payload as { xml: string }
+                buildBody: async (payload, identifier) => {
+                    const { name, xml: builtXml } = payload as { name: string; xml: string }
+                    const xml = keepStoredInvokerParts(builtXml, await fetchInvokerXml(identifier ?? name))
                     const body = new FormData()
                     body.append(
                         'file',
