@@ -54,8 +54,12 @@ import static org.mockito.BDDMockito.given;
  * A converted invoker that breaks a rule of the check gets each error with the line number of its old part and the
  * element path in the converted invoker, also at an item or a parameter that the converter adds. A converted invoker
  * whose XML form is larger than the limit {@code invokers.max-size-mb} gets the error {@code invoker-too-large}
- * without a line number and without an element path, also when the old file is below the limit. No log line holds a
- * text of the old file.
+ * without a line number and without an element path, also when the old file is below the limit. A converted invoker
+ * deeper than 64 levels gets the error {@code too-deep} with the line of its old part and the element path in the
+ * converted invoker, also when the old file is not that deep. No log line holds a text of the old file.
+ * <p>
+ * When the {@code success} and the {@code fail} of an old operation have the same status, the converted operation has 1
+ * response with the {@code success} body and an error condition for the field that only the {@code fail} body has.
  * The check service has no repository, so the check keeps nothing.
  * <p>
  * The slice is the slice of the check endpoint: the endpoint and each component of the check, and a mock of the read of
@@ -94,6 +98,27 @@ class LegacyCheckEndpointTest {
 
 	/** The largest number of MB that the check of that file allocates in the thread of the request. */
 	private static final long MAX_ALLOCATED_MB = 48;
+
+	/**
+	 * The number of parts of 1 letter in the text of the old array field of the file whose indexed fields pass the
+	 * limit: the old file has about 1,000,700 bytes.
+	 */
+	private static final int ARRAY_PARTS = 500_000;
+
+	/**
+	 * The largest number of MB that the check of that file allocates in the thread of the request. The read of that
+	 * file of about 1 MB, its structure check and the response alone allocate about 18 MB, measured on the machine where
+	 * the test was written. The bound refuses a converter without the stop, which builds several hundred MB, and it
+	 * leaves room for a converter that splits the whole text into its parts before it counts their bytes: about
+	 * {@value #ARRAY_PARTS} short texts and their list.
+	 */
+	private static final long MAX_ARRAY_ALLOCATED_MB = 96;
+
+	/**
+	 * The level of the body of a response in a converted invoker: {@code invoker}, {@code operations},
+	 * {@code operation}, {@code responses}, {@code response} and {@code body}.
+	 */
+	private static final int RESPONSE_BODY_LEVEL = 6;
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -346,6 +371,106 @@ class LegacyCheckEndpointTest {
 		assertThat(check).bodyJson().extractingPath("$.errors[0].code").isEqualTo("missing-test-default");
 		assertThat(check).bodyJson().extractingPath("$.errors[0].message")
 			.isEqualTo(CheckErrorCode.MISSING_TEST_DEFAULT.message());
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
+	/**
+	 * The text of the old array field has {@value #ARRAY_PARTS} parts of 1 letter between commas, in an old file of about
+	 * 1,000,700 bytes, below the limit of 1 MB. Each part becomes an indexed field with more than 30 bytes in the XML
+	 * form, so the XML form of the converted invoker has more than 15 MB. The converter counts the bytes of each indexed
+	 * field and stops above the limit, so the check stays within the bound of 5 s, and its thread allocates less than
+	 * {@value #MAX_ARRAY_ALLOCATED_MB} MB, also when it splits the whole text into its parts before it counts. Without
+	 * the stop, the {@value #ARRAY_PARTS} indexed fields and their model would need several hundred MB: an estimate of
+	 * some hundred bytes for each converted element and each field of the model. The request runs in the thread of the
+	 * test, which the 2 bounds measure. The text of the file is in the description.
+	 */
+	@Test
+	void checkGivesInvokerTooLargeWithinTheBoundsWhenTheIndexedFieldsOfAnOldArrayTextPassTheLimit(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+		String file = LegacyInvokerFiles.withArrayText(text, ARRAY_PARTS);
+		assertThat(file.getBytes(StandardCharsets.UTF_8)).as("the bytes of the old file").hasSizeLessThan(LIMIT_BYTES);
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread").isTrue();
+		long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+		MvcTestResult check = assertTimeout(Duration.ofSeconds(5), () -> check(file));
+
+		assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).as("the bytes that the check allocated")
+			.isLessThan(MAX_ARRAY_ALLOCATED_MB * 1_048_576L);
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.converted").isEqualTo(true);
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(false);
+		assertThat(check).bodyJson().doesNotHavePath("$.invoker");
+		assertThat(check).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.errors[0].code").isEqualTo("invoker-too-large");
+		assertThat(check).bodyJson().extractingPath("$.errors[0].message")
+			.isEqualTo(CheckErrorCode.INVOKER_TOO_LARGE.message());
+		assertThat(check).bodyJson().as("the line number of the error").doesNotHavePath("$.errors[0].line");
+		assertThat(check).bodyJson().as("the element path of the error").doesNotHavePath("$.errors[0].path");
+		assertThat(check).bodyJson().as("the conversion warnings").doesNotHavePath("$.warnings");
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
+	/**
+	 * The old array field {@code leaves} on the line {@value LegacyInvokerFiles#DEEP_ARRAY_LINE} is at the level 64, the
+	 * deepest level that the XML reader accepts, so the old file has no error of its depth. The converted array field
+	 * gets its {@code items} 1 level deeper, at the level 65, and the converted invoker has no other error. The error has
+	 * the line of the old array field, which the {@code items} come from, and the element path of the {@code items}: the
+	 * body of the first response is at the level 6, so the path has 1 field on each level from 7 to 64. The text of the
+	 * file is in the description.
+	 */
+	@Test
+	void checkGivesTooDeepWithTheLineOfTheOldArrayAndThePathOfItsItemsWhenAnOldArrayIsAtTheDepthLimit(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+		String file = LegacyInvokerFiles.withDeepArray(text);
+		assertThat(file.lines().toList().get(LegacyInvokerFiles.DEEP_ARRAY_LINE - 1)).as("the line of the old array")
+			.contains("name=\"leaves\" type=\"array\"");
+		assertThat(InvokerCheckRun.treeOf(file)).as("the element tree of the old file").isNotNull();
+		String itemsPath = "/invoker/operations/operation[1]/responses/response[1]/body"
+				+ "/field[1]".repeat(LegacyInvokerFiles.DEEP_ARRAY_LEVEL - RESPONSE_BODY_LEVEL) + "/items";
+
+		MvcTestResult check = check(file);
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.converted").isEqualTo(true);
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(false);
+		assertThat(check).bodyJson().doesNotHavePath("$.invoker");
+		assertThat(check).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.errors[0].code").isEqualTo("too-deep");
+		assertThat(check).bodyJson().extractingPath("$.errors[0].line").isEqualTo(LegacyInvokerFiles.DEEP_ARRAY_LINE);
+		assertThat(check).bodyJson().extractingPath("$.errors[0].path").isEqualTo(itemsPath);
+		assertThat(check).bodyJson().extractingPath("$.errors[0].message").isEqualTo(CheckErrorCode.TOO_DEEP.message());
+		assertThat(check).bodyJson().as("the conversion warnings").doesNotHavePath("$.warnings");
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
+	/**
+	 * The {@code success} and the {@code fail} of the old operation have the status 200, and only the {@code fail} body
+	 * has the field {@code error}. So the converted operation has 1 response with the {@code success} body and 1 error
+	 * condition, and its JSON form is the JSON form of the expected file. The text of the file is in the description and
+	 * in a default value of the request body. The expected file is read first, so that an error in it does not look like
+	 * an error of the converter.
+	 */
+	@Test
+	void checkGivesOneResponseWithAnErrorConditionWhenTheSuccessAndTheFailOfAnOldOperationHaveTheSameStatus(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+		String result = "{ \"valid\": true, \"converted\": true, \"invoker\": "
+				+ InvokerCheckRun.invokerOf(LegacyInvokerFiles.withSameStatusConverted(text)) + " }";
+
+		MvcTestResult check = check(LegacyInvokerFiles.withSameStatus(text));
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(true);
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses[0].errorIfs").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses[0].errorIfs[0].path")
+			.isEqualTo("body.$.error");
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses[0].errorIfs[0].exists")
+			.isEqualTo(true);
+		assertThat(check).bodyJson().isStrictlyEqualTo(result);
 		assertThat(output.getAll()).as("the log").doesNotContain(text);
 	}
 
