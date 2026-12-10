@@ -26,6 +26,28 @@
       "empty": "Das Online-Repository enthielt keine API-Definitionen zur Installation.",
       "failed_one": "{{count}} Datei konnte nicht installiert werden",
       "failed_other": "{{count}} Dateien konnten nicht installiert werden"
+    },
+    "editXml": {
+      "tooltip": "Als XML bearbeiten",
+      "title": "API-Definition als XML bearbeiten: {{name}}",
+      "loadError": "Das XML der API-Definition konnte nicht geladen werden.",
+      "success": "API-Definition gespeichert: {{name}}",
+      "error": "Die API-Definition konnte nicht gespeichert werden: {{reason}}",
+      "applyConfirm": {
+        "title": "Datei der API-Definition ersetzen?",
+        "message": "Das gespeicherte XML von {{name}} wird ersetzt. Connectoren und Workflows, die sie verwenden, arbeiten ab sofort mit der neuen Version."
+      },
+      "discard": {
+        "title": "XML-Änderungen verwerfen?",
+        "message": "Ihre nicht gespeicherten XML-Änderungen gehen verloren."
+      },
+      "problems": {
+        "syntax": "Ungültiges XML: {{reason}}",
+        "syntaxLine": "Ungültiges XML in Zeile {{line}}: {{reason}}",
+        "root": "Das Wurzelelement muss <invoker> sein.",
+        "missingName": "Das Element <name> fehlt oder ist leer.",
+        "nameChanged": "Der Name kann hier nicht geändert werden (war „{{original}}“, jetzt „{{edited}}“): Die Datei würde als zweite API-Definition gespeichert. Laden Sie sie stattdessen als neue Datei hoch."
+      }
     }
   },
   "fields": {

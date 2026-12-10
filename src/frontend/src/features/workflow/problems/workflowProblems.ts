@@ -12,6 +12,8 @@ export type WorkflowProblem =
 	| { kind: 'unknown-path'; count: number }
 	/** References whose path would not compile as JsonPath (see countInvalidReferencePaths). */
 	| { kind: 'invalid-path'; count: number }
+	/** Global references through iterators no loop around the step has (see findStrayGlobalIterators). */
+	| { kind: 'stray-iterator'; iterators: string[] }
 	| { kind: 'operator-unconfigured'; operator: 'if' | 'loop' };
 
 export type WorkflowIssue = { nodeId: string; title: string; problems: WorkflowProblem[] };
@@ -28,6 +30,8 @@ export const getProblemSeverity = (problem: WorkflowProblem): WorkflowProblemSev
 		// The backend refuses an operator without an expression anyway; catching it
 		// here only saves the round trip.
 		case 'operator-unconfigured': return 'error';
+		// A run cannot fill such an iterator in; the condition dialog refuses it too.
+		case 'stray-iterator': return 'error';
 		// A missing method or variable cannot resolve at run time. Out of scope can
 		// still be legitimate mid-edit (the provider exists, it is just not readable
 		// from here yet), so it only asks.
@@ -91,6 +95,8 @@ type Params = {
 	unknownPaths: ReadonlyMap<string, number>;
 	/** Per consumer node, see countInvalidReferencePaths. */
 	invalidPaths: ReadonlyMap<string, number>;
+	/** Per step, see findStrayGlobalIterators. */
+	strayIterators: ReadonlyMap<string, string[]>;
 	/** Live health from the connector status socket, which outranks what the node was loaded with. */
 	liveHealth: readonly ConnectorMetaDTO[] | undefined;
 };
@@ -149,7 +155,8 @@ const byPosition = (a: WorkflowNodeModel, b: WorkflowNodeModel) =>
 const countProblem = (kind: 'unknown-path' | 'invalid-path', count: number | undefined): WorkflowProblem[] =>
 	count ? [{ kind, count }] : [];
 
-export const collectWorkflowIssues = ({ nodes, bindingGraph, unknownPaths, invalidPaths, liveHealth }: Params): WorkflowIssue[] => {
+export const collectWorkflowIssues = ({ nodes, bindingGraph, unknownPaths, invalidPaths, strayIterators,
+	liveHealth }: Params): WorkflowIssue[] => {
 	const bindingProblems = bindingProblemsByNode(bindingGraph);
 	return [...nodes]
 		.filter((node) => node.data.kind !== 'comment' && !node.data.dropPlaceholder)
@@ -162,6 +169,8 @@ export const collectWorkflowIssues = ({ nodes, bindingGraph, unknownPaths, inval
 					? [{ kind: 'test-run', message: node.data.testRunFailedMessage ?? null } as const] : []),
 				...[connectorProblem(node, liveHealth), operatorProblem(node)].filter((p) => p !== null),
 				...(bindingProblems.get(node.id) ?? []),
+				...(strayIterators.get(node.id)?.length
+					? [{ kind: 'stray-iterator', iterators: strayIterators.get(node.id) ?? [] } as const] : []),
 				...countProblem('invalid-path', invalidPaths.get(node.id)),
 				...countProblem('unknown-path', unknownPaths.get(node.id)),
 			];

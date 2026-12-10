@@ -10,6 +10,20 @@ export type Invoker = {
     requiredData: Record<string, string>
 }
 
+export type InvokerRequiredDataVisibility = 'public' | 'protected' | 'private'
+
+export type InvokerRequiredDataItem = {
+    name: string
+    visibility: InvokerRequiredDataVisibility
+    value: string
+}
+
+/**
+ * An invoker with its required data as stored in the XML. The JSON `requiredData` leaves private
+ * items out and has no visibility, so a form built from it alone would drop them on save.
+ */
+export type InvokerWithStoredRequiredData = Invoker & { storedRequiredData?: InvokerRequiredDataItem[] }
+
 export type InvokerOperation = {
     name: string
     type: 'test' | string

@@ -26,6 +26,28 @@
       "empty": "The online repository had no API definitions to install.",
       "failed_one": "{{count}} file could not be installed",
       "failed_other": "{{count}} files could not be installed"
+    },
+    "editXml": {
+      "tooltip": "Edit as XML",
+      "title": "Edit API definition as XML: {{name}}",
+      "loadError": "Failed to load the XML of the API definition.",
+      "success": "API definition saved: {{name}}",
+      "error": "Failed to save the API definition: {{reason}}",
+      "applyConfirm": {
+        "title": "Replace the API definition file?",
+        "message": "The stored XML of {{name}} is replaced. Connectors and workflows that use it work with the new version from now on."
+      },
+      "discard": {
+        "title": "Discard XML changes?",
+        "message": "Your unsaved XML changes will be lost."
+      },
+      "problems": {
+        "syntax": "Invalid XML: {{reason}}",
+        "syntaxLine": "Invalid XML on line {{line}}: {{reason}}",
+        "root": "The root element must be <invoker>.",
+        "missingName": "The <name> element is missing or empty.",
+        "nameChanged": "The name cannot be changed here (it was \"{{original}}\", now \"{{edited}}\"): the file would be stored as a second API definition. Upload it as a new file instead."
+      }
     }
   },
   "fields": {

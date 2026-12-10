@@ -1,4 +1,4 @@
-import { Input as AntInputBase } from 'antd';
+import { Input as AntInputBase, Space } from 'antd';
 import type { InputRef } from 'antd';
 import type { InputProps } from './Input.types';
 import './input.ant.css';
@@ -43,16 +43,21 @@ export const AntInput = forwardRef<HTMLInputElement, InputProps>((props, ref) =>
         status: error ? 'error' as const : undefined,
         className: 'ant-input-custom',
         disabled: disabled || readOnly,
-        addonAfter: rightSlot,
-        addonBefore: leftSlot,
     };
+    const field = type === 'password'
+        ? <AntInputBase.Password {...inputProps} ref={setInputRef}/>
+        : <AntInputBase {...inputProps} type={type} ref={setInputRef}/>;
+    const addonProps = { disabled: disabled || readOnly, status: inputProps.status };
 
     return (
         <div style={{width: '100%', position: 'relative'}}>
-            {type === 'password' ? (
-                <AntInputBase.Password {...inputProps} ref={setInputRef}/>
-            ) : (
-                <AntInputBase {...inputProps} type={type} ref={setInputRef}/>
+            {leftSlot == null && rightSlot == null ? field : (
+                // antd 6 deprecates addonBefore/addonAfter; it warns on the mere key.
+                <Space.Compact style={{width: '100%'}}>
+                    {leftSlot != null && <Space.Addon {...addonProps}>{leftSlot}</Space.Addon>}
+                    {field}
+                    {rightSlot != null && <Space.Addon {...addonProps}>{rightSlot}</Space.Addon>}
+                </Space.Compact>
             )}
             {isLoading && <div style={{position: 'absolute', right: 10, top: 6}}>
                 <Loading inline size={'sm'}/>

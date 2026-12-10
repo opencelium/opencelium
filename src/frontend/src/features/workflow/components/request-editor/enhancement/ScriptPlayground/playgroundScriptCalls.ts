@@ -86,11 +86,35 @@ export function splitRunWrites(result: ScriptRunResult | null): { result: Script
 	return { result: { ...result, output }, writes };
 }
 
-/** The part of a global's value a reference with a path (`.a.b[0]`) points at, null when it leads nowhere. */
+type PathStep = { kind: 'key'; key: string } | { kind: 'index'; index: number } | { kind: 'iterator' };
+
+// The steps of the shared reference grammar: `.field`, `[0]`, `['key']` / `["key"]`, and `[i]` or
+// a trailing `[k]~`, the iterator of a loop, which only a run can fill in.
+const PATH_STEP_RE = /\.([A-Za-z0-9_-]+)|\[(\d+)\]|\[([A-Za-z])\]|\['([^'\]{}]*)'\]|\["([^"\]{}]*)"\]/g;
+
+function globalPathSteps(path: string): PathStep[] {
+	return Array.from(path.matchAll(PATH_STEP_RE), ([, field, index, , single, double]): PathStep => {
+		if (index !== undefined) return { kind: 'index', index: Number(index) };
+		if (field !== undefined) return { kind: 'key', key: field };
+		const quoted = single ?? double;
+		return quoted !== undefined ? { kind: 'key', key: quoted } : { kind: 'iterator' };
+	});
+}
+
+/** The part of a global's value a reference with a path (`.a.b[0]`, `['eu-west']`) points at, null when it leads nowhere or names a loop iterator. */
 export function resolveGlobalPath(value: JsonValue, path: string): JsonValue {
-	const steps = Array.from(path.matchAll(/\.([A-Za-z0-9_-]+)|\[(\d+)\]/g), (match) => match[1] ?? Number(match[2]));
-	return steps.reduce<JsonValue>((current, step) => {
-		if (typeof step === 'number') return Array.isArray(current) ? current[step] ?? null : null;
-		return current && typeof current === 'object' && !Array.isArray(current) ? current[step] ?? null : null;
+	return globalPathSteps(path).reduce<JsonValue>((current, step) => {
+		switch (step.kind) {
+			case 'index':
+				return Array.isArray(current) ? current[step.index] ?? null : null;
+			case 'key':
+				return current && typeof current === 'object' && !Array.isArray(current) ? current[step.key] ?? null : null;
+			case 'iterator':
+				return null;
+			default: {
+				const _exhaustive: never = step;
+				return _exhaustive;
+			}
+		}
 	}, value);
 }

@@ -2,6 +2,7 @@ import { Trans } from 'react-i18next'
 import { Button } from '@shared/ui/primitives/Button'
 import { useGetActiveSubscriptionQuery } from '@entities/subscription/api/subscriptionApi'
 import { useI18n } from '@shared/i18n/hooks/useI18n'
+import { isUnlimitedOperations } from '@entities/subscription/model/operationLimit'
 import './onboardingLicense.css'
 
 const SERVICE_PORTAL_URL = 'https://service.opencelium.io/login'
@@ -22,6 +23,7 @@ export function OnboardingLicenseContent({ onOpenLicensePage }: { onOpenLicenseP
     const { data: subscription } = useGetActiveSubscriptionQuery()
     const total = subscription?.totalOperationUsage ?? FREE_PLAN_OPERATIONS
     const used = subscription?.currentOperationUsage ?? 0
+    const unlimited = isUnlimitedOperations(subscription?.totalOperationUsage)
     const percent = Math.min(100, Math.max(0, total > 0 ? (used / total) * 100 : 0))
 
     return (
@@ -36,7 +38,7 @@ export function OnboardingLicenseContent({ onOpenLicensePage }: { onOpenLicenseP
                         <dt>{t('content.license.type')}</dt>
                         <dd>{subscription?.type ?? t('content.license.free')}</dd>
                         <dt>{t('content.license.operations')}</dt>
-                        <dd>{total.toLocaleString()}</dd>
+                        <dd>{unlimited ? t('content.license.unlimited') : total.toLocaleString()}</dd>
                         <dt>{t('content.license.expiration')}</dt>
                         <dd>{subscription?.endDate ? new Date(subscription.endDate).toLocaleDateString() : '∞'}</dd>
                     </dl>
@@ -60,8 +62,14 @@ export function OnboardingLicenseContent({ onOpenLicensePage }: { onOpenLicenseP
             </div>
             <div className="onboarding-license__usage">
                 <span>{t('content.license.thisMonth')}</span>
-                <small>{t('content.license.usage', { used: used.toLocaleString(), total: total.toLocaleString() })}</small>
-                <i><b style={{ width: `${percent}%` }} /></i>
+                {unlimited ? (
+                    <small>{t('content.license.unlimitedUsage', { used: used.toLocaleString() })}</small>
+                ) : (
+                    <>
+                        <small>{t('content.license.usage', { used: used.toLocaleString(), total: total.toLocaleString() })}</small>
+                        <i><b style={{ width: `${percent}%` }} /></i>
+                    </>
+                )}
             </div>
         </div>
     )

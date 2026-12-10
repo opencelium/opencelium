@@ -613,7 +613,10 @@
     "constant": "Konstante",
     "selectMethodFirst": "Zuerst Methode auswählen",
     "selectConnector": "Konnektor auswählen...",
-    "noPreviousMethods": "Keine vorherigen Methoden"
+    "noPreviousMethods": "Keine vorherigen Methoden",
+    "globalPath": "Pfad, z. B. .neue_geraete[i].hostname",
+    "globalPathHint": "Optionaler Pfad in den Wert der Variablen: .feld, [0], ['schlüssel'], [i] für den Iterator einer umgebenden Schleife und [k]~ für den aktuellen Teil einer Aufteilung.",
+    "globalPathStrayIterator": "{{iterators}} ist kein Iterator einer Schleife um diesen Schritt, ein Lauf kann ihn also nicht einsetzen. Eine Schleife kann ihren eigenen Iterator nicht in ihrer Quelle verwenden."
   },
   "conditionBuilder": {
     "dialogTitleIf": "IF-Bedingung",
@@ -1098,7 +1101,9 @@
       "unknownPath": "{{count}} Feldverknüpfungen lesen ein Feld, das die Antwort der Methode nicht deklariert",
       "unknownPath_one": "{{count}} Feldverknüpfung liest ein Feld, das die Antwort der Methode nicht deklariert",
       "invalidPath": "{{count}} Referenzen haben einen Pfad, der kein gültiger JsonPath ist",
-      "invalidPath_one": "{{count}} Referenz hat einen Pfad, der kein gültiger JsonPath ist"
+      "invalidPath_one": "{{count}} Referenz hat einen Pfad, der kein gültiger JsonPath ist",
+      "strayIterator": "Globale Referenzen verwenden {{iterators}}, die keine Iteratoren einer Schleife um diesen Schritt sind, ein Lauf kann sie also nicht einsetzen",
+      "strayIterator_one": "Globale Referenz verwendet {{iterators}}, das kein Iterator einer Schleife um diesen Schritt ist, ein Lauf kann ihn also nicht einsetzen"
     },
     "showDetails": "Fehlerdetails anzeigen",
     "hideDetails": "Fehlerdetails ausblenden"
@@ -1265,7 +1270,9 @@
         "xml": "XML",
         "urlencoded": "x-www-form-urlencoded"
       },
-      "lastValidSent": "Der letzte gültige Body wird gesendet."
+      "lastValidSent": "Der letzte gültige Body wird gesendet.",
+      "emptyObject": "Sendet ein leeres JSON-Objekt: {}",
+      "emptyBody": "Der Body ist leer."
     },
     "response": {
       "title": "Antwort",
@@ -1686,5 +1693,16 @@
     "queue": "Läuft immer nur einmal gleichzeitig: Ein zweiter Start wartet, bis die laufende Ausführung endet (wegen {{names}}).",
     "refuse": "Läuft immer nur einmal gleichzeitig: Ein zweiter Start wird abgelehnt (wegen {{names}}).",
     "hint": "Festgelegt durch das Verhalten bei laufender Ausführung dieser veränderbaren globalen Variablen, nicht durch den Workflow."
+  },
+  "requestBody": {
+    "label": "Request-Body",
+    "none": "Kein Body",
+    "body": "Body",
+    "noneNote": "Diese Anfrage wird ohne Body gesendet.",
+    "noneHint": "Wählen Sie Body, um Felder zu senden, oder ein leeres JSON-Objekt {}, wenn die API eines erwartet.",
+    "removeConfirm": {
+      "title": "Anfrage ohne Body senden?",
+      "message": "Die Body-Felder und die Referenzen darin werden aus diesem Schritt entfernt."
+    }
   }
 }

@@ -1,13 +1,15 @@
-import type { Invoker } from '@entities/invoker/model/types'
+import type { InvokerRequiredDataItem, InvokerWithStoredRequiredData } from '@entities/invoker/model/types'
 
-export function mapInvokerToForm(model: Invoker) {
-    const requiredData = Object.entries(model.requiredData ?? {}).map(([key, value]) => ({
-        name: key,
-        visibility: 'public' as const,
-        value: value ?? '',
-    }))
+export function mapInvokerToForm(model: InvokerWithStoredRequiredData) {
+    const { storedRequiredData, ...invoker } = model
+    const requiredData: InvokerRequiredDataItem[] = storedRequiredData
+        ?? Object.entries(invoker.requiredData ?? {}).map(([key, value]) => ({
+            name: key,
+            visibility: 'public',
+            value: value ?? '',
+        }))
 
-    const operations = (model.operations ?? []).map((op) => ({
+    const operations = (invoker.operations ?? []).map((op) => ({
         name: op.name ?? '',
         endpoint: op.request?.endpoint ?? '',
         method: op.request?.method ?? 'GET',
@@ -40,7 +42,7 @@ export function mapInvokerToForm(model: Invoker) {
     }))
 
     return {
-        ...model,
+        ...invoker,
         requiredData,
         operations,
     }
