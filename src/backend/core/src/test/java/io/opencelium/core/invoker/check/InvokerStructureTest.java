@@ -35,8 +35,7 @@ import static org.mockito.Mockito.mock;
  * <p>
  * The line of an error is the line where the start tag of its element ends: for an attribute the element of the
  * attribute, and for a missing element its parent. An unknown element gives 1 error, and its attributes and its content
- * give none. A file without the attribute {@code formatVersion} gets only that error. The errors are in the order of
- * the file, and the check result has 100 errors or less: the first 100.
+ * give none. The errors are in the order of the file, and the check result has 100 errors or less: the first 100.
  * <p>
  * The optional element {@code authentication} holds 1 or more authentication steps. A step is an operation whose name
  * is optional; an operation of the element {@code operations} keeps its mandatory name. An item has the optional
@@ -200,23 +199,6 @@ class InvokerStructureTest {
 						OPERATION_2 + "/request/body/@contentType"),
 				arguments("the status of a response", "        <response status=\"201\"/>", "        <response/>", 36,
 						OPERATION_2 + "/responses/response[1]/@status"));
-	}
-
-	/** The legacy invoker format has no attribute {@code formatVersion}; its conversion is outside the check. */
-	@Test
-	void checkGivesOnlyMissingAttributeAtTheFormatVersionWhenTheRootHasNoFormatVersion() {
-		String file = example("<invoker formatVersion=\"1\">", "<invoker>");
-
-		assertThat(errorsOf(file)).containsExactly(new Found(1, "/invoker/@formatVersion", "missing-attribute"));
-	}
-
-	@Test
-	void checkStopsAfterTheMissingFormatVersionWhenTheFileHasOtherErrorsToo() {
-		String file = example("<invoker formatVersion=\"1\">", "<invoker color=\"blue\">")
-			.replace("  <name>Example Desk</name>\n", "")
-			.replace("method=\"GET\"", "method=\"FETCH\"");
-
-		assertThat(errorsOf(file)).containsExactly(new Found(1, "/invoker/@formatVersion", "missing-attribute"));
 	}
 
 	@ParameterizedTest(name = "{0}")

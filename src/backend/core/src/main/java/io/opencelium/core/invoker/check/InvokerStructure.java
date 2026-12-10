@@ -34,9 +34,8 @@ import io.opencelium.core.invoker.XmlElement;
  * <p>
  * The errors are in the order of the file, and the examination stops at {@value CheckResult#MAX_ERRORS} errors. The
  * line of an error is the line of the element that it names, and the line of the parent for a missing element. An
- * unknown element gives 1 error, and its attributes and its content are not examined. A file whose root element has no
- * version attribute gets only that error, because the description of its format is not known. No error holds a value
- * of the file, because a value can be a credential.
+ * unknown element gives 1 error, and its attributes and its content are not examined. No error holds a value of the
+ * file, because a value can be a credential.
  * <p>
  * The class is a rule set without state, input or output and without a clock, so the service builds it from the
  * constant description of the format: no test needs to control it.
@@ -61,10 +60,6 @@ final class InvokerStructure {
 		String path = "/" + root.name();
 		if (!root.name().equals(description.name())) {
 			return List.of(new CheckError(root.line(), path, CheckErrorCode.UNKNOWN_ELEMENT));
-		}
-		if (root.attribute(InvokerFormat.VERSION_ATTRIBUTE) == null) {
-			return List.of(new CheckError(root.line(), ElementPaths.attribute(path, InvokerFormat.VERSION_ATTRIBUTE),
-					CheckErrorCode.MISSING_ATTRIBUTE));
 		}
 		List<CheckError> errors = new ArrayList<>();
 		examine(root, description, path, errors);

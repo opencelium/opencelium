@@ -81,7 +81,8 @@ final class InvokerService {
 	}
 
 	/**
-	 * The size limit is read once for the whole upload, so that 1 limit applies to each file of it. The files are read
+	 * The size limit of the files is read once for the whole upload, so that 1 limit applies to the size of each file of
+	 * it. The check of an old file reads the setting again for the size of its converted invoker. The files are read
 	 * once, 1 at a time, and the service keeps none of them after its result: the files of a ZIP file are in memory
 	 * 1 at a time.
 	 *
