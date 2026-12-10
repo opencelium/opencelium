@@ -64,6 +64,7 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             goBack: string
             goHome: string
             entity: string
+            entityIncomplete: string
         }
         onlineFeature: {
             offline: string

@@ -273,6 +273,12 @@ type EntityApi<TCtx = any> = {
     primaryKey?: string;     // Field used to build the URL on PUT/DELETE (usually 'id' or 'uuid')
     resolveIdentifier: (input: string) => Promise<string[]>;
     mapToForm?: (data: any) => any;
+    /**
+     * Completes a fetched record before the update / view wizard maps it to the form, for data the
+     * GET response leaves out. While it runs the wizard waits; if it fails the wizard is not shown,
+     * so a save cannot write back the incomplete record.
+     */
+    completeRecord?: (record: unknown) => Promise<unknown>;
     mapToApi?: ({mode, data}: {mode: Mode, data: any}) => any;
     getHeaders?: ({mode}: {mode: Mode}) => Record<string, string>,
     actions?: Record<string, ApiAction<TCtx>>;

@@ -1,7 +1,9 @@
-import React, { useMemo } from 'react'
+import React from 'react'
 import { entityRegistry } from '@/engine/entity/EntityRegistry'
 import { EntityWizard } from '@/engine/entity/runtime/EntityWizard'
 import { useWizardSubmit } from './useWizardSubmit'
+import { useWizardInitialValues } from './useWizardInitialValues'
+import { WizardRecordFallback } from './WizardRecordFallback'
 
 interface Props {
     entityName: string
@@ -25,10 +27,7 @@ export const GenericUpdateWizard: React.FC<Props> = ({
     const entity = entityRegistry.get(entityName)
     if (!entity) throw new Error(`Entity "${entityName}" not found in registry`)
 
-    const initialValues = useMemo(() => {
-        if (!initialRecord || !entity.api) return undefined
-        return entity.api.mapToForm ? entity.api.mapToForm(initialRecord) : initialRecord
-    }, [initialRecord, entity])
+    const values = useWizardInitialValues(entity, initialRecord)
 
     const submit = useWizardSubmit({ entityName, mode: 'update', identifier })
 
@@ -37,11 +36,13 @@ export const GenericUpdateWizard: React.FC<Props> = ({
         onSuccess?.()
     }
 
+    if (values.status !== 'ready') return <WizardRecordFallback state={values} />
+
     return (
         <EntityWizard
             entityName={entityName}
             mode="update"
-            initialValues={initialValues}
+            initialValues={values.initialValues}
             onSubmit={handleSubmit}
             skipSuccessState={skipSuccessState}
             hideRecommendations={hideRecommendations}

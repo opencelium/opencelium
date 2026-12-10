@@ -221,7 +221,8 @@
     "subtitle": "Die gesuchte Seite existiert nicht oder wurde möglicherweise verschoben.",
     "goBack": "Zurück",
     "goHome": "Zum Dashboard",
-    "entity": "Dieser Eintrag wurde nicht gefunden. Möglicherweise wurde er gelöscht."
+    "entity": "Dieser Eintrag wurde nicht gefunden. Möglicherweise wurde er gelöscht.",
+    "entityIncomplete": "Dieser Eintrag konnte nicht vollständig geladen werden. Eine Bearbeitung könnte jetzt Daten verlieren, daher wird er nicht angezeigt. Versuchen Sie es später erneut."
   },
   "accessDenied": {
     "title": "Zugriff verweigert",
