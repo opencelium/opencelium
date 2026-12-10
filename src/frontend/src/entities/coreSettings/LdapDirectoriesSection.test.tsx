@@ -1,0 +1,172 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+const state = vi.hoisted(() => ({ roles: ['ADMIN'] as string[] }))
+vi.mock('@features/auth/useAuth', () => ({ useAuth: () => ({ normalizedUser: { roles: state.roles } }) }))
+vi.mock('@features/auth/core/session', () => ({ coreRequest: vi.fn() }))
+vi.mock('@shared/ui/feedback/notifyError', () => ({ notifyError: vi.fn() }))
+const translate = (key: string) => key
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate }) }))
+import { coreRequest } from '@features/auth/core/session'
+import { ApiFetchError } from '@shared/api/apiFetch'
+import CoreSettingsPage from './CoreSettingsPage'
+import { newLdapDirectory, prepareLdap } from './ldapSettings'
+import type { LdapDirectory } from './ldapSettings'
+const directory: LdapDirectory = { id: 'corp', 'server-urls': ['ldaps://directory.test:636'], 'bind-dn': 'cn=reader,dc=test', 'bind-password': '****', 'user-search-base': 'ou=people,dc=test', 'user-search-filter': '(uid={0})', 'username-attribute': 'uid', 'email-attribute': 'mail', 'plain-ldap': false, 'timeout-seconds': 5 }
+const templates = { ldap: { directories: {
+    id: { default: null, example: 'example-directory' },
+    'server-urls': { default: null, example: ['ldaps://example.test:636'] },
+    'bind-password': { default: null, example: null },
+    'plain-ldap': { default: false, example: false },
+    'timeout-seconds': { default: 7, example: 9 },
+} } }
+const response = { broker: { host: 'localhost', port: 5672 }, oidc: { providers: [] }, ldap: { directories: [directory] } }
+const path = (key: string, index = 0) => `ldap.directories[${index}].${key}`
+const patchCalls = () => vi.mocked(coreRequest).mock.calls.filter(call => call[1] === 'PATCH')
+beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    state.roles = ['ADMIN']
+    Object.defineProperty(window, 'matchMedia', { configurable: true, value: vi.fn(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() })) })
+    vi.mocked(coreRequest).mockReset().mockImplementation(async url => url === '/settings/templates' ? templates : response)
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+describe('LDAP settings', () => {
+    it('loads grouped settings and templates without displaying the stored secret', async () => {
+        render(<CoreSettingsPage />)
+        expect(await screen.findByTestId(path('id'))).toHaveValue('corp')
+        expect(screen.getByTestId(path('bind-password'))).toHaveValue('')
+        expect(screen.getByTestId(path('bind-password'))).toHaveAttribute('type', 'password')
+        expect(coreRequest).toHaveBeenCalledWith('/settings/templates')
+    })
+    it('uses template examples and defaults when adding an item', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.click(await screen.findByTestId('ldap-add'))
+        expect(screen.getByTestId(path('id', 1))).toHaveAttribute('placeholder', 'example-directory')
+        expect(screen.getByTestId(path('server-urls', 1))).toHaveAttribute('placeholder', 'ldaps://example.test:636')
+        expect(screen.getByTestId(path('timeout-seconds', 1))).toHaveValue('7')
+        expect(screen.getByTestId(path('timeout-seconds', 1))).toHaveAttribute('placeholder', '9')
+    })
+    it('keeps the stored password by omitting it from the nested patch', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('bind-dn')), { target: { value: 'cn=new,dc=test' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()).toHaveLength(1))
+        const saved = patchCalls()[0]?.[2] as typeof response
+        expect(saved.ldap.directories[0]).toMatchObject({ id: 'corp', 'bind-dn': 'cn=new,dc=test' })
+        expect(Object.hasOwn(saved.ldap.directories[0]!, 'bind-password')).toBe(false)
+        expect(Object.keys(saved)).toEqual(['ldap'])
+    })
+    it('adds and saves a complete new directory', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.click(await screen.findByTestId('ldap-add'))
+        for (const [key, value] of Object.entries(directory)) {
+            if (key === 'plain-ldap' || key === 'timeout-seconds') continue
+            fireEvent.change(screen.getByTestId(path(key, 1)), { target: { value: key === 'id' ? 'other' : key === 'bind-password' ? 'test-secret' : Array.isArray(value) ? value.join('\n') : value } })
+        }
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()).toHaveLength(1))
+        expect((patchCalls()[0]?.[2] as typeof response).ldap.directories).toHaveLength(2)
+    })
+    it('blocks the mask and requires a password after changing server URLs', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('bind-password')), { target: { value: '****' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        expect(await screen.findByText('settings.masked')).toBeInTheDocument()
+        fireEvent.change(screen.getByTestId(path('bind-password')), { target: { value: '' } })
+        fireEvent.change(screen.getByTestId(path('server-urls')), { target: { value: 'ldaps://other.test' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        expect(await screen.findByText('settings.ldap.passwordRequired')).toBeInTheDocument()
+        expect(patchCalls()).toHaveLength(0)
+        fireEvent.change(screen.getByTestId(path('bind-password')), { target: { value: 'replacement-secret' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()).toHaveLength(1))
+    })
+    it('warns about unencrypted URLs and the plain LDAP option', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('server-urls')), { target: { value: 'ldap://directory.test' } })
+        expect(screen.getByTestId('ldap-directory-0-warning')).toBeInTheDocument()
+        fireEvent.change(screen.getByTestId(path('server-urls')), { target: { value: 'ldaps://directory.test' } })
+        expect(screen.queryByTestId('ldap-directory-0-warning')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByTestId(path('plain-ldap')))
+        expect(screen.getByTestId('ldap-directory-0-warning')).toBeInTheDocument()
+    })
+    it.each(['ldap-bind-refused', 'no-ldap-server'])('shows %s on the directory without losing edits', async problem => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('bind-dn')), { target: { value: 'cn=edited,dc=test' } })
+        vi.mocked(coreRequest).mockRejectedValueOnce(new ApiFetchError('invalid', { status: 400, code: 'invalid-settings', body: { errors: [{ key: 'ldap.directories', problem }] } }))
+        fireEvent.click(screen.getByTestId('settings-save'))
+        expect(await screen.findByTestId('ldap-directory-0-error')).toHaveTextContent(problem === 'ldap-bind-refused' ? 'settings.ldap.bindRefused' : 'settings.ldap.noServer')
+        expect(screen.getByTestId(path('bind-dn'))).toHaveValue('cn=edited,dc=test')
+        expect(vi.mocked(coreRequest).mock.calls.filter(call => call[0] === '/settings' && !call[1])).toHaveLength(1)
+    })
+    it('maps dotted backend errors to the matching field', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('bind-dn')), { target: { value: 'cn=edited,dc=test' } })
+        vi.mocked(coreRequest).mockRejectedValueOnce(new ApiFetchError('invalid', { status: 400, code: 'invalid-settings', body: { errors: [{ key: 'ldap.directories.0.bind-dn', problem: 'invalid-value' }] } }))
+        fireEvent.click(screen.getByTestId('settings-save'))
+        expect(await screen.findByText('settings.invalidValue')).toBeInTheDocument()
+    })
+    it('validates visible inputs before making a request', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('server-urls')), { target: { value: 'https://invalid.test' } })
+        fireEvent.change(screen.getByTestId(path('user-search-filter')), { target: { value: '(uid=someone)' } })
+        fireEvent.change(screen.getByTestId(path('timeout-seconds')), { target: { value: '' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        expect(await screen.findByText('settings.ldap.invalidUrl')).toBeInTheDocument()
+        expect(screen.getByText('settings.ldap.invalidFilter')).toBeInTheDocument()
+        expect(screen.getByText('settings.ldap.invalidTimeout')).toBeInTheDocument()
+        expect(patchCalls()).toHaveLength(0)
+    })
+    it('saves broker edits using the grouped contract without sending LDAP secrets', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId('broker.port'), { target: { value: '6000' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()[0]?.[2]).toEqual({ broker: { port: 6000 } }))
+    })
+    it('removes items and resets with nested null', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.click(await screen.findByTestId('ldap-directory-0-remove'))
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()[0]?.[2]).toEqual({ ldap: { directories: [] } }))
+        await screen.findByTestId(path('id'))
+        fireEvent.click(screen.getByTestId('ldap-reset'))
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()[1]?.[2]).toEqual({ ldap: { directories: null } }))
+    })
+    it('does not show or load LDAP for non-admins', () => {
+        state.roles = []
+        render(<CoreSettingsPage />)
+        expect(screen.queryByTestId('ldap-directories')).not.toBeInTheDocument()
+        expect(coreRequest).not.toHaveBeenCalled()
+    })
+    it('hides LDAP when cloud installation settings are refused', async () => {
+        vi.mocked(coreRequest).mockRejectedValue(new ApiFetchError('Forbidden', { status: 403 }))
+        render(<CoreSettingsPage />)
+        await screen.findByTestId('settings-access-denied')
+        expect(screen.queryByTestId('ldap-directories')).not.toBeInTheDocument()
+    })
+    it('shows a load failure when templates cannot be loaded', async () => {
+        vi.mocked(coreRequest).mockImplementation(async url => { if (url === '/settings/templates') throw new Error('Offline'); return response })
+        render(<CoreSettingsPage />)
+        expect(await screen.findByTestId('settings-load-error')).toBeInTheDocument()
+    })
+})
+describe('LDAP validation', () => {
+    it.each([
+        ['server-urls', ['https://directory.test']], ['server-urls', []], ['server-urls', ['ldap://']],
+        ['user-search-filter', '(uid=admin)'], ['timeout-seconds', 0], ['timeout-seconds', 31], ['timeout-seconds', 1.5], ['timeout-seconds', null],
+        ['id', ''], ['id', 'a'.repeat(41)], ['username-attribute', 'a'.repeat(256)], ['bind-dn', ''],
+    ])('rejects invalid %s (%j)', (key, value) => {
+        const result = prepareLdap([{ ...directory, 'bind-password': '', [key]: value }], [directory], translate)
+        expect(result.errors[path(key as string)]).toBeTruthy()
+    })
+    it('rejects duplicate IDs and new items without passwords', () => {
+        expect(prepareLdap([directory, directory], [directory], translate).errors[path('id', 1)]).toBe('settings.ldap.uniqueId')
+        expect(prepareLdap([{ ...directory, id: 'new', 'bind-password': '' }], [directory], translate).errors[path('bind-password')]).toBe('settings.ldap.passwordRequired')
+    })
+    it('does not use examples as values or copy secret defaults', () => {
+        const created = newLdapDirectory(templates.ldap.directories)
+        expect(created.id).toBe('')
+        expect(created['bind-password']).toBeUndefined()
+        expect(created['timeout-seconds']).toBe(7)
+    })
+})
