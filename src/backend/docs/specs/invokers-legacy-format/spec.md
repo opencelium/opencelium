@@ -4,7 +4,7 @@
 As an OpenCelium user with invoker files of OpenCelium 5, I want core to convert them at the upload, so that I can use my invokers without manual changes.
 
 ## Context
-The self-host installations of OpenCelium 5 keep their invoker files in the folder `runtime/invoker`, in another format. The migration tool also needs the conversion. Sections 3.4 and 6.1 of the architecture document apply.
+OpenCelium 5 keeps its invoker files in another format. Sections 3.4 and 6.1 of the architecture document apply.
 
 ## Scope
 An **old invoker file** has the root element `invoker` without the attribute `formatVersion`. The **converter** makes an invoker of `formatVersion` 1 from it, in memory:
@@ -20,7 +20,7 @@ An **old invoker file** has the root element `invoker` without the attribute `fo
 1. The converted invoker breaks a rule of the check. The error has the line number of the old part and the element path of the converted invoker.
 2. Its XML form is larger than the limit `invokers.max-size-mb` (invokers-edit spec): no line number, no element path.
 
-**Conversion warnings.** The converter gives a **conversion warning** only where a rule below names a warning. Core keeps the invoker. A warning has the line number and the element path of the old part, a code and a fixed message. The conversion warnings and `name-in-use` are in 1 list. A result has 100 conversion warnings or less.
+**Conversion warnings.** The converter gives a **conversion warning** only where a rule below names a warning. Core keeps the invoker. A warning has the line number and the element path of the old part, a code and a fixed message. The conversion warnings and `name-in-use` are in 1 list. A result has 100 conversion warnings or less: the first 100. A result without a warning has no field `warnings`.
 
 Each rule below gives the converted part of an old part. A part that no rule names keeps its name and its value.
 

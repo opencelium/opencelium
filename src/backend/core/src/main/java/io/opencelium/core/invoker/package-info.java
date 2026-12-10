@@ -3,12 +3,14 @@
  * read of an invoker, and the download of invokers as 1 XML file or 1 ZIP file of XML files.
  * <p>
  * This package holds what 2 or more parts of the feature use: the setting and the limits, the check result with its
- * error codes, the element tree of a file and the model that comes from it, the kind of a body, the text of a default
- * value, and the error responses. Each part is in a sub-package, and this package uses none of them. Another part uses
- * only the entry class of a part:
+ * error codes and its conversion warnings, the element tree of a file and the model that comes from it, the kind of a
+ * body, the text of a default value, and the error responses. Each part is in a sub-package, and this package uses none
+ * of them. Another part uses only the entry class of a part:
  * <ul>
- * <li>{@code check}, entry {@code InvokerCheckService}: reads 1 invoker file, examines its structure, and builds its
- * model.</li>
+ * <li>{@code check}, entry {@code InvokerCheckService}: reads 1 invoker file, converts an old invoker file, examines
+ * its structure, and builds its model.</li>
+ * <li>{@code legacy}, entry {@code LegacyInvokerConverter}: makes the element tree of an invoker of the current format
+ * from the element tree of an old invoker file, and gives the conversion warnings.</li>
  * <li>{@code rules}, entry {@code InvokerRules}: examines the model against the rules of the format.</li>
  * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
  * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers of an owner, and finds

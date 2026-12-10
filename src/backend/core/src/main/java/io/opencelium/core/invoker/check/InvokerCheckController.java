@@ -22,6 +22,7 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.CheckResult;
 import io.opencelium.core.invoker.ErrorField;
 import io.opencelium.core.invoker.InvokerError;
+import io.opencelium.core.invoker.WarningField;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 
 /**
@@ -90,19 +91,26 @@ class InvokerCheckController {
 	}
 
 	/**
-	 * The JSON form of a check result: {@code invoker} is only in the result of a valid file, and {@code errors} is
-	 * only in the result of a file with errors.
+	 * The JSON form of a check result: {@code invoker} is only in the result of a valid file, {@code errors} is only in
+	 * the result of a file with errors, {@code converted} is only in the result of an old invoker file that core
+	 * converted, and {@code warnings} is only in the result of a converted file that has conversion warnings.
 	 *
-	 * @param valid   {@code true} when the file has no error
-	 * @param invoker the JSON form of the invoker
-	 * @param errors  the errors of the file
+	 * @param valid     {@code true} when the file has no error
+	 * @param converted {@code true} when the file is an old invoker file and the result is about its converted invoker
+	 * @param invoker   the JSON form of the invoker
+	 * @param warnings  the conversion warnings
+	 * @param errors    the errors of the file
 	 */
-	record CheckResponse(boolean valid, @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> invoker,
+	record CheckResponse(boolean valid, @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean converted,
+			@JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> invoker,
+			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<WarningField> warnings,
 			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<ErrorField> errors) {
 
 		static CheckResponse of(CheckResult result) {
 			Map<String, Object> invoker = result.valid() ? InvokerJsonForm.of(result.invoker()) : null;
-			return new CheckResponse(result.valid(), invoker, result.errors().stream().map(ErrorField::of).toList());
+			return new CheckResponse(result.valid(), result.converted(), invoker,
+					result.warnings().stream().map(WarningField::of).toList(),
+					result.errors().stream().map(ErrorField::of).toList());
 		}
 
 		/**
@@ -111,8 +119,9 @@ class InvokerCheckController {
 		 */
 		@Override
 		public String toString() {
-			return "CheckResponse[valid=" + valid + ", invoker=" + (invoker == null ? "absent" : "present")
-					+ ", errors=" + errors.size() + "]";
+			return "CheckResponse[valid=" + valid + ", converted=" + converted + ", invoker="
+					+ (invoker == null ? "absent" : "present") + ", warnings=" + warnings.size() + ", errors="
+					+ errors.size() + "]";
 		}
 
 	}

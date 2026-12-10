@@ -86,7 +86,7 @@ The test of the warning codes compares the list with a fixed text, the same as t
 |---|---|
 | A value of an old file goes into an exception text or a log line. | The converter puts no text of the file into an exception. The tests of ILF-01 to ILF-03 read the application log. |
 | The second pass changes the tree after the structure check. | The whole check runs again after the second pass, so the result comes only from the normal check. |
-| The converted tree is larger than the old file. | The old file is at most `invokers.max-size-mb`, and the upload converts 1 file at a time. The check service keeps no tree after the model. |
+| The converted tree is larger than the old file. | The converter counts the bytes that it adds to the XML form, and it stops when the count is larger than `invokers.max-size-mb`. Each rule that adds elements, for example a step item or an indexed field, adds its bytes to this count. The upload converts 1 file at a time, and the check service keeps no tree after the model. |
 | The XML parser is not aware of namespaces, so an `xmlns:` attribute can arrive in another form. | A unit test of ILF-07 reads an XML body with a namespace from a real old file. |
 | An expected file repeats a defect of the converter (decision 6). | The reviewer examines 1 operation of each kind in each expected file against the spec. The unit tests of each rule stay independent. |
 | A sample file holds a credential. | Before the commit, the reviewer examines each private item, default value, URL and header item of the sample files. |

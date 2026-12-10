@@ -1,5 +1,6 @@
 package io.opencelium.core.invoker.legacy;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import io.opencelium.core.testsupport.fixture.LegacyInvokerFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -57,13 +59,35 @@ class InvokerPartConversionTest {
 	private static final String CREDENTIAL_ITEMS_CONVERTED = "    <item name=\"username\" access=\"public\"/>\n"
 			+ "    <item name=\"password\" access=\"protected\"/>\n";
 
+	/** A size limit of the XML form that no conversion of a test file passes. */
+	private static final long NO_LIMIT = Long.MAX_VALUE;
+
+	/** The number of pairs <code>{a:b}</code> in the text of 1 item for the time bound of the names. */
+	private static final int PAIRS = 50_000;
+
+	/**
+	 * The private item {@code token} with <code>{u:p}</code> 3 times. Its pairs add 95 bytes to the XML form:
+	 * {@code tokenBasic} (10) + <code>{u}:{p}</code> (7) + <code>{tokenBasic}</code> (12) = 29 for the pair 1, and
+	 * 12 + 7 + 14 = 33 for each of the pairs 2 and 3, with {@code tokenBasic_2} and {@code tokenBasic_3}.
+	 */
+	private static final String THREE_PAIRS = oldFile(OLD_ROOT, "",
+			"    <item name=\"token\" visibility=\"private\">{u:p} {u:p} {u:p}</item>\n");
+
+	/**
+	 * A private item with a name of 1,000 characters and <code>{u:p}</code> 20 times. The name of a computed item
+	 * has 1,005 characters for the pair 1, 1,007 for the pairs 2 to 9 and 1,008 for the pairs 10 to 20, and each pair
+	 * adds 2 times its name and 9 bytes: 2,019 + 8 × 2,023 + 11 × 2,025 = 40,478 bytes.
+	 */
+	private static final String LONG_NAME_PAIRS = oldFile(OLD_ROOT, "", "    <item name=\"" + "n".repeat(1_000)
+			+ "\" visibility=\"private\">" + "{u:p}".repeat(20) + "</item>\n");
+
 	private final LegacyInvokerConverter converter = new LegacyInvokerConverter();
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invokerPartRules")
 	void convertGivesTheConvertedPartWhenTheOldFileHasAnInvokerPartWithARule(String rule, String oldFile,
 			String convertedFile) {
-		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(oldFile));
+		Conversion conversion = convert(oldFile);
 
 		assertThat(Node.of(conversion.invoker())).as("the converted invoker")
 			.isEqualTo(Node.of(InvokerCheckRun.treeOf(convertedFile)));
@@ -103,6 +127,9 @@ class InvokerPartConversionTest {
 				arguments("the attribute type of an item",
 						oldFile(OLD_ROOT, "", "    <item name=\"url\" type=\"string\" visibility=\"public\"/>\n"),
 						convertedFile("", URL_ITEM_CONVERTED)),
+				arguments("visibility and access of an item, the first in the file wins",
+						oldFile(OLD_ROOT, "", "    <item name=\"url\" visibility=\"public\" access=\"private\"/>\n"),
+						convertedFile("", URL_ITEM_CONVERTED)),
 				arguments("{a:b} with more text in a private item",
 						oldFile(OLD_ROOT, "", CREDENTIAL_ITEMS
 								+ "    <item name=\"token\" visibility=\"private\">Basic {username:password}</item>\n"),
@@ -128,7 +155,7 @@ class InvokerPartConversionTest {
 	@MethodSource("itemNamesInUse")
 	void convertGivesTheNewItemTheNameWithTheLowestAvailableNumberWhenItsNameIsInUse(String inUse, String oldFile,
 			String convertedFile) {
-		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(oldFile));
+		Conversion conversion = convert(oldFile);
 
 		assertThat(Node.of(conversion.invoker())).as("the converted invoker")
 			.isEqualTo(Node.of(InvokerCheckRun.treeOf(convertedFile)));
@@ -168,12 +195,94 @@ class InvokerPartConversionTest {
 								+ "    <item name=\"session\" access=\"private\">{sessionBasic_3}</item>\n"
 								+ "    <item name=\"tokenBasic\" access=\"public\"/>\n"
 								+ "    <item name=\"sessionBasic\" access=\"public\"/>\n"
-								+ "    <item name=\"sessionBasic_2\" access=\"public\"/>\n")));
+								+ "    <item name=\"sessionBasic_2\" access=\"public\"/>\n")),
+				arguments("tokenBasic for the second pair {a:b} of the same text",
+						oldFile(OLD_ROOT, "", CREDENTIAL_ITEMS + "    <item name=\"token\" visibility=\"private\">"
+								+ "{username:password} and {username:password}</item>\n"),
+						convertedFile("", CREDENTIAL_ITEMS_CONVERTED
+								+ "    <item name=\"tokenBasic\" access=\"private\" encode=\"base64\">"
+								+ "{username}:{password}</item>\n"
+								+ "    <item name=\"tokenBasic_2\" access=\"private\" encode=\"base64\">"
+								+ "{username}:{password}</item>\n"
+								+ "    <item name=\"token\" access=\"private\">{tokenBasic} and {tokenBasic_2}</item>\n")));
+	}
+
+	/**
+	 * Each pair <code>{a:b}</code> gives its own computed item, so 1 text with {@value #PAIRS} pairs gives the items
+	 * {@code tokenBasic} to {@code tokenBasic_50000}. A search for a free name that starts again at 2 for each pair
+	 * costs about {@value #PAIRS}²/2 tries: more than 20 s on the machine where the test was written, and the
+	 * conversion of {@value #PAIRS} pairs without it takes about 0.1 s. The bound of 5 s excludes the read of the file.
+	 */
+	@Test
+	void convertGivesEachPairItsComputedItemWithinFiveSecondsWhenOneTextHas50000Pairs() {
+		XmlElement oldRoot = InvokerCheckRun.treeOf(oldFile(OLD_ROOT, "", CREDENTIAL_ITEMS
+				+ "    <item name=\"token\" visibility=\"private\">" + "{username:password}".repeat(PAIRS) + "</item>\n"));
+
+		Conversion conversion = assertTimeout(Duration.ofSeconds(5), () -> converter.convert(oldRoot, NO_LIMIT));
+
+		List<XmlElement> items = conversion.invoker().child("config").children("item");
+		assertThat(items).as("the items of the config").hasSize(2 + PAIRS + 1);
+		assertThat(items.get(items.size() - 2).attribute("name")).as("the name of the last computed item")
+			.isEqualTo("tokenBasic_50000");
+		assertThat(items.getLast().attribute("name")).as("the name of the last item").isEqualTo("token");
+	}
+
+	/**
+	 * The counting rule of the size limit: for each pair <code>{a:b}</code> of the file, the count adds the bytes in
+	 * UTF-8 of the name of the computed item, of its text <code>{a}:{b}</code>, and of the placeholder
+	 * <code>{name}</code> that replaces the pair in the old item. The conversion is too large when the count is larger
+	 * than the limit. The XML form of the converted invoker holds each counted part, so the count is never larger than
+	 * the XML form. The count of each file is in the Javadoc of its constant.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("passedSizeLimits")
+	void convertGivesATooLargeConversionWhenTheBytesThatItAddsPassTheLimit(String limit, String oldFile,
+			long maxXmlBytes) {
+		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(oldFile), maxXmlBytes);
+
+		assertThat(conversion.tooLarge()).as("the conversion is too large").isTrue();
+	}
+
+	static Stream<Arguments> passedSizeLimits() {
+		return Stream.of(arguments("a name of 1,000 characters, 20 pairs and the limit 10,000", LONG_NAME_PAIRS, 10_000),
+				arguments("a name of 1,000 characters, 20 pairs and the limit 40,477", LONG_NAME_PAIRS, 40_477),
+				arguments("token, 3 pairs and the limit 94", THREE_PAIRS, 94));
+	}
+
+	/** The count of the bytes that the conversion adds is exactly the limit, so the conversion is not too large. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("keptSizeLimits")
+	void convertGivesTheConvertedInvokerWhenTheBytesThatItAddsAreTheLimit(String limit, String oldFile,
+			long maxXmlBytes, int items) {
+		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(oldFile), maxXmlBytes);
+
+		assertThat(conversion.tooLarge()).as("the conversion is too large").isFalse();
+		assertThat(conversion.invoker().child("config").children("item")).as("the items of the config")
+			.hasSize(items);
+	}
+
+	/**
+	 * A conversion that stops at its size limit gives no warning, also for an old part before the stop, so the result
+	 * does not depend on the order of the file. The icon on the line {@value LegacyInvokerFiles#ICON_LINE} comes before
+	 * the item {@code token}, whose pair <code>{username:password}</code> adds 43 bytes.
+	 */
+	@Test
+	void convertGivesNoWarningWhenTheConversionStopsAtItsSizeLimit() {
+		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(LegacyInvokerFiles.invokerPart("")), 42);
+
+		assertThat(conversion.tooLarge()).as("the conversion is too large").isTrue();
+		assertThat(conversion.warnings()).as("the conversion warnings").isEmpty();
+	}
+
+	static Stream<Arguments> keptSizeLimits() {
+		return Stream.of(
+				arguments("a name of 1,000 characters, 20 pairs and the limit 40,478", LONG_NAME_PAIRS, 40_478, 21),
+				arguments("token, 3 pairs and the limit 95", THREE_PAIRS, 95, 4));
 	}
 
 	@Test
 	void convertGivesIconRemovedWithTheLineAndThePathOfTheOldIconWhenTheOldFileHasAnIcon() {
-		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(LegacyInvokerFiles.invokerPart("")));
+		Conversion conversion = convert(LegacyInvokerFiles.invokerPart(""));
 
 		assertThat(conversion.warnings()).as("the conversion warnings")
 			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
@@ -188,7 +297,7 @@ class InvokerPartConversionTest {
 	void convertGivesTheFirst100WarningsInTheOrderOfTheFileWhenTheOldFileHas101PartsWithAWarning() {
 		String oldFile = oldFile(OLD_ROOT, "  <icon>desk.png</icon>\n".repeat(101), URL_ITEM);
 
-		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(oldFile));
+		Conversion conversion = convert(oldFile);
 
 		assertThat(conversion.warnings()).as("the conversion warnings")
 			.extracting(InvokerWarning::line, warning -> warning.code().code())
@@ -212,7 +321,7 @@ class InvokerPartConversionTest {
 						+ "Basic {username:password}</item>\n"
 						+ "    <item name=\"tokenBasic\" type=\"string\" visibility=\"public\"/>\n");
 
-		Conversion conversion = converter.convert(InvokerCheckRun.treeOf(oldFile));
+		Conversion conversion = convert(oldFile);
 
 		assertThat(conversion.warnings()).as("the conversion warnings").isEmpty();
 	}
@@ -226,7 +335,7 @@ class InvokerPartConversionTest {
 	 */
 	@Test
 	void convertGivesEachConvertedElementTheLineOfItsOldPartWhenTheOldFileHasEachInvokerPart() {
-		XmlElement invoker = converter.convert(InvokerCheckRun.treeOf(LegacyInvokerFiles.invokerPart(""))).invoker();
+		XmlElement invoker = convert(LegacyInvokerFiles.invokerPart("")).invoker();
 
 		assertThat(invoker.line()).as("the line of the root element").isEqualTo(1);
 		assertThat(invoker.child("name").line()).as("the line of the name").isEqualTo(2);
@@ -242,6 +351,11 @@ class InvokerPartConversionTest {
 			.containsExactly(tuple("url", 12), tuple("username", 13), tuple("password", 14),
 					tuple("tokenBasic", 15), tuple("token", 15));
 		assertThat(invoker.child("operations").line()).as("the line of the operations").isEqualTo(17);
+	}
+
+	/** @return the conversion of the old file without a size limit */
+	private Conversion convert(String oldFile) {
+		return converter.convert(InvokerCheckRun.treeOf(oldFile), NO_LIMIT);
 	}
 
 	/**

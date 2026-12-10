@@ -9,7 +9,8 @@ package io.opencelium.core.invoker;
  */
 public enum WarningCode {
 
-	;
+	/** An old invoker file has the element {@code icon}, which the invoker format does not have. */
+	ICON_REMOVED("icon-removed", "The invoker format has no icon, so the converter removed the element icon.");
 
 	private final String code;
 

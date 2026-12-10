@@ -172,6 +172,30 @@ public final class LegacyInvokerFiles {
 	}
 
 	/**
+	 * An old file with 1 private item whose name is long and whose text has <code>{u:p}</code> many times, so each
+	 * computed item has a long name and the text of the old item gets a long placeholder for each pair. The file has the
+	 * public item {@code u} and the protected item {@code p} on the lines 5 and 6, and the private item on the line 7.
+	 * The file has no part with a warning.
+	 *
+	 * @param text       the text in the description; letters and digits only
+	 * @param nameLength the number of characters of the name of the private item
+	 * @param pairs      the number of pairs <code>{u:p}</code> in the text of the private item
+	 */
+	public static String withLongItemName(String text, int nameLength, int pairs) {
+		return "<invoker>\n"
+				+ "  <name>Legacy Desk</name>\n"
+				+ "  <description>The service desk " + text + "</description>\n"
+				+ "  <requiredData>\n"
+				+ "    <item name=\"u\" visibility=\"public\"/>\n"
+				+ "    <item name=\"p\" visibility=\"protected\"/>\n"
+				+ "    <item name=\"" + "n".repeat(nameLength) + "\" visibility=\"private\">" + "{u:p}".repeat(pairs)
+				+ "</item>\n"
+				+ "  </requiredData>\n"
+				+ "  <operations/>\n"
+				+ "</invoker>\n";
+	}
+
+	/**
 	 * An old file whose converted invoker is valid and has an XML form of more than twice the size of the file: each of
 	 * its private items {@code k00000}, {@code k00001} and so on has the text <code>{username:password}</code>, so it
 	 * becomes 2 items. An old item has 72 bytes with its line. Its 2 converted items have 143 bytes or more without a

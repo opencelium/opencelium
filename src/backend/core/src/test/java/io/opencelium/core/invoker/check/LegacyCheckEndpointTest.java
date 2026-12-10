@@ -1,7 +1,11 @@
 package io.opencelium.core.invoker.check;
 
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
+
+import com.sun.management.ThreadMXBean;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,6 +37,7 @@ import io.opencelium.core.testsupport.fixture.LegacyInvokerFiles;
 import io.opencelium.core.user.UsernameLookup;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.mockito.BDDMockito.given;
 
 /**
@@ -76,6 +81,15 @@ class LegacyCheckEndpointTest {
 	 * has about 720,000 bytes, and the XML form of its converted invoker 1,430,000 bytes or more.
 	 */
 	private static final int COMPUTED_ITEMS = 10_000;
+
+	/** The number of characters of the name of the private item of the old file whose converted items pass the limit. */
+	private static final int LONG_NAME = 3_000;
+
+	/** The number of pairs <code>{u:p}</code> in the text of that private item. */
+	private static final int LONG_NAME_PAIRS = 10_000;
+
+	/** The largest number of MB that the check of that file allocates in the thread of the request. */
+	private static final long MAX_ALLOCATED_MB = 48;
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -227,6 +241,43 @@ class LegacyCheckEndpointTest {
 
 		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertConvertedWithIconRemoved(check, LegacyInvokerFiles.ERROR_FILE_ICON_LINE);
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(false);
+		assertThat(check).bodyJson().doesNotHavePath("$.invoker");
+		assertThat(check).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.errors[0].code").isEqualTo("invoker-too-large");
+		assertThat(check).bodyJson().extractingPath("$.errors[0].message")
+			.isEqualTo(CheckErrorCode.INVOKER_TOO_LARGE.message());
+		assertThat(check).bodyJson().as("the line number of the error").doesNotHavePath("$.errors[0].line");
+		assertThat(check).bodyJson().as("the element path of the error").doesNotHavePath("$.errors[0].path");
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
+	/**
+	 * The private item has a name of {@value #LONG_NAME} characters and <code>{u:p}</code> {@value #LONG_NAME_PAIRS}
+	 * times, in an old file of about 53,000 bytes. Without a stop, the converter makes {@value #LONG_NAME_PAIRS}
+	 * computed items with names of {@value #LONG_NAME} characters and an old item with a text of 30 million characters:
+	 * more than 100 MB before the check of the size, and more than 20 s on the machine where the test was written. The
+	 * converter counts the bytes that it adds to the XML form and stops above the limit of 1 MB, so the check takes
+	 * about 0.05 s, and its thread allocates less than {@value #MAX_ALLOCATED_MB} MB: the check of a small old file
+	 * allocates about 8 MB. The request runs in the thread of the test, which the 2 bounds measure. The text of the file
+	 * is in the description.
+	 */
+	@Test
+	void checkGivesInvokerTooLargeWithinTheBoundsWhenTheConvertedItemsOfAnOldFileBelowTheLimitPassTheLimit(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+		String file = LegacyInvokerFiles.withLongItemName(text, LONG_NAME, LONG_NAME_PAIRS);
+		assertThat(file.getBytes(StandardCharsets.UTF_8)).as("the bytes of the old file").hasSizeLessThan(LIMIT_BYTES);
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread").isTrue();
+		long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+		MvcTestResult check = assertTimeout(Duration.ofSeconds(5), () -> check(file));
+
+		assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).as("the bytes that the check allocated")
+			.isLessThan(MAX_ALLOCATED_MB * 1_048_576L);
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.converted").isEqualTo(true);
 		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(false);
 		assertThat(check).bodyJson().doesNotHavePath("$.invoker");
 		assertThat(check).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
