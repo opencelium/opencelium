@@ -49,11 +49,13 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * each invoker file, in the order of the request or of the entries of the ZIP file, and the file name of an item of a
  * ZIP file is the path of its entry. An upload that breaks a limit gets its error response and keeps no invoker. The
  * query parameter {@value #REPLACE_PARAMETER} with the only value {@value #REPLACE_VALUE} permits a file to replace
- * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The read gives
- * the JSON form of 1 invoker to its owner. The download takes the body {@code {"keys": ["<invoker key>", ...]}} or the
- * body {@code {"all": true}} and gives the owner the XML file of 1 invoker, or the ZIP file
- * {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers. A body of another form gets the error
- * {@code invalid-download-request}, and a download that fails to read an invoker gets the error
+ * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The list gives
+ * the owner a JSON array without pages: 1 item for each invoker of the owner, in the order of the invoker names, with
+ * the fields {@code key}, {@code name}, {@code description}, {@code tags}, {@code operations}, {@code owner},
+ * {@code access} and {@code icon}. The read gives the JSON form of 1 invoker to its owner. The download takes the body
+ * {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}} and gives the owner the XML file of 1
+ * invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers. A body of another
+ * form gets the error {@code invalid-download-request}, and a download that fails to read an invoker gets the error
  * {@code download-failed}.
  */
 @RestController
@@ -139,6 +141,12 @@ class InvokerController {
 			.getQueryParams()
 			.get(REPLACE_PARAMETER);
 		return List.of(REPLACE_VALUE).equals(values);
+	}
+
+	/** The list is a JSON array without pages, with 1 item for each invoker of the owner. */
+	@GetMapping(PATH)
+	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
+		return invokers.list(principal).stream().map(ListItem::of).toList();
 	}
 
 	/** An unknown key and the key of the invoker of another owner give the same response. */
@@ -329,6 +337,36 @@ class InvokerController {
 		@Override
 		public String toString() {
 			return "UploadItem[result=" + result + "]";
+		}
+
+	}
+
+	/**
+	 * The item of the list in the JSON form. Each field is in the item, also a field without a value: {@code description}
+	 * and {@code icon} are {@code null} then, and {@code tags} is an empty array.
+	 *
+	 * @param key         the invoker key
+	 * @param name        the invoker name
+	 * @param description the description of the invoker, or {@code null}
+	 * @param tags        the tags of the invoker
+	 * @param operations  the number of operations of the invoker
+	 * @param owner       the username of the owner
+	 * @param access      the access level of the OpenCelium user who lists
+	 * @param icon        the icon of the invoker; {@code null}, because an invoker cannot have an icon yet
+	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	record ListItem(String key, String name, String description, List<String> tags, int operations, String owner,
+			String access, String icon) {
+
+		static ListItem of(InvokerListItem item) {
+			return new ListItem(item.key(), item.name(), item.description(), item.tags(), item.operations(),
+					item.owner(), item.access(), null);
+		}
+
+		/** Without the invoker name, the description, the tags and the username: Spring writes the body to the log. */
+		@Override
+		public String toString() {
+			return "ListItem[key=" + key + ", operations=" + operations + ", access=" + access + "]";
 		}
 
 	}
