@@ -77,8 +77,8 @@ An attribute with its default value stays, for example `required="false"`. Equal
 - `POST /api/invokers/download` takes the body `{"keys": ["6f1c2a"]}` with 1 to 100 invoker keys, or `{"all": true}`, not the 2. Another body gets the status code 400. Core has no GET endpoint for the download.
 - 1 invoker gives the XML file `<name>.xml`. 2 or more invokers give the ZIP file `invokers.zip`, with 1 file `<name>.xml` for each invoker.
 - In a file name, each character of `\ / : * ? " < > |` and a `.` at the start become `_`.
-- Core makes the ZIP file during the response and keeps no copy. An invoker key that the body names 2 times gives 1 file.
-- A later file of 1 ZIP file with the same file name, not case-sensitive, gets the lowest available number: `a_b.xml`, `a_b-2.xml`.
+- Core makes the ZIP file during the response and keeps no copy.
+- The files have the order of the invoker keys or of the list `GET /api/invokers`. A later file of 1 ZIP file with the same file name, not case-sensitive, gets the lowest available number: `a_b.xml`, `a_b-2.xml`.
 
 ## Acceptance criteria
 
@@ -120,7 +120,7 @@ An attribute with its default value stays, for example `required="false"`. Equal
 ### The download
 
 - **INV-08** Given an invoker, when its owner downloads it by its invoker key, then the response must be the file `<name>.xml`.
-  1. 2 or more invoker keys give the ZIP file `invokers.zip`.
+  1. 2 or more invokers give the ZIP file `invokers.zip`.
   2. `{"all": true}` gives each invoker of the list `GET /api/invokers`.
 - **INV-09** Given an unknown invoker key, when an OpenCelium user downloads it, then the response must have the status code 404.
   1. The response names the invoker key.
@@ -139,7 +139,7 @@ Decisions 6, 7, 11, 13, 15, 16, 18, 19, 20, 22, 23 and 25 of the architecture do
 
 The invoker key and the invoker name depend on the open decision on the indexes in the cloud mode.
 
-A new decision is necessary for the identity, the owner and the storage of an invoker. The architect agent drafts it.
+A new decision is necessary for the identity, the owner and the storage of an invoker.
 
 ## Open questions
 1. Which RBAC role do the endpoints of this feature need? Assumption until the answer comes: none, a session JWT is sufficient (assumption).

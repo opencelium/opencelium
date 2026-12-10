@@ -1,6 +1,6 @@
 /**
  * The invokers: the check of an invoker file, the upload of invoker files, the read of an invoker, and the download of
- * an invoker as its XML file.
+ * invokers as 1 XML file or 1 ZIP file of XML files.
  * <p>
  * This package holds what 2 or more parts of the feature use: the setting and the limits, the check result with its
  * error codes, the element tree of a file and the model that comes from it, the kind of a body, the text of a default
@@ -11,8 +11,9 @@
  * model.</li>
  * <li>{@code rules}, entry {@code InvokerRules}: examines the model against the rules of the format.</li>
  * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
- * <li>{@code store}, entry {@code InvokerService}: keeps, replaces and reads the invokers of an owner. Its endpoints
- * use the read for the JSON form and for the download, which writes the file with the entry of {@code xml}.</li>
+ * <li>{@code store}, entry {@code InvokerService}: keeps, replaces and reads the invokers of an owner, and finds the
+ * invokers of a download. Its endpoints use the read for the JSON form, and the download writes the XML file of each
+ * invoker with the entry of {@code xml}.</li>
  * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker.</li>
  * <li>{@code xml}, entry {@code InvokerXmlWriter}: writes the XML file of an invoker model.</li>
  * </ul>

@@ -31,11 +31,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** INV-05, INV-08 (the tests of INV-08.1 and INV-08.2 are in task 7), INV-09 (the test of INV-09.3 is in task 7). **Status:** done
 
 ## Task 7: feat(core): download many invokers as a zip file
-- **Criteria:** INV-08, INV-09
-- **Read:** plan: Interfaces and contracts (the error codes), Risks; architecture: decisions 15, 19, 23
-- **Function:** A download of 2 or more invoker keys, or of all invokers, gives the ZIP file `invokers.zip`. A download of all invokers without an invoker gives 404.
-- **Tests:** DownloadFileNamesTest (unit), InvokerDownloadIntegrationTest (full application)
-- **Hand test:** 1. Upload 3 invoker files, 2 of them with the names `a/b` and `a:b`. 2. Download with `{"all": true}`. 3. Unpack the ZIP file. 4. The ZIP file holds 3 XML files, with `a_b.xml` and `a_b-2.xml`.
-- **Size:** approximately 180 lines
-- **Depends on:** task 6
-- **Status:** open
+- **Criteria:** INV-08, INV-09. **Status:** done

@@ -1,7 +1,11 @@
 package io.opencelium.core.invoker.store;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
@@ -12,7 +16,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 /**
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
  * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A read gives an
- * invoker only to its owner: the condition on the owner is part of the method, and no caller can leave it out.
+ * invoker only to its owner: the condition on the owner is part of the method, and no caller can leave it out. A read
+ * of the invoker keys and the invoker names gives only these 2 fields, so that the parts of the invokers stay in the
+ * database.
  */
 @Repository
 class InvokerRepository {
@@ -81,6 +87,40 @@ class InvokerRepository {
 	Optional<InvokerDocument> findOfOwner(String key, String ownerId) {
 		return documents.findOne(InvokerDocument.class,
 				where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId));
+	}
+
+	/**
+	 * Reads only the invoker key and the invoker name of each invoker of the owner. The database orders them by name
+	 * key, which is the order of the invoker names, not case-sensitive: without a collation it compares the name keys
+	 * by their code points, and the unique index on the tenant, the owner and the name key serves the sort.
+	 *
+	 * @param ownerId the ID of the OpenCelium user
+	 * @return the invoker key and the invoker name of each invoker of the owner, in the order of the name keys; empty
+	 *         when the owner has no invoker
+	 */
+	List<InvokerIdentity> findIdentitiesOfOwnerOrderedByName(String ownerId) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.OWNER).is(ownerId),
+					Sort.by(Sort.Direction.ASC, InvokerDocument.NAME_KEY), InvokerDocument.NAME)
+			.stream()
+			.map(InvokerIdentity::of)
+			.toList();
+	}
+
+	/**
+	 * Reads only the invoker key and the invoker name of the invokers of the owner with these invoker keys.
+	 *
+	 * @param keys    the invoker keys
+	 * @param ownerId the ID of the OpenCelium user
+	 * @return the invoker key and the invoker name of each invoker of the owner among the keys, in no fixed order; a
+	 *         key that no invoker has and the key of the invoker of another owner give nothing
+	 */
+	List<InvokerIdentity> findIdentitiesOfOwnerByKeys(Collection<String> keys, String ownerId) {
+		Criteria ofOwner = where(InvokerDocument.ID).in(keys).and(InvokerDocument.OWNER).is(ownerId);
+		return documents.findFields(InvokerDocument.class, ofOwner, Sort.unsorted(), InvokerDocument.NAME)
+			.stream()
+			.map(InvokerIdentity::of)
+			.toList();
 	}
 
 }

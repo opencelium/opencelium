@@ -9,11 +9,12 @@ Core keeps each invoker as a tenant document of the collection `invokers`. The u
   - The invoker writer is the reverse of the parser and holds the XML names itself. A worker never writes an invoker file, so `common` gets nothing.
 - **`core.user`** publishes 1 lookup: the usernames of a set of user IDs.
 - **`core.config`** gets the multipart configuration of the servlet (plan decision 6), because it applies to each endpoint of core.
+- **`core.tenant`** gets 1 read with a projection and a sort, for the download of all invokers.
 - The feature declaration of `core.invoker` adds `auth` (the user of a request), `tenant` (the tenant-document access) and `user`. None of the 3 uses `invoker`, so the features make no cycle (decision 36).
 - Only core serves these endpoints, so the 2 deployment shapes do not differ.
 
 ## Decisions
-Plan decisions 1, 2, 3 and 5 give the identity, the owner and the storage of an invoker. They are a candidate for section 7, and the architect agent drafts the record.
+Plan decisions 1, 2, 3 and 5 give the identity, the owner and the storage of an invoker. They are a candidate for section 7.
 
 1. **The storage form of the parts.** How does the document hold the invoker model? Option (a): the object mapping of Spring Data writes the records of `common.invoker`. Option (b): a storage mapping writes fields with the names of the JSON form and keeps each typed value as text. Recommended: (b). The model holds a default value as a decimal of up to 1,000 digits. BSON Decimal128 holds 34 digits, and a text loses the type. Option (a) also writes Java class names into each document, so a rename in `common` breaks the stored invokers. The parts are in the 1 field `invoker`, so a later optional element (decision 37) never meets a field of the document.
 
@@ -25,7 +26,7 @@ Plan decisions 1, 2, 3 and 5 give the identity, the owner and the storage of an 
 
 5. **The reference to the owner.** What does the document hold for the owner? Options: (a) the ID of the OpenCelium user; (b) the username. Recommended: (a). The user ID does not change. The list reads the usernames of the owners with 1 query, so each username is current.
 
-6. **The read of the multipart request.** Candidate for section 7; the architect agent drafts the record. How does core read a multipart request? Options: (a) the multipart support of the servlet container, in memory; (b) a multipart parser in the feature that reads the stream. Recommended: (a). Option (b) adds a dependency or a parser of our own for a complex format. The limits are fixed values of core, equal to INV-04, not properties:
+6. **The read of the multipart request.** Candidate for section 7. How does core read a multipart request? Options: (a) the multipart support of the servlet container, in memory; (b) a multipart parser in the feature that reads the stream. Recommended: (a). Option (b) adds a dependency or a parser of our own for a complex format. The limits are fixed values of core, equal to INV-04, not properties:
    - 20 MB for the request and for 1 part;
    - a memory threshold above 20 MB, so that no part goes to a disk;
    - 102 parts for Tomcat, so that 101 files get the 400 of the feature.
@@ -68,8 +69,7 @@ Plan decisions 1, 2, 3 and 5 give the identity, the owner and the storage of an 
 | `no-invokers` | 404 | `{"all": true}` and the list has no invoker |
 | `invoker-name-conflict` | 409 | Plan decision 3 |
 | `upload-failed` | 500 | An unexpected error. The log line holds only the class of the exception |
-
-The upload result has the item form of the spec. The warning `name-in-use` has a fixed message.
+| `download-failed` | 500 | An unexpected error before the first byte. The log line holds only the class of the exception |
 
 **The settings.** The feature reads the installation setting `invokers.max-size-mb` (decision 37). It adds no setting and no bootstrap property: the multipart limits are values of the code (plan decision 6).
 
@@ -106,5 +106,5 @@ The upload result has the item form of the spec. The warning `name-in-use` has a
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done.
 - The architecture document and the writing guide are updated when the plan changes them.
-- The records of plan decisions 1, 2, 3 and 5 and of plan decision 6 are in section 7. Section 3.4 names the storage of the invokers and the multipart configuration of `core.config`.
+- The records of plan decisions 1, 2, 3, 5 and 6 are in section 7. Section 3.4 names the storage of the invokers and the multipart configuration of `core.config`.
 - The feature declaration of `core.invoker` names `auth`, `tenant` and `user`, and the build of the feature boundaries is green.

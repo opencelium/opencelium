@@ -7,7 +7,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
+import com.mongodb.client.FindIterable;
 import org.bson.Document;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.SimpleMongoClientDatabaseFactory;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
@@ -45,6 +47,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * of the template write each query and each change with its values at the level DEBUG, and a value of a tenant
  * document can be a username, an email or a credential. A new document goes through the template, which writes only
  * the field names.
+ * <p>
+ * The read of whole documents gives each matching document as its type. The read of named fields gives raw documents
+ * with only the ID and the named fields, in the order of a sort that the database makes, so that a caller that needs a
+ * few small fields of large documents never holds the large documents.
  * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
@@ -85,6 +91,41 @@ public final class TenantDocuments {
 		scope.store().template().execute(type, collection -> {
 			for (Document document : collection.find(scope.filter())) {
 				found.add(scope.store().read(type, document));
+			}
+			return null;
+		});
+		return found;
+	}
+
+	/**
+	 * The named fields of each document of the current tenant that matches the condition, in the order of the sort.
+	 * The database gives only the ID and these fields, so that a read of a few small fields of large documents does not
+	 * bring the whole documents into memory. The database makes the sort, and without a collation it compares strings
+	 * by their code points.
+	 *
+	 * @param sort   the order of the result; {@link Sort#unsorted()} gives no order
+	 * @param fields the names of the fields of the document type; at least 1, because a read without a field name has no
+	 *               projection, and the database would give each whole document
+	 * @return each matching document with its field {@code _id} and the named fields that it has, and no other field
+	 * @throws IllegalArgumentException when no field is named
+	 */
+	public List<Document> findFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
+			String... fields) {
+		Objects.requireNonNull(sort, "sort");
+		Objects.requireNonNull(fields, "fields");
+		if (fields.length == 0) {
+			throw new IllegalArgumentException("A read of fields names at least 1 field.");
+		}
+		Scope scope = scope(type, condition);
+		Query shape = new Query().with(sort);
+		shape.fields().include(fields);
+		Document projection = scope.store().mapFields(type, shape);
+		Document order = scope.store().mapSort(type, shape);
+		List<Document> found = new ArrayList<>();
+		scope.store().template().execute(type, collection -> {
+			FindIterable<Document> read = collection.find(scope.filter()).projection(projection);
+			for (Document document : order.isEmpty() ? read : read.sort(order)) {
+				found.add(document);
 			}
 			return null;
 		});
@@ -229,6 +270,14 @@ public final class TenantDocuments {
 
 		Document mapChange(Class<?> type, Update change) {
 			return changes.getMappedObject(change.getUpdateObject(), entityOf(type));
+		}
+
+		Document mapFields(Class<?> type, Query query) {
+			return queries.getMappedFields(query.getFieldsObject(), entityOf(type));
+		}
+
+		Document mapSort(Class<?> type, Query query) {
+			return queries.getMappedSort(query.getSortObject(), entityOf(type));
 		}
 
 		<T> T read(Class<T> type, Document document) {
