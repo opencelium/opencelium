@@ -18,7 +18,7 @@ ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of
   3. Expected: `"converted": true`, the items in `config`, and the warning `icon-removed` with its line number.
 - **Size:** approximately 400 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): convert old invoker files at the upload
 - **Criteria:** ILF-01, ILF-03 (an upload that keeps nothing)

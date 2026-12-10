@@ -9,6 +9,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.invoker.CheckResult;
+import io.opencelium.core.invoker.XmlElement;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
@@ -17,9 +18,9 @@ import static org.mockito.Mockito.mock;
 
 /**
  * The check of 1 invoker file for the tests of the rules: a changed example file, its errors as the check result gives
- * them, its JSON form, or its invoker model. It builds the check service with the XML reader and writes the response
- * of the check endpoint, which are package-private, so the helper is in the package of the check and not in
- * {@code testsupport}.
+ * them, its JSON form, its invoker model, or its element tree as the XML reader gives it. It builds the check service
+ * with the XML reader and writes the response of the check endpoint, which are package-private, so the helper is in the
+ * package of the check and not in {@code testsupport}.
  */
 public final class InvokerCheckRun {
 
@@ -118,6 +119,16 @@ public final class InvokerCheckRun {
 		CheckResult result = CHECK.check(file);
 		assertThat(result.errors()).as("the errors of the file").isEmpty();
 		return result.invoker();
+	}
+
+	/**
+	 * @param file an invoker file that is safe and well-formed XML, of any format version
+	 * @return the element tree of the file as the XML reader of the check gives it, with the line of each element
+	 */
+	public static XmlElement treeOf(String file) {
+		ParsedFile parsed = new InvokerFileParser().read(file.getBytes(StandardCharsets.UTF_8));
+		assertThat(parsed).as("the read of the file").isInstanceOf(ParsedFile.Tree.class);
+		return ((ParsedFile.Tree) parsed).root();
 	}
 
 	/** @return the example file with 1 part changed; the part occurs 1 time in the example file */
