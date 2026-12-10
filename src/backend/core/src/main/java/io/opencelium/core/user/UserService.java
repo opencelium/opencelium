@@ -3,8 +3,6 @@ package io.opencelium.core.user;
 import java.nio.CharBuffer;
 import java.time.Clock;
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
@@ -18,10 +16,9 @@ import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.NoCurrentTenantException;
 
 /**
- * The accounts of the users of the current tenant: the first admin, the passwords, the lookups for a login and the
- * lookup of the usernames by user ID. Each operation stops with {@link NoCurrentTenantException} without a current
- * tenant. Passwords arrive as {@code char[]} and are zeroed once hashed, also when the call fails; they are never logged
- * or returned. The login reads a user with {@link #findByUsername} or {@link #findByEmail} and compares the password
+ * The accounts of the users of the current tenant: the first admin, the passwords and the lookups for a login. Each
+ * operation stops with {@link NoCurrentTenantException} without a current tenant. Passwords arrive as {@code char[]}
+ * and are zeroed once hashed, also when the call fails; they are never logged or returned. The login reads a user with {@link #findByUsername} or {@link #findByEmail} and compares the password
  * itself.
  */
 @Service
@@ -112,17 +109,6 @@ public class UserService {
 	/** Whether the current tenant has a user of any role. */
 	public boolean anyUserExists() {
 		return users.existsAny();
-	}
-
-	/**
-	 * The username of each user of the current tenant whose ID is among the user IDs, read in 1 query, so that each
-	 * username is the current one. An ID without a user of the current tenant has no entry, also the ID of a user of
-	 * another tenant.
-	 *
-	 * @return the usernames by user ID; empty when no user ID is given
-	 */
-	public Map<String, String> usernamesOf(Collection<String> userIds) {
-		return users.findUsernamesByIds(userIds);
 	}
 
 }

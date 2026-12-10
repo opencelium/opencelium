@@ -20,7 +20,7 @@
  * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "config", "settings", "tenant", "user" })
+@ApplicationModule(allowedDependencies = { "auth", "config", "settings", "tenant", "user::username-lookup" })
 package io.opencelium.core.invoker;
 
 import org.springframework.modulith.ApplicationModule;

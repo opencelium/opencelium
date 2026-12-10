@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
- * The user service gives the username of each OpenCelium user of the current tenant by its user ID, for a set of user
+ * The username lookup gives the username of each OpenCelium user of the current tenant by its user ID, for a set of user
  * IDs. A user ID without a user of the current tenant has no entry in the result: an ID that no user has, a text that
  * is no ID of the database, and the ID of a user of another tenant in the same database. A user ID that the caller
  * gives 2 times gives 1 entry, and no user ID gives an empty result. Without a current tenant the lookup stops.
@@ -52,7 +52,7 @@ class UsernameLookupIntegrationTest {
 	}
 
 	@Autowired
-	UserService service;
+	UsernameLookup service;
 
 	@Autowired
 	TenantRunner tenantRunner;

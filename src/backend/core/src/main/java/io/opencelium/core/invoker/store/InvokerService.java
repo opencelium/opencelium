@@ -27,7 +27,7 @@ import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.UploadRefusedException;
 import io.opencelium.core.invoker.check.InvokerCheckService;
 import io.opencelium.core.invoker.upload.InvokerFile;
-import io.opencelium.core.user.UserService;
+import io.opencelium.core.user.UsernameLookup;
 
 /**
  * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers, the read of 1 invoker, and
@@ -72,9 +72,9 @@ final class InvokerService {
 
 	private final InvokerRepository invokers;
 
-	private final UserService users;
+	private final UsernameLookup users;
 
-	InvokerService(InvokerCheckService checks, InvokerRepository invokers, UserService users) {
+	InvokerService(InvokerCheckService checks, InvokerRepository invokers, UsernameLookup users) {
 		this.checks = checks;
 		this.invokers = invokers;
 		this.users = users;
