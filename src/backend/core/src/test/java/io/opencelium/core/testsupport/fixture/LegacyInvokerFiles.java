@@ -2,15 +2,23 @@ package io.opencelium.core.testsupport.fixture;
 
 /**
  * Small old invoker files of OpenCelium 5 for the tests of the conversion: the root element {@code invoker} has no
- * attribute {@code formatVersion}. Each file has the element {@code requiredData} with at least 1 item and an empty
- * element {@code operations}, so that its converted invoker has the mandatory elements {@code config} and
- * {@code operations} of format version 1. For a file whose converted invoker is valid, the fixture also gives the file
- * of format version 1 with equal content. Each file is ASCII, so 1 character is 1 byte.
+ * attribute {@code formatVersion}. Each file has the element {@code requiredData} with at least 1 item and the element
+ * {@code operations}, empty or with old operations, so that its converted invoker has the mandatory elements
+ * {@code config} and {@code operations} of format version 1. An old operation has a request with only a method and an
+ * endpoint, and a response with a {@code success} and a {@code fail} of different statuses. For a file whose converted
+ * invoker is valid, the fixture also gives the file of format version 1 with equal content. Each file is ASCII, so 1
+ * character is 1 byte.
  */
 public final class LegacyInvokerFiles {
 
 	/** The line of the element {@code icon} in {@link #invokerPart(String)}. */
 	public static final int ICON_LINE = 5;
+
+	/** The line of the old test operation {@code login}, the operation 1, in {@link #withLoginStep(String)}. */
+	public static final int LOGIN_LINE = 9;
+
+	/** The line of the old endpoint of the test operation in {@link #withTestOperationPathParameter(String)}. */
+	public static final int TEST_ENDPOINT_LINE = 11;
 
 	/**
 	 * The line of the element {@code icon} in the files with errors: {@link #withItemErrors(String)} and
@@ -119,7 +127,155 @@ public final class LegacyInvokerFiles {
 			</invoker>
 			""";
 
+	/**
+	 * An old file whose test operation {@code login} gives the value of the private item {@code token} with
+	 * <code>%{login.body.token}</code>, so {@code login} becomes an authentication step. {@code %1$s} is the place of a
+	 * text in the description and in the endpoint of {@code GetVM}, and {@code %%} is 1 percent sign of the file. The
+	 * lines:
+	 * <ul>
+	 * <li>5 and 6: the public item {@code url} and the private item {@code token}.</li>
+	 * <li>9 to 18: the operation 1, {@code login} with {@code type="test"}: POST <code>{url}/api/session</code>.</li>
+	 * <li>19 to 28: the operation 2, {@code GetVM}: GET <code>{url}/api/vcenter/vm?tag=</code> and the text, so its
+	 * only parameter is the query parameter {@code tag}, with the text as its default value.</li>
+	 * </ul>
+	 */
+	private static final String LOGIN_STEP = """
+			<invoker>
+			  <name>Legacy Session Desk</name>
+			  <description>The session desk %1$s</description>
+			  <requiredData>
+			    <item name="url" type="string" visibility="public"/>
+			    <item name="token" type="string" visibility="private">%%{login.body.token}</item>
+			  </requiredData>
+			  <operations>
+			    <operation name="login" type="test">
+			      <request>
+			        <method>POST</method>
+			        <endpoint>{url}/api/session</endpoint>
+			      </request>
+			      <response>
+			        <success status="200"/>
+			        <fail status="401"/>
+			      </response>
+			    </operation>
+			    <operation name="GetVM" type="">
+			      <request>
+			        <method>GET</method>
+			        <endpoint>{url}/api/vcenter/vm?tag=%1$s</endpoint>
+			      </request>
+			      <response>
+			        <success status="200"/>
+			        <fail status="401"/>
+			      </response>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
+	 * The file of format version 1 with equal content to the converted invoker of {@link #LOGIN_STEP}: {@code login}
+	 * is an authentication step with its name, the item {@code token} is a step item, and {@code GetVM} is the test
+	 * operation, with the query parameter {@code tag} whose default value is the text.
+	 */
+	private static final String LOGIN_STEP_CONVERTED = """
+			<invoker formatVersion="1">
+			  <name>Legacy Session Desk</name>
+			  <description>The session desk %1$s</description>
+			  <config>
+			    <item name="url" access="public"/>
+			    <item name="token" access="private">{#login.body.$.token}</item>
+			  </config>
+			  <authentication>
+			    <operation id="login" name="login">
+			      <request method="POST" url="{url}/api/session"/>
+			      <responses>
+			        <response status="200"/>
+			        <response status="401"/>
+			      </responses>
+			    </operation>
+			  </authentication>
+			  <operations test="GetVM">
+			    <operation id="GetVM" name="GetVM">
+			      <request method="GET" url="{url}/api/vcenter/vm">
+			        <params>
+			          <param name="tag" in="query">%1$s</param>
+			        </params>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			        <response status="401"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
+	 * An old file whose only operation {@code GetVMDetails} on the line 8 has {@code type="test"} and the endpoint
+	 * <code>{url}/api/</code>, the text and <code>/vm/{VM}</code> on the line {@value #TEST_ENDPOINT_LINE}. The file
+	 * has no item {@code VM}, so {@code VM} becomes the only parameter, a path parameter without a default value, and
+	 * the converted test operation cannot run without input. {@code %1$s} is the place of a text in the description
+	 * and in a path segment of the endpoint, so the text adds no parameter.
+	 */
+	private static final String TEST_OPERATION_PATH_PARAMETER = """
+			<invoker>
+			  <name>Legacy VM Desk</name>
+			  <description>The VM desk %1$s</description>
+			  <requiredData>
+			    <item name="url" type="string" visibility="public"/>
+			  </requiredData>
+			  <operations>
+			    <operation name="GetVMDetails" type="test">
+			      <request>
+			        <method>GET</method>
+			        <endpoint>{url}/api/%1$s/vm/{VM}</endpoint>
+			      </request>
+			      <response>
+			        <success status="200"/>
+			        <fail status="404"/>
+			      </response>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
 	private LegacyInvokerFiles() {
+	}
+
+	/**
+	 * An old file whose test operation {@code login}, the operation 1 on the line {@value #LOGIN_LINE}, becomes an
+	 * authentication step: the private item {@code token} has <code>%{login.body.token}</code>. The operation 2,
+	 * {@code GetVM}, has only the query parameter {@code tag}, which is not required, so a connector test can execute
+	 * it.
+	 *
+	 * @param text the text in the description and the value of the query pair {@code tag} of the endpoint of
+	 *             {@code GetVM}, for example a {@link InvokerFiles#marker()}; letters and digits only, at least 1
+	 */
+	public static String withLoginStep(String text) {
+		return LOGIN_STEP.formatted(text);
+	}
+
+	/**
+	 * The file of format version 1 with equal content to the converted invoker of {@link #withLoginStep(String)}: the
+	 * authentication step {@code login}, the step item {@code token} with <code>{#login.body.$.token}</code>, and the
+	 * test operation {@code GetVM} with the query parameter {@code tag}, whose default value is the text.
+	 *
+	 * @param text the same text as for {@link #withLoginStep(String)}
+	 */
+	public static String withLoginStepConverted(String text) {
+		return LOGIN_STEP_CONVERTED.formatted(text);
+	}
+
+	/**
+	 * An old file whose converted invoker has 1 error: the test operation {@code GetVMDetails} has the path parameter
+	 * {@code VM} without a default value, from <code>{VM}</code> in its endpoint on the line
+	 * {@value #TEST_ENDPOINT_LINE}. The file has no part with a warning.
+	 *
+	 * @param text the text in the description and in a path segment of the endpoint; letters and digits only, at
+	 *             least 1
+	 */
+	public static String withTestOperationPathParameter(String text) {
+		return TEST_OPERATION_PATH_PARAMETER.formatted(text);
 	}
 
 	/**

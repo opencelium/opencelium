@@ -48,10 +48,14 @@ import static org.mockito.BDDMockito.given;
  * without an error holds the converted invoker. A result without a conversion warning has no field {@code warnings}.
  * The result of another file has no field {@code converted} and no warning.
  * <p>
+ * An old operation that an item names becomes an authentication step. When it is the old test operation, the first
+ * operation that a connector test can execute becomes the test operation, with a warning.
+ * <p>
  * A converted invoker that breaks a rule of the check gets each error with the line number of its old part and the
- * element path in the converted invoker, also at an item that the converter adds. A converted invoker whose XML form
- * is larger than the limit {@code invokers.max-size-mb} gets the error {@code invoker-too-large} without a line number
- * and without an element path, also when the old file is below the limit. No log line holds a text of the old file.
+ * element path in the converted invoker, also at an item or a parameter that the converter adds. A converted invoker
+ * whose XML form is larger than the limit {@code invokers.max-size-mb} gets the error {@code invoker-too-large}
+ * without a line number and without an element path, also when the old file is below the limit. No log line holds a
+ * text of the old file.
  * The check service has no repository, so the check keeps nothing.
  * <p>
  * The slice is the slice of the check endpoint: the endpoint and each component of the check, and a mock of the read of
@@ -286,6 +290,62 @@ class LegacyCheckEndpointTest {
 			.isEqualTo(CheckErrorCode.INVOKER_TOO_LARGE.message());
 		assertThat(check).bodyJson().as("the line number of the error").doesNotHavePath("$.errors[0].line");
 		assertThat(check).bodyJson().as("the element path of the error").doesNotHavePath("$.errors[0].path");
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
+	/**
+	 * The old test operation {@code login} on the line {@value LegacyInvokerFiles#LOGIN_LINE} gives the value of the
+	 * private item {@code token} with <code>%{login.body.token}</code>, so it becomes an authentication step and the
+	 * item becomes a step item. The GET operation {@code GetVM} has only a query parameter that is not required, so it
+	 * becomes the test operation, with the warning {@code test-operation-changed} at the old test operation. The text of
+	 * the file is in the description and in the endpoint of {@code GetVM}, as the value of the query pair {@code tag}.
+	 * The expected file is read first, so that an error in it does not look like an error of the converter.
+	 */
+	@Test
+	void checkGivesTheConvertedInvokerWithTestOperationChangedWhenTheOldTestOperationBecomesAnAuthenticationStep(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+		String result = "{ \"valid\": true, \"converted\": true, \"invoker\": "
+				+ InvokerCheckRun.invokerOf(LegacyInvokerFiles.withLoginStepConverted(text)) + ", \"warnings\": [ "
+				+ "{ \"line\": " + LegacyInvokerFiles.LOGIN_LINE + ", \"path\": \"/invoker/operations/operation[1]\", "
+				+ "\"code\": \"test-operation-changed\", \"message\": "
+				+ JSON.writeValueAsString(messageOf("test-operation-changed")) + " } ] }";
+
+		MvcTestResult check = check(LegacyInvokerFiles.withLoginStep(text));
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(true);
+		assertThat(check).bodyJson().isStrictlyEqualTo(result);
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
+	/**
+	 * The old test operation {@code GetVMDetails} stays the test operation, and <code>{VM}</code> in its endpoint on the
+	 * line {@value LegacyInvokerFiles#TEST_ENDPOINT_LINE} becomes the path parameter {@code VM} without a default value,
+	 * so the converted invoker breaks the rule that a connector test executes the test operation without input. The
+	 * converter cannot give the parameter a value. The error has the line of the old endpoint and the element path of
+	 * the parameter in the converted invoker. The text of the file is in the description and in a path segment of the
+	 * endpoint, where it adds no parameter.
+	 */
+	@Test
+	void checkGivesTheErrorWithTheLineOfTheOldEndpointAndTheConvertedPathWhenTheConvertedTestOperationBreaksARule(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+
+		MvcTestResult check = check(LegacyInvokerFiles.withTestOperationPathParameter(text));
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.converted").isEqualTo(true);
+		assertThat(check).bodyJson().as("the conversion warnings").doesNotHavePath("$.warnings");
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(false);
+		assertThat(check).bodyJson().doesNotHavePath("$.invoker");
+		assertThat(check).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.errors[0].line").isEqualTo(LegacyInvokerFiles.TEST_ENDPOINT_LINE);
+		assertThat(check).bodyJson().extractingPath("$.errors[0].path")
+			.isEqualTo("/invoker/operations/operation[1]/request/params/param[1]");
+		assertThat(check).bodyJson().extractingPath("$.errors[0].code").isEqualTo("missing-test-default");
+		assertThat(check).bodyJson().extractingPath("$.errors[0].message")
+			.isEqualTo(CheckErrorCode.MISSING_TEST_DEFAULT.message());
 		assertThat(output.getAll()).as("the log").doesNotContain(text);
 	}
 
