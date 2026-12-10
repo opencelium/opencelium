@@ -14,6 +14,12 @@ import org.bson.UuidRepresentation;
  */
 public final class MongoClientFactory implements AutoCloseable {
 
+	/**
+	 * The characters of a document in a line of the driver's command log: only the opening brace. The driver reads 0
+	 * as no limit, so 1 is the smallest length that cuts each document.
+	 */
+	private static final int DRIVER_LOG_DOCUMENT_LENGTH = 1;
+
 	private final Map<MongoClientSettings, MongoClient> clients = new ConcurrentHashMap<>();
 
 	public MongoClient clientFor(MongoConnection connection) {
@@ -24,9 +30,14 @@ public final class MongoClientFactory implements AutoCloseable {
 	 * The URI wins where it says something; otherwise our defaults apply: UUIDs in the standard binary format (new
 	 * data, no legacy readers to stay compatible with) and the application name {@code opencelium-core}, which shows
 	 * in the server's connection list.
+	 * <p>
+	 * The driver's own log holds no document: at {@code DEBUG} it would write each command and each reply, with
+	 * password hashes, invoker content and wrapped keys. It still logs the command name, the duration and the outcome.
+	 * No URI option can turn this off.
 	 */
 	static MongoClientSettings.Builder settingsBuilder(MongoConnection connection) {
-		var builder = MongoClientSettings.builder().applyConnectionString(connection.connectionString());
+		var builder = MongoClientSettings.builder().applyConnectionString(connection.connectionString())
+				.applyToLoggerSettings(logger -> logger.maxDocumentLength(DRIVER_LOG_DOCUMENT_LENGTH));
 		if (connection.connectionString().getUuidRepresentation() == null) {
 			builder.uuidRepresentation(UuidRepresentation.STANDARD);
 		}
