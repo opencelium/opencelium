@@ -14,17 +14,7 @@ ILF-03, ILF-04 and ILF-05 are in more than 1 task. Each task writes the tests of
 - **Criteria:** ILF-01, ILF-03. **Status:** done
 
 ## Task 3: feat(core): convert the operations and URLs of an old invoker file
-- **Criteria:** ILF-06, ILF-04, ILF-05 (the step references, the items with more text than 1 step reference)
-- **Read:** plan: Modules and packages, decisions 1, 3, 5, Risks; architecture: decisions 37, 38
-- **Function:** The check endpoint converts an old invoker file with operations without a body. A login operation becomes an authentication step, and another operation becomes the test operation.
-- **Tests:** OperationConversionTest (unit) in core.invoker.legacy; LegacyCheckEndpointTest (slice) gets the errors of a converted operation.
-- **Hand test:**
-  1. Start core with a scratch MongoDB and log in as the admin.
-  2. Send an old file with a `login` test operation, `%{login.body.token}` in an item, and 1 GET operation.
-  3. Expected: `login` is an authentication step, the GET operation is the test operation, with the warning `test-operation-changed`.
-- **Size:** approximately 450 lines. Above 400 lines: plan.md names no seam inside the rules of the operations.
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** ILF-06, ILF-04, ILF-05, ILF-03. **Status:** done
 
 ## Task 4: feat(core): convert the bodies and responses of an old invoker file
 - **Criteria:** ILF-07, ILF-04, ILF-03 (the depth of a converted invoker)

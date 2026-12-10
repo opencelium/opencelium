@@ -1,5 +1,10 @@
 package io.opencelium.core.invoker.legacy;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.InvokerFormat;
@@ -10,13 +15,15 @@ import io.opencelium.core.invoker.XmlElement;
  * The conversion of the root element of an old invoker file: the invoker parts. The root element gets the attribute
  * {@code formatVersion} and loses the attribute {@code type}. {@code category_tags} becomes {@code tags}, with a
  * {@code tag} for each of its {@code item} children. {@code requiredData} becomes {@code config}, and
- * {@link ItemConversion} converts its items. {@code icon} goes away with a warning, and {@code authType} goes away
- * without one. Each other child of the root element, for example the name, the description, the hint and the
- * operations, stays as it is.
+ * {@link ItemConversion} converts its items. {@code operations} becomes {@code operations} and, for the operations that
+ * items name, {@code authentication}: {@link OperationConversion} converts them. {@code icon} goes away with a warning,
+ * and {@code authType} goes away without one. Each other child of the root element, for example the name, the
+ * description and the hint, stays as it is.
  * <p>
- * The child elements go in the order of the old file, so the warnings go in that order too. The conversion stops at the
- * first child element after the count of the size limit passed the limit. A conversion makes 1 object: it holds the
- * warnings and the count of its file.
+ * The items convert before the operations, because an item that names an operation makes it an authentication step. The
+ * converted elements go into the invoker in the order of the old file, so the warnings go in that order too. The
+ * conversion stops at the first child element after the count of the size limit passed the limit. A conversion makes 1
+ * object: it holds the warnings and the count of its file.
  */
 final class InvokerPartConversion {
 
@@ -32,9 +39,13 @@ final class InvokerPartConversion {
 
 	private static final String ITEM = "item";
 
+	private static final String OPERATIONS = "operations";
+
 	private final ConversionWarnings warnings;
 
 	private final SizeLimit limit;
+
+	private Conversion.TestOperationChange testOperationChange;
 
 	/**
 	 * @param warnings the collector of the warnings of the file
@@ -53,6 +64,9 @@ final class InvokerPartConversion {
 	 */
 	XmlElement convert(XmlElement root) {
 		String rootPath = "/" + root.name();
+		OldOperations oldOperations = new OldOperations(root);
+		Iterator<XmlElement> configs = configs(root, oldOperations).iterator();
+		RequestConversion requests = new RequestConversion(itemNames(root), warnings, limit);
 		ElementBuilder invoker = new ElementBuilder(root.name(), root.line())
 			.attribute(InvokerFormat.VERSION_ATTRIBUTE, FORMAT_VERSION)
 			.attributesOf(root, attribute -> attribute.equals(InvokerFormat.TYPE_ATTRIBUTE) ? null : attribute)
@@ -66,11 +80,53 @@ final class InvokerPartConversion {
 				case AUTH_TYPE -> {
 				}
 				case CATEGORY_TAGS -> invoker.child(tags(part));
-				case REQUIRED_DATA -> invoker.child(new ItemConversion(part, limit).convert());
+				case REQUIRED_DATA -> invoker.child(configs.next());
+				case OPERATIONS -> {
+					OperationConversion operations = new OperationConversion(part, rootPath + "/" + OPERATIONS,
+							oldOperations, requests, warnings, limit);
+					operations.convertInto(invoker);
+					if (testOperationChange == null) {
+						testOperationChange = operations.testOperationChange();
+					}
+				}
 				default -> invoker.child(part);
 			}
 		}
 		return invoker.build();
+	}
+
+	/**
+	 * @return the old test operation that became an authentication step, which the second pass of the conversion
+	 *         replaces; {@code null} when there is none
+	 */
+	Conversion.TestOperationChange testOperationChange() {
+		return testOperationChange;
+	}
+
+	/** @return the converted {@code config} of each {@code requiredData}, in the order of the file */
+	private List<XmlElement> configs(XmlElement root, OldOperations oldOperations) {
+		List<XmlElement> configs = new ArrayList<>();
+		for (XmlElement requiredData : root.children(REQUIRED_DATA)) {
+			if (limit.passed()) {
+				break;
+			}
+			configs.add(new ItemConversion(requiredData, limit, oldOperations).convert());
+		}
+		return configs;
+	}
+
+	/** @return the names of the items of the old file: what a placeholder in a URL can name */
+	private static Set<String> itemNames(XmlElement root) {
+		Set<String> names = new HashSet<>();
+		for (XmlElement requiredData : root.children(REQUIRED_DATA)) {
+			for (XmlElement item : requiredData.children(ITEM)) {
+				String name = item.attribute("name");
+				if (name != null) {
+					names.add(name);
+				}
+			}
+		}
+		return names;
 	}
 
 	/** The element {@code tags} with a {@code tag} for each {@code item}; another child element stays as it is. */

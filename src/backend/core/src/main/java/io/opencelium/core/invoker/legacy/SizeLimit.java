@@ -1,5 +1,7 @@
 package io.opencelium.core.invoker.legacy;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * The count of the bytes that the converter adds to the XML form of the converted invoker, against the limit of the
  * size of that form. The count is never larger than the XML form, so a count above the limit tells that the XML form
@@ -39,6 +41,11 @@ final class SizeLimit {
 	/** @return {@code true} when the count passed the limit */
 	boolean passed() {
 		return passed;
+	}
+
+	/** @return the number of bytes of the text in UTF-8, as the XML form holds it, without an escape */
+	static long bytesOf(String text) {
+		return text.getBytes(StandardCharsets.UTF_8).length;
 	}
 
 }

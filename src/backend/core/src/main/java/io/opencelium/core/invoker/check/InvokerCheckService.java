@@ -29,6 +29,13 @@ import io.opencelium.core.settings.SettingReader;
  * has the size limit too: its XML form is at most the size that {@link #maxFileBytes()} gives, and a larger one gets
  * the error about the whole file. The converter also stops when the bytes that it adds already pass the limit. The
  * converted invoker that has other errors is not measured. The caller examines the size of the old file itself.
+ * <p>
+ * The choice of the test operation is the one rule of the conversion that needs the check. When the old test operation
+ * became an authentication step, the check gives the model of the converted invoker to the converter, which asks the
+ * rules which operation a connector test can execute. The converted invoker of the result can differ from the first one
+ * in its test operation, so the check examines it again, and the result comes from the normal check only. A converted
+ * invoker with a structure error has no model, so it gets this choice and its warning after the repair of the
+ * structure.
  */
 @Service
 public final class InvokerCheckService {
@@ -68,7 +75,7 @@ public final class InvokerCheckService {
 		return switch (parser.read(file)) {
 			case ParsedFile.Refused refused -> CheckResult.invalid(List.of(refused.error()));
 			case ParsedFile.Tree tree -> converter.isOldFile(tree.root()) ? checkConverted(tree.root())
-					: examine(tree.root());
+					: examination(tree.root()).result();
 		};
 	}
 
@@ -81,7 +88,18 @@ public final class InvokerCheckService {
 	private CheckResult checkConverted(XmlElement oldRoot) {
 		long limit = maxFileBytes();
 		Conversion conversion = converter.convert(oldRoot, limit);
-		CheckResult checked = conversion.tooLarge() ? tooLarge() : examine(conversion.invoker());
+		if (conversion.tooLarge()) {
+			return tooLarge().convertedWith(conversion.warnings());
+		}
+		Examination examination = examination(conversion.invoker());
+		if (examination.model() != null) {
+			Conversion chosen = converter.chooseTestOperation(conversion, examination.model(), rules);
+			if (chosen.invoker() != conversion.invoker()) {
+				examination = examination(chosen.invoker());
+			}
+			conversion = chosen;
+		}
+		CheckResult checked = examination.result();
 		if (checked.valid() && XmlFormSize.of(checked.invoker()) > limit) {
 			checked = tooLarge();
 		}
@@ -92,14 +110,26 @@ public final class InvokerCheckService {
 		return CheckResult.invalid(List.of(CheckError.ofFile(CheckErrorCode.INVOKER_TOO_LARGE)));
 	}
 
-	private CheckResult examine(XmlElement root) {
+	/** @return the check result of the tree, and its model when its structure is correct */
+	private Examination examination(XmlElement root) {
 		List<CheckError> errors = structure.examine(root);
 		if (!errors.isEmpty()) {
-			return CheckResult.invalid(errors);
+			return new Examination(CheckResult.invalid(errors), null);
 		}
 		LocatedInvoker model = InvokerModelBuilder.build(root);
 		errors = rules.examine(root, model);
-		return errors.isEmpty() ? CheckResult.valid(model.invoker()) : CheckResult.invalid(errors);
+		return new Examination(errors.isEmpty() ? CheckResult.valid(model.invoker()) : CheckResult.invalid(errors),
+				model);
+	}
+
+	/**
+	 * The check result of 1 tree.
+	 *
+	 * @param result the check result
+	 * @param model  the invoker model of the tree with its origins; {@code null} when the structure has an error
+	 */
+	private record Examination(CheckResult result, LocatedInvoker model) {
+
 	}
 
 }
