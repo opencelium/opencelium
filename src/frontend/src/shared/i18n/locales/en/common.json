@@ -197,6 +197,9 @@
     "updateWithoutMasterPassword": "You can save without entering the master password — only the general data will be updated. To change the required credentials, enter the master password first.",
     "masterPasswordNotConfigured": "You can save without a master password — only the general data will be updated. To change the required credentials, ask an administrator to set opencelium.connector.master-password in /backend/src/main/resources/application.yml and restart the backend."
   },
+  "masterPasswordGate": {
+    "editRequired": "Enter the master password to edit this item."
+  },
   "hintLabel": "Hint",
   "importantLabel": "Important",
   "errorBoundary": {
@@ -221,7 +224,8 @@
     "subtitle": "The page you're looking for doesn't exist or may have been moved.",
     "goBack": "Go back",
     "goHome": "Go to Dashboard",
-    "entity": "This item was not found. It may have been deleted."
+    "entity": "This item was not found. It may have been deleted.",
+    "entityIncomplete": "This item could not be loaded completely. Editing it now could lose data, so it is not shown. Try again later."
   },
   "accessDenied": {
     "title": "Access denied",

@@ -14,12 +14,15 @@ import {
     normalizeInvokerName,
     normalizeInvokerNameForComparison,
 } from '@entities/invoker/lib/invokerName'
-import type { Invoker } from '@entities/invoker/model/types'
+import type { Invoker, InvokerWithStoredRequiredData } from '@entities/invoker/model/types'
 import { InvokerUploadButton } from '@entities/invoker/components/InvokerUploadButton'
 import { InvokerDownloadAction } from '@entities/invoker/components/InvokerDownloadAction'
 import { InvokerXmlEditAction } from '@entities/invoker/components/InvokerXmlEditAction'
 import { pickInvokerFile, uploadInvoker } from '@entities/invoker/lib/uploadInvoker'
 import { buildInvokerXml } from '@entities/invoker/lib/invokerXml'
+import { keepStoredInvokerParts } from '@entities/invoker/lib/keepStoredInvokerParts'
+import { fetchInvokerXml } from '@entities/invoker/lib/editInvokerXml'
+import { readStoredRequiredData } from '@entities/invoker/lib/readStoredRequiredData'
 import { mapInvokerToForm } from '@entities/invoker/lib/mapInvokerToForm'
 import { downloadInvoker } from '@entities/invoker/lib/downloadInvoker'
 import { installInvokersFromRepository } from '@entities/invoker/lib/installInvokersFromRepository'
@@ -95,7 +98,11 @@ export const invokerDefinition: EntityDefinition = {
         primaryKey: 'name',
         resolveIdentifier: resolveInvokerNames,
 
-        mapToForm: (model: Invoker) => mapInvokerToForm(model),
+        completeRecord: async (record) => {
+            const invoker = record as Invoker
+            return { ...invoker, storedRequiredData: readStoredRequiredData(await fetchInvokerXml(invoker.name)) }
+        },
+        mapToForm: (model: InvokerWithStoredRequiredData) => mapInvokerToForm(model),
 
         mapToApi: ({ data }) => {
             const normalizedData = {
@@ -112,8 +119,9 @@ export const invokerDefinition: EntityDefinition = {
             update: {
                 method: 'POST',
                 buildUrl: () => '/storage/invoker',
-                buildBody: (payload, identifier) => {
-                    const { xml } = payload as { xml: string }
+                buildBody: async (payload, identifier) => {
+                    const { name, xml: builtXml } = payload as { name: string; xml: string }
+                    const xml = keepStoredInvokerParts(builtXml, await fetchInvokerXml(identifier ?? name))
                     const body = new FormData()
                     body.append(
                         'file',
@@ -378,6 +386,7 @@ export const invokerDefinition: EntityDefinition = {
                 header: `${baseKey}.wizard.modes.update.header`,
                 subheader: `${baseKey}.wizard.modes.update.subheader`,
                 successMessage: `${baseKey}.wizard.modes.update.successMessage`,
+                requiresMasterPassword: true,
             },
         },
 
