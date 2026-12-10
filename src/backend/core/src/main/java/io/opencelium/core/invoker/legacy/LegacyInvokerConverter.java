@@ -38,7 +38,15 @@ public final class LegacyInvokerConverter {
 	 * reference, and the placeholder <code>{name}</code> that replaces the reference in the old item;</li>
 	 * <li>for each parameter of a URL: its name, its default value, and the markup of its element, which is at least
 	 * <code>&lt;param name="" in="path"/&gt;</code>, 26 bytes, for a path parameter without a default value, 27 bytes
-	 * for a query parameter without one, and 34 bytes for a query parameter with one.</li>
+	 * for a query parameter without one, and 34 bytes for a query parameter with one;</li>
+	 * <li>for each indexed field that the text of an old array gives: its default value, its index, and the markup of its
+	 * element, which is at least <code>&lt;field index="" type="string"/&gt;</code>, 31 bytes, for an indexed field
+	 * without a default value, and 38 bytes for one with it;</li>
+	 * <li>for each element {@code items} that the converter adds to an array: at least <code>&lt;items/&gt;</code>, 8
+	 * bytes, and <code>&lt;items type="object"&gt;&lt;/items&gt;</code>, 29 bytes, when the old array has child fields;
+	 * the child fields themselves are parts of the old file and are not counted;</li>
+	 * <li>for each error condition that the converter adds to a response: its path, and the markup of its element, which
+	 * is at least <code>&lt;errorIf path="" exists="true"/&gt;</code>, 32 bytes.</li>
 	 * </ul>
 	 * The XML form holds each of these parts, so it is at least as large as the count. When the count passes the limit,
 	 * the converter stops, and the conversion is too large: it has no converted invoker and no warning, because the

@@ -4,6 +4,8 @@ import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
+import java.util.stream.IntStream;
 
 import com.sun.management.ThreadMXBean;
 
@@ -113,6 +115,38 @@ class LegacyCheckEndpointTest {
 	 * {@value #ARRAY_PARTS} short texts and their list.
 	 */
 	private static final long MAX_ARRAY_ALLOCATED_MB = 96;
+
+	/** The number of child fields of the field {@code x} of the {@code success} body of the wide file. */
+	private static final int WIDE_CHILDREN = 20_000;
+
+	/** The number of fields {@code x} of the {@code fail} body of the wide file: the old file has about 781,000 bytes. */
+	private static final int WIDE_FAIL_FIELDS = 10_000;
+
+	/**
+	 * The largest number of MB that the check of the wide file allocates in the thread of the request. On the machine
+	 * where the test was written, the check of the same file without the fields of the {@code fail} body allocated
+	 * about 64 MB: the read, the conversion, the check and the JSON form of the {@value #WIDE_CHILDREN} fields. A search
+	 * that reads each object of the 2 bodies once adds a few MB to it, for the read of the {@code fail} fields and the
+	 * names of 1 object. A search that collects the child fields of {@code x} again for each field {@code x} of the
+	 * {@code fail} body allocated about 11 GB there.
+	 */
+	private static final long MAX_WIDE_ALLOCATED_MB = 160;
+
+	/**
+	 * The number of fields on the deepest level of each body of the file with the chain of long names: the old file has
+	 * about 523,000 bytes. In the XML form of the converted invoker, each of these fields stands on its own line after an
+	 * indent of 126 spaces, so the XML form has about 775,000 bytes, below the limit of 1 MB.
+	 */
+	private static final int CHAIN_LEAVES = 4_000;
+
+	/**
+	 * The largest number of MB that the check of the file with the chain allocates in the thread of the request. On the
+	 * machine where the test was written, the check of the same file without the fields on the deepest level of the
+	 * {@code fail} body allocated about 27 MB. A search that reads each object of the 2 bodies once adds a few MB to it,
+	 * for the read of those fields and the names of 1 object. A search that writes the path of each field that both
+	 * bodies have allocated about 0.7 GB there.
+	 */
+	private static final long MAX_CHAIN_ALLOCATED_MB = 96;
 
 	/**
 	 * The level of the body of a response in a converted invoker: {@code invoker}, {@code operations},
@@ -474,8 +508,105 @@ class LegacyCheckEndpointTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(text);
 	}
 
+	/**
+	 * The {@code success} and the {@code fail} have the status 200. The {@code success} body has the object field
+	 * {@code x} with {@value #WIDE_CHILDREN} child fields, and the {@code fail} body has {@value #WIDE_FAIL_FIELDS} object
+	 * fields {@code x} without child fields, in an old file below the limit of 1 MB. So no field is only in the
+	 * {@code fail} body: the converted operation has 1 response with the {@code success} body and no error condition, and
+	 * the old {@code fail} gets the warning {@code error-condition-not-found}. The fields of the {@code fail} body are no
+	 * part of the converted invoker, so their equal names give no error. A search that compares each field {@code x} of
+	 * the {@code fail} body with all child fields of {@code x} in the {@code success} body again does
+	 * {@value #WIDE_FAIL_FIELDS} × {@value #WIDE_CHILDREN} steps, and the bounds of 5 s and
+	 * {@value #MAX_WIDE_ALLOCATED_MB} MB refuse it. The request runs in the thread of the test, which the 2 bounds
+	 * measure. The text of the file is in the description.
+	 */
+	@Test
+	void checkGivesErrorConditionNotFoundWithinTheBoundsWhenManyFailFieldsHaveTheNameOfASuccessFieldWithManyChildFields(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+		String file = LegacyInvokerFiles.withWideSameStatus(text, WIDE_CHILDREN, WIDE_FAIL_FIELDS);
+		assertThat(file.getBytes(StandardCharsets.UTF_8)).as("the bytes of the old file").hasSizeLessThan(LIMIT_BYTES);
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread").isTrue();
+		long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+		MvcTestResult check = assertTimeout(Duration.ofSeconds(5), () -> check(file));
+
+		assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).as("the bytes that the check allocated")
+			.isLessThan(MAX_WIDE_ALLOCATED_MB * 1_048_576L);
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.converted").isEqualTo(true);
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(true);
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses[0].status").isEqualTo("200");
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses[0].schema.fields[0].name")
+			.isEqualTo("x");
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses[0].schema.fields[0].fields")
+			.asArray()
+			.hasSize(WIDE_CHILDREN);
+		assertThat(check).bodyJson().doesNotHavePath("$.invoker.operations[0].responses[0].errorIfs");
+		assertErrorConditionNotFound(check, lineOf(file, "<fail "));
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
+	/**
+	 * The {@code success} and the {@code fail} have the status 200 and the same body: an object field on each level
+	 * from 7 to 63, each with a name of {@value #LONG_NAME} characters, and {@value #CHAIN_LEAVES} fields on the level
+	 * 64, in an old file below the limit of 1 MB. So no field is only in the {@code fail} body: the converted operation
+	 * has 1 response with the {@code success} body and no error condition, and the old {@code fail} gets the warning
+	 * {@code error-condition-not-found}. The path of a field on the level 64 has about 171,000 characters, so a search
+	 * that writes the path of each field that both bodies have copies about 0.7 GB, and the bounds of 5 s and
+	 * {@value #MAX_CHAIN_ALLOCATED_MB} MB refuse it. The request runs in the thread of the test, which the 2 bounds
+	 * measure. The text of the file is in the description.
+	 */
+	@Test
+	void checkGivesErrorConditionNotFoundWithinTheBoundsWhenBothBodiesHaveManyFieldsBelowAChainOfLongNames(
+			CapturedOutput output) {
+		String text = InvokerFiles.marker();
+		String file = LegacyInvokerFiles.withDeepSameStatus(text, LONG_NAME, CHAIN_LEAVES);
+		assertThat(file.getBytes(StandardCharsets.UTF_8)).as("the bytes of the old file").hasSizeLessThan(LIMIT_BYTES);
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread").isTrue();
+		long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+		MvcTestResult check = assertTimeout(Duration.ofSeconds(5), () -> check(file));
+
+		assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).as("the bytes that the check allocated")
+			.isLessThan(MAX_CHAIN_ALLOCATED_MB * 1_048_576L);
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(check).bodyJson().extractingPath("$.converted").isEqualTo(true);
+		assertThat(check).bodyJson().extractingPath("$.valid").isEqualTo(true);
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.invoker.operations[0].responses[0].status").isEqualTo("200");
+		assertThat(check).bodyJson().doesNotHavePath("$.invoker.operations[0].responses[0].errorIfs");
+		assertErrorConditionNotFound(check, lineOf(file, "<fail "));
+		assertThat(output.getAll()).as("the log").doesNotContain(text);
+	}
+
 	private MvcTestResult check(String file) {
 		return mvc.post().uri(PATH).contentType(MediaType.APPLICATION_XML).content(file).exchange();
+	}
+
+	/**
+	 * The check result has exactly 1 conversion warning: {@code error-condition-not-found} with the line of the old
+	 * {@code fail} of the operation 1, its element path and its fixed message.
+	 */
+	private static void assertErrorConditionNotFound(MvcTestResult check, int failLine) {
+		assertThat(check).bodyJson().extractingPath("$.warnings").asArray().hasSize(1);
+		assertThat(check).bodyJson().extractingPath("$.warnings[0].line").isEqualTo(failLine);
+		assertThat(check).bodyJson().extractingPath("$.warnings[0].path")
+			.isEqualTo("/invoker/operations/operation[1]/response/fail");
+		assertThat(check).bodyJson().extractingPath("$.warnings[0].code").isEqualTo("error-condition-not-found");
+		assertThat(check).bodyJson().extractingPath("$.warnings[0].message")
+			.isEqualTo(messageOf("error-condition-not-found"));
+	}
+
+	/** @return the line, from 1, of the 1 line of the file that holds the part */
+	private static int lineOf(String file, String part) {
+		List<String> lines = file.lines().toList();
+		List<Integer> found = IntStream.range(0, lines.size()).filter(i -> lines.get(i).contains(part)).boxed().toList();
+		assertThat(found).as("the lines with %s", part).hasSize(1);
+		return found.getFirst() + 1;
 	}
 
 	/**

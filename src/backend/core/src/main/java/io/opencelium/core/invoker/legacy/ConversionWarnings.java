@@ -2,6 +2,7 @@ package io.opencelium.core.invoker.legacy;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 
 import io.opencelium.core.invoker.InvokerWarning;
 import io.opencelium.core.invoker.WarningCode;
@@ -21,8 +22,21 @@ final class ConversionWarnings {
 	 * @param code    the warning code
 	 */
 	void add(XmlElement oldPart, String oldPath, WarningCode code) {
+		add(oldPart, () -> oldPath, code);
+	}
+
+	/**
+	 * Adds a warning with a path that costs work to build, for example the path of a field in a deep body. The path is
+	 * built only when the warning is kept, so a file with many warnings builds {@value Conversion#MAX_WARNINGS} paths at
+	 * most.
+	 *
+	 * @param oldPart the element of the old file that the warning is about
+	 * @param oldPath gives the element path of the old part, in the XPath form
+	 * @param code    the warning code
+	 */
+	void add(XmlElement oldPart, Supplier<String> oldPath, WarningCode code) {
 		if (warnings.size() < Conversion.MAX_WARNINGS) {
-			warnings.add(new InvokerWarning(oldPart.line(), oldPath, code));
+			warnings.add(new InvokerWarning(oldPart.line(), oldPath.get(), code));
 		}
 	}
 

@@ -12,7 +12,7 @@ import java.util.Set;
 final class OldPath {
 
 	/** The old elements that occur more than 1 time in their parent. */
-	private static final Set<String> REPEATING = Set.of("operation");
+	private static final Set<String> REPEATING = Set.of("operation", "field", "item");
 
 	private OldPath() {
 	}

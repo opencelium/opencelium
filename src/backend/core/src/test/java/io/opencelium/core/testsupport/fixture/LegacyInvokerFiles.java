@@ -412,6 +412,100 @@ public final class LegacyInvokerFiles {
 	}
 
 	/**
+	 * An old file whose only operation has a {@code success} and a {@code fail} with the status 200. The body of the
+	 * {@code success} has 1 object field {@code x} with the child fields {@code c0}, {@code c1} and so on, without a
+	 * type. The body of the {@code fail} has object fields that all have the name {@code x} and no child field. So each
+	 * field of the {@code fail} body is in the {@code success} body too. Each field is on its own line, and the
+	 * {@code fail} starts on the line 20 plus the number of child fields of {@code x}. The file has no other part with a
+	 * warning.
+	 *
+	 * @param text            the text in the description, for example a {@link InvokerFiles#marker()}; letters and
+	 *                        digits only
+	 * @param successChildren the number of child fields of {@code x} in the {@code success} body
+	 * @param failObjects     the number of fields {@code x} in the {@code fail} body
+	 */
+	public static String withWideSameStatus(String text, int successChildren, int failObjects) {
+		StringBuilder file = sameStatusStart("Legacy Wide Desk", text)
+			.append("          <body data=\"raw\" format=\"json\" type=\"object\">\n")
+			.append("            <field name=\"x\" type=\"object\">\n");
+		for (int i = 0; i < successChildren; i++) {
+			file.append("<field name=\"c").append(i).append("\"/>\n");
+		}
+		file.append("            </field>\n")
+			.append("          </body>\n")
+			.append("        </success>\n")
+			.append("        <fail status=\"200\">\n")
+			.append("          <body data=\"raw\" format=\"json\" type=\"object\">\n");
+		for (int i = 0; i < failObjects; i++) {
+			file.append("<field name=\"x\" type=\"object\"/>\n");
+		}
+		return sameStatusEnd(file.append("          </body>\n").append("        </fail>\n"));
+	}
+
+	/**
+	 * An old file whose only operation has a {@code success} and a {@code fail} with the status 200 and the same body:
+	 * 1 object field on each level from 7 to 63, each with the long name, and on the level
+	 * {@value #DEEP_ARRAY_LEVEL}, the deepest level that the XML reader accepts, the fields {@code l0}, {@code l1} and so
+	 * on, without a type. So each field of the {@code fail} body is in the {@code success} body too. Each field is on its
+	 * own line. The file has no other part with a warning.
+	 *
+	 * @param text       the text in the description, for example a {@link InvokerFiles#marker()}; letters and digits
+	 *                   only
+	 * @param nameLength the number of characters of the name of each object field, which is only the letter {@code n}
+	 * @param leaves     the number of fields on the deepest level of each body
+	 */
+	public static String withDeepSameStatus(String text, int nameLength, int leaves) {
+		StringBuilder file = sameStatusStart("Legacy Chain Desk", text);
+		deepBody(file, nameLength, leaves);
+		file.append("        </success>\n").append("        <fail status=\"200\">\n");
+		deepBody(file, nameLength, leaves);
+		return sameStatusEnd(file.append("        </fail>\n"));
+	}
+
+	/** Appends the lines 1 to 14 of an old file whose only operation has a {@code success} with the status 200. */
+	private static StringBuilder sameStatusStart(String name, String text) {
+		return new StringBuilder("<invoker>\n")
+			.append("  <name>").append(name).append("</name>\n")
+			.append("  <description>The desk ").append(text).append("</description>\n")
+			.append("  <requiredData>\n")
+			.append("    <item name=\"url\" type=\"string\" visibility=\"public\"/>\n")
+			.append("  </requiredData>\n")
+			.append("  <operations>\n")
+			.append("    <operation name=\"GetData\" type=\"\">\n")
+			.append("      <request>\n")
+			.append("        <method>GET</method>\n")
+			.append("        <endpoint>{url}/api/data</endpoint>\n")
+			.append("      </request>\n")
+			.append("      <response>\n")
+			.append("        <success status=\"200\">\n");
+	}
+
+	/** @return the file with the end of the response, of the operation and of the invoker */
+	private static String sameStatusEnd(StringBuilder file) {
+		return file.append("      </response>\n")
+			.append("    </operation>\n")
+			.append("  </operations>\n")
+			.append("</invoker>\n")
+			.toString();
+	}
+
+	/** Appends the body of {@link #withDeepSameStatus(String, int, int)}, which starts on the level 6. */
+	private static void deepBody(StringBuilder file, int nameLength, int leaves) {
+		String name = "n".repeat(nameLength);
+		file.append("          <body data=\"raw\" format=\"json\" type=\"object\">\n");
+		for (int level = DEEP_BODY_LEVEL + 1; level < DEEP_ARRAY_LEVEL; level++) {
+			file.append("<field name=\"").append(name).append("\" type=\"object\">\n");
+		}
+		for (int i = 0; i < leaves; i++) {
+			file.append("<field name=\"l").append(i).append("\"/>\n");
+		}
+		for (int level = DEEP_BODY_LEVEL + 1; level < DEEP_ARRAY_LEVEL; level++) {
+			file.append("</field>\n");
+		}
+		file.append("          </body>\n");
+	}
+
+	/**
 	 * An old file whose deepest element is the array field {@code leaves} without a child field and without a text, on
 	 * the line {@value #DEEP_ARRAY_LINE} at the level {@value #DEEP_ARRAY_LEVEL}: the deepest level that the XML reader
 	 * accepts. The array is in the body of the {@code success} of the only operation, on the level

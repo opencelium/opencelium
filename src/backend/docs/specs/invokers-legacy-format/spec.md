@@ -4,25 +4,25 @@
 As an OpenCelium user with invoker files of OpenCelium 5, I want core to convert them at the upload, so that I can use my invokers without manual changes.
 
 ## Context
-OpenCelium 5 keeps its invoker files in another format. Sections 3.4 and 6.1 of the architecture document apply.
+OpenCelium 5 keeps its invoker files in another format. Architecture sections 3.4 and 6.1 apply.
 
 ## Scope
 An **old invoker file** has the root element `invoker` without the attribute `formatVersion`. The **converter** makes an invoker of `formatVersion` 1 from it, in memory:
 
-1. Core converts each old invoker file at the upload of the invokers spec and at the check endpoint of the invoker-format spec.
-2. The **converted invoker** gets the check of the invoker-format spec.
+1. Core converts each old invoker file at the upload and at the check endpoint.
+2. The check examines the **converted invoker**.
 3. Core keeps no old XML text.
-4. The upload result item, with its result of the invokers spec, and the check result have `"converted": true` and the conversion warnings. Another file has no field `converted`.
+4. The upload result item and the check result have `"converted": true` and the conversion warnings. Another file has no field `converted`.
 5. The security rules of IVF-09 also apply to an old invoker file.
 
 **Errors.** The check gives the errors of a file that is not XML or has another root element. Core does not keep a converted invoker with these errors:
 
 1. The converted invoker breaks a rule of the check. The error has the line number of the old part and the element path of the converted invoker.
-2. Its XML form is larger than the limit `invokers.max-size-mb` (invokers-edit spec): no line number, no element path.
+2. Its XML form is larger than the limit `invokers.max-size-mb`: no line number, no element path.
 
-**Conversion warnings.** The converter gives a **conversion warning** only where a rule below names a warning. Core keeps the invoker. A warning has the line number and the element path of the old part, a code and a fixed message. The conversion warnings and `name-in-use` are in 1 list. A result has 100 conversion warnings or less: the first 100. A result without a warning has no field `warnings`.
+**Conversion warnings.** The converter gives a **conversion warning** only where a rule below names a warning. Core keeps the invoker. A warning has the line number and the element path of the old part, a code and a fixed message. The conversion warnings and `name-in-use` are in 1 list. A result has the first 100 conversion warnings or less. A result without a warning has no field `warnings`.
 
-Each rule below gives the converted part of an old part. A part that no rule names keeps its name and its value.
+A part that no rule below names keeps its name and its value.
 
 **The invoker.**
 
@@ -76,19 +76,20 @@ converted: {url}/tagging/tag/id\::REPLACE_WITH_TAG_URN
 
 **The headers and the bodies.**
 
-- In a request and in a response, a `Content-Type` header item gives the `contentType` of the body. Without it, the attribute `format` gives it:
+- A `Content-Type` header item of a request or a response gives the `contentType` of the body and leaves the headers. Without it or its text, `format` gives it:
   1. `json`: `application/json`. `xml`: `application/xml`. `text`: `text/plain`.
   2. `x-www-form-urlencoded`: `application/x-www-form-urlencoded`.
   3. No `format`: `application/json`.
-- An old request body without a field and without text gives no body. The converter removes the `Content-Type` header item of such a request, with a warning.
-- The converter removes the attribute `type` of a header item. `data="graphql"` becomes `graphql="true"`.
+- An old body without a field and without text gives no body. A request without a body loses its `Content-Type` header item, with a warning.
+- The converter removes the attribute `type` of a header item, and `format` and `data` of a body. In a request, `data="graphql"` becomes `graphql="true"`.
 - A field keeps its name, type, `required`, `nullable` and default value. A field with child fields has the type `object`. The converter removes an unknown type, with a warning.
 - The child fields of an `array` field or body become its `items`. The text of an `array` field gives 1 indexed field of the type `string` for each part between commas, with its spaces. An empty text gives no indexed field.
 - In an XML body, `__oc__attributes` gives the attributes of its parent element, `__oc__value` gives its text and an `xmlns:` attribute gives a namespace.
 
 **The responses.**
 
-- When `fail` has the status of `success`, the response keeps the `success` body. It gets 1 error condition `exists="true"` for each field that only the `fail` body has. The child fields of such a field give no error condition. Without such a field, the converter gives a warning.
+- When `fail` has the status of `success`, the response keeps the headers and the body of `success`. It gets 1 error condition `exists="true"` for each field that only the `fail` body has. The child fields of such a field give no error condition. The search does not go into an array.
+- Without such a field, or with a status outside `2XX`, the converter gives a warning.
 
 ```xml
 <!-- old: success 200 with the fields id, jsonrpc, result; fail 200 with id, jsonrpc, error -->
