@@ -6,6 +6,7 @@ import { useWizardInitialValues } from './useWizardInitialValues'
 import { WizardRecordFallback } from './WizardRecordFallback'
 import { MasterPasswordGate } from '@features/master-password'
 import { useI18n } from '@shared/i18n/hooks/useI18n'
+import { Hint } from '@shared/ui/primitives/Hint'
 
 interface Props {
     entityName: string
@@ -61,7 +62,14 @@ export const GenericUpdateWizard: React.FC<Props> = (props) => {
     if (!entity?.wizard.modes?.update?.requiresMasterPassword) return <UpdateWizard {...props} />
 
     return (
-        <MasterPasswordGate title={tCommon('masterPasswordGate.editRequired')}>
+        <MasterPasswordGate
+            title={tCommon('masterPasswordGate.editRequired')}
+            notConfigured={
+                <div style={{ padding: 24 }}>
+                    <Hint noPrefix type="warning">{tCommon('masterPasswordGate.notConfigured')}</Hint>
+                </div>
+            }
+        >
             <UpdateWizard {...props} />
         </MasterPasswordGate>
     )

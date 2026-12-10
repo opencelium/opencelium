@@ -43,6 +43,7 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
         }
         masterPasswordGate: {
             editRequired: string
+            notConfigured: string
         }
         errorBoundary: {
             retry: string
