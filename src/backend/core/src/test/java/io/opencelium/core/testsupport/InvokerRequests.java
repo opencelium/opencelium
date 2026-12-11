@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
  * request, the list of the invokers, the read of an invoker by its invoker key, the download of invokers by their
- * invoker keys, and the check of an invoker file.
+ * invoker keys, the delete of 1 invoker or of a list of invokers, and the check of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -26,6 +26,8 @@ public final class InvokerRequests {
 	public static final String CHECK_PATH = "/api/invokers/check";
 
 	public static final String DOWNLOAD_PATH = "/api/invokers/download";
+
+	public static final String DELETE_PATH = "/api/invokers/delete";
 
 	/**
 	 * The name of a file part of an upload when a test gives none. The upload reads each part of the request as a
@@ -123,6 +125,31 @@ public final class InvokerRequests {
 	 */
 	public static MvcTestResult downloadWithBody(MockMvcTester mvc, String sessionJwt, String body) {
 		return mvc.post().uri(DOWNLOAD_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/** A delete of the invoker with the invoker key, with the session JWT as the bearer token. */
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A delete of the invokers with the invoker keys, with the body {@code {"keys": [...]}} and the session JWT as the
+	 * bearer token. The keys must need no JSON escape.
+	 */
+	public static MvcTestResult deleteList(MockMvcTester mvc, String sessionJwt, String... keys) {
+		String body = Arrays.stream(keys).map(key -> "\"" + key + "\"")
+			.collect(Collectors.joining(", ", "{\"keys\": [", "]}"));
+		return deleteWithBody(mvc, sessionJwt, body);
+	}
+
+	/**
+	 * A delete of a list with the text as the JSON body, also a body that is not the form of a delete, and the session
+	 * JWT as the bearer token.
+	 */
+	public static MvcTestResult deleteWithBody(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.post().uri(DELETE_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 

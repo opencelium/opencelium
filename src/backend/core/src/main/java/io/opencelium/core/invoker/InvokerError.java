@@ -12,9 +12,10 @@ import io.opencelium.core.config.MultipartConfig;
  * The error responses of the invoker endpoints. Each has the problem-details form of RFC 9457 with the extra field
  * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response
  * never repeats a value of the file: a value can be a credential. A file with errors is not an error response; it gets
- * the check result at the check, and its item at the upload. The download of unknown invoker keys has 1 more field in
- * its response, {@value #KEYS_FIELD}, which names the unknown invoker keys of the request: the HTTP client sent them,
- * and they are no value of a file. The read of an unknown invoker key gives the same error without that field.
+ * the check result at the check, and its item at the upload. The download and the delete of a list with unknown invoker
+ * keys have 1 more field in their response, {@value #KEYS_FIELD}, which names the unknown invoker keys of the request:
+ * the HTTP client sent them, and they are no value of a file. The read and the delete of 1 unknown invoker key give the
+ * same error without that field.
  */
 public enum InvokerError {
 
@@ -69,9 +70,9 @@ public enum InvokerError {
 	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the invoker file failed."),
 
 	/**
-	 * No invoker of the OpenCelium user has the invoker key, or a download names invoker keys that no invoker of the
-	 * OpenCelium user has. An invoker key that no invoker has and the key of the invoker of another owner give this
-	 * same response, so that the response does not show that the invoker exists.
+	 * No invoker of the OpenCelium user has the invoker key, or a download or a delete of a list names invoker keys
+	 * that no invoker of the OpenCelium user has. An invoker key that no invoker has and the key of the invoker of
+	 * another owner give this same response, so that the response does not show that the invoker exists.
 	 */
 	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
 
@@ -86,6 +87,15 @@ public enum InvokerError {
 	INVALID_DOWNLOAD_REQUEST(HttpStatus.BAD_REQUEST, "invalid-download-request",
 			"The body of a download must be {\"keys\": [\"<invoker key>\", ...]} with 1 to "
 					+ InvokerConfig.MAX_DOWNLOAD_KEYS + " invoker keys, or {\"all\": true}."),
+
+	/**
+	 * The body of a delete of a list is not {@code {"keys": ["<invoker key>", ...]}} with 1 to
+	 * {@value InvokerConfig#MAX_DELETE_KEYS} invoker keys, for example because it is not JSON, it has another field,
+	 * or it has no invoker key or more than {@value InvokerConfig#MAX_DELETE_KEYS}.
+	 */
+	INVALID_DELETE_REQUEST(HttpStatus.BAD_REQUEST, "invalid-delete-request",
+			"The body of a delete must be {\"keys\": [\"<invoker key>\", ...]} with 1 to "
+					+ InvokerConfig.MAX_DELETE_KEYS + " invoker keys."),
 
 	/**
 	 * Other uploads of the owner with the same invoker name ran at the same time, and each try of 1 file met one of

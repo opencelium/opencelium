@@ -11,8 +11,8 @@ import io.opencelium.core.settings.SettingType;
  * to {@value #MAX_SIZE_MB_UPPER_BOUND}, 10 by default. 1 MB is 1,048,576 bytes. An installation admin changes it
  * through the settings API, and the check of an invoker file reads it at each check.
  * <p>
- * It also holds the fixed limits of an upload and of a download. The upload reader and the reader of the body of a
- * download examine them, and the error responses name them.
+ * It also holds the fixed limits of an upload, of a download and of a delete of a list. The upload reader and the
+ * readers of the body of a download and of a delete examine them, and the error responses name them.
  */
 @Configuration(proxyBeanMethods = false)
 public class InvokerConfig {
@@ -34,6 +34,9 @@ public class InvokerConfig {
 
 	/** The largest number of invoker keys in the body of 1 download. */
 	public static final int MAX_DOWNLOAD_KEYS = 100;
+
+	/** The largest number of invoker keys in the body of 1 delete of a list. */
+	public static final int MAX_DELETE_KEYS = 100;
 
 	@Bean
 	SettingDefinition invokerMaxSizeSetting() {
