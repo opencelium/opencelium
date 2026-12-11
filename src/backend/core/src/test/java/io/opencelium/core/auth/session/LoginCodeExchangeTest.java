@@ -75,8 +75,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <ul>
  * <li>Only the HTTP client that started the login can exchange the login code: a login verifier whose hash is not the
  * hash of the start gets {@code invalid-login-verifier}, and the login code stays valid. A body without a login
- * verifier, a body that is not JSON, and a login verifier of another form get {@code bad-request}, and the login code
- * stays valid. A login verifier has 43 to 128 characters: the letters A to Z and a to z, the digits, {@code -},
+ * verifier, a body that is not JSON, a body above 8192 bytes, and a login verifier of another form get
+ * {@code bad-request}, and the login code stays valid. A login verifier has 43 to 128 characters: the letters A to Z and a to z, the digits, {@code -},
  * {@code .}, {@code _} and {@code ~}. A character outside ASCII never takes the place of another character.</li>
  * <li>A login code expires 1 minute after its issue, and it has 1 use: a second use gets {@code session-ended} and ends
  * the session, but the session JWT of the first exchange stays valid until it expires. A second use with a wrong login
@@ -257,6 +257,19 @@ class LoginCodeExchangeTest {
 			.exchange();
 
 		assertProblem(exchange, HttpStatus.BAD_REQUEST, "bad-request");
+	}
+
+	/** The body of exactly the limit gives the tokens, so the size alone gives the refusal of the larger body. */
+	@Test
+	void exchangeGivesBadRequestAndKeepsTheLoginCodeValidWhenTheBodyIsOneByteAboveTheLimitOf8192Bytes() {
+		String loginVerifier = newLoginVerifier();
+		String loginCode = loginCodeFor(loginVerifier);
+
+		MvcTestResult tooLarge = exchangeWithBody(mvc, loginCode, padded(exchangeBody(loginVerifier), 8193));
+
+		assertProblem(tooLarge, HttpStatus.BAD_REQUEST, "bad-request");
+		assertThat(exchangeWithBody(mvc, loginCode, padded(exchangeBody(loginVerifier), 8192)))
+			.as("the exchange with a body of exactly the limit").hasStatusOk();
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -485,6 +498,15 @@ class LoginCodeExchangeTest {
 	private String loginCodeFor(String loginVerifier) {
 		String redirect = logInAtTheIdp(mvc, IDP, "kc", s256(loginVerifier), SUBJECT, Map.of());
 		return OidcLoginRequests.loginCodeOf(callback(mvc, redirect));
+	}
+
+	/**
+	 * @param json   a JSON object in ASCII
+	 * @param length the length of the text, at least the length of the JSON object
+	 * @return the JSON object with spaces after its first character, so that the text has exactly the length
+	 */
+	private static String padded(String json, int length) {
+		return "{" + " ".repeat(length - json.length()) + json.substring(1);
 	}
 
 	/** The answer to a request without a valid bearer token: 401, the header {@code WWW-Authenticate}, no body. */
