@@ -16,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
- * request, the list of the invokers, the read of an invoker by its invoker key, the download of invokers by their
- * invoker keys, the change of the full invoker, of 1 operation and of some parts, the delete of 1 invoker or of a list of
- * invokers, and the check of an invoker file.
+ * request, the list of the invokers, the read of an invoker by its invoker key, the read of the owner and the ACL
+ * entries of an invoker, the download of invokers by their invoker keys, the change of the full invoker, of 1 operation
+ * and of some parts, the delete of 1 invoker or of a list of invokers, and the check of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -102,6 +102,15 @@ public final class InvokerRequests {
 	/** A read of the invoker with the invoker key, with the session JWT as the bearer token. */
 	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A read of the owner and the ACL entries of the invoker with the invoker key, with the session JWT as the bearer
+	 * token.
+	 */
+	public static MvcTestResult readAccess(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
 	}
 

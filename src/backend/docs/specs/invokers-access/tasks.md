@@ -15,7 +15,7 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Hand test:** 1. Start core and log in as the admin and as the LDAP OpenCelium user. 2. As the admin, upload an invoker file. 3. As the admin, send `GET /api/invokers/{key}/access`. 4. As the LDAP OpenCelium user, send the same request. 5. Expected: step 3 gives the owner and no entries; step 4 gives 404.
 - **Size:** approximately 300 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(invoker): share an invoker with 1 OpenCelium user
 - **Criteria:** IVA-02 (sub-item 1 in task 3), IVA-04, IVA-09, IVA-01 (sub-items 2 and 3; the rest in task 5)
@@ -41,7 +41,7 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Criteria:** IVA-03, IVA-05 (sub-item 2)
 - **Read:** plan: Interfaces and contracts, decisions 1, 2, 5; architecture: decision 7
 - **Function:** An ACL entry for all OpenCelium users of the tenant gives its access level to each of them, also to an OpenCelium user that core adds later.
-- **Tests:** AccessRuleTest (unit, common), AccessRequestTest (unit, core), InvokerShareEveryoneIntegrationTest (full application)
+- **Tests:** AccessRequestTest (unit, core), InvokerShareEveryoneIntegrationTest (full application)
 - **Hand test:** 1. Use the setup of task 1, without an ACL entry. 2. As the admin, share the invoker with `everyone` at `view`. 3. As the LDAP OpenCelium user, list the invokers and read the invoker. 4. As the admin, share it with `everyone` at `admin`. 5. Expected: step 3 gives the item with `access` `view`; step 4 gives 400.
 - **Size:** approximately 150 lines
 - **Depends on:** task 3
