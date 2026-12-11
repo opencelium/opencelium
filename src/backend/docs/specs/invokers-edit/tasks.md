@@ -24,7 +24,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Give 2 operations the same ID, and send it with the new `If-Match`: 400 with the JSONPath.
 - **Size:** approximately 560 lines. Above 400: the seams of the plan are the parts `json`, `check`, `edit` and `store`. The JSON reader and the check of a tree have no caller without the change endpoint (CONTRIBUTING 5.3, point 2).
 - **Depends on:** tasks 1 and 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): change 1 operation or some parts of an invoker
 - **Criteria:** IVE-02, IVE-03, IVE-09 (these 2 changes)

@@ -88,6 +88,18 @@ public final class InvokerCheckService {
 	}
 
 	/**
+	 * The check of the element tree of an invoker that does not come from a file, for example from its JSON form: the
+	 * depth limit of the XML reader before the structure, then the structure, the rules, and the size limit of the XML
+	 * form of a valid model. The limit is read from the database at each call.
+	 *
+	 * @param root the root element of the tree
+	 * @return the check result of the tree
+	 */
+	public CheckResult check(XmlElement root) {
+		throw new UnsupportedOperationException("The check of an element tree is not implemented yet.");
+	}
+
+	/**
 	 * The converted invoker is examined as a file of the format; its warnings and its size limit come on top. The limit
 	 * is read once, and the converter and the size of the XML form use the same value. A conversion that is too large has
 	 * no invoker to examine and no warning: the result has the flag {@code converted} and the error about the whole

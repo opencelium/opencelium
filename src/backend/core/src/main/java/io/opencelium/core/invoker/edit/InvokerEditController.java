@@ -5,11 +5,14 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
@@ -41,6 +44,16 @@ class InvokerEditController {
 
 	InvokerEditController(InvokerService invokers) {
 		this.invokers = invokers;
+	}
+
+	/**
+	 * The change of the full invoker: the body is the JSON form of the invoker, and the header {@code If-Match} gives
+	 * the revision number that the HTTP client read.
+	 */
+	@PutMapping(KEY_PATH)
+	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
+			@RequestHeader HttpHeaders headers, InputStream body) {
+		throw new UnsupportedOperationException("The change of an invoker is not implemented yet.");
 	}
 
 	@DeleteMapping(KEY_PATH)
