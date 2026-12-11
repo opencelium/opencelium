@@ -14,6 +14,8 @@ import org.springframework.web.multipart.support.StandardServletMultipartResolve
  * <li>A request and each of its parts have at most {@value #MAX_REQUEST_MB} MB.</li>
  * <li>The memory threshold of a part is above that limit, so the servlet container keeps each part in memory and
  * writes no part to a disk.</li>
+ * <li>The text parts of a request, the parts without a file name, have at most the form limit of
+ * {@link FormContentConfig} together.</li>
  * <li>A request has at most {@value #MAX_PARTS} parts. An endpoint that takes files must not reach this limit with
  * its own limit of files, so that the endpoint gives its own error and not the error of the container.</li>
  * <li>The multipart request is resolved when the endpoint reads its parts, not before the endpoint runs. Thus the

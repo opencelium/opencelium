@@ -31,8 +31,8 @@ public enum AuthError {
 	/**
 	 * A body above {@value #MAX_BODY_BYTES} bytes to an endpoint that needs no session JWT. The main chain refuses it
 	 * before the endpoint reads the body, because a caller without a token must not make core read a large body into
-	 * memory. An endpoint with a session JWT or a login code answers such a body with its own error of a body that is
-	 * not valid.
+	 * memory. An endpoint with a session JWT or a login code answers such a JSON body with its own error of a body that
+	 * is not valid.
 	 */
 	BODY_TOO_LARGE("body-too-large", HttpStatus.CONTENT_TOO_LARGE,
 			"The body of this endpoint must have at most " + AuthError.MAX_BODY_BYTES + " bytes."),
@@ -89,9 +89,9 @@ public enum AuthError {
 			"The login verifier is not the one of the login that started the login code."),
 
 	/**
-	 * An exchange body that is not JSON, that is above {@value #MAX_BODY_BYTES} bytes, that lacks the login verifier,
-	 * or whose login verifier has another form than 43 to 128 characters of letters, digits, {@code -}, {@code .},
-	 * {@code _} and {@code ~}.
+	 * An exchange body that is not JSON, a JSON body above {@value #MAX_BODY_BYTES} bytes, or a body that lacks the
+	 * login verifier or whose login verifier has another form than 43 to 128 characters of letters, digits, {@code -},
+	 * {@code .}, {@code _} and {@code ~}.
 	 */
 	BAD_EXCHANGE("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a login verifier of 43 to 128 characters: letters, digits, '-', '.', '_' and"
@@ -120,8 +120,8 @@ public enum AuthError {
 	INVALID_TOTP_CODE("invalid-totp-code", HttpStatus.BAD_REQUEST, "The TOTP code is not correct."),
 
 	/**
-	 * A confirmation body that is not JSON, that is above {@value #MAX_BODY_BYTES} bytes, that lacks the TOTP code, or
-	 * whose TOTP code is too long.
+	 * A confirmation body that is not JSON, a JSON body above {@value #MAX_BODY_BYTES} bytes, or a body that lacks the
+	 * TOTP code or whose TOTP code is too long.
 	 */
 	BAD_TOTP_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a TOTP code of at most " + AuthError.MAX_LENGTH + " characters."),
@@ -174,8 +174,8 @@ public enum AuthError {
 			"The password or the code is not correct."),
 
 	/**
-	 * An end-of-TOTP body that is not JSON, that is above {@value #MAX_BODY_BYTES} bytes, that lacks the password or the
-	 * code, or that has a value that is too long.
+	 * An end-of-TOTP body that is not JSON, a JSON body above {@value #MAX_BODY_BYTES} bytes, or a body that lacks the
+	 * password or the code or that has a value that is too long.
 	 */
 	BAD_DISABLE_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a password and a code of at most " + AuthError.MAX_LENGTH

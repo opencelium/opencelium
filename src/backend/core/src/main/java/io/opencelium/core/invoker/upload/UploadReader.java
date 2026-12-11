@@ -32,8 +32,9 @@ import io.opencelium.core.invoker.UploadRefusedException;
  * keeps nothing of an upload that breaks a limit. A request that is not multipart, a part that is not a file, no file,
  * more than {@value InvokerConfig#MAX_UPLOAD_FILES} files, XML files with a ZIP file, 2 ZIP files, a ZIP file that is
  * unreadable and a ZIP file that unpacks to too many bytes each refuse the upload. The servlet container refuses a
- * request above its size limit and a request with more parts than its part limit, and the reader changes each of these
- * 2 failures into its own refusal. The reader examines no rule of the invoker format.
+ * request above its size limit, a request with more parts than its part limit, and text parts above its form limit,
+ * and the reader changes each of these 3 failures into its own refusal. The reader examines no rule of the invoker
+ * format.
  */
 @Component
 public final class UploadReader {
@@ -83,8 +84,9 @@ public final class UploadReader {
 	}
 
 	/**
-	 * The container reads the parts at this call. It reports a limit as an {@link IllegalStateException} with the
-	 * failure of its multipart parser as the cause.
+	 * The container reads the parts at this call. It reports a limit of its multipart parser as an
+	 * {@link IllegalStateException} with the failure of the parser as the cause. It reports text parts above its form
+	 * limit as a plain {@link IllegalStateException} without a cause; a text part is no invoker file.
 	 */
 	private static Collection<Part> partsOf(HttpServletRequest request) throws IOException, ServletException {
 		try {
@@ -98,6 +100,9 @@ public final class UploadReader {
 				if (cause instanceof SizeException) {
 					throw new UploadRefusedException(InvokerError.UPLOAD_TOO_LARGE);
 				}
+			}
+			if (failure.getClass() == IllegalStateException.class && failure.getCause() == null) {
+				throw new UploadRefusedException(InvokerError.UPLOAD_FILE_MIX);
 			}
 			throw failure;
 		}

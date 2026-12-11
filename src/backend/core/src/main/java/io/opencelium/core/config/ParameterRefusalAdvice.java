@@ -10,37 +10,42 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 /**
- * Answers a request whose body the servlet container refused to read because the body is too large, for example a
- * form body above the limit of {@link FormContentConfig}. Spring MVC asks the container for the form fields of a form
- * body before it gives the body to the JSON reader, and the container then throws. Without this handler the exception
- * leaves Spring MVC, and the container writes an error log line with its stack trace for each such request.
+ * Answers a request whose parameters or form body the servlet container refused to read, for each endpoint. The
+ * container reads them when a caller asks for a request parameter, for example Spring MVC before it gives a form body
+ * to the JSON reader, or for an endpoint parameter of the query string. It refuses a form body above the limit of
+ * {@link FormContentConfig}, a value with a broken escape, and too many parameters.
  * <p>
- * The answer is the status code 413 with the error {@code body-too-large} and a fixed text, and 1 log line without
- * the stack trace. Each other refusal of the container to read the parameters, for example too many of them, goes on
- * to the default handling as before.
+ * The text of such a refusal can hold the name and the value of a parameter, for example the password of a form login,
+ * and without this handler the container writes it to the log with a stack trace. So the response and the log line
+ * hold a fixed text only:
+ * <ul>
+ * <li>A body that is too large gets the status code 413 and the error {@value #TOO_LARGE}.</li>
+ * <li>Each other refusal gets 400 and the error {@value #BAD_REQUEST}.</li>
+ * </ul>
  */
 @RestControllerAdvice
 final class ParameterRefusalAdvice {
 
 	private static final Log log = LogFactory.getLog(ParameterRefusalAdvice.class);
 
-	private static final String CODE = "body-too-large";
+	private static final String CODE_FIELD = "code";
 
-	private static final String DETAIL = "The body of the request is too large.";
+	private static final String TOO_LARGE = "body-too-large";
 
-	/**
-	 * @throws InvalidParameterException the refusal itself when its reason is not a body that is too large
-	 */
+	private static final String BAD_REQUEST = "bad-request";
+
 	@ExceptionHandler(InvalidParameterException.class)
 	ResponseEntity<ProblemDetail> refuse(InvalidParameterException refusal) {
-		if (refusal.getErrorCode() != HttpStatus.CONTENT_TOO_LARGE.value()) {
-			throw refusal;
-		}
-		log.info("A request was refused with the code " + CODE + ": the servlet container did not read its body,"
-				+ " because the body is too large.");
-		ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONTENT_TOO_LARGE, DETAIL);
-		problem.setProperty("code", CODE);
-		return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(problem);
+		boolean tooLarge = refusal.getErrorCode() == HttpStatus.CONTENT_TOO_LARGE.value();
+		HttpStatus status = tooLarge ? HttpStatus.CONTENT_TOO_LARGE : HttpStatus.BAD_REQUEST;
+		String code = tooLarge ? TOO_LARGE : BAD_REQUEST;
+		String reason = tooLarge ? "the body is too large" : "a parameter or the form body is not valid";
+		log.info("A request was refused with the code " + code + ": the servlet container did not read its"
+				+ " parameters, because " + reason + ".");
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status,
+				tooLarge ? "The body of the request is too large." : "The parameters of the request are not valid.");
+		problem.setProperty(CODE_FIELD, code);
+		return ResponseEntity.status(status).body(problem);
 	}
 
 }

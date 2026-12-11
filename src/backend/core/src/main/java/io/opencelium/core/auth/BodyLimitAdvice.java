@@ -20,7 +20,8 @@ import io.opencelium.core.config.LimitedBody;
  * <p>
  * A refusal is a body that the endpoint cannot read, so the endpoint answers with its own error of a body that is not
  * valid and its own log line. An endpoint without a session JWT refuses a large body earlier, in the security chain,
- * with {@link AuthError#BODY_TOO_LARGE}.
+ * with {@link AuthError#BODY_TOO_LARGE}. A form body above the limit never reaches this advice: the servlet container
+ * refuses it with 413 and {@code body-too-large}.
  */
 @ControllerAdvice(basePackageClasses = BodyLimitAdvice.class)
 final class BodyLimitAdvice extends RequestBodyAdviceAdapter {

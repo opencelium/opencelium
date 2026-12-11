@@ -17,9 +17,9 @@ import org.springframework.web.filter.FormContentFilter;
  * container never runs it.</li>
  * <li>Tomcat reads a form body of a POST request of at most {@value #MAX_FORM_BODY_BYTES} bytes. Tomcat reads the
  * whole form body when a caller asks for a request parameter, for example Spring MVC before it gives the body to the
- * JSON reader. A larger form body Tomcat refuses without a read into memory, with a length and in chunks, and
- * {@link ParameterRefusalAdvice} answers the request. Tomcat also counts the text parts of a multipart request against
- * this limit; an upload takes only file parts.</li>
+ * JSON reader. Tomcat refuses a larger form body: with a length before it reads the body, and in chunks after at most
+ * the limit and 1 buffer. {@link ParameterRefusalAdvice} answers the request. Tomcat also counts the text parts of a
+ * multipart request against this limit; an upload takes only file parts.</li>
  * </ul>
  * Both are code and no property, so a configuration cannot change them.
  */
