@@ -35,6 +35,13 @@ describe('Core sessions', () => {
         await expect(refreshCore(true)).rejects.toMatchObject({ status: 401 })
         expect(readCoreTokens()).toBeNull()
     })
+    it('clears an explicitly ended session without replaying a profile mutation', async () => {
+        saveCoreTokens(tokens('old'))
+        vi.mocked(fetch).mockResolvedValue(json({ code: 'session-ended' }, 401))
+        await expect(coreRequest('/auth/totp/confirm', 'POST', { code: '123456' })).rejects.toMatchObject({ status: 401, code: 'session-ended' })
+        expect(readCoreTokens()).toBeNull()
+        expect(fetch).toHaveBeenCalledTimes(1)
+    })
     it('retries a protected call once with a rotated session JWT', async () => {
         saveCoreTokens(tokens('old'))
         vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 })).mockResolvedValueOnce(json(tokens('new'))).mockResolvedValueOnce(json({ ok: true }))

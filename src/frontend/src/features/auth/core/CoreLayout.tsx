@@ -1,4 +1,4 @@
-import { Outlet, Link } from 'react-router-dom'
+import { Outlet, Link, useNavigate } from 'react-router-dom'
 import { Button, Dropdown, Layout, Space, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../useAuth'
@@ -7,6 +7,7 @@ import { useTheme } from '@shared/theme/hooks/useTheme'
 import { LanguageToggle } from '@features/user/language/LanguageToggle'
 import { GlobalModal } from '@app/layouts/AppLayout/GlobalModal/GlobalModal'
 export default function CoreLayout() {
+    const navigate = useNavigate()
     const { user, normalizedUser, logout } = useAuth()
     const { t } = useTranslation('auth')
     const { themeMode, toggleTheme } = useTheme()
@@ -17,9 +18,12 @@ export default function CoreLayout() {
             <Space>
                 <LanguageToggle testId="core-language" />
                 <Button data-testid="core-theme" onClick={toggleTheme}>{t(themeMode === 'dark' ? 'settings.lightTheme' : 'settings.darkTheme')}</Button>
-            <Dropdown menu={{ items: [{ key: 'logout', label: t('settings.logout'), onClick: () => void logout() }] }}>
-                <Button data-testid="core-user-menu">{user?.username}</Button>
-            </Dropdown>
+                <Dropdown menu={{ items: [
+                    { key: 'profile', label: t('profileTotp.profile'), onClick: () => navigate('/profile') },
+                    { key: 'logout', label: t('settings.logout'), onClick: () => void logout() },
+                ] }}>
+                    <Button data-testid="core-user-menu">{user?.username}</Button>
+                </Dropdown>
             </Space>
         </Space>
         <Layout.Content style={{ padding: 24 }}><Outlet /></Layout.Content>

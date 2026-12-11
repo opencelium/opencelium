@@ -153,7 +153,7 @@ export async function coreRequest<T>(path: string, method = 'GET', body?: unknow
     try { return await coreRaw<T>(path, tokens.sessionJwt, method, body) }
     catch (error) {
         if (!(error instanceof ApiFetchError) || error.status !== 401) throw error
-        if (path === '/auth/me') { clearCoreSession(); throw error }
+        if (path === '/auth/me' || error.code === 'session-ended') { clearCoreSession(); throw error }
         const next = await refreshCore(true, tokens.refreshToken)
         try { return await coreRaw<T>(path, next.sessionJwt, method, body) }
         catch (retryError) {

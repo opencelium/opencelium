@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { errorBus } from '@shared/errors/api/errorBus'
-import { CoreSessionStrategy } from './CoreSessionStrategy'
+import { CoreSessionStrategy, loadCoreSession } from './CoreSessionStrategy'
 import { clearCoreSession, CORE_SESSION_EVENT, readCoreTokens, saveCoreTokens } from '../core/session'
 
 vi.mock('./PasswordStrategy', () => ({ SessionHydrationError: class extends Error {} }))
@@ -121,4 +121,9 @@ describe('Core TOTP login', () => {
         expect(readCoreTokens()?.sessionJwt).toBe('totp-session-jwt')
         expect(localStorage.getItem('oc_core_session')).toBeNull()
     })
+})
+
+it.each([true, false])('maps /me totpOn=%s into the safe session status', async enabled => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({ id: 'qa', username: 'qa-user', email: null, tenantId: 'self-host-tenant', roles: [], totpOn: enabled }), { status: 200 }))
+    expect((await loadCoreSession()).user.totpEnabled).toBe(enabled)
 })

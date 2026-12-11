@@ -1,5 +1,43 @@
 export interface AuthSchema {
     auth: {
+        profileTotp: {
+            retry: string
+            profile: string
+            title: string
+            on: string
+            off: string
+            enable: string
+            disable: string
+            confirm: string
+            cancel: string
+            done: string
+            scan: string
+            manualSecret: string
+            code: string
+            disableCode: string
+            password: string
+            recoveryTitle: string
+            recoveryWarning: string
+            copy: string
+            download: string
+            saved: string
+            errors: {
+                'totp-not-available': string
+                'totp-on': string
+                'totp-off': string
+                'no-totp-setup': string
+                'invalid-totp-code': string
+                'invalid-credentials': string
+                'totp-blocked': string
+                'session-ended': string
+                'sixDigits': string
+                'required': string
+                'failed': string
+                'loadFailed': string
+                'copyFailed': string
+                'downloadFailed': string
+            }
+        }
         coreTotp: {
             title: string
             codeLabel: string

@@ -1,6 +1,6 @@
 import {lazy} from 'react'
 import type { JSX } from 'react'
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
 import { AuthGuard } from './guards/AuthGuard'
 import {AppLayout} from "@app/layouts/AppLayout/AppLayout.tsx";
 import {PublicLayout} from "@app/layouts/PublicLayout.tsx";
@@ -9,9 +9,6 @@ import {WorkflowRouteGuard} from "@features/workflow/WorkflowRouteGuard.tsx";
 import {RequireComponentRead} from "@app/router/guards/RequireComponentRead.tsx";
 import {buildEntityRoutes} from "@app/router/buildEntityRoutes.tsx";
 import ResettableRoute from "@app/router/wrappers/ResettableRoute.tsx";
-import CreateConnectorPage from "@pages/ConnectorPage/CreateConnector.tsx";
-import CreateSchedulePage from "@pages/SchedulePage/CreateSchedule.tsx";
-import CreateRolePage from "@pages/RolePage/CreateRole.tsx";
 import CheckLdapPage from "@pages/LdapPage/CheckLdapPage.tsx";
 import UIPage from "@pages/UIPage/UIPage.tsx";
 import {ResetPasswordRedirect} from "@pages/SetPasswordPage/ResetPasswordRedirect.tsx";
@@ -30,6 +27,7 @@ type RouteConfig = {
 }
 
 import { runtimeConfig } from '@shared/config/runtimeConfig'
+import CoreProfilePage from '@features/auth/core/profile/CoreProfilePage'
 import CoreLayout from '@features/auth/core/CoreLayout'
 import OidcCallback from '@features/auth/core/Oidc'
 import CoreSettingsPage from '@entities/coreSettings/CoreSettingsPage'
@@ -43,6 +41,7 @@ export function getRoutes(): RouteConfig[] {
         { element: <AuthGuard/>, children: [{ element: <CoreLayout/>, children: [
             { path: '/', element: <CoreSettingsPage/> },
             { path: '/settings', element: <CoreSettingsPage/> },
+            { path: '/profile', element: <CoreProfilePage/> },
             { path: '*', element: <NotFoundPage/> },
         ] }] },
     ]

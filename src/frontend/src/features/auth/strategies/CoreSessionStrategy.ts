@@ -6,12 +6,12 @@ import type { CoreTokens } from '../core/session'
 import { ApiFetchError } from '@shared/api/apiFetch'
 import { errorBus } from '@shared/errors/api/errorBus'
 
-export type CoreUser = { id: string; username: string; email: string | null; tenantId: string; roles: string[] }
+export type CoreUser = { id: string; username: string; email: string | null; tenantId: string; roles: string[]; totpOn: boolean }
 export async function loadCoreSession(): Promise<AuthSession> {
     const user = await coreRequest<CoreUser>('/auth/me')
     const mapped: AuthUser = {
         coreId: user.id, tenantId: user.tenantId, roles: user.roles,
-        userId: 0, username: user.username, email: user.email, totpEnabled: false,
+        userId: 0, username: user.username, email: user.email, totpEnabled: user.totpOn === true,
         userGroup: { groupId: 0, name: user.roles[0] ?? '', description: null, icon: null, components: [] },
         userDetail: { name: user.username, surname: '', userTitle: null, phoneNumber: null, department: null,
             organization: null, profilePicture: null, appTour: false, theme: null, themeSync: false,
