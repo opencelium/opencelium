@@ -1,0 +1,496 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>otrs</name>
+  <description>OTRS (originally Open-Source Ticket Request System) is a service management suite. The suite contains an agent portal, admin dashboard and customer portal. You find here the api reference https://doc.otrs.com/doc/api/otrs/8.0/Perl/</description>
+  <hint>hint text</hint>
+  <config>
+    <item name="url" access="public"/>
+    <item name="UserLogin" access="public"/>
+    <item name="Password" access="protected"/>
+    <item name="WebService" access="public"/>
+  </config>
+  <operations test="TicketSearch">
+    <operation id="TicketSearch" name="TicketSearch">
+      <request method="POST" url="{url}/{WebService}/TicketSearch/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="TicketNumber" type="array">
+            <items/>
+          </field>
+          <field name="Title" type="array">
+            <items/>
+          </field>
+          <field name="StateIDs" type="array">
+            <items/>
+          </field>
+          <field name="States" type="array">
+            <items/>
+          </field>
+          <field name="StateType" type="string"/>
+          <field name="Queues" type="array">
+            <items/>
+          </field>
+          <field name="QueueIDs" type="array">
+            <items/>
+          </field>
+          <field name="Types" type="array">
+            <items/>
+          </field>
+          <field name="TypeIDs" type="array">
+            <items/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="TicketID" type="array">
+              <items/>
+            </field>
+          </body>
+          <errorIf path="body.$.Error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="TicketGet" name="TicketGet">
+      <request method="POST" url="{url}/{WebService}/TicketGet/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="TicketID" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="Ticket" type="array">
+              <items type="object">
+                <field name="TicketID" type="string"/>
+                <field name="TicketNumber" type="string"/>
+                <field name="Type" type="string"/>
+                <field name="Title" type="string"/>
+                <field name="Queue" type="string"/>
+                <field name="QueueID" type="string"/>
+                <field name="State" type="string"/>
+                <field name="StateID" type="string"/>
+                <field name="StateType" type="string"/>
+                <field name="CustomerID" type="string"/>
+                <field name="Owner" type="string"/>
+              </items>
+            </field>
+          </body>
+          <errorIf path="body.$.Error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="TicketCreate" name="TicketCreate">
+      <request method="POST" url="{url}/{WebService}/TicketCreate/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="Ticket" type="object">
+            <field name="Title" type="string"/>
+            <field name="Type" type="string"/>
+            <field name="Queue" type="string"/>
+            <field name="QueueID" type="string"/>
+            <field name="State" type="string"/>
+            <field name="StateID" type="string"/>
+            <field name="StateType" type="string"/>
+            <field name="CustomerID" type="string"/>
+            <field name="Owner" type="string"/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="Ticket" type="array">
+              <items type="object">
+                <field name="Title" type="string"/>
+                <field name="Queue" type="string"/>
+                <field name="QueueID" type="string"/>
+                <field name="State" type="string"/>
+                <field name="StateID" type="string"/>
+                <field name="StateType" type="string"/>
+                <field name="QueueIDs" type="string"/>
+                <field name="Types" type="string"/>
+                <field name="TypeIDs" type="string"/>
+              </items>
+            </field>
+          </body>
+          <errorIf path="body.$.Error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="TicketUpdate" name="TicketUpdate">
+      <request method="POST" url="{url}/{WebService}/TicketCreate/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="TicketID" type="string"/>
+          <field name="Ticket" type="object">
+            <field name="Title" type="string"/>
+            <field name="Type" type="string"/>
+            <field name="Queue" type="string"/>
+            <field name="QueueID" type="string"/>
+            <field name="State" type="string"/>
+            <field name="StateID" type="string"/>
+            <field name="StateType" type="string"/>
+            <field name="CustomerID" type="string"/>
+            <field name="Owner" type="string"/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="Ticket" type="array">
+              <items type="object">
+                <field name="Title" type="string"/>
+                <field name="Queue" type="string"/>
+                <field name="QueueID" type="string"/>
+                <field name="State" type="string"/>
+                <field name="StateID" type="string"/>
+                <field name="StateType" type="string"/>
+                <field name="QueueIDs" type="string"/>
+                <field name="Types" type="string"/>
+                <field name="TypeIDs" type="string"/>
+              </items>
+            </field>
+          </body>
+          <errorIf path="body.$.Error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ConfigItemCreate" name="ConfigItemCreate">
+      <request method="POST" url="{url}/{WebService}/ConfigItemCreate/{UserLogin}/{Password}">
+        <body contentType="application/json" type="array">
+          <items type="object">
+            <field name="ConfigItem" type="object">
+              <field name="Number" type="string"/>
+              <field name="Class" type="string"/>
+              <field name="Name" type="string"/>
+              <field name="DeplState" type="string"/>
+              <field name="InciState" type="string"/>
+              <field name="CIXMLData" type="object">
+                <field name="Vendor" type="string"/>
+              </field>
+            </field>
+          </items>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ConfigItemID" type="string"/>
+            <field name="Number" type="string"/>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ConfigItemUpdate" name="ConfigItemUpdate">
+      <request method="POST" url="{url}/{WebService}/ConfigItemUpdate/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="ConfigItemID" type="string"/>
+          <field name="ConfigItem" type="object">
+            <field name="Number" type="string"/>
+            <field name="Class" type="string"/>
+            <field name="Name" type="string"/>
+            <field name="DeplState" type="string"/>
+            <field name="InciState" type="string"/>
+            <field name="CIXMLData" type="object">
+              <field name="Vendor" type="string"/>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ConfigItemID" type="string"/>
+            <field name="Number" type="string"/>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ConfigItemSearch" name="ConfigItemSearch">
+      <request method="POST" url="{url}/{WebService}/ConfigItemSearch/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="ConfigItem" type="object">
+            <field name="Number" type="string"/>
+            <field name="Class" type="string"/>
+            <field name="Name" type="string"/>
+            <field name="DeplState" type="string"/>
+            <field name="InciState" type="string"/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ConfigItemIDs" type="array">
+              <items/>
+            </field>
+          </body>
+          <errorIf path="body.$.Error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ConfigItemDelete" name="ConfigItemDelete">
+      <request method="POST" url="{url}/{WebService}/ConfigItemDelete/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="ConfigItemID" type="array">
+            <items/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ConfigItemID" type="array">
+              <items/>
+            </field>
+          </body>
+          <errorIf path="body.$.Error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ConfigItemGet" name="ConfigItemGet">
+      <request method="POST" url="{url}/{WebService}/ConfigItemGet/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="ConfigItemID" type="array">
+            <items/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ConfigItem" type="array">
+              <items type="object">
+                <field name="Number" type="string"/>
+                <field name="Class" type="string"/>
+                <field name="Name" type="string"/>
+                <field name="DeplState" type="string"/>
+                <field name="InciState" type="string"/>
+                <field name="CIXMLData" type="object">
+                  <field name="Vendor" type="string"/>
+                </field>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ServiceCreate" name="ServiceCreate">
+      <request method="POST" url="{url}/{WebService}/ServiceCreate/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="Name" type="string"/>
+          <field name="ParentID" type="string"/>
+          <field name="Comment" type="string"/>
+          <field name="TypeID" type="string"/>
+          <field name="Criticality" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ServiceID" type="string"/>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ServiceGet" name="ServiceGet">
+      <request method="POST" url="{url}/{WebService}/ServiceGet/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="ServiceID" type="string"/>
+          <field name="Name" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ServiceID" type="string"/>
+            <field name="ValidID" type="string"/>
+            <field name="Criticality" type="string"/>
+            <field name="TypeID" type="string"/>
+            <field name="Comment" type="string"/>
+            <field name="Name" type="string"/>
+            <field name="CurInciStateTypeFromCIs" type="string"/>
+            <field name="NameShort" type="string"/>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ServiceUpdate" name="ServiceUpdate">
+      <request method="POST" url="{url}/{WebService}/ServiceUpdate/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="Name" type="string"/>
+          <field name="ServiceID" type="string"/>
+          <field name="ParentID" type="string"/>
+          <field name="Comment" type="string"/>
+          <field name="TypeID" type="string"/>
+          <field name="ValidID" type="string"/>
+          <field name="Criticality" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ServiceID" type="string"/>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="ServiceSearch" name="ServiceSearch">
+      <request method="POST" url="{url}/{WebService}/ServiceSearch/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="Name" type="string"/>
+          <field name="ServiceID" type="string"/>
+          <field name="TypeIDs" type="string"/>
+          <field name="Criticalities" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="Result" type="array">
+              <items/>
+            </field>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="LinkCreate" name="LinkCreate">
+      <request method="POST" url="{url}/{WebService}/LinkCreate/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="SourceObject" type="string"/>
+          <field name="SourceKey" type="string"/>
+          <field name="TargetObject" type="string"/>
+          <field name="TargetKey" type="string"/>
+          <field name="Type" type="string"/>
+          <field name="State" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="Result" type="string"/>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="LinkDelete" name="LinkDelete">
+      <request method="POST" url="{url}/{WebService}/LinkDelete/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="Object1" type="string"/>
+          <field name="Key1" type="string"/>
+          <field name="Object2" type="string"/>
+          <field name="Key2" type="string"/>
+          <field name="Type" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="Result" type="string"/>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="LinkList" name="LinkList">
+      <request method="POST" url="{url}/{WebService}/LinkList/{UserLogin}/{Password}">
+        <body contentType="application/json" type="object">
+          <field name="Object" type="string"/>
+          <field name="Key" type="string"/>
+          <field name="Object2" type="string"/>
+          <field name="State" type="string"/>
+          <field name="Type" type="string"/>
+          <field name="Direction" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="Result" type="object">
+              <field name="ITSMConfigItem" type="object">
+                <field name="AlternativeTo" type="object">
+                  <field name="Source" type="array">
+                    <items/>
+                  </field>
+                </field>
+              </field>
+              <field name="Service" type="object">
+                <field name="AlternativeTo" type="object">
+                  <field name="Source" type="array">
+                    <items/>
+                  </field>
+                </field>
+              </field>
+              <field name="Ticket" type="object">
+                <field name="AlternativeTo" type="object">
+                  <field name="Source" type="array">
+                    <items/>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="500">
+          <body contentType="application/json" type="object">
+            <field name="faultcode" type="string"/>
+            <field name="faultstring" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

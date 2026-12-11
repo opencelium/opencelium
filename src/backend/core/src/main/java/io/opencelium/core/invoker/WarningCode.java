@@ -70,7 +70,44 @@ public enum WarningCode {
 	 */
 	ERROR_CONDITION_NOT_FOUND("error-condition-not-found",
 			"The success and the fail have the same status, but the converter made no error condition: no field is only "
-					+ "in the fail body, or the status is not a success status.");
+					+ "in the fail body, or the status is not a success status."),
+
+	/**
+	 * An old {@code body} has a text or binary media type, for example {@code text/plain} or
+	 * {@code application/octet-stream}, and the invoker format has no fields in such a body, so the converter removed
+	 * the fields. A body gives 1 warning, not 1 for each field.
+	 */
+	BODY_FIELDS_REMOVED("body-fields-removed",
+			"The body has a text or binary media type, so the converter removed the fields of the body."),
+
+	/**
+	 * An element of the old {@code pagination} of an operation has no placeholder {@code @{name}} of its own name in
+	 * the request of the operation, so the element has no place to give its text to, and the converter removed it.
+	 */
+	PAGINATION_PART_REMOVED("pagination-part-removed",
+			"An element of the old pagination has no placeholder in the request, so the converter removed it."),
+
+	/**
+	 * The converter removed an old {@code pagination}. The operation has no type {@code page}, or the old pagination has
+	 * no form in the invoker format, or the converted pagination breaks a rule of the pagination in the invoker format.
+	 */
+	PAGINATION_REMOVED("pagination-removed",
+			"The converter removed the old pagination: its operation is no page operation, or the pagination does not "
+					+ "follow the rules of the pagination of the invoker format."),
+
+	/**
+	 * A body or a field has more than 1 child field with 1 name, which the invoker format does not permit, so the
+	 * converter kept the last one and removed this field.
+	 */
+	DUPLICATE_FIELD_REMOVED("duplicate-field-removed",
+			"A later field has the same name in the same parent, so the converter removed this field."),
+
+	/**
+	 * A field has a child element that is not a field, which the invoker format does not have, so the converter
+	 * removed the element with the fields in it.
+	 */
+	FIELD_PART_REMOVED("field-part-removed",
+			"A field had a child element that is not a field, so the converter removed it with its content.");
 
 	private final String code;
 

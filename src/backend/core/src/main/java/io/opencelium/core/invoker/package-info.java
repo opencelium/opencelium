@@ -10,10 +10,10 @@
  * <li>{@code check}, entry {@code InvokerCheckService}: reads 1 invoker file, converts an old invoker file, examines
  * its structure, and builds its model.</li>
  * <li>{@code legacy}, entry {@code LegacyInvokerConverter}: makes the element tree of an invoker of the current format
- * from the element tree of an old invoker file, and gives the conversion warnings. A second pass chooses the test
- * operation of the converted invoker with the rules.</li>
+ * from the element tree of an old invoker file, and gives the conversion warnings. A second pass removes the
+ * paginations of the converted invoker that break a rule, and chooses its test operation, with the rules.</li>
  * <li>{@code rules}, entry {@code InvokerRules}: examines the model against the rules of the format, and tells whether
- * an operation can be the test operation.</li>
+ * an operation can be the test operation and whether its pagination breaks a rule.</li>
  * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
  * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers of an owner, and finds
  * the invokers of a download. The list gives each invoker with the username of its owner, which the service reads from

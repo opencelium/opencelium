@@ -60,6 +60,19 @@ public final class InvokerRules {
 		return TestOperationRules.canBeTestOperation(model, operation);
 	}
 
+	/**
+	 * Tells whether the pagination of an operation breaks a rule of the pagination. The rule is the one that
+	 * {@link #examine} applies to the pagination of a file, so a caller that removes a pagination that breaks a rule
+	 * gets the same answer as the check of the file that it makes.
+	 *
+	 * @param model     the invoker model of a file whose structure is correct, with its origins
+	 * @param operation an operation of the model, not an authentication step
+	 * @return {@code true} when the operation has a pagination and the pagination breaks a rule
+	 */
+	public boolean paginationBreaksARule(LocatedInvoker model, Operation operation) {
+		return PaginationRules.breaksARule(model, operation);
+	}
+
 	private CheckError checkError(XmlElement root, RuleErrors.Reported error) {
 		String path = ElementPaths.of(format, root, error.element());
 		return new CheckError(error.element().line(),

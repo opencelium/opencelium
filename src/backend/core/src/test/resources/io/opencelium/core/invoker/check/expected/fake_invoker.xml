@@ -1,0 +1,1092 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>fake_api</name>
+  <description>Fake api description</description>
+  <hint>Any hints here</hint>
+  <config>
+    <item name="url" access="public"/>
+    <item name="username" access="public"/>
+    <item name="password" access="protected"/>
+    <item name="tokenBasic" access="private" encode="base64">{username}:{password}</item>
+    <item name="token" access="private">Basic {tokenBasic}</item>
+  </config>
+  <operations test="GetAllUser">
+    <operation id="Query" name="Query">
+      <request method="POST" url="{url}">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object" graphql="true">
+          <field name="query"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="data" type="object">
+              <field name="site" type="object">
+                <field name="assetResources" type="object">
+                  <field name="items" type="array">
+                    <items/>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="Mock" name="Mock">
+      <request method="GET" url="{url}/v3/e448d957-cd4e-48e4-9dbb-713cac3d4f3b">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="body" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="SimpleArray" name="SimpleArray">
+      <request method="GET" url="{url}/simple/array/string=">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200"/>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="getMonitoredObjects" name="getMonitoredObjects">
+      <request method="POST" url="{url}">
+        <headers>
+          <header name="X-RPC-Auth-Session">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="method" type="string">cmdb.objects.read</field>
+          <field name="id" type="string">1</field>
+          <field name="params" type="object">
+            <field name="filter" type="object">
+              <field name="ids" type="array">
+                <items/>
+              </field>
+              <field name="status" type="string">C__RECORD_STATUS__NORMAL</field>
+            </field>
+            <field name="apikey" type="string">\{apikey}</field>
+            <field name="order_by" type="string"/>
+            <field name="language" type="string"/>
+            <field name="categories" type="array">
+              <field index="0" type="string">C__CATG__LOCATION</field>
+              <field index="1" type="string"> C__CATG__IP</field>
+              <field index="2" type="string"> C__CATG__IT_SERVICE</field>
+              <items/>
+            </field>
+            <field name="sort" type="string"/>
+          </field>
+          <field name="version" type="string">2.0</field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="result" type="array">
+              <items type="object">
+                <field name="cmdb_status_title" type="string"/>
+                <field name="C__CATG__IT_SERVICE" type="array">
+                  <items/>
+                </field>
+                <field name="type_title" type="string"/>
+                <field name="id" type="string"/>
+                <field name="cmdb_status" type="string"/>
+                <field name="categories" type="array">
+                  <items type="object">
+                    <field name="C__CATG__IP" type="array">
+                      <items type="object">
+                        <field name="hostname" type="string"/>
+                        <field name="ipv4_address" type="object">
+                          <field name="ref_title" type="string"/>
+                        </field>
+                      </items>
+                    </field>
+                  </items>
+                </field>
+                <field name="title" type="string"/>
+                <field name="type_group_title" type="string"/>
+                <field name="status" type="string"/>
+              </items>
+            </field>
+            <field name="id" type="string"/>
+            <field name="jsonrpc" type="string"/>
+          </body>
+          <errorIf path="body.$.error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="getServices" name="getServices">
+      <request method="POST" url="{url}/services/two-ips">
+        <headers>
+          <header name="X-RPC-Auth-Session">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="method" type="string">cmdb.objects.read</field>
+          <field name="id" type="string">1</field>
+          <field name="params" type="object">
+            <field name="filter" type="object">
+              <field name="type" type="array">
+                <field index="0" type="string">C__OBJTYPE__IT_SERVICE</field>
+                <items/>
+              </field>
+              <field name="status" type="string">C__RECORD_STATUS__NORMAL</field>
+            </field>
+            <field name="apikey" type="string">\{apikey}</field>
+            <field name="limit" type="string"/>
+            <field name="order_by" type="string"/>
+            <field name="language" type="string"/>
+            <field name="categories" type="array">
+              <field index="0" type="string">C__CATG__IT_SERVICE_COMPONENTS</field>
+              <field index="1" type="string"> C__CATG__SLA</field>
+              <items/>
+            </field>
+            <field name="sort" type="string"/>
+          </field>
+          <field name="version" type="string">2.0</field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="result" type="array">
+              <items type="object">
+                <field name="cmdb_status_title" type="string"/>
+                <field name="C__CATG__IT_SERVICE" type="array">
+                  <items/>
+                </field>
+                <field name="type_title" type="string"/>
+                <field name="id" type="string"/>
+                <field name="cmdb_status" type="string"/>
+                <field name="categories" type="array">
+                  <items type="object">
+                    <field name="C__CATG__IP" type="array">
+                      <items type="object">
+                        <field name="hostname" type="string"/>
+                        <field name="ipv4_address" type="object">
+                          <field name="ref_title" type="string"/>
+                        </field>
+                      </items>
+                    </field>
+                  </items>
+                </field>
+                <field name="title" type="string"/>
+                <field name="type_group_title" type="string"/>
+                <field name="status" type="string"/>
+              </items>
+            </field>
+            <field name="id" type="string"/>
+            <field name="jsonrpc" type="string"/>
+          </body>
+          <errorIf path="body.$.error" exists="true"/>
+        </response>
+      </responses>
+    </operation>
+    <operation id="AddUser" name="AddUser">
+      <request method="POST" url="{url}/user">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/x-www-form-urlencoded" type="object">
+          <field name="id" type="integer"/>
+          <field name="name" type="string"/>
+          <field name="role" type="string"/>
+          <field name="department" type="string"/>
+          <field name="units" type="array">
+            <items/>
+          </field>
+          <field name="test_prop" type="string"/>
+          <field name="@odata.id" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200"/>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetUser" name="GetUser">
+      <request method="GET" url="{url}/user">
+        <params>
+          <param name="id" in="query">$\{}</param>
+        </params>
+        <headers>
+          <header name="Authorization">{token}</header>
+          <header name="Test">{token}{username}texts{password}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="id" type="number"/>
+            <field name="name" type="string"/>
+            <field name="role" type="string"/>
+            <field name="department" type="string"/>
+            <field name="units" type="array">
+              <field index="0" type="string">1 </field>
+              <field index="1" type="string"> 0002</field>
+              <field index="2" type="string"> sds 3ssd</field>
+              <field index="3" type="string"> 4</field>
+              <field index="4" type="string">5</field>
+              <items/>
+            </field>
+            <field name="test_prop" type="string"/>
+            <field name="@odata.id" type="string"/>
+            <field name="arr1" type="array">
+              <field index="0" type="string">a</field>
+              <field index="1" type="string"> b</field>
+              <field index="2" type="string"> c</field>
+              <field index="3" type="string"> d</field>
+              <field index="4" type="string"> f</field>
+              <items/>
+            </field>
+            <field name="addresses" type="array">
+              <items type="object">
+                <field name="street" type="string"/>
+                <field name="city" type="string"/>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="404">
+          <body contentType="application/json" type="object">
+            <field name="error" type="object">
+              <field name="code" type="string"/>
+              <field name="message" type="string"/>
+              <field name="userId" type="number"/>
+            </field>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="GetAllUser" name="GetAllUser">
+      <request method="GET" url="{url}/user/all">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="id" type="number"/>
+              <field name="name" type="string"/>
+              <field name="role" type="string"/>
+              <field name="department" type="string"/>
+              <field name="units" type="array">
+                <items/>
+              </field>
+              <field name="test_prop" type="string"/>
+              <field name="@odata.id" type="string"/>
+              <field name="addresses" type="array">
+                <items type="object">
+                  <field name="street" type="string"/>
+                  <field name="city" type="string"/>
+                </items>
+              </field>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetUnit" name="GetUnit">
+      <request method="GET" url="{url}/unit/#unit_id#">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="unitID" type="string"/>
+            <field name="mac" type="string"/>
+            <field name="firmwareID" type="string"/>
+            <field name="networkName" type="string"/>
+            <field name="site" type="string"/>
+            <field name="department" type="string"/>
+            <field name="lastIP" type="string"/>
+            <field name="costCenter" type="string"/>
+            <field name="comment" type="string"/>
+            <field name="assetID" type="string"/>
+            <field name="inserviceDate" type="string"/>
+            <field name="serialNumber" type="string"/>
+            <field name="productId" type="string"/>
+            <field name="cpuSpeed" type="integer"/>
+            <field name="cpuType" type="string"/>
+            <field name="deviceType" type="string"/>
+            <field name="deviceSerialNumber" type="string"/>
+            <field name="osType" type="string"/>
+            <field name="flashSize" type="integer"/>
+            <field name="memorySize" type="integer"/>
+            <field name="networkSpeed" type="integer"/>
+            <field name="graphicsChipset0" type="string"/>
+            <field name="graphicsChipset1" type="string"/>
+            <field name="monitorVendor1" type="string"/>
+            <field name="monitorModel1" type="string"/>
+            <field name="monitorSerialnumber1" type="string"/>
+            <field name="monitorSize1" type="number"/>
+            <field name="monitorNativeResolution1" type="string"/>
+            <field name="monitor1YearOfManufacture" type="string"/>
+            <field name="monitor1WeekOfManufacture" type="string"/>
+            <field name="monitorVendor2" type="string"/>
+            <field name="monitorModel2" type="string"/>
+            <field name="monitorSerialnumber2" type="string"/>
+            <field name="monitorNativeResolution2" type="string"/>
+            <field name="monitor2YearOfManufacture" type="string"/>
+            <field name="monitor2WeekOfManufacture" type="string"/>
+            <field name="biosVendor" type="string"/>
+            <field name="biosVersion" type="string"/>
+            <field name="biosDate" type="string"/>
+            <field name="totalUsagetime" type="string"/>
+            <field name="totalUptime" type="string"/>
+            <field name="lastContact" type="string"/>
+            <field name="lastBoottime" type="string"/>
+            <field name="batteryLevel" type="integer"/>
+            <field name="configChanges" type="string"/>
+            <field name="deviceAttributes" type="array">
+              <items/>
+            </field>
+            <field name="id" type="string"/>
+            <field name="name" type="string"/>
+            <field name="parentID" type="string"/>
+            <field name="movedToBin" type="string"/>
+            <field name="objectType" type="string"/>
+            <field name="links" type="array">
+              <items/>
+            </field>
+            <field name="addresses" type="array">
+              <items type="object">
+                <field name="street" type="string"/>
+                <field name="city" type="string"/>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="AddUnit" name="AddUnit">
+      <request method="POST" url="{url}/unit">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="unitID" type="string"/>
+          <field name="mac" type="string"/>
+          <field name="firmwareID" type="string"/>
+          <field name="networkName" type="string"/>
+          <field name="site" type="string"/>
+          <field name="department" type="string"/>
+          <field name="lastIP" type="string"/>
+          <field name="costCenter" type="string"/>
+          <field name="comment" type="string"/>
+          <field name="assetID" type="string"/>
+          <field name="inserviceDate" type="string"/>
+          <field name="serialNumber" type="string"/>
+          <field name="productId" type="string"/>
+          <field name="cpuSpeed" type="integer"/>
+          <field name="cpuType" type="string"/>
+          <field name="deviceType" type="string"/>
+          <field name="deviceSerialNumber" type="string"/>
+          <field name="osType" type="string"/>
+          <field name="flashSize" type="integer"/>
+          <field name="memorySize" type="integer"/>
+          <field name="networkSpeed" type="integer"/>
+          <field name="graphicsChipset0" type="string"/>
+          <field name="graphicsChipset1" type="string"/>
+          <field name="monitorVendor1" type="string"/>
+          <field name="monitorModel1" type="string"/>
+          <field name="monitorSerialnumber1" type="string"/>
+          <field name="monitorSize1" type="number"/>
+          <field name="monitorNativeResolution1" type="string"/>
+          <field name="monitor1YearOfManufacture" type="string"/>
+          <field name="monitor1WeekOfManufacture" type="string"/>
+          <field name="monitorVendor2" type="string"/>
+          <field name="monitorModel2" type="string"/>
+          <field name="monitorSerialnumber2" type="string"/>
+          <field name="monitorNativeResolution2" type="string"/>
+          <field name="monitor2YearOfManufacture" type="string"/>
+          <field name="monitor2WeekOfManufacture" type="string"/>
+          <field name="biosVendor" type="string"/>
+          <field name="biosVersion" type="string"/>
+          <field name="biosDate" type="string"/>
+          <field name="totalUsagetime" type="string"/>
+          <field name="totalUptime" type="string"/>
+          <field name="lastContact" type="string"/>
+          <field name="lastBoottime" type="string"/>
+          <field name="batteryLevel" type="integer"/>
+          <field name="configChanges" type="string"/>
+          <field name="deviceAttributes" type="array">
+            <items/>
+          </field>
+          <field name="id" type="integer"/>
+          <field name="name" type="string"/>
+          <field name="parentID" type="string"/>
+          <field name="movedToBin" type="string"/>
+          <field name="objectType" type="string"/>
+          <field name="links" type="array">
+            <items/>
+          </field>
+          <field name="addresses" type="array">
+            <items type="object">
+              <field name="street" type="string"/>
+              <field name="city" type="string"/>
+            </items>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="id" type="number"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetAllUnit" name="GetAllUnit">
+      <request method="GET" url="{url}/unit/all">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="version" type="string">2.0</field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="unitID" type="string"/>
+              <field name="mac" type="string"/>
+              <field name="firmwareID" type="string"/>
+              <field name="networkName" type="string"/>
+              <field name="site" type="string"/>
+              <field name="department" type="string"/>
+              <field name="lastIP" type="string"/>
+              <field name="costCenter" type="string"/>
+              <field name="comment" type="string"/>
+              <field name="assetID" type="string"/>
+              <field name="inserviceDate" type="string"/>
+              <field name="serialNumber" type="string"/>
+              <field name="productId" type="string"/>
+              <field name="cpuSpeed" type="integer"/>
+              <field name="cpuType" type="string"/>
+              <field name="deviceType" type="string"/>
+              <field name="deviceSerialNumber" type="string"/>
+              <field name="osType" type="string"/>
+              <field name="flashSize" type="integer"/>
+              <field name="memorySize" type="integer"/>
+              <field name="networkSpeed" type="integer"/>
+              <field name="graphicsChipset0" type="string"/>
+              <field name="graphicsChipset1" type="string"/>
+              <field name="monitorVendor1" type="string"/>
+              <field name="monitorModel1" type="string"/>
+              <field name="monitorSerialnumber1" type="string"/>
+              <field name="monitorSize1" type="number"/>
+              <field name="monitorNativeResolution1" type="string"/>
+              <field name="monitor1YearOfManufacture" type="string"/>
+              <field name="monitor1WeekOfManufacture" type="string"/>
+              <field name="monitorVendor2" type="string"/>
+              <field name="monitorModel2" type="string"/>
+              <field name="monitorSerialnumber2" type="string"/>
+              <field name="monitorNativeResolution2" type="string"/>
+              <field name="monitor2YearOfManufacture" type="string"/>
+              <field name="monitor2WeekOfManufacture" type="string"/>
+              <field name="biosVendor" type="string"/>
+              <field name="biosVersion" type="string"/>
+              <field name="biosDate" type="string"/>
+              <field name="totalUsagetime" type="string"/>
+              <field name="totalUptime" type="string"/>
+              <field name="lastContact" type="string"/>
+              <field name="lastBoottime" type="string"/>
+              <field name="batteryLevel" type="integer"/>
+              <field name="configChanges" type="string"/>
+              <field name="deviceAttributes" type="array">
+                <items/>
+              </field>
+              <field name="id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="parentID" type="string"/>
+              <field name="movedToBin" type="string"/>
+              <field name="objectType" type="string"/>
+              <field name="links" type="array">
+                <items/>
+              </field>
+              <field name="addresses" type="array">
+                <items type="object">
+                  <field name="street" type="string"/>
+                  <field name="city" type="string"/>
+                </items>
+              </field>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="AddUnitList" name="AddUnitList">
+      <request method="POST" url="{url}/unit">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="array">
+          <items type="object">
+            <field name="unitID" type="string"/>
+            <field name="mac" type="string"/>
+            <field name="firmwareID" type="string"/>
+            <field name="networkName" type="string"/>
+            <field name="site" type="string"/>
+            <field name="department" type="string"/>
+            <field name="lastIP" type="string"/>
+            <field name="costCenter" type="string"/>
+            <field name="comment" type="string"/>
+            <field name="assetID" type="string"/>
+            <field name="inserviceDate" type="string"/>
+            <field name="serialNumber" type="string"/>
+            <field name="productId" type="string"/>
+            <field name="cpuSpeed" type="integer"/>
+            <field name="cpuType" type="string"/>
+            <field name="deviceType" type="string"/>
+            <field name="deviceSerialNumber" type="string"/>
+            <field name="osType" type="string"/>
+            <field name="flashSize" type="integer"/>
+            <field name="memorySize" type="integer"/>
+            <field name="networkSpeed" type="integer"/>
+            <field name="graphicsChipset0" type="string"/>
+            <field name="graphicsChipset1" type="string"/>
+            <field name="monitorVendor1" type="string"/>
+            <field name="monitorModel1" type="string"/>
+            <field name="monitorSerialnumber1" type="string"/>
+            <field name="monitorSize1" type="number"/>
+            <field name="monitorNativeResolution1" type="string"/>
+            <field name="monitor1YearOfManufacture" type="string"/>
+            <field name="monitor1WeekOfManufacture" type="string"/>
+            <field name="monitorVendor2" type="string"/>
+            <field name="monitorModel2" type="string"/>
+            <field name="monitorSerialnumber2" type="string"/>
+            <field name="monitorNativeResolution2" type="string"/>
+            <field name="monitor2YearOfManufacture" type="string"/>
+            <field name="monitor2WeekOfManufacture" type="string"/>
+            <field name="biosVendor" type="string"/>
+            <field name="biosVersion" type="string"/>
+            <field name="biosDate" type="string"/>
+            <field name="totalUsagetime" type="string"/>
+            <field name="totalUptime" type="string"/>
+            <field name="lastContact" type="string"/>
+            <field name="lastBoottime" type="string"/>
+            <field name="batteryLevel" type="integer"/>
+            <field name="configChanges" type="string"/>
+            <field name="deviceAttributes" type="array">
+              <items/>
+            </field>
+            <field name="id" type="integer"/>
+            <field name="name" type="string"/>
+            <field name="parentID" type="string"/>
+            <field name="movedToBin" type="string"/>
+            <field name="objectType" type="string"/>
+            <field name="links" type="array">
+              <items/>
+            </field>
+            <field name="addresses" type="array">
+              <items type="object">
+                <field name="street" type="string"/>
+                <field name="city" type="string"/>
+              </items>
+            </field>
+          </items>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="id" type="number"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetComplexUnit" name="GetComplexUnit">
+      <request method="GET" url="{url}/complex/unit">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/x-www-form-urlencoded" type="object">
+          <field name="unitID" type="number"/>
+          <field name="networkName" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="unitID" type="string"/>
+            <field name="mac" type="string"/>
+            <field name="firmwareID" type="string"/>
+            <field name="networkName" type="string"/>
+            <field name="site" type="string"/>
+            <field name="department" type="string"/>
+            <field name="lastIP" type="string"/>
+            <field name="costCenter" type="string"/>
+            <field name="comment" type="string"/>
+            <field name="assetID" type="string"/>
+            <field name="inserviceDate" type="string"/>
+            <field name="serialNumber" type="string"/>
+            <field name="productId" type="string"/>
+            <field name="cpuSpeed" type="integer"/>
+            <field name="cpuType" type="string"/>
+            <field name="deviceType" type="string"/>
+            <field name="deviceSerialNumber" type="string"/>
+            <field name="osType" type="string"/>
+            <field name="flashSize" type="integer"/>
+            <field name="memorySize" type="integer"/>
+            <field name="networkSpeed" type="integer"/>
+            <field name="graphicsChipset0" type="string"/>
+            <field name="graphicsChipset1" type="string"/>
+            <field name="monitor" type="object">
+              <field name="monitorVendor1" type="string"/>
+              <field name="monitorModel1" type="string"/>
+              <field name="monitorSerialnumber1" type="string"/>
+              <field name="monitorSize1" type="number"/>
+              <field name="monitorNativeResolution1" type="string"/>
+              <field name="monitor1YearOfManufacture" type="string"/>
+              <field name="monitor1WeekOfManufacture" type="string"/>
+              <field name="monitorVendor2" type="string"/>
+              <field name="monitorModel2" type="string"/>
+              <field name="monitorSerialnumber2" type="string"/>
+              <field name="monitorNativeResolution2" type="string"/>
+              <field name="monitor2YearOfManufacture" type="string"/>
+              <field name="monitor2WeekOfManufacture" type="string"/>
+            </field>
+            <field name="biosVendor" type="string"/>
+            <field name="biosVersion" type="string"/>
+            <field name="biosDate" type="string"/>
+            <field name="totalUsagetime" type="string"/>
+            <field name="totalUptime" type="string"/>
+            <field name="lastContact" type="string"/>
+            <field name="lastBoottime" type="string"/>
+            <field name="batteryLevel" type="integer"/>
+            <field name="configChanges" type="string"/>
+            <field name="deviceAttributes" type="array">
+              <items/>
+            </field>
+            <field name="id" type="string"/>
+            <field name="name" type="string"/>
+            <field name="parentID" type="string"/>
+            <field name="movedToBin" type="string"/>
+            <field name="objectType" type="string"/>
+            <field name="links" type="array">
+              <items/>
+            </field>
+            <field name="addresses" type="array">
+              <items type="object">
+                <field name="street" type="string"/>
+                <field name="city" type="string"/>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401">
+          <body contentType="application/json" type="object">
+            <field name="date" type="string"/>
+            <field name="code" type="string"/>
+            <field name="message" type="string"/>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="GetAllComplexUnits" name="GetAllComplexUnits">
+      <request method="GET" url="{url}/complex/unit/all">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="version" type="string">2.0</field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="unitID" type="string"/>
+              <field name="mac" type="string"/>
+              <field name="firmwareID" type="string"/>
+              <field name="networkName" type="string"/>
+              <field name="site" type="string"/>
+              <field name="department" type="string"/>
+              <field name="lastIP" type="string"/>
+              <field name="costCenter" type="string"/>
+              <field name="comment" type="string"/>
+              <field name="assetID" type="string"/>
+              <field name="inserviceDate" type="string"/>
+              <field name="serialNumber" type="string"/>
+              <field name="productId" type="string"/>
+              <field name="cpuSpeed" type="integer"/>
+              <field name="cpuType" type="string"/>
+              <field name="deviceType" type="string"/>
+              <field name="deviceSerialNumber" type="string"/>
+              <field name="osType" type="string"/>
+              <field name="flashSize" type="integer"/>
+              <field name="memorySize" type="integer"/>
+              <field name="networkSpeed" type="integer"/>
+              <field name="graphicsChipset0" type="string"/>
+              <field name="graphicsChipset1" type="string"/>
+              <field name="monitor" type="object">
+                <field name="monitorVendor1" type="string"/>
+                <field name="monitorModel1" type="string"/>
+                <field name="monitorSerialnumber1" type="string"/>
+                <field name="monitorSize1" type="number"/>
+                <field name="monitorNativeResolution1" type="string"/>
+                <field name="monitor1YearOfManufacture" type="string"/>
+                <field name="monitor1WeekOfManufacture" type="string"/>
+                <field name="monitorVendor2" type="string"/>
+                <field name="monitorModel2" type="string"/>
+                <field name="monitorSerialnumber2" type="string"/>
+                <field name="monitorNativeResolution2" type="string"/>
+                <field name="monitor2YearOfManufacture" type="string"/>
+                <field name="monitor2WeekOfManufacture" type="string"/>
+              </field>
+              <field name="biosVendor" type="string"/>
+              <field name="biosVersion" type="string"/>
+              <field name="biosDate" type="string"/>
+              <field name="totalUsagetime" type="string"/>
+              <field name="totalUptime" type="string"/>
+              <field name="lastContact" type="string"/>
+              <field name="lastBoottime" type="string"/>
+              <field name="batteryLevel" type="integer"/>
+              <field name="configChanges" type="string"/>
+              <field name="deviceAttributes" type="array">
+                <items/>
+              </field>
+              <field name="id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="parentID" type="string"/>
+              <field name="movedToBin" type="string"/>
+              <field name="objectType" type="string"/>
+              <field name="links" type="array">
+                <items/>
+              </field>
+              <field name="addresses" type="array">
+                <items type="object">
+                  <field name="street" type="string"/>
+                  <field name="city" type="string"/>
+                </items>
+              </field>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="AddComplexUnit" name="AddComplexUnit">
+      <request method="POST" url="{url}">
+        <body contentType="application/json" type="object">
+          <field name="unitID" type="string"/>
+          <field name="mac" type="string"/>
+          <field name="firmwareID" type="string"/>
+          <field name="networkName" type="string"/>
+          <field name="site" type="string"/>
+          <field name="department" type="string"/>
+          <field name="lastIP" type="string"/>
+          <field name="costCenter" type="string"/>
+          <field name="comment" type="string"/>
+          <field name="assetID" type="string"/>
+          <field name="inserviceDate" type="string"/>
+          <field name="serialNumber" type="string"/>
+          <field name="productId" type="string"/>
+          <field name="cpuSpeed" type="integer"/>
+          <field name="cpuType" type="string"/>
+          <field name="deviceType" type="string"/>
+          <field name="deviceSerialNumber" type="string"/>
+          <field name="osType" type="string"/>
+          <field name="flashSize" type="integer"/>
+          <field name="memorySize" type="integer"/>
+          <field name="networkSpeed" type="integer"/>
+          <field name="graphicsChipset0" type="string"/>
+          <field name="graphicsChipset1" type="string"/>
+          <field name="monitor" type="object">
+            <field name="monitorVendor1" type="string"/>
+            <field name="monitorModel1" type="string"/>
+            <field name="monitorSerialnumber1" type="string"/>
+            <field name="monitorSize1" type="number"/>
+            <field name="monitorNativeResolution1" type="string"/>
+            <field name="monitor1YearOfManufacture" type="string"/>
+            <field name="monitor1WeekOfManufacture" type="string"/>
+            <field name="monitorVendor2" type="string"/>
+            <field name="monitorModel2" type="string"/>
+            <field name="monitorSerialnumber2" type="string"/>
+            <field name="monitorNativeResolution2" type="string"/>
+            <field name="monitor2YearOfManufacture" type="string"/>
+            <field name="monitor2WeekOfManufacture" type="string"/>
+          </field>
+          <field name="biosVendor" type="string"/>
+          <field name="biosVersion" type="string"/>
+          <field name="biosDate" type="string"/>
+          <field name="totalUsagetime" type="string"/>
+          <field name="totalUptime" type="string"/>
+          <field name="lastContact" type="string"/>
+          <field name="lastBoottime" type="string"/>
+          <field name="batteryLevel" type="integer"/>
+          <field name="configChanges" type="string"/>
+          <field name="deviceAttributes" type="array">
+            <items/>
+          </field>
+          <field name="id" type="string"/>
+          <field name="name" type="string"/>
+          <field name="parentID" type="string"/>
+          <field name="movedToBin" type="string"/>
+          <field name="objectType" type="string"/>
+          <field name="ids" type="array">
+            <items type="object">
+              <field name="test" type="integer"/>
+            </items>
+          </field>
+          <field name="addresses" type="array">
+            <items type="object">
+              <field name="street" type="string"/>
+              <field name="city" type="string"/>
+            </items>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="id" type="number"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="ConfigItemCreateOrUpdate" name="ConfigItemCreateOrUpdate">
+      <request method="POST" url="{url}/api/v1/configItems">
+        <headers>
+          <header name="Authorization">Bearer {token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="ConfigItem" type="object">
+            <field name="ClassID" type="string"/>
+            <field name="Version" type="object">
+              <field name="DeplStateID" type="string"/>
+              <field name="InciStateID" type="string"/>
+              <field name="Name" type="string"/>
+              <field name="Data" type="object">
+                <field name="SectionGeneral" type="object">
+                  <field name="Model" type="string"/>
+                </field>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="ConfigItemID" type="string"/>
+            <field name="Version" type="object">
+              <field name="DeplStateID" type="string"/>
+              <field name="Data" type="object">
+                <field name="SectionHardware" type="object">
+                  <field name="SerialNumber" type="string"/>
+                </field>
+                <field name="SectionGeneral" type="object">
+                  <field name="Description" type="string"/>
+                  <field name="Model" type="string"/>
+                </field>
+              </field>
+              <field name="InciStateID" type="string"/>
+              <field name="Name" type="string"/>
+            </field>
+            <field name="ClassID" type="string"/>
+            <field name="created_at" type="string"/>
+            <field name="updated_at" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetDeviceDetails" name="GetDeviceDetails">
+      <request method="POST" url="{url}/idoit/category">
+        <headers>
+          <header name="Authorization">Bearer {token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="id" type="string"/>
+          <field name="jsonrpc" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="id" type="string"/>
+            <field name="jsonrpc" type="string"/>
+            <field name="result" type="array">
+              <items type="object">
+                <field name="id" type="integer"/>
+                <field name="title" type="string"/>
+                <field name="sysid" type="string"/>
+                <field name="type" type="integer"/>
+                <field name="created" type="string"/>
+                <field name="updated" type="string"/>
+                <field name="type_title" type="string"/>
+                <field name="type_group_title" type="string"/>
+                <field name="status" type="integer"/>
+                <field name="cmdb_status" type="integer"/>
+                <field name="cmdb_status_title" type="string"/>
+                <field name="image" type="string"/>
+                <field name="categories" type="object">
+                  <field name="C__CATG__MODEL" type="array">
+                    <items type="object">
+                      <field name="id" type="string"/>
+                      <field name="objID" type="string"/>
+                      <field name="manufacturer" type="object">
+                        <field name="id" type="string"/>
+                        <field name="title" type="string"/>
+                        <field name="const" type="string" nullable="true"/>
+                        <field name="title_lang" type="string"/>
+                      </field>
+                      <field name="title" type="object">
+                        <field name="id" type="string"/>
+                        <field name="title" type="string"/>
+                        <field name="const" type="string" nullable="true"/>
+                        <field name="title_lang" type="string"/>
+                      </field>
+                      <field name="productid" type="string"/>
+                      <field name="service_tag" type="string"/>
+                      <field name="serial" type="string"/>
+                      <field name="firmware" type="string"/>
+                      <field name="description" type="string"/>
+                    </items>
+                  </field>
+                </field>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="SoapGetAllUsers" name="SoapGetAllUsers">
+      <request method="POST" url="{url}/soap/users">
+        <headers>
+          <header name="SOAPAction">"http://example.com/userservice/GetAllUsers"</header>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml; charset=utf-8" type="object">
+          <field name="soapenv:Envelope" type="object">
+            <field name="soapenv:Body" type="object">
+              <field name="usr:getAllUsersRequest" type="object"/>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="text/xml; charset=utf-8" type="object">
+            <field name="soapenv:Envelope" type="object">
+              <field name="soapenv:Body" type="object">
+                <field name="usr:getAllUsersResponse" type="object">
+                  <field name="usr:user" type="array">
+                    <items type="object">
+                      <field name="usr:id" type="integer"/>
+                      <field name="usr:name" type="string"/>
+                      <field name="usr:email" type="string"/>
+                      <field name="usr:role" type="string"/>
+                      <field name="usr:department" type="string"/>
+                    </items>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="500"/>
+      </responses>
+    </operation>
+    <operation id="SoapGetUser" name="SoapGetUser">
+      <request method="POST" url="{url}/soap/users">
+        <headers>
+          <header name="SOAPAction">"http://example.com/userservice/GetUser"</header>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml; charset=utf-8" type="object">
+          <field name="soapenv:Envelope" type="object">
+            <field name="soapenv:Body" type="object">
+              <field name="usr:getUserRequest" type="object">
+                <field name="usr:id" type="integer"/>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="text/xml; charset=utf-8" type="object">
+            <field name="soapenv:Envelope" type="object">
+              <field name="soapenv:Body" type="object">
+                <field name="usr:getUserResponse" type="object">
+                  <field name="usr:user" type="object">
+                    <field name="usr:id" type="integer"/>
+                    <field name="usr:name" type="string"/>
+                    <field name="usr:email" type="string"/>
+                    <field name="usr:role" type="string"/>
+                    <field name="usr:department" type="string"/>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="500"/>
+      </responses>
+    </operation>
+    <operation id="SoapUpdateUser" name="SoapUpdateUser">
+      <request method="POST" url="{url}/soap/users">
+        <headers>
+          <header name="SOAPAction">"http://example.com/userservice/UpdateUser"</header>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml; charset=utf-8" type="object">
+          <field name="soapenv:Envelope" type="object">
+            <field name="soapenv:Body" type="object">
+              <field name="usr:updateUserRequest" type="object">
+                <field name="usr:id" type="integer"/>
+                <field name="usr:name" type="string"/>
+                <field name="usr:email" type="string"/>
+                <field name="usr:role" type="string"/>
+                <field name="usr:department" type="string"/>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="text/xml; charset=utf-8" type="object">
+            <field name="soapenv:Envelope" type="object">
+              <field name="soapenv:Body" type="object">
+                <field name="usr:updateUserResponse" type="object">
+                  <field name="usr:status" type="string"/>
+                  <field name="usr:message" type="string"/>
+                  <field name="usr:updatedAt" type="string"/>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="500"/>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>timeout_tester</name>
+  <description>WireMock timeout-simulation API used for testing client timeout, slow-response and network-failure handling in connection executions.</description>
+  <hint>No authentication required - set url to the WireMock base url (e.g. http://localhost:8080) when creating the connector.</hint>
+  <config>
+    <item name="url" access="public"/>
+  </config>
+  <operations test="GetSlowResponse">
+    <operation id="GetSlowResponse" name="GetSlowResponse">
+      <request method="GET" url="{url}/api/timeout/slow"/>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="status" type="string"/>
+            <field name="message" type="string"/>
+          </body>
+        </response>
+        <response status="500"/>
+      </responses>
+    </operation>
+    <operation id="GetChunkedDribbleResponse" name="GetChunkedDribbleResponse">
+      <request method="GET" url="{url}/api/timeout/dribble"/>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="status" type="string"/>
+            <field name="message" type="string"/>
+          </body>
+        </response>
+        <response status="500"/>
+      </responses>
+    </operation>
+    <operation id="GetConnectionReset" name="GetConnectionReset">
+      <request method="GET" url="{url}/api/timeout/reset"/>
+      <responses>
+        <response status="200"/>
+        <response status="500"/>
+      </responses>
+    </operation>
+    <operation id="GetEmptyResponse" name="GetEmptyResponse">
+      <request method="GET" url="{url}/api/timeout/empty"/>
+      <responses>
+        <response status="200"/>
+        <response status="500"/>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

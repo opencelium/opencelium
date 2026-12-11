@@ -20,15 +20,4 @@ ILF-03, ILF-04, ILF-05 and ILF-07 are in more than 1 task. Each task writes the 
 - **Criteria:** ILF-07, ILF-04, ILF-03. **Status:** done
 
 ## Task 5: feat(core): convert the pagination and the sample files of OpenCelium 5
-- **Criteria:** ILF-08, ILF-07, ILF-04, ILF-03, ILF-09
-- **Read:** plan: decisions 3, 6, Risks; architecture: decision 39
-- **Function:** The check endpoint converts an old pagination. Each sample file of OpenCelium 5 converts without an error.
-- **Tests:** PaginationConversionTest and BodyConversionTest (unit) in core.invoker.legacy; SampleFileConversionTest (unit) in core.invoker.check, with the 14 sample files and their expected files.
-- **Hand test:**
-  1. Start core with a scratch MongoDB and log in as the admin.
-  2. Make a ZIP file of the folder `runtime/invoker` of OpenCelium 5.
-  3. Upload the ZIP file to `POST /api/invokers`.
-  4. Expected: 14 items with `"converted": true` and no error.
-- **Size:** approximately 300 lines, without the sample files and the expected files
-- **Depends on:** task 4
-- **Status:** in work
+- **Criteria:** ILF-08, ILF-07, ILF-04, ILF-03, ILF-09. **Status:** done

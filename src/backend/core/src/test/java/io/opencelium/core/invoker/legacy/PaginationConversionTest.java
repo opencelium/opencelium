@@ -1,6 +1,8 @@
 package io.opencelium.core.invoker.legacy;
 
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
@@ -8,10 +10,15 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import com.sun.management.ThreadMXBean;
+
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.ThrowingSupplier;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
@@ -26,6 +33,7 @@ import io.opencelium.core.settings.SettingReader;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
@@ -108,6 +116,55 @@ class PaginationConversionTest {
 	private static final String EXAMPLE_CONVERTED = operation("ListItems",
 			request("GET", "{url}/items", params(queryParam("offset", "0") + queryParam("limit", "5"))),
 			"<pagination kind=\"offset\" param=\"offset\" items=\"body.$.items\" total=\"body.$.total\"/>");
+
+	/** The time bound of the bound tests in seconds. */
+	private static final int BOUND_SECONDS = 5;
+
+	/** The size limit in MB of the check of the first 2 bound tests. */
+	private static final int BOUND_LIMIT_MB = 10;
+
+	private static final InvokerCheckService BOUND_CHECK = InvokerCheckRun.checkService(megabytes(BOUND_LIMIT_MB));
+
+	/** The number of elements without a place in the pagination of the root element of the first bound test. */
+	private static final int ROOT_PARTS = 40_000;
+
+	/** The number of operations with {@code type="page"} of the first bound test. */
+	private static final int ROOT_PAGE_OPERATIONS = 40_000;
+
+	/** The largest number of MB that the check of the first bound test allocates. */
+	private static final long MAX_ROOT_ALLOCATED_MB = 512;
+
+	/** The number of elements with 1 name and a place in the pagination of the root element of the fourth bound test. */
+	private static final int PLACED_PARTS = 160_000;
+
+	/** The number of operations with {@code type="page"} and a request of the fourth bound test. */
+	private static final int PLACED_PAGE_OPERATIONS = 40_000;
+
+	/** The largest number of MB that the check of the fourth bound test allocates. */
+	private static final long MAX_PLACED_ALLOCATED_MB = 768;
+
+	/** The number of characters of the name of the parent field of the second bound test. */
+	private static final int LONG_FIELD_NAME = 2_000_000;
+
+	/** The number of child fields of that field. */
+	private static final int CHILD_FIELDS = 200_000;
+
+	/** The largest number of MB that the check of the second bound test allocates. */
+	private static final long MAX_FIELDS_ALLOCATED_MB = 1_024;
+
+	/** The number of characters of the text of the pagination element of the third bound test. */
+	private static final int PLACE_TEXT = 4_000_000;
+
+	/** The number of fields with the placeholder of that element. */
+	private static final int PLACE_FIELDS = 80_000;
+
+	/** The size limit in MB of the conversion and of the check of the third bound test. */
+	private static final int PLACE_LIMIT_MB = 8;
+
+	private static final InvokerCheckService PLACE_CHECK = InvokerCheckRun.checkService(megabytes(PLACE_LIMIT_MB));
+
+	/** The largest number of MB that the conversion and the check of the third bound test each allocate. */
+	private static final long MAX_PLACES_ALLOCATED_MB = 1_024;
 
 	private final LegacyInvokerConverter converter = new LegacyInvokerConverter();
 
@@ -548,6 +605,89 @@ class PaginationConversionTest {
 	}
 
 	/**
+	 * The old pagination of the page operation has the element {@code limit} without its placeholder in the request,
+	 * which gives {@code pagination-part-removed}, and the request has the header item {@code Content-Type} and no body,
+	 * which gives {@code content-type-header-removed}. The pagination stands before or after the request in the old
+	 * operation: it converts the same in the 2 places, and the 2 warnings are in the order of the file.
+	 */
+	@ParameterizedTest(name = "the pagination before the request: {0}")
+	@ValueSource(booleans = { true, false })
+	void checkGivesTheSamePaginationAndTheWarningsInTheOrderOfTheFileWhenThePaginationStandsBeforeOrAfterTheRequest(
+			boolean paginationFirst) {
+		String oldFile = oldFile("", operationWithLayout(paginationFirst, """
+				<offset/>
+				<limit>5</limit>
+				<result ref="response.body.$.items"/>"""));
+
+		CheckResult result = assertConvertedTo(oldFile,
+				convertedFile(operation("ListItems", request("GET", "{url}/items", params(queryParam("offset", "0"))),
+						"<pagination kind=\"offset\" param=\"offset\" items=\"body.$.items\"/>")));
+
+		Tuple paginationWarning = tuple(lineOf(oldFile, "<limit>"), OPERATION_1 + "/pagination/limit",
+				"pagination-part-removed");
+		Tuple requestWarning = tuple(lineOf(oldFile, "name=\"Content-Type\""), OPERATION_1 + "/request/header/item[1]",
+				"content-type-header-removed");
+		assertThat(result.warnings()).as("the conversion warnings")
+			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
+			.containsExactly(paginationFirst ? new Tuple[] { paginationWarning, requestWarning }
+					: new Tuple[] { requestWarning, paginationWarning });
+	}
+
+	/**
+	 * The old pagination of the page operation has an {@code items} path that is not a definite path, so the second pass
+	 * removes it with {@code pagination-removed}, and the request has the header item {@code Content-Type} and no body,
+	 * which gives {@code content-type-header-removed}. The pagination stands before or after the request in the old
+	 * operation, and the 2 warnings are in the order of the file.
+	 */
+	@ParameterizedTest(name = "the pagination before the request: {0}")
+	@ValueSource(booleans = { true, false })
+	void checkGivesPaginationRemovedInTheOrderOfTheFileWhenTheRemovedPaginationStandsBeforeOrAfterTheRequest(
+			boolean paginationFirst) {
+		String oldFile = oldFile("", operationWithLayout(paginationFirst, """
+				<offset/>
+				<result ref="response.body.$.items[*]"/>"""));
+
+		CheckResult result = check(oldFile);
+
+		assertThat(result.errors()).as("the errors of the converted invoker").isEmpty();
+		assertThat(result.invoker().operations()).as("the operations")
+			.singleElement()
+			.extracting(Operation::pagination)
+			.as("the pagination of the operation")
+			.isNull();
+		Tuple paginationWarning = tuple(lineOf(oldFile, "<pagination>"), OPERATION_1 + "/pagination",
+				"pagination-removed");
+		Tuple requestWarning = tuple(lineOf(oldFile, "name=\"Content-Type\""), OPERATION_1 + "/request/header/item[1]",
+				"content-type-header-removed");
+		assertThat(result.warnings()).as("the conversion warnings")
+			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
+			.containsExactly(paginationFirst ? new Tuple[] { paginationWarning, requestWarning }
+					: new Tuple[] { requestWarning, paginationWarning });
+	}
+
+	/**
+	 * @param paginationFirst {@code true} for the old pagination before the request, {@code false} for it after the
+	 *                        request
+	 * @param paginationParts the child elements of the old pagination, 1 on each line
+	 * @return the old page operation {@code ListItems}: a GET request with the endpoint
+	 *         <code>{url}/items?offset=@{offset}</code> and the header item {@code Content-Type} without a body, the
+	 *         pagination, and the {@code success} status 200 and the {@code fail} status 401
+	 */
+	private static String operationWithLayout(boolean paginationFirst, String paginationParts) {
+		String request = "      <request>\n"
+				+ get("{url}/items?offset=@{offset}", "<item name=\"Content-Type\" type=\"string\">application/json</item>")
+				+ "      </request>\n";
+		String pagination = pagination(paginationParts);
+		return "    <operation name=\"ListItems\" type=\"page\">\n"
+				+ (paginationFirst ? pagination + request : request + pagination)
+				+ "      <response>\n"
+				+ "        <success status=\"200\"/>\n"
+				+ "        <fail status=\"401\"/>\n"
+				+ "      </response>\n"
+				+ "    </operation>\n";
+	}
+
+	/**
 	 * The pagination of the operation 1 has an {@code offset} without its placeholder in the request, so the removal
 	 * needs the check of the converted invoker, and it is about a part that comes before the endpoint of the operation 2
 	 * with the warning {@code path-parameter-renamed}.
@@ -566,6 +706,124 @@ class PaginationConversionTest {
 			.extracting(InvokerWarning::line, InvokerWarning::path, warning -> warning.code().code())
 			.containsExactly(tuple(lineOf(oldFile, "<pagination>"), OPERATION_1 + "/pagination", "pagination-removed"),
 					tuple(lineOf(oldFile, "{item-id}"), OPERATION_2 + "/request/endpoint", "path-parameter-renamed"));
+	}
+
+	/**
+	 * The pagination of the root element has {@value #ROOT_PARTS} elements without a place, and the old file has
+	 * {@value #ROOT_PAGE_OPERATIONS} operations with {@code type="page"} without a request, in an old file of about
+	 * 1,700,000 bytes, below the limit of {@value #BOUND_LIMIT_MB} MB. The result has the first 100 warnings or less.
+	 * On the machine where the test was written, the check of an old file with only the elements took about 0.03 s and
+	 * 11 MB, and of an old file with only the operations about 0.1 s and 98 MB. A conversion that examines each element
+	 * again for each operation and writes a path for each of them took about 17 s and 122 GB for this file, and the
+	 * bounds of {@value #BOUND_SECONDS} s and {@value #MAX_ROOT_ALLOCATED_MB} MB refuse it. The time bound stops the
+	 * check, so the test ends.
+	 */
+	@Test
+	void checkGivesTheConvertedResultWithinTheBoundsWhenTheRootPaginationHasManyPartsWithoutAPlaceForManyOperations() {
+		String operations = IntStream.range(0, ROOT_PAGE_OPERATIONS)
+			.mapToObj(number -> "    <operation name=\"o%05d\" type=\"page\"/>\n".formatted(number))
+			.collect(Collectors.joining());
+		byte[] oldFile = oldFile(pagination("<offset/>\n" + "<a/>".repeat(ROOT_PARTS)
+				+ "\n<result ref=\"response.body.$.items\"/>"), operations).getBytes(StandardCharsets.UTF_8);
+		assertThat(oldFile).as("the bytes of the old file").hasSizeLessThan(BOUND_LIMIT_MB * ONE_MEGABYTE);
+
+		Bounded<CheckResult> check = withinBounds(() -> BOUND_CHECK.check(oldFile));
+
+		assertThat(check.allocatedBytes()).as("the bytes that the check allocated")
+			.isLessThan(MAX_ROOT_ALLOCATED_MB * ONE_MEGABYTE);
+		assertThat(check.result().converted()).as("the file is converted").isTrue();
+		assertThat(check.result().warnings()).as("the conversion warnings").hasSizeLessThanOrEqualTo(100);
+	}
+
+	/**
+	 * The pagination of the root element has {@value #PLACED_PARTS} elements {@code x}, and each of the
+	 * {@value #PLACED_PAGE_OPERATIONS} operations with {@code type="page"} has a request with the placeholder of
+	 * {@code x} and no response, in an old file of about 6,400,000 bytes, below the limit of {@value #BOUND_LIMIT_MB} MB. A part with a
+	 * place gives no warning, and the value of {@code x} is empty, so neither the first 100 warnings nor the size limit
+	 * stops a conversion that visits each part for each operation. On the machine where the test was written, the check
+	 * of an old file with only the operations took about 0.2 s and 380 MB, and of an old file with only the elements
+	 * about 0.02 s and 6 MB. A conversion that visits each part for each operation took about 6 s already with 40,000
+	 * elements, so about 24 s for this file, and the bound of {@value #BOUND_SECONDS} s refuses it; the allocation bound
+	 * of {@value #MAX_PLACED_ALLOCATED_MB} MB refuses a conversion that copies the parts for each operation. The time
+	 * bound stops the check, so the test ends.
+	 */
+	@Test
+	void checkGivesTheConvertedResultWithinTheBoundsWhenTheRootPaginationHasManyPartsWithAPlaceForManyOperations() {
+		String operations = IntStream.range(0, PLACED_PAGE_OPERATIONS)
+			.mapToObj(number -> ("<operation name=\"o%05d\" type=\"page\"><request><method>GET</method>"
+					+ "<endpoint>{url}/o?offset=@{offset}&amp;a=@{x}</endpoint></request></operation>\n").formatted(number))
+			.collect(Collectors.joining());
+		byte[] oldFile = oldFile(pagination("<offset/>\n" + "<x/>".repeat(PLACED_PARTS)
+				+ "\n<result ref=\"response.body.$.items\"/>"), operations).getBytes(StandardCharsets.UTF_8);
+		assertThat(oldFile).as("the bytes of the old file").hasSizeLessThan(BOUND_LIMIT_MB * ONE_MEGABYTE);
+
+		Bounded<CheckResult> check = withinBounds(() -> BOUND_CHECK.check(oldFile));
+
+		assertThat(check.allocatedBytes()).as("the bytes that the check allocated")
+			.isLessThan(MAX_PLACED_ALLOCATED_MB * ONE_MEGABYTE);
+		assertThat(check.result().converted()).as("the file is converted").isTrue();
+		assertThat(check.result().warnings()).as("the conversion warnings").hasSizeLessThanOrEqualTo(100);
+	}
+
+	/**
+	 * The request body of the page operation has 1 field with a name of {@value #LONG_FIELD_NAME} characters and
+	 * {@value #CHILD_FIELDS} child fields, in an old file of about 3,600,000 bytes, below the limit of
+	 * {@value #BOUND_LIMIT_MB} MB. On the machine where the test was written, the check of an old file with only the
+	 * long name took about 0.03 s and 15 MB, and of an old file with only the child fields about 0.2 s and 338 MB. A
+	 * search of the places that writes the name of the parent field into the name of each child field took about 11 s
+	 * and 382 GB for this file, and the bounds of {@value #BOUND_SECONDS} s and {@value #MAX_FIELDS_ALLOCATED_MB} MB
+	 * refuse it. The time bound stops the check, so the test ends.
+	 */
+	@Test
+	void checkGivesTheConvertedResultWithinTheBoundsWhenAFieldWithALongNameHasManyChildFields() {
+		String body = "<field name=\"" + "n".repeat(LONG_FIELD_NAME) + "\" type=\"object\">"
+				+ "<field/>".repeat(CHILD_FIELDS) + "</field>";
+		byte[] oldFile = oldFile("", pageOperation("SearchItems", post("{url}/items/search?offset=@{offset}", body),
+				pagination("<offset/>\n<result ref=\"response.body.$.items\"/>"))).getBytes(StandardCharsets.UTF_8);
+		assertThat(oldFile).as("the bytes of the old file").hasSizeLessThan(BOUND_LIMIT_MB * ONE_MEGABYTE);
+
+		Bounded<CheckResult> check = withinBounds(() -> BOUND_CHECK.check(oldFile));
+
+		assertThat(check.allocatedBytes()).as("the bytes that the check allocated")
+			.isLessThan(MAX_FIELDS_ALLOCATED_MB * ONE_MEGABYTE);
+		assertThat(check.result().converted()).as("the file is converted").isTrue();
+	}
+
+	/**
+	 * The pagination element {@code x} has a text of {@value #PLACE_TEXT} characters, and the request body has
+	 * {@value #PLACE_FIELDS} fields with its placeholder, in an old file of about 6,600,000 bytes, below the limit of
+	 * {@value #PLACE_LIMIT_MB} MB. The text at 2 places already passes the limit, so the conversion is too large, and
+	 * the check gives the error about the whole file. On the machine where the test was written, the check of an old file
+	 * with only the text took about 0.06 s and 27 MB, and of an old file with only the fields about 0.1 s and 331 MB. A
+	 * conversion that reads the text at each place, also after the count passed the limit, took about 10 s and 305 GB
+	 * for this file, and the bounds of {@value #BOUND_SECONDS} s and {@value #MAX_PLACES_ALLOCATED_MB} MB refuse it. The
+	 * time bound stops the conversion, so the test ends.
+	 */
+	@Test
+	void convertGivesATooLargeConversionWithinTheBoundsWhenALongTextHasManyPlacesAfterTheLimit() {
+		String fields = IntStream.range(0, PLACE_FIELDS)
+			.mapToObj(number -> "<field name=\"f%05d\">@{x}</field>".formatted(number))
+			.collect(Collectors.joining());
+		String text = oldFile("", pageOperation("SearchItems", post("{url}/items/search?offset=@{offset}", fields),
+				pagination("<offset/>\n<x>" + "a".repeat(PLACE_TEXT) + "</x>\n"
+						+ "<result ref=\"response.body.$.items\"/>")));
+		byte[] oldFile = text.getBytes(StandardCharsets.UTF_8);
+		assertThat(oldFile).as("the bytes of the old file").hasSizeLessThan(PLACE_LIMIT_MB * ONE_MEGABYTE);
+		XmlElement root = InvokerCheckRun.treeOf(text);
+
+		Bounded<Conversion> conversion = withinBounds(
+				() -> converter.convert(root, (long) PLACE_LIMIT_MB * ONE_MEGABYTE));
+		Bounded<CheckResult> check = withinBounds(() -> PLACE_CHECK.check(oldFile));
+
+		assertThat(conversion.allocatedBytes()).as("the bytes that the conversion allocated")
+			.isLessThan(MAX_PLACES_ALLOCATED_MB * ONE_MEGABYTE);
+		assertThat(conversion.result().tooLarge()).as("the conversion is too large").isTrue();
+		assertThat(check.allocatedBytes()).as("the bytes that the check allocated")
+			.isLessThan(MAX_PLACES_ALLOCATED_MB * ONE_MEGABYTE);
+		assertThat(check.result().converted()).as("the file is converted").isTrue();
+		assertThat(check.result().errors()).as("the errors of the converted invoker")
+			.extracting(CheckError::line, CheckError::path, error -> error.code().code())
+			.containsExactly(tuple(null, null, "invoker-too-large"));
 	}
 
 	/**
@@ -590,9 +848,41 @@ class PaginationConversionTest {
 	}
 
 	private static SettingReader oneMegabyte() {
+		return megabytes(1);
+	}
+
+	/** @return the settings with the size limit of the number of MB */
+	private static SettingReader megabytes(int limit) {
 		SettingReader settings = mock(SettingReader.class);
-		given(settings.integer(InvokerConfig.MAX_SIZE_MB)).willReturn(1);
+		given(settings.integer(InvokerConfig.MAX_SIZE_MB)).willReturn(limit);
 		return settings;
+	}
+
+	/**
+	 * Runs the call in a thread of its own, which the time bound stops, and counts the bytes that the call allocates in
+	 * that thread.
+	 *
+	 * @return the result of the call and the bytes that it allocated
+	 */
+	private static <T> Bounded<T> withinBounds(ThrowingSupplier<T> call) {
+		return assertTimeoutPreemptively(Duration.ofSeconds(BOUND_SECONDS), () -> {
+			ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+			assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread")
+				.isTrue();
+			long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+			T result = call.get();
+			return new Bounded<>(result, threads.getCurrentThreadAllocatedBytes() - allocatedBefore);
+		});
+	}
+
+	/**
+	 * The result of a call within the bounds.
+	 *
+	 * @param result         the result of the call
+	 * @param allocatedBytes the bytes that the call allocated in its thread
+	 */
+	private record Bounded<T>(T result, long allocatedBytes) {
+
 	}
 
 	/** @return the line, from 1, of the 1 line of the file that holds the part */
