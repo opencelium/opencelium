@@ -20,7 +20,7 @@ When a task is done, its PR replaces the task with its done stub.
   4. Read the invoker again: the header `ETag` is `"2"`.
 - **Size:** approximately 40 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): change the full invoker with the if-match header
 - **Criteria:** IVE-01, IVE-04 (sub-item 2), IVE-05, IVE-06, IVE-07, IVE-09 (the change of the full invoker)
