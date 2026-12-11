@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
  * request, the list of the invokers, the read of an invoker by its invoker key, the download of invokers by their
- * invoker keys, the change of the full invoker, the delete of 1 invoker or of a list of invokers, and the check of an
- * invoker file.
+ * invoker keys, the change of the full invoker, of 1 operation and of some parts, the delete of 1 invoker or of a list of
+ * invokers, and the check of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -38,6 +38,9 @@ public final class InvokerRequests {
 
 	/** The query parameter of an upload that permits a file to replace an invoker of the owner. */
 	public static final String REPLACE_QUERY = "replace=true";
+
+	/** The media type of a JSON merge patch, a body of the change of some parts of an invoker. */
+	public static final MediaType MERGE_PATCH_JSON = MediaType.parseMediaType("application/merge-patch+json");
 
 	private InvokerRequests() {
 	}
@@ -173,6 +176,62 @@ public final class InvokerRequests {
 	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
 			MediaType mediaType, String body) {
 		MockMvcTester.MockMvcRequestBuilder request = mvc.put().uri(PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(mediaType)
+			.content(body);
+		if (ifMatch != null) {
+			request.header(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		return request.exchange();
+	}
+
+	/**
+	 * A change of 1 operation of the invoker with the invoker key: the path names the operation ID, the body is the JSON
+	 * form of 1 operation with the media type {@code application/json}, and the session JWT is the bearer token.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, for example {@code "1"} with the quotes; {@code null}
+	 *                for a request without the header
+	 */
+	public static MvcTestResult changeOperation(MockMvcTester mvc, String sessionJwt, String key, String operationId,
+			String ifMatch, String body) {
+		return changeOperation(mvc, sessionJwt, key, operationId, ifMatch, MediaType.APPLICATION_JSON, body);
+	}
+
+	/**
+	 * A change of 1 operation as {@link #changeOperation(MockMvcTester, String, String, String, String, String)} sends
+	 * it, with the media type, also a media type that is not JSON.
+	 */
+	public static MvcTestResult changeOperation(MockMvcTester mvc, String sessionJwt, String key, String operationId,
+			String ifMatch, MediaType mediaType, String body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.put()
+			.uri(PATH + "/{key}/operations/{id}", key, operationId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(mediaType)
+			.content(body);
+		if (ifMatch != null) {
+			request.header(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		return request.exchange();
+	}
+
+	/**
+	 * A change of some parts of the invoker with the invoker key: a {@code PATCH} request whose body has the media type
+	 * {@code application/merge-patch+json}, with the session JWT as the bearer token.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, for example {@code "1"} with the quotes; {@code null}
+	 *                for a request without the header
+	 */
+	public static MvcTestResult patch(MockMvcTester mvc, String sessionJwt, String key, String ifMatch, String body) {
+		return patch(mvc, sessionJwt, key, ifMatch, MERGE_PATCH_JSON, body);
+	}
+
+	/**
+	 * A change of some parts as {@link #patch(MockMvcTester, String, String, String, String)} sends it, with the media
+	 * type, also a media type that is not JSON.
+	 */
+	public static MvcTestResult patch(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			MediaType mediaType, String body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.patch().uri(PATH + "/{key}", key)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(mediaType)
 			.content(body);

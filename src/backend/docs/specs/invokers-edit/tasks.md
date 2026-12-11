@@ -27,4 +27,4 @@ When a task is done, its PR replaces the task with its done stub.
   5. Send `PATCH` with `{"operations": []}` and the new `If-Match`: 400.
 - **Size:** approximately 220 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
