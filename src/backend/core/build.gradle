@@ -12,6 +12,13 @@ tasks.named('bootJar') {
 	archiveBaseName = 'oc-app'
 }
 
+tasks.named('test') {
+	// Each MongoDB test class uses its own database, and the tests take free ports and temporary directories,
+	// so the classes can run in several JVMs at the same time. Half of the processors leaves room for MongoDB
+	// and the other work on the machine.
+	maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
+}
+
 // Spring Modulith examines the boundaries of the feature packages; the BOM of Spring Boot does not set its version.
 def springModulithVersion = '2.1.3'
 
