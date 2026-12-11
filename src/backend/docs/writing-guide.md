@@ -32,7 +32,7 @@ The rules apply in 3 tiers:
   - *database login* (the MongoDB username and password of core) and *admin login* (the login of an OpenCelium user). A *log* is a different thing.
   - *database user*, *OpenCelium user* and *system user*.
   - *master key*, *setting key* and *env file key*.
-  - *owner* of a file (on the host), *owner* of a setting or of a secret (the installation or a tenant) and *owner* of an invoker (the OpenCelium user who uploaded it).
+  - *owner* of a file (on the host), *owner* of a setting or of a secret (the installation or a tenant) and *owner* of a resource with an ACL (the OpenCelium user who made it; for an invoker, the OpenCelium user who uploaded it).
   - *MongoDB connection* and *broker connection*.
 
 ## Technical names
@@ -66,7 +66,7 @@ STE permits technical names and technical verbs that are standard in the industr
 - Invoker pagination: pagination (of an operation), paging, page (of a list), page array, array element, page size, page number, paging kind, offset (of a list), cursor, link (RFC 8288), relation type (of a link), target (of paging), parent field, start value, next value, next URL, relative URL, last page, definite path (of JSONPath), filter (of JSONPath), slice (of JSONPath), function (of JSONPath), scheme (of a URL).
 - Invoker legacy format: OpenCelium 5, old invoker file, converter, convert (an old invoker file), conversion, converted invoker, conversion warning, sample file (of OpenCelium 5), expected file (of a sample file), migration tool, pair (of a query string), header item (of an old invoker file), warning code.
 - Invokers: invoker file, invoker key, invoker name, name in use (of an invoker name), warning (of an upload result), upload result, equal content (of 2 invoker files), revision number, ZIP file, entry (of a ZIP file), hidden entry, extension (of a file name), folder, disk, unpack (a ZIP file), XML declaration, character encoding, comment (of XML), CDATA section, entity reference, character reference, empty element, ASCII.
-- Invokers access: share (an invoker, verb and noun), ACL entry, access level, access endpoint, tenant admin (a permission rule), locked (an OpenCelium user), sender (of a request).
+- Invokers access: share (an invoker, verb and noun), ACL entry, subject (of an ACL entry), access level, access endpoint, tenant admin (a permission rule), locked (an OpenCelium user), sender (of a request).
 - Icons: icon (of an invoker or of an OpenCelium user), image (of an upload or of an icon), photo, phone, personal data, PNG, JPEG, WebP, SVG, GIF, pixel, aspect ratio, transparent (area of an image), animated image, frame (of an animated image), metadata (of an image), EXIF, EXIF orientation, GPS position, fingerprint (of an icon), clean copy (of an image), HTML, image element (of HTML), logo, gallery.
 - Test: unit test, slice test, integration test, full-application test, end-to-end test, hand test, fake, fixture, test matrix, mock.
 - Products and tools (2): SnakeYAML, Logback, YAML, Jackson, JDK, JVM, MockMvc, Spring Boot Actuator, Spring Modulith, Spring Security, Spring Data, Spring LDAP, Tomcat, Nimbus, JJWT, curl, Vault, Microsoft Entra ID, Okta, Keycloak, Google, Microsoft Active Directory, OpenLDAP, Swagger UI, Jayway JsonPath, json-smart, JavaScript.
