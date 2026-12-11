@@ -29,6 +29,14 @@ public enum AuthError {
 			"This endpoint takes no multipart request."),
 
 	/**
+	 * A body above {@value #MAX_OPEN_BODY_BYTES} bytes to an endpoint that needs no session JWT. The main chain refuses
+	 * it before the endpoint reads the body, because a caller without a token must not make core read a large body
+	 * into memory.
+	 */
+	BODY_TOO_LARGE("body-too-large", HttpStatus.CONTENT_TOO_LARGE,
+			"The body of this endpoint must have at most " + AuthError.MAX_OPEN_BODY_BYTES + " bytes."),
+
+	/**
 	 * A locked OpenCelium user with the correct password. At the end of a login with a TOTP challenge, a locked user gets
 	 * it only with a correct TOTP code that core did not accept before.
 	 */
@@ -168,6 +176,13 @@ public enum AuthError {
 	 * code: a bound for the query, for the hash and for the body that core reads. The errors of a bad request name it.
 	 */
 	public static final int MAX_LENGTH = 256;
+
+	/**
+	 * The largest body in bytes that an endpoint without a session JWT takes. A valid body of such an endpoint has at
+	 * most 2 values of {@value #MAX_LENGTH} characters, and with a JSON escape of 6 bytes for each character it stays
+	 * below this limit.
+	 */
+	public static final int MAX_OPEN_BODY_BYTES = 8 * 1024;
 
 	static final String CODE_FIELD = "code";
 

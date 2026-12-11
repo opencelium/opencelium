@@ -2,6 +2,7 @@ package io.opencelium.core.auth.session;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
 
 import jakarta.servlet.Filter;
@@ -116,6 +117,10 @@ class FilterChainConfig {
 	 * chain. No open endpoint takes a multipart body, and the servlet container reads a whole multipart body into
 	 * memory when anything asks it for a parameter or a part, so a caller without a token must never reach that read.
 	 * <p>
+	 * A request to an open endpoint with a body above {@value AuthError#MAX_OPEN_BODY_BYTES} bytes gets the answer of
+	 * {@link #bodyLimit}, from the next filter. An open endpoint reads its whole body into memory, so without the limit a
+	 * caller without a token could make core read a body of any size.
+	 * <p>
 	 * The chain adds the bearer-token filter of Spring Security itself. The resource-server configurer of Spring
 	 * Security would also open an endpoint with the metadata of the resource, and core opens no endpoint that a
 	 * feature does not declare.
@@ -138,6 +143,7 @@ class FilterChainConfig {
 				.authorizeHttpRequests(requests -> requests.requestMatchers(open).permitAll()
 						.requestMatchers(ERROR_PATH).permitAll().anyRequest().authenticated())
 				.addFilterBefore(multipartRefusal(open, problems), DisableEncodeUrlFilter.class)
+				.addFilterBefore(bodyLimit(open, problems), DisableEncodeUrlFilter.class)
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse)
 					.accessDeniedHandler(denial(problems)))
@@ -169,6 +175,53 @@ class FilterChainConfig {
 			}
 			else {
 				chain.doFilter(request, response);
+			}
+		};
+	}
+
+	/**
+	 * The filter that refuses a request to an open endpoint whose body is above {@value AuthError#MAX_OPEN_BODY_BYTES}
+	 * bytes, with the status code 413 and the error {@code body-too-large} in the problem-details form.
+	 * <ul>
+	 * <li>A request whose header {@code Content-Length} is above the limit is refused before any byte of the body is
+	 * read.</li>
+	 * <li>A request without a known length, for example a body in chunks, is read up to 1 byte above the limit. A
+	 * larger body is refused, and a smaller one goes on to the endpoint with the bytes that the filter read. The filter
+	 * zeroes those bytes after the request, because a login body holds a password.</li>
+	 * <li>A request with a known length up to the limit goes on unchanged: the servlet container gives no byte after
+	 * that length.</li>
+	 * </ul>
+	 * A body in chunks that the servlet container cannot read, for example a broken chunk, gets the answer of the
+	 * container to a bad request: the error of the read leaves the filter. A request to an endpoint that needs a session
+	 * JWT goes on unchanged: the chain refuses it without a token before any read.
+	 */
+	private static Filter bodyLimit(RequestMatcher open, JsonMapper problems) {
+		return (request, response, chain) -> {
+			HttpServletRequest httpRequest = (HttpServletRequest) request;
+			if (!open.matches(httpRequest)) {
+				chain.doFilter(request, response);
+				return;
+			}
+			long length = httpRequest.getContentLengthLong();
+			if (length > AuthError.MAX_OPEN_BODY_BYTES) {
+				writeProblem(problems, AuthError.BODY_TOO_LARGE, httpRequest, (HttpServletResponse) response);
+				return;
+			}
+			if (length >= 0) {
+				chain.doFilter(request, response);
+				return;
+			}
+			byte[] body = new byte[AuthError.MAX_OPEN_BODY_BYTES + 1];
+			try {
+				int read = httpRequest.getInputStream().readNBytes(body, 0, body.length);
+				if (read > AuthError.MAX_OPEN_BODY_BYTES) {
+					writeProblem(problems, AuthError.BODY_TOO_LARGE, httpRequest, (HttpServletResponse) response);
+					return;
+				}
+				chain.doFilter(new ReadBodyRequest(httpRequest, body, read), response);
+			}
+			finally {
+				Arrays.fill(body, (byte) 0);
 			}
 		};
 	}
