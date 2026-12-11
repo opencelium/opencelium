@@ -76,8 +76,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <li>Only the HTTP client that started the login can exchange the login code: a login verifier whose hash is not the
  * hash of the start gets {@code invalid-login-verifier}, and the login code stays valid. A body without a login
  * verifier, a body that is not JSON, a body above 8192 bytes, and a login verifier of another form get
- * {@code bad-request}, and the login code stays valid. A login verifier has 43 to 128 characters: the letters A to Z and a to z, the digits, {@code -},
- * {@code .}, {@code _} and {@code ~}. A character outside ASCII never takes the place of another character.</li>
+ * {@code bad-request}, and the login code stays valid. A login verifier has 43 to 128 characters: the letters A to Z
+ * and a to z, the digits, {@code -}, {@code .}, {@code _} and {@code ~}. A character outside ASCII never takes the
+ * place of another character.</li>
  * <li>A login code expires 1 minute after its issue, and it has 1 use: a second use gets {@code session-ended} and ends
  * the session, but the session JWT of the first exchange stays valid until it expires. A second use with a wrong login
  * verifier ends nothing. Of 2 exchanges of 1 login code at the same time, exactly 1 gives the tokens, and the session
