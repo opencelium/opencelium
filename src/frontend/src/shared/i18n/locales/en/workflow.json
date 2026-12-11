@@ -8,7 +8,8 @@
     "pasteRest": "Paste the rest",
     "confirm": "Paste",
     "copyFailed": "Could not store the copied steps in this browser.",
-    "nothingToPaste": "None of the copied steps can be pasted into this workflow."
+    "nothingToPaste": "None of the copied steps can be pasted into this workflow.",
+    "docs": "How copying between workflows works"
   },
   "loadError": {
     "title": "Could not load the workflow",
@@ -588,7 +589,8 @@
   "saveProblems": {
     "confirmTitle": "Save with warnings?",
     "confirmMessage": "These steps may not run as expected:",
-    "saveAnyway": "Save anyway"
+    "saveAnyway": "Save anyway",
+    "saveDocs": "What saving with warnings means"
   },
   "problems": {
     "title": "Problems",
@@ -611,7 +613,10 @@
     "constant": "Constant",
     "selectMethodFirst": "Select method first",
     "selectConnector": "Select connector...",
-    "noPreviousMethods": "No previous methods"
+    "noPreviousMethods": "No previous methods",
+    "globalPath": "Path, e.g. .new_devices[i].hostname",
+    "globalPathHint": "Optional path into the value of the variable: .field, [0], ['key'], [i] for the iterator of a surrounding loop and [k]~ for the current part of a split.",
+    "globalPathStrayIterator": "{{iterators}} is not the iterator of a loop around this step, so a run cannot fill it in. A loop cannot use its own iterator in its source."
   },
   "conditionBuilder": {
     "dialogTitleIf": "IF Condition",
@@ -777,7 +782,21 @@
     "tree": "Tree",
     "rawData": "Raw data",
     "rawXml": "Raw XML",
-    "xmlBody": "XML body"
+    "xmlBody": "XML body",
+    "errors": {
+      "empty": "The XML must contain a root element.",
+      "invalid": "The XML is not valid.",
+      "multipleRoots": "The XML must contain exactly one root element.",
+      "mixedContent": "Text next to child elements (mixed content) is not supported.",
+      "interleaved": "Elements with the same name must follow each other; mixing them with other elements is not supported.",
+      "reservedName": "“{{name}}” is reserved and cannot be used as an element name.",
+      "tooDeep": "The XML is nested more than {{max}} levels deep."
+    },
+    "limits": {
+      "title": "Parts of this XML are not sent as shown",
+      "attributes": "Attributes are only sent as a single xmlns:prefix declaration per element; others are lost or change the element name: {{elements}}",
+      "prefixes": "These elements lose or change their namespace prefix, because they do not declare it themselves: {{elements}}"
+    }
   },
   "xmlDialog": {
     "editTag": "Edit tag",
@@ -786,7 +805,9 @@
     "textValue": "Text value",
     "editAttribute": "Edit attribute",
     "attributeName": "Attribute name",
-    "attributeValue": "Attribute value"
+    "attributeValue": "Attribute value",
+    "tagInvalid": "This is not a valid XML element name.",
+    "tagReserved": "“{{name}}” is reserved and cannot be used as an element name."
   },
   "xmlNode": {
     "level": "level {{depth}}",
@@ -795,7 +816,8 @@
     "textPlaceholder": "No text content",
     "addChild": "Child",
     "attributePlaceholder": "Attribute {{name}}",
-    "empty": "Empty"
+    "empty": "Empty",
+    "mixedText": "Text next to child elements cannot be sent. Clear the text or remove the child elements."
   },
   "enhancement": {
     "title": "Transformation",
@@ -861,7 +883,7 @@
   },
   "references": {
     "responseStatus": "Response Status",
-    "rootObject": "The root object",
+    "rootObject": "Whole response",
     "rootObjectHint": "The whole response body, unchanged.",
     "firstArrayElement": "First element of the array",
     "firstArrayElementHint": "The first element of the array, as a single value. Continue with a field name to take a field from it.",
@@ -943,7 +965,8 @@
     "chipSource": {
       "webhook": "Webhook",
       "global": "Global"
-    }
+    },
+    "validationDocs": "How references are checked"
   },
   "refGenerator": {
     "connector": "Connector",
@@ -1039,13 +1062,13 @@
   },
   "requestData": "Request data",
   "graphqlBody": {
-    "masterPasswordTitle": "Enter the master password to access this connector's GraphQL API",
     "editorHint": "Ctrl + Space for autocomplete. Only the active tab's query runs when this method executes — tabs are named after the query's operation name (e.g. \"query MyQuery {...}\"), so anonymous queries stay \"<untitled>\".",
-    "connectorFailed": "Could not load the connector. Check the backend connection and try again.",
-    "loginFailed": "Could not authenticate with this connector's GraphQL API. Check its credentials and try again.",
-    "masterPasswordNotConfigured": "No master password is configured",
-    "masterPasswordNotConfiguredDescription": "Ask an administrator to set opencelium.connector.master-password in /backend/src/main/resources/application.yml and restart the backend to enable browsing this connector's GraphQL API.",
-    "retry": "Try again"
+    "confirmMutation": {
+      "title": "Run this mutation?",
+      "message": "A mutation changes data in the connected system. It is sent to the real API with the connector's credentials."
+    },
+    "mutationCancelled": "Mutation not sent.",
+    "requestFailed": "The request could not be sent."
   },
   "minimap": {
     "title": "Minimap",
@@ -1063,7 +1086,8 @@
     "zoomOut": "Zoom out",
     "fitView": "Fit the workflow to the screen",
     "legend": {
-      "system": "System",
+      "system": "HTTP request",
+      "notification": "Notification",
       "trigger": "Triggered workflow",
       "operator": "Logic block",
       "otherConnectors": "Other connectors"
@@ -1077,7 +1101,9 @@
       "unknownPath": "{{count}} field links read a field the method's response does not declare",
       "unknownPath_one": "{{count}} field link reads a field the method's response does not declare",
       "invalidPath": "{{count}} references have a path that is not valid JsonPath",
-      "invalidPath_one": "{{count}} reference has a path that is not valid JsonPath"
+      "invalidPath_one": "{{count}} reference has a path that is not valid JsonPath",
+      "strayIterator": "Global references use {{iterators}}, which are not iterators of a loop around this step, so a run cannot fill them in",
+      "strayIterator_one": "Global reference uses {{iterators}}, which is not the iterator of a loop around this step, so a run cannot fill it in"
     },
     "showDetails": "Show error details",
     "hideDetails": "Hide error details"
@@ -1237,12 +1263,16 @@
       "rawHint": "Changes apply to this test only, until you choose <b>Apply to method</b>.",
       "setReference": "[set reference]",
       "invalidJson": "Not valid JSON – the last valid body is sent.",
+      "invalidXml": "Not valid XML – the last valid body is sent.",
       "empty": "This request has no body.",
       "format": {
         "json": "JSON",
         "xml": "XML",
         "urlencoded": "x-www-form-urlencoded"
-      }
+      },
+      "lastValidSent": "The last valid body is sent.",
+      "emptyObject": "Sends an empty JSON object: {}",
+      "emptyBody": "The body is empty."
     },
     "response": {
       "title": "Response",
@@ -1461,8 +1491,18 @@
       "editorHint": "Fields for {{tool}}. The JSON is generated automatically.",
       "jsonHint": "This exact body is sent. References are allowed in every string.",
       "jsonReferenceHint": "Insert a reference at the cursor.",
+      "jsonTransformHint": "Insert a reference at the cursor. Lines marked </> hold a step reference: click the mark to compute the value with a script.",
       "validJson_one": "Valid JSON · {{count}} reference",
       "validJson_other": "Valid JSON · {{count}} references",
+      "brokenReferences_one": "Valid JSON · {{count}} broken reference",
+      "brokenReferences_other": "Valid JSON · {{count}} broken references",
+      "brokenReference": {
+        "malformed": "Not a valid step reference. Expected {%#color.(response).body.$.path%}.",
+        "direction": "After the step colour write (request) or (response), not ({{direction}}).",
+        "unknownStep": "No step in this workflow has the colour {{color}}.",
+        "pathSyntax": "The JSON path of this reference has a syntax error.",
+        "pathSyntaxAt": "The JSON path of this reference has a syntax error at \"{{character}}\"."
+      },
       "invalidJson": "Invalid JSON: {{error}}",
       "invalidJsonOnApply": "The message body is not valid JSON. Fix it before applying.",
       "lockedBanner": "The JSON was edited by hand and takes precedence. The editor is locked.",
@@ -1502,15 +1542,7 @@
       "body": "Body",
       "bodyGenerated": "generated from editor",
       "bodyOverridden": "edited by hand",
-      "editBody": "Edit in \"Message\"",
-      "errorPolicy": "On error status (≥ 400)",
-      "errorPolicies": {
-        "stop": "Abort the workflow",
-        "continue": "Log the error and continue",
-        "retry": "Retry 3 times, then abort"
-      },
-      "rateLimits": "Rate limits",
-      "retryOn429": "On 429, wait for \"Retry-After\" and send again"
+      "editBody": "Edit in \"Message\""
     },
     "response": {
       "tab": "Response",
@@ -1637,6 +1669,40 @@
     "references": {
       "webhook": "Webhook",
       "global": "Global"
+    },
+    "transformation": {
+      "label": "Transformation",
+      "add": "Compute this value with a script (transformation)",
+      "editScript": "Edit script",
+      "remove": "Remove transformation",
+      "dialogTitle": "Transformation · {{field}}",
+      "done": "Done",
+      "needsStepReference": "A transformation needs at least one step reference as input. Without one it is not saved.",
+      "unavailable": {
+        "noStepReference": "Insert a step reference first. The script receives each reference as VAR_0, VAR_1, …",
+        "webhookParameter": "Webhook parameters can't be passed to a script. Remove them to use a transformation.",
+        "combined": "This field is combined with other text in the message, so a script can't fill it.",
+        "unused": "This field isn't part of the message yet."
+      },
+      "json": {
+        "edit": "Transformation: edit the script or remove it"
+      }
+    }
+  },
+  "runPolicy": {
+    "queue": "Runs one at a time: a second start waits until the running one ends (because of {{names}}).",
+    "refuse": "Runs one at a time: a second start is refused (because of {{names}}).",
+    "hint": "Set by the busy policy of these mutable global variables, not by the workflow."
+  },
+  "requestBody": {
+    "label": "Request body",
+    "none": "No body",
+    "body": "Body",
+    "noneNote": "This request is sent without a body.",
+    "noneHint": "Choose Body to send fields, or an empty JSON object {} if the API expects one.",
+    "removeConfirm": {
+      "title": "Send the request without a body?",
+      "message": "The body fields, and the references in them, are removed from this step."
     }
   }
 }

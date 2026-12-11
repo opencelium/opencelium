@@ -7,6 +7,7 @@ import {
   unwrapBackendReferences,
 } from './url-editor/urlEditor.utils';
 import { isHttpRequestNodeType } from '../../utils/methodNodeTypes';
+import { toConfigBody } from '../../utils/requestBody';
 
 export const buildLegacyPayload = (
   fields: any,
@@ -38,7 +39,7 @@ export const buildLegacyMethodResponse = (
       status: '200',
       header: config.headers,
       body: {
-        ...buildLegacyPayload(config.body),
+        ...buildLegacyPayload(config.body ?? {}),
         format: config.bodyFormat as any,
       },
     }
@@ -91,7 +92,7 @@ export const extractWorkflowMethodConfig = (
     endpointArgs: (method.request.endpointArgs || {}) as any,
     bodyFormat: (method.request.body?.format as WorkflowMethodConfig['bodyFormat']) || 'json',
     bodyData: (method.request.body?.data as WorkflowMethodConfig['bodyData']) || 'raw',
-    body: method.request.body?.fields ?? {},
+    body: toConfigBody(method.request.body),
     response: method.response,
   });
 };

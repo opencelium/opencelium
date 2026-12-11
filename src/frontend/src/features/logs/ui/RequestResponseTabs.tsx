@@ -92,7 +92,8 @@ export function RequestResponseTabs({
   );
   // Both panes of a tab share one height key, so resizing either keeps the two side by side level.
   const jsonView = (tab: TabKey, value: string) => (
-    <ResizableJsonView storageKey={`${path}/${tab}Height`} value={value} isFullHeight={isFullHeight} />
+    <ResizableJsonView storageKey={`${path}/${tab}Height`} value={value} isFullHeight={isFullHeight}
+      emptyText={tab === "body" ? t("emptyValue.body") : t("emptyValue.headers")} />
   );
 
   const pane = (caption: ReactNode, content: ReactNode) => (
@@ -141,12 +142,12 @@ export function RequestResponseTabs({
       {maximized === "request" && (
         <MaximizedBodyDialog title={t("tabs.requestBody")} onClose={() => setMaximized(null)}
           content={requestBodyContent ?? <ResizableJsonView storageKey={`${path}/requestMaximized`}
-            value={requestPayload} isFullHeight />} />
+            value={requestPayload} emptyText={t("emptyValue.body")} isFullHeight />} />
       )}
       {maximized === "response" && responseValues && (
         <MaximizedBodyDialog title={t("tabs.responseBody")} onClose={() => setMaximized(null)}
           content={<ResizableJsonView storageKey={`${path}/responseMaximized`} value={responseValues.payload}
-            isFullHeight />} />
+            emptyText={t("emptyValue.body")} isFullHeight />} />
       )}
     </div>
   );

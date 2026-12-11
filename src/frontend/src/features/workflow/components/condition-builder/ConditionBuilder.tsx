@@ -3,7 +3,7 @@ import {
 	DownOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Modal, Select } from 'antd';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Connection, MethodWithId } from '../../types/connection';
 import type { WorkflowEdgeModel, WorkflowNodeModel } from '../../types/workflow.types';
 import { LegacyResponseFieldSelect } from '../request-editor/body-editor/LegacyResponseFieldSelect/LegacyResponseFieldSelect';
@@ -57,8 +57,7 @@ import { ResponseTypeSelect } from '../reference-source/ResponseTypeSelect';
 import { useGlobalPickerScope } from '@entities/globalVariable/ui/picker/globalPicker';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import { Loading } from '@shared/ui/primitives/Loading/Loading';
-import { GlobalVariableSelect } from '@entities/globalVariable/ui/picker/GlobalVariableSelect';
-import { buildGlobalReference, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
+import { GlobalReferenceInput } from '../reference-source/GlobalReferenceInput';
 import { CopyButton } from '@shared/ui/actions/CopyButton';
 import { DeleteIconButton } from '@shared/ui/actions/DeleteIconButton';
 import { MethodColorDot } from '../MethodColorDot/MethodColorDot';
@@ -69,10 +68,9 @@ import { LiveInspectHint } from '../request-editor/utils/LiveInspectHint';
 import { useTestRun } from '../../test-run/useTestRun';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
 import { isHttpRequestNodeType, isMethodNodeType } from '../../utils/methodNodeTypes';
-import { ConditionReferenceChip } from './ConditionValueInput/ConditionReferenceChip';
-import { useSettleOnOutsideClick } from '../reference-chip/useSettleOnOutsideClick';
 import '../request-editor/body-editor/bodyLegacy.css';
 import '../dialogHeader.css';
+import { useMaximizableModal } from '../dialog-maximize/useMaximizableModal';
 import './conditionBuilder.css';
 
 type Props = {
@@ -354,11 +352,6 @@ function ConditionValueInput({
 	const [draftSource, setDraftSource] = useState<ConditionValueSource>(() => getSourceFromField(fieldValue));
 	const [draftMethodId, setDraftMethodId] = useState<string | undefined>(() => parsedMethod?.id);
 	const [draftResponseType, setDraftResponseType] = useState<ResponseType>(() => parsedResponseType || 'body');
-	// A chosen reference shows as a chip; the selects come back while it is edited or still empty.
-	const [isEditing, setIsEditing] = useState(() => !fieldValue);
-	const editorRef = useRef<HTMLDivElement>(null);
-	const settle = useCallback(() => setIsEditing(false), []);
-	useSettleOnOutsideClick(editorRef, isEditing && !!fieldValue, settle);
 	const source = normalizeSource(fieldValue ? getSourceFromField(fieldValue) : draftSource);
 	const methodId = fieldValue ? parsedMethod?.id : draftMethodId;
 	const responseType = normalizeResponseType(draftResponseType);
@@ -392,27 +385,11 @@ function ConditionValueInput({
 
 	const setSource = (nextSource: ConditionValueSource) => {
 		setDraftSource(nextSource);
-		setIsEditing(true);
 		if (nextSource === 'direct') {
 			setDraftResponseType(responseType || 'body');
 		}
 		onChange({ [fieldKey]: undefined });
 	};
-
-	// Leaving the whole input — not moving between its selects — settles a complete reference into a chip.
-	const finishEditing = (event: FocusEvent<HTMLDivElement>) => {
-		if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsEditing(false);
-	};
-
-	if (fieldValue && !isEditing && source !== 'constant') {
-		return <ConditionReferenceChip side={side} kind={source === 'direct' ? 'step' : source}
-			fieldValue={fieldValue} method={selectedMethod} onHoverChange={setIsFieldHovered}
-			tooltip={selectedMethod && testRun?.isPaused ? <LiveReferenceValuePreview label={fieldLabel}
-				isLoading={isLiveValueLoading} hasValue={hasLiveValue} rawValue={liveValue}
-				formattedValue={hasLiveValue ? formatLiveReferenceValue(liveValue) : null} /> : undefined}
-			onEdit={() => setIsEditing(true)}
-			onRemove={() => { setIsEditing(true); onChange({ [fieldKey]: undefined }); }} />;
-	}
 
 	if (source === 'constant') {
 		return (
@@ -430,13 +407,17 @@ function ConditionValueInput({
 
 	if (source === 'global') {
 		return (
-			<div ref={editorRef} className="conditionValueInput conditionValueInputWebhook" onBlur={finishEditing}>
+			<div className="conditionValueInput conditionValueInputWebhook">
 				<ReferenceSourceSelect value={source} sources={sources} popupZIndex={popupZIndex ?? 13010} testId={`workflow-condition-source-${side}`} onChange={setSource} />
-				<GlobalVariableSelect
-					value={parseGlobalReference(fieldValue)?.name}
+				<GlobalReferenceInput
+					value={fieldValue}
+					iterators={iterators}
 					popupZIndex={popupZIndex}
-					testId={`workflow-condition-global-${side}`}
-					onChange={(name) => onChange({ [fieldKey]: buildGlobalReference(name) })}
+					selectTestId={`workflow-condition-global-${side}`}
+					pathTestId={`workflow-condition-global-path-${side}`}
+					selectClassName="conditionGlobalSelect"
+					pathClassName="conditionGlobalPath"
+					onChange={(reference) => onChange({ [fieldKey]: reference })}
 				/>
 			</div>
 		);
@@ -444,7 +425,7 @@ function ConditionValueInput({
 
 	if (source === 'webhook') {
 		return (
-			<div ref={editorRef} className="conditionValueInput conditionValueInputWebhook" onBlur={finishEditing}>
+			<div className="conditionValueInput conditionValueInputWebhook">
 				<ReferenceSourceSelect value={source} sources={sources} popupZIndex={popupZIndex ?? 13010} testId={`workflow-condition-source-${side}`} onChange={setSource} />
 				<LegacyWebhookReferenceSelect
 					value={extractWebhookValue(fieldValue) || undefined}
@@ -456,7 +437,7 @@ function ConditionValueInput({
 	}
 
 	return (
-		<div ref={editorRef} className="conditionValueInput" onBlur={finishEditing}>
+		<div className="conditionValueInput">
 			<ReferenceSourceSelect value={source} sources={sources} popupZIndex={popupZIndex ?? 13010} testId={`workflow-condition-source-${side}`} onChange={setSource} />
 			<MethodSelect
 				methods={methods}
@@ -973,6 +954,11 @@ export function ConditionBuilderDialog({
 	// loop iteration it's currently paused in (a condition operand only ever
 	// resolves `direction: 'response'`, so no method color is needed here).
 	const operatorIndexPath = getCurrentOperator(connection, node)?.index;
+	const { modalProps, toggle: maximizeToggle } = useMaximizableModal({
+		open,
+		layout: { width: '90vw', className: `wfDialog conditionBuilderModal conditionBuilderModal-${operatorType}` },
+		testId: 'workflow-condition-maximize',
+	});
 
 	return (
 		<Modal
@@ -981,9 +967,8 @@ export function ConditionBuilderDialog({
 			destroyOnHidden
 			focusable={{ focusTriggerAfterClose: false }}
 			title={t(isLoop ? 'conditionBuilder.dialogTitleLoop' : 'conditionBuilder.dialogTitleIf')}
-			width="90vw"
+			{...modalProps}
 			centered={false}
-			className={`wfDialog conditionBuilderModal conditionBuilderModal-${operatorType}`}
 			closeIcon={<span className="wfDialogClose">×</span>}
 			onCancel={onClose}
 			footer={[
@@ -994,7 +979,7 @@ export function ConditionBuilderDialog({
 					data-testid="workflow-condition-save"
 					onClick={() => {
 						if (!node) return;
-						const result = validateConditionTreeWithErrors(tree, operatorType);
+						const result = validateConditionTreeWithErrors(tree, operatorType, iterators);
 						setTree(result.tree);
 						if (!result.isValid) return;
 						onSave(node.id, buildConditionConfig(operatorType, result.tree, loopIterator));
@@ -1004,6 +989,7 @@ export function ConditionBuilderDialog({
 				</Button>,
 			]}
 		>
+			{maximizeToggle}
 			<div key={renderKey} className="conditionBuilder" data-testid="workflow-condition-builder">
 				<LiveInspectHint />
 				<ConditionReorderProvider tree={tree} isEnabled={operatorType === 'if'} onChange={setTree}>

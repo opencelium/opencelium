@@ -1,22 +1,24 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useDispatch } from 'react-redux';
 import { useMethodContext } from '../../../../providers/MethodContext';
 import { updatePayload } from '../../../../store/connection/connectionSlice';
-import { useGraphQlConnectorAuth } from './useGraphQlConnectorAuth';
 import { useGraphQlFetcher } from './useGraphQlFetcher';
+import { mergeGraphQlFields, toEditorVariables, type GraphQlBodyFields, type GraphQlTabContent } from './graphQlBodyFields';
 
 export function useGraphQlBodyEditor() {
 	const { method } = useMethodContext();
 	const dispatch = useDispatch();
-	const auth = useGraphQlConnectorAuth(method.connector?.connectorId);
-	const fetcher = useGraphQlFetcher(auth.connector, auth.accessToken, auth.login);
-	const updateQuery = useCallback((query: string) => {
-		dispatch(updatePayload({ methodId: method.id, newFields: { query },
-			messageProperty: 'body' } as never));
-	}, [dispatch, method.id]);
-	const initialQuery = (method.request.body?.fields as { query?: string } | undefined)?.query ?? '';
-	return { status: auth.status, errorKey: auth.errorKey, fetcher, updateQuery,
-		initialQuery, retry: auth.retry };
-}
+	const fetcher = useGraphQlFetcher(method);
+	const fields = method.request.body?.fields as GraphQlBodyFields | undefined;
+	// Read at edit time so a tab change merges into the latest fields without re-creating the callback.
+	const fieldsRef = useRef(fields);
+	useEffect(() => { fieldsRef.current = fields; }, [fields]);
 
-export type { GraphQlBodyEditorStatus } from './graphQlBodyEditor.types';
+	const updateBody = useCallback((tab: GraphQlTabContent) => {
+		dispatch(updatePayload({ methodId: method.id, newFields: mergeGraphQlFields(fieldsRef.current, tab),
+			messageProperty: 'body' }));
+	}, [dispatch, method.id]);
+	const initialQuery = typeof fields?.query === 'string' ? fields.query : '';
+	const initialVariables = toEditorVariables(fields);
+	return { fetcher, updateBody, initialQuery, initialVariables };
+}

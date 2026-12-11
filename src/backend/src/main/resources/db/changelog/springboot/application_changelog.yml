@@ -184,7 +184,7 @@ versions:
         path: opencelium.version
       - changeset: 2
         operation: add
-        value: https://frontend.example.com/reset-password
+        value: https://frontend.example.com/set-password
         path: opencelium.forgot-psw.base-url
       - changeset: 3
         operation: add
@@ -328,10 +328,6 @@ versions:
         operation: add
         value: TRANSACTION_READ_COMMITTED
         path: spring.datasource.hikari.transaction-isolation
-      - changeset: 3
-        operation: add
-        value: 65536
-        path: opencelium.global-variable.max-value-bytes
   - version: 5.3
     changes:
       - changeset: 1
@@ -357,4 +353,30 @@ versions:
       - changeset: 6
         operation: add
         value: 5.3
+        path: opencelium.version
+      - changeset: 7
+        operation: add
+        value: 86400000
+        path: opencelium.forgot-psw.admin-link-activity-time
+      - changeset: 8
+        operation: modify
+        value: 240000
+        path: opencelium.forgot-psw.token-activity-time
+      - changeset: 9
+        operation: modify
+        value: 3
+        path: opencelium.forgot-psw.max-email-validation-attempts
+      - changeset: 10
+        operation: modify
+        value: 480000
+        path: opencelium.forgot-psw.lockout-time
+      - changeset: 11
+        operation: add
+        value: 65536
+        path: opencelium.global-variable.max-value-bytes
+  - version: 5.3
+    changes:
+      - changeset: 1
+        operation: add
+        value: 5.3.1
         path: opencelium.version

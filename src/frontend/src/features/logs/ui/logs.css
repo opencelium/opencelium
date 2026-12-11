@@ -112,3 +112,9 @@
   gap: 6px;
   overflow-wrap: anywhere;
 }
+
+.oc-log-empty-value {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}

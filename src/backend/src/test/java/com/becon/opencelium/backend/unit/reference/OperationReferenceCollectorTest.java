@@ -4,8 +4,10 @@ import static com.becon.opencelium.backend.testutil.fixture.OperationDTOFixture.
 import static com.becon.opencelium.backend.testutil.fixture.OperationDTOFixture.anOperationWith;
 import static com.becon.opencelium.backend.testutil.fixture.OperationDTOFixture.anOperationWithBody;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.array;
+import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.literal;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.object;
 import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.string;
+import static com.becon.opencelium.backend.testutil.fixture.SchemaDTOFixture.withXmlAttributes;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.becon.opencelium.backend.enums.execution.ParamLocation;
@@ -165,11 +167,44 @@ class OperationReferenceCollectorTest {
     }
 
     @Test
+    @DisplayName("collect — a literal value, like the query of a GraphQL body, holds no reference; its siblings do")
+    void collectSkipsValueWhenSchemaIsLiteral() {
+        OperationDTO operation = anOperationWithBody(object(
+                "query", literal("query { me { id } } fragment F on Item {url}"),
+                "variables", object("limit", string("{{global.limit}}"))));
+
+        Set<String> references = OperationReferenceCollector.collect(operation);
+
+        assertThat(references).containsExactly("{{global.limit}}");
+    }
+
+    @Test
     void collectSkipsNullParameterWhenParametersContainNull() {
         OperationDTO operation = anOperationWith(null, aParameter(ParamLocation.HEADER, string("{token}")));
 
         Set<String> references = OperationReferenceCollector.collect(operation);
 
         assertThat(references).containsExactly("{token}");
+    }
+
+    @Test
+    void collectReturnsReferenceWhenXmlAttributeHoldsReference() {
+        OperationDTO operation = anOperationWithBody(
+                object("a", withXmlAttributes(string("x"), "id", "#c0ffee.(response).id")));
+
+        Set<String> references = OperationReferenceCollector.collect(operation);
+
+        assertThat(references).containsExactly("#c0ffee.(response).id");
+    }
+
+    @Test
+    @DisplayName("collect — the attributes of an XML element are read even when its text is a reference")
+    void collectReturnsAttributeReferenceWhenElementTextIsReference() {
+        OperationDTO operation = anOperationWithBody(
+                object("a", withXmlAttributes(string("{{global.limit}}"), "lang", "{lang}")));
+
+        Set<String> references = OperationReferenceCollector.collect(operation);
+
+        assertThat(references).containsExactly("{lang}", "{{global.limit}}");
     }
 }

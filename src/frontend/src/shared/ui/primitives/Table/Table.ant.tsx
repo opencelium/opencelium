@@ -303,7 +303,7 @@ export const AntTable = ({
                 ...(clickable && row
                     ? {
                           onClick: (e: React.MouseEvent) => {
-                              if (isRowClickIgnored(e.target)) return;
+                              if (isRowClickIgnored(e.target, e.currentTarget)) return;
                               onRowClick(row.original);
                           },
                       }

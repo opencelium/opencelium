@@ -21,7 +21,7 @@ export function useConditionBuilderDialog(props: ConditionBuilderDialogProps) {
 
   const save = () => {
     if (!node) return;
-    const result = validateConditionTreeWithErrors(tree, operatorType);
+    const result = validateConditionTreeWithErrors(tree, operatorType, data.iterators);
     setTree(result.tree);
     if (!result.isValid) return;
     onSave(node.id, buildConditionConfig(operatorType, result.tree, data.loopIterator));

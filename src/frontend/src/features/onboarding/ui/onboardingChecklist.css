@@ -147,3 +147,9 @@
 .onboarding-checklist__footer-actions { display: flex; align-items: center; gap: 8px; }
 .onboarding-checklist__dismiss { color: var(--color-text-secondary); }
 .onboarding-checklist__restart { color: var(--color-action-primary); }
+
+/* A fullscreen dialog owns the viewport; the tour keeps the checklist on top. */
+body.oc-fullscreen-dialog-open:not(.onboarding-tour-active) .onboarding-checklist-pill,
+body.oc-fullscreen-dialog-open:not(.onboarding-tour-active) .onboarding-checklist {
+	display: none;
+}

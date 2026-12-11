@@ -21,6 +21,9 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             ctrlEnterHint: string
             cmdEnterHint: string
         }
+        docs: {
+            tooltip: string
+        }
         copy: {
             tooltip: string
             empty: string
@@ -37,6 +40,9 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
         credentialEditor: {
             updateWithoutMasterPassword: string
             masterPasswordNotConfigured: string
+        }
+        masterPasswordGate: {
+            editRequired: string
         }
         errorBoundary: {
             retry: string
@@ -61,6 +67,7 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             goBack: string
             goHome: string
             entity: string
+            entityIncomplete: string
         }
         onlineFeature: {
             offline: string
@@ -218,6 +225,9 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             label: string
             gotIt: string
             workflowTemplateJsonEdit: {
+                description: string
+            }
+            invokerXmlEdit: {
                 description: string
             }
             enhancementScriptSandbox: {

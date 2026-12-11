@@ -58,6 +58,7 @@ export const globalVariableDefinition: EntityDefinition = {
 
     list: {
         titleKey: `${baseKey}.list.title`,
+        docs: { page: 'guides/global-variables' },
         subtitleKey: `${baseKey}.list.subTitle`,
         // Client-side paging until the generic list can page on the server; the contract caps nothing below 1000.
         fetchUrl: `${GLOBAL_VARIABLE_PATH}/all?page=0&size=1000&sort=name,asc`,
@@ -99,10 +100,10 @@ export const globalVariableDefinition: EntityDefinition = {
             path: 'value',
         },
         {
-            fields: ['ownerWorkflowId'],
+            fields: ['ownerWorkflowIds'],
             validate: (data) => !isOwnerMissing(data as Partial<GlobalVariableFormValues>),
             message: `${baseKey}.mutable.errors.ownerRequired`,
-            path: 'ownerWorkflowId',
+            path: 'ownerWorkflowIds',
         },
         {
             fields: ['script'],
@@ -175,7 +176,6 @@ export const globalVariableDefinition: EntityDefinition = {
             table: {
                 visible: true, order: 2, width: '20%', sortable: true, searchable: true,
                 labelKey: `${baseKey}.fields.name.label`,
-                render: (_row, value) => <code>{String(value)}</code>,
             },
         },
         {
@@ -217,7 +217,7 @@ export const globalVariableDefinition: EntityDefinition = {
             ui: { component: 'input' },
         },
         { name: 'busyPolicy', type: 'string', defaultValue: DEFAULT_BUSY_POLICY, ui: { component: 'input' } },
-        { name: 'ownerWorkflowId', type: 'other', defaultValue: null, ui: { component: 'input' } },
+        { name: 'ownerWorkflowIds', type: 'other', defaultValue: null, ui: { component: 'input' } },
         {
             name: 'valuePreview',
             type: 'string',
@@ -316,7 +316,7 @@ export const globalVariableDefinition: EntityDefinition = {
                 header: `${baseKey}.wizard.steps.value.header`,
                 subheader: `${baseKey}.wizard.steps.value.subheader`,
                 sectionIds: ['value'],
-                validateFields: ['secret', 'value', 'script', 'busyPolicy', 'ownerWorkflowId'],
+                validateFields: ['secret', 'value', 'script', 'busyPolicy', 'ownerWorkflowIds'],
             },
             {
                 id: 'visibility',

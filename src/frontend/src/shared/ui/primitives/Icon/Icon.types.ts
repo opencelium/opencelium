@@ -84,11 +84,14 @@ export type IconName =
     | 'check-circle'
     | 'clock'
     | 'code'
+    | 'xml'
+    | 'json'
     | 'cloud'
     | 'package'
     | 'external-link'
     | 'send'
     | 'image'
+    | 'password-reset'
 
 export type IconColor =
     | 'default'

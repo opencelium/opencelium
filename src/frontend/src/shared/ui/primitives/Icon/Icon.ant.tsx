@@ -1,6 +1,6 @@
 import { GlobalVariableGlyph } from './custom/GlobalVariableGlyph';
 import React from 'react';
-import { LuScan, LuFlaskConical, LuPackage } from 'react-icons/lu';
+import { LuScan, LuFlaskConical, LuPackage, LuCodeXml, LuBraces } from 'react-icons/lu';
 import {
     HolderOutlined,
     MinusOutlined,
@@ -54,6 +54,7 @@ import {
     ExportOutlined,
     SendOutlined,
     PictureOutlined,
+    UnlockOutlined,
 } from '@ant-design/icons';
 
 import type { IconComponent } from './Icon.types';
@@ -149,11 +150,14 @@ const iconMap = {
     'check-circle': CheckCircleOutlined,
     clock: ClockCircleOutlined,
     code: CodeOutlined,
+    xml: LuCodeXml,
+    json: LuBraces,
     cloud: CloudOutlined,
     package: LuPackage,
     'external-link': ExportOutlined,
     send: SendOutlined,
     image: PictureOutlined,
+    'password-reset': UnlockOutlined,
 };
 
 export const AntIcon: IconComponent = ({

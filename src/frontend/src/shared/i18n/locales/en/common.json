@@ -130,6 +130,9 @@
     "workflowTemplateJsonEdit": {
       "description": "Workflow templates can now be edited directly as JSON from the template list."
     },
+    "invokerXmlEdit": {
+      "description": "API definitions can now be edited as XML directly from the list. The stored file is opened as it is, so nothing in it is lost on save."
+    },
     "enhancementScriptSandbox": {
       "description": "Run an enhancement script in the browser against sample input before saving it."
     },
@@ -179,6 +182,9 @@
     "edit": "Edit",
     "delete": "Delete"
   },
+  "docs": {
+    "tooltip": "Open documentation"
+  },
   "copy": {
     "tooltip": "Copy to clipboard",
     "empty": "Nothing to copy",
@@ -191,6 +197,9 @@
   "credentialEditor": {
     "updateWithoutMasterPassword": "You can save without entering the master password — only the general data will be updated. To change the required credentials, enter the master password first.",
     "masterPasswordNotConfigured": "You can save without a master password — only the general data will be updated. To change the required credentials, ask an administrator to set opencelium.connector.master-password in /backend/src/main/resources/application.yml and restart the backend."
+  },
+  "masterPasswordGate": {
+    "editRequired": "Enter the master password to edit this item."
   },
   "hintLabel": "Hint",
   "importantLabel": "Important",
@@ -216,7 +225,8 @@
     "subtitle": "The page you're looking for doesn't exist or may have been moved.",
     "goBack": "Go back",
     "goHome": "Go to Dashboard",
-    "entity": "This item was not found. It may have been deleted."
+    "entity": "This item was not found. It may have been deleted.",
+    "entityIncomplete": "This item could not be loaded completely. Editing it now could lose data, so it is not shown. Try again later."
   },
   "accessDenied": {
     "title": "Access denied",

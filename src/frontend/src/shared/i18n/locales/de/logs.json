@@ -59,5 +59,9 @@
     "writeCount": "{{count}} Schreibvorgänge zusammengefasst",
     "snapshot": "Beim Start gelesene Werte ({{count}})",
     "valueOmitted": "Wert nicht protokolliert ({{bytes}} Bytes)"
+  },
+  "emptyValue": {
+    "body": "Kein Body",
+    "headers": "Keine Header"
   }
 }
