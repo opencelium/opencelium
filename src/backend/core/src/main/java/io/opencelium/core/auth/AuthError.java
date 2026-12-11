@@ -29,12 +29,13 @@ public enum AuthError {
 			"This endpoint takes no multipart request."),
 
 	/**
-	 * A body above {@value #MAX_OPEN_BODY_BYTES} bytes to an endpoint that needs no session JWT. The main chain refuses
-	 * it before the endpoint reads the body, because a caller without a token must not make core read a large body
-	 * into memory.
+	 * A body above {@value #MAX_BODY_BYTES} bytes to an endpoint that needs no session JWT. The main chain refuses it
+	 * before the endpoint reads the body, because a caller without a token must not make core read a large body into
+	 * memory. An endpoint with a session JWT or a login code answers such a body with its own error of a body that is
+	 * not valid.
 	 */
 	BODY_TOO_LARGE("body-too-large", HttpStatus.CONTENT_TOO_LARGE,
-			"The body of this endpoint must have at most " + AuthError.MAX_OPEN_BODY_BYTES + " bytes."),
+			"The body of this endpoint must have at most " + AuthError.MAX_BODY_BYTES + " bytes."),
 
 	/**
 	 * A locked OpenCelium user with the correct password. At the end of a login with a TOTP challenge, a locked user gets
@@ -72,8 +73,9 @@ public enum AuthError {
 	SESSION_ENDED("session-ended", HttpStatus.UNAUTHORIZED, "The session ended. Log in again."),
 
 	/**
-	 * A login body that is not JSON, that lacks a field, or that has a field that is too long. A multipart body never
-	 * reaches the login: the security chain refuses it first with {@link #UNSUPPORTED_MEDIA_TYPE}.
+	 * A login body that is not JSON, that lacks a field, or that has a field that is too long. A multipart body and a
+	 * body above {@value #MAX_BODY_BYTES} bytes never reach the login: the security chain refuses them first with
+	 * {@link #UNSUPPORTED_MEDIA_TYPE} and {@link #BODY_TOO_LARGE}.
 	 */
 	BAD_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a username and a password of at most " + AuthError.MAX_LENGTH
@@ -87,8 +89,9 @@ public enum AuthError {
 			"The login verifier is not the one of the login that started the login code."),
 
 	/**
-	 * An exchange body that is not JSON, that lacks the login verifier, or whose login verifier has another form than
-	 * 43 to 128 characters of letters, digits, {@code -}, {@code .}, {@code _} and {@code ~}.
+	 * An exchange body that is not JSON, that is above {@value #MAX_BODY_BYTES} bytes, that lacks the login verifier,
+	 * or whose login verifier has another form than 43 to 128 characters of letters, digits, {@code -}, {@code .},
+	 * {@code _} and {@code ~}.
 	 */
 	BAD_EXCHANGE("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a login verifier of 43 to 128 characters: letters, digits, '-', '.', '_' and"
@@ -116,7 +119,10 @@ public enum AuthError {
 	 */
 	INVALID_TOTP_CODE("invalid-totp-code", HttpStatus.BAD_REQUEST, "The TOTP code is not correct."),
 
-	/** A confirmation body that is not JSON, that lacks the TOTP code, or whose TOTP code is too long. */
+	/**
+	 * A confirmation body that is not JSON, that is above {@value #MAX_BODY_BYTES} bytes, that lacks the TOTP code, or
+	 * whose TOTP code is too long.
+	 */
 	BAD_TOTP_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a TOTP code of at most " + AuthError.MAX_LENGTH + " characters."),
 
@@ -146,7 +152,8 @@ public enum AuthError {
 
 	/**
 	 * An end-of-login body that is not JSON, that lacks the TOTP challenge or the TOTP code, or that has a value that is
-	 * too long.
+	 * too long. A body above {@value #MAX_BODY_BYTES} bytes never reaches the end of the login: the security chain
+	 * refuses it first with {@link #BODY_TOO_LARGE}.
 	 */
 	BAD_TOTP_LOGIN_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a TOTP challenge and a TOTP code of at most " + AuthError.MAX_LENGTH
@@ -166,7 +173,10 @@ public enum AuthError {
 	INVALID_DISABLE_CREDENTIALS("invalid-credentials", HttpStatus.BAD_REQUEST,
 			"The password or the code is not correct."),
 
-	/** An end-of-TOTP body that is not JSON, that lacks the password or the code, or that has a value that is too long. */
+	/**
+	 * An end-of-TOTP body that is not JSON, that is above {@value #MAX_BODY_BYTES} bytes, that lacks the password or the
+	 * code, or that has a value that is too long.
+	 */
 	BAD_DISABLE_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a password and a code of at most " + AuthError.MAX_LENGTH
 					+ " characters each.");
@@ -178,11 +188,11 @@ public enum AuthError {
 	public static final int MAX_LENGTH = 256;
 
 	/**
-	 * The largest body in bytes that an endpoint without a session JWT takes. A valid body of such an endpoint has at
+	 * The largest body in bytes that an endpoint of the authentication takes. A valid body of such an endpoint has at
 	 * most 2 values of {@value #MAX_LENGTH} characters, and with a JSON escape of 6 bytes for each character it stays
 	 * below this limit.
 	 */
-	public static final int MAX_OPEN_BODY_BYTES = 8 * 1024;
+	public static final int MAX_BODY_BYTES = 8 * 1024;
 
 	static final String CODE_FIELD = "code";
 

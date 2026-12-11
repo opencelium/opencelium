@@ -15,9 +15,10 @@ import org.springframework.web.servlet.HandlerMapping;
 import io.opencelium.core.auth.AuthError;
 
 /**
- * Refuses a body of a TOTP endpoint that is not JSON, also a form, that lacks a value, or that has a value longer than
- * {@value AuthError#MAX_LENGTH} characters. The default handler of Spring would log the refused value, a code or a
- * password, so this one logs none. It applies only to {@link TotpController}.
+ * Refuses a body of a TOTP endpoint that is not JSON, also a form, that is above {@value AuthError#MAX_BODY_BYTES}
+ * bytes, that lacks a value, or that has a value longer than {@value AuthError#MAX_LENGTH} characters. The default
+ * handler of Spring would log the refused value, a code or a password, so this one logs none. It applies only to
+ * {@link TotpController}.
  * <p>
  * It has the first order, so no other advice, for example the problem-details handler of Spring Boot, handles these
  * exceptions before it. A handler in the controller itself would have the same priority.

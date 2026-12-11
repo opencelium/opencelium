@@ -122,9 +122,10 @@ final class SessionController {
 	}
 
 	/**
-	 * A body that is not JSON, also a body of another content type, that lacks the login verifier, or whose login
-	 * verifier has another form than {@value #LOGIN_VERIFIER_FORM}. Only the exchange reads a body. The default handler
-	 * of Spring would log the refused value, a login verifier, so this one logs none.
+	 * A body that is not JSON, also a body of another content type, that is above {@value AuthError#MAX_BODY_BYTES}
+	 * bytes, that lacks the login verifier, or whose login verifier has another form than
+	 * {@value #LOGIN_VERIFIER_FORM}. Only the exchange reads a body. The default handler of Spring would log the
+	 * refused value, a login verifier, so this one logs none.
 	 */
 	@ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
 			HttpMediaTypeNotSupportedException.class})

@@ -34,7 +34,8 @@ import io.opencelium.core.config.ApiPath;
  * <li>A first LDAP login whose LDAP account has the username or the email of another user gets a response of its own
  * for each, only with the correct LDAP password. The response names neither value.</li>
  * <li>A body that is not JSON, without a name or a password, or with a field longer than
- * {@value AuthError#MAX_LENGTH} characters gets the response of a bad request.</li>
+ * {@value AuthError#MAX_LENGTH} characters gets the response of a bad request. The security chain refuses a body above
+ * {@value AuthError#MAX_BODY_BYTES} bytes before the login.</li>
  * </ul>
  * Each refused login writes 1 line to the log with the code and the reason, never with the name or the password: a
  * person can type a password into the field of the name.

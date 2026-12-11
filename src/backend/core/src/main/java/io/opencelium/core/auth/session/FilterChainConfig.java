@@ -117,7 +117,7 @@ class FilterChainConfig {
 	 * chain. No open endpoint takes a multipart body, and the servlet container reads a whole multipart body into
 	 * memory when anything asks it for a parameter or a part, so a caller without a token must never reach that read.
 	 * <p>
-	 * A request to an open endpoint with a body above {@value AuthError#MAX_OPEN_BODY_BYTES} bytes gets the answer of
+	 * A request to an open endpoint with a body above {@value AuthError#MAX_BODY_BYTES} bytes gets the answer of
 	 * {@link #bodyLimit}, from the next filter. An open endpoint reads its whole body into memory, so without the limit a
 	 * caller without a token could make core read a body of any size.
 	 * <p>
@@ -180,7 +180,7 @@ class FilterChainConfig {
 	}
 
 	/**
-	 * The filter that refuses a request to an open endpoint whose body is above {@value AuthError#MAX_OPEN_BODY_BYTES}
+	 * The filter that refuses a request to an open endpoint whose body is above {@value AuthError#MAX_BODY_BYTES}
 	 * bytes, with the status code 413 and the error {@code body-too-large} in the problem-details form.
 	 * <ul>
 	 * <li>A request whose header {@code Content-Length} is above the limit is refused before any byte of the body is
@@ -203,7 +203,7 @@ class FilterChainConfig {
 				return;
 			}
 			long length = httpRequest.getContentLengthLong();
-			if (length > AuthError.MAX_OPEN_BODY_BYTES) {
+			if (length > AuthError.MAX_BODY_BYTES) {
 				writeProblem(problems, AuthError.BODY_TOO_LARGE, httpRequest, (HttpServletResponse) response);
 				return;
 			}
@@ -211,10 +211,10 @@ class FilterChainConfig {
 				chain.doFilter(request, response);
 				return;
 			}
-			byte[] body = new byte[AuthError.MAX_OPEN_BODY_BYTES + 1];
+			byte[] body = new byte[AuthError.MAX_BODY_BYTES + 1];
 			try {
 				int read = httpRequest.getInputStream().readNBytes(body, 0, body.length);
-				if (read > AuthError.MAX_OPEN_BODY_BYTES) {
+				if (read > AuthError.MAX_BODY_BYTES) {
 					writeProblem(problems, AuthError.BODY_TOO_LARGE, httpRequest, (HttpServletResponse) response);
 					return;
 				}
