@@ -55,7 +55,8 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The list gives
  * the owner a JSON array without pages: 1 item for each invoker of the owner, in the order of the invoker names, with
  * the fields {@code key}, {@code name}, {@code description}, {@code tags}, {@code operations}, {@code owner},
- * {@code access} and {@code icon}. The read gives the JSON form of 1 invoker to its owner. The download takes the body
+ * {@code access} and {@code icon}. The read gives the JSON form of 1 invoker to its owner, and the revision number of
+ * the invoker in the header {@code ETag}, for example {@code "8"}. The download takes the body
  * {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}} and gives the owner the XML file of 1
  * invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers. A body of another
  * form gets the error {@code invalid-download-request}, and a download that fails to read an invoker gets the error
@@ -152,12 +153,23 @@ class InvokerController {
 		return invokers.list(principal).stream().map(ListItem::of).toList();
 	}
 
-	/** An unknown key and the key of the invoker of another owner give the same response. */
+	/**
+	 * The response gives the revision number of the invoker in the header {@code ETag}, as a strong entity tag: the
+	 * number in quotes, without the prefix {@code W/}. An unknown key and the key of the invoker of another owner give
+	 * the same response.
+	 */
 	@GetMapping(KEY_PATH)
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
 		return invokers.read(principal, key)
-			.<ResponseEntity<?>>map(invoker -> ResponseEntity.ok(new ReadResponse(InvokerJsonForm.of(invoker))))
+			.<ResponseEntity<?>>map(found -> ResponseEntity.ok()
+				.eTag(strongEntityTag(found.revision()))
+				.body(new ReadResponse(InvokerJsonForm.of(found.invoker()))))
 			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
+	}
+
+	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
+	private static String strongEntityTag(long revision) {
+		return "\"" + revision + "\"";
 	}
 
 	/**
