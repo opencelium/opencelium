@@ -1,0 +1,334 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>Azure3</name>
+  <description>Microsoft Azure, formerly known as Windows Azure, is Microsoft's public cloud computing platform. It provides a range of cloud services, including compute, analytics, storage and networking.</description>
+  <hint>This api provides a token auth. The resource https://management.azure.com/ is used. Read the documentation here https://docs.microsoft.com/en-us/rest/api/azure/</hint>
+  <tags>
+    <tag>Cloud Computing</tag>
+  </tags>
+  <config>
+    <item name="url" access="private">https://login.microsoftonline.com/</item>
+    <item name="tenant" access="public"/>
+    <item name="client_id" access="public"/>
+    <item name="client_secret" access="protected"/>
+    <item name="token" access="private">{#CreateAccessToken.body.$.access_token}</item>
+    <item name="resource" access="private">https://management.azure.com/</item>
+  </config>
+  <authentication>
+    <operation id="CreateAccessToken" name="CreateAccessToken">
+      <request method="POST" url="{url}/{tenant}/oauth2/token">
+        <body contentType="application/x-www-form-urlencoded">
+          <field name="grant_type" type="string">client_credentials</field>
+          <field name="client_id" type="string">{client_id}</field>
+          <field name="client_secret" type="string">{client_secret}</field>
+          <field name="resource" type="string">{resource}</field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json">
+            <field name="token_type" type="string"/>
+            <field name="expires_in" type="string"/>
+            <field name="ext_expires_in" type="string"/>
+            <field name="expires_on" type="string"/>
+            <field name="not_before" type="string"/>
+            <field name="resource" type="string"/>
+            <field name="access_token" type="string"/>
+          </body>
+        </response>
+        <response status="400">
+          <body contentType="text/plain"/>
+        </response>
+      </responses>
+    </operation>
+  </authentication>
+  <operations test="GetSubscription">
+    <operation id="GetSubscription" name="GetSubscription">
+      <request method="GET" url="{resource}/subscriptions/">
+        <params>
+          <param name="api-version" in="query">2020-01-01</param>
+        </params>
+        <headers>
+          <header name="Authorization">Bearer {token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="value" type="array">
+              <items type="object">
+                <field name="id" type="string"/>
+                <field name="authorizationSource" type="string"/>
+                <field name="managedByTenants" type="array">
+                  <items/>
+                </field>
+                <field name="subscriptionId" type="string"/>
+                <field name="tenantId" type="string"/>
+                <field name="displayName" type="string"/>
+                <field name="state" type="object">
+                  <field name="locationPlacementId" type="string"/>
+                  <field name="quotaId" type="string"/>
+                  <field name="spendingLimit" type="string"/>
+                </field>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401">
+          <body contentType="application/json">
+            <field name="error" type="string">1</field>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="GetVirtualMachines" name="GetVirtualMachines">
+      <request method="GET" url="{resource}/:SUBID/resourceGroups/:RESSOURCEGROUPID/providers/Microsoft.Compute/virtualMachines">
+        <params>
+          <param name="SUBID" in="path"/>
+          <param name="RESSOURCEGROUPID" in="path"/>
+          <param name="api-version" in="query">2022-08-01</param>
+        </params>
+        <headers>
+          <header name="Authorization">Bearer {token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="value" type="array">
+              <items type="object">
+                <field name="id" type="string"/>
+                <field name="name" type="string"/>
+                <field name="location" type="string"/>
+                <field name="properties" type="object">
+                  <field name="vmId" type="string"/>
+                  <field name="hardwareProfile" type="object">
+                    <field name="vmSize" type="string"/>
+                  </field>
+                </field>
+                <field name="storageProfile" type="object">
+                  <field name="imageReference" type="object">
+                    <field name="publisher" type="string"/>
+                    <field name="offer" type="string"/>
+                    <field name="sku" type="string"/>
+                    <field name="version" type="string"/>
+                    <field name="exactVersion" type="string"/>
+                  </field>
+                  <field name="osDisk" type="object">
+                    <field name="osType" type="string"/>
+                    <field name="name" type="string"/>
+                    <field name="createOption" type="string"/>
+                    <field name="caching" type="string"/>
+                    <field name="managedDisk" type="object">
+                      <field name="id" type="string"/>
+                    </field>
+                    <field name="deleteOption" type="string"/>
+                  </field>
+                  <field name="dataDisks" type="array">
+                    <items/>
+                  </field>
+                </field>
+                <field name="osProfile" type="object">
+                  <field name="computerName" type="string"/>
+                  <field name="adminUsername" type="string"/>
+                  <field name="windowsConfiguration" type="object">
+                    <field name="provisionVMAgent" type="string"/>
+                    <field name="enableAutomaticUpdates" type="string"/>
+                    <field name="patchSettings" type="object">
+                      <field name="patchMode" type="string"/>
+                      <field name="assessmentMode" type="string"/>
+                      <field name="enableHotpatching" type="string"/>
+                    </field>
+                    <field name="enableVMAgentPlatformUpdates" type="string"/>
+                  </field>
+                  <field name="secrets" type="array">
+                    <items/>
+                  </field>
+                  <field name="allowExtensionOperations" type="string"/>
+                  <field name="requireGuestProvisionSignal" type="string"/>
+                </field>
+                <field name="networkProfile" type="object">
+                  <field name="networkInterfaces" type="array">
+                    <items type="object">
+                      <field name="id" type="string"/>
+                      <field name="properties" type="object">
+                        <field name="deleteOption" type="string"/>
+                      </field>
+                    </items>
+                  </field>
+                </field>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401">
+          <body contentType="application/json">
+            <field name="error" type="string">1</field>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="GetNetworkInfo" name="GetNetworkInfo">
+      <request method="GET" url="{resource}/:SUBID/resourceGroups/:RESSOURCEGROUPID/providers/Microsoft.Compute/virtualMachines">
+        <params>
+          <param name="SUBID" in="path"/>
+          <param name="RESSOURCEGROUPID" in="path"/>
+          <param name="api-version" in="query">2022-08-01</param>
+        </params>
+        <headers>
+          <header name="Authorization">Bearer {token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="value" type="array">
+              <items type="object">
+                <field name="id" type="string"/>
+                <field name="name" type="string"/>
+                <field name="etag" type="string"/>
+                <field name="properties" type="object">
+                  <field name="provisioningState" type="string"/>
+                  <field name="resourceGuid" type="string"/>
+                  <field name="ipConfigurations" type="array">
+                    <items type="object">
+                      <field name="name" type="string"/>
+                      <field name="id" type="string"/>
+                      <field name="etag" type="string"/>
+                      <field name="properties" type="object">
+                        <field name="provisioningState" type="string"/>
+                        <field name="privateIPAddress" type="string"/>
+                        <field name="privateIPAllocationMethod" type="string"/>
+                        <field name="publicIPAddress" type="object">
+                          <field name="name" type="string"/>
+                          <field name="id" type="string"/>
+                          <field name="properties" type="object">
+                            <field name="provisioningState" type="string"/>
+                            <field name="resourceGuid" type="string"/>
+                            <field name="publicIPAddressVersion" type="string"/>
+                            <field name="publicIPAllocationMethod" type="string"/>
+                            <field name="idleTimeoutInMinutes" type="string"/>
+                            <field name="ipTags" type="array">
+                              <items/>
+                            </field>
+                            <field name="ipConfigurations" type="array">
+                              <items type="object">
+                                <field name="id" type="string"/>
+                              </items>
+                            </field>
+                            <field name="deleteOption" type="string"/>
+                          </field>
+                          <field name="type" type="string"/>
+                          <field name="sku" type="object">
+                            <field name="name" type="string"/>
+                            <field name="tier" type="string"/>
+                          </field>
+                          <field name="subnet" type="object">
+                            <field name="id" type="string"/>
+                          </field>
+                          <field name="primary" type="string"/>
+                          <field name="privateIPAddressVersion" type="string"/>
+                        </field>
+                        <field name="dnsSettings" type="object">
+                          <field name="dnsServers" type="array">
+                            <items/>
+                          </field>
+                          <field name="appliedDnsServers" type="array">
+                            <items/>
+                          </field>
+                        </field>
+                        <field name="macAddress" type="string"/>
+                        <field name="enableAcceleratedNetworking" type="string"/>
+                        <field name="vnetEncryptionSupported" type="string"/>
+                        <field name="enableIPForwarding" type="string"/>
+                        <field name="networkSecurityGroup" type="object">
+                          <field name="id" type="string"/>
+                        </field>
+                        <field name="primary" type="string"/>
+                        <field name="virtualMachine" type="object">
+                          <field name="id" type="string"/>
+                        </field>
+                        <field name="hostedWorkloads" type="array">
+                          <items/>
+                        </field>
+                        <field name="tapConfigurations" type="array">
+                          <items/>
+                        </field>
+                        <field name="nicType" type="array">
+                          <items/>
+                        </field>
+                        <field name="allowPort25Out" type="array">
+                          <items/>
+                        </field>
+                      </field>
+                      <field name="type" type="string"/>
+                      <field name="location" type="string"/>
+                      <field name="kind" type="string"/>
+                    </items>
+                  </field>
+                </field>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401">
+          <body contentType="application/json">
+            <field name="error" type="string">1</field>
+          </body>
+        </response>
+      </responses>
+    </operation>
+    <operation id="GetSubnet" name="GetSubnet">
+      <request method="GET" url="{resource}/:SUBID/resourceGroups/:RESSOURCEGROUPID/providers/Microsoft.Network/virtualNetworks/:VIRTUALNETWORK/subnets">
+        <params>
+          <param name="SUBID" in="path"/>
+          <param name="RESSOURCEGROUPID" in="path"/>
+          <param name="VIRTUALNETWORK" in="path"/>
+          <param name="api-version" in="query">2022-01-01</param>
+        </params>
+        <headers>
+          <header name="Authorization">Bearer {token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="value" type="array">
+              <items type="object">
+                <field name="id" type="string"/>
+                <field name="name" type="string"/>
+                <field name="etag" type="string"/>
+                <field name="properties" type="object">
+                  <field name="provisioningState" type="string"/>
+                  <field name="addressPrefix" type="string"/>
+                  <field name="ipConfigurations" type="array">
+                    <items type="object">
+                      <field name="id" type="string"/>
+                    </items>
+                  </field>
+                  <field name="privateEndpoints" type="array">
+                    <items type="object">
+                      <field name="id" type="string"/>
+                    </items>
+                  </field>
+                  <field name="delegations" type="array">
+                    <items/>
+                  </field>
+                  <field name="purpose" type="string"/>
+                  <field name="privateEndpointNetworkPolicies" type="string"/>
+                  <field name="privateLinkServiceNetworkPolicies" type="string"/>
+                </field>
+                <field name="type" type="string"/>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401">
+          <body contentType="application/json">
+            <field name="error" type="string">1</field>
+          </body>
+        </response>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

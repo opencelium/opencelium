@@ -9,11 +9,10 @@ OpenCelium 5 keeps its invoker files in another format. Architecture sections 3.
 ## Scope
 An **old invoker file** has the root element `invoker` without the attribute `formatVersion`. The **converter** makes an invoker of `formatVersion` 1 from it, in memory:
 
-1. Core converts each old invoker file at the upload and at the check endpoint.
-2. The check examines the **converted invoker**.
-3. Core keeps no old XML text.
-4. The upload result item and the check result have `"converted": true` and the conversion warnings. Another file has no field `converted`.
-5. The security rules of IVF-09 also apply to an old invoker file.
+1. The check examines the **converted invoker**.
+2. Core keeps no old XML text.
+3. Another file has no field `converted`.
+4. The security rules of IVF-09 also apply to an old invoker file.
 
 **Errors.** The check gives the errors of a file that is not XML or has another root element. Core does not keep a converted invoker with these errors:
 
@@ -81,8 +80,11 @@ converted: {url}/tagging/tag/id\::REPLACE_WITH_TAG_URN
   2. `x-www-form-urlencoded`: `application/x-www-form-urlencoded`.
   3. No `format`: `application/json`.
 - An old body without a field and without text gives no body. A request without a body loses its `Content-Type` header item, with a warning.
-- The converter removes the attribute `type` of a header item, and `format` and `data` of a body. In a request, `data="graphql"` becomes `graphql="true"`.
+- The converter removes the attribute `type` of a header item, and `format` and `data` of a body. In a request, `data="graphql"` becomes `graphql="true"`, and its field `query` loses a type other than `string`.
+- A body with a text or binary `contentType` loses its fields, with a warning.
 - A field keeps its name, type, `required`, `nullable` and default value. A field with child fields has the type `object`. The converter removes an unknown type, with a warning.
+- The converter removes each field before the last one with the same name in 1 parent, with a warning.
+- It removes a child element of a field that is not a field, with a warning.
 - The child fields of an `array` field or body become its `items`. The text of an `array` field gives 1 indexed field of the type `string` for each part between commas, with its spaces. An empty text gives no indexed field.
 - In an XML body, `__oc__attributes` gives the attributes of its parent element, `__oc__value` gives its text and an `xmlns:` attribute gives a namespace.
 
@@ -99,7 +101,7 @@ converted: {url}/tagging/tag/id\::REPLACE_WITH_TAG_URN
 </response>
 ```
 
-**The pagination.** An old `pagination` element of an operation gives its `pagination`. An old `pagination` element of `invoker` goes into each operation with `type="page"` and without its own.
+**The pagination.** Only an operation with `type="page"` gets a `pagination`: its own old `pagination`, else that of `invoker`. The converter removes the `pagination` of another operation, with a warning.
 
 | Old part | Converted part |
 |---|---|

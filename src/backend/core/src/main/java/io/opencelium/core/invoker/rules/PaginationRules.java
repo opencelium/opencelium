@@ -14,6 +14,7 @@ import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.LocatedInvoker;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.PathSource;
 
@@ -59,11 +60,30 @@ final class PaginationRules implements RuleSet {
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
 		for (Operation operation : invoker.operations()) {
-			Pagination pagination = operation.pagination();
-			Optional<PagingKind> kind = pagination == null ? Optional.empty() : PagingKind.of(pagination.kind());
-			if (kind.isPresent()) {
-				examine(operation.request(), pagination, kind.get(), errors);
-			}
+			examine(operation, errors);
+		}
+	}
+
+	/**
+	 * Tells whether the pagination of an operation breaks a rule of this rule set, by the same rules that {@link #examine}
+	 * applies to a file, so the answer and the errors of the check always agree.
+	 *
+	 * @param model     the invoker model of a file whose structure is correct, with its origins
+	 * @param operation an operation of the model, not an authentication step
+	 * @return {@code true} when the operation has a pagination and the pagination breaks a rule; {@code false} when it
+	 *         has none
+	 */
+	static boolean breaksARule(LocatedInvoker model, Operation operation) {
+		RuleErrors errors = new RuleErrors(model, 1);
+		examine(operation, errors);
+		return !errors.inFileOrder().isEmpty();
+	}
+
+	private static void examine(Operation operation, RuleErrors errors) {
+		Pagination pagination = operation.pagination();
+		Optional<PagingKind> kind = pagination == null ? Optional.empty() : PagingKind.of(pagination.kind());
+		if (kind.isPresent()) {
+			examine(operation.request(), pagination, kind.get(), errors);
 		}
 	}
 

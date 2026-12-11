@@ -1,0 +1,335 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>Ivanti</name>
+  <description>What is Ivanti? Ivanti is an asset management software system used to remotely inventory and manage desktop computers. It has the ability to report on installed software and hardware, allow remote assistance, and install security patches.</description>
+  <hint>This interface provides the basic_auth. Read the documentation here https://forums.ivanti.com/s/article/Getting-Started-with-the-MBSDK-Example-Scripts-Included?language=en_US</hint>
+  <tags>
+    <tag>Inventory</tag>
+    <tag>Asset Management</tag>
+  </tags>
+  <config>
+    <item name="url" access="public"/>
+    <item name="username" access="public"/>
+    <item name="password" access="protected"/>
+    <item name="tokenBasic" access="private" encode="base64">{username}:{password}</item>
+    <item name="token" access="private">Basic {tokenBasic}</item>
+  </config>
+  <operations test="RunQuery">
+    <operation id="ListMachines" name="ListMachines">
+      <request method="POST" url="{url}">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml" type="object">
+          <field name="soap:Envelope" type="object">
+            <field name="soap:Header" type="object">
+              <field name="#text" type="string"/>
+            </field>
+            <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+            <field name="soap:Body" type="object">
+              <field name="ListMachines" type="object">
+                <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                <field name="Filter" type="object">
+                  <field name="#text" type="string"/>
+                </field>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/xml" type="object">
+            <field name="env:Envelope" type="object">
+              <field name="env:Header" type="object">
+                <field name="#text" type="string"/>
+              </field>
+              <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+              <field name="env:Body" type="object">
+                <field name="ListMachinesResponse" type="object">
+                  <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                  <field name="ListMachinesResult" type="object">
+                    <field name="count" type="object">
+                      <field name="#text" type="string">100</field>
+                    </field>
+                    <field name="Devices" type="object">
+                      <field name="Device" type="array">
+                        <items type="object">
+                          <field name="GUID" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="DeviceName" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="DomainName" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="LastLogin" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="IPAddress" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="SubNetMask" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="MACAddress" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="OSName" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                        </items>
+                      </field>
+                    </field>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="RunQuery" name="RunQuery">
+      <request method="POST" url="{url}">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml" type="object">
+          <field name="soap:Envelope" type="object">
+            <field name="soap:Header" type="object">
+              <field name="#text" type="string"/>
+            </field>
+            <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+            <field name="soap:Body" type="object">
+              <field name="RunQuery" type="object">
+                <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                <field name="queryName" type="object">
+                  <field name="#text" type="string">CMDB_query</field>
+                </field>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/xml" type="object">
+            <field name="env:Envelope" type="object">
+              <field name="env:Header" type="object">
+                <field name="#text" type="string"/>
+              </field>
+              <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+              <field name="env:Body" type="object">
+                <field name="RunQueryResponse" type="object">
+                  <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                  <field name="RunQueryResult" type="object">
+                    <field name="diffgr:diffgram" type="object">
+                      <field name="NewDataSet" type="object">
+                        <field name="Table" type="array">
+                          <items type="object">
+                            <field name="Device_x0020_Name" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                            <field name="Primary_x0020_Owner" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                            <field name="Type" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                            <field name="Name" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                            <field name="Service_x0020_Tag" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                            <field name="Release_x0020_ID" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                            <field name="Manufacturer" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                            <field name="Model" type="object">
+                              <field name="#text" type="string"/>
+                            </field>
+                          </items>
+                        </field>
+                      </field>
+                    </field>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="ListQueries" name="ListQueries">
+      <request method="POST" url="{url}">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml" type="object">
+          <field name="soap:Envelope" type="object">
+            <field name="soap:Header" type="object">
+              <field name="#text" type="string"/>
+            </field>
+            <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+            <field name="soap:Body" type="object">
+              <field name="ListQueries" type="object">
+                <field name="#text" type="string"/>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/xml" type="object">
+            <field name="env:Envelope" type="object">
+              <field name="env:Header" type="object">
+                <field name="#text" type="string"/>
+              </field>
+              <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+              <field name="env:Body" type="object">
+                <field name="ListQueriesResponse" type="object">
+                  <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                  <field name="ListQueriesResult" type="object">
+                    <field name="count" type="object">
+                      <field name="#text" type="number">100</field>
+                    </field>
+                    <field name="Queries" type="object">
+                      <field name="Query" type="array">
+                        <items type="object">
+                          <field name="QueryName" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                        </items>
+                      </field>
+                    </field>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetMachineData" name="GetMachineData">
+      <request method="POST" url="{url}">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml" type="object">
+          <field name="soap:Envelope" type="object">
+            <field name="env:Header" type="object">
+              <field name="#text" type="string"/>
+            </field>
+            <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+            <field name="soap:Body" type="object">
+              <field name="GetMachineData" type="object">
+                <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                <field name="GUID" type="object">
+                  <field name="#text" type="string"/>
+                </field>
+                <field name="ColumnDefXML" type="object">
+                  <field name="#text" type="string"/>
+                </field>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/xml" type="object">
+            <field name="env:Envelope" type="object">
+              <field name="env:Header" type="object">
+                <field name="#text" type="string"/>
+              </field>
+              <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+              <field name="env:Body" type="object">
+                <field name="GetMachineDataResponse" type="object">
+                  <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                  <field name="GetMachineDataResult" type="object">
+                    <field name="count" type="object">
+                      <field name="#text" type="number">100</field>
+                    </field>
+                    <field name="MachineData" type="array">
+                      <items type="object">
+                        <field name="ValuePair" type="object">
+                          <field name="Column" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                          <field name="Value" type="object">
+                            <field name="#text" type="string"/>
+                          </field>
+                        </field>
+                      </items>
+                    </field>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="ListColumnSets" name="ListColumnSets">
+      <request method="POST" url="{url}">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="text/xml" type="object">
+          <field name="soap:Envelope" type="object">
+            <field name="env:Header" type="object">
+              <field name="#text" type="string"/>
+            </field>
+            <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+            <field name="soap:Body" type="object">
+              <field name="ListColumnSets" type="object">
+                <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+              </field>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/xml" type="object">
+            <field name="env:Envelope" type="object">
+              <field name="env:Header" type="object">
+                <field name="#text" type="string"/>
+              </field>
+              <field name="@xmlns:soap" type="string">http://schemas.xmlsoap.org/soap/envelope/</field>
+              <field name="env:Body" type="object">
+                <field name="ListColumnSetsResponse" type="object">
+                  <field name="@xmlns" type="string">http://landesk.com/MBSDKService/MBSDK/</field>
+                  <field name="ListColumnSetsResult" type="object">
+                    <field name="count" type="object">
+                      <field name="#text" type="number">100</field>
+                    </field>
+                    <field name="ColumnSets" type="object">
+                      <field name="ColumnSet" type="array">
+                        <items type="object">
+                          <field name="Name" type="object">
+                            <field name="#text" type="number"/>
+                          </field>
+                        </items>
+                      </field>
+                    </field>
+                  </field>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

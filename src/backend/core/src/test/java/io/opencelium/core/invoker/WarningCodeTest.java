@@ -20,7 +20,8 @@ class WarningCodeTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "name-in-use", "icon-removed", "test-operation-changed", "test-operation-removed",
 			"extra-test-operation", "path-parameter-renamed", "content-type-header-removed", "field-type-removed",
-			"error-condition-not-found" })
+			"error-condition-not-found", "pagination-part-removed", "pagination-removed", "duplicate-field-removed",
+			"field-part-removed", "body-fields-removed" })
 	void valuesHaveTheCodeWithAMessageWhenTheCodeIsAWarningOfAnInvokerFile(String code) {
 		assertThat(WarningCode.values()).filteredOn(warning -> warning.code().equals(code))
 			.as("the warning codes with the code %s", code)

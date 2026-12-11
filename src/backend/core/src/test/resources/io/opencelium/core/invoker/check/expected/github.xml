@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>github</name>
+  <description>Github description</description>
+  <hint>any hints here</hint>
+  <config>
+    <item name="url" access="public">http://localhost:8081/api/git</item>
+    <item name="token" access="protected"/>
+  </config>
+  <operations test="CheckUser">
+    <operation id="CheckUser" name="CheckUser">
+      <request method="GET" url="{url}/user">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="id" type="string"/>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetCommit" name="GetCommit">
+      <request method="GET" url="{url}/repos/OWNER/REPO/commits">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="channel" type="string"/>
+          <field name="text" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="sha" type="string"/>
+              <field name="commit" type="object">
+                <field name="message" type="string"/>
+                <field name="author" type="object">
+                  <field name="name" type="string"/>
+                  <field name="email" type="string"/>
+                  <field name="date" type="string"/>
+                </field>
+              </field>
+              <field name="html_url" type="string"/>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

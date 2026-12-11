@@ -36,12 +36,12 @@ import io.opencelium.core.settings.SettingReader;
  * error {@code too-deep}, and no other error, before its structure is examined. The error has the line of the old part
  * of that element and its element path in the converted invoker.
  * <p>
- * The choice of the test operation is the one rule of the conversion that needs the check. When the old test operation
- * became an authentication step, the check gives the model of the converted invoker to the converter, which asks the
- * rules which operation a connector test can execute. The converted invoker of the result can differ from the first one
- * in its test operation, so the check examines it again, and the result comes from the normal check only. A converted
- * invoker with a structure error has no model, so it gets this choice and its warning after the repair of the
- * structure.
+ * The removal of a pagination that breaks a rule, and the choice of the test operation, are the rules of the conversion
+ * that need the check. The check gives the model of the converted invoker to the converter, which asks the rules
+ * whether the pagination of an operation breaks a rule, and which operation a connector test can execute. The converted
+ * invoker of the result can differ from the first one in its paginations and its test operation, so the check examines
+ * it again, and the result comes from the normal check only. A converted invoker with a structure error has no model,
+ * so it gets these decisions and their warnings after the repair of the structure.
  */
 @Service
 public final class InvokerCheckService {
@@ -105,11 +105,11 @@ public final class InvokerCheckService {
 		}
 		Examination examination = examination(conversion.invoker());
 		if (examination.model() != null) {
-			Conversion chosen = converter.chooseTestOperation(conversion, examination.model(), rules);
-			if (chosen.invoker() != conversion.invoker()) {
-				examination = examination(chosen.invoker());
+			Conversion decided = converter.secondPass(conversion, examination.model(), rules);
+			if (decided.invoker() != conversion.invoker()) {
+				examination = examination(decided.invoker());
 			}
-			conversion = chosen;
+			conversion = decided;
 		}
 		CheckResult checked = examination.result();
 		if (checked.valid() && XmlFormSize.of(checked.invoker()) > limit) {

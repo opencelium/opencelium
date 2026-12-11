@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker type="RESTful">
+    <name>timeout_tester</name>
+    <description>WireMock timeout-simulation API used for testing client timeout, slow-response and network-failure handling in connection executions.</description>
+    <hint>No authentication required - set url to the WireMock base url (e.g. http://localhost:8080) when creating the connector.</hint>
+    <icon/>
+    <authType>apikey</authType>
+    <requiredData>
+        <item name="url" type="text" visibility="public"></item>
+    </requiredData>
+    <operations>
+        <operation name="GetSlowResponse" type="test">
+            <request>
+                <method>GET</method>
+                <endpoint>{url}/api/timeout/slow</endpoint>
+                <header>
+                    <item name="Content-Type" type="string">application/json</item>
+                </header>
+                <body/>
+            </request>
+            <response>
+                <success status="200">
+                    <header>
+                        <item name="Content-Type" type="string">application/json</item>
+                    </header>
+                    <body data="raw" format="json" type="object">
+                        <field name="status" type="string"/>
+                        <field name="message" type="string"/>
+                    </body>
+                </success>
+                <fail status="500">
+                    <header/>
+                    <body/>
+                </fail>
+            </response>
+        </operation>
+        <operation name="GetChunkedDribbleResponse" type="">
+            <request>
+                <method>GET</method>
+                <endpoint>{url}/api/timeout/dribble</endpoint>
+                <header>
+                    <item name="Content-Type" type="string">application/json</item>
+                </header>
+                <body/>
+            </request>
+            <response>
+                <success status="200">
+                    <header>
+                        <item name="Content-Type" type="string">application/json</item>
+                    </header>
+                    <body data="raw" format="json" type="object">
+                        <field name="status" type="string"/>
+                        <field name="message" type="string"/>
+                    </body>
+                </success>
+                <fail status="500">
+                    <header/>
+                    <body/>
+                </fail>
+            </response>
+        </operation>
+        <operation name="GetConnectionReset" type="">
+            <request>
+                <method>GET</method>
+                <endpoint>{url}/api/timeout/reset</endpoint>
+                <header>
+                    <item name="Content-Type" type="string">application/json</item>
+                </header>
+                <body/>
+            </request>
+            <response>
+                <success status="200">
+                    <header/>
+                    <body/>
+                </success>
+                <fail status="500">
+                    <header/>
+                    <body/>
+                </fail>
+            </response>
+        </operation>
+        <operation name="GetEmptyResponse" type="">
+            <request>
+                <method>GET</method>
+                <endpoint>{url}/api/timeout/empty</endpoint>
+                <header>
+                    <item name="Content-Type" type="string">application/json</item>
+                </header>
+                <body/>
+            </request>
+            <response>
+                <success status="200">
+                    <header/>
+                    <body/>
+                </success>
+                <fail status="500">
+                    <header/>
+                    <body/>
+                </fail>
+            </response>
+        </operation>
+    </operations>
+</invoker>

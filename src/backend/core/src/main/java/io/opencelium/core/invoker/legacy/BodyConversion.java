@@ -6,6 +6,7 @@ import java.util.Set;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.BodyKind;
+import io.opencelium.core.invoker.WarningCode;
 import io.opencelium.core.invoker.XmlElement;
 
 /**
@@ -19,7 +20,11 @@ import io.opencelium.core.invoker.XmlElement;
  * missing attribute: the converter does not guess a media type.</li>
  * <li>The attributes {@code format} and {@code data} go away. The attribute {@code type} stays when it is {@code object} or
  * {@code array}, and a text or binary body has no type. {@code data="graphql"} gives {@code graphql="true"} to a request
- * body, and a response body is no GraphQL body.</li>
+ * body, and a response body is no GraphQL body. The top-level field {@code query} of a GraphQL request body loses a
+ * type other than {@code string}, which {@link FieldConversion} does.</li>
+ * <li>A body with a text or binary media type loses its fields, with 1 warning {@code body-fields-removed} at the old
+ * body, and the removed fields give no other warning. The invoker format has no fields in such a body, so the converted
+ * body has the media type only. A child element of the old body that is no field stays, so that the check names it.</li>
  * <li>An old body without a child element and without a text gives no body.</li>
  * <li>{@link FieldConversion} converts the fields. A body of the type {@code array} has the child fields in its
  * {@code items}. The text of a body stays on the converted body, also the text of an array, which the check examines,
@@ -30,6 +35,8 @@ import io.opencelium.core.invoker.XmlElement;
 final class BodyConversion {
 
 	private static final String BODY = "body";
+
+	private static final String FIELD = "field";
 
 	private static final String FORMAT = InvokerFormat.FORMAT_ATTRIBUTE;
 
@@ -89,6 +96,9 @@ final class BodyConversion {
 			body.attribute(GRAPHQL, Boolean.TRUE.toString());
 		}
 		body.attributesOf(old, BodyConversion::convertedAttribute);
+		if (kind == BodyKind.TEXT) {
+			return textBody(body, old, oldPath);
+		}
 		FieldConversion fields = new FieldConversion(itemNames, kind == BodyKind.XML, graphql, warnings, limit);
 		List<XmlElement> children = fields.fields(old, oldPath, true);
 		body.text(old.text());
@@ -99,6 +109,28 @@ final class BodyConversion {
 			body.children(children);
 		}
 		return body.build();
+	}
+
+	/**
+	 * @param body    the builder of the converted body, with its attributes
+	 * @param old     the old body, whose media type is a text or binary media type
+	 * @param oldPath the element path of the old body
+	 * @return the converted body without the fields of the old one, which gives 1 warning when it has a field
+	 */
+	private XmlElement textBody(ElementBuilder body, XmlElement old, String oldPath) {
+		boolean removed = false;
+		for (XmlElement part : old.children()) {
+			if (part.name().equals(FIELD)) {
+				removed = true;
+			}
+			else {
+				body.child(part);
+			}
+		}
+		if (removed) {
+			warnings.add(old, oldPath, WarningCode.BODY_FIELDS_REMOVED);
+		}
+		return body.text(old.text()).build();
 	}
 
 	/** @return the name of an attribute of an old body in the converted one; {@code null} drops the attribute */

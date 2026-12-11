@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>slack</name>
+  <description>One way to interact with the Slack platform is its HTTP RPC-based Web API, a collection of methods requiring OAuth 2.0-based user, bot, or workspace tokens blessed with related OAuth scopes.</description>
+  <hint>any hints here</hint>
+  <config>
+    <item name="url" access="public">http://localhost:8081/api/slack</item>
+    <item name="token" access="protected"/>
+  </config>
+  <operations test="chat_postMessage">
+    <operation id="chat_postMessage" name="chat_postMessage">
+      <request method="POST" url="{url}/chat.postMessage">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="channel" type="string"/>
+          <field name="text" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="callstack" type="string"/>
+            <field name="error" type="string"/>
+            <field name="ok" type="boolean"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

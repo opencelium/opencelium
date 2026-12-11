@@ -1,0 +1,608 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>DataGerry</name>
+  <description>DATAGERRY is an Open Source CMDB &amp; Asset Management Tool, which completely leaves the definition of a data model to the user.</description>
+  <hint>This interface provides a basic auth. Read here the api documentation https://docs.datagerry.com/latest/api/rest/</hint>
+  <tags>
+    <tag>CMDB</tag>
+    <tag>Inventory</tag>
+    <tag>Asset Management</tag>
+  </tags>
+  <config>
+    <item name="url" access="public"/>
+    <item name="username" access="public"/>
+    <item name="password" access="public"/>
+    <item name="tokenBasic" access="private" encode="base64">{username}:{password}</item>
+    <item name="token" access="private">Basic {tokenBasic}</item>
+  </config>
+  <operations test="GetCategories">
+    <operation id="GetCategories" name="GetCategories">
+      <request method="GET" url="{url}/rest/categories">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="results" type="array">
+              <items type="object">
+                <field name="public_id" type="string"/>
+                <field name="name" type="string"/>
+                <field name="parent" type="string"/>
+                <field name="meta" type="object">
+                  <field name="icon" type="string"/>
+                  <field name="order" type="string"/>
+                </field>
+                <field name="types" type="array">
+                  <items/>
+                </field>
+                <field name="label" type="string"/>
+              </items>
+            </field>
+            <field name="count" type="string"/>
+            <field name="total" type="string"/>
+            <field name="parameters" type="array">
+              <items/>
+            </field>
+            <field name="pager" type="array">
+              <items/>
+            </field>
+            <field name="pagination" type="array">
+              <items/>
+            </field>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="AddCategory" name="AddCategory">
+      <request method="POST" url="{url}/rest/categories">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="name" type="string"/>
+          <field name="parent" type="string"/>
+          <field name="meta" type="object">
+            <field name="icon" type="string"/>
+            <field name="order" type="string"/>
+          </field>
+          <field name="types" type="array">
+            <items/>
+          </field>
+          <field name="label" type="string"/>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="result_id" type="string"/>
+            <field name="raw" type="object">
+              <field name="public_id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="label" type="string"/>
+              <field name="types" type="array">
+                <items/>
+              </field>
+              <field name="parent" type="string"/>
+              <field name="meta" type="object">
+                <field name="icon" type="string"/>
+                <field name="order" type="string"/>
+              </field>
+            </field>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="UpdateCategory" name="UpdateCategory">
+      <request method="PUT" url="{url}/rest/categories/:CATEGORYID">
+        <params>
+          <param name="CATEGORYID" in="path"/>
+        </params>
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="public_id" type="string"/>
+          <field name="name" type="string"/>
+          <field name="label" type="string"/>
+          <field name="types" type="array">
+            <items/>
+          </field>
+          <field name="parent" type="string"/>
+          <field name="meta" type="object">
+            <field name="icon" type="string"/>
+            <field name="order" type="string"/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="result" type="object">
+              <field name="public_id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="label" type="string"/>
+              <field name="types" type="array">
+                <items/>
+              </field>
+              <field name="parent" type="string"/>
+              <field name="meta" type="object">
+                <field name="icon" type="string"/>
+                <field name="order" type="string"/>
+              </field>
+            </field>
+            <field name="failed" type="string"/>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="DeleteCategory" name="DeleteCategory">
+      <request method="DELETE" url="{url}/rest/categories/:CATEGORYID">
+        <params>
+          <param name="CATEGORYID" in="path"/>
+        </params>
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="raw" type="object">
+              <field name="public_id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="label" type="string"/>
+              <field name="meta" type="object">
+                <field name="icon" type="string"/>
+                <field name="order" type="string"/>
+              </field>
+              <field name="parent" type="string"/>
+              <field name="types" type="array">
+                <items/>
+              </field>
+            </field>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetTypes" name="GetTypes">
+      <request method="GET" url="{url}/rest/types/">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="results" type="array">
+              <items type="object">
+                <field name="public_id" type="string"/>
+                <field name="name" type="string"/>
+                <field name="active" type="string"/>
+                <field name="label" type="string"/>
+              </items>
+            </field>
+            <field name="count" type="string"/>
+            <field name="total" type="string"/>
+            <field name="parameters" type="array">
+              <items/>
+            </field>
+            <field name="pager" type="array">
+              <items/>
+            </field>
+            <field name="pagination" type="array">
+              <items/>
+            </field>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="AddType" name="AddType">
+      <request method="POST" url="{url}/rest/types/">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="name" type="string"/>
+          <field name="label" type="string"/>
+          <field name="description" type="string"/>
+          <field name="version" type="string"/>
+          <field name="status" type="string"/>
+          <field name="active" type="string"/>
+          <field name="clean_db" type="string"/>
+          <field name="access" type="object">
+            <field name="groups" type="string"/>
+            <field name="users" type="string"/>
+          </field>
+          <field name="author_id" type="string"/>
+          <field name="render_meta" type="object">
+            <field name="icon" type="string"/>
+            <field name="sections" type="array">
+              <items type="object">
+                <field name="type" type="string"/>
+                <field name="name" type="string"/>
+                <field name="label" type="string"/>
+                <field name="fields" type="array">
+                  <items/>
+                </field>
+              </items>
+            </field>
+            <field name="externals" type="array">
+              <items/>
+            </field>
+            <field name="summary" type="object">
+              <field name="fields" type="array">
+                <items/>
+              </field>
+            </field>
+          </field>
+          <field name="fields" type="array">
+            <items type="object">
+              <field name="type" type="string"/>
+              <field name="name" type="string"/>
+              <field name="label" type="string"/>
+            </items>
+          </field>
+          <field name="category_id" type="string"/>
+          <field name="acl" type="object">
+            <field name="activated" type="string"/>
+            <field name="groups" type="object">
+              <field name="includes" type="object"/>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="result_id" type="string"/>
+            <field name="raw" type="object">
+              <field name="public_id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="label" type="string"/>
+              <field name="description" type="string"/>
+              <field name="version" type="string"/>
+              <field name="response_type" type="string"/>
+              <field name="active" type="string"/>
+              <field name="creation_time" type="string"/>
+              <field name="author_id" type="string"/>
+              <field name="model" type="string"/>
+              <field name="time" type="string"/>
+              <field name="render_meta" type="object">
+                <field name="icon" type="string"/>
+                <field name="sections" type="array">
+                  <items type="object">
+                    <field name="type" type="string"/>
+                    <field name="name" type="string"/>
+                    <field name="label" type="string"/>
+                    <field name="fields" type="array">
+                      <items/>
+                    </field>
+                  </items>
+                </field>
+                <field name="externals" type="array">
+                  <items/>
+                </field>
+                <field name="summary" type="object">
+                  <field name="fields" type="array">
+                    <items/>
+                  </field>
+                </field>
+              </field>
+              <field name="fields" type="array">
+                <items type="object">
+                  <field name="type" type="string"/>
+                  <field name="name" type="string"/>
+                  <field name="label" type="string"/>
+                </items>
+              </field>
+              <field name="editor_id" type="string"/>
+              <field name="acl" type="object">
+                <field name="activated" type="string"/>
+                <field name="groups" type="object">
+                  <field name="includes" type="object"/>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="UpdateType" name="UpdateType">
+      <request method="PUT" url="{url}/rest/types/:TYPEID">
+        <params>
+          <param name="TYPEID" in="path"/>
+        </params>
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="name" type="string"/>
+          <field name="label" type="string"/>
+          <field name="description" type="string"/>
+          <field name="version" type="string"/>
+          <field name="status" type="string"/>
+          <field name="active" type="string"/>
+          <field name="clean_db" type="string"/>
+          <field name="access" type="object">
+            <field name="groups" type="string"/>
+            <field name="users" type="string"/>
+          </field>
+          <field name="author_id" type="string"/>
+          <field name="render_meta" type="object">
+            <field name="icon" type="string"/>
+            <field name="sections" type="array">
+              <items type="object">
+                <field name="type" type="string"/>
+                <field name="name" type="string"/>
+                <field name="label" type="string"/>
+                <field name="fields" type="array">
+                  <items/>
+                </field>
+              </items>
+            </field>
+            <field name="externals" type="array">
+              <items/>
+            </field>
+            <field name="summary" type="object">
+              <field name="fields" type="array">
+                <items/>
+              </field>
+            </field>
+          </field>
+          <field name="fields" type="array">
+            <items type="object">
+              <field name="type" type="string"/>
+              <field name="name" type="string"/>
+              <field name="label" type="string"/>
+            </items>
+          </field>
+          <field name="category_id" type="string"/>
+          <field name="acl" type="object">
+            <field name="activated" type="string"/>
+            <field name="groups" type="object">
+              <field name="includes" type="object"/>
+            </field>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="result_id" type="string"/>
+            <field name="raw" type="object">
+              <field name="public_id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="label" type="string"/>
+              <field name="description" type="string"/>
+              <field name="version" type="string"/>
+              <field name="response_type" type="string"/>
+              <field name="active" type="string"/>
+              <field name="creation_time" type="string"/>
+              <field name="author_id" type="string"/>
+              <field name="model" type="string"/>
+              <field name="time" type="string"/>
+              <field name="render_meta" type="object">
+                <field name="icon" type="string"/>
+                <field name="sections" type="array">
+                  <items type="object">
+                    <field name="type" type="string"/>
+                    <field name="name" type="string"/>
+                    <field name="label" type="string"/>
+                    <field name="fields" type="array">
+                      <items/>
+                    </field>
+                  </items>
+                </field>
+                <field name="externals" type="array">
+                  <items/>
+                </field>
+                <field name="summary" type="object">
+                  <field name="fields" type="array">
+                    <items/>
+                  </field>
+                </field>
+              </field>
+              <field name="fields" type="array">
+                <items type="object">
+                  <field name="type" type="string"/>
+                  <field name="name" type="string"/>
+                  <field name="label" type="string"/>
+                </items>
+              </field>
+              <field name="editor_id" type="string"/>
+              <field name="acl" type="object">
+                <field name="activated" type="string"/>
+                <field name="groups" type="object">
+                  <field name="includes" type="object"/>
+                </field>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="DeleteType" name="DeleteType">
+      <request method="DELETE" url="{url}/rest/types/:TYPEID">
+        <params>
+          <param name="TYPEID" in="path"/>
+        </params>
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="deleted_entry" type="object"/>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetObjects" name="GetObjects">
+      <request method="GET" url="{url}/rest/objects/">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="results" type="array">
+              <items type="object">
+                <field name="type_id" type="string"/>
+                <field name="status" type="string"/>
+                <field name="version" type="string"/>
+                <field name="creation_time" type="string"/>
+                <field name="last_edit_time" type="string"/>
+                <field name="editor_id" type="string"/>
+                <field name="public_id" type="string"/>
+                <field name="active" type="boolean"/>
+                <field name="fields" type="array">
+                  <items type="object">
+                    <field name="name" type="string"/>
+                    <field name="value" type="string"/>
+                  </items>
+                </field>
+              </items>
+            </field>
+            <field name="count" type="string"/>
+            <field name="total" type="string"/>
+            <field name="parameters" type="array">
+              <items/>
+            </field>
+            <field name="pager" type="array">
+              <items/>
+            </field>
+            <field name="pagination" type="array">
+              <items/>
+            </field>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="AddObject" name="AddObject">
+      <request method="POST" url="{url}/rest/objects/">
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="type_id" type="string"/>
+          <field name="version" type="string"/>
+          <field name="author_id" type="string"/>
+          <field name="active" type="boolean"/>
+          <field name="views" type="string"/>
+          <field name="fields" type="array">
+            <items/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="type_id" type="string"/>
+              <field name="version" type="string"/>
+              <field name="author_id" type="string"/>
+              <field name="active" type="string"/>
+              <field name="views" type="string"/>
+              <field name="fields" type="array">
+                <items/>
+              </field>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="UpdateObject" name="UpdateObject">
+      <request method="PUT" url="{url}/rest/objects/:ID">
+        <params>
+          <param name="ID" in="path"/>
+        </params>
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+        <body contentType="application/json" type="object">
+          <field name="type_id" type="string"/>
+          <field name="version" type="string"/>
+          <field name="author_id" type="string"/>
+          <field name="active" type="boolean"/>
+          <field name="views" type="string"/>
+          <field name="fields" type="array">
+            <items/>
+          </field>
+        </body>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="type_id" type="string"/>
+              <field name="version" type="string"/>
+              <field name="author_id" type="string"/>
+              <field name="active" type="string"/>
+              <field name="views" type="string"/>
+              <field name="fields" type="array">
+                <items/>
+              </field>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="DeleteObject" name="DeleteObject">
+      <request method="DELETE" url="{url}/rest/objects/:OBJECTID">
+        <params>
+          <param name="OBJECTID" in="path"/>
+        </params>
+        <headers>
+          <header name="Authorization">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="deleted_entry" type="object"/>
+            <field name="response_type" type="string"/>
+            <field name="model" type="string"/>
+            <field name="time" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+  </operations>
+</invoker>

@@ -1,0 +1,508 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<invoker formatVersion="1">
+  <name>VMWare</name>
+  <description>VMware is a virtualization and cloud computing software provider based in Palo Alto, Calif. Founded in 1998, VMware is a subsidiary of Dell Technologies. EMC Corporation originally acquired VMware in 2004; EMC was later acquired by Dell Technologies in 2016.</description>
+  <hint>This interface provides a basic auth. Read here the api documentation https://developer.vmware.com/apis/vsphere-automation/latest/vcenter/</hint>
+  <tags>
+    <tag>Virtualization Software</tag>
+  </tags>
+  <config>
+    <item name="url" access="public"/>
+    <item name="username" access="public"/>
+    <item name="password" access="public"/>
+    <item name="sessionIdBasic" access="private" encode="base64">{username}:{password}</item>
+    <item name="sessionId" access="private">Basic {sessionIdBasic}</item>
+    <item name="token" access="private">{#login.body.$}</item>
+  </config>
+  <authentication>
+    <operation id="login" name="login">
+      <request method="POST" url="{url}/api/session">
+        <headers>
+          <header name="Authorization">{sessionId}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200"/>
+        <response status="401"/>
+      </responses>
+    </operation>
+  </authentication>
+  <operations test="GetVM">
+    <operation id="GetVM" name="GetVM">
+      <request method="GET" url="{url}/api/vcenter/vm">
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="memory_size_MiB" type="string"/>
+              <field name="vm" type="string"/>
+              <field name="name" type="string"/>
+              <field name="power_state" type="string"/>
+              <field name="cpu_count" type="string"/>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMDetails" name="GetVMDetails">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="cdroms" type="object"/>
+            <field name="memory" type="object"/>
+            <field name="disks" type="object"/>
+            <field name="parallel_ports" type="object"/>
+            <field name="sata_adapters" type="object"/>
+            <field name="cpu" type="object"/>
+            <field name="scsi_adapters" type="object"/>
+            <field name="name" type="string"/>
+            <field name="nics" type="object"/>
+            <field name="boot" type="object"/>
+            <field name="guest_OS" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMIdentity" name="GetVMIdentity">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/guest/identity">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="full_name" type="array">
+              <items type="object">
+                <field name="args" type="array">
+                  <items/>
+                </field>
+                <field name="default_message" type="string"/>
+                <field name="id" type="string"/>
+              </items>
+            </field>
+            <field name="name" type="string"/>
+            <field name="ip_address" type="string"/>
+            <field name="family" type="string"/>
+            <field name="host_name" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMBoot" name="GetVMBoot">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/hardware/boot">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="delay" type="string"/>
+            <field name="efi_legacy_boot" type="string"/>
+            <field name="retry_delay" type="string"/>
+            <field name="enter_setup_mode" type="string"/>
+            <field name="type" type="string"/>
+            <field name="network_protocol" type="string"/>
+            <field name="retry" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMLocalFilesystem" name="GetVMLocalFilesystem">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/guest/local-filesystem">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="C:\\" type="object">
+              <field name="mapping" type="string"/>
+              <field name="free_space" type="string"/>
+              <field name="filesystem" type="string"/>
+              <field name="capacity" type="string"/>
+            </field>
+            <field name="D:\\" type="object">
+              <field name="mapping" type="string"/>
+              <field name="free_space" type="string"/>
+              <field name="filesystem" type="string"/>
+              <field name="capacity" type="string"/>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMPorts" name="GetVMPorts">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/hardware/ethernet">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="nic" type="string"/>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMPortDetails" name="GetVMPortDetails">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/hardware/ethernet/:PORT">
+        <params>
+          <param name="VM" in="path"/>
+          <param name="PORT" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="start_connected" type="string"/>
+            <field name="pci_slot_number" type="string"/>
+            <field name="backing" type="object">
+              <field name="network_name" type="string"/>
+              <field name="type" type="string"/>
+              <field name="network" type="string"/>
+            </field>
+            <field name="mac_address" type="string"/>
+            <field name="mac_type" type="string"/>
+            <field name="allow_guest_control" type="string"/>
+            <field name="wake_on_lan_enabled" type="string"/>
+            <field name="label" type="string"/>
+            <field name="state" type="string"/>
+            <field name="type" type="string"/>
+            <field name="upt_compatibility_enabled" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMNetwork" name="GetVMNetwork">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/guest/networking">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="dns" type="object">
+              <field name="ip_addresses" type="array">
+                <items/>
+              </field>
+            </field>
+            <field name="dns_values" type="object">
+              <field name="domain_name" type="string"/>
+              <field name="hostname" type="string"/>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetTools" name="GetTools">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/tools">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="auto_update_supported" type="string"/>
+            <field name="error" type="string"/>
+            <field name="install_attempt_count" type="string"/>
+            <field name="install_type" type="string"/>
+            <field name="run_state" type="string"/>
+            <field name="upgrade_policy" type="string"/>
+            <field name="version" type="string"/>
+            <field name="version_number" type="string"/>
+            <field name="version_status" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetHost" name="GetHost">
+      <request method="GET" url="{url}/api/vcenter/host">
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="host" type="string"/>
+              <field name="name" type="string"/>
+              <field name="connection_state" type="string"/>
+              <field name="power_state" type="string"/>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetCluster" name="GetCluster">
+      <request method="GET" url="{url}/api/vcenter/cluster">
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="drs_enabled" type="string"/>
+              <field name="name" type="string"/>
+              <field name="cluster" type="string"/>
+              <field name="ha_enabled" type="string"/>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetServices" name="GetServices">
+      <request method="GET" url="{url}/api/vcenter/services">
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="analytics" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="applmgmt" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="certificateauthority" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="cis-license" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="content-library" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="eam" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="envoy" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="hvc" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+            <field name="imagebuilder" type="object">
+              <field name="name_key" type="string"/>
+              <field name="startup_type" type="string"/>
+              <field name="health_messages" type="array">
+                <items/>
+              </field>
+              <field name="connection_state" type="string"/>
+              <field name="description_key" type="string"/>
+              <field name="state" type="string"/>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMDisks" name="GetVMDisks">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/hardware/disk">
+        <params>
+          <param name="VM" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="array">
+            <items type="object">
+              <field name="disk" type="string"/>
+            </items>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetVMDiskDetails" name="GetVMDiskDetails">
+      <request method="GET" url="{url}/api/vcenter/vm/:VM/hardware/disk/:DISK">
+        <params>
+          <param name="VM" in="path"/>
+          <param name="DISK" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="scsi" type="object">
+              <field name="bus" type="string"/>
+              <field name="unit" type="string"/>
+            </field>
+            <field name="backing" type="object">
+              <field name="vmdk_file" type="string"/>
+              <field name="type" type="string"/>
+            </field>
+            <field name="label" type="string"/>
+            <field name="type" type="string"/>
+            <field name="capacity" type="string"/>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetTaggingAssociation" name="GetTaggingAssociation">
+      <request method="GET" url="{url}/api/vcenter/tagging/associations">
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="associations" type="array">
+              <items type="object">
+                <field name="tag" type="string"/>
+                <field name="object" type="object">
+                  <field name="id" type="string"/>
+                  <field name="type" type="string"/>
+                </field>
+              </items>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+    <operation id="GetTagDetails" name="GetTagDetails">
+      <request method="GET" url="{url}/rest/com/vmware/cis/tagging/tag/id\::REPLACE_WITH_TAG_URN">
+        <params>
+          <param name="REPLACE_WITH_TAG_URN" in="path"/>
+        </params>
+        <headers>
+          <header name="vmware-api-session-id">{token}</header>
+        </headers>
+      </request>
+      <responses>
+        <response status="200">
+          <body contentType="application/json" type="object">
+            <field name="value" type="object">
+              <field name="category_id" type="string"/>
+              <field name="name" type="string"/>
+              <field name="description" type="string"/>
+              <field name="id" type="string"/>
+              <field name="used_by" type="array">
+                <items/>
+              </field>
+            </field>
+          </body>
+        </response>
+        <response status="401"/>
+      </responses>
+    </operation>
+  </operations>
+</invoker>
