@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -49,7 +50,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * gets 413 and {@code upload-too-large}; a request with more than 100 invoker files gets 400 and
  * {@code invoker-file-count}, also far above 100, and a request with exactly 100 invoker files keeps 100 invokers. A
  * request below 20 MB passes the servlet container, so a file of 19 MB gets its item {@code invalid} with the error of
- * the limit of the setting {@code invokers.max-size-mb}.
+ * the limit of the setting {@code invokers.max-size-mb}. A text part is no invoker file: a text part above the form
+ * limit of Tomcat, 8192 bytes, gets 400 and {@code upload-file-mix} like a small one.
  * <p>
  * The test runs the application on a random port with Tomcat, because the multipart limits of MockMvc are not the
  * limits of the servlet container. Each request has a time limit, so a connection that stalls fails the test.
@@ -148,6 +150,23 @@ class InvokerUploadLimitsIntegrationTest {
 		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
 	}
 
+	/**
+	 * Tomcat counts the text parts of a multipart request against its form limit, and it refuses the parts of this
+	 * request with an error of its own.
+	 */
+	@Test
+	void uploadGivesUploadFileMixAndKeepsNothingWhenATextPartIsOneByteAboveTheFormLimit() throws Exception {
+		User user = logInANewUser();
+		byte[] text = new byte[8192 + 1];
+		Arrays.fill(text, (byte) 'x');
+		List<FilePart> parts = List.of(examples(1).getFirst(), new FilePart(null, text));
+
+		HttpResponse<String> upload = upload(user, multipart(parts), false);
+
+		assertProblem(upload, HttpStatus.BAD_REQUEST, "upload-file-mix");
+		assertThat(keptInvokersOf(user)).as("the kept invokers of the user").isZero();
+	}
+
 	/** Each file is below 20 MB, so only the size of the whole request breaks the limit. */
 	@Test
 	void uploadGivesUploadTooLargeAndKeepsNothingWhenTwoFilesTogetherAreLargerThan20Mb() throws Exception {
@@ -232,15 +251,18 @@ class InvokerUploadLimitsIntegrationTest {
 		return files;
 	}
 
-	/** A multipart body with 1 part for each file, in the part {@value InvokerRequests#FILE_PART}. */
+	/**
+	 * A multipart body with 1 part for each file, in the part {@value InvokerRequests#FILE_PART}. A file without a name
+	 * is a text part.
+	 */
 	private static Multipart multipart(List<FilePart> files) {
 		String boundary = "oc" + UUID.randomUUID().toString().replace("-", "");
 		ByteArrayOutputStream body = new ByteArrayOutputStream();
 		for (FilePart file : files) {
+			String head = file.name() == null ? "\r\n"
+					: "; filename=\"" + file.name() + "\"\r\nContent-Type: " + MediaType.APPLICATION_XML_VALUE + "\r\n";
 			body.writeBytes(("--" + boundary + "\r\n"
-					+ "Content-Disposition: form-data; name=\"" + InvokerRequests.FILE_PART + "\"; filename=\""
-					+ file.name() + "\"\r\n"
-					+ "Content-Type: " + MediaType.APPLICATION_XML_VALUE + "\r\n\r\n")
+					+ "Content-Disposition: form-data; name=\"" + InvokerRequests.FILE_PART + "\"" + head + "\r\n")
 				.getBytes(StandardCharsets.US_ASCII));
 			body.writeBytes(file.content());
 			body.writeBytes("\r\n".getBytes(StandardCharsets.US_ASCII));
@@ -250,7 +272,7 @@ class InvokerUploadLimitsIntegrationTest {
 	}
 
 	/**
-	 * @param name    the file name
+	 * @param name    the file name, or {@code null} for a text part
 	 * @param content the bytes of the file
 	 */
 	private record FilePart(String name, byte[] content) {

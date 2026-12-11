@@ -3,28 +3,36 @@ package io.opencelium.core.config;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpInputMessage;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
-import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIOException;
 
 /**
- * A message converter of Spring MVC reads at most 20 MB of a request body for an endpoint of any feature, the size of
- * the largest multipart request. A feature with a lower limit of its own keeps it.
+ * A message converter of Spring MVC reads at most 1 MB of a request body for an endpoint of any feature. A feature
+ * with a lower limit of its own keeps it.
  */
 class RequestBodyLimitAdviceTest {
 
-	private static final int LIMIT = 20 * 1_048_576;
+	private static final int LIMIT = 1_048_576;
 
 	private final RequestBodyLimitAdvice advice = new RequestBodyLimitAdvice();
 
 	@Test
-	void beforeBodyReadThrowsIoExceptionWithoutAReadWhenTheContentLengthIsAbove20Mb() {
+	void beforeBodyReadThrowsIoExceptionWithoutAReadWhenTheContentLengthIsAbove1Mb() {
 		LargeBody body = new LargeBody();
 		HttpHeaders headers = new HttpHeaders();
 		headers.setContentLength(LIMIT + 1L);
@@ -34,7 +42,7 @@ class RequestBodyLimitAdviceTest {
 	}
 
 	@Test
-	void bodyThrowsIoExceptionAfterAtMostOneByteAbove20MbWhenTheBodyHasNoLength() throws IOException {
+	void bodyThrowsIoExceptionAfterAtMostOneByteAbove1MbWhenTheBodyHasNoLength() throws IOException {
 		LargeBody body = new LargeBody();
 		InputStream limited = limited(body, new HttpHeaders()).getBody();
 
@@ -42,17 +50,21 @@ class RequestBodyLimitAdviceTest {
 		assertThat(body.given).as("the bytes that the body gave").isEqualTo(LIMIT + 1L);
 	}
 
-	/** The annotation names no package, no type and no annotation, so the advice applies to each controller. */
+	/**
+	 * Spring MVC gives the body of an endpoint of a feature, which has no limit of its own, through the advice: a body
+	 * 1 byte above the limit is a body that the endpoint cannot read, and a body of exactly the limit reaches it.
+	 */
 	@Test
-	void adviceAppliesToTheControllersOfEachFeature() {
-		ControllerAdvice scope = RequestBodyLimitAdvice.class.getAnnotation(ControllerAdvice.class);
+	void endpointWithoutALimitOfItsOwnGetsABodyOfAtMost1Mb() {
+		MockMvcTester mvc = MockMvcTester.create(MockMvcBuilders.standaloneSetup(new Probe())
+			.setCustomHandlerMapping(ProbeMapping::new)
+			.setControllerAdvice(new RequestBodyLimitAdvice())
+			.build());
 
-		assertThat(scope).as("the annotation of the advice").isNotNull();
-		assertThat(scope.value()).as("the packages").isEmpty();
-		assertThat(scope.basePackages()).as("the packages").isEmpty();
-		assertThat(scope.basePackageClasses()).as("the classes of the packages").isEmpty();
-		assertThat(scope.assignableTypes()).as("the types").isEmpty();
-		assertThat(scope.annotations()).as("the annotations").isEmpty();
+		assertThat(mvc.post().uri(Probe.PATH).contentType(MediaType.TEXT_PLAIN).content(text(LIMIT + 1)))
+			.as("the answer to a body 1 byte above the limit").hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(mvc.post().uri(Probe.PATH).contentType(MediaType.TEXT_PLAIN).content(text(LIMIT)))
+			.as("the answer to a body of exactly the limit").hasStatusOk().hasBodyTextEqualTo(String.valueOf(LIMIT));
 	}
 
 	private HttpInputMessage limited(InputStream body, HttpHeaders headers) throws IOException {
@@ -70,6 +82,38 @@ class RequestBodyLimitAdviceTest {
 
 		};
 		return advice.beforeBodyRead(message, null, Object.class, JacksonJsonHttpMessageConverter.class);
+	}
+
+	private static byte[] text(int size) {
+		byte[] text = new byte[size];
+		Arrays.fill(text, (byte) 'x');
+		return text;
+	}
+
+	/**
+	 * An endpoint with a body and no limit of its own, which answers with the length of the body. It has no stereotype
+	 * annotation, so that no component scan of an application test finds it; {@link ProbeMapping} maps it.
+	 */
+	static final class Probe {
+
+		static final String PATH = "/probe";
+
+		@PostMapping(PATH)
+		@ResponseBody
+		String take(@RequestBody String body) {
+			return String.valueOf(body.length());
+		}
+
+	}
+
+	/** The handler mapping of Spring MVC for {@link Probe} alone, which has no {@code @Controller}. */
+	private static final class ProbeMapping extends RequestMappingHandlerMapping {
+
+		@Override
+		protected boolean isHandler(Class<?> beanType) {
+			return beanType == Probe.class;
+		}
+
 	}
 
 	/** A body of 1 MB above the limit that counts the bytes that it gives, without an array of its size. */

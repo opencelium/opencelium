@@ -20,9 +20,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  * to the default handling as before.
  */
 @RestControllerAdvice
-final class FormTooLargeAdvice {
+final class ParameterRefusalAdvice {
 
-	private static final Log log = LogFactory.getLog(FormTooLargeAdvice.class);
+	private static final Log log = LogFactory.getLog(ParameterRefusalAdvice.class);
 
 	private static final String CODE = "body-too-large";
 

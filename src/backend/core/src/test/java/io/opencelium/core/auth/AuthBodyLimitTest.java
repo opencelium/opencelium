@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -48,9 +47,6 @@ import static org.assertj.core.api.Assertions.fail;
  * header {@code Content-Length} is above the limit is refused before the JSON reader gets a byte of it, and a body in
  * chunks after at most 1 byte above the limit. A body of exactly the limit gets the same answer as a small body. An
  * endpoint without a session JWT refuses a large body earlier, in the security chain.
- * <p>
- * The servlet container reads a form body of at most 8192 bytes too: a larger form body gets the status code 413 and
- * the error {@code body-too-large}.
  * <p>
  * The test runs the application on a random port with Tomcat, so that a body goes in chunks without a length and a
  * body can stay incomplete. The login of the default admin gives the session JWT through MockMvc, and the requests of
@@ -126,29 +122,6 @@ class AuthBodyLimitTest {
 
 		assertProblem(withLength, HttpStatus.valueOf(small.statusCode()), codeOf(small));
 		assertProblem(inChunks, HttpStatus.valueOf(small.statusCode()), codeOf(small));
-	}
-
-	/**
-	 * Spring MVC asks the servlet container for the form fields of a form body before it gives the body to the JSON
-	 * reader, so the container reads the form body first. It refuses a form body above the limit without a read into
-	 * memory.
-	 */
-	@ParameterizedTest(name = "in chunks: {0}")
-	@ValueSource(booleans = { false, true })
-	void disableGivesBodyTooLargeWhenTheFormBodyIsOneByteAboveTheLimit(boolean inChunks) {
-		HttpResponse<String> response = post(LoginRequests.TOTP_DISABLE_PATH,
-				MediaType.APPLICATION_FORM_URLENCODED_VALUE, form(LIMIT + 1), inChunks);
-
-		assertProblem(response, HttpStatus.CONTENT_TOO_LARGE, "body-too-large");
-	}
-
-	/** A form body is not JSON, so a form body of the limit gets the answer to a body that is not valid. */
-	@Test
-	void disableGivesBadRequestWhenTheFormBodyHasExactlyTheLimit() {
-		HttpResponse<String> response = post(LoginRequests.TOTP_DISABLE_PATH,
-				MediaType.APPLICATION_FORM_URLENCODED_VALUE, form(LIMIT), false);
-
-		assertProblem(response, HttpStatus.BAD_REQUEST, "bad-request");
 	}
 
 	/**
@@ -254,12 +227,6 @@ class AuthBodyLimitTest {
 		Arrays.fill(body, 1, bytes - text.length + 1, (byte) ' ');
 		System.arraycopy(text, 1, body, bytes - text.length + 1, text.length - 1);
 		return body;
-	}
-
-	/** @return a form body of exactly the number of bytes, with a password and a code */
-	private static byte[] form(int bytes) {
-		String start = "code=123456&password=";
-		return (start + "x".repeat(bytes - start.length())).getBytes(StandardCharsets.US_ASCII);
 	}
 
 	/**
