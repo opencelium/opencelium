@@ -22,16 +22,20 @@ import static org.assertj.core.api.Assertions.fail;
  * for the rest and gets no response; without such a filter, the worker answers 404 at once, because it has no
  * endpoint at the path.
  * <p>
+ * The test turns on the Spring Boot property of the form content filter, so it also proves that a configuration
+ * cannot turn that filter on again.
+ * <p>
  * The test runs the application on a random port with Tomcat and writes the request through a socket, so that the
  * body can stay incomplete.
  */
-@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
+		properties = "spring.mvc.formcontent.filter.enabled=true")
 class FormContentFilterTest {
 
 	/** The length that the request announces: far more than the part that the test sends. */
 	private static final int ANNOUNCED_LENGTH = 64 * 1_048_576;
 
-	private static final int SENT_LENGTH = 1024;
+	private static final int SENT_VALUE_LENGTH = 1024;
 
 	/** The time limit of the response: a request that waits for the rest of its body fails the test. */
 	private static final Duration TIMEOUT = Duration.ofSeconds(10);
@@ -40,13 +44,15 @@ class FormContentFilterTest {
 	int port;
 
 	@Test
-	void putWithAnIncompleteFormBodyGets404WithoutTheRestOfTheBody() throws IOException {
+	void putGets404WhenTheFormBodyIsIncomplete() throws IOException {
 		try (Socket socket = new Socket("127.0.0.1", port)) {
 			socket.setSoTimeout(Math.toIntExact(TIMEOUT.toMillis()));
 			OutputStream out = socket.getOutputStream();
-			out.write(("PUT /jobs/x HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/x-www-form-urlencoded\r\n"
-					+ "Content-Length: %d\r\n\r\n").formatted(ANNOUNCED_LENGTH).getBytes(StandardCharsets.US_ASCII));
-			out.write(("a=" + "x".repeat(SENT_LENGTH)).getBytes(StandardCharsets.US_ASCII));
+			out.write(("PUT /no-endpoint HTTP/1.1\r\nHost: localhost\r\n"
+					+ "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %d\r\n\r\n")
+				.formatted(ANNOUNCED_LENGTH)
+				.getBytes(StandardCharsets.US_ASCII));
+			out.write(("a=" + "x".repeat(SENT_VALUE_LENGTH)).getBytes(StandardCharsets.US_ASCII));
 			out.flush();
 
 			assertThat(statusLine(socket.getInputStream())).as("the status line of the response")
