@@ -18,7 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
   5. Send the same delete without the unknown invoker key: 204, and the list is empty.
 - **Size:** approximately 180 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): give the revision number of an invoker in the etag header
 - **Criteria:** IVE-04 (the read and sub-item 1; the test of sub-item 2 is in task 3)
