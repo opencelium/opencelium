@@ -1,7 +1,11 @@
 package io.opencelium.core.invoker.edit;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The merge of the body of a change of a part of an invoker into the JSON form of the stored invoker. The result is the
@@ -18,6 +22,15 @@ import java.util.Optional;
  */
 final class JsonFormMerge {
 
+	private static final String NAME = "name";
+
+	/** The parts that a {@code PATCH} body can name. */
+	private static final Set<String> PATCH_PARTS = Set.of(NAME, "description", "hint", "license", "tags");
+
+	private static final String OPERATIONS = "operations";
+
+	private static final String ID = "id";
+
 	private JsonFormMerge() {
 	}
 
@@ -28,7 +41,19 @@ final class JsonFormMerge {
 	 *         body has another field than the 5 parts, or {@code null} for the name, which an invoker must have
 	 */
 	static Optional<ChangeBody> patch(Map<String, Object> jsonForm, Map<String, Object> body) {
-		throw new UnsupportedOperationException("The merge of a PATCH body is not implemented yet.");
+		if (!PATCH_PARTS.containsAll(body.keySet()) || (body.containsKey(NAME) && body.get(NAME) == null)) {
+			return Optional.empty();
+		}
+		Map<String, Object> merged = new LinkedHashMap<>(jsonForm);
+		body.forEach((part, value) -> {
+			if (value == null) {
+				merged.remove(part);
+			}
+			else {
+				merged.put(part, value);
+			}
+		});
+		return Optional.of(new ChangeBody(merged));
 	}
 
 	/**
@@ -42,7 +67,32 @@ final class JsonFormMerge {
 	 */
 	static OperationMerge replaceOperation(Map<String, Object> jsonForm, String operationId,
 			Map<String, Object> operation) {
-		throw new UnsupportedOperationException("The merge of 1 operation is not implemented yet.");
+		int index = indexOf(jsonForm, operationId);
+		if (index < 0) {
+			return new OperationMerge.UnknownId();
+		}
+		Object bodyId = operation.get(ID);
+		if (bodyId != null && !operationId.equals(bodyId)) {
+			return new OperationMerge.OtherId();
+		}
+		List<Object> operations = new ArrayList<>((List<?>) jsonForm.get(OPERATIONS));
+		operations.set(index, operation);
+		Map<String, Object> merged = new LinkedHashMap<>(jsonForm);
+		merged.put(OPERATIONS, operations);
+		return new OperationMerge.Merged(new ChangeBody(merged));
+	}
+
+	/** @return the index of the operation with the operation ID in the array {@code operations}; -1 when none has it */
+	private static int indexOf(Map<String, Object> jsonForm, String operationId) {
+		if (!(jsonForm.get(OPERATIONS) instanceof List<?> operations)) {
+			return -1;
+		}
+		for (int index = 0; index < operations.size(); index++) {
+			if (operations.get(index) instanceof Map<?, ?> operation && operationId.equals(operation.get(ID))) {
+				return index;
+			}
+		}
+		return -1;
 	}
 
 }
