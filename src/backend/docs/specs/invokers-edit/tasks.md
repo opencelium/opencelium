@@ -9,18 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVE-08, IVE-09. **Status:** done
 
 ## Task 2: feat(core): give the revision number of an invoker in the etag header
-- **Criteria:** IVE-04 (the read and sub-item 1; the test of sub-item 2 is in task 3)
-- **Read:** plan: Interfaces and contracts, decision 3; architecture: section 7, decisions 19, 37
-- **Function:** The read of an invoker gives its revision number in the header `ETag`, and a replace through the upload changes it. The PR adds the record of plan decisions 3 and 5 to section 7, and the technical name "strong `ETag`" to the writing guide.
-- **Tests:** `store.InvokerRevisionIntegrationTest` (full application)
-- **Hand test:**
-  1. Log in as the admin and upload 1 invoker file.
-  2. Send `GET /api/invokers/{key}` with `curl -i`: the header `ETag` is `"1"`.
-  3. Upload the same file again with `replace=true`.
-  4. Read the invoker again: the header `ETag` is `"2"`.
-- **Size:** approximately 40 lines
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** IVE-04 (the read and sub-item 1). **Status:** done
 
 ## Task 3: feat(core): change the full invoker with the if-match header
 - **Criteria:** IVE-01, IVE-04 (sub-item 2), IVE-05, IVE-06, IVE-07, IVE-09 (the change of the full invoker)

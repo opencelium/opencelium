@@ -33,10 +33,10 @@ import io.opencelium.core.invoker.upload.InvokerFile;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
- * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers, the read of 1 invoker, the
- * lookup of the invokers of a download, and the delete of 1 invoker or of a list of invokers. An upload checks each
- * file in its order, and it keeps the invoker of each valid file with the OpenCelium user as its owner. Each invoker
- * gets its own invoker key. A file with errors, and a file above the limit of the setting
+ * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers, the read of 1 invoker with
+ * its revision number, the lookup of the invokers of a download, and the delete of 1 invoker or of a list of invokers.
+ * An upload checks each file in its order, and it keeps the invoker of each valid file with the OpenCelium user as its
+ * owner. Each invoker gets its own invoker key. A file with errors, and a file above the limit of the setting
  * {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next file.
  * <p>
  * The check converts an old invoker file, and each result of such a file tells so and holds the conversion warnings,
@@ -138,11 +138,13 @@ public final class InvokerService {
 	/**
 	 * @param owner the OpenCelium user who reads
 	 * @param key   the invoker key
-	 * @return the invoker model; nothing when no invoker has the key or when the OpenCelium user is not its owner
+	 * @return the invoker model with the revision number of the stored invoker; nothing when no invoker has the key or
+	 *         when the OpenCelium user is not its owner
 	 */
-	Optional<Invoker> read(UserPrincipal owner, String key) {
+	Optional<InvokerWithRevision> read(UserPrincipal owner, String key) {
 		return invokers.findOfOwner(key, owner.userId())
-			.map(stored -> InvokerStorageMapping.toInvoker(stored.invoker()));
+			.map(stored -> new InvokerWithRevision(InvokerStorageMapping.toInvoker(stored.invoker()),
+					stored.revision()));
 	}
 
 	/**
@@ -242,7 +244,7 @@ public final class InvokerService {
 
 	/** @throws NoSuchElementException when the invoker is gone since the first read */
 	private DownloadFile fileOf(UserPrincipal owner, InvokerIdentity identity, String fileName) {
-		return new DownloadFile(fileName, read(owner, identity.key()).orElseThrow());
+		return new DownloadFile(fileName, read(owner, identity.key()).orElseThrow().invoker());
 	}
 
 	private UploadResult upload(UserPrincipal owner, InvokerFile file, long maxFileBytes, boolean replace,

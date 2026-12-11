@@ -49,7 +49,7 @@ The feature package keeps the error codes, the check result and the setting `inv
    - b. Core compares the header `Content-Length` with the limit.
    - c. A fixed limit of the servlet container.
 
-   Recommended: a. A chunked body has no `Content-Length`, and the limit is a runtime setting (decisions 13, 37). Candidate for section 7 of the architecture document, in the record of decision 3 of this plan, as the spec asks.
+   Recommended: a. A chunked body has no `Content-Length`, and the limit is a runtime setting (decisions 13, 37).
 
 ## Interfaces and contracts
 
@@ -133,6 +133,6 @@ The full-application tests use `LocalMongo`, `MongoIntegrationTest`, `InvokerReq
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done.
 - The architecture document and the writing guide are updated when the plan changes them.
-- Section 7 of the architecture document has the record of decisions 3 and 5 of this plan.
+- Section 7 of the architecture document has the record of decision 3 of this plan.
 - Section 3.4 of the architecture document names the change and the delete in the blocks "Invoker storage", "Invoker check" and "REST API and WebSocket gateway".
 - The writing guide has the technical name "strong `ETag`" in the group Data (2).

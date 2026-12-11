@@ -127,7 +127,7 @@ Decisions 7, 11, 13, 15, 16, 18, 19, 20, 22, 23, 24 and 25 of the architecture d
 
 The invoker key, the owner and the invoker name depend on the new decision of the invokers spec. The invoker name also depends on the open decision on the indexes in the cloud mode.
 
-A new decision is necessary for the revision number and the limit `invokers.max-size-mb`. The architect agent drafts it.
+A new decision is necessary for the revision number. The architect agent drafts it.
 
 ## Open questions
 1. Which RBAC role do the endpoints of this feature need? Assumption until the answer comes: none, a session JWT is sufficient (assumption).

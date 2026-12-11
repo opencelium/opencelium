@@ -17,8 +17,9 @@
  * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
  * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers of an owner, finds
  * the invokers of a download, and deletes 1 invoker or a list of invokers of the owner. The list gives each invoker
- * with the username of its owner, which the service reads from the users feature. Its endpoints use the read for the
- * JSON form, and the download writes the XML file of each invoker with the entry of {@code xml}.</li>
+ * with the username of its owner, which the service reads from the users feature. The read gives the model of the
+ * invoker with its revision number. Its endpoints use the read for the JSON form and for the header {@code ETag}, and
+ * the download writes the XML file of each invoker with the entry of {@code xml}.</li>
  * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker.</li>
  * <li>{@code xml}, entry {@code InvokerXmlWriter}: writes the XML file of an invoker model.</li>
  * <li>{@code edit}, no entry for another part: the endpoints that delete 1 invoker or a list of invokers, and the reader
