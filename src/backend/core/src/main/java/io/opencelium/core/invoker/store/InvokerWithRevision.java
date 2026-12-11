@@ -10,7 +10,7 @@ import io.opencelium.common.invoker.Invoker;
  * @param invoker  the invoker model
  * @param revision the revision number of the stored invoker: 1 at the first upload, and each replace adds 1
  */
-record InvokerWithRevision(Invoker invoker, long revision) {
+public record InvokerWithRevision(Invoker invoker, long revision) {
 
 	@Override
 	public String toString() {

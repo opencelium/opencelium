@@ -30,6 +30,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.invoker.CheckErrorCode;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -52,7 +53,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * check error {@code invoker-too-large} in the field {@code errors}: the error is about the whole invoker, so its item
  * has no path and no line number. Core reads the limit at each change, so a change through the settings API applies to
  * the next change. The revision number comes before the size, so an old revision number with a body above the limit
- * gets 412. Each refused change keeps nothing.
+ * gets 412. The change of 1 operation with {@code PUT /api/invokers/{key}/operations/{id}} and the change of some parts
+ * with {@code PATCH /api/invokers/{key}} have the same limit for their body: 1 byte above it gets 413 and
+ * {@code invoker-too-large}. Each refused change keeps nothing.
  * <p>
  * The test runs the application on a random port with Tomcat, so that a body goes in chunks without a length. The
  * login, the upload, the read and the change of the setting go through MockMvc, and the changes through HTTP. Each
@@ -197,6 +200,40 @@ class InvokerChangeLimitsIntegrationTest {
 		InvokerChanges.assertUnchanged(mvc, owner, key, read);
 	}
 
+	/** The body is the JSON form of the second operation of the read with a new name, and spaces after it. */
+	@Test
+	void changeOperationGivesInvokerTooLargeAndKeepsNothingWhenTheBodyWithItsLengthIsOneByteAboveTheLimitOf1Mb()
+			throws Exception {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
+		setLimit(1);
+		ObjectNode operation = (ObjectNode) InvokerChanges.jsonOf(read.body()).get("operations").get(1).deepCopy();
+		operation.put("name", "Open a ticket");
+
+		HttpResponse<String> change = send(owner, "PUT", InvokerRequests.PATH + "/" + key + "/operations/createTicket",
+				MediaType.APPLICATION_JSON_VALUE, read.etag(), padded(operation.toString(), MB + 1), false);
+
+		assertProblem(change, HttpStatus.CONTENT_TOO_LARGE, "invoker-too-large");
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
+	/** The body is a valid merge patch of the description, and spaces after it. */
+	@Test
+	void patchGivesInvokerTooLargeAndKeepsNothingWhenTheBodyInChunksIsOneByteAboveTheLimitOf1Mb() throws Exception {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
+		setLimit(1);
+
+		HttpResponse<String> change = send(owner, "PATCH", InvokerRequests.PATH + "/" + key,
+				InvokerRequests.MERGE_PATCH_JSON.toString(), read.etag(),
+				padded("{\"description\": \"The tickets of the help desk.\"}", MB + 1), true);
+
+		assertProblem(change, HttpStatus.CONTENT_TOO_LARGE, "invoker-too-large");
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
 	private void setLimit(int megabytes) {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				SettingsRequests.changeBody(MAX_SIZE, String.valueOf(megabytes)));
@@ -211,15 +248,28 @@ class InvokerChangeLimitsIntegrationTest {
 	 */
 	private HttpResponse<String> change(LoggedInUser owner, String key, String ifMatch, byte[] body,
 			boolean inChunks) throws IOException, InterruptedException {
+		return send(owner, "PUT", InvokerRequests.PATH + "/" + key, MediaType.APPLICATION_JSON_VALUE, ifMatch, body,
+				inChunks);
+	}
+
+	/**
+	 * Sends the body as a change with the method to the path, with the session JWT of the owner, the media type and the
+	 * header {@code If-Match}.
+	 *
+	 * @param path     the path of the change, with each value of the path in a form that needs no URL escape
+	 * @param inChunks {@code true} to send the body without the header {@code Content-Length}
+	 */
+	private HttpResponse<String> send(LoggedInUser owner, String method, String path, String mediaType,
+			String ifMatch, byte[] body, boolean inChunks) throws IOException, InterruptedException {
 		HttpRequest.BodyPublisher publisher = inChunks
 				? HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))
 				: HttpRequest.BodyPublishers.ofByteArray(body);
-		return HTTP.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + InvokerRequests.PATH + "/" + key))
+		return HTTP.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
 			.timeout(TIMEOUT)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.sessionJwt())
-			.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType)
 			.header(HttpHeaders.IF_MATCH, ifMatch)
-			.PUT(publisher)
+			.method(method, publisher)
 			.build(), HttpResponse.BodyHandlers.ofString());
 	}
 

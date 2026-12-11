@@ -11,6 +11,7 @@ import java.util.Map;
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.InvokerFormat;
+import io.opencelium.common.invoker.Operation;
 import io.opencelium.core.invoker.XmlElement;
 
 /**
@@ -47,6 +48,15 @@ public final class InvokerJsonForm {
 	 */
 	public static Map<String, Object> of(Invoker invoker) {
 		return object(invoker);
+	}
+
+	/**
+	 * @param operation an operation of the model of a valid invoker
+	 * @return the fields of the JSON object of the operation, as the JSON form of the invoker has it in the array
+	 *         {@code operations}
+	 */
+	public static Map<String, Object> of(Operation operation) {
+		return object(operation);
 	}
 
 	/**

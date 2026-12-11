@@ -2,9 +2,11 @@ package io.opencelium.core.invoker.edit;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import com.fasterxml.jackson.annotation.JsonValue;
 import org.apache.commons.logging.Log;
@@ -15,12 +17,15 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.common.invoker.Invoker;
+import io.opencelium.common.invoker.Operation;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.CheckError;
@@ -39,6 +44,13 @@ import io.opencelium.core.invoker.store.InvokerService;
  * the error of the refusal, and a JSON form that breaks the check gets the error {@code invalid-invoker} with the field
  * {@code errors}: 1 item for each error, with the JSONPath of its part, its code and its message, and no line number.
  * <p>
+ * The change of 1 operation takes the operation ID in its path, the JSON form of the operation as its body, and the same
+ * header. Its response is the same, except that its body is the JSON form of the changed operation. The change of some
+ * parts is a {@code PATCH} request on the invoker: its body has some of the name, the description, the hint, the license
+ * text and the tags, with the media type {@code application/merge-patch+json} or {@code application/json}, and its
+ * response is the same as the response of the change of the full invoker. The JSONPath of an error is the path in the
+ * JSON form of the full invoker for each of the 3 changes.
+ * <p>
  * The delete of 1 invoker gets the error {@code invoker-not-found} for a key that no invoker has and for the key of the
  * invoker of another owner. The delete of a list takes the body {@code {"keys": ["<invoker key>", ...]}}; a body of
  * another form gets the error {@code invalid-delete-request}. A list with a key that no invoker of the OpenCelium user
@@ -53,7 +65,12 @@ class InvokerEditController {
 
 	private static final String KEY_PATH = PATH + "/{key}";
 
+	private static final String OPERATION_PATH = KEY_PATH + "/operations/{id}";
+
 	private static final String DELETE_PATH = PATH + "/delete";
+
+	/** The media type of a JSON merge patch, which a change of some parts also accepts besides JSON. */
+	private static final MediaType MERGE_PATCH_JSON = MediaType.parseMediaType("application/merge-patch+json");
 
 	private static final Log log = LogFactory.getLog(InvokerEditController.class);
 
@@ -80,20 +97,76 @@ class InvokerEditController {
 	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
 			@RequestHeader HttpHeaders headers, InputStream body) {
 		try {
-			return switch (changes.change(principal, key, ifMatch(headers), isJson(headers), body)) {
-				case ChangeResult.Changed changed -> ResponseEntity.ok()
-					.eTag(strongEntityTag(changed.revision()))
-					.body(new ChangedInvoker(InvokerJsonForm.of(changed.invoker())));
-				case ChangeResult.Invalid invalid -> InvokerError.INVALID_INVOKER
-					.responseWithErrors(invalid.errors().stream().map(InvokerEditController::errorField).toList());
-				case ChangeResult.Refused refused -> refused.error().response();
-			};
+			return respond(changes.change(principal, key, ifMatch(headers),
+					hasMediaType(headers, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
 		}
 		catch (IOException | RuntimeException failure) {
-			log.error("The change of an invoker failed with an exception of the class " + failure.getClass().getName()
-					+ ".");
-			return InvokerError.CHANGE_FAILED.response();
+			return failed(failure);
 		}
+	}
+
+	/**
+	 * The change of 1 operation: the path names the operation ID, and the body is the JSON form of the operation. The
+	 * response body is the JSON form of the changed operation. The method follows the rules of
+	 * {@link #change(UserPrincipal, String, HttpHeaders, InputStream)}.
+	 */
+	@PutMapping(OPERATION_PATH)
+	ResponseEntity<?> changeOperation(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
+			@PathVariable("id") String operationId, @RequestHeader HttpHeaders headers, InputStream body) {
+		try {
+			return respond(changes.changeOperation(principal, key, operationId, ifMatch(headers),
+					hasMediaType(headers, MediaType.APPLICATION_JSON), body),
+					invoker -> InvokerJsonForm.of(operationOf(invoker, operationId)));
+		}
+		catch (IOException | RuntimeException failure) {
+			return failed(failure);
+		}
+	}
+
+	/**
+	 * The change of some parts: the body is a JSON merge patch of the name, the description, the hint, the license text
+	 * and the tags. The method follows the rules of {@link #change(UserPrincipal, String, HttpHeaders, InputStream)}.
+	 */
+	@PatchMapping(KEY_PATH)
+	ResponseEntity<?> patch(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
+			@RequestHeader HttpHeaders headers, InputStream body) {
+		try {
+			return respond(changes.patch(principal, key, ifMatch(headers),
+					hasMediaType(headers, MERGE_PATCH_JSON, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
+		}
+		catch (IOException | RuntimeException failure) {
+			return failed(failure);
+		}
+	}
+
+	/**
+	 * @param changed the JSON form of the changed invoker, or of a part of it, for a result that core kept
+	 */
+	private static ResponseEntity<?> respond(ChangeResult result, Function<Invoker, Map<String, Object>> changed) {
+		return switch (result) {
+			case ChangeResult.Changed kept -> ResponseEntity.ok()
+				.eTag(strongEntityTag(kept.revision()))
+				.body(new ChangedForm(changed.apply(kept.invoker())));
+			case ChangeResult.Invalid invalid -> InvokerError.INVALID_INVOKER
+				.responseWithErrors(invalid.errors().stream().map(InvokerEditController::errorField).toList());
+			case ChangeResult.Refused refused -> refused.error().response();
+		};
+	}
+
+	/** The log line holds only the class of the exception, because the text of an exception can hold a value. */
+	private static ResponseEntity<?> failed(Exception failure) {
+		log.error("The change of an invoker failed with an exception of the class " + failure.getClass().getName()
+				+ ".");
+		return InvokerError.CHANGE_FAILED.response();
+	}
+
+	/** The operation with the operation ID: a change that core kept has it, because the check needs the ID. */
+	private static Operation operationOf(Invoker invoker, String operationId) {
+		return invoker.operations()
+			.stream()
+			.filter(operation -> operationId.equals(operation.id()))
+			.findFirst()
+			.orElseThrow();
 	}
 
 	/** The header {@code If-Match} as 1 value: a request with 2 header lines has the same meaning as a list in 1 line. */
@@ -102,10 +175,14 @@ class InvokerEditController {
 		return IfMatch.of(values == null ? null : String.join(", ", values));
 	}
 
-	/** A media type with a parameter, for example a character set, is also JSON. A media type that is not valid is not. */
-	private static boolean isJson(HttpHeaders headers) {
+	/**
+	 * A media type with a parameter, for example a character set, has the same type and subtype. A media type that is
+	 * not valid has none of the accepted ones.
+	 */
+	private static boolean hasMediaType(HttpHeaders headers, MediaType... accepted) {
 		try {
-			return MediaType.APPLICATION_JSON.equalsTypeAndSubtype(headers.getContentType());
+			MediaType type = headers.getContentType();
+			return Arrays.stream(accepted).anyMatch(each -> each.equalsTypeAndSubtype(type));
 		}
 		catch (InvalidMediaTypeException ex) {
 			return false;
@@ -117,7 +194,7 @@ class InvokerEditController {
 		return "\"" + revision + "\"";
 	}
 
-	/** An error of the check with the JSONPath of its part in the body, and no line number. */
+	/** An error of the check with the JSONPath of its part in the JSON form of the full invoker, and no line number. */
 	private static ErrorField errorField(CheckError error) {
 		return new ErrorField(null, error.path() == null ? null : InvokerJsonForm.jsonPath(error.path()),
 				error.code().code(), error.code().message());
@@ -146,17 +223,17 @@ class InvokerEditController {
 	}
 
 	/**
-	 * The JSON form of the changed invoker as the body of a response: the fields of the map are the JSON object. It is no
-	 * bare map, because Spring writes the text form of a body to the log, and the JSON form holds the values of the
-	 * body, which can be credentials.
+	 * The JSON form of the changed invoker, or of the changed operation, as the body of a response: the fields of the map
+	 * are the JSON object. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form
+	 * holds the values of the body, which can be credentials.
 	 *
-	 * @param invoker the fields of the JSON object of the invoker
+	 * @param form the fields of the JSON object
 	 */
-	record ChangedInvoker(@JsonValue Map<String, Object> invoker) {
+	record ChangedForm(@JsonValue Map<String, Object> form) {
 
 		@Override
 		public String toString() {
-			return "ChangedInvoker[invoker=present]";
+			return "ChangedForm[form=present]";
 		}
 
 	}

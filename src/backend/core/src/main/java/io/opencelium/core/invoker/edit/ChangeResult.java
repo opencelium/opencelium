@@ -7,8 +7,9 @@ import io.opencelium.core.invoker.CheckError;
 import io.opencelium.core.invoker.InvokerError;
 
 /**
- * The result of the change of the full invoker. The text of a result shows no model and no error, because a log line can
- * show it and the model holds each value of the body, which can be a credential.
+ * The result of a change of an invoker: the full invoker, 1 operation, or some parts. The text of a result shows no
+ * model and no error, because a log line can show it and the model holds each value of the body, which can be a
+ * credential.
  */
 sealed interface ChangeResult {
 

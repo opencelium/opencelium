@@ -1,7 +1,7 @@
 /**
  * The invokers: the check of an invoker file, the upload of invoker files, the list of the invokers of an owner, the
  * read of an invoker, the download of invokers as 1 XML file or 1 ZIP file of XML files, the change of the full invoker,
- * and the delete of invokers.
+ * of 1 operation or of some parts, and the delete of invokers.
  * <p>
  * This package holds what 2 or more parts of the feature use: the setting and the limits, the check result with its
  * error codes and its conversion warnings, the element tree of a file and the model that comes from it, the kind of a
@@ -26,10 +26,11 @@
  * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker, reads a JSON form into the
  * element tree of the invoker format, and gives the JSONPath of an element path.</li>
  * <li>{@code xml}, entry {@code InvokerXmlWriter}: writes the XML file of an invoker model.</li>
- * <li>{@code edit}, no entry for another part: the endpoints that change the full invoker and delete 1 invoker or a
- * list of invokers, the service that examines a change in its order, the reader of the header {@code If-Match}, and the
- * readers of the body of a change and of the body of the delete of a list. They use the entries of {@code check},
- * {@code json} and {@code store}.</li>
+ * <li>{@code edit}, no entry for another part: the endpoints that change the full invoker, 1 operation or some parts,
+ * and delete 1 invoker or a list of invokers, the service that examines a change in its order, the merge of the body of
+ * a change of 1 operation or of some parts into the JSON form of the stored invoker, the reader of the header
+ * {@code If-Match}, and the readers of the body of a change and of the body of the delete of a list. They use the
+ * entries of {@code check}, {@code json} and {@code store}.</li>
  * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

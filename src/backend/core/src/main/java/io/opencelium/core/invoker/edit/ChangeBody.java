@@ -12,10 +12,12 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The body of a change of the full invoker: 1 JSON object, the JSON form of the invoker. A body that is not JSON, that
- * is another JSON value than an object, that repeats a field, or that has text after the JSON value is no change body.
- * Each number is its exact decimal, so that a default value keeps each digit. The text of the record shows no field,
- * because a value of the body can be a credential.
+ * The body of a change: 1 JSON object. It is the JSON form of the invoker for a change of the full invoker, the JSON
+ * form of 1 operation for a change of 1 operation, and the parts to change for a {@code PATCH} request. The merge of a
+ * change of a part gives the JSON form of the full invoker as a change body too, as the input of the check. A body that
+ * is not JSON, that is another JSON value than an object, that repeats a field, or that has text after the JSON value
+ * is no change body. Each number is its exact decimal, so that a default value keeps each digit. The text of the record
+ * shows no field, because a value of the body can be a credential.
  *
  * @param fields the fields of the JSON object, as a JSON parser gives them: maps, lists, texts, numbers, booleans and
  *               {@code null}

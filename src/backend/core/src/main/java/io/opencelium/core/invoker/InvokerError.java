@@ -36,6 +36,18 @@ public enum InvokerError {
 	CHANGE_NOT_JSON(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
 			"The body must be the JSON form of an invoker with the media type application/json."),
 
+	/** The media type of the body of a change of 1 operation is not {@code application/json}. */
+	OPERATION_NOT_JSON(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
+			"The body must be the JSON form of an operation with the media type application/json."),
+
+	/**
+	 * The media type of the body of a {@code PATCH} request is neither {@code application/merge-patch+json} nor
+	 * {@code application/json}.
+	 */
+	PATCH_NOT_JSON(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
+			"The body must be a JSON merge patch with the media type application/merge-patch+json or"
+					+ " application/json."),
+
 	/**
 	 * The request of an upload is larger than the limit of the request. It has the code of {@link #ZIP_TOO_LARGE},
 	 * and the 2 differ in their text, because each text names the limit that the upload broke.
@@ -90,8 +102,40 @@ public enum InvokerError {
 			"The body of a change must be 1 JSON object, the JSON form of an invoker."),
 
 	/**
-	 * The JSON form of a change breaks the structure or a rule of the invoker format. The field {@value ERRORS_FIELD}
-	 * lists each error with the JSONPath of its part in the body, its code and its fixed message.
+	 * The body of a change of 1 operation is not 1 JSON object. It has the code of {@link #INVALID_CHANGE_BODY}, and the
+	 * 2 differ in their text, because each text names the body that the change needs.
+	 */
+	INVALID_OPERATION_BODY(HttpStatus.BAD_REQUEST, "invalid-change-body",
+			"The body of a change of 1 operation must be 1 JSON object, the JSON form of an operation."),
+
+	/**
+	 * The body of a {@code PATCH} request is not 1 JSON object, it has another field than the name, the description, the
+	 * hint, the license and the tags, or it has {@code null} for the name. It has the code of
+	 * {@link #INVALID_CHANGE_BODY}, and the 2 differ in their text, because each text names the body that the change
+	 * needs.
+	 */
+	INVALID_PATCH_BODY(HttpStatus.BAD_REQUEST, "invalid-change-body",
+			"The body of a PATCH request must be 1 JSON object with only these fields: name, description, hint,"
+					+ " license and tags. The name cannot be null."),
+
+	/**
+	 * The body of a change of 1 operation has another operation ID than the path. A change of 1 operation keeps the
+	 * operation ID.
+	 */
+	OPERATION_ID_MISMATCH(HttpStatus.BAD_REQUEST, "operation-id-mismatch",
+			"The operation ID in the body must be the operation ID in the path."),
+
+	/**
+	 * No operation of the invoker has the operation ID of the path. The ID of an authentication step is no operation ID
+	 * either, because an authentication step changes only with the full invoker.
+	 */
+	OPERATION_NOT_FOUND(HttpStatus.NOT_FOUND, "operation-not-found",
+			"The invoker has no operation with this operation ID."),
+
+	/**
+	 * The invoker that a change gives breaks the structure or a rule of the invoker format. The field
+	 * {@value ERRORS_FIELD} lists each error with the JSONPath of its part in the JSON form of the full invoker, its code
+	 * and its fixed message.
 	 */
 	INVALID_INVOKER(HttpStatus.BAD_REQUEST, "invalid-invoker",
 			"The invoker breaks the invoker format. The field errors lists each error with the JSONPath of its part."),
@@ -117,7 +161,7 @@ public enum InvokerError {
 					+ " permitted."),
 
 	/**
-	 * The change of the full invoker ended with an unexpected error. The text says nothing of the cause, because the
+	 * A change ended with an unexpected error. The text says nothing of the cause, because the
 	 * text of an exception can hold a value of the body. The change can be kept or not, so the HTTP client reads the
 	 * invoker again.
 	 */

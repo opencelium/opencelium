@@ -60,8 +60,8 @@ import io.opencelium.core.user.UsernameLookup;
  * file is due. A delete reaches the invokers of its owner only, so the invoker of another owner and a key that no
  * invoker has give the same result, and the service keeps no copy of a deleted invoker.
  * <p>
- * The operations {@link #revisionOf}, {@link #replace}, {@link #delete} and {@link #deleteMany} are public, because the
- * part {@code edit} uses them. The other operations are for the endpoints of this part.
+ * The operations {@link #read}, {@link #revisionOf}, {@link #replace}, {@link #delete} and {@link #deleteMany} are
+ * public, because the part {@code edit} uses them. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -147,7 +147,7 @@ public final class InvokerService {
 	 * @return the invoker model with the revision number of the stored invoker; nothing when no invoker has the key or
 	 *         when the OpenCelium user is not its owner
 	 */
-	Optional<InvokerWithRevision> read(UserPrincipal owner, String key) {
+	public Optional<InvokerWithRevision> read(UserPrincipal owner, String key) {
 		return invokers.findOfOwner(key, owner.userId())
 			.map(stored -> new InvokerWithRevision(InvokerStorageMapping.toInvoker(stored.invoker()),
 					stored.revision()));
