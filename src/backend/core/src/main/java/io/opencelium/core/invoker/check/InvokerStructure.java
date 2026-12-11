@@ -13,6 +13,7 @@ import java.util.regex.Pattern;
 import io.opencelium.common.invoker.InvokerFormat.Attribute;
 import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
+import io.opencelium.common.invoker.InvokerFormat.TextKind;
 import io.opencelium.common.invoker.InvokerFormat.Uniqueness;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.TypedValue;
@@ -22,15 +23,21 @@ import io.opencelium.core.invoker.CheckError;
 import io.opencelium.core.invoker.CheckErrorCode;
 import io.opencelium.core.invoker.CheckResult;
 import io.opencelium.core.invoker.ElementPaths;
+import io.opencelium.core.invoker.XmlCharacters;
 import io.opencelium.core.invoker.XmlElement;
 
 /**
  * The examination of the structure of an invoker file against the description of the format: an unknown or repeated
  * element, an unknown attribute, a missing mandatory element or attribute, a text in an element without a text, a value
- * outside its type, its format, its fixed list or its limits, and equal names, IDs or statuses on 1 level. The names of
- * the indexed fields of an array are not compared, because the indexes tell them apart. A child element is examined
- * against the description that its parent gives it, so the name of an authentication step is optional and the name of
- * an operation is mandatory. An attribute that can hold a whole number or a text accepts each text.
+ * outside its type, its format, its fixed list or its limits, a character that XML 1.0 cannot hold in a text or in the
+ * value of an attribute, and equal names, IDs or statuses on 1 level. The names of the indexed fields of an array are
+ * not compared, because the indexes tell them apart. A child element is examined against the description that its
+ * parent gives it, so the name of an authentication step is optional and the name of an operation is mandatory. An
+ * attribute that can hold a whole number or a text accepts each text.
+ * <p>
+ * The XML reader refuses a character that XML 1.0 cannot hold, so a file never has one. The element tree of a JSON
+ * form has no such reader, and a JSON text can hold the character, for example as the JSON escape of U+0001. The
+ * same error {@code invalid-value} names the text or the attribute then, in the order of the tree.
  * <p>
  * The errors are in the order of the file, and the examination stops at {@value CheckResult#MAX_ERRORS} errors. The
  * line of an error is the line of the element that it names, and the line of the parent for a missing element. An
@@ -79,7 +86,8 @@ final class InvokerStructure {
 			if (known.isEmpty()) {
 				add(errors, element.line(), attributePath, CheckErrorCode.UNKNOWN_ATTRIBUTE);
 			}
-			else if (!isValid(known.get(), element.attributeValue(i), element)) {
+			else if (!XmlCharacters.holdsOnly(element.attributeValue(i))
+					|| !isValid(known.get(), element.attributeValue(i), element)) {
 				add(errors, element.line(), attributePath, CheckErrorCode.INVALID_VALUE);
 			}
 		}
@@ -92,6 +100,10 @@ final class InvokerStructure {
 	}
 
 	private void examineText(XmlElement element, Element description, String path, List<CheckError> errors) {
+		if (description.text() != TextKind.NONE && !XmlCharacters.holdsOnly(element.text())) {
+			add(errors, element.line(), path, CheckErrorCode.INVALID_VALUE);
+			return;
+		}
 		switch (description.text()) {
 			case NONE -> {
 				if (element.hasText()) {

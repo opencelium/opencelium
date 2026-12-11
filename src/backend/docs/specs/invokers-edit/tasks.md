@@ -12,19 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** IVE-04 (the read and sub-item 1). **Status:** done
 
 ## Task 3: feat(core): change the full invoker with the if-match header
-- **Criteria:** IVE-01, IVE-04 (sub-item 2), IVE-05, IVE-06, IVE-07, IVE-09 (the change of the full invoker)
-- **Read:** plan: Approach, Modules and packages, decisions 1, 2, 5, Interfaces and contracts, Risks; architecture: 3.4, decisions 19, 23, 24, 37
-- **Function:** An owner sends the JSON form of a read back with changes, and the response gives the changed invoker and the next revision number. An old revision number, no header `If-Match`, a check error, a name in use and a large body get their error responses.
-- **Tests:** `json.InvokerJsonReaderTest` (unit), `json.JsonPathsTest` (unit), `edit.IfMatchTest` (unit), `edit.InvokerChangeIntegrationTest` (full application), `edit.InvokerChangeLimitsIntegrationTest` (full application)
-- **Hand test:**
-  1. Read 1 invoker with `curl -i`, and keep the body and the header `ETag`.
-  2. Change the description in the body, and send `PUT` with `If-Match`: 200 and the next `ETag`.
-  3. Send the same `PUT` again with the old `If-Match`: 412.
-  4. Send the `PUT` without `If-Match`: 428.
-  5. Give 2 operations the same ID, and send it with the new `If-Match`: 400 with the JSONPath.
-- **Size:** approximately 560 lines. Above 400: the seams of the plan are the parts `json`, `check`, `edit` and `store`. The JSON reader and the check of a tree have no caller without the change endpoint (CONTRIBUTING 5.3, point 2).
-- **Depends on:** tasks 1 and 2
-- **Status:** open
+- **Criteria:** IVE-01, IVE-04 (sub-item 2), IVE-05, IVE-06, IVE-07, IVE-09 (the change of the full invoker). **Status:** done
 
 ## Task 4: feat(core): change 1 operation or some parts of an invoker
 - **Criteria:** IVE-02, IVE-03, IVE-09 (these 2 changes)

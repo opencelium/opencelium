@@ -15,7 +15,9 @@ import io.opencelium.core.config.MultipartConfig;
  * the check result at the check, and its item at the upload. The download and the delete of a list with unknown invoker
  * keys have 1 more field in their response, {@value #KEYS_FIELD}, which names the unknown invoker keys of the request:
  * the HTTP client sent them, and they are no value of a file. The read and the delete of 1 unknown invoker key give the
- * same error without that field.
+ * same error without that field. The error of a change that breaks the check has the more field
+ * {@value #ERRORS_FIELD}, with 1 item for each error: its JSONPath, its code and its fixed message, and never a value of
+ * the body.
  */
 public enum InvokerError {
 
@@ -29,6 +31,10 @@ public enum InvokerError {
 	/** The media type of the body is not {@code application/xml} or {@code text/xml}. */
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
 			"The body must be an XML file with the media type application/xml or text/xml."),
+
+	/** The media type of the body of a change is not {@code application/json}. */
+	CHANGE_NOT_JSON(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
+			"The body must be the JSON form of an invoker with the media type application/json."),
 
 	/**
 	 * The request of an upload is larger than the limit of the request. It has the code of {@link #ZIP_TOO_LARGE},
@@ -76,6 +82,48 @@ public enum InvokerError {
 	 */
 	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
 
+	/**
+	 * The body of a change is not 1 JSON object: it is not JSON, it is another JSON value, it repeats a field, or it has
+	 * text after the JSON value.
+	 */
+	INVALID_CHANGE_BODY(HttpStatus.BAD_REQUEST, "invalid-change-body",
+			"The body of a change must be 1 JSON object, the JSON form of an invoker."),
+
+	/**
+	 * The JSON form of a change breaks the structure or a rule of the invoker format. The field {@value ERRORS_FIELD}
+	 * lists each error with the JSONPath of its part in the body, its code and its fixed message.
+	 */
+	INVALID_INVOKER(HttpStatus.BAD_REQUEST, "invalid-invoker",
+			"The invoker breaks the invoker format. The field errors lists each error with the JSONPath of its part."),
+
+	/**
+	 * A change gives the invoker name of another invoker of the OpenCelium user. The comparison is not case-sensitive,
+	 * and a change of only the case of the name of the same invoker is no conflict.
+	 */
+	INVOKER_NAME_IN_USE(HttpStatus.CONFLICT, "invoker-name-in-use",
+			"Another invoker of the OpenCelium user has this invoker name. The comparison is not case-sensitive."),
+
+	/**
+	 * The header {@code If-Match} of a change is not the revision number of the invoker: another revision number, a
+	 * weak entity tag, or an entity tag that is no revision number. Another write changed the invoker, or the header is
+	 * wrong. The invoker is not changed.
+	 */
+	REVISION_MISMATCH(HttpStatus.PRECONDITION_FAILED, "revision-mismatch",
+			"The header If-Match is not the revision number of the invoker. Read the invoker again."),
+
+	/** A change has no header {@code If-Match}, or the header is {@code *}. */
+	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
+			"A change needs the header If-Match with the revision number that the HTTP client read. The value * is not"
+					+ " permitted."),
+
+	/**
+	 * The change of the full invoker ended with an unexpected error. The text says nothing of the cause, because the
+	 * text of an exception can hold a value of the body. The change can be kept or not, so the HTTP client reads the
+	 * invoker again.
+	 */
+	CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "change-failed",
+			"The change of the invoker failed. Read the invoker again to see whether core kept the change."),
+
 	/** The body of a download is {@code {"all": true}}, and the OpenCelium user has no invoker. */
 	NO_INVOKERS(HttpStatus.NOT_FOUND, "no-invokers", "The OpenCelium user has no invoker."),
 
@@ -119,6 +167,8 @@ public enum InvokerError {
 
 	public static final String KEYS_FIELD = "keys";
 
+	public static final String ERRORS_FIELD = "errors";
+
 	private final HttpStatus status;
 
 	private final String code;
@@ -145,6 +195,17 @@ public enum InvokerError {
 	public ResponseEntity<ProblemDetail> response(List<String> keys) {
 		ProblemDetail problem = problem();
 		problem.setProperty(KEYS_FIELD, keys);
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}.
+	 *
+	 * @param errors the errors of the check of a change, in the order of the body
+	 */
+	public ResponseEntity<ProblemDetail> responseWithErrors(List<ErrorField> errors) {
+		ProblemDetail problem = problem();
+		problem.setProperty(ERRORS_FIELD, errors);
 		return ResponseEntity.status(status).body(problem);
 	}
 

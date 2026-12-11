@@ -13,27 +13,27 @@ import io.opencelium.core.invoker.ElementPaths;
 import io.opencelium.core.invoker.XmlElement;
 
 /**
- * The depth limit of a converted invoker. The XML reader stops at an element deeper than {@value InvokerFileParser#MAX_DEPTH}
- * levels, but it reads the old file, and the conversion makes a tree that is deeper than its old file: an old array gets
- * the element {@code items} 1 level below it. So the check applies the limit of the reader to the converted tree, before
+ * The depth limit of an element tree that the XML reader did not read: the tree of a converted invoker, and the tree of
+ * a JSON form. The XML reader stops at an element deeper than {@value InvokerFileParser#MAX_DEPTH} levels, but the
+ * conversion makes a tree that is deeper than its old file: an old array gets the element {@code items} 1 level below
+ * it. A JSON form has no reader that counts levels. So the check applies the limit of the reader to such a tree, before
  * the examination of its structure.
  * <p>
- * The error is the error of the reader: the first element that is deeper than the limit in the order of the file, with the
- * line of its old part, which the converted element keeps, and its element path in the converted invoker. The converted
- * tree has not been examined, so it can have an element that the format does not know. The path of such an element, and
- * of each element below it, has no position, as the structure check writes the path of an unknown element. The class is a
- * rule without state, input or output, and it keeps no text of the file.
+ * The error is the error of the reader: the first element that is deeper than the limit in the order of the tree, with
+ * its line, and its element path. The tree has not been examined, so it can have an element that the format does not
+ * know. The path of such an element, and of each element below it, has no position, as the structure check writes the
+ * path of an unknown element. The class is a rule without state, input or output, and it keeps no text of the tree.
  */
-final class ConvertedDepth {
+final class TreeDepth {
 
 	private final InvokerFormat format;
 
-	ConvertedDepth(InvokerFormat format) {
+	TreeDepth(InvokerFormat format) {
 		this.format = format;
 	}
 
 	/**
-	 * @param root the root element of a converted invoker
+	 * @param root the root element of a tree that the XML reader did not read
 	 * @return the error of the first element deeper than the limit, with the root element at the level 1; empty when no
 	 *         element is that deep
 	 */

@@ -93,6 +93,7 @@ The invokers-access spec keeps this order. A delete examines no header `If-Match
 | `invoker-too-large` | 413 | The body is larger than `invokers.max-size-mb` |
 | `unsupported-media-type` | 415 | Decision 4 of this plan |
 | `revision-required` | 428 | IVE-05, sub-item 2 |
+| `change-failed` | 500 | A change stops with an unexpected error. The log line names only the class of the exception |
 
 A result above the limit is the check error `invoker-too-large` in the field `errors` of `invalid-invoker`.
 

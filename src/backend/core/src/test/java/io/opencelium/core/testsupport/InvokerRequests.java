@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
  * request, the list of the invokers, the read of an invoker by its invoker key, the download of invokers by their
- * invoker keys, the delete of 1 invoker or of a list of invokers, and the check of an invoker file.
+ * invoker keys, the change of the full invoker, the delete of 1 invoker or of a list of invokers, and the check of an
+ * invoker file.
  */
 public final class InvokerRequests {
 
@@ -151,6 +152,34 @@ public final class InvokerRequests {
 	public static MvcTestResult deleteWithBody(MockMvcTester mvc, String sessionJwt, String body) {
 		return mvc.post().uri(DELETE_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * A change of the full invoker with the invoker key: the body is the JSON form of the invoker with the media type
+	 * {@code application/json}, and the session JWT is the bearer token.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, for example {@code "1"} with the quotes; {@code null}
+	 *                for a request without the header
+	 */
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			String body) {
+		return change(mvc, sessionJwt, key, ifMatch, MediaType.APPLICATION_JSON, body);
+	}
+
+	/**
+	 * A change of the full invoker as {@link #change(MockMvcTester, String, String, String, String)} sends it, with
+	 * the media type, also a media type that is not JSON.
+	 */
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			MediaType mediaType, String body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.put().uri(PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(mediaType)
+			.content(body);
+		if (ifMatch != null) {
+			request.header(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		return request.exchange();
 	}
 
 	/** A check of the invoker file, with the session JWT as the bearer token. */

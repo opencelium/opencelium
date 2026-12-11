@@ -10,11 +10,14 @@ import java.util.Map;
 
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Invoker;
+import io.opencelium.common.invoker.InvokerFormat;
+import io.opencelium.core.invoker.XmlElement;
 
 /**
- * The JSON form of an invoker model, as the tree of maps, lists and values that the REST API writes. The fields have
- * the names of the record components, in their order. A part that the model does not have is not in the JSON form; an
- * empty list is an empty array. A decimal keeps each digit, so that a number of the file is not rounded.
+ * The JSON form of an invoker model, as the tree of maps, lists and values that the REST API writes, and the read of a
+ * JSON form back into the element tree of the invoker format. The fields have the names of the record components, in
+ * their order. A part that the model does not have is not in the JSON form; an empty list is an empty array. A decimal
+ * keeps each digit, so that a number of the file is not rounded.
  * <p>
  * The shape of a body, the field {@code schema} of a request or a response, is followed by the field {@code body}: the
  * sample body that {@link SampleBody} builds from the shape. The sample is no component of the model, because the
@@ -35,9 +38,6 @@ public final class InvokerJsonForm {
 
 	};
 
-	/** The field of a request and of a response that holds the sample body. */
-	private static final String SAMPLE_BODY = "body";
-
 	private InvokerJsonForm() {
 	}
 
@@ -49,6 +49,28 @@ public final class InvokerJsonForm {
 		return object(invoker);
 	}
 
+	/**
+	 * Reads a JSON form into the element tree of the invoker format, so that the check can examine it like a file. The
+	 * sample body and the fields {@code key}, {@code owner} and {@code icon} are not read, and the reader judges no value:
+	 * the check gives the errors.
+	 *
+	 * @param jsonForm the fields of the JSON object of an invoker, as a JSON parser gives them: maps, lists, texts,
+	 *                 numbers that are exact decimals, booleans and {@code null}
+	 * @return the root element of the tree
+	 */
+	public static XmlElement read(Map<String, Object> jsonForm) {
+		return InvokerJsonReader.read(InvokerFormat.version1(), jsonForm);
+	}
+
+	/**
+	 * @param elementPath the element path of an error of the check of a tree that {@link #read} made, in the XPath form
+	 * @return the JSONPath of the part in the JSON form, with array indexes from 0, for example
+	 *         {@code $.operations[1].id}
+	 */
+	public static String jsonPath(String elementPath) {
+		return JsonPaths.of(InvokerFormat.version1(), elementPath);
+	}
+
 	private static Map<String, Object> object(Record model) {
 		Map<String, Object> fields = new LinkedHashMap<>();
 		for (Component component : COMPONENTS.get(model.getClass())) {
@@ -56,7 +78,7 @@ public final class InvokerJsonForm {
 			if (value != null) {
 				fields.put(component.name(), json(value));
 				if (value instanceof Body body) {
-					SampleBody.of(body).ifPresent(sample -> fields.put(SAMPLE_BODY, sample));
+					SampleBody.of(body).ifPresent(sample -> fields.put(JsonFields.SAMPLE_BODY, sample));
 				}
 			}
 		}

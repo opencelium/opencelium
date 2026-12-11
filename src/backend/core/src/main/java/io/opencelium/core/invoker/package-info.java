@@ -1,14 +1,16 @@
 /**
  * The invokers: the check of an invoker file, the upload of invoker files, the list of the invokers of an owner, the
- * read of an invoker, the download of invokers as 1 XML file or 1 ZIP file of XML files, and the delete of invokers.
+ * read of an invoker, the download of invokers as 1 XML file or 1 ZIP file of XML files, the change of the full invoker,
+ * and the delete of invokers.
  * <p>
  * This package holds what 2 or more parts of the feature use: the setting and the limits, the check result with its
  * error codes and its conversion warnings, the element tree of a file and the model that comes from it, the kind of a
- * body, the text of a default value, and the error responses. Each part is in a sub-package, and this package uses none
- * of them. Another part uses only the entry class of a part:
+ * body, the text of a default value, the character rule of XML 1.0, and the error responses. Each part is in a
+ * sub-package, and this package uses none of them. Another part uses only the entry class of a part:
  * <ul>
  * <li>{@code check}, entry {@code InvokerCheckService}: reads 1 invoker file, converts an old invoker file, examines
- * its structure, and builds its model.</li>
+ * its structure, and builds its model. It also examines the element tree of a JSON form, which has no file, with the
+ * same structure check, rules and size limit, and with the depth limit that the XML reader has.</li>
  * <li>{@code legacy}, entry {@code LegacyInvokerConverter}: makes the element tree of an invoker of the current format
  * from the element tree of an old invoker file, and gives the conversion warnings. A second pass removes the
  * paginations of the converted invoker that break a rule, and chooses its test operation, with the rules.</li>
@@ -19,11 +21,15 @@
  * the invokers of a download, and deletes 1 invoker or a list of invokers of the owner. The list gives each invoker
  * with the username of its owner, which the service reads from the users feature. The read gives the model of the
  * invoker with its revision number. Its endpoints use the read for the JSON form and for the header {@code ETag}, and
- * the download writes the XML file of each invoker with the entry of {@code xml}.</li>
- * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker.</li>
+ * the download writes the XML file of each invoker with the entry of {@code xml}. The replace of the parts of an
+ * invoker is 1 conditional update on the revision number, and its result tells what it did.</li>
+ * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker, reads a JSON form into the
+ * element tree of the invoker format, and gives the JSONPath of an element path.</li>
  * <li>{@code xml}, entry {@code InvokerXmlWriter}: writes the XML file of an invoker model.</li>
- * <li>{@code edit}, no entry for another part: the endpoints that delete 1 invoker or a list of invokers, and the reader
- * of the body of the delete of a list. They use the entry of {@code store}.</li>
+ * <li>{@code edit}, no entry for another part: the endpoints that change the full invoker and delete 1 invoker or a
+ * list of invokers, the service that examines a change in its order, the reader of the header {@code If-Match}, and the
+ * readers of the body of a change and of the body of the delete of a list. They use the entries of {@code check},
+ * {@code json} and {@code store}.</li>
  * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

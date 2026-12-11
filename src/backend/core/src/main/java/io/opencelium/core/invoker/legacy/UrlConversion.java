@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import io.opencelium.core.invoker.XmlCharacters;
 import io.opencelium.core.invoker.XmlElement;
 
 /**
@@ -218,13 +219,7 @@ final class UrlConversion {
 		catch (IllegalArgumentException incorrectSequence) {
 			return null;
 		}
-		return decoded.codePoints().allMatch(UrlConversion::isXmlCharacter) ? decoded : null;
-	}
-
-	/** @return {@code true} for a character that XML 1.0 can hold: tab, line feed, carriage return, and the ranges */
-	private static boolean isXmlCharacter(int character) {
-		return character == 0x9 || character == 0xA || character == 0xD || character >= 0x20 && character <= 0xD7FF
-				|| character >= 0xE000 && character <= 0xFFFD || character >= 0x10000 && character <= 0x10FFFF;
+		return XmlCharacters.holdsOnly(decoded) ? decoded : null;
 	}
 
 	/** @return the index of the first {@code ?} that is outside a placeholder; -1 when the text has none */

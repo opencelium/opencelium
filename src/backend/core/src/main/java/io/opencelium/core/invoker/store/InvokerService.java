@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -43,6 +44,11 @@ import io.opencelium.core.user.UsernameLookup;
  * also when the result is {@link UploadResult.Invalid}. The warning about an invoker name in use comes after them in the
  * same list.
  * <p>
+ * The revision number of an invoker is 1 at the first upload, and each replace of its parts adds 1. A change of the
+ * parts of an invoker is 1 conditional replace on the invoker key, the owner and the revision number that the caller
+ * read, so of 2 changes with the same revision number only 1 matches. It gives the new invoker name as it is, never with
+ * a number.
+ * <p>
  * The invoker names of 1 owner are unique, not case-sensitive. A file with an invoker name that the owner uses already
  * gets the name with {@code _} and the lowest available number, and the warning. When the upload permits a replace, the
  * file replaces the invoker of the owner with that name instead, and the invoker keeps its invoker key. A file of the
@@ -54,8 +60,8 @@ import io.opencelium.core.user.UsernameLookup;
  * file is due. A delete reaches the invokers of its owner only, so the invoker of another owner and a key that no
  * invoker has give the same result, and the service keeps no copy of a deleted invoker.
  * <p>
- * The operations {@link #delete} and {@link #deleteMany} are public, because the part {@code edit} uses them. The other
- * operations are for the endpoints of this part.
+ * The operations {@link #revisionOf}, {@link #replace}, {@link #delete} and {@link #deleteMany} are public, because the
+ * part {@code edit} uses them. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -145,6 +151,44 @@ public final class InvokerService {
 		return invokers.findOfOwner(key, owner.userId())
 			.map(stored -> new InvokerWithRevision(InvokerStorageMapping.toInvoker(stored.invoker()),
 					stored.revision()));
+	}
+
+	/**
+	 * @param owner the OpenCelium user who changes the invoker
+	 * @param key   the invoker key
+	 * @return the revision number of the stored invoker; nothing when no invoker has the key or when the OpenCelium user
+	 *         is not its owner
+	 */
+	public OptionalLong revisionOf(UserPrincipal owner, String key) {
+		return invokers.findRevisionOfOwner(key, owner.userId());
+	}
+
+	/**
+	 * Replaces the parts of the invoker, with its invoker name and its name key, in 1 conditional update: only when the
+	 * OpenCelium user is its owner and its revision number is the given one. The invoker keeps its invoker key, its
+	 * owner and its ACL entries. The name key changes with the name, and the unique index of the owner refuses a name
+	 * key of another invoker, so a name in use needs no lookup before the write. When no invoker matches, a count with
+	 * the same access condition tells whether the invoker is gone or another write changed it.
+	 *
+	 * @param owner    the OpenCelium user who changes the invoker
+	 * @param key      the invoker key
+	 * @param revision the revision number that the caller read
+	 * @param model    the invoker model of a valid change
+	 * @return what the replace did; nothing is replaced for any result but {@link ReplaceResult.Replaced}
+	 */
+	public ReplaceResult replace(UserPrincipal owner, String key, long revision, Invoker model) {
+		InvokerDocument replacement = new InvokerDocument(key, owner.tenantId().value(), owner.userId(), model.name(),
+				InvokerNames.nameKey(model.name()), revision + 1, List.of(), InvokerStorageMapping.toDocument(model));
+		try {
+			if (invokers.replace(replacement)) {
+				return new ReplaceResult.Replaced(revision + 1);
+			}
+		}
+		catch (DuplicateKeyException duplicate) {
+			return new ReplaceResult.NameInUse();
+		}
+		return invokers.countOfOwnerByKeys(List.of(key), owner.userId()) > 0 ? new ReplaceResult.OtherRevision()
+				: new ReplaceResult.UnknownKey();
 	}
 
 	/**
