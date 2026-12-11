@@ -15,10 +15,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
- * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A read gives an
- * invoker only to its owner: the condition on the owner is part of the method, and no caller can leave it out. A read
- * of the invoker keys and the invoker names gives only these 2 fields, and a read of the summaries gives only the
- * fields of the list, so that the parts of the invokers stay in the database.
+ * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A read and a
+ * delete reach an invoker only for its owner: the condition on the owner is part of the method, and no caller can
+ * leave it out. A read of the invoker keys and the invoker names gives only these 2 fields, and a read of the
+ * summaries gives only the fields of the list, so that the parts of the invokers stay in the database.
  */
 @Repository
 class InvokerRepository {
@@ -134,11 +134,39 @@ class InvokerRepository {
 	 *         key that no invoker has and the key of the invoker of another owner give nothing
 	 */
 	List<InvokerIdentity> findIdentitiesOfOwnerByKeys(Collection<String> keys, String ownerId) {
-		Criteria ofOwner = where(InvokerDocument.ID).in(keys).and(InvokerDocument.OWNER).is(ownerId);
-		return documents.findFields(InvokerDocument.class, ofOwner, Sort.unsorted(), InvokerDocument.NAME)
+		return documents.findFields(InvokerDocument.class, ofOwnerByKeys(keys, ownerId), Sort.unsorted(),
+				InvokerDocument.NAME)
 			.stream()
 			.map(InvokerIdentity::of)
 			.toList();
+	}
+
+	/**
+	 * @param keys    the invoker keys
+	 * @param ownerId the ID of the OpenCelium user
+	 * @return the number of invokers of the owner among the keys; a key that no invoker has and the key of the invoker
+	 *         of another owner count nothing
+	 */
+	long countOfOwnerByKeys(Collection<String> keys, String ownerId) {
+		return documents.count(InvokerDocument.class, ofOwnerByKeys(keys, ownerId));
+	}
+
+	/**
+	 * Deletes the invokers of the owner among the keys in 1 conditional delete, with the same condition as
+	 * {@link #countOfOwnerByKeys} and {@link #findIdentitiesOfOwnerByKeys}: the invokers of other owners and the keys
+	 * that no invoker has stay out of it. The 3 share 1 condition, so a failed count always finds an unknown key.
+	 *
+	 * @param keys    the invoker keys
+	 * @param ownerId the ID of the OpenCelium user who deletes
+	 * @return the number of deleted invokers; less than the number of keys for a key that no invoker has, for the invoker
+	 *         of another owner, and for an invoker that another delete removed first
+	 */
+	long deleteOfOwnerByKeys(Collection<String> keys, String ownerId) {
+		return documents.delete(InvokerDocument.class, ofOwnerByKeys(keys, ownerId));
+	}
+
+	private static Criteria ofOwnerByKeys(Collection<String> keys, String ownerId) {
+		return where(InvokerDocument.ID).in(keys).and(InvokerDocument.OWNER).is(ownerId);
 	}
 
 }

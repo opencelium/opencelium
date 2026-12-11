@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.store;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -32,11 +33,11 @@ import io.opencelium.core.invoker.upload.InvokerFile;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
- * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers, the read of 1 invoker, and
- * the lookup of the invokers of a download. An upload checks each file in its order, and it keeps the invoker of each
- * valid file with the OpenCelium user as its owner. Each invoker gets its own invoker key. A file with errors, and a
- * file above the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload
- * of the next file.
+ * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers, the read of 1 invoker, the
+ * lookup of the invokers of a download, and the delete of 1 invoker or of a list of invokers. An upload checks each
+ * file in its order, and it keeps the invoker of each valid file with the OpenCelium user as its owner. Each invoker
+ * gets its own invoker key. A file with errors, and a file above the limit of the setting
+ * {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next file.
  * <p>
  * The check converts an old invoker file, and each result of such a file tells so and holds the conversion warnings,
  * also when the result is {@link UploadResult.Invalid}. The warning about an invoker name in use comes after them in the
@@ -50,10 +51,14 @@ import io.opencelium.core.user.UsernameLookup;
  * {@value #MAX_TRIES} tries. A read gives an invoker only to its owner, so the invoker of another owner and a key that
  * no invoker has give the same result. A download finds each invoker before it gives a result, so that a key that no
  * invoker of the owner has stops it before the response has a byte, and it reads the model of an invoker only when its
- * file is due.
+ * file is due. A delete reaches the invokers of its owner only, so the invoker of another owner and a key that no
+ * invoker has give the same result, and the service keeps no copy of a deleted invoker.
+ * <p>
+ * The operations {@link #delete} and {@link #deleteMany} are public, because the part {@code edit} uses them. The other
+ * operations are for the endpoints of this part.
  */
 @Service
-final class InvokerService {
+public final class InvokerService {
 
 	/** The number of random bytes of an invoker key: 128 bits. */
 	private static final int KEY_BYTES = 16;
@@ -138,6 +143,43 @@ final class InvokerService {
 	Optional<Invoker> read(UserPrincipal owner, String key) {
 		return invokers.findOfOwner(key, owner.userId())
 			.map(stored -> InvokerStorageMapping.toInvoker(stored.invoker()));
+	}
+
+	/**
+	 * Deletes the invoker with the key in 1 conditional delete, only when the OpenCelium user is its owner.
+	 *
+	 * @param owner the OpenCelium user who deletes
+	 * @param key   the invoker key
+	 * @return {@code true} when the service deleted the invoker; {@code false} when no invoker has the key, when the
+	 *         OpenCelium user is not its owner, and when another delete removed it first
+	 */
+	public boolean delete(UserPrincipal owner, String key) {
+		return invokers.deleteOfOwnerByKeys(List.of(key), owner.userId()) > 0;
+	}
+
+	/**
+	 * Deletes the invokers with the keys. A key that the list names 2 times counts 1 time. The service counts the
+	 * invokers of the owner with all keys first: when 1 key has no invoker of the owner, it deletes nothing and names
+	 * each such key. Else it deletes with the same condition as the count, without a transaction. When another delete
+	 * removes an invoker of the list between the count and the delete, the invoker is gone as the owner asked, and the
+	 * result is the same.
+	 *
+	 * @param owner the OpenCelium user who deletes
+	 * @param keys  the invoker keys
+	 * @return the keys that no invoker of the owner has, each 1 time, in the order of the list; empty when the
+	 *         service deleted each invoker
+	 */
+	public List<String> deleteMany(UserPrincipal owner, Collection<String> keys) {
+		List<String> distinct = List.copyOf(new LinkedHashSet<>(keys));
+		if (invokers.countOfOwnerByKeys(distinct, owner.userId()) == distinct.size()) {
+			invokers.deleteOfOwnerByKeys(distinct, owner.userId());
+			return List.of();
+		}
+		Set<String> found = invokers.findIdentitiesOfOwnerByKeys(distinct, owner.userId())
+			.stream()
+			.map(InvokerIdentity::key)
+			.collect(Collectors.toSet());
+		return distinct.stream().filter(key -> !found.contains(key)).toList();
 	}
 
 	/**

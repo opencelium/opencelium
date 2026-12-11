@@ -6,19 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): delete 1 invoker or a list of invokers
-- **Criteria:** IVE-08, IVE-09 (the delete; the test of a change is in tasks 3 and 4)
-- **Read:** plan: Modules and packages, Interfaces and contracts; architecture: 3.4, decisions 7, 15, 16, 19, 23
-- **Function:** An owner deletes 1 invoker or a list of invokers through the REST API, and a deleted invoker is gone from the list and the read. The PR adds the delete to the block "Invoker storage" of the architecture document.
-- **Tests:** `edit.DeleteRequestTest` (unit), `edit.InvokerDeleteIntegrationTest` (full application)
-- **Hand test:**
-  1. Log in as the admin and upload 3 invoker files.
-  2. Send `DELETE /api/invokers/{key}` with the first invoker key: 204.
-  3. Send `GET /api/invokers/{key}` with that invoker key: 404.
-  4. Send `POST /api/invokers/delete` with the 2 other invoker keys and 1 unknown invoker key: 404 names it.
-  5. Send the same delete without the unknown invoker key: 204, and the list is empty.
-- **Size:** approximately 180 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** IVE-08, IVE-09. **Status:** done
 
 ## Task 2: feat(core): give the revision number of an invoker in the etag header
 - **Criteria:** IVE-04 (the read and sub-item 1; the test of sub-item 2 is in task 3)

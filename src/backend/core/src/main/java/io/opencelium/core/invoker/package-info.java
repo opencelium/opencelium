@@ -1,6 +1,6 @@
 /**
  * The invokers: the check of an invoker file, the upload of invoker files, the list of the invokers of an owner, the
- * read of an invoker, and the download of invokers as 1 XML file or 1 ZIP file of XML files.
+ * read of an invoker, the download of invokers as 1 XML file or 1 ZIP file of XML files, and the delete of invokers.
  * <p>
  * This package holds what 2 or more parts of the feature use: the setting and the limits, the check result with its
  * error codes and its conversion warnings, the element tree of a file and the model that comes from it, the kind of a
@@ -15,12 +15,14 @@
  * <li>{@code rules}, entry {@code InvokerRules}: examines the model against the rules of the format, and tells whether
  * an operation can be the test operation and whether its pagination breaks a rule.</li>
  * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
- * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers of an owner, and finds
- * the invokers of a download. The list gives each invoker with the username of its owner, which the service reads from
- * the users feature. Its endpoints use the read for the JSON form, and the download writes the XML file of each invoker
- * with the entry of {@code xml}.</li>
+ * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers of an owner, finds
+ * the invokers of a download, and deletes 1 invoker or a list of invokers of the owner. The list gives each invoker
+ * with the username of its owner, which the service reads from the users feature. Its endpoints use the read for the
+ * JSON form, and the download writes the XML file of each invoker with the entry of {@code xml}.</li>
  * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker.</li>
  * <li>{@code xml}, entry {@code InvokerXmlWriter}: writes the XML file of an invoker model.</li>
+ * <li>{@code edit}, no entry for another part: the endpoints that delete 1 invoker or a list of invokers, and the reader
+ * of the body of the delete of a list. They use the entry of {@code store}.</li>
  * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
