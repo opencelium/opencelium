@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.store;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -66,6 +67,9 @@ class InvokerRepository {
 	 * @param replacement the invoker with the key of the stored invoker and the next revision
 	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker matches the condition, for
 	 *         example after another replace of the same invoker
+	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the name key of
+	 *                                                       the replacement is the name key of another invoker of the
+	 *                                                       owner; nothing is replaced
 	 */
 	boolean replace(InvokerDocument replacement) {
 		return documents.update(InvokerDocument.class,
@@ -87,6 +91,23 @@ class InvokerRepository {
 	Optional<InvokerDocument> findOfOwner(String key, String ownerId) {
 		return documents.findOne(InvokerDocument.class,
 				where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId));
+	}
+
+	/**
+	 * Reads only the revision number, so that the parts of the invoker stay in the database.
+	 *
+	 * @param key     the invoker key
+	 * @param ownerId the ID of the OpenCelium user who reads
+	 * @return the revision number of the invoker with the key when the OpenCelium user is its owner; nothing for a key
+	 *         that no invoker has and for the invoker of another owner
+	 */
+	OptionalLong findRevisionOfOwner(String key, String ownerId) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId),
+					Sort.unsorted(), InvokerDocument.REVISION)
+			.stream()
+			.mapToLong(fields -> fields.get(InvokerDocument.REVISION, Number.class).longValue())
+			.findFirst();
 	}
 
 	/**

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -39,7 +40,9 @@ import static org.mockito.Mockito.when;
  * <p>
  * A JSON form that breaks the structure or a rule of the format gets each error, and the element path of the error
  * gives the JSONPath of the part of the JSON form. The depth limit of the XML reader applies to the tree before the
- * structure: a JSON form with an element deeper than 64 levels gets only the error {@code too-deep}.
+ * structure: a JSON form with an element deeper than 64 levels gets only the error {@code too-deep}. A text with a
+ * character that XML 1.0 cannot hold gets the error {@code invalid-value} at its part. The JSONPath of an error names
+ * the field of the JSON form: the field {@code test} of the invoker, and an unknown field with exactly its key.
  */
 class InvokerJsonReaderTest {
 
@@ -301,6 +304,174 @@ class InvokerJsonReaderTest {
 			.containsExactly(new Found(firstTooDeep, CheckErrorCode.TOO_DEEP));
 	}
 
+	/**
+	 * XML 1.0 has no place for these characters, so a file with one of them is no well-formed XML, and the download of
+	 * the invoker would give a broken file. The text goes into the JSON form as a JSON parser gives it: a parser gives a
+	 * lone surrogate of an escape such as {@code \uD800} as it is.
+	 */
+	@ParameterizedTest(name = "U+{0}")
+	@ValueSource(strings = { "0000", "0001", "0008", "000B", "000C", "000E", "001F", "D800", "DFFF", "FFFE", "FFFF" })
+	void readGivesATreeWhoseCheckGivesInvalidValueWhenTheDescriptionHasACharacterThatXmlCannotHold(String codeUnit) {
+		Map<String, Object> jsonForm = mapOf(exampleJsonForm());
+		jsonForm.put("description", "a" + (char) Integer.parseInt(codeUnit, 16) + "b");
+
+		List<Found> errors = errorsOf(jsonForm);
+
+		assertThat(errors).as("the errors of a description with U+%s", codeUnit)
+			.contains(new Found("$.description", CheckErrorCode.INVALID_VALUE));
+	}
+
+	/**
+	 * The error names the part with the character: a text of an element with only a text is its field, an attribute
+	 * is its field, and the text of another element is the object of the element.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("partsWithACharacterThatXmlCannotHold")
+	void readGivesATreeWhoseCheckGivesInvalidValueAtThePartWhenAPartHasACharacterThatXmlCannotHold(String description,
+			Consumer<ObjectNode> change, String jsonPath) {
+		ObjectNode jsonForm = exampleJsonForm();
+		change.accept(jsonForm);
+
+		List<Found> errors = errorsOf(jsonForm);
+
+		assertThat(errors).as("the errors of %s", description)
+			.contains(new Found(jsonPath, CheckErrorCode.INVALID_VALUE));
+	}
+
+	static Stream<Arguments> partsWithACharacterThatXmlCannotHold() {
+		return Stream.of(
+				arguments("a form feed in the license", (Consumer<ObjectNode>) form -> form.put("license", "a\fb"),
+						"$.license"),
+				arguments("U+0001 in the description",
+						(Consumer<ObjectNode>) form -> form.put("description", "a\u0001b"), "$.description"),
+				arguments("U+0001 in the name of an operation",
+						(Consumer<ObjectNode>) form -> object(form, "/operations/0").put("name", "Get\u0001a ticket"),
+						"$.operations[0].name"),
+				arguments("U+FFFE in an attribute of an error condition",
+						(Consumer<ObjectNode>) form -> object(form, "/operations/0/responses/0/errorIfs/1")
+							.put("contains", "Invalid\uFFFEsession"),
+						"$.operations[0].responses[0].errorIfs[1].contains"),
+				arguments("U+0001 in the value of a header",
+						(Consumer<ObjectNode>) form -> object(form, "/operations/0/request/headers/0").put("value",
+								"{apiKey}\u0001"),
+						"$.operations[0].request.headers[0]"));
+	}
+
+	/** XML 1.0 holds a tab, a line feed and a carriage return in a text. */
+	@Test
+	void readGivesAValidTreeWithTheTextWhenTheDescriptionHasATabALineFeedAndACarriageReturn() {
+		ObjectNode jsonForm = exampleJsonForm();
+		jsonForm.put("description", "a\tb\nc\rd");
+
+		CheckResult result = check.check(InvokerJsonReader.read(FORMAT, mapOf(jsonForm)));
+
+		assertThat(result.errors()).as("the errors").isEmpty();
+		assertThat(result.invoker().description()).as("the description").isEqualTo("a\tb\nc\rd");
+	}
+
+	/**
+	 * The field {@code test} is an attribute of the element {@code operations} in the element tree, and a field of the
+	 * invoker in the JSON form. An object or an array is no value of an attribute, so it is an unknown element, and its
+	 * error names the field of the invoker.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{}", "[]", "{\"id\": \"getTicket\"}", "[\"getTicket\"]" })
+	void readGivesATreeWhoseCheckNamesTheFieldTestOfTheInvokerWhenTheTestIsAnObjectOrAnArray(String test) {
+		ObjectNode jsonForm = exampleJsonForm();
+		jsonForm.set("test", EXACT.readTree(test));
+
+		List<Found> errors = errorsOf(jsonForm);
+
+		assertThat(errors).as("the errors of the test %s", test)
+			.contains(new Found("$.test", CheckErrorCode.UNKNOWN_ELEMENT));
+	}
+
+	/**
+	 * An unknown field can have any key. The JSONPath names exactly that key, in the bracket form when the key is no
+	 * plain name: a {@code /}, a {@code @} at the start, a position {@code [n]} at the end, a {@code .}, a quote and a
+	 * space are part of the key.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("specialKeys")
+	void readGivesATreeWhoseCheckNamesExactlyTheKeyWhenAnUnknownFieldOfTheInvokerHasASpecialKey(String key,
+			String jsonPath) {
+		ObjectNode jsonForm = exampleJsonForm();
+		jsonForm.put(key, 1);
+
+		List<Found> errors = errorsOf(jsonForm);
+
+		assertThat(errors).as("the errors of the field %s", key)
+			.contains(new Found(jsonPath, CheckErrorCode.UNKNOWN_ELEMENT));
+	}
+
+	static Stream<Arguments> specialKeys() {
+		return Stream.of(arguments("a/b", "$['a/b']"), arguments("@x", "$['@x']"), arguments("x[3]", "$['x[3]']"),
+				arguments("a.b", "$['a.b']"), arguments("it's", "$['it\\'s']"), arguments("a b", "$['a b']"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("specialKeysOfAnOperation")
+	void readGivesATreeWhoseCheckNamesExactlyTheKeyWhenAnUnknownFieldOfAnOperationHasASpecialKey(String key,
+			String jsonPath) {
+		ObjectNode jsonForm = exampleJsonForm();
+		object(jsonForm, "/operations/0").put(key, 1);
+
+		List<Found> errors = errorsOf(jsonForm);
+
+		assertThat(errors).as("the errors of the field %s", key)
+			.contains(new Found(jsonPath, CheckErrorCode.UNKNOWN_ELEMENT));
+	}
+
+	static Stream<Arguments> specialKeysOfAnOperation() {
+		return Stream.of(arguments("a/b", "$.operations[0]['a/b']"), arguments("@x", "$.operations[0]['@x']"),
+				arguments("x[3]", "$.operations[0]['x[3]']"));
+	}
+
+	/**
+	 * The key of an unknown field can be the name of an element of the format at that place, for example {@code field}
+	 * next to the array {@code fields}. The field is still unknown, and its error names exactly its key: the key is no
+	 * field, error condition, operation or tag. An object at the place of the array of a list, for example
+	 * {@code operations} or {@code tags}, has its keys at the place of the array, so the key {@code operation} of the
+	 * object {@code operations} is at {@code $.operations.operation}.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("unknownFieldsWithTheNameOfAnElement")
+	void readGivesATreeWhoseCheckNamesTheKeyAsAnUnknownFieldWhenTheKeyIsTheNameOfAnElementOfTheFormat(
+			String description, Consumer<ObjectNode> change, String jsonPath) {
+		ObjectNode jsonForm = exampleJsonForm();
+		change.accept(jsonForm);
+
+		List<Found> errors = errorsOf(jsonForm);
+
+		assertThat(errors).as("the errors of %s", description)
+			.contains(new Found(jsonPath, CheckErrorCode.UNKNOWN_ELEMENT));
+	}
+
+	static Stream<Arguments> unknownFieldsWithTheNameOfAnElement() {
+		return Stream.of(
+				arguments("the key field in a body",
+						(Consumer<ObjectNode>) form -> object(form, "/operations/1/request/schema").putObject("field")
+							.put("name", "note"),
+						"$.operations[1].request.schema.field"),
+				arguments("the key field in a field",
+						(Consumer<ObjectNode>) form -> object(form, "/operations/1/request/schema/fields/0")
+							.putObject("field").put("name", "note"),
+						"$.operations[1].request.schema.fields[0].field"),
+				arguments("the key field in items",
+						(Consumer<ObjectNode>) form -> object(form, "/operations/0/responses/0/schema/fields/1/items")
+							.putObject("field").put("name", "note"),
+						"$.operations[0].responses[0].schema.fields[1].items.field"),
+				arguments("the key errorIf in a response",
+						(Consumer<ObjectNode>) form -> object(form, "/operations/0/responses/0").putObject("errorIf")
+							.put("contains", "Invalid session"),
+						"$.operations[0].responses[0].errorIf"),
+				arguments("the key operation in an object of operations",
+						(Consumer<ObjectNode>) form -> form.putObject("operations").put("operation", 1),
+						"$.operations.operation"),
+				arguments("the key tag in an object of tags",
+						(Consumer<ObjectNode>) form -> form.putObject("tags").put("tag", "crm"), "$.tags.tag"));
+	}
+
 	private void assertValidWithTheModel(CheckResult result, Invoker model, String description) {
 		assertThat(result.errors()).as("the errors of %s", description).isEmpty();
 		assertThat(InvokerJsonForm.of(result.invoker())).as("the model of %s", description)
@@ -312,7 +483,12 @@ class InvokerJsonReaderTest {
 	 * has no element path, and it keeps no JSONPath.
 	 */
 	private List<Found> errorsOf(ObjectNode jsonForm) {
-		return check.check(InvokerJsonReader.read(FORMAT, mapOf(jsonForm))).errors().stream()
+		return errorsOf(mapOf(jsonForm));
+	}
+
+	/** The errors as {@link #errorsOf(ObjectNode)} gives them, for a JSON form as a JSON parser gives it. */
+	private List<Found> errorsOf(Map<String, Object> jsonForm) {
+		return check.check(InvokerJsonReader.read(FORMAT, jsonForm)).errors().stream()
 			.map(error -> new Found(error.path() == null ? null : JsonPaths.of(FORMAT, error.path()), error.code()))
 			.toList();
 	}

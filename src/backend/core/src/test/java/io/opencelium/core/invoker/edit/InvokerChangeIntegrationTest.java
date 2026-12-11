@@ -65,7 +65,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * gets 412. Of changes with the same revision number at the same time, core keeps 1.
  * <p>
  * A change that breaks the check gets 400 and {@code invalid-invoker}, with each error in the field {@code errors}: its
- * JSONPath, its code and its message, and no line number. A body that is not a JSON object gets 400 and
+ * JSONPath, its code and its message, and no line number; a text with a character that XML 1.0 cannot hold breaks the
+ * check too. A body that is not a JSON object gets 400 and
  * {@code invalid-change-body}. A body whose media type is not {@code application/json} gets 415 and
  * {@code unsupported-media-type}; a parameter of the media type, for example the character set, is permitted. No log
  * line shows a value of the body. A new invoker name that another invoker of the owner has, not case-sensitive, gets 409 and {@code invoker-name-in-use}; a change of only the case of the same name,
@@ -336,8 +337,9 @@ class InvokerChangeIntegrationTest {
 	}
 
 	/**
-	 * 2 operations with the same ID break the structure, and a header {@code Content-Type} in a request breaks a rule.
-	 * Each error has only its JSONPath, its code and its fixed message.
+	 * 2 operations with the same ID and a method outside the list break the structure. The rules examine only a
+	 * correct structure, the same as at the upload, so the 2 structure errors are the errors of the response. Each
+	 * error has only its JSONPath, its code and its fixed message.
 	 */
 	@Test
 	void changeGivesInvalidInvokerWithTheJsonPathOfEachErrorAndKeepsNothingWhenTheBodyBreaksTheCheck()
@@ -346,9 +348,7 @@ class InvokerChangeIntegrationTest {
 		String key = InvokerChanges.uploadExample(mvc, owner);
 		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
 		ObjectNode jsonForm = InvokerChanges.jsonOf(withDuplicateOperationId(read.body()));
-		((ArrayNode) jsonForm.at("/operations/0/request/headers")).addObject()
-			.put("name", "Content-Type")
-			.put("value", "application/json");
+		object(jsonForm, "/operations/0/request").put("method", "FETCH");
 
 		MvcTestResult change = InvokerRequests.change(mvc, owner.sessionJwt(), key, read.etag(), jsonForm.toString());
 
@@ -356,9 +356,50 @@ class InvokerChangeIntegrationTest {
 		List<Map<String, Object>> errors = JsonPath.read(LoginRequests.bodyOf(change), "$.errors");
 		assertThat(errors).as("the errors").contains(
 				error("$.operations[1].id", CheckErrorCode.DUPLICATE_VALUE),
-				error("$.operations[0].request.headers[1]", CheckErrorCode.CONTENT_TYPE_HEADER_NOT_ALLOWED));
+				error("$.operations[0].request.method", CheckErrorCode.INVALID_VALUE));
 		assertThat(errors).as("the fields of each error")
 			.allSatisfy(item -> assertThat(item).containsOnlyKeys("path", "code", "message"));
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
+	/**
+	 * XML 1.0 has no place for U+0001, so the same text in a file is no well-formed XML, and a download of the changed
+	 * invoker would give a broken file.
+	 */
+	@Test
+	void changeGivesInvalidInvokerWithInvalidValueAndKeepsNothingWhenTheDescriptionHasACharacterThatXmlCannotHold()
+			throws JSONException {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
+
+		MvcTestResult change = InvokerRequests.change(mvc, owner.sessionJwt(), key, read.etag(),
+				InvokerChanges.withDescription(read.body(), "The tickets\u0001 of the help desk."));
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-invoker");
+		List<Map<String, Object>> errors = JsonPath.read(LoginRequests.bodyOf(change), "$.errors");
+		assertThat(errors).as("the errors").contains(error("$.description", CheckErrorCode.INVALID_VALUE));
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
+	/**
+	 * The tags are an array of texts. An object with the key {@code tag} is no tag, so core keeps no tag of it and loses
+	 * no text: the key is an unknown field at the place of the array.
+	 */
+	@Test
+	void changeGivesInvalidInvokerWithUnknownElementAndKeepsNothingWhenTheTagsAreAnObjectWithTheKeyTag()
+			throws JSONException {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
+		ObjectNode jsonForm = InvokerChanges.jsonOf(read.body());
+		jsonForm.putObject("tags").put("tag", "crm");
+
+		MvcTestResult change = InvokerRequests.change(mvc, owner.sessionJwt(), key, read.etag(), jsonForm.toString());
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-invoker");
+		List<Map<String, Object>> errors = JsonPath.read(LoginRequests.bodyOf(change), "$.errors");
+		assertThat(errors).as("the errors").contains(error("$.tags.tag", CheckErrorCode.UNKNOWN_ELEMENT));
 		InvokerChanges.assertUnchanged(mvc, owner, key, read);
 	}
 

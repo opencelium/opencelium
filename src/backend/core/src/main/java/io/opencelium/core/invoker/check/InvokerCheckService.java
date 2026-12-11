@@ -36,6 +36,9 @@ import io.opencelium.core.settings.SettingReader;
  * error {@code too-deep}, and no other error, before its structure is examined. The error has the line of the old part
  * of that element and its element path in the converted invoker.
  * <p>
+ * The element tree of a JSON form has the same check as a file, except that it has no XML reader: the depth limit, the
+ * structure, the rules and the size limit of the XML form apply to the tree itself.
+ * <p>
  * The removal of a pagination that breaks a rule, and the choice of the test operation, are the rules of the conversion
  * that need the check. The check gives the model of the converted invoker to the converter, which asks the rules
  * whether the pagination of an operation breaks a rule, and which operation a connector test can execute. The converted
@@ -56,7 +59,7 @@ public final class InvokerCheckService {
 
 	private final InvokerRules rules = new InvokerRules(InvokerFormat.version1());
 
-	private final ConvertedDepth depth = new ConvertedDepth(InvokerFormat.version1());
+	private final TreeDepth depth = new TreeDepth(InvokerFormat.version1());
 
 	private final LegacyInvokerConverter converter = new LegacyInvokerConverter();
 
@@ -90,13 +93,19 @@ public final class InvokerCheckService {
 	/**
 	 * The check of the element tree of an invoker that does not come from a file, for example from its JSON form: the
 	 * depth limit of the XML reader before the structure, then the structure, the rules, and the size limit of the XML
-	 * form of a valid model. The limit is read from the database at each call.
+	 * form of a valid model. A tree that is too deep has the error {@code too-deep} and no other error. The limit is read
+	 * from the database at each call. An element of a JSON form has no line, so the line of an error means nothing.
 	 *
 	 * @param root the root element of the tree
 	 * @return the check result of the tree
 	 */
 	public CheckResult check(XmlElement root) {
-		throw new UnsupportedOperationException("The check of an element tree is not implemented yet.");
+		Optional<CheckError> tooDeep = depth.examine(root);
+		if (tooDeep.isPresent()) {
+			return CheckResult.invalid(List.of(tooDeep.get()));
+		}
+		CheckResult checked = examination(root).result();
+		return checked.valid() && XmlFormSize.of(checked.invoker()) > maxFileBytes() ? tooLarge() : checked;
 	}
 
 	/**
