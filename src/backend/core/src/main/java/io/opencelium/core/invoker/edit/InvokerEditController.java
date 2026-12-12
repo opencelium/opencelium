@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.CheckError;
 import io.opencelium.core.invoker.ErrorField;
@@ -35,8 +36,14 @@ import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.store.InvokerService;
 
 /**
- * The endpoints that change and remove the invokers of an OpenCelium user. Each endpoint makes 1 call of a service, which
- * holds the rules, and changes the result into a response. A session JWT is sufficient.
+ * The endpoints that change and remove the invokers that an OpenCelium user can use. Each endpoint makes 1 call of a
+ * service, which holds the rules, and changes the result into a response. A session JWT is sufficient. A change needs
+ * the access level {@code edit} on the invoker, and a delete needs the access level {@code delete}. An OpenCelium user
+ * without an access level on an invoker gets the same response as for a key that no invoker has. An access level that
+ * is too low is a refusal of the access control, and the endpoint gives it to the access-denied handler of the security
+ * chain, which answers it with the status code 403 and the error {@code access-denied}. The change handles an
+ * unexpected error as {@code change-failed}, but it hands the refusal on, so that the refusal never becomes
+ * {@code change-failed}.
  * <p>
  * The change of the full invoker takes the JSON form of the invoker as its body and the revision number that the HTTP
  * client read in the header {@code If-Match}, for example {@code "7"}. The response has the status code 200, the JSON
@@ -51,12 +58,14 @@ import io.opencelium.core.invoker.store.InvokerService;
  * response is the same as the response of the change of the full invoker. The JSONPath of an error is the path in the
  * JSON form of the full invoker for each of the 3 changes.
  * <p>
- * The delete of 1 invoker gets the error {@code invoker-not-found} for a key that no invoker has and for the key of the
- * invoker of another owner. The delete of a list takes the body {@code {"keys": ["<invoker key>", ...]}}; a body of
- * another form gets the error {@code invalid-delete-request}. A list with a key that no invoker of the OpenCelium user
- * has deletes no invoker and gets the error {@code invoker-not-found}, with the unknown keys in the field
- * {@code keys}, the same as for a key of the invoker of another owner. A delete gives the status code 204 without a
- * body.
+ * The delete of 1 invoker gets the error {@code invoker-not-found} for a key that no invoker has and for the key of an
+ * invoker without an access level for the OpenCelium user. The delete of a list takes the body
+ * {@code {"keys": ["<invoker key>", ...]}}; a body of another form gets the error {@code invalid-delete-request}. A
+ * list with a key that no invoker has, or that the OpenCelium user has no access level on, deletes no invoker and gets
+ * the error {@code invoker-not-found}, with these keys in the field {@code keys}. Else a list with an invoker that the
+ * OpenCelium user has an access level below {@code delete} on deletes no invoker and gets the error
+ * {@code access-denied}, with the keys of these invokers in the field {@code keys}. A delete gives the status code 204
+ * without a body.
  */
 @RestController
 class InvokerEditController {
@@ -96,13 +105,8 @@ class InvokerEditController {
 	@PutMapping(KEY_PATH)
 	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
 			@RequestHeader HttpHeaders headers, InputStream body) {
-		try {
-			return respond(changes.change(principal, key, ifMatch(headers),
-					hasMediaType(headers, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
-		}
-		catch (IOException | RuntimeException failure) {
-			return failed(failure);
-		}
+		return answer(() -> changes.change(principal, key, ifMatch(headers),
+				hasMediaType(headers, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
 	}
 
 	/**
@@ -113,14 +117,9 @@ class InvokerEditController {
 	@PutMapping(OPERATION_PATH)
 	ResponseEntity<?> changeOperation(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
 			@PathVariable("id") String operationId, @RequestHeader HttpHeaders headers, InputStream body) {
-		try {
-			return respond(changes.changeOperation(principal, key, operationId, ifMatch(headers),
-					hasMediaType(headers, MediaType.APPLICATION_JSON), body),
-					invoker -> InvokerJsonForm.of(operationOf(invoker, operationId)));
-		}
-		catch (IOException | RuntimeException failure) {
-			return failed(failure);
-		}
+		return answer(() -> changes.changeOperation(principal, key, operationId, ifMatch(headers),
+				hasMediaType(headers, MediaType.APPLICATION_JSON), body),
+				invoker -> InvokerJsonForm.of(operationOf(invoker, operationId)));
 	}
 
 	/**
@@ -130,9 +129,25 @@ class InvokerEditController {
 	@PatchMapping(KEY_PATH)
 	ResponseEntity<?> patch(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
 			@RequestHeader HttpHeaders headers, InputStream body) {
+		return answer(() -> changes.patch(principal, key, ifMatch(headers),
+				hasMediaType(headers, MERGE_PATCH_JSON, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
+	}
+
+	/**
+	 * Runs the change and gives its response, also the form of a change that core kept. An unexpected error of the
+	 * change, or of the form of its response, is the response {@code change-failed}. Only the refusal of the access
+	 * control, which the result holds, leaves the handling of that error: the access-denied handler of the security
+	 * chain writes its response.
+	 *
+	 * @param changed the JSON form of the changed invoker, or of a part of it, for a result that core kept
+	 * @throws ResourceAccessDeniedException for a change that the access control refused
+	 */
+	private static ResponseEntity<?> answer(ChangeCall change, Function<Invoker, Map<String, Object>> changed) {
 		try {
-			return respond(changes.patch(principal, key, ifMatch(headers),
-					hasMediaType(headers, MERGE_PATCH_JSON, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
+			return respond(change.run(), changed);
+		}
+		catch (ResourceAccessDeniedException refusal) {
+			throw refusal;
 		}
 		catch (IOException | RuntimeException failure) {
 			return failed(failure);
@@ -141,6 +156,8 @@ class InvokerEditController {
 
 	/**
 	 * @param changed the JSON form of the changed invoker, or of a part of it, for a result that core kept
+	 * @throws ResourceAccessDeniedException for a change that the access control refused: the access-denied handler of
+	 *                                       the security chain writes the response
 	 */
 	private static ResponseEntity<?> respond(ChangeResult result, Function<Invoker, Map<String, Object>> changed) {
 		return switch (result) {
@@ -150,7 +167,16 @@ class InvokerEditController {
 			case ChangeResult.Invalid invalid -> InvokerError.INVALID_INVOKER
 				.responseWithErrors(invalid.errors().stream().map(InvokerEditController::errorField).toList());
 			case ChangeResult.Refused refused -> refused.error().response();
+			case ChangeResult.Denied denied -> throw denied.refusal();
 		};
+	}
+
+	/** The call of 1 change of the service, with the checked exception of the read of its body. */
+	@FunctionalInterface
+	private interface ChangeCall {
+
+		ChangeResult run() throws IOException;
+
 	}
 
 	/** The log line holds only the class of the exception, because the text of an exception can hold a value. */

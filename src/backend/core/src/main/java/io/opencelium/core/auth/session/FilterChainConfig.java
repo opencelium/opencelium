@@ -38,6 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.OpenEndpoint;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 
 /**
  * The 3 security filter chains of core. The login-code chain accepts a request to the exchange endpoint only with a
@@ -153,10 +154,17 @@ class FilterChainConfig {
 
 	/**
 	 * The answer to a request that a permission rule refuses: the status code 403 and the error {@code access-denied}
-	 * in the problem-details form, the same form as the errors that an endpoint writes.
+	 * in the problem-details form, the same form as the errors that an endpoint writes. The refusal of a request on a
+	 * list of resources names the refused keys, and the answer has them in the field {@code keys}.
 	 */
 	private static AccessDeniedHandler denial(JsonMapper problems) {
-		return (request, response, refusal) -> writeProblem(problems, AuthError.ACCESS_DENIED, request, response);
+		return (request, response, refusal) -> {
+			ProblemDetail problem = AuthError.ACCESS_DENIED.problem();
+			if (refusal instanceof ResourceAccessDeniedException refused && !refused.keys().isEmpty()) {
+				problem.setProperty(AuthError.KEYS_FIELD, refused.keys());
+			}
+			writeProblem(problems, problem, request, response);
+		};
 	}
 
 	/**
@@ -237,7 +245,12 @@ class FilterChainConfig {
 	/** Writes the error as the response; the path of the request is the instance of the problem detail. */
 	private static void writeProblem(JsonMapper problems, AuthError error, HttpServletRequest request,
 			HttpServletResponse response) throws IOException {
-		ProblemDetail problem = error.problem();
+		writeProblem(problems, error.problem(), request, response);
+	}
+
+	/** Writes the problem detail as the response; the path of the request is its instance. */
+	private static void writeProblem(JsonMapper problems, ProblemDetail problem, HttpServletRequest request,
+			HttpServletResponse response) throws IOException {
 		problem.setInstance(URI.create(request.getRequestURI()));
 		response.setStatus(problem.getStatus());
 		response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);

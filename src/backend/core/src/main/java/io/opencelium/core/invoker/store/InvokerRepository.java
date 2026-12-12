@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -22,17 +21,18 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
  * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A condition that
  * limits an operation to the invokers that a caller can reach is part of the method, and no caller can leave it out.
- * The read for the edit part and the delete reach an invoker only for its owner. The list, the read of 1 invoker, and
- * the download reach the invokers that the access condition of the access control matches for the user ID that the
- * caller gives: the database returns nothing for an invoker without an access level, so that its model never leaves
- * the database, as for a key that no invoker has, and then the service asks the access control for the access level
- * of each invoker. The 1 exception is the read and the write of the ACL entries, which reach an invoker of any owner,
- * because the service examines the access level first, with the owner and the ACL entries that it reads. A read of
- * the invoker keys and the invoker names gives only these 2 fields, and a read of the summaries gives only the fields
- * of the list, so that the parts of the invokers stay in the database. A list is in the order of the name keys, and the
- * invoker key breaks a tie, so that the list and the download of all invokers have 1 order. The write of the ACL
- * entries replaces the whole list, only when the stored list is still the list that the caller read, and it never
- * changes the revision number.
+ * The upload reaches an invoker only for its owner. The list, the read of 1 invoker, the download, the change and the
+ * delete reach the invokers that the access condition of the access control matches for the user ID that the caller
+ * gives: the database returns nothing for an invoker without an access level, so that its model never leaves the
+ * database, as for a key that no invoker has, and the write changes nothing of it. The service then asks the access
+ * control for the access level of each invoker that a read gives. The 1 exception is the read and the write of the
+ * ACL entries, which reach an invoker of any owner, because the service examines the access level first, with the
+ * owner and the ACL entries that it reads. A read of the invoker keys and the invoker names gives only these 2 fields,
+ * a read of the revision number gives only the access rule and the revision number, and a read of the summaries gives
+ * only the fields of the list, so that the parts of the invokers stay in the database. A list is in the order of the
+ * name keys, and the invoker key breaks a tie, so that the list and the download of all invokers have 1 order. The
+ * write of the ACL entries replaces the whole list, only when the stored list is still the list that the caller read,
+ * and it never changes the revision number. A change of the parts keeps the owner and the ACL entries.
  */
 @Repository
 class InvokerRepository {
@@ -82,7 +82,7 @@ class InvokerRepository {
 	/**
 	 * Replaces the invoker name, the name key, the revision and the parts of the invoker with the key of the
 	 * replacement, in 1 conditional update: only when the owner of the replacement is its owner and its stored revision
-	 * is 1 less than the revision of the replacement.
+	 * is 1 less than the revision of the replacement. The ACL entries stay.
 	 *
 	 * @param replacement the invoker with the key of the stored invoker and the next revision
 	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker matches the condition, for
@@ -96,21 +96,40 @@ class InvokerRepository {
 				where(InvokerDocument.ID).is(replacement.id())
 					.and(InvokerDocument.OWNER).is(replacement.owner())
 					.and(InvokerDocument.REVISION).is(replacement.revision() - 1),
-				new Update().set(InvokerDocument.NAME, replacement.name())
-					.set(InvokerDocument.NAME_KEY, replacement.nameKey())
-					.set(InvokerDocument.REVISION, replacement.revision())
-					.set(InvokerDocument.INVOKER, replacement.invoker())) > 0;
+				contentChange(replacement.name(), replacement.nameKey(), replacement.revision(),
+						replacement.invoker())) > 0;
 	}
 
 	/**
-	 * @param key     the invoker key
-	 * @param ownerId the ID of the OpenCelium user who reads
-	 * @return the invoker with the key when the OpenCelium user is its owner; nothing for a key that no invoker has and
-	 *         for the invoker of another owner
+	 * Replaces the invoker name, the name key, the revision and the parts of the invoker with the key, in 1 conditional
+	 * update: only when the access condition of the user matches the invoker and its stored revision is the revision
+	 * that the caller read. The owner and the ACL entries stay, so that the invoker names of its owner stay unique.
+	 *
+	 * @param userId   the ID of the OpenCelium user who changes the invoker
+	 * @param key      the invoker key
+	 * @param revision the revision number that the caller read; the invoker gets the next one
+	 * @param name     the new invoker name
+	 * @param nameKey  the name key of the new invoker name
+	 * @param parts    the new parts of the invoker, in the stored form of the invoker model
+	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker has the key, when the user has
+	 *         no access level on it, and when its stored revision is not the revision that the caller read
+	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the name key
+	 *                                                       is the name key of another invoker of its owner; nothing
+	 *                                                       is replaced
 	 */
-	Optional<InvokerDocument> findOfOwner(String key, String ownerId) {
-		return documents.findOne(InvokerDocument.class,
-				where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId));
+	boolean replaceWithAccess(String userId, String key, long revision, String name, String nameKey,
+			Document parts) {
+		return documents.update(InvokerDocument.class,
+				new Criteria().andOperator(where(InvokerDocument.ID).is(key), access.accessCondition(userId),
+						where(InvokerDocument.REVISION).is(revision)),
+				contentChange(name, nameKey, revision + 1, parts)) > 0;
+	}
+
+	private static Update contentChange(String name, String nameKey, long revision, Document parts) {
+		return new Update().set(InvokerDocument.NAME, name)
+			.set(InvokerDocument.NAME_KEY, nameKey)
+			.set(InvokerDocument.REVISION, revision)
+			.set(InvokerDocument.INVOKER, parts);
 	}
 
 	/**
@@ -182,20 +201,24 @@ class InvokerRepository {
 	}
 
 	/**
-	 * Reads only the revision number, so that the parts of the invoker stay in the database.
+	 * Reads only the owner, the ACL entries and the revision number, only when the access condition of the user
+	 * matches, so that the parts of the invoker stay in the database. The caller still examines the access level of the
+	 * user on the access rule that this read gives.
 	 *
-	 * @param key     the invoker key
-	 * @param ownerId the ID of the OpenCelium user who reads
-	 * @return the revision number of the invoker with the key when the OpenCelium user is its owner; nothing for a key
-	 *         that no invoker has and for the invoker of another owner
+	 * @param userId the ID of the OpenCelium user who reads
+	 * @param key    the invoker key
+	 * @return the access rule and the revision number of the invoker with the key when the OpenCelium user has an
+	 *         access level on it; nothing for a key that no invoker of the current tenant has and for an invoker
+	 *         without an access level for the user
 	 */
-	OptionalLong findRevisionOfOwner(String key, String ownerId) {
+	Optional<InvokerAccessRevision> findAccessRevisionByKey(String userId, String key) {
 		return documents
-			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId),
-					Sort.unsorted(), InvokerDocument.REVISION)
+			.findFields(InvokerDocument.class,
+					new Criteria().andOperator(where(InvokerDocument.ID).is(key), access.accessCondition(userId)),
+					Sort.unsorted(), InvokerAccessRevision.fields())
 			.stream()
-			.mapToLong(fields -> fields.get(InvokerDocument.REVISION, Number.class).longValue())
-			.findFirst();
+			.findFirst()
+			.map(InvokerAccessRevision::of);
 	}
 
 	/**
@@ -253,7 +276,7 @@ class InvokerRepository {
 	 * an access level for the user give nothing. The caller still examines the access level on the access rule of each
 	 * invoker that this read gives.
 	 *
-	 * @param userId the ID of the OpenCelium user who downloads
+	 * @param userId the ID of the OpenCelium user who downloads or deletes
 	 * @param keys   the invoker keys
 	 * @return the invoker key, the invoker name and the access rule of each matching invoker among the keys, in no
 	 *         fixed order
@@ -269,47 +292,17 @@ class InvokerRepository {
 	}
 
 	/**
-	 * Reads only the invoker key and the invoker name of the invokers of the owner with these invoker keys.
+	 * Deletes the invokers among the keys that the access condition of the user matches, in 1 conditional delete: the
+	 * invokers without an access level for the user and the keys that no invoker has stay out of it.
 	 *
-	 * @param keys    the invoker keys
-	 * @param ownerId the ID of the OpenCelium user
-	 * @return the invoker key and the invoker name of each invoker of the owner among the keys, in no fixed order; a
-	 *         key that no invoker has and the key of the invoker of another owner give nothing
+	 * @param userId the ID of the OpenCelium user who deletes
+	 * @param keys   the invoker keys
+	 * @return the number of deleted invokers; less than the number of keys for a key that no invoker has, for an
+	 *         invoker without an access level for the user, and for an invoker that another delete removed first
 	 */
-	List<InvokerIdentity> findIdentitiesOfOwnerByKeys(Collection<String> keys, String ownerId) {
-		return documents.findFields(InvokerDocument.class, ofOwnerByKeys(keys, ownerId), Sort.unsorted(),
-				InvokerDocument.NAME)
-			.stream()
-			.map(InvokerIdentity::of)
-			.toList();
-	}
-
-	/**
-	 * @param keys    the invoker keys
-	 * @param ownerId the ID of the OpenCelium user
-	 * @return the number of invokers of the owner among the keys; a key that no invoker has and the key of the invoker
-	 *         of another owner count nothing
-	 */
-	long countOfOwnerByKeys(Collection<String> keys, String ownerId) {
-		return documents.count(InvokerDocument.class, ofOwnerByKeys(keys, ownerId));
-	}
-
-	/**
-	 * Deletes the invokers of the owner among the keys in 1 conditional delete, with the same condition as
-	 * {@link #countOfOwnerByKeys} and {@link #findIdentitiesOfOwnerByKeys}: the invokers of other owners and the keys
-	 * that no invoker has stay out of it. The 3 share 1 condition, so a failed count always finds an unknown key.
-	 *
-	 * @param keys    the invoker keys
-	 * @param ownerId the ID of the OpenCelium user who deletes
-	 * @return the number of deleted invokers; less than the number of keys for a key that no invoker has, for the invoker
-	 *         of another owner, and for an invoker that another delete removed first
-	 */
-	long deleteOfOwnerByKeys(Collection<String> keys, String ownerId) {
-		return documents.delete(InvokerDocument.class, ofOwnerByKeys(keys, ownerId));
-	}
-
-	private static Criteria ofOwnerByKeys(Collection<String> keys, String ownerId) {
-		return where(InvokerDocument.ID).in(keys).and(InvokerDocument.OWNER).is(ownerId);
+	long deleteWithAccessByKeys(String userId, Collection<String> keys) {
+		return documents.delete(InvokerDocument.class,
+				new Criteria().andOperator(where(InvokerDocument.ID).in(keys), access.accessCondition(userId)));
 	}
 
 }

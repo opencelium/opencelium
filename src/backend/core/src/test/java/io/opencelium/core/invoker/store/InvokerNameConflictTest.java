@@ -236,8 +236,7 @@ class InvokerNameConflictTest {
 			return Optional.ofNullable(stored.get(nameKey)).filter(invoker -> invoker.owner().equals(ownerId));
 		}
 
-		@Override
-		Optional<InvokerDocument> findOfOwner(String key, String ownerId) {
+		private Optional<InvokerDocument> storedOfOwner(String key, String ownerId) {
 			return stored.values().stream()
 				.filter(invoker -> invoker.id().equals(key) && invoker.owner().equals(ownerId))
 				.findFirst();
@@ -247,9 +246,9 @@ class InvokerNameConflictTest {
 		boolean replace(InvokerDocument replacement) {
 			replaceCalls++;
 			if (replaceCalls <= racingReplaces) {
-				findOfOwner(replacement.id(), replacement.owner()).ifPresent(this::raiseRevision);
+				storedOfOwner(replacement.id(), replacement.owner()).ifPresent(this::raiseRevision);
 			}
-			Optional<InvokerDocument> current = findOfOwner(replacement.id(), replacement.owner())
+			Optional<InvokerDocument> current = storedOfOwner(replacement.id(), replacement.owner())
 				.filter(invoker -> invoker.revision() == replacement.revision() - 1);
 			current.ifPresent(invoker -> {
 				stored.remove(invoker.nameKey());

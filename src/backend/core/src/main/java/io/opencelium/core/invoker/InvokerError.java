@@ -141,11 +141,11 @@ public enum InvokerError {
 			"The invoker breaks the invoker format. The field errors lists each error with the JSONPath of its part."),
 
 	/**
-	 * A change gives the invoker name of another invoker of the OpenCelium user. The comparison is not case-sensitive,
-	 * and a change of only the case of the name of the same invoker is no conflict.
+	 * A change gives the invoker name of another invoker of the owner. The comparison is not case-sensitive, and a
+	 * change of only the case of the name of the same invoker is no conflict.
 	 */
 	INVOKER_NAME_IN_USE(HttpStatus.CONFLICT, "invoker-name-in-use",
-			"Another invoker of the OpenCelium user has this invoker name. The comparison is not case-sensitive."),
+			"Another invoker of the owner has this invoker name. The comparison is not case-sensitive."),
 
 	/**
 	 * The header {@code If-Match} of a change is not the revision number of the invoker: another revision number, a
