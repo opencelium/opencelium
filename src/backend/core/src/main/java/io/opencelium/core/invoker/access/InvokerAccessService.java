@@ -45,7 +45,11 @@ class InvokerAccessService {
 		return invokers.readAccess(sender, key).map(this::view);
 	}
 
-	private AccessView view(AccessRule rule) {
+	/**
+	 * @param rule the owner and the ACL entries of an invoker
+	 * @return the owner and the entries with the current usernames, read in 1 query
+	 */
+	AccessView view(AccessRule rule) {
 		Map<String, String> usernames = users.usernamesOf(userIdsOf(rule));
 		List<AccessView.Entry> entries = rule.entries()
 			.stream()

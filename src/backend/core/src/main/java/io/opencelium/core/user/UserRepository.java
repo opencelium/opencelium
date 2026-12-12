@@ -3,9 +3,11 @@ package io.opencelium.core.user;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -294,6 +296,27 @@ class UserRepository {
 			usernames.put(fields.get(UserDocument.ID).toString(), fields.getString(UserDocument.USERNAME));
 		}
 		return usernames;
+	}
+
+	/**
+	 * Reads only the ID and the username of the users whose username is the username, compared case-sensitively, or
+	 * whose email is the email, in 1 query, so that the other fields of the users, for example the password hash, stay
+	 * in the database. A username and an email are each unique in a tenant, so the result has the ID of 1 user, or the
+	 * IDs of 2 users when the username of 1 user is the email of another.
+	 *
+	 * @param username the text that a user has as its username
+	 * @param email    the text that a user has as its email, in the form of {@link UserDocument#lowerCaseEmail}
+	 * @return the user IDs of the users of the current tenant that match; empty when no user matches
+	 */
+	Set<String> findIdsByUsernameOrEmail(String username, String email) {
+		Set<String> ids = new HashSet<>();
+		for (Document fields : documents.findFields(UserDocument.class,
+				new Criteria().orOperator(where(UserDocument.USERNAME).is(username),
+						where(UserDocument.EMAIL).is(email)),
+				Sort.unsorted(), UserDocument.USERNAME)) {
+			ids.add(fields.get(UserDocument.ID).toString());
+		}
+		return ids;
 	}
 
 	boolean existsWithRole(String role) {

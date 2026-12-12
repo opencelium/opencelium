@@ -14,13 +14,18 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
+import org.bson.Document;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
+import io.opencelium.common.acl.AclEntry;
+import io.opencelium.common.acl.AclSubject;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
@@ -64,14 +69,24 @@ import io.opencelium.core.user.UsernameLookup;
  * file is due. A delete reaches the invokers of its owner only, so the invoker of another owner and a key that no
  * invoker has give the same result, and the service keeps no copy of a deleted invoker.
  * <p>
- * The read of the owner and the ACL entries is the only operation that reaches the invoker of another owner: it reads
- * them once and asks the access control for the access level that the operation needs. An OpenCelium user without an
- * access level gets the same result as for a key that no invoker has, and an access level that is too low gets the
- * refusal of the access control.
+ * The read of the owner and the ACL entries, and the set and the removal of 1 ACL entry, are the only operations that
+ * reach the invoker of another owner: the read reads them once and asks the access control for the access level that
+ * the operation needs. An OpenCelium user without an access level gets the same result as for a key that no invoker
+ * has, and an access level that is too low gets the refusal of the access control.
+ * <p>
+ * An invoker has 1 ACL entry or less for each OpenCelium user. The set and the removal of an entry read the owner and
+ * the stored ACL entries 1 time in each round, ask the access control for the access level {@code admin}, build the new
+ * list from the stored one, and write it in 1 conditional update that matches only while the stored list is still the
+ * list of the read. The owner does not change, so an unchanged list means an unchanged access level of the sender, and
+ * the write needs no copy of the access rule. The database changes 1 invoker document atomically, so of 2 writes that
+ * read the same list only 1 matches, and no transaction is necessary. A write that matches nothing lost a race: the
+ * next round reads the list and examines the access again, up to {@value #MAX_ENTRY_TRIES} tries. A write of an ACL
+ * entry never changes the revision number.
  * <p>
  * The operations {@link #read}, {@link #revisionOf}, {@link #replace}, {@link #delete} and {@link #deleteMany} are
- * public, because the part {@code edit} uses them, and {@link #readAccess} is public, because the part {@code access}
- * uses it. The other operations are for the endpoints of this part.
+ * public, because the part {@code edit} uses them, and {@link #readAccess}, {@link #setUserEntry} and
+ * {@link #removeUserEntry} are public, because the part {@code access} uses them. The other operations are for the
+ * endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -83,6 +98,13 @@ public final class InvokerService {
 
 	/** The tries for 1 file: each insert that meets a name of another upload and each replace that loses counts. */
 	private static final int MAX_TRIES = 10;
+
+	/**
+	 * The tries of the set or the removal of 1 ACL entry: each round in which another write of the list came between the
+	 * read and the update counts. A round loses only to a write that changed the list, so the bound is far above the
+	 * number of writers that meet in practice.
+	 */
+	private static final int MAX_ENTRY_TRIES = 10;
 
 	/** The first number for a name that the owner uses already. */
 	private static final int FIRST_NUMBER = 2;
@@ -181,6 +203,79 @@ public final class InvokerService {
 	public Optional<AccessRule> readAccess(UserPrincipal sender, String key) {
 		return invokers.findAccessRuleByKey(key)
 			.filter(rule -> access.require(sender.userId(), rule, AccessLevel.ADMIN).isPresent());
+	}
+
+	/**
+	 * Sets the access level of the ACL entry of 1 OpenCelium user, or adds the entry at the end of the list. An entry
+	 * that has the access level already is no write.
+	 *
+	 * @param sender the OpenCelium user who changes the entry
+	 * @param key    the invoker key
+	 * @param userId the ID of the OpenCelium user of the entry; the caller makes sure that it is not the owner
+	 * @param level  the new access level of the entry
+	 * @return {@link AclChangeResult.Changed} with the owner and the ACL entries as the write stored them;
+	 *         {@link AclChangeResult.Unchanged} when the entry has the access level already;
+	 *         {@link AclChangeResult.NotFound} when no invoker of the current tenant has the key, or the sender has no
+	 *         access level on it
+	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@link AccessLevel#ADMIN}
+	 * @throws IllegalStateException         when {@value #MAX_ENTRY_TRIES} tries each met another write of the list
+	 */
+	public AclChangeResult setUserEntry(UserPrincipal sender, String key, String userId, AccessLevel level) {
+		return changeEntry(sender, key, rule -> hasEntry(rule, userId, level),
+				stored -> AclStorageMapping.withUserEntry(stored, userId, level));
+	}
+
+	/**
+	 * Removes the ACL entry of 1 OpenCelium user. The removal of an entry that does not exist is no write.
+	 *
+	 * @param sender the OpenCelium user who removes the entry
+	 * @param key    the invoker key
+	 * @param userId the ID of the OpenCelium user of the entry; the caller makes sure that it is not the owner
+	 * @return {@link AclChangeResult.Changed} with the owner and the ACL entries as the write stored them;
+	 *         {@link AclChangeResult.Unchanged} when the user had no entry; {@link AclChangeResult.NotFound} when no
+	 *         invoker of the current tenant has the key, or the sender has no access level on it
+	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@link AccessLevel#ADMIN}
+	 * @throws IllegalStateException         when {@value #MAX_ENTRY_TRIES} tries each met another write of the list
+	 */
+	public AclChangeResult removeUserEntry(UserPrincipal sender, String key, String userId) {
+		return changeEntry(sender, key, rule -> !hasEntryOfUser(rule, userId),
+				stored -> AclStorageMapping.withoutUserEntry(stored, userId));
+	}
+
+	/**
+	 * The rounds of a change of the ACL entries. Each round reads the owner and the stored entries, examines the access
+	 * level {@link AccessLevel#ADMIN} of the sender, and then replaces the stored list with the changed list, only while
+	 * the stored list is still the list of the read.
+	 *
+	 * @param done   tells whether the entries are as the request wants them, so that the round writes nothing
+	 * @param change builds the new stored list from the stored list of the read
+	 */
+	private AclChangeResult changeEntry(UserPrincipal sender, String key, Predicate<AccessRule> done,
+			UnaryOperator<List<Document>> change) {
+		for (int attempt = 1; attempt <= MAX_ENTRY_TRIES; attempt++) {
+			Optional<StoredAccess> stored = invokers.findStoredAccessByKey(key);
+			if (stored.isEmpty() || access.require(sender.userId(), stored.get().rule(), AccessLevel.ADMIN).isEmpty()) {
+				return new AclChangeResult.NotFound();
+			}
+			AccessRule rule = stored.get().rule();
+			if (done.test(rule)) {
+				return new AclChangeResult.Unchanged(rule);
+			}
+			List<Document> changed = change.apply(stored.get().entries());
+			if (invokers.replaceAcl(key, stored.get().entries(), changed)) {
+				return new AclChangeResult.Changed(AclStorageMapping.toRule(rule.owner(), changed));
+			}
+		}
+		throw new IllegalStateException(
+				"The ACL entries of an invoker changed in each of " + MAX_ENTRY_TRIES + " tries.");
+	}
+
+	private static boolean hasEntry(AccessRule rule, String userId, AccessLevel level) {
+		return rule.entries().contains(new AclEntry(new AclSubject.User(userId), level));
+	}
+
+	private static boolean hasEntryOfUser(AccessRule rule, String userId) {
+		return rule.entries().stream().anyMatch(entry -> new AclSubject.User(userId).equals(entry.subject()));
 	}
 
 	/**

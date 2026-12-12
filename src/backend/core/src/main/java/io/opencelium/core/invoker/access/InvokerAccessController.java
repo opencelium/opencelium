@@ -1,5 +1,7 @@
 package io.opencelium.core.invoker.access;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
 
@@ -8,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
@@ -15,17 +18,21 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.InvokerError;
 
 /**
- * The endpoint of the access of an invoker. It makes 1 call of {@link InvokerAccessService}, which holds the rules, and
- * changes the result into a response. A session JWT is sufficient, and the access level {@code admin} on the invoker is
- * necessary.
+ * The endpoints of the access of an invoker. Each makes 1 call of a service, which holds the rules, and changes the
+ * result into a response. A session JWT is sufficient, and the access level {@code admin} on the invoker is necessary.
  * <p>
- * The response has the status code 200, the field {@code owner} with the username of the owner, and the field
- * {@code entries}: 1 item for each ACL entry, with the field {@code user} and the username, or the field
- * {@code everyone} with the value {@code true}, and the field {@code level} in lower case. An item shows only a
- * username. An invoker key that no invoker has, and the key of an invoker that the OpenCelium user has no access to,
- * give the same response, the error {@code invoker-not-found}. The method catches no exception: an access level that is
- * too low leaves it as the refusal of the access control, and the access-denied handler of the security chain answers
- * it with the status code 403.
+ * The read and the change of 1 ACL entry have the same response, with the status code 200, the field {@code owner} with
+ * the username of the owner, and the field {@code entries}: 1 item for each ACL entry, with the field {@code user} and
+ * the username, or the field {@code everyone} with the value {@code true}, and the field {@code level} in lower case. An
+ * item shows only a username. An invoker key that no invoker has, and the key of an invoker that the OpenCelium user
+ * has no access to, give the same response, the error {@code invoker-not-found}. The methods catch no exception: an
+ * access level that is too low leaves them as the refusal of the access control, and the access-denied handler of the
+ * security chain answers it with the status code 403.
+ * <p>
+ * The change of 1 ACL entry is a {@code PUT} request with the body {@code {"user": "<username or email>", "level":
+ * "<level>"}} and no header {@code If-Match}. The method reads the body itself, whatever its media type is, and the
+ * service reads it only after it examined the access, so a body error does not show to an OpenCelium user without
+ * access. A request that core refuses gets the error of the refusal with the status code 400 or 404.
  */
 @RestController
 class InvokerAccessController {
@@ -34,8 +41,11 @@ class InvokerAccessController {
 
 	private final InvokerAccessService access;
 
-	InvokerAccessController(InvokerAccessService access) {
+	private final InvokerShareService shares;
+
+	InvokerAccessController(InvokerAccessService access, InvokerShareService shares) {
 		this.access = access;
+		this.shares = shares;
 	}
 
 	@GetMapping(ACCESS_PATH)
@@ -43,6 +53,15 @@ class InvokerAccessController {
 		return access.read(principal, key)
 			.<ResponseEntity<?>>map(view -> ResponseEntity.ok(AccessResponse.of(view)))
 			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
+	}
+
+	@PutMapping(ACCESS_PATH)
+	ResponseEntity<?> share(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
+			InputStream body) throws IOException {
+		return switch (shares.share(principal, key, body)) {
+			case ShareResult.Shared shared -> ResponseEntity.ok(AccessResponse.of(shared.view()));
+			case ShareResult.Refused refused -> refused.error().response();
+		};
 	}
 
 	/**

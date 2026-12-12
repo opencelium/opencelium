@@ -190,6 +190,33 @@ public enum InvokerError {
 					+ InvokerConfig.MAX_DELETE_KEYS + " invoker keys."),
 
 	/**
+	 * The body of a change of 1 ACL entry is not {@code {"user": "<username or email>", "level": "<access level>"}}: it
+	 * is not JSON, it has another field or a field 2 times, the user is empty, or the access level is not {@code view},
+	 * {@code edit}, {@code delete}, {@code admin} or {@code none}.
+	 */
+	INVALID_ACCESS_REQUEST(HttpStatus.BAD_REQUEST, "invalid-access-request",
+			"The body of an access change must be {\"user\": \"<username or email>\", \"level\": \"<level>\"}, and the"
+					+ " level is view, edit, delete, admin or none."),
+
+	/**
+	 * No OpenCelium user of the tenant has the text of an ACL entry as its username or its email. The text is the same
+	 * for each text, so that it does not repeat the text of the request.
+	 */
+	UNKNOWN_USER(HttpStatus.BAD_REQUEST, "unknown-user",
+			"No OpenCelium user of the tenant has this username or this email."),
+
+	/**
+	 * The text of an ACL entry is the username of 1 OpenCelium user and the email of another, so core cannot tell which
+	 * of the 2 the request means.
+	 */
+	AMBIGUOUS_USER(HttpStatus.BAD_REQUEST, "ambiguous-user",
+			"This text is the username of 1 OpenCelium user and the email of another."),
+
+	/** The ACL entry names the owner of the invoker, who has the access level admin that no ACL entry changes. */
+	OWNER_ACCESS_ENTRY(HttpStatus.BAD_REQUEST, "owner-access-entry",
+			"The owner of an invoker has the access level admin. No ACL entry changes it."),
+
+	/**
 	 * Other uploads of the owner with the same invoker name ran at the same time, and each try of 1 file met one of
 	 * them: a name that another upload kept, or a replace that another upload made first. The invokers of the files
 	 * before that file stay.

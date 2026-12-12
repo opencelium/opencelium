@@ -2,6 +2,8 @@ package io.opencelium.core.user;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
@@ -49,7 +51,14 @@ public class UsernameLookup {
 	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	public UserIdMatch userIdOf(String usernameOrEmail) {
-		throw new UnsupportedOperationException();
+		Objects.requireNonNull(usernameOrEmail, "usernameOrEmail");
+		Set<String> userIds = users.findIdsByUsernameOrEmail(usernameOrEmail,
+				UserDocument.lowerCaseEmail(usernameOrEmail));
+		return switch (userIds.size()) {
+			case 0 -> new UserIdMatch.Unknown();
+			case 1 -> new UserIdMatch.Found(userIds.iterator().next());
+			default -> new UserIdMatch.Ambiguous();
+		};
 	}
 
 }
