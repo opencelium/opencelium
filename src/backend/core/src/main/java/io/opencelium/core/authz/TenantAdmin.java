@@ -20,7 +20,7 @@ public final class TenantAdmin {
 
 	/** @return {@code true} when the login of the request passes the rule */
 	public boolean check(Authentication authentication) {
-		throw new UnsupportedOperationException();
+		return deploymentMode == DeploymentMode.SELF_HOST && Roles.hasRole(authentication, Roles.ADMIN);
 	}
 
 }

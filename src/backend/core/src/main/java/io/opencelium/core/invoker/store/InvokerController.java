@@ -58,12 +58,14 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * an ACL entry for the user or for each OpenCelium user, in the order of the invoker names, with the fields
  * {@code key}, {@code name}, {@code description}, {@code tags}, {@code operations}, {@code owner}, {@code access} and
  * {@code icon}. The field {@code owner} is the username of the owner, and the field {@code access} is the access level
- * of the OpenCelium user who lists. The read gives the JSON form of 1 invoker to an OpenCelium user with the access
- * level {@code view} or higher, and the revision number of the invoker in the header {@code ETag}, for example
- * {@code "8"}. The download takes the body {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}}
- * and gives the OpenCelium user the XML file of 1 invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of
- * each of 2 or more invokers; the body {@code {"all": true}} names the invokers of the list. A body of another form
- * gets the error {@code invalid-download-request}, and a download that fails to read an invoker gets the error
+ * of the OpenCelium user who lists. The query parameter {@code all} with the only value {@code true} gives the tenant
+ * admin the same list for each invoker of the tenant, and another OpenCelium user gets the status code 403. The read
+ * gives the JSON form of 1 invoker to an OpenCelium user with the access level {@code view} or higher, and the
+ * revision number of the invoker in the header {@code ETag}, for example {@code "8"}. The download takes the body
+ * {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}} and gives the OpenCelium user the XML file
+ * of 1 invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers; the body
+ * {@code {"all": true}} names the invokers of the list. A body of another form gets the error
+ * {@code invalid-download-request}, and a download that fails to read an invoker gets the error
  * {@code download-failed}.
  */
 @RestController
@@ -171,7 +173,7 @@ class InvokerController {
 	@TenantAdminOnly
 	@GetMapping(path = PATH, params = ALL_INVOKERS)
 	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
-		throw new UnsupportedOperationException();
+		return invokers.listAll(principal).stream().map(ListItem::of).toList();
 	}
 
 	/**

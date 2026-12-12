@@ -23,11 +23,4 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Criteria:** IVA-01, IVA-06 (sub-item 3), IVA-07. **Status:** done
 
 ## Task 6: feat(invoker): give the tenant admin each invoker of the tenant
-- **Criteria:** IVA-08
-- **Read:** plan: Interfaces and contracts, Risks; architecture: 6.7, decision 22
-- **Function:** In the self-host mode, an OpenCelium user with the role `ADMIN` has `admin` on each invoker and lists each invoker with `all=true`. Another OpenCelium user gets 403 for `all=true`.
-- **Tests:** TenantAdminTest, ResourceAccessTest (unit), TenantAdminInvokersIntegrationTest (full application), and each existing test with an `ADMIN` user as a second owner
-- **Hand test:** 1. Use the setup of task 1. 2. As the LDAP OpenCelium user, upload an invoker file. 3. As the admin, list the invokers without and with `all=true`, then read the new invoker. 4. As the LDAP OpenCelium user, list with `all=true`. 5. Expected: step 3 shows the new invoker only with `all=true`, and the read gives 200; step 4 gives 403.
-- **Size:** approximately 200 lines
-- **Depends on:** task 3
-- **Status:** in work
+- **Criteria:** IVA-08. **Status:** done
