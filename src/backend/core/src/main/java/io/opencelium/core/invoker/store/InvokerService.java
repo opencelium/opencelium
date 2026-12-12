@@ -19,8 +19,12 @@ import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.invoker.CheckError;
 import io.opencelium.core.invoker.CheckErrorCode;
 import io.opencelium.core.invoker.CheckResult;
@@ -60,8 +64,14 @@ import io.opencelium.core.user.UsernameLookup;
  * file is due. A delete reaches the invokers of its owner only, so the invoker of another owner and a key that no
  * invoker has give the same result, and the service keeps no copy of a deleted invoker.
  * <p>
+ * The read of the owner and the ACL entries is the only operation that reaches the invoker of another owner: it reads
+ * them once and asks the access control for the access level that the operation needs. An OpenCelium user without an
+ * access level gets the same result as for a key that no invoker has, and an access level that is too low gets the
+ * refusal of the access control.
+ * <p>
  * The operations {@link #read}, {@link #revisionOf}, {@link #replace}, {@link #delete} and {@link #deleteMany} are
- * public, because the part {@code edit} uses them. The other operations are for the endpoints of this part.
+ * public, because the part {@code edit} uses them, and {@link #readAccess} is public, because the part {@code access}
+ * uses it. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -91,10 +101,14 @@ public final class InvokerService {
 
 	private final UsernameLookup users;
 
-	InvokerService(InvokerCheckService checks, InvokerRepository invokers, UsernameLookup users) {
+	private final ResourceAccess access;
+
+	InvokerService(InvokerCheckService checks, InvokerRepository invokers, UsernameLookup users,
+			ResourceAccess access) {
 		this.checks = checks;
 		this.invokers = invokers;
 		this.users = users;
+		this.access = access;
 	}
 
 	/**
@@ -151,6 +165,22 @@ public final class InvokerService {
 		return invokers.findOfOwner(key, owner.userId())
 			.map(stored -> new InvokerWithRevision(InvokerStorageMapping.toInvoker(stored.invoker()),
 					stored.revision()));
+	}
+
+	/**
+	 * Reads the owner and the ACL entries of the invoker, of any owner in the current tenant, for an OpenCelium user
+	 * who needs the access level {@link AccessLevel#ADMIN}, as the access endpoints do.
+	 *
+	 * @param sender the OpenCelium user who asks
+	 * @param key    the invoker key
+	 * @return the owner and the ACL entries; nothing when no invoker of the current tenant has the key and when the
+	 *         sender has no access level on the invoker, so that the caller cannot tell the 2 cases apart
+	 * @throws ResourceAccessDeniedException when the access level of the sender on the invoker is below
+	 *                                       {@link AccessLevel#ADMIN}
+	 */
+	public Optional<AccessRule> readAccess(UserPrincipal sender, String key) {
+		return invokers.findAccessRuleByKey(key)
+			.filter(rule -> access.require(sender.userId(), rule, AccessLevel.ADMIN).isPresent());
 	}
 
 	/**

@@ -1,0 +1,92 @@
+package io.opencelium.core.invoker.access;
+
+import java.util.List;
+import java.util.Locale;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.invoker.InvokerError;
+
+/**
+ * The endpoint of the access of an invoker. It makes 1 call of {@link InvokerAccessService}, which holds the rules, and
+ * changes the result into a response. A session JWT is sufficient, and the access level {@code admin} on the invoker is
+ * necessary.
+ * <p>
+ * The response has the status code 200, the field {@code owner} with the username of the owner, and the field
+ * {@code entries}: 1 item for each ACL entry, with the field {@code user} and the username, or the field
+ * {@code everyone} with the value {@code true}, and the field {@code level} in lower case. An item shows only a
+ * username. An invoker key that no invoker has, and the key of an invoker that the OpenCelium user has no access to,
+ * give the same response, the error {@code invoker-not-found}. The method catches no exception: an access level that is
+ * too low leaves it as the refusal of the access control, and the access-denied handler of the security chain answers
+ * it with the status code 403.
+ */
+@RestController
+class InvokerAccessController {
+
+	private static final String ACCESS_PATH = ApiPath.PREFIX + "/invokers/{key}/access";
+
+	private final InvokerAccessService access;
+
+	InvokerAccessController(InvokerAccessService access) {
+		this.access = access;
+	}
+
+	@GetMapping(ACCESS_PATH)
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
+		return access.read(principal, key)
+			.<ResponseEntity<?>>map(view -> ResponseEntity.ok(AccessResponse.of(view)))
+			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
+	}
+
+	/**
+	 * The body of the response. Each field is in the body, also {@code owner} when it is {@code null}.
+	 *
+	 * @param owner   the username of the owner
+	 * @param entries the ACL entries
+	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	record AccessResponse(String owner, List<EntryResponse> entries) {
+
+		static AccessResponse of(AccessView view) {
+			return new AccessResponse(view.owner(), view.entries().stream().map(EntryResponse::of).toList());
+		}
+
+		/** Without the username: Spring writes the body of a response to the log. */
+		@Override
+		public String toString() {
+			return "AccessResponse[entries=" + entries.size() + "]";
+		}
+
+	}
+
+	/**
+	 * An ACL entry in the JSON form: {@code user} is only in the item of an entry for 1 OpenCelium user, and
+	 * {@code everyone} is only in the item of an entry for each OpenCelium user of the tenant.
+	 *
+	 * @param user     the username of the OpenCelium user
+	 * @param everyone {@code true} for an entry for each OpenCelium user of the tenant
+	 * @param level    the access level in lower case
+	 */
+	record EntryResponse(@JsonInclude(JsonInclude.Include.NON_NULL) String user,
+			@JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean everyone, String level) {
+
+		static EntryResponse of(AccessView.Entry entry) {
+			return new EntryResponse(entry.user(), entry.everyone(), entry.level().name().toLowerCase(Locale.ROOT));
+		}
+
+		/** Without the username: Spring writes the body of a response to the log. */
+		@Override
+		public String toString() {
+			return "EntryResponse[everyone=" + everyone + ", level=" + level + "]";
+		}
+
+	}
+
+}

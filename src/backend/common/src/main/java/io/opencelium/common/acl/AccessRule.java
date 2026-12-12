@@ -1,6 +1,8 @@
 package io.opencelium.common.acl;
 
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -13,13 +15,32 @@ import java.util.Optional;
  */
 public record AccessRule(String owner, List<AclEntry> entries) {
 
+	public AccessRule {
+		Objects.requireNonNull(owner, "owner");
+		entries = List.copyOf(Objects.requireNonNull(entries, "entries"));
+	}
+
 	/**
 	 * @param userId the ID of an OpenCelium user of the tenant of the resource
 	 * @return the highest access level that the owner and the ACL entries give to the OpenCelium user; nothing when
 	 *         the OpenCelium user is not the owner and no ACL entry names that user or each OpenCelium user
 	 */
 	public Optional<AccessLevel> levelOf(String userId) {
-		throw new UnsupportedOperationException();
+		Objects.requireNonNull(userId, "userId");
+		if (owner.equals(userId)) {
+			return Optional.of(AccessLevel.ADMIN);
+		}
+		return entries.stream()
+			.filter(entry -> gives(entry.subject(), userId))
+			.map(AclEntry::level)
+			.max(Comparator.naturalOrder());
+	}
+
+	private static boolean gives(AclSubject subject, String userId) {
+		return switch (subject) {
+			case AclSubject.User user -> user.userId().equals(userId);
+			case AclSubject.Everyone _ -> true;
+		};
 	}
 
 }

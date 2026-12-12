@@ -40,6 +40,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 
+import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.invoker.CheckErrorCode;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -103,6 +104,10 @@ class InvokerCheckEndpointTest {
 	/** The slice loads each bean of the package, also the invoker service, which reads the usernames of the owners. */
 	@MockitoBean
 	UsernameLookup users;
+
+	/** The slice loads each bean of the package, also the invoker service, which asks the access control. */
+	@MockitoBean
+	ResourceAccess access;
 
 	@Autowired
 	MockMvcTester mvc;

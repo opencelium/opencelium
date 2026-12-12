@@ -28,7 +28,7 @@ public enum AccessLevel {
 	 * @return {@code true} when this access level is the other one or higher in the order of the access levels
 	 */
 	public boolean contains(AccessLevel other) {
-		throw new UnsupportedOperationException();
+		return compareTo(other) >= 0;
 	}
 
 }

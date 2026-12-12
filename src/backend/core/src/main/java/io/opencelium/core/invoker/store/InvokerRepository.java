@@ -10,6 +10,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
+import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -18,8 +19,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
  * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A read and a
  * delete reach an invoker only for its owner: the condition on the owner is part of the method, and no caller can
- * leave it out. A read of the invoker keys and the invoker names gives only these 2 fields, and a read of the
- * summaries gives only the fields of the list, so that the parts of the invokers stay in the database.
+ * leave it out. The 1 exception is the read of the owner and the ACL entries, which reaches an invoker of any owner,
+ * because the access control examines the result. A read of the invoker keys and the invoker names gives only these 2
+ * fields, and a read of the summaries gives only the fields of the list, so that the parts of the invokers stay in the
+ * database.
  */
 @Repository
 class InvokerRepository {
@@ -91,6 +94,23 @@ class InvokerRepository {
 	Optional<InvokerDocument> findOfOwner(String key, String ownerId) {
 		return documents.findOne(InvokerDocument.class,
 				where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId));
+	}
+
+	/**
+	 * Reads only the owner and the ACL entries, so that the parts of the invoker stay in the database. The read has no
+	 * condition on the owner, because the access rule of the invoker decides who has access: the caller examines it.
+	 *
+	 * @param key the invoker key
+	 * @return the owner and the ACL entries of the invoker with the key, of any owner in the current tenant; nothing
+	 *         for a key that no invoker of the current tenant has
+	 */
+	Optional<AccessRule> findAccessRuleByKey(String key) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
+					AclStorageMapping.fields())
+			.stream()
+			.findFirst()
+			.map(AclStorageMapping::toRule);
 	}
 
 	/**

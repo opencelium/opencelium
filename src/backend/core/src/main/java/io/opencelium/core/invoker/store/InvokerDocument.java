@@ -31,6 +31,8 @@ record InvokerDocument(@Id String id, String tenantId, String owner, String name
 
 	static final String OWNER = "owner";
 
+	static final String ACL = "acl";
+
 	static final String NAME = "name";
 
 	static final String NAME_KEY = "nameKey";

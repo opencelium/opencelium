@@ -18,12 +18,12 @@ public final class ResourceAccessDeniedException extends AccessDeniedException {
 	/** The refusal of a request on 1 resource: it names no key. */
 	public ResourceAccessDeniedException() {
 		super(MESSAGE);
-		throw new UnsupportedOperationException();
+		this.keys = List.of();
 	}
 
 	/** @return the keys of the refused resources, each 1 time; empty for the refusal of a request on 1 resource */
 	public List<String> keys() {
-		throw new UnsupportedOperationException();
+		return keys;
 	}
 
 }

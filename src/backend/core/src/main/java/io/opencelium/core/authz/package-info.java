@@ -1,5 +1,7 @@
 /**
- * Authorization: the roles and the permission rules of the endpoints.
+ * Authorization: the roles and the permission rules of the endpoints. It also holds the access control of a resource
+ * with an ACL: the access level of the sender, from the owner and the ACL entries of the resource, and the refusal of
+ * an access level that is too low.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

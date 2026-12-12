@@ -31,7 +31,11 @@ public final class ResourceAccess {
 	 *                                       needed access level
 	 */
 	public Optional<AccessLevel> require(String userId, AccessRule rule, AccessLevel needed) {
-		throw new UnsupportedOperationException();
+		Optional<AccessLevel> level = rule.levelOf(userId);
+		if (level.isPresent() && !level.get().contains(needed)) {
+			throw new ResourceAccessDeniedException();
+		}
+		return level;
 	}
 
 }
