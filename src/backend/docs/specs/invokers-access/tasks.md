@@ -24,7 +24,7 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Hand test:** 1. Use the setup of task 1, without an ACL entry. 2. As the admin, share the invoker with `everyone` at `view`. 3. As the LDAP OpenCelium user, list the invokers and read the invoker. 4. As the admin, share it with `everyone` at `admin`. 5. Expected: step 3 gives the item with `access` `view`; step 4 gives 400.
 - **Size:** approximately 150 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(invoker): change and delete the invokers that others share
 - **Criteria:** IVA-01, IVA-06 (sub-item 3), IVA-07

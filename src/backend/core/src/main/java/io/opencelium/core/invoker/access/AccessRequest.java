@@ -116,6 +116,17 @@ record AccessRequest(String user, Optional<AccessLevel> level) {
 		return LevelText.of(level.stringValue()).map(text -> new AccessRequest(user.stringValue(), text.level));
 	}
 
+	/**
+	 * @param level the new access level of the ACL entry for each OpenCelium user of the tenant; empty for
+	 *              {@code none}, which removes that ACL entry
+	 * @return the request for the ACL entry for each OpenCelium user of the tenant
+	 * @throws IllegalArgumentException when the level is {@code admin}, so that code that makes a request has the same
+	 *                                  limit as the reader
+	 */
+	static AccessRequest ofEveryone(Optional<AccessLevel> level) {
+		throw new UnsupportedOperationException();
+	}
+
 	/** Without the username or the email: a log line can show the text of a record. */
 	@Override
 	public String toString() {
