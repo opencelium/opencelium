@@ -6,18 +6,22 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.stereotype.Component;
 
+import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * Creates the index of the invokers collection at startup; Spring Data's automatic index creation is off. The invoker
- * names of 1 owner are unique in a tenant, not case-sensitive: the index holds the tenant, the owner and the name key,
- * so the database refuses a second invoker with the name key of an invoker of the owner, also when 2 uploads of the
- * same name run at the same time.
+ * Creates the indexes of the invokers collection at startup; Spring Data's automatic index creation is off. The invoker
+ * names of 1 owner are unique in a tenant, not case-sensitive: the first index holds the tenant, the owner and the name
+ * key, so the database refuses a second invoker with the name key of an invoker of the owner, also when 2 uploads of
+ * the same name run at the same time. The second index holds the tenant and the user IDs of the ACL entries and is not
+ * unique, so that the list finds the invokers with an entry for 1 OpenCelium user.
  */
 @Component
 class InvokerIndexes implements InitializingBean {
 
 	static final String TENANT_OWNER_NAME_KEY = "tenantId_owner_nameKey_unique";
+
+	static final String TENANT_ACL_USER_ID = "tenantId_acl_userId";
 
 	private final MongoTemplate mongo;
 
@@ -33,6 +37,10 @@ class InvokerIndexes implements InitializingBean {
 				.on(InvokerDocument.NAME_KEY, Sort.Direction.ASC)
 				.unique()
 				.named(TENANT_OWNER_NAME_KEY));
+		mongo.indexOps(InvokerDocument.class)
+			.createIndex(new Index().on(TenantDocument.TENANT_ID, Sort.Direction.ASC)
+				.on(InvokerDocument.ACL + "." + StoredAclForm.USER_ID, Sort.Direction.ASC)
+				.named(TENANT_ACL_USER_ID));
 	}
 
 }

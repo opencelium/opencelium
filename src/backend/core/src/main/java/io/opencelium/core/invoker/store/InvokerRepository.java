@@ -1,5 +1,6 @@
 package io.opencelium.core.invoker.store;
 
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -12,27 +13,41 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessRule;
+import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
- * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A read and a
- * delete reach an invoker only for its owner: the condition on the owner is part of the method, and no caller can
- * leave it out. The 1 exception is the read and the write of the ACL entries, which reach an invoker of any owner,
- * because the service examines the access level first, with the owner and the ACL entries that it reads. A read of the
- * invoker keys and the invoker names gives only these 2 fields, and a read of the summaries gives only the fields of
- * the list, so that the parts of the invokers stay in the database. The write of the ACL entries replaces the whole
- * list, only when the stored list is still the list that the caller read, and it never changes the revision number.
+ * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A condition that
+ * limits an operation to the invokers that a caller can reach is part of the method, and no caller can leave it out.
+ * The read for the edit part and the delete reach an invoker only for its owner. The list, the read of 1 invoker, and
+ * the download reach the invokers that the access condition of the access control matches for the user ID that the
+ * caller gives: the database returns nothing for an invoker without an access level, so that its model never leaves
+ * the database, as for a key that no invoker has, and then the service asks the access control for the access level
+ * of each invoker. The 1 exception is the read and the write of the ACL entries, which reach an invoker of any owner,
+ * because the service examines the access level first, with the owner and the ACL entries that it reads. A read of
+ * the invoker keys and the invoker names gives only these 2 fields, and a read of the summaries gives only the fields
+ * of the list, so that the parts of the invokers stay in the database. A list is in the order of the name keys, and the
+ * invoker key breaks a tie, so that the list and the download of all invokers have 1 order. The write of the ACL
+ * entries replaces the whole list, only when the stored list is still the list that the caller read, and it never
+ * changes the revision number.
  */
 @Repository
 class InvokerRepository {
 
+	/** The order of the name keys, which is the order of the invoker names, not case-sensitive, and the invoker key. */
+	private static final Sort BY_NAME = Sort.by(Sort.Order.asc(InvokerDocument.NAME_KEY),
+			Sort.Order.asc(InvokerDocument.ID));
+
 	private final TenantDocuments documents;
 
-	InvokerRepository(TenantDocuments documents) {
+	private final ResourceAccess access;
+
+	InvokerRepository(TenantDocuments documents, ResourceAccess access) {
 		this.documents = documents;
+		this.access = access;
 	}
 
 	/**
@@ -96,6 +111,22 @@ class InvokerRepository {
 	Optional<InvokerDocument> findOfOwner(String key, String ownerId) {
 		return documents.findOne(InvokerDocument.class,
 				where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId));
+	}
+
+	/**
+	 * Reads the whole invoker, with its owner and its ACL entries, only when the access condition of the user matches:
+	 * for an invoker without an access level the database returns nothing, as for a key that no invoker has, so the
+	 * model of such an invoker never leaves the database. The caller still examines the access level of the user on
+	 * the owner and the ACL entries that this read gives.
+	 *
+	 * @param userId the ID of the OpenCelium user who reads
+	 * @param key    the invoker key
+	 * @return the invoker with the key when the OpenCelium user has an access level on it; nothing for a key that no
+	 *         invoker of the current tenant has and for an invoker without an access level for the user
+	 */
+	Optional<InvokerDocument> findWithAccessByKey(String userId, String key) {
+		return documents.findOne(InvokerDocument.class,
+				new Criteria().andOperator(where(InvokerDocument.ID).is(key), access.accessCondition(userId)));
 	}
 
 	/**
@@ -168,38 +199,72 @@ class InvokerRepository {
 	}
 
 	/**
-	 * Reads only the invoker key and the invoker name of each invoker of the owner. The database orders them by name
-	 * key, which is the order of the invoker names, not case-sensitive: without a collation it compares the name keys
-	 * by their code points, and the unique index on the tenant, the owner and the name key serves the sort.
+	 * Reads only the invoker key and the invoker name of each invoker that the access condition of the user matches.
+	 * The database orders them by name key, which is the order of the invoker names, not case-sensitive: without a
+	 * collation it compares the name keys by their code points. The invoker key breaks a tie between 2 invokers with
+	 * the same name key of different owners.
 	 *
-	 * @param ownerId the ID of the OpenCelium user
-	 * @return the invoker key and the invoker name of each invoker of the owner, in the order of the name keys; empty
-	 *         when the owner has no invoker
+	 * @param userId the ID of the OpenCelium user who lists
+	 * @return the invoker key and the invoker name of each matching invoker, in the order of the name keys; empty when
+	 *         no invoker matches
 	 */
-	List<InvokerIdentity> findIdentitiesOfOwnerOrderedByName(String ownerId) {
+	List<InvokerIdentity> findIdentitiesWithAccessOrderedByName(String userId) {
 		return documents
-			.findFields(InvokerDocument.class, where(InvokerDocument.OWNER).is(ownerId),
-					Sort.by(Sort.Direction.ASC, InvokerDocument.NAME_KEY), InvokerDocument.NAME)
+			.findFields(InvokerDocument.class, access.accessCondition(userId), BY_NAME,
+					withSortKey(InvokerDocument.NAME))
 			.stream()
 			.map(InvokerIdentity::of)
 			.toList();
 	}
 
 	/**
-	 * Reads only the fields of the summary of each invoker of the owner. The order is the same as in
-	 * {@link #findIdentitiesOfOwnerOrderedByName}. Of the operations, the database gives only their IDs, so that the
-	 * requests, the responses and the bodies of the operations stay in the database.
+	 * Reads only the fields of the summary of each invoker that the access condition of the user matches, with the
+	 * owner and the ACL entries. The order is the same as in {@link #findIdentitiesWithAccessOrderedByName}. Of the
+	 * operations, the database gives only their IDs, so that the requests, the responses and the bodies of the
+	 * operations stay in the database.
 	 *
-	 * @param ownerId the ID of the OpenCelium user
-	 * @return the summary of each invoker of the owner, in the order of the name keys; empty when the owner has no
-	 *         invoker
+	 * @param userId the ID of the OpenCelium user who lists
+	 * @return the summary of each matching invoker, in the order of the name keys; empty when no invoker matches
 	 */
-	List<InvokerSummary> findSummariesOfOwnerOrderedByName(String ownerId) {
+	List<InvokerSummary> findSummariesWithAccessOrderedByName(String userId) {
 		return documents
-			.findFields(InvokerDocument.class, where(InvokerDocument.OWNER).is(ownerId),
-					Sort.by(Sort.Direction.ASC, InvokerDocument.NAME_KEY), InvokerStorageMapping.summaryFields())
+			.findFields(InvokerDocument.class, access.accessCondition(userId), BY_NAME,
+					withSortKey(InvokerStorageMapping.summaryFields()))
 			.stream()
 			.map(InvokerStorageMapping::toSummary)
+			.toList();
+	}
+
+	/**
+	 * The fields of a read of a list and the name key, which is the first sort key. With the sort key in the
+	 * projection, the database projects the documents before it sorts them, so the sort holds the small fields and
+	 * never the parts of the invokers. Without it the sort holds the whole documents, and a large invoker fills the
+	 * memory of the sort.
+	 */
+	private static String[] withSortKey(String... fields) {
+		String[] withKey = Arrays.copyOf(fields, fields.length + 1);
+		withKey[fields.length] = InvokerDocument.NAME_KEY;
+		return withKey;
+	}
+
+	/**
+	 * Reads only the invoker key, the invoker name, the owner and the ACL entries of the invokers with these invoker
+	 * keys that the access condition of the user matches. A key that no invoker has and the key of an invoker without
+	 * an access level for the user give nothing. The caller still examines the access level on the access rule of each
+	 * invoker that this read gives.
+	 *
+	 * @param userId the ID of the OpenCelium user who downloads
+	 * @param keys   the invoker keys
+	 * @return the invoker key, the invoker name and the access rule of each matching invoker among the keys, in no
+	 *         fixed order
+	 */
+	List<InvokerAccessIdentity> findAccessIdentitiesByKeys(String userId, Collection<String> keys) {
+		return documents
+			.findFields(InvokerDocument.class,
+					new Criteria().andOperator(where(InvokerDocument.ID).in(keys), access.accessCondition(userId)),
+					Sort.unsorted(), InvokerAccessIdentity.fields())
+			.stream()
+			.map(InvokerAccessIdentity::of)
 			.toList();
 	}
 

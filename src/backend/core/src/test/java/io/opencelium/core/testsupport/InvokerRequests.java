@@ -2,7 +2,9 @@ package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import com.jayway.jsonpath.JsonPath;
@@ -16,10 +18,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
- * request, the list of the invokers, the read of an invoker by its invoker key, the read of the owner and the ACL
- * entries of an invoker, the change of 1 ACL entry of an invoker, the download of invokers by their invoker keys, the
- * change of the full invoker, of 1 operation and of some parts, the delete of 1 invoker or of a list of invokers, and
- * the check of an invoker file.
+ * request, the list of the invokers with the owner and the access level of each item, the read of an invoker by its
+ * invoker key, the read of the owner and the ACL entries of an invoker, the change of 1 ACL entry of an invoker, the
+ * download of invokers by their invoker keys, the change of the full invoker, of 1 operation and of some parts, the
+ * delete of 1 invoker or of a list of invokers, and the check of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -98,6 +100,33 @@ public final class InvokerRequests {
 	/** A list of the invokers of the OpenCelium user, with the session JWT as the bearer token. */
 	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
 		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * The owner and the access level of each item of a list, by the invoker key of the item. The list must have the
+	 * status code 200, and no 2 of its items may have 1 invoker key.
+	 */
+	public static Map<String, ListedAccess> listedAccessOf(MvcTestResult list) {
+		assertThat(list).as("the list").hasStatusOk();
+		List<Map<String, Object>> items = JsonPath.read(LoginRequests.bodyOf(list), "$");
+		Map<String, ListedAccess> byKey = new LinkedHashMap<>();
+		for (Map<String, Object> item : items) {
+			Object key = item.get("key");
+			ListedAccess earlier = byKey.put((String) key,
+					new ListedAccess((String) item.get("owner"), (String) item.get("access")));
+			assertThat(earlier).as("an earlier item of the list with the invoker key %s", key).isNull();
+		}
+		return byKey;
+	}
+
+	/**
+	 * The fields of a list item that tell who owns the invoker and what the OpenCelium user who lists can do.
+	 *
+	 * @param owner  the value of the field {@code owner}: the username of the owner
+	 * @param access the value of the field {@code access}: the access level of the OpenCelium user who lists
+	 */
+	public record ListedAccess(String owner, String access) {
+
 	}
 
 	/** A read of the invoker with the invoker key, with the session JWT as the bearer token. */

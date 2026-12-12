@@ -10,14 +10,21 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.acl.AclEntry;
 import io.opencelium.common.acl.AclSubject;
+import io.opencelium.core.authz.StoredAclForm;
+import io.opencelium.core.authz.StoredAclForm.SubjectKind;
+
+import static io.opencelium.core.authz.StoredAclForm.KIND;
+import static io.opencelium.core.authz.StoredAclForm.LEVEL;
+import static io.opencelium.core.authz.StoredAclForm.USER_ID;
 
 /**
  * The stored form of the owner and the ACL entries of an invoker. The field {@value InvokerDocument#OWNER} holds the ID
  * of the owner. The field {@value InvokerDocument#ACL} is a list, and each entry of it has the subject kind in
- * {@value #KIND}, the ID of the OpenCelium user in {@value #USER_ID} for an entry of 1 user, and the access level in
- * {@value #LEVEL}. The subject kind and the access level are kept as fixed texts that this class holds, in lower case,
- * and never as the name of a class or of a constant of the access-control model, so that a rename in the model changes
- * no stored entry, and a new subject kind changes no stored entry of another kind. The access levels are
+ * {@value StoredAclForm#KIND}, the ID of the OpenCelium user in {@value StoredAclForm#USER_ID} for an entry of 1 user,
+ * and the access level in {@value StoredAclForm#LEVEL}. The names of the fields and the texts of the subject kinds are
+ * those of the access control, which also gives the access rule as a query condition on this form. The access level is
+ * kept as a fixed text that this class holds, in lower case, and never as the name of a constant of the access-control
+ * model, so that a rename in the model changes no stored entry. The access levels are
  * {@code view}, {@code execute}, {@code edit}, {@code delete} and {@code admin}. The class also builds the stored list
  * for the set or the removal of the entry of 1 OpenCelium user from the stored list that a read gave: it keeps each
  * other entry exactly as stored, so that the list is equal to the stored list in each field and in its order until
@@ -25,32 +32,8 @@ import io.opencelium.common.acl.AclSubject;
  */
 final class AclStorageMapping {
 
-	private static final String KIND = "kind";
-
-	private static final String USER_ID = "userId";
-
-	private static final String LEVEL = "level";
-
 	private static final String UNREADABLE = "A stored ACL entry of an invoker has no known subject kind, no user ID or"
 			+ " no known access level.";
-
-	/** The subject kinds of a stored entry, each with its text. */
-	private enum Kind {
-
-		USER("user"), EVERYONE("everyone");
-
-		private final String stored;
-
-		Kind(String stored) {
-			this.stored = stored;
-		}
-
-		static Kind ofStored(String stored) {
-			return Arrays.stream(values()).filter(kind -> kind.stored.equals(stored)).findFirst()
-				.orElseThrow(AclStorageMapping::unreadable);
-		}
-
-	}
 
 	private AclStorageMapping() {
 	}
@@ -129,15 +112,16 @@ final class AclStorageMapping {
 	}
 
 	private static Document userEntry(String userId, AccessLevel level) {
-		return new Document(KIND, Kind.USER.stored).append(USER_ID, userId).append(LEVEL, storedText(level));
+		return new Document(KIND, SubjectKind.USER.stored()).append(USER_ID, userId).append(LEVEL, storedText(level));
 	}
 
 	private static boolean isEntryOfUser(Document entry, String userId) {
-		return Kind.USER.stored.equals(entry.getString(KIND)) && userId.equals(entry.getString(USER_ID));
+		return SubjectKind.USER.stored().equals(entry.getString(KIND)) && userId.equals(entry.getString(USER_ID));
 	}
 
 	private static AclEntry toEntry(Document entry) {
-		AclSubject subject = switch (Kind.ofStored(entry.getString(KIND))) {
+		SubjectKind kind = SubjectKind.ofStored(entry.getString(KIND)).orElseThrow(AclStorageMapping::unreadable);
+		AclSubject subject = switch (kind) {
 			case USER -> new AclSubject.User(userId(entry));
 			case EVERYONE -> new AclSubject.Everyone();
 		};
