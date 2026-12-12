@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 
+import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -19,10 +20,11 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
  * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A read and a
  * delete reach an invoker only for its owner: the condition on the owner is part of the method, and no caller can
- * leave it out. The 1 exception is the read of the owner and the ACL entries, which reaches an invoker of any owner,
- * because the access control examines the result. A read of the invoker keys and the invoker names gives only these 2
- * fields, and a read of the summaries gives only the fields of the list, so that the parts of the invokers stay in the
- * database.
+ * leave it out. The 1 exception is the read and the write of the ACL entries, which reach an invoker of any owner,
+ * because the service examines the access level first, with the owner and the ACL entries that it reads. A read of the
+ * invoker keys and the invoker names gives only these 2 fields, and a read of the summaries gives only the fields of
+ * the list, so that the parts of the invokers stay in the database. The write of the ACL entries replaces the whole
+ * list, only when the stored list is still the list that the caller read, and it never changes the revision number.
  */
 @Repository
 class InvokerRepository {
@@ -105,12 +107,47 @@ class InvokerRepository {
 	 *         for a key that no invoker of the current tenant has
 	 */
 	Optional<AccessRule> findAccessRuleByKey(String key) {
+		return findStoredAccessByKey(key).map(StoredAccess::rule);
+	}
+
+	/**
+	 * Reads the owner and the ACL entries as {@link #findAccessRuleByKey} does, and keeps the ACL entries as the
+	 * database stores them, for {@link #replaceAcl}.
+	 *
+	 * @param key the invoker key
+	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no invoker of the current
+	 *         tenant has
+	 */
+	Optional<StoredAccess> findStoredAccessByKey(String key) {
 		return documents
 			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
 					AclStorageMapping.fields())
 			.stream()
 			.findFirst()
-			.map(AclStorageMapping::toRule);
+			.map(StoredAccess::of);
+	}
+
+	/**
+	 * Replaces the list of ACL entries in 1 conditional update: only when the stored list is equal to the list that the
+	 * caller read, in each entry, each field and the order. Thus the write keeps the access level that the caller
+	 * examined: the owner does not change, so an unchanged list gives each OpenCelium user the same access level. A
+	 * write that changed the list in between makes the update match nothing. It never changes the revision number.
+	 *
+	 * @param key      the invoker key
+	 * @param expected the stored entries that the caller read; empty for an invoker with no entry, also an invoker that
+	 *                 has no stored list
+	 * @param entries  the new stored entries
+	 * @return {@code true} when the list is replaced; {@code false} when no invoker has the key, or the stored list is
+	 *         not the expected one
+	 */
+	boolean replaceAcl(String key, List<Document> expected, List<Document> entries) {
+		Criteria unchanged = expected.isEmpty()
+				? new Criteria().orOperator(where(InvokerDocument.ACL).is(List.of()),
+						where(InvokerDocument.ACL).is(null))
+				: where(InvokerDocument.ACL).is(expected);
+		return documents.update(InvokerDocument.class,
+				new Criteria().andOperator(where(InvokerDocument.ID).is(key), unchanged),
+				new Update().set(InvokerDocument.ACL, entries)) > 0;
 	}
 
 	/**

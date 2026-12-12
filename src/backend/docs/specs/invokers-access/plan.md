@@ -40,11 +40,11 @@ The seams for the tasks:
    Recommended: (b). The download and the delete of a list carry the invoker keys in the body, which method security does not see. 1 read gives 404, 403 and the revision number, so the order of the spec costs no second read. The exception holds the refused invoker keys for the field `keys` (IVA-07.3). Candidate for section 7, in the same record. It extends decision 23 and changes the clause of decision 22 on the 1 place, for a rule on 1 resource only.
 
 4. **1 ACL entry for each subject when 2 shares run at the same time.** A unique index does not work inside 1 document. Options:
-   - (a) 2 conditional updates of the list. The first sets the access level of the entry of the subject. When no entry matches, the second adds the entry only if the list has no entry of the subject. A lost race starts again.
+   - (a) 1 conditional update of the list. The service makes the new list from the list that it read. The update writes the new list only when the stored list is the list that the service read. A lost race reads the ACL entries again, examines the access again and starts again.
    - (b) A second version number for the list, and a write of the full list with a condition on that number.
    - (c) A transaction.
 
-   Recommended: (a). MongoDB changes 1 document atomically, so each step keeps the rule. A share does not change the revision number (spec), and (b) adds a second number next to it. Design rule 3 refuses a transaction.
+   Recommended: (a). MongoDB changes 1 document atomically, so the update keeps the rule. The owner does not change, so the condition on the list is also the access condition of a write of an ACL entry. A share does not change the revision number (spec), and (b) adds a second number next to it. Design rule 3 refuses a transaction.
 
 5. **The access levels of `common.acl`.** Decision 7 names 5 access levels, and an invoker uses 4. Options:
    - (a) The model holds the 5 access levels in the order of decision 7. The access endpoints of an invoker accept the 4 access levels of the spec.
@@ -105,7 +105,7 @@ A share does not change the field `revision`, and it has no header `If-Match` (s
 | Risk | How the plan handles it |
 |---|---|
 | The access level and the access condition drift, so the list shows an invoker that the read refuses. | Plan decision 2. 1 table of cases runs through the 2 forms. |
-| An ACL entry changes between the read of the ACL entries and the write. | The write repeats the access condition (decision 40). A write that matches nothing reads the access level again and gives 404, 403 or 412. |
+| An ACL entry changes between the read of the ACL entries and the write. | The write repeats the access condition (decision 40). A write of an ACL entry has the condition on the list of plan decision 4. A write that matches nothing reads the access level again and gives 404, 403 or 412. |
 | The change endpoints catch each unexpected exception as `change-failed`, so a refusal of the access control gives 500. | The change result holds the refusal, and the endpoint gives it to the access-denied handler outside that catch. Each change endpoint has a 403 test. |
 | An ACL entry changes between the examination and the delete of a list. The delete removes the other invokers, and the response is 204. | Accepted: design rule 3 refuses a transaction over 2 documents. The window is between 2 queries of 1 request. |
 | `unknown-user` and `ambiguous-user` show if a username or an email exists in the tenant. | The probe stays inside 1 tenant (decision 15). The spec gives the 2 refusals and no user search. |

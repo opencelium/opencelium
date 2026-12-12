@@ -17,8 +17,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
  * request, the list of the invokers, the read of an invoker by its invoker key, the read of the owner and the ACL
- * entries of an invoker, the download of invokers by their invoker keys, the change of the full invoker, of 1 operation
- * and of some parts, the delete of 1 invoker or of a list of invokers, and the check of an invoker file.
+ * entries of an invoker, the change of 1 ACL entry of an invoker, the download of invokers by their invoker keys, the
+ * change of the full invoker, of 1 operation and of some parts, the delete of 1 invoker or of a list of invokers, and
+ * the check of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -112,6 +113,44 @@ public final class InvokerRequests {
 	public static MvcTestResult readAccess(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	/**
+	 * A change of 1 ACL entry of the invoker with the invoker key: a {@code PUT} request with the text as the JSON body,
+	 * also a body that is not the form of a share, with the session JWT as the bearer token and without the header
+	 * {@code If-Match}.
+	 */
+	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return share(mvc, sessionJwt, key, null, body);
+	}
+
+	/**
+	 * A change of 1 ACL entry as {@link #share(MockMvcTester, String, String, String)} sends it, with the header
+	 * {@code If-Match}.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, for example {@code "1"} with the quotes; {@code null}
+	 *                for a request without the header
+	 */
+	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String ifMatch, String body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.put().uri(PATH + "/{key}/access", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body);
+		if (ifMatch != null) {
+			request.header(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		return request.exchange();
+	}
+
+	/**
+	 * The JSON body {@code {"user": ..., "level": ...}} of a share with 1 OpenCelium user; the values must need no JSON
+	 * escape.
+	 *
+	 * @param user  the username or the email of the OpenCelium user
+	 * @param level the access level in lower case, or {@code none}
+	 */
+	public static String shareBody(String user, String level) {
+		return "{\"user\": \"" + user + "\", \"level\": \"" + level + "\"}";
 	}
 
 	/**
