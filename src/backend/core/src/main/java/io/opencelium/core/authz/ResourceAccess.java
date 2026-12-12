@@ -38,4 +38,17 @@ public final class ResourceAccess {
 		return level;
 	}
 
+	/**
+	 * The access level of an OpenCelium user on a resource, without an operation that needs one, for example for the
+	 * access level that a list shows for each resource.
+	 *
+	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
+	 * @param rule   the owner and the ACL entries of the resource
+	 * @return the highest access level of the OpenCelium user on the resource; nothing when the OpenCelium user has no
+	 *         access to the resource
+	 */
+	public Optional<AccessLevel> levelOf(String userId, AccessRule rule) {
+		throw new UnsupportedOperationException();
+	}
+
 }

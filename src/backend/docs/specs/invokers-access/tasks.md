@@ -21,7 +21,7 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Hand test:** 1. Use the setup of task 2, with the entry `view`. 2. As the LDAP OpenCelium user, list the invokers and read the invoker. 3. As the admin, set the level `none` for the LDAP OpenCelium user. 4. As the LDAP OpenCelium user, read the invoker again. 5. Expected: step 2 shows the item with `access` `view`; step 4 gives 404.
 - **Size:** approximately 300 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(invoker): share an invoker with each OpenCelium user of the tenant
 - **Criteria:** IVA-03, IVA-05 (sub-item 2)
