@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.edit;
 import java.util.List;
 
 import io.opencelium.common.invoker.Invoker;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.invoker.CheckError;
 import io.opencelium.core.invoker.InvokerError;
 
@@ -35,6 +36,17 @@ sealed interface ChangeResult {
 	 * @param error the error that gives the response
 	 */
 	record Refused(InvokerError error) implements ChangeResult {
+
+	}
+
+	/**
+	 * Core kept nothing, because the access level of the OpenCelium user on the invoker is below the access level that
+	 * a change needs. The result holds the refusal of the access control, so that the endpoint gives it to the
+	 * access-denied handler of the security chain and not to the handling of an unexpected error of the change.
+	 *
+	 * @param refusal the refusal of the access control
+	 */
+	record Denied(ResourceAccessDeniedException refusal) implements ChangeResult {
 
 	}
 

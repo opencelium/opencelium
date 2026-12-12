@@ -16,7 +16,7 @@ public sealed interface ReplaceResult {
 
 	}
 
-	/** No invoker of the OpenCelium user has the invoker key: it is gone, or another owner has it. */
+	/** No invoker has the invoker key, or the OpenCelium user has no access level on the invoker. */
 	record UnknownKey() implements ReplaceResult {
 
 	}
@@ -26,7 +26,7 @@ public sealed interface ReplaceResult {
 
 	}
 
-	/** Another invoker of the OpenCelium user has the invoker name of the new parts, not case-sensitive. */
+	/** Another invoker of the owner has the invoker name of the new parts, not case-sensitive. */
 	record NameInUse() implements ReplaceResult {
 
 	}

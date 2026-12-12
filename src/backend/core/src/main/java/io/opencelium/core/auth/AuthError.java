@@ -16,7 +16,9 @@ public enum AuthError {
 
 	/**
 	 * A request that a permission rule of the access control refuses. The access-denied handler of the main chain
-	 * writes it for each endpoint, because the rule refuses the request before the code of the endpoint runs.
+	 * writes it for each endpoint, because the rule refuses the request before the code of the endpoint runs. The
+	 * refusal of a request on a list of resources adds the field {@value #KEYS_FIELD} with the key of each refused
+	 * resource.
 	 */
 	ACCESS_DENIED("access-denied", HttpStatus.FORBIDDEN, "The OpenCelium user has no permission for this request."),
 
@@ -195,6 +197,9 @@ public enum AuthError {
 	public static final int MAX_BODY_BYTES = 8 * 1024;
 
 	static final String CODE_FIELD = "code";
+
+	/** The field of the error {@link #ACCESS_DENIED} for a request on a list: the keys of the refused resources. */
+	public static final String KEYS_FIELD = "keys";
 
 	private final String code;
 

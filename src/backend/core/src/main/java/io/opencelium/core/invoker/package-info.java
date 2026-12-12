@@ -20,13 +20,16 @@
  * an operation can be the test operation and whether its pagination breaks a rule.</li>
  * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
  * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers, finds the invokers
- * of a download, and deletes 1 invoker or a list of invokers of the owner. The list gives the invokers that the
+ * of a download, and deletes 1 invoker or a list of invokers. The list gives the invokers that the
  * OpenCelium user owns and the invokers with an ACL entry for that user or for each OpenCelium user, each with the
  * username of its owner, which the service reads from the users feature, and with the access level of the OpenCelium
  * user. The read and the download give an invoker to each OpenCelium user with an access level on it. The read gives
  * the model of the invoker with its revision number. Its endpoints use the read for the JSON form and for the header
  * {@code ETag}, and the download writes the XML file of each invoker with the entry of {@code xml}. The replace of the
- * parts of an invoker is 1 conditional update on the revision number, and its result tells what it did. It also reads
+ * parts of an invoker is 1 conditional update on the access condition and the revision number, and its result tells
+ * what it did; it keeps the owner and the ACL entries. A change needs the access level {@code edit}, and a delete needs
+ * the access level {@code delete}: the service asks the access control, which refuses an access level that is too low.
+ * The delete of a list examines the access of each key first and names the keys that it refuses. It also reads
  * the owner and the ACL entries of 1 invoker of any owner in the tenant, and asks the access control whether the
  * OpenCelium user has the access level that the operation needs. It sets and removes the ACL entry of 1 OpenCelium
  * user and the ACL entry for each OpenCelium user of the tenant: it builds the new list of entries from the stored
@@ -38,10 +41,11 @@
  * element tree of the invoker format, and gives the JSONPath of an element path.</li>
  * <li>{@code xml}, entry {@code InvokerXmlWriter}: writes the XML file of an invoker model.</li>
  * <li>{@code edit}, no entry for another part: the endpoints that change the full invoker, 1 operation or some parts,
- * and delete 1 invoker or a list of invokers, the service that examines a change in its order, the merge of the body of
- * a change of 1 operation or of some parts into the JSON form of the stored invoker, the reader of the header
- * {@code If-Match}, and the readers of the body of a change and of the body of the delete of a list. They use the
- * entries of {@code check}, {@code json} and {@code store}.</li>
+ * and delete 1 invoker or a list of invokers, for each OpenCelium user with the access level that the operation needs.
+ * The service that examines a change in its order holds the refusal of the access control as one of its results. The
+ * part also holds the merge of the body of a change of 1 operation or of some parts into the JSON form of the stored
+ * invoker, the reader of the header {@code If-Match}, and the readers of the body of a change and of the body of the
+ * delete of a list. They use the entries of {@code check}, {@code json} and {@code store}.</li>
  * <li>{@code access}, no entry for another part: the endpoints that give the owner and the ACL entries of an invoker
  * to an OpenCelium user with the access level {@code admin}, and that set, change or remove the ACL entry of 1
  * OpenCelium user or the ACL entry for each OpenCelium user of the tenant. The read service gives the owner and the

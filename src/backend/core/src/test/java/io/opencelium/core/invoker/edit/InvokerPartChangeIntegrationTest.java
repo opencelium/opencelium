@@ -65,9 +65,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Without {@code If-Match}, or with {@code *}, a change gets 428 and {@code revision-required}; with the revision number
  * of a read before another change, 412 and {@code revision-mismatch}, also when the body breaks a rule of its change. A
- * change by an OpenCelium user who is not the owner gets the same response as an invoker key that no invoker has, 404
- * and {@code invoker-not-found}, also without {@code If-Match}. Each refused change keeps nothing, and no log line shows
- * a value of the body.
+ * change by an OpenCelium user without an access level on the invoker gets the same response as an invoker key that no
+ * invoker has, 404 and {@code invoker-not-found}, also without {@code If-Match}. Each refused change keeps nothing, and
+ * no log line shows a value of the body.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

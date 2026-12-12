@@ -20,14 +20,7 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Criteria:** IVA-03, IVA-05 (sub-item 2). **Status:** done
 
 ## Task 5: feat(invoker): change and delete the invokers that others share
-- **Criteria:** IVA-01, IVA-06 (sub-item 3), IVA-07
-- **Read:** plan: Modules and packages, Interfaces and contracts, Risks, decision 3; architecture: decisions 23, 40
-- **Function:** An OpenCelium user with `edit` changes a shared invoker, and an OpenCelium user with `delete` deletes it. A lower access level gets 403, and the delete of a list names the refused invoker keys.
-- **Tests:** SharedInvokerChangeIntegrationTest, SharedInvokerDeleteIntegrationTest (full application), and the existing change and delete tests
-- **Hand test:** 1. Use the setup of task 2, with the entry `edit`. 2. As the LDAP OpenCelium user, read the invoker, then send `PATCH` with a new description and the `ETag`. 3. As the LDAP OpenCelium user, delete the invoker. 4. As the admin, set `view`; then repeat step 2 with an old `ETag`. 5. Expected: step 2 gives 200; steps 3 and 4 give 403 `access-denied`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** IVA-01, IVA-06 (sub-item 3), IVA-07. **Status:** done
 
 ## Task 6: feat(invoker): give the tenant admin each invoker of the tenant
 - **Criteria:** IVA-08
