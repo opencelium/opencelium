@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -79,22 +80,29 @@ import io.opencelium.core.user.UsernameLookup;
  * control. The {@link #read} of the part {@code edit}, the replace and the delete reach the invokers of the owner only,
  * so the invoker of another owner and a key that no invoker has give the same result.
  * <p>
- * An invoker has 1 ACL entry or less for each OpenCelium user. The set and the removal of an entry read the owner and
- * the stored ACL entries 1 time in each round, ask the access control for the access level {@code admin}, build the new
- * list from the stored one, and write it in 1 conditional update that matches only while the stored list is still the
- * list of the read. The owner does not change, so an unchanged list means an unchanged access level of the sender, and
- * the write needs no copy of the access rule. The database changes 1 invoker document atomically, so of 2 writes that
- * read the same list only 1 matches, and no transaction is necessary. A write that matches nothing lost a race: the
- * next round reads the list and examines the access again, up to {@value #MAX_ENTRY_TRIES} tries. A write of an ACL
- * entry never changes the revision number.
+ * An invoker has 1 ACL entry or less for each OpenCelium user, and 1 entry or less for all OpenCelium users of the
+ * tenant, which also gives its access level to an OpenCelium user that core adds later. The set and the
+ * removal of an entry read the owner and the stored ACL entries 1 time in each round, ask the access control for the
+ * access level {@code admin}, build the new list from the stored one, and write it in 1 conditional update that
+ * matches only while the stored list is still the list of the read. The owner does not change, so an unchanged list
+ * means an unchanged access level of the sender, and the write needs no copy of the access rule. The database changes
+ * 1 invoker document atomically, so of 2 writes that read the same list only 1 matches, and no transaction is
+ * necessary. A write that matches nothing lost a race: the next round reads the list and examines the access again,
+ * up to {@value #MAX_ENTRY_TRIES} tries. A write of an ACL entry never changes the revision number.
  * <p>
  * The operations {@link #read}, {@link #revisionOf}, {@link #replace}, {@link #delete} and {@link #deleteMany} are
- * public, because the part {@code edit} uses them, and {@link #readAccess}, {@link #setUserEntry} and
- * {@link #removeUserEntry} are public, because the part {@code access} uses them. The other operations are for the
- * endpoints of this part.
+ * public, because the part {@code edit} uses them. The operations {@link #readAccess}, {@link #setUserEntry},
+ * {@link #removeUserEntry}, {@link #setEveryoneEntry} and {@link #removeEveryoneEntry} are public, because the part
+ * {@code access} uses them. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
+
+	/**
+	 * The highest access level of the ACL entry for each OpenCelium user of the tenant. A higher access level stays
+	 * with named OpenCelium users, so that an entry for each OpenCelium user never gives the access to the ACL entries.
+	 */
+	public static final AccessLevel HIGHEST_EVERYONE_LEVEL = AccessLevel.DELETE;
 
 	/** The number of random bytes of an invoker key: 128 bits. */
 	private static final int KEY_BYTES = 16;
@@ -253,7 +261,8 @@ public final class InvokerService {
 	 * @throws IllegalStateException         when {@value #MAX_ENTRY_TRIES} tries each met another write of the list
 	 */
 	public AclChangeResult setUserEntry(UserPrincipal sender, String key, String userId, AccessLevel level) {
-		return changeEntry(sender, key, rule -> hasEntry(rule, userId, level),
+		AclSubject subject = new AclSubject.User(userId);
+		return changeEntry(sender, key, rule -> hasEntry(rule, subject, level),
 				stored -> AclStorageMapping.withUserEntry(stored, userId, level));
 	}
 
@@ -270,8 +279,54 @@ public final class InvokerService {
 	 * @throws IllegalStateException         when {@value #MAX_ENTRY_TRIES} tries each met another write of the list
 	 */
 	public AclChangeResult removeUserEntry(UserPrincipal sender, String key, String userId) {
-		return changeEntry(sender, key, rule -> !hasEntryOfUser(rule, userId),
+		AclSubject subject = new AclSubject.User(userId);
+		return changeEntry(sender, key, rule -> !hasEntryOf(rule, subject),
 				stored -> AclStorageMapping.withoutUserEntry(stored, userId));
+	}
+
+	/**
+	 * Sets the access level of the ACL entry for each OpenCelium user of the tenant, or adds the entry at the end of the
+	 * list. The entry gives its access level also to an OpenCelium user that core adds later. An entry that has the
+	 * access level already is no write.
+	 *
+	 * @param sender the OpenCelium user who changes the entry
+	 * @param key    the invoker key
+	 * @param level  the new access level of the entry; at most {@link #HIGHEST_EVERYONE_LEVEL}
+	 * @return {@link AclChangeResult.Changed} with the owner and the ACL entries as the write stored them;
+	 *         {@link AclChangeResult.Unchanged} when the entry has the access level already;
+	 *         {@link AclChangeResult.NotFound} when no invoker of the current tenant has the key, or the sender has no
+	 *         access level on it
+	 * @throws IllegalArgumentException      when the access level is above {@link #HIGHEST_EVERYONE_LEVEL}; the service
+	 *                                       reads and writes nothing then
+	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@link AccessLevel#ADMIN}
+	 * @throws IllegalStateException         when {@value #MAX_ENTRY_TRIES} tries each met another write of the list
+	 */
+	public AclChangeResult setEveryoneEntry(UserPrincipal sender, String key, AccessLevel level) {
+		if (!HIGHEST_EVERYONE_LEVEL.contains(level)) {
+			throw new IllegalArgumentException("The access level for each OpenCelium user is "
+					+ HIGHEST_EVERYONE_LEVEL.name().toLowerCase(Locale.ROOT) + " or lower.");
+		}
+		AclSubject subject = new AclSubject.Everyone();
+		return changeEntry(sender, key, rule -> hasEntry(rule, subject, level),
+				stored -> AclStorageMapping.withEveryoneEntry(stored, level));
+	}
+
+	/**
+	 * Removes the ACL entry for each OpenCelium user of the tenant. The removal of an entry that does not exist is no
+	 * write, and the entries of single OpenCelium users stay.
+	 *
+	 * @param sender the OpenCelium user who removes the entry
+	 * @param key    the invoker key
+	 * @return {@link AclChangeResult.Changed} with the owner and the ACL entries as the write stored them;
+	 *         {@link AclChangeResult.Unchanged} when the invoker had no entry for each OpenCelium user;
+	 *         {@link AclChangeResult.NotFound} when no invoker of the current tenant has the key, or the sender has no
+	 *         access level on it
+	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@link AccessLevel#ADMIN}
+	 * @throws IllegalStateException         when {@value #MAX_ENTRY_TRIES} tries each met another write of the list
+	 */
+	public AclChangeResult removeEveryoneEntry(UserPrincipal sender, String key) {
+		AclSubject subject = new AclSubject.Everyone();
+		return changeEntry(sender, key, rule -> !hasEntryOf(rule, subject), AclStorageMapping::withoutEveryoneEntry);
 	}
 
 	/**
@@ -302,12 +357,12 @@ public final class InvokerService {
 				"The ACL entries of an invoker changed in each of " + MAX_ENTRY_TRIES + " tries.");
 	}
 
-	private static boolean hasEntry(AccessRule rule, String userId, AccessLevel level) {
-		return rule.entries().contains(new AclEntry(new AclSubject.User(userId), level));
+	private static boolean hasEntry(AccessRule rule, AclSubject subject, AccessLevel level) {
+		return rule.entries().contains(new AclEntry(subject, level));
 	}
 
-	private static boolean hasEntryOfUser(AccessRule rule, String userId) {
-		return rule.entries().stream().anyMatch(entry -> new AclSubject.User(userId).equals(entry.subject()));
+	private static boolean hasEntryOf(AccessRule rule, AclSubject subject) {
+		return rule.entries().stream().anyMatch(entry -> subject.equals(entry.subject()));
 	}
 
 	/**

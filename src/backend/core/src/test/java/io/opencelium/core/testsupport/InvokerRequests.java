@@ -183,6 +183,16 @@ public final class InvokerRequests {
 	}
 
 	/**
+	 * The JSON body {@code {"everyone": true, "level": ...}} of a share with each OpenCelium user of the tenant; the
+	 * value must need no JSON escape.
+	 *
+	 * @param level the access level in lower case, or {@code none}
+	 */
+	public static String shareWithEveryoneBody(String level) {
+		return "{\"everyone\": true, \"level\": \"" + level + "\"}";
+	}
+
+	/**
 	 * A download of the invokers with the invoker keys, with the body {@code {"keys": [...]}} and the session JWT as the
 	 * bearer token. The keys must need no JSON escape.
 	 */

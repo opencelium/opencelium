@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.store;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.bson.Document;
 
@@ -26,9 +27,9 @@ import static io.opencelium.core.authz.StoredAclForm.USER_ID;
  * kept as a fixed text that this class holds, in lower case, and never as the name of a constant of the access-control
  * model, so that a rename in the model changes no stored entry. The access levels are
  * {@code view}, {@code execute}, {@code edit}, {@code delete} and {@code admin}. The class also builds the stored list
- * for the set or the removal of the entry of 1 OpenCelium user from the stored list that a read gave: it keeps each
- * other entry exactly as stored, so that the list is equal to the stored list in each field and in its order until
- * another write changes it.
+ * for the set or the removal of the entry of 1 OpenCelium user, or of the entry for each OpenCelium user, from the
+ * stored list that a read gave: it keeps each other entry exactly as stored, so that the list is equal to the stored
+ * list in each field and in its order until another write changes it.
  */
 final class AclStorageMapping {
 
@@ -85,21 +86,20 @@ final class AclStorageMapping {
 	 * @return a new list; the stored list does not change
 	 */
 	static List<Document> withUserEntry(List<Document> stored, String userId, AccessLevel level) {
-		List<Document> entries = new ArrayList<>(stored.size() + 1);
-		boolean placed = false;
-		for (Document entry : stored) {
-			if (!isEntryOfUser(entry, userId)) {
-				entries.add(entry);
-			}
-			else if (!placed) {
-				entries.add(userEntry(userId, level));
-				placed = true;
-			}
-		}
-		if (!placed) {
-			entries.add(userEntry(userId, level));
-		}
-		return entries;
+		return withEntry(stored, entry -> isEntryOfUser(entry, userId), userEntry(userId, level));
+	}
+
+	/**
+	 * The stored list with the entry for each OpenCelium user: the entry keeps its place and gets the access level, and
+	 * a list without it gets it at the end. A second stored entry for each OpenCelium user is left out, so that the list
+	 * has 1 such entry or less. Each other entry stays as it is.
+	 *
+	 * @param stored the stored entries as a read gave them
+	 * @param level  the new access level of the entry
+	 * @return a new list; the stored list does not change
+	 */
+	static List<Document> withEveryoneEntry(List<Document> stored, AccessLevel level) {
+		return withEntry(stored, AclStorageMapping::isEntryOfEveryone, everyoneEntry(level));
 	}
 
 	/**
@@ -108,15 +108,57 @@ final class AclStorageMapping {
 	 * @return a new list without the entry of the user; each other entry stays as it is
 	 */
 	static List<Document> withoutUserEntry(List<Document> stored, String userId) {
-		return stored.stream().filter(entry -> !isEntryOfUser(entry, userId)).toList();
+		return without(stored, entry -> isEntryOfUser(entry, userId));
+	}
+
+	/**
+	 * @param stored the stored entries as a read gave them
+	 * @return a new list without the entry for each OpenCelium user; each other entry stays as it is
+	 */
+	static List<Document> withoutEveryoneEntry(List<Document> stored) {
+		return without(stored, AclStorageMapping::isEntryOfEveryone);
+	}
+
+	/**
+	 * The new entry takes the place of the first stored entry of its subject, or the end of the list. Each later stored
+	 * entry of the subject is left out.
+	 */
+	private static List<Document> withEntry(List<Document> stored, Predicate<Document> ofSubject, Document entry) {
+		List<Document> entries = new ArrayList<>(stored.size() + 1);
+		boolean placed = false;
+		for (Document each : stored) {
+			if (!ofSubject.test(each)) {
+				entries.add(each);
+			}
+			else if (!placed) {
+				entries.add(entry);
+				placed = true;
+			}
+		}
+		if (!placed) {
+			entries.add(entry);
+		}
+		return entries;
+	}
+
+	private static List<Document> without(List<Document> stored, Predicate<Document> ofSubject) {
+		return stored.stream().filter(entry -> !ofSubject.test(entry)).toList();
 	}
 
 	private static Document userEntry(String userId, AccessLevel level) {
 		return new Document(KIND, SubjectKind.USER.stored()).append(USER_ID, userId).append(LEVEL, storedText(level));
 	}
 
+	private static Document everyoneEntry(AccessLevel level) {
+		return new Document(KIND, SubjectKind.EVERYONE.stored()).append(LEVEL, storedText(level));
+	}
+
 	private static boolean isEntryOfUser(Document entry, String userId) {
 		return SubjectKind.USER.stored().equals(entry.getString(KIND)) && userId.equals(entry.getString(USER_ID));
+	}
+
+	private static boolean isEntryOfEveryone(Document entry) {
+		return SubjectKind.EVERYONE.stored().equals(entry.getString(KIND));
 	}
 
 	private static AclEntry toEntry(Document entry) {

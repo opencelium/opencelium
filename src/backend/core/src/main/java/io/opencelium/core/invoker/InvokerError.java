@@ -190,13 +190,15 @@ public enum InvokerError {
 					+ InvokerConfig.MAX_DELETE_KEYS + " invoker keys."),
 
 	/**
-	 * The body of a change of 1 ACL entry is not {@code {"user": "<username or email>", "level": "<access level>"}}: it
-	 * is not JSON, it has another field or a field 2 times, the user is empty, or the access level is not {@code view},
-	 * {@code edit}, {@code delete}, {@code admin} or {@code none}.
+	 * The body of a change of 1 ACL entry is neither {@code {"user": "<username or email>", "level": "<access level>"}}
+	 * nor {@code {"everyone": true, "level": "<access level>"}}: it is not JSON, it has another field or a field 2 times,
+	 * the user is empty, the access level is not {@code view}, {@code edit}, {@code delete}, {@code admin} or
+	 * {@code none}, or the access level for {@code everyone} is {@code admin}.
 	 */
 	INVALID_ACCESS_REQUEST(HttpStatus.BAD_REQUEST, "invalid-access-request",
-			"The body of an access change must be {\"user\": \"<username or email>\", \"level\": \"<level>\"}, and the"
-					+ " level is view, edit, delete, admin or none."),
+			"The body of an access change must be {\"user\": \"<username or email>\", \"level\": \"<level>\"} or"
+					+ " {\"everyone\": true, \"level\": \"<level>\"}. The level is view, edit, delete, admin or none,"
+					+ " and admin is for a user only."),
 
 	/**
 	 * No OpenCelium user of the tenant has the text of an ACL entry as its username or its email. The text is the same

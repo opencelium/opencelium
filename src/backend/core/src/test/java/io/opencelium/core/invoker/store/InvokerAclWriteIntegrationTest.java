@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -21,6 +22,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerRequests;
@@ -33,12 +37,14 @@ import io.opencelium.core.testsupport.fixture.UserFixture;
 import io.opencelium.core.user.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
  * A share writes the ACL entries only while the stored list is the list that its access check read. When another
@@ -49,6 +55,10 @@ import static org.mockito.Mockito.verify;
  * first write of the share.
  * <p>
  * An invoker document without the field of the ACL entries also gets the entry of a share.
+ * <p>
+ * The set of the ACL entry for each OpenCelium user of the tenant refuses the access level {@code admin} with an
+ * {@code IllegalArgumentException} before it reads or writes anything, so that no caller of the service gives an
+ * entry for each OpenCelium user the access to the ACL entries.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -66,6 +76,9 @@ class InvokerAclWriteIntegrationTest {
 
 	@MockitoSpyBean
 	InvokerRepository repository;
+
+	@Autowired
+	InvokerService invokers;
 
 	@Autowired
 	MockMvcTester mvc;
@@ -127,6 +140,25 @@ class InvokerAclWriteIntegrationTest {
 
 		assertThat(entriesOf(owner, key)).as("the ACL entries after the share")
 			.containsExactly(Map.of("user", carl.username(), "level", "view"));
+	}
+
+	@Test
+	void setEveryoneEntryThrowsIllegalArgumentExceptionAndChangesNothingWhenTheLevelIsAdmin() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		LoggedInUser ben = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = uploadAnInvoker(owner);
+		assertShared(owner, key, usernameOf(ben), "view");
+		List<Map<String, Object>> before = entriesOf(owner, key);
+		UserPrincipal sender = new UserPrincipal(owner.userId(), TenantId.SELF_HOST, "session-1", Set.of());
+		clearInvocations(repository);
+
+		tenantRunner.run(TenantId.SELF_HOST,
+				() -> assertThatThrownBy(() -> invokers.setEveryoneEntry(sender, key, AccessLevel.ADMIN))
+					.as("the set of the entry for each OpenCelium user with admin")
+					.isExactlyInstanceOf(IllegalArgumentException.class));
+
+		verifyNoInteractions(repository);
+		assertThat(entriesOf(owner, key)).as("the ACL entries after the refused set").isEqualTo(before);
 	}
 
 	/**
