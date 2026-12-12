@@ -206,6 +206,18 @@ public final class InvokerService {
 	}
 
 	/**
+	 * Lists each invoker of the current tenant, of each owner, also an invoker without an ACL entry for the OpenCelium
+	 * user, for the tenant admin. Each item has the username of its owner and the access level of the OpenCelium user
+	 * who lists, which is {@code admin} for the tenant admin.
+	 *
+	 * @param reader the tenant admin who lists; the endpoint lets no other OpenCelium user call it
+	 * @return the invokers of the current tenant; empty when the tenant has none
+	 */
+	List<InvokerListItem> listAll(UserPrincipal reader) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Reads 1 invoker for an OpenCelium user who needs the access level {@link AccessLevel#EDIT}, the stored form that
 	 * a change of 1 operation or of some parts merges into: the owner, an OpenCelium user with an ACL entry that gives
 	 * {@code edit} or more, and an OpenCelium user with such an ACL entry for each OpenCelium user. The read works as

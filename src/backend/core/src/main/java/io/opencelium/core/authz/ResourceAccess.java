@@ -27,7 +27,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 @Component
 public final class ResourceAccess {
 
-	ResourceAccess() {
+	private final TenantAdmin tenantAdmin;
+
+	/**
+	 * @param tenantAdmin the rule "tenant admin", which gives the OpenCelium user of the current request the access level
+	 *                    admin on each resource of the tenant
+	 */
+	ResourceAccess(TenantAdmin tenantAdmin) {
+		this.tenantAdmin = tenantAdmin;
 	}
 
 	/**
@@ -78,6 +85,19 @@ public final class ResourceAccess {
 				where(StoredAclForm.ACL).elemMatch(where(StoredAclForm.KIND).is(SubjectKind.USER.stored())
 					.and(StoredAclForm.USER_ID).is(userId)),
 				where(StoredAclForm.ACL).elemMatch(where(StoredAclForm.KIND).is(SubjectKind.EVERYONE.stored())));
+	}
+
+	/**
+	 * The condition of a query for the list of the resources of an OpenCelium user: the resources that the user owns,
+	 * and each resource with an ACL entry for that user or for each OpenCelium user of the tenant. The rule "tenant
+	 * admin" does not apply, so a tenant admin gets the same list as each other OpenCelium user. The condition has no
+	 * tenant clause: the tenant-document access of the query adds it.
+	 *
+	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
+	 * @return the condition of the query
+	 */
+	public Criteria listCondition(String userId) {
+		throw new UnsupportedOperationException();
 	}
 
 }

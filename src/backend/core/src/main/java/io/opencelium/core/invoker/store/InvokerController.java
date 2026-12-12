@@ -33,6 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.ErrorField;
 import io.opencelium.core.invoker.InvokerError;
@@ -98,6 +99,9 @@ class InvokerController {
 
 	private static final String REPLACE_VALUE = "true";
 
+	/** The query parameter of the list of each invoker of the tenant, with its only value. */
+	private static final String ALL_INVOKERS = "all=true";
+
 	private static final Log log = LogFactory.getLog(InvokerController.class);
 
 	private static final String CREATED = "created";
@@ -157,6 +161,17 @@ class InvokerController {
 	@GetMapping(PATH)
 	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
 		return invokers.list(principal).stream().map(ListItem::of).toList();
+	}
+
+	/**
+	 * The list of each invoker of the current tenant, in the form of {@link #list}, for the tenant admin only: the
+	 * method security refuses another OpenCelium user with the status code 403. Only the query parameter
+	 * {@code all} with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
+	 */
+	@TenantAdminOnly
+	@GetMapping(path = PATH, params = ALL_INVOKERS)
+	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

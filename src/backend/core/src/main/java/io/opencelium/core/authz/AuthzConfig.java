@@ -18,9 +18,17 @@ class AuthzConfig {
 	/** The name of the bean of {@link InstallationAdmin}; the expression of {@link InstallationAdminOnly} uses it. */
 	static final String INSTALLATION_ADMIN = "installationAdmin";
 
+	/** The name of the bean of {@link TenantAdmin}; the expression of {@link TenantAdminOnly} uses it. */
+	static final String TENANT_ADMIN = "tenantAdmin";
+
 	@Bean(INSTALLATION_ADMIN)
 	InstallationAdmin installationAdmin(OpenCeliumProperties properties) {
 		return new InstallationAdmin(properties.deploymentMode());
+	}
+
+	@Bean(TENANT_ADMIN)
+	TenantAdmin tenantAdmin(OpenCeliumProperties properties) {
+		return new TenantAdmin(properties.deploymentMode());
 	}
 
 }

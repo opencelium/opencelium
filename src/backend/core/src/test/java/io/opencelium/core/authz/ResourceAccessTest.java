@@ -1,20 +1,26 @@
 package io.opencelium.core.authz;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.acl.AclEntry;
 import io.opencelium.common.acl.AclSubject;
+import io.opencelium.core.config.DeploymentMode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,6 +37,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * Without an operation, as for the access level that a list shows, the access control gives the highest access level
  * of the OpenCelium user: Admin for the owner, which no ACL entry changes, the access level of the ACL entry for that
  * user, and the access level of the ACL entry for each user of the tenant. Without one of these it gives nothing.
+ * <p>
+ * The rule "tenant admin" adds Admin on each resource for the OpenCelium user of the current request when the login of
+ * the request has the role {@code ADMIN} in the self-host mode: also on a resource without an ACL entry for that user,
+ * and above a lower ACL entry. A login without the role, and a login with the role in the cloud mode, get the access
+ * level of the owner and the ACL entries only. The tests put the login of the request into the security context of
+ * Spring Security, as the authentication does for a request, and clear it after each test.
  */
 class ResourceAccessTest {
 
@@ -40,7 +52,15 @@ class ResourceAccessTest {
 
 	private static final String CARL = "user-carl";
 
-	private final ResourceAccess access = new ResourceAccess();
+	/** The authority that the authentication gives an OpenCelium user with the role {@code ADMIN}. */
+	private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
+
+	private final ResourceAccess access = new ResourceAccess(new TenantAdmin(DeploymentMode.SELF_HOST));
+
+	@AfterEach
+	void clearTheLogin() {
+		SecurityContextHolder.clearContext();
+	}
 
 	@Test
 	void requireGivesAdminWhenTheOwnerSendsAnOperationThatNeedsAdmin() {
@@ -131,6 +151,98 @@ class ResourceAccessTest {
 				arguments("an entry for another user only", rule(userEntry(BEN, AccessLevel.EDIT)), CARL,
 						Optional.empty()),
 				arguments("no ACL entry at all", rule(), BEN, Optional.empty()));
+	}
+
+	/**
+	 * @param description the case of the table
+	 * @param rule        the owner and the ACL entries of a resource that {@value #ANNA} owns
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("tenantAdminCases")
+	void levelOfGivesAdminWhenTheLoginOfTheUserHasTheAdminRoleInTheSelfHostMode(String description, AccessRule rule) {
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(access.levelOf(CARL, rule)).as(description).contains(AccessLevel.ADMIN);
+	}
+
+	/**
+	 * @param description the case of the table
+	 * @param rule        the owner and the ACL entries of a resource that {@value #ANNA} owns
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("tenantAdminCases")
+	void requireGivesAdminWhenTheLoginOfTheUserHasTheAdminRoleAndTheOperationNeedsAdmin(String description,
+			AccessRule rule) {
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(access.require(CARL, rule, AccessLevel.ADMIN)).as(description).contains(AccessLevel.ADMIN);
+	}
+
+	/**
+	 * The resources of the tenant admin {@value #CARL}, who owns none of them: no ACL entry, an ACL entry for another
+	 * OpenCelium user only, and an ACL entry for the tenant admin or for each OpenCelium user below Admin.
+	 */
+	static Stream<Arguments> tenantAdminCases() {
+		return Stream.of(arguments("no ACL entry", rule()),
+				arguments("an entry for another user only", rule(userEntry(BEN, AccessLevel.EDIT))),
+				arguments("a lower user entry view", rule(userEntry(CARL, AccessLevel.VIEW))),
+				arguments("a lower everyone entry delete", rule(everyoneEntry(AccessLevel.DELETE))));
+	}
+
+	/**
+	 * The rule "tenant admin" gives Admin only to the OpenCelium user of the login: the tenant admin {@value #CARL} sends
+	 * the request, and the access control asks for the access level of {@value #BEN} on a resource without an ACL entry.
+	 */
+	@Test
+	void levelOfAndRequireGiveNothingForAnotherUserWhenTheLoginOfTheRequestHasTheAdminRole() {
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(access.levelOf(BEN, rule())).as("the access level of another user").isEmpty();
+		assertThat(access.require(BEN, rule(), AccessLevel.VIEW)).as("an operation of another user that needs view")
+			.isEmpty();
+	}
+
+	/**
+	 * The same table as {@link #levelOfGivesTheHighestLevelOfTheOwnerAndTheEntriesOrNothingWhenNoneNamesTheUser}, for
+	 * the login of an OpenCelium user without a role.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("levelCases")
+	void levelOfGivesTheLevelOfTheOwnerAndTheEntriesWhenTheLoginOfTheUserHasNoRole(String description,
+			AccessRule rule, String userId, Optional<AccessLevel> expected) {
+		logIn(userId);
+
+		assertThat(access.levelOf(userId, rule)).as(description).isEqualTo(expected);
+	}
+
+	/**
+	 * The same table as {@link #levelOfGivesTheHighestLevelOfTheOwnerAndTheEntriesOrNothingWhenNoneNamesTheUser}, for
+	 * the login of an OpenCelium user with the role {@code ADMIN} in the cloud mode.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("levelCases")
+	void levelOfGivesTheLevelOfTheOwnerAndTheEntriesWhenTheLoginHasTheAdminRoleInTheCloudMode(String description,
+			AccessRule rule, String userId, Optional<AccessLevel> expected) {
+		ResourceAccess cloud = new ResourceAccess(new TenantAdmin(DeploymentMode.CLOUD));
+		logIn(userId, ADMIN_AUTHORITY);
+
+		assertThat(cloud.levelOf(userId, rule)).as(description).isEqualTo(expected);
+	}
+
+	@Test
+	void requireGivesNothingWhenTheLoginHasTheAdminRoleInTheCloudModeAndNoEntryNamesTheUser() {
+		ResourceAccess cloud = new ResourceAccess(new TenantAdmin(DeploymentMode.CLOUD));
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(cloud.require(CARL, rule(), AccessLevel.VIEW)).as("an operation that needs view").isEmpty();
+		assertThat(cloud.require(CARL, rule(), AccessLevel.ADMIN)).as("an operation that needs admin").isEmpty();
+	}
+
+	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */
+	private static void logIn(String userId, String... authorities) {
+		SecurityContextHolder.getContext()
+			.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(userId, null,
+					Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList()));
 	}
 
 	/** The access rule of a resource that {@value #ANNA} owns, with the ACL entries in their order. */
