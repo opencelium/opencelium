@@ -16,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.invoker.InvokerConfig;
 import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.UploadRefusedException;
@@ -140,7 +141,7 @@ class InvokerNameConflictTest {
 
 	private static InvokerService serviceWith(InvokerRepository invokers) {
 		return new InvokerService(InvokerCheckRun.checkService(new DefaultSizeLimit()), invokers,
-				mock(UsernameLookup.class));
+				mock(UsernameLookup.class), mock(ResourceAccess.class));
 	}
 
 	/** The example file with the invoker name. */
