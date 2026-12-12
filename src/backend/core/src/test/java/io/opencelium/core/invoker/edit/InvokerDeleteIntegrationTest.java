@@ -45,7 +45,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * An invoker key that no invoker has gives the status code 404 and the error {@code invoker-not-found}. For a list, the
  * field {@code keys} of the response names each unknown invoker key, and core deletes no invoker of the list. A body
  * of another form gets the status code 400 and the error {@code invalid-delete-request}. The delete by an OpenCelium
- * user who is not the owner gives the same response as an invoker key that no invoker has, and core deletes nothing.
+ * user without an access level on the invoker gives the same response as an invoker key that no invoker has, and core
+ * deletes nothing.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

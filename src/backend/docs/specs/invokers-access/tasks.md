@@ -27,7 +27,7 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Hand test:** 1. Use the setup of task 2, with the entry `edit`. 2. As the LDAP OpenCelium user, read the invoker, then send `PATCH` with a new description and the `ETag`. 3. As the LDAP OpenCelium user, delete the invoker. 4. As the admin, set `view`; then repeat step 2 with an old `ETag`. 5. Expected: step 2 gives 200; steps 3 and 4 give 403 `access-denied`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(invoker): give the tenant admin each invoker of the tenant
 - **Criteria:** IVA-08

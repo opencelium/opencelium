@@ -72,8 +72,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * line shows a value of the body. A new invoker name that another invoker of the owner has, not case-sensitive, gets 409 and {@code invoker-name-in-use}; a change of only the case of the same name,
  * and the name of an invoker of another owner, are permitted. Each refused change keeps nothing.
  * <p>
- * The change of an invoker by an OpenCelium user who is not the owner gets the same response as an invoker key that no
- * invoker has, 404 and {@code invoker-not-found}, before core examines {@code If-Match}, and core changes nothing.
+ * The change of an invoker by an OpenCelium user without an access level on it gets the same response as an invoker key
+ * that no invoker has, 404 and {@code invoker-not-found}, before core examines {@code If-Match}, and core changes
+ * nothing.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
