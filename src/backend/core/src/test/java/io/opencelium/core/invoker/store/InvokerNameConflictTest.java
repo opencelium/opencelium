@@ -199,7 +199,7 @@ class InvokerNameConflictTest {
 		 * @param racingReplaces the number of replace calls that meet another replace first
 		 */
 		RaceRepository(int failingInserts, int racingReplaces) {
-			super(null);
+			super(null, null);
 			this.failingInserts = failingInserts;
 			this.racingReplaces = racingReplaces;
 		}

@@ -1,8 +1,8 @@
 /**
- * The invokers: the check of an invoker file, the upload of invoker files, the list of the invokers of an owner, the
- * read of an invoker, the download of invokers as 1 XML file or 1 ZIP file of XML files, the change of the full invoker,
- * of 1 operation or of some parts, the delete of invokers, and the read of the owner and the ACL entries of an invoker
- * and the set, the change and the removal of the ACL entry of 1 OpenCelium user.
+ * The invokers: the check of an invoker file, the upload of invoker files, the list of the invokers of an OpenCelium
+ * user, the read of an invoker, the download of invokers as 1 XML file or 1 ZIP file of XML files, the change of the
+ * full invoker, of 1 operation or of some parts, the delete of invokers, and the read of the owner and the ACL entries
+ * of an invoker and the set, the change and the removal of the ACL entry of 1 OpenCelium user.
  * <p>
  * This package holds what 2 or more parts of the feature use: the setting and the limits, the check result with its
  * error codes and its conversion warnings, the element tree of a file and the model that comes from it, the kind of a
@@ -18,17 +18,20 @@
  * <li>{@code rules}, entry {@code InvokerRules}: examines the model against the rules of the format, and tells whether
  * an operation can be the test operation and whether its pagination breaks a rule.</li>
  * <li>{@code upload}, entry {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
- * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers of an owner, finds
- * the invokers of a download, and deletes 1 invoker or a list of invokers of the owner. The list gives each invoker
- * with the username of its owner, which the service reads from the users feature. The read gives the model of the
- * invoker with its revision number. Its endpoints use the read for the JSON form and for the header {@code ETag}, and
- * the download writes the XML file of each invoker with the entry of {@code xml}. The replace of the parts of an
- * invoker is 1 conditional update on the revision number, and its result tells what it did. It also reads the owner
- * and the ACL entries of 1 invoker of any owner in the tenant, and asks the access control whether the OpenCelium user
- * has the access level that the operation needs. It sets and removes the ACL entry of 1 OpenCelium user: it builds the
- * new list of entries from the stored list that it read, and replaces the list in 1 conditional update that matches
- * only while the stored list is unchanged. A write that loses a race reads the list and examines the access again.
- * Thus an invoker has 1 entry or less for each OpenCelium user, and those writes keep the revision number.</li>
+ * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers, finds the invokers
+ * of a download, and deletes 1 invoker or a list of invokers of the owner. The list gives the invokers that the
+ * OpenCelium user owns and the invokers with an ACL entry for that user or for each OpenCelium user, each with the
+ * username of its owner, which the service reads from the users feature, and with the access level of the OpenCelium
+ * user. The read and the download give an invoker to each OpenCelium user with an access level on it. The read gives
+ * the model of the invoker with its revision number. Its endpoints use the read for the JSON form and for the header
+ * {@code ETag}, and the download writes the XML file of each invoker with the entry of {@code xml}. The replace of the
+ * parts of an invoker is 1 conditional update on the revision number, and its result tells what it did. It also reads
+ * the owner and the ACL entries of 1 invoker of any owner in the tenant, and asks the access control whether the
+ * OpenCelium user has the access level that the operation needs. It sets and removes the ACL entry of 1 OpenCelium
+ * user: it builds the new list of entries from the stored list that it read, and replaces the list in 1 conditional
+ * update that matches only while the stored list is unchanged. A write that loses a race reads the list and examines
+ * the access again. Thus an invoker has 1 entry or less for each OpenCelium user, and those writes keep the revision
+ * number.</li>
  * <li>{@code json}, entry {@code InvokerJsonForm}: writes the JSON form of an invoker, reads a JSON form into the
  * element tree of the invoker format, and gives the JSONPath of an element path.</li>
  * <li>{@code xml}, entry {@code InvokerXmlWriter}: writes the XML file of an invoker model.</li>

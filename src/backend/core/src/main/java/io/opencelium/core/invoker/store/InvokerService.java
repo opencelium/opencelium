@@ -43,8 +43,9 @@ import io.opencelium.core.invoker.upload.InvokerFile;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
- * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers, the read of 1 invoker with
- * its revision number, the lookup of the invokers of a download, and the delete of 1 invoker or of a list of invokers.
+ * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers that the user owns or that
+ * are shared with it, the read of 1 invoker with its revision number, the lookup of the invokers of a download, and the
+ * delete of 1 invoker or of a list of invokers.
  * An upload checks each file in its order, and it keeps the invoker of each valid file with the OpenCelium user as its
  * owner. Each invoker gets its own invoker key. A file with errors, and a file above the limit of the setting
  * {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next file.
@@ -63,16 +64,20 @@ import io.opencelium.core.user.UsernameLookup;
  * file replaces the invoker of the owner with that name instead, and the invoker keeps its invoker key. A file of the
  * same upload never replaces an invoker that an earlier file of the upload wrote. The database keeps the names unique
  * when uploads run at the same time: a file that meets a name or a replace of another upload tries again, up to
- * {@value #MAX_TRIES} tries. A read gives an invoker only to its owner, so the invoker of another owner and a key that
- * no invoker has give the same result. A download finds each invoker before it gives a result, so that a key that no
- * invoker of the owner has stops it before the response has a byte, and it reads the model of an invoker only when its
- * file is due. A delete reaches the invokers of its owner only, so the invoker of another owner and a key that no
- * invoker has give the same result, and the service keeps no copy of a deleted invoker.
+ * {@value #MAX_TRIES} tries. A download finds each invoker before it gives a result, so that a key that no invoker
+ * has for the reader stops it before the response has a byte, and it reads the model of an invoker only when its file
+ * is due. A delete reaches the invokers of its owner only, so the invoker of another owner and a key that no invoker
+ * has give the same result, and the service keeps no copy of a deleted invoker.
  * <p>
- * The read of the owner and the ACL entries, and the set and the removal of 1 ACL entry, are the only operations that
- * reach the invoker of another owner: the read reads them once and asks the access control for the access level that
- * the operation needs. An OpenCelium user without an access level gets the same result as for a key that no invoker
- * has, and an access level that is too low gets the refusal of the access control.
+ * The list, the read for the access level {@code view}, the download, the read of the owner and the ACL entries, and
+ * the set and the removal of 1 ACL entry reach the invoker of another owner. The list, the read for the access level
+ * {@code view} and the download find the invokers with the access condition of the access control, so that the
+ * database returns an invoker only to an OpenCelium user with an access level on it. The read of 1 invoker then reads
+ * the owner and the ACL entries once and asks the access control for the access level that the operation needs, and
+ * the list asks the access control for the access level of each item. An OpenCelium user without an access level gets
+ * the same result as for a key that no invoker has, and an access level that is too low gets the refusal of the access
+ * control. The {@link #read} of the part {@code edit}, the replace and the delete reach the invokers of the owner only,
+ * so the invoker of another owner and a key that no invoker has give the same result.
  * <p>
  * An invoker has 1 ACL entry or less for each OpenCelium user. The set and the removal of an entry read the owner and
  * the stored ACL entries 1 time in each round, ask the access control for the access level {@code admin}, build the new
@@ -158,22 +163,27 @@ public final class InvokerService {
 	}
 
 	/**
-	 * Lists the invokers of the owner in the order of their invoker names, not case-sensitive. The list reads the
-	 * summary of each invoker, not its model, and the usernames of the owners with 1 query, so that each username is the
-	 * current one. The invokers of other owners are not in the list.
+	 * Lists the invokers of the OpenCelium user: the invokers that it owns, and each invoker with an ACL entry for it
+	 * or for each OpenCelium user. The order is the order of the invoker names, not case-sensitive, and the order of
+	 * the invoker keys for equal names. The list reads the summary of each invoker, not its model, and the usernames of
+	 * the owners with 1 query, so that each username is the current one. Each item has the access level that the
+	 * access control gives the OpenCelium user, and an invoker without an access level is no item, so that the list
+	 * never shows an invoker that a read refuses.
 	 *
-	 * @param owner the OpenCelium user who lists; the owner of each invoker in the list
-	 * @return the invokers of the owner; empty when the owner has none
+	 * @param reader the OpenCelium user who lists
+	 * @return the invokers of the list; empty when the OpenCelium user has none
 	 */
-	List<InvokerListItem> list(UserPrincipal owner) {
-		List<InvokerSummary> summaries = invokers.findSummariesOfOwnerOrderedByName(owner.userId());
+	List<InvokerListItem> list(UserPrincipal reader) {
+		List<InvokerSummary> summaries = invokers.findSummariesWithAccessOrderedByName(reader.userId());
 		if (summaries.isEmpty()) {
 			return List.of();
 		}
 		Map<String, String> usernames = users
-			.usernamesOf(summaries.stream().map(InvokerSummary::owner).collect(Collectors.toSet()));
+			.usernamesOf(summaries.stream().map(summary -> summary.rule().owner()).collect(Collectors.toSet()));
 		return summaries.stream()
-			.map(summary -> InvokerListItem.ofOwner(summary, usernames.get(summary.owner())))
+			.flatMap(summary -> access.levelOf(reader.userId(), summary.rule())
+				.map(level -> InvokerListItem.of(summary, usernames.get(summary.rule().owner()), level))
+				.stream())
 			.toList();
 	}
 
@@ -184,9 +194,31 @@ public final class InvokerService {
 	 *         when the OpenCelium user is not its owner
 	 */
 	public Optional<InvokerWithRevision> read(UserPrincipal owner, String key) {
-		return invokers.findOfOwner(key, owner.userId())
-			.map(stored -> new InvokerWithRevision(InvokerStorageMapping.toInvoker(stored.invoker()),
-					stored.revision()));
+		return invokers.findOfOwner(key, owner.userId()).map(InvokerService::withRevision);
+	}
+
+	/**
+	 * Reads 1 invoker for an OpenCelium user who needs the access level {@link AccessLevel#VIEW}: the owner, an
+	 * OpenCelium user with an ACL entry, and an OpenCelium user with an ACL entry for each OpenCelium user. The query
+	 * of the read carries the access condition, so the database gives nothing for an invoker without an access level.
+	 * The read then takes the owner and the ACL entries of the stored invoker once and asks the access control.
+	 *
+	 * @param reader the OpenCelium user who reads
+	 * @param key    the invoker key
+	 * @return the invoker model with the revision number of the stored invoker; nothing when no invoker of the current
+	 *         tenant has the key and when the reader has no access level on the invoker, so that the caller cannot tell
+	 *         the 2 cases apart
+	 */
+	Optional<InvokerWithRevision> readForView(UserPrincipal reader, String key) {
+		return invokers.findWithAccessByKey(reader.userId(), key)
+			.filter(stored -> access
+				.require(reader.userId(), AclStorageMapping.toRule(stored.owner(), stored.acl()), AccessLevel.VIEW)
+				.isPresent())
+			.map(InvokerService::withRevision);
+	}
+
+	private static InvokerWithRevision withRevision(InvokerDocument stored) {
+		return new InvokerWithRevision(InvokerStorageMapping.toInvoker(stored.invoker()), stored.revision());
 	}
 
 	/**
@@ -357,36 +389,40 @@ public final class InvokerService {
 	 * Finds the invokers of a download, before any byte of the response. The invoker keys and the invoker names come
 	 * from 1 read of these 2 fields, so that the models, which can be large, are not in memory. 1 invoker, also 1
 	 * invoker key that the request names 2 times, gives its file with its model. 2 or more invokers give their files as
-	 * a sequence in the order of the invoker keys of the request, or in the order of the invoker names, not
-	 * case-sensitive, for a request of all invokers: the sequence reads the model of an invoker only when it reaches
-	 * its file. Each file has the file name of {@link DownloadFileNames}.
+	 * a sequence in the order of the invoker keys of the request, or in the order of the list of the invokers, for a
+	 * request of all invokers: the invokers that the reader owns and the invokers with an ACL entry for it. The
+	 * sequence reads the model of an invoker only when it reaches its file. Each file has the file name of
+	 * {@link DownloadFileNames}.
 	 * <p>
-	 * An invoker key that no invoker of the owner has gives no file at all, and the result names each such key 1 time.
-	 * A read of a model that fails, here for 1 invoker or later in the sequence, gives the failure to the caller.
+	 * An invoker key that no invoker has, and the key of an invoker without an access level for the reader, give no
+	 * file at all, and the result names each such key 1 time. A read of a model that fails, here for 1 invoker or later
+	 * in the sequence, gives the failure to the caller.
 	 *
-	 * @param owner   the OpenCelium user who downloads
-	 * @param request the invoker keys, or all invokers of the owner
-	 * @return the files; the unknown invoker keys when some key has no invoker of the owner; no invoker when the
-	 *         request is for all invokers and the owner has none
+	 * @param reader  the OpenCelium user who downloads
+	 * @param request the invoker keys, or all invokers of the list
+	 * @return the files; the keys without an invoker for the reader when some key has none; no invoker when the request
+	 *         is for all invokers and the list is empty
 	 */
-	InvokerDownload download(UserPrincipal owner, DownloadRequest request) {
+	InvokerDownload download(UserPrincipal reader, DownloadRequest request) {
 		if (request.all()) {
-			List<InvokerIdentity> identities = invokers.findIdentitiesOfOwnerOrderedByName(owner.userId());
-			return identities.isEmpty() ? new InvokerDownload.NoInvokers() : filesOf(owner, identities);
+			List<InvokerIdentity> identities = invokers.findIdentitiesWithAccessOrderedByName(reader.userId());
+			return identities.isEmpty() ? new InvokerDownload.NoInvokers() : filesOf(reader, identities);
 		}
 		List<String> keys = List.copyOf(new LinkedHashSet<>(request.keys()));
 		Map<String, InvokerIdentity> found = new HashMap<>();
-		invokers.findIdentitiesOfOwnerByKeys(keys, owner.userId())
-			.forEach(identity -> found.put(identity.key(), identity));
+		invokers.findAccessIdentitiesByKeys(reader.userId(), keys)
+			.stream()
+			.filter(each -> access.require(reader.userId(), each.rule(), AccessLevel.VIEW).isPresent())
+			.forEach(each -> found.put(each.identity().key(), each.identity()));
 		List<String> unknown = keys.stream().filter(key -> !found.containsKey(key)).toList();
-		return unknown.isEmpty() ? filesOf(owner, keys.stream().map(found::get).toList())
+		return unknown.isEmpty() ? filesOf(reader, keys.stream().map(found::get).toList())
 				: new InvokerDownload.NotFound(unknown);
 	}
 
-	private InvokerDownload filesOf(UserPrincipal owner, List<InvokerIdentity> identities) {
+	private InvokerDownload filesOf(UserPrincipal reader, List<InvokerIdentity> identities) {
 		if (identities.size() == 1) {
 			InvokerIdentity identity = identities.get(0);
-			return new InvokerDownload.Single(fileOf(owner, identity, DownloadFileNames.fileName(identity.name())));
+			return new InvokerDownload.Single(fileOf(reader, identity, DownloadFileNames.fileName(identity.name())));
 		}
 		List<String> fileNames = DownloadFileNames.fileNames(identities.stream().map(InvokerIdentity::name).toList());
 		return new InvokerDownload.Many(() -> new Iterator<>() {
@@ -403,7 +439,7 @@ public final class InvokerService {
 				if (!hasNext()) {
 					throw new NoSuchElementException();
 				}
-				DownloadFile file = fileOf(owner, identities.get(position), fileNames.get(position));
+				DownloadFile file = fileOf(reader, identities.get(position), fileNames.get(position));
 				position++;
 				return file;
 			}
@@ -411,9 +447,12 @@ public final class InvokerService {
 		});
 	}
 
-	/** @throws NoSuchElementException when the invoker is gone since the first read */
-	private DownloadFile fileOf(UserPrincipal owner, InvokerIdentity identity, String fileName) {
-		return new DownloadFile(fileName, read(owner, identity.key()).orElseThrow().invoker());
+	/**
+	 * @throws NoSuchElementException when the invoker is gone, or the reader has no access level on it, since the first
+	 *                                read
+	 */
+	private DownloadFile fileOf(UserPrincipal reader, InvokerIdentity identity, String fileName) {
+		return new DownloadFile(fileName, readForView(reader, identity.key()).orElseThrow().invoker());
 	}
 
 	private UploadResult upload(UserPrincipal owner, InvokerFile file, long maxFileBytes, boolean replace,

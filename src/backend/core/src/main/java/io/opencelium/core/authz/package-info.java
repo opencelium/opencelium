@@ -1,7 +1,8 @@
 /**
  * Authorization: the roles and the permission rules of the endpoints. It also holds the access control of a resource
- * with an ACL: the access level of the sender, from the owner and the ACL entries of the resource, and the refusal of
- * an access level that is too low.
+ * with an ACL: the access level of the sender, from the owner and the ACL entries of the resource, the same access rule
+ * as a condition of a query on the stored form of the resource, the names of that stored form, and the refusal of an
+ * access level that is too low.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

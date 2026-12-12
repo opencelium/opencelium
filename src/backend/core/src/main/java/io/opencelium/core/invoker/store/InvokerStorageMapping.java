@@ -179,18 +179,18 @@ final class InvokerStorageMapping {
 	}
 
 	/**
-	 * The paths of the stored fields that {@link #toSummary} reads: the invoker name and the owner of the invoker
-	 * document, and the description, the tags and the ID of each operation in the parts. The ID of an operation is the
-	 * only field of an operation that the read takes, so that the requests, the responses and the bodies of the
-	 * operations stay in the database. The operations are in their own list, and the authentication steps are in another
-	 * one, so the steps are never read and never counted.
+	 * The paths of the stored fields that {@link #toSummary} reads: the invoker name, the owner and the ACL entries of
+	 * the invoker document, and the description, the tags and the ID of each operation in the parts. The ID of an
+	 * operation is the only field of an operation that the read takes, so that the requests, the responses and the
+	 * bodies of the operations stay in the database. The operations are in their own list, and the authentication steps
+	 * are in another one, so the steps are never read and never counted.
 	 *
 	 * @return the paths, for a read of a few fields of an invoker document
 	 */
 	static String[] summaryFields() {
 		String parts = InvokerDocument.INVOKER + ".";
-		return new String[] { InvokerDocument.NAME, InvokerDocument.OWNER, parts + DESCRIPTION, parts + TAGS,
-				parts + OPERATIONS + "." + ID };
+		return new String[] { InvokerDocument.NAME, InvokerDocument.OWNER, InvokerDocument.ACL, parts + DESCRIPTION,
+				parts + TAGS, parts + OPERATIONS + "." + ID };
 	}
 
 	/**
@@ -198,11 +198,12 @@ final class InvokerStorageMapping {
 	 *               invoker key
 	 * @return the summary of the invoker: the number of operations is the size of the stored list of operations, and an
 	 *         invoker without a stored list has 0
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link AclStorageMapping#toRule} says
 	 */
 	static InvokerSummary toSummary(Document fields) {
 		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
 		return new InvokerSummary(fields.getString(InvokerDocument.ID), fields.getString(InvokerDocument.NAME),
-				fields.getString(InvokerDocument.OWNER), parts.text(DESCRIPTION), parts.texts(TAGS),
+				AclStorageMapping.toRule(fields), parts.text(DESCRIPTION), parts.texts(TAGS),
 				parts.count(OPERATIONS));
 	}
 

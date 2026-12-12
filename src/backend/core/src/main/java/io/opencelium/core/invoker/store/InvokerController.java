@@ -53,13 +53,16 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * the conversion warnings. An upload that breaks a limit gets its error response and keeps no invoker. The
  * query parameter {@value #REPLACE_PARAMETER} with the only value {@value #REPLACE_VALUE} permits a file to replace
  * the invoker of the owner with its invoker name; any other value, and no parameter, permit no replace. The list gives
- * the owner a JSON array without pages: 1 item for each invoker of the owner, in the order of the invoker names, with
- * the fields {@code key}, {@code name}, {@code description}, {@code tags}, {@code operations}, {@code owner},
- * {@code access} and {@code icon}. The read gives the JSON form of 1 invoker to its owner, and the revision number of
- * the invoker in the header {@code ETag}, for example {@code "8"}. The download takes the body
- * {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}} and gives the owner the XML file of 1
- * invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers. A body of another
- * form gets the error {@code invalid-download-request}, and a download that fails to read an invoker gets the error
+ * the OpenCelium user a JSON array without pages: 1 item for each invoker that the user owns and for each invoker with
+ * an ACL entry for the user or for each OpenCelium user, in the order of the invoker names, with the fields
+ * {@code key}, {@code name}, {@code description}, {@code tags}, {@code operations}, {@code owner}, {@code access} and
+ * {@code icon}. The field {@code owner} is the username of the owner, and the field {@code access} is the access level
+ * of the OpenCelium user who lists. The read gives the JSON form of 1 invoker to an OpenCelium user with the access
+ * level {@code view} or higher, and the revision number of the invoker in the header {@code ETag}, for example
+ * {@code "8"}. The download takes the body {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}}
+ * and gives the OpenCelium user the XML file of 1 invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of
+ * each of 2 or more invokers; the body {@code {"all": true}} names the invokers of the list. A body of another form
+ * gets the error {@code invalid-download-request}, and a download that fails to read an invoker gets the error
  * {@code download-failed}.
  */
 @RestController
@@ -147,7 +150,10 @@ class InvokerController {
 		return List.of(REPLACE_VALUE).equals(values);
 	}
 
-	/** The list is a JSON array without pages, with 1 item for each invoker of the owner. */
+	/**
+	 * The list is a JSON array without pages, with 1 item for each invoker that the OpenCelium user owns and for each
+	 * invoker that is shared with the user.
+	 */
 	@GetMapping(PATH)
 	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
 		return invokers.list(principal).stream().map(ListItem::of).toList();
@@ -155,12 +161,12 @@ class InvokerController {
 
 	/**
 	 * The response gives the revision number of the invoker in the header {@code ETag}, as a strong entity tag: the
-	 * number in quotes, without the prefix {@code W/}. An unknown key and the key of the invoker of another owner give
-	 * the same response.
+	 * number in quotes, without the prefix {@code W/}. An unknown key and the key of an invoker without an access level
+	 * for the OpenCelium user give the same response.
 	 */
 	@GetMapping(KEY_PATH)
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
-		return invokers.read(principal, key)
+		return invokers.readForView(principal, key)
 			.<ResponseEntity<?>>map(found -> ResponseEntity.ok()
 				.eTag(strongEntityTag(found.revision()))
 				.body(new ReadResponse(InvokerJsonForm.of(found.invoker()))))
@@ -176,10 +182,10 @@ class InvokerController {
 	 * The download of 1 invoker is its XML file, and the download of 2 or more invokers is the ZIP file
 	 * {@value #ZIP_FILE_NAME} with 1 XML file for each invoker. Each file has the file name that the service gives it.
 	 * The media type of the body is not examined: a body that is not a download request gets the error response,
-	 * whatever its media type is. Unknown invoker keys, and the keys of invokers of other owners, give 1 response: the
-	 * error {@code invoker-not-found} with the unknown keys in the field {@code keys}, and no file. A request of all
-	 * invokers of an owner without an invoker gets the error {@code no-invokers}. The service finds each invoker before
-	 * this method writes the first byte, so the status code is known when the first byte goes out.
+	 * whatever its media type is. Unknown invoker keys, and the keys of invokers without an access level for the
+	 * OpenCelium user, give 1 response: the error {@code invoker-not-found} with these keys in the field {@code keys},
+	 * and no file. A request of all invokers with an empty list gets the error {@code no-invokers}. The service finds
+	 * each invoker before this method writes the first byte, so the status code is known when the first byte goes out.
 	 * <p>
 	 * The ZIP file goes straight to the response in the request thread, which is the only thread with the current
 	 * tenant, so the method returns no response entity for it. The service gives the files as a sequence that reads
