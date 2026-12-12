@@ -18,7 +18,7 @@ The hand tests use 2 OpenCelium users: the admin of the setup, and an LDAP OpenC
 - **Hand test:** 1. Use the setup of task 1. 2. As the admin, share the invoker with the LDAP OpenCelium user at `edit`, then at `view`. 3. As the admin, share it with the username `admin`. 4. As the LDAP OpenCelium user, send `GET /api/invokers/{key}/access`. 5. Expected: step 2 gives 1 entry `view` and 2 log lines; step 3 gives 400; step 4 gives 403.
 - **Size:** approximately 400 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(invoker): read and list the invokers that others share
 - **Criteria:** IVA-05 (sub-item 2 in task 4), IVA-06 (sub-item 3 in task 5), IVA-02 (sub-item 1)
