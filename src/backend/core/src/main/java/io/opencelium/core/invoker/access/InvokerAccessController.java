@@ -30,7 +30,8 @@ import io.opencelium.core.invoker.InvokerError;
  * security chain answers it with the status code 403.
  * <p>
  * The change of 1 ACL entry is a {@code PUT} request with the body {@code {"user": "<username or email>", "level":
- * "<level>"}} and no header {@code If-Match}. The method reads the body itself, whatever its media type is, and the
+ * "<level>"}} or, for each OpenCelium user of the tenant, {@code {"everyone": true, "level": "<level>"}}, and no header
+ * {@code If-Match}. The method reads the body itself, whatever its media type is, and the
  * service reads it only after it examined the access, so a body error does not show to an OpenCelium user without
  * access. A request that core refuses gets the error of the refusal with the status code 400 or 404.
  */
