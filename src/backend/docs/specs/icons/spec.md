@@ -137,4 +137,3 @@ A new decision is necessary for the icons of each feature: the storage, the endp
 ## Open questions
 1. Which RBAC role do the endpoints of this feature need? Assumption until the answer comes: none, a session JWT is sufficient (assumption).
 2. How does the frontend get the user ID and the fingerprint of another OpenCelium user? Assumption until the answer comes: the user-management spec gives them in a list of the OpenCelium users (assumption).
-3. Can the tenant admin remove the icon of another OpenCelium user? Assumption until the answer comes: no (assumption).
