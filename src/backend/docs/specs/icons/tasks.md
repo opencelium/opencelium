@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Take a JPEG phone photo with an EXIF orientation of 6 and a GPS position. 2. Send it with `PUT /api/icons/users/me`. 3. Save the response of `GET /api/icons/users/me` to a file. 4. Run `exiftool` on the file and open it. 5. Expected: the photo shows upright, and `exiftool` shows no EXIF and no GPS data.
 - **Size:** approximately 250 lines
 - **Depends on:** 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): set, read and remove the icon of an invoker
 - **Criteria:** ICO-01, ICO-05, ICO-06, ICO-07, ICO-08
