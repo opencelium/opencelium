@@ -61,7 +61,7 @@ The response to the 2 access endpoints has the status code 200 and this form. An
 2. With an access level that is too low, the status code is 403 (decision 23).
 3. Core examines the access before the header `If-Match`. Thus 404 and 403 come before 412 and 428.
 4. A delete of a list examines the access for each invoker key first. 404 comes before 403, and the response names the invoker key. Core deletes nothing.
-5. Core examines the access level again in the write of a change and of a delete. Thus a lower access level from a share during the request changes and deletes nothing.
+5. Core examines the access level again in the write of a change and of a delete. Thus an invoker whose access level drops during the request stays as it is. A list delete still deletes the other invokers and gets the status code 204.
 
 **The list.** `GET /api/invokers` gives the invokers of the OpenCelium user. It also gives each invoker with an ACL entry for that OpenCelium user or for all OpenCelium users. 2 items can have the same invoker name and different owners.
 
