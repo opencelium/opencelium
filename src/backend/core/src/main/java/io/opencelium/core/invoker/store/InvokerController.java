@@ -16,6 +16,15 @@ import java.util.zip.ZipOutputStream;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonValue;
+import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,7 +45,10 @@ import org.springframework.web.util.UriComponentsBuilder;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.MultipartConfig;
 import io.opencelium.core.invoker.ErrorField;
+import io.opencelium.core.invoker.InvokerApiDocs;
+import io.opencelium.core.invoker.InvokerConfig;
 import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.InvokerWarning;
 import io.opencelium.core.invoker.UploadRefusedException;
@@ -71,6 +83,8 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * {@code download-failed}.
  */
 @RestController
+@Tag(name = "Invokers", description = "The invokers that an OpenCelium user owns or that are shared with the user: the"
+		+ " upload of invoker files, the list, the read and the download.")
 class InvokerController {
 
 	static final String PATH = ApiPath.PREFIX + "/invokers";
@@ -129,6 +143,35 @@ class InvokerController {
 	 * can hold one: the log line holds only the class of the exception. The invokers of the files before the error stay.
 	 */
 	@PostMapping(PATH)
+	@Operation(summary = "Upload invoker files",
+			description = "The request is a multipart request with 1 to " + InvokerConfig.MAX_UPLOAD_FILES + " XML"
+					+ " files, or with 1 ZIP file of invoker files. Core checks each file and keeps the invoker of each"
+					+ " valid file, with the OpenCelium user as its owner. An old invoker file is converted first. The"
+					+ " response has 1 item for each file, in the order of the request or of the entries of the ZIP"
+					+ " file. A file with errors is no error response: its item gives the errors. An upload that breaks"
+					+ " a limit keeps no invoker.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The invoker files, at most " + MultipartConfig.MAX_REQUEST_MB + " MB in all.",
+					content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+							schema = @Schema(implementation = UploadForm.class))))
+	@Parameter(name = REPLACE_PARAMETER, in = ParameterIn.QUERY, schema = @Schema(type = "string",
+			allowableValues = REPLACE_VALUE), description = "With the value true, a file replaces the invoker of"
+					+ " the owner with the same invoker name. Without it, such a file is invalid.")
+	@ApiResponse(responseCode = "200", description = "The upload result: 1 item for each invoker file.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = UploadItem.class))))
+	@ApiResponse(responseCode = "400", description = "invoker-file-count: the upload or its ZIP file has no invoker"
+			+ " file, or more than " + InvokerConfig.MAX_UPLOAD_FILES + ". upload-file-mix: a part is not a file, or"
+			+ " the upload has an XML file and a ZIP file, or 2 ZIP files. zip-unreadable: the ZIP file is damaged or"
+			+ " encrypted, or it is not a ZIP file.")
+	@ApiResponse(responseCode = "409", description = "invoker-name-conflict: other uploads with the same invoker name"
+			+ " ran at the same time, and the upload stopped at 1 file. The invokers of the files before it are kept.")
+	@ApiResponse(responseCode = "413", description = "upload-too-large: the upload is larger than "
+			+ MultipartConfig.MAX_REQUEST_MB + " MB, or the entries of the ZIP file are larger than "
+			+ InvokerConfig.MAX_ZIP_UNPACKED_MB + " MB when unpacked.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the request is not a multipart request.")
+	@ApiResponse(responseCode = "500", description = "upload-failed: the upload ended with an unexpected error. The"
+			+ " invokers of the files before the error are kept.")
 	ResponseEntity<?> upload(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request) {
 		try {
 			List<UploadResult> results = invokers.upload(principal, reader.read(request), permitsReplace(request));
@@ -163,6 +206,17 @@ class InvokerController {
 	 * invoker that is shared with the user.
 	 */
 	@GetMapping(PATH)
+	@Operation(summary = "List the invokers",
+			description = "A JSON array without pages, in the order of the invoker names: 1 item for each invoker that"
+					+ " the OpenCelium user owns, and for each invoker with an ACL entry for the user or for each"
+					+ " OpenCelium user. The query parameter all=true gives the list of each invoker of the tenant.")
+	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
+			description = "With the value true: the list of each invoker of the tenant, in the same form. Only for the"
+					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error"
+					+ " access-denied. The field access of each item is then the access level of the tenant admin.")
+	@ApiResponse(responseCode = "200", description = "The invokers.")
+	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
+			+ " user does not pass the permission rule tenant admin.")
 	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
 		return invokers.list(principal).stream().map(ListItem::of).toList();
 	}
@@ -174,6 +228,7 @@ class InvokerController {
 	 */
 	@TenantAdminOnly
 	@GetMapping(path = PATH, params = ALL_INVOKERS)
+	@Hidden
 	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
 		return invokers.listAll(principal).stream().map(ListItem::of).toList();
 	}
@@ -186,7 +241,18 @@ class InvokerController {
 	 * to a change have no such field.
 	 */
 	@GetMapping(KEY_PATH)
-	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
+	@Operation(summary = "Read an invoker",
+			description = "Gives the JSON form of the invoker and the field icon, to an OpenCelium user with the access"
+					+ " level view or higher. The header ETag is the revision number of the invoker, for example"
+					+ " \"8\". A change sends it back in the header If-Match.")
+	@ApiResponse(responseCode = "200", description = "The JSON form of the invoker, with the field icon: the"
+			+ " fingerprint of the icon of the invoker, or null without an icon.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = InvokerApiDocs.InvokerForm.class)))
+	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
+			+ " has no access level on it.")
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The invoker key.") @PathVariable String key) {
 		return invokers.readWithIcon(principal, key)
 			.<ResponseEntity<?>>map(found -> ResponseEntity.ok()
 				.eTag(strongEntityTag(found.revision()))
@@ -220,8 +286,31 @@ class InvokerController {
 	 * a file and goes to the container as it is.
 	 */
 	@PostMapping(DOWNLOAD_PATH)
-	ResponseEntity<?> download(@AuthenticationPrincipal UserPrincipal principal, InputStream body,
-			HttpServletResponse response) throws IOException {
+	@Operation(summary = "Download invoker files",
+			description = "Gives the XML file of 1 invoker, or the ZIP file " + ZIP_FILE_NAME + " with the XML file of"
+					+ " each of 2 or more invokers, as an attachment. The body names the invokers by their keys, or"
+					+ " names each invoker of the list with {\"all\": true}. Core reads the body whatever its media"
+					+ " type is.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The invokers of the download.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = DownloadForm.class))))
+	@ApiResponse(responseCode = "200", description = "The XML file of 1 invoker, or the ZIP file of 2 or more"
+			+ " invokers, with the header Content-Disposition.",
+			content = { @Content(mediaType = MediaType.APPLICATION_XML_VALUE,
+					schema = @Schema(type = "string", format = "binary", description = "The invoker file.")),
+					@Content(mediaType = "application/zip", schema = @Schema(type = "string", format = "binary",
+							description = "The ZIP file of the invoker files.")) })
+	@ApiResponse(responseCode = "400", description = "invalid-download-request: the body is neither {\"keys\":"
+			+ " [...]} with 1 to " + InvokerConfig.MAX_DOWNLOAD_KEYS + " invoker keys nor {\"all\": true}.")
+	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has a key, or the OpenCelium user"
+			+ " has no access level on it. The field keys names these keys, and no file comes. no-invokers: the body is"
+			+ " {\"all\": true}, and the list of the OpenCelium user is empty.")
+	@ApiResponse(responseCode = "500", description = "download-failed: the download ended with an unexpected error"
+			+ " before the first byte of the response. After the first byte, the connection closes without an error"
+			+ " response.")
+	ResponseEntity<?> download(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(hidden = true) InputStream body, HttpServletResponse response) throws IOException {
 		Optional<DownloadRequest> request = DownloadRequest.read(body);
 		if (request.isEmpty()) {
 			return InvokerError.INVALID_DOWNLOAD_REQUEST.response();
@@ -357,10 +446,19 @@ class InvokerController {
 	 * @param warnings  what core changed in the file: the conversion warnings, then the warning about the invoker name
 	 * @param errors    the errors of the file in the form of the check result
 	 */
-	record UploadItem(String file, @JsonInclude(JsonInclude.Include.NON_NULL) String key,
-			@JsonInclude(JsonInclude.Include.NON_NULL) String name, String result,
+	@Schema(name = "InvokerUploadItem", description = "The result of 1 invoker file of an upload.")
+	record UploadItem(@Schema(description = "The file name, or the path of the entry in the ZIP file.") String file,
+			@Schema(description = "Only for a kept invoker: the invoker key of the new or the replaced invoker.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String key,
+			@Schema(description = "Only for a kept invoker: the invoker name of the new or the replaced invoker.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String name,
+			@Schema(description = "The result of the file.", allowableValues = { CREATED, REPLACED, INVALID })
+			String result,
+			@Schema(description = "Only for an old invoker file: true, because core converted it.")
 			@JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean converted,
-			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<WarningField> warnings,
+			@Schema(description = "Only for a file that core changed: the conversion warnings, then the warning about"
+					+ " the invoker name.") @JsonInclude(JsonInclude.Include.NON_EMPTY) List<WarningField> warnings,
+			@Schema(description = "Only for an invalid file: the errors of the file.")
 			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<ErrorField> errors) {
 
 		static UploadItem of(UploadResult result) {
@@ -404,8 +502,18 @@ class InvokerController {
 	 * @param icon        the fingerprint of the icon of the invoker, or {@code null} when the invoker has no icon
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
-	record ListItem(String key, String name, String description, List<String> tags, int operations, String owner,
-			String access, String icon) {
+	@Schema(name = "InvokerListItem", description = "An invoker of the list. Each field is in the item, also a field"
+			+ " with null.")
+	record ListItem(@Schema(description = "The invoker key.") String key,
+			@Schema(description = "The invoker name.") String name,
+			@Schema(description = "The description of the invoker, or null.") String description,
+			@Schema(description = "The tags of the invoker, or an empty array.") List<String> tags,
+			@Schema(description = "The number of operations of the invoker.") int operations,
+			@Schema(description = "The username of the owner.") String owner,
+			@Schema(description = "The access level of the OpenCelium user who lists: view, edit, delete or admin.")
+			String access,
+			@Schema(description = "The fingerprint of the icon of the invoker, or null without an icon.")
+			String icon) {
 
 		static ListItem of(InvokerListItem item) {
 			return new ListItem(item.key(), item.name(), item.description(), item.tags(), item.operations(),
@@ -443,6 +551,33 @@ class InvokerController {
 		public String toString() {
 			return "ReadResponse[invoker=present]";
 		}
+
+	}
+
+	/**
+	 * The form of the body of an upload in the OpenAPI document; no endpoint reads this type.
+	 *
+	 * @param files the invoker files
+	 */
+	@Schema(name = "InvokerUpload", description = "The parts of an upload: each part is 1 invoker file.")
+	record UploadForm(@ArraySchema(schema = @Schema(type = "string", format = "binary"),
+			arraySchema = @Schema(description = "XML invoker files, or 1 ZIP file of invoker files. The name of a"
+					+ " part is free.")) List<String> files) {
+
+	}
+
+	/**
+	 * The form of the body of a download in the OpenAPI document; the endpoint reads the body as a
+	 * {@link DownloadRequest}.
+	 *
+	 * @param keys the invoker keys
+	 * @param all  {@code true} for each invoker of the list
+	 */
+	@Schema(name = "InvokerDownload", description = "The invokers of a download: only the field keys, or only the"
+			+ " field all with the value true.")
+	record DownloadForm(@ArraySchema(minItems = 1, maxItems = InvokerConfig.MAX_DOWNLOAD_KEYS,
+			arraySchema = @Schema(description = "The invoker keys. A key can stand 2 times.")) List<String> keys,
+			@Schema(description = "True for each invoker of the list.", allowableValues = "true") Boolean all) {
 
 	}
 

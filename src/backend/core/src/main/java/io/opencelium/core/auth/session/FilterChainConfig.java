@@ -52,6 +52,13 @@ class FilterChainConfig {
 	/** The error page of Spring Boot: an error of an open endpoint must reach it without a login. */
 	private static final String ERROR_PATH = "/error";
 
+	/** The paths of the login-code chain; the API documentation names the login code as their token. */
+	static final List<String> LOGIN_CODE_CHAIN_PATHS = List.of(SessionController.LOGIN_CODE_PATH);
+
+	/** The paths of the refresh chain; the API documentation names the refresh token as their token. */
+	static final List<String> REFRESH_CHAIN_PATHS = List.of(SessionController.REFRESH_PATH,
+			SessionController.LOGOUT_PATH);
+
 	/** The start of each multipart media type, for example {@code multipart/form-data}. */
 	private static final String MULTIPART_PREFIX = "multipart/";
 
@@ -71,7 +78,7 @@ class FilterChainConfig {
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
 		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
-		return http.securityMatcher(SessionController.LOGIN_CODE_PATH)
+		return http.securityMatcher(LOGIN_CODE_CHAIN_PATHS.toArray(String[]::new))
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse))
@@ -93,7 +100,7 @@ class FilterChainConfig {
 		authentication.setEraseCredentialsAfterAuthentication(false);
 		var bearerTokenFilter = new BearerTokenAuthenticationFilter(authentication);
 		bearerTokenFilter.setAuthenticationEntryPoint(FilterChainConfig::refuse);
-		return http.securityMatcher(SessionController.REFRESH_PATH, SessionController.LOGOUT_PATH)
+		return http.securityMatcher(REFRESH_CHAIN_PATHS.toArray(String[]::new))
 				.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
 				.addFilter(bearerTokenFilter)
 				.exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(FilterChainConfig::refuse))

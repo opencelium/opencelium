@@ -6,6 +6,13 @@ import java.util.List;
 import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,6 +43,9 @@ import io.opencelium.core.invoker.InvokerError;
  * access. A request that core refuses gets the error of the refusal with the status code 400 or 404.
  */
 @RestController
+@Tag(name = "Invoker access", description = "The ACL of an invoker: the access levels of other OpenCelium users on it."
+		+ " The access levels are view, edit, delete and admin, each with the rights of the levels before it. The"
+		+ " owner always has admin. Both endpoints need the access level admin.")
 class InvokerAccessController {
 
 	private static final String ACCESS_PATH = ApiPath.PREFIX + "/invokers/{key}/access";
@@ -50,15 +60,46 @@ class InvokerAccessController {
 	}
 
 	@GetMapping(ACCESS_PATH)
-	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
+	@Operation(summary = "Read the access of an invoker",
+			description = "Gives the owner and the ACL entries of the invoker. An entry names only a username.")
+	@ApiResponse(responseCode = "200", description = "The owner and the ACL entries of the invoker.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = AccessResponse.class)))
+	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
+			+ " admin on the invoker.")
+	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
+			+ " has no access level on it.")
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The invoker key.") @PathVariable String key) {
 		return access.read(principal, key)
 			.<ResponseEntity<?>>map(view -> ResponseEntity.ok(AccessResponse.of(view)))
 			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
 	}
 
 	@PutMapping(ACCESS_PATH)
-	ResponseEntity<?> share(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key,
-			InputStream body) throws IOException {
+	@Operation(summary = "Change 1 ACL entry of an invoker",
+			description = "Sets the access level of 1 OpenCelium user, or of each OpenCelium user of the tenant, on the"
+					+ " invoker. The level none removes the entry. Core reads the body whatever its media type is, and"
+					+ " only after it examined the access.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The ACL entry: only the field user or only the field everyone, and the field level.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = AccessForm.class))))
+	@ApiResponse(responseCode = "200", description = "The owner and the ACL entries of the invoker.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = AccessResponse.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-access-request: the body has another form, the user is"
+			+ " empty, the level is not view, edit, delete, admin or none, or everyone has the level admin."
+			+ " unknown-user: no OpenCelium user of the tenant has the text as its username or its email."
+			+ " ambiguous-user: the text is the username of 1 OpenCelium user and the email of another."
+			+ " owner-access-entry: the entry names the owner, who always has admin.")
+	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
+			+ " admin on the invoker.")
+	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
+			+ " has no access level on it.")
+	ResponseEntity<?> share(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The invoker key.") @PathVariable String key,
+			@Parameter(hidden = true) InputStream body) throws IOException {
 		return switch (shares.share(principal, key, body)) {
 			case ShareResult.Shared shared -> ResponseEntity.ok(AccessResponse.of(shared.view()));
 			case ShareResult.Refused refused -> refused.error().response();
@@ -72,7 +113,10 @@ class InvokerAccessController {
 	 * @param entries the ACL entries
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
-	record AccessResponse(String owner, List<EntryResponse> entries) {
+	@Schema(name = "InvokerAccess", description = "The access of an invoker.")
+	record AccessResponse(@Schema(description = "The username of the owner, or null when the owner does not exist any"
+			+ " more.") String owner,
+			@Schema(description = "The ACL entries.") List<EntryResponse> entries) {
 
 		static AccessResponse of(AccessView view) {
 			return new AccessResponse(view.owner(), view.entries().stream().map(EntryResponse::of).toList());
@@ -94,8 +138,14 @@ class InvokerAccessController {
 	 * @param everyone {@code true} for an entry for each OpenCelium user of the tenant
 	 * @param level    the access level in lower case
 	 */
-	record EntryResponse(@JsonInclude(JsonInclude.Include.NON_NULL) String user,
-			@JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean everyone, String level) {
+	@Schema(name = "InvokerAccessEntry", description = "An ACL entry: only the field user or only the field everyone,"
+			+ " and the field level.")
+	record EntryResponse(
+			@Schema(description = "Only in an entry for 1 OpenCelium user: the username.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String user,
+			@Schema(description = "Only in an entry for each OpenCelium user of the tenant: true.")
+			@JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean everyone,
+			@Schema(description = "The access level in lower case: view, edit, delete or admin.") String level) {
 
 		static EntryResponse of(AccessView.Entry entry) {
 			return new EntryResponse(entry.user(), entry.everyone(), entry.level().name().toLowerCase(Locale.ROOT));
@@ -106,6 +156,25 @@ class InvokerAccessController {
 		public String toString() {
 			return "EntryResponse[everyone=" + everyone + ", level=" + level + "]";
 		}
+
+	}
+
+	/**
+	 * The form of the body of a change of 1 ACL entry in the OpenAPI document; the service reads the body as an
+	 * {@link AccessRequest}.
+	 *
+	 * @param user     the username or the email of 1 OpenCelium user
+	 * @param everyone {@code true} for each OpenCelium user of the tenant
+	 * @param level    the access level
+	 */
+	@Schema(name = "InvokerAccessChange", description = "The change of 1 ACL entry.")
+	record AccessForm(
+			@Schema(description = "The username or the email of 1 OpenCelium user of the tenant.") String user,
+			@Schema(description = "True for each OpenCelium user of the tenant. The level is then delete or lower.",
+					allowableValues = "true") Boolean everyone,
+			@Schema(description = "The access level. The level none removes the entry.",
+					allowableValues = { "view", "edit", "delete", "admin", "none" },
+					requiredMode = Schema.RequiredMode.REQUIRED) String level) {
 
 	}
 

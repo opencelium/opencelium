@@ -1,9 +1,12 @@
 package io.opencelium.core.authz;
 
+import org.springdoc.core.customizers.OperationCustomizer;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.OpenCeliumProperties;
 
 /**
@@ -29,6 +32,13 @@ class AuthzConfig {
 	@Bean(TENANT_ADMIN)
 	TenantAdmin tenantAdmin(OpenCeliumProperties properties) {
 		return new TenantAdmin(properties.deploymentMode());
+	}
+
+	/** The permission rule of each endpoint in the OpenAPI document, only when the API documentation is on. */
+	@Bean
+	@ConditionalOnBooleanProperty(ApiDocs.ENABLED)
+	OperationCustomizer apiDocsPermissions() {
+		return new ApiDocsPermissions();
 	}
 
 }

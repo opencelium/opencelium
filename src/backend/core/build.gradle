@@ -22,6 +22,10 @@ tasks.named('test') {
 // Spring Modulith examines the boundaries of the feature packages; the BOM of Spring Boot does not set its version.
 def springModulithVersion = '2.1.3'
 
+// The OpenAPI document and the Swagger UI of the REST API; the line of springdoc for Spring Boot 4.1. The BOM of
+// Spring Boot does not set its version.
+def springdocVersion = '3.2.0'
+
 dependencies {
 	implementation project(':common')
 	implementation project(':execution')
@@ -37,6 +41,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-restclient'
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	implementation 'org.springframework.ldap:spring-ldap-core'
+	implementation "org.springdoc:springdoc-openapi-starter-webmvc-ui:${springdocVersion}"
 	// Core uses only ClientRegistration and OidcIdTokenValidator of this library, which do not need the OIDC SDK.
 	implementation('org.springframework.security:spring-security-oauth2-client') {
 		exclude group: 'com.nimbusds', module: 'oauth2-oidc-sdk'

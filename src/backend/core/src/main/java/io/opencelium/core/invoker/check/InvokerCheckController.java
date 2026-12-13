@@ -6,6 +6,12 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.http.HttpHeaders;
@@ -21,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.CheckResult;
 import io.opencelium.core.invoker.ErrorField;
+import io.opencelium.core.invoker.InvokerApiDocs;
+import io.opencelium.core.invoker.InvokerConfig;
 import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.WarningField;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
@@ -36,6 +44,8 @@ import io.opencelium.core.invoker.json.InvokerJsonForm;
  * status code 200 and the check result.
  */
 @RestController
+@Tag(name = "Invoker check", description = "The check of an invoker file against the invoker format, without a"
+		+ " save. An old invoker file is converted first, and the result is about the converted invoker.")
 class InvokerCheckController {
 
 	static final String PATH = ApiPath.PREFIX + "/invokers/check";
@@ -53,7 +63,26 @@ class InvokerCheckController {
 	 * @param body    the body of the request, the invoker file
 	 */
 	@PostMapping(PATH)
-	public ResponseEntity<?> check(@RequestHeader HttpHeaders headers, InputStream body) throws IOException {
+	@Operation(summary = "Check an invoker file",
+			description = "The body is an invoker file. A file with errors, and an unsafe file, get the status code"
+					+ " 200 and the check result with the errors. Core saves nothing.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The invoker file, at most the size of the setting " + InvokerConfig.MAX_SIZE_MB
+							+ " in MB.",
+					content = { @Content(mediaType = MediaType.APPLICATION_XML_VALUE,
+							schema = @Schema(type = "string", format = "binary", description = "An invoker file.")),
+							@Content(mediaType = MediaType.TEXT_XML_VALUE, schema = @Schema(type = "string",
+									format = "binary", description = "An invoker file.")) }))
+	@ApiResponse(responseCode = "200", description = "The check result.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = CheckResponse.class)))
+	@ApiResponse(responseCode = "413", description = "invoker-too-large: the body is larger than the setting "
+			+ InvokerConfig.MAX_SIZE_MB + ".")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not application/xml or"
+			+ " text/xml.")
+	@ApiResponse(responseCode = "500", description = "check-failed: the check ended with an unexpected error.")
+	public ResponseEntity<?> check(@Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+			@Parameter(hidden = true) InputStream body) throws IOException {
 		if (!isXml(headers)) {
 			return InvokerError.UNSUPPORTED_MEDIA_TYPE.response();
 		}
@@ -101,9 +130,16 @@ class InvokerCheckController {
 	 * @param warnings  the conversion warnings
 	 * @param errors    the errors of the file
 	 */
-	record CheckResponse(boolean valid, @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean converted,
+	@Schema(name = "InvokerCheckResult", description = "The check result of an invoker file.")
+	record CheckResponse(@Schema(description = "True when the file has no error.") boolean valid,
+			@Schema(description = "Only for an old invoker file: true, and the result is about its converted"
+					+ " invoker.") @JsonInclude(JsonInclude.Include.NON_DEFAULT) boolean converted,
+			@Schema(description = "Only for a valid file: the JSON form of the invoker.",
+					implementation = InvokerApiDocs.InvokerForm.class)
 			@JsonInclude(JsonInclude.Include.NON_NULL) Map<String, Object> invoker,
+			@Schema(description = "Only for a converted file with changes: the conversion warnings.")
 			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<WarningField> warnings,
+			@Schema(description = "Only for a file with errors: the errors of the file.")
 			@JsonInclude(JsonInclude.Include.NON_EMPTY) List<ErrorField> errors) {
 
 		static CheckResponse of(CheckResult result) {

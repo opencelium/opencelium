@@ -24,9 +24,9 @@ These terms apply in this specification:
 - The **token of an endpoint** is the bearer token that the endpoint accepts: a session JWT, a refresh token, a login code, or none.
 - A status code without a body has no body fields, for example the 401 of a request without a valid token (decision 19). The error code of a redirect is in its URL (decision 28).
 
-The design guide gets rule 12, with this text:
+The design guide gets rule 13, with this text:
 
-**12. An entry point of the REST API describes its contract in the code**. The code of each endpoint gives its endpoint group, a summary and a description. It also describes each parameter, each field of a body and each status code with its error codes. The OpenAPI document also names the token and the permission rule of each endpoint. The OpenAPI document comes from the code only. The build fails when an endpoint has no endpoint group or no summary. It also fails when an endpoint group, an endpoint, a parameter, a body field or a status code has no description.
+**13. An entry point of the REST API describes its contract in the code**. The code of each endpoint gives its endpoint group, a summary and a description. It also describes each parameter, each field of a body and each status code with its error codes. The OpenAPI document also names the token and the permission rule of each endpoint. The OpenAPI document comes from the code only. The build fails when an endpoint has no endpoint group or no summary. It also fails when an endpoint group, an endpoint, a parameter, a body field or a status code has no description.
 
 ## Acceptance criteria
 Each criterion has an ID and the form "Given ..., when ..., then ...".

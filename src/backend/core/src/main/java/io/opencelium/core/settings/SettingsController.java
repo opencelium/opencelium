@@ -9,6 +9,12 @@ import java.util.Map;
 import java.util.function.Function;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +27,9 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.authz.InstallationAdminOnly;
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.settings.SettingList.ItemField;
 import io.opencelium.core.settings.SettingsService.SettingTemplate;
 import io.opencelium.core.settings.SettingsService.SettingValue;
@@ -43,6 +51,9 @@ import io.opencelium.core.settings.SettingsService.SettingValue;
  */
 @RestController
 @InstallationAdminOnly
+@Tag(name = "Settings", description = "The runtime settings of the installation, in setting groups. A setting group is"
+		+ " the part of a setting key before its dot, for example broker for broker.port. Each feature declares its"
+		+ " own settings, so the OpenAPI document gives the bodies in a general form.")
 class SettingsController {
 
 	static final String PATH = ApiPath.PREFIX + "/settings";
@@ -72,6 +83,14 @@ class SettingsController {
 	}
 
 	@GetMapping(PATH)
+	@Operation(summary = "Read the settings",
+			description = "Gives 1 field for each setting group. Its value is 1 JSON object with the name and the value"
+					+ " of each setting of the group, for example {\"broker\": {\"port\": 5672}}. A setting without a"
+					+ " value has null. A secret setting with a secret shows " + SettingsService.MASK + " instead of"
+					+ " its value.")
+	@ApiResponse(responseCode = "200", description = "The settings, by setting group.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = SettingGroups.class)))
 	public ResponseEntity<Map<String, Map<String, Object>>> read() {
 		return ResponseEntity.ok(groupsOf(settings.read()));
 	}
@@ -83,6 +102,14 @@ class SettingsController {
 	 * list setting, and a setting group without a list setting, is not in the response.
 	 */
 	@GetMapping(TEMPLATES_PATH)
+	@Operation(summary = "Read the templates of the list settings",
+			description = "Gives 1 item of each list setting, in the setting groups of a read. Each field of the item"
+					+ " is 1 JSON object with the default and the example of the field, for example {\"oidc\":"
+					+ " {\"providers\": {\"email-link\": {\"default\": false, \"example\": false}}}}. A setting that is"
+					+ " not a list setting, and a setting group without a list setting, is not in the response.")
+	@ApiResponse(responseCode = "200", description = "The templates, by setting group.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = SettingGroups.class)))
 	public ResponseEntity<Map<String, Map<String, Object>>> templates() {
 		return ResponseEntity.ok(grouped(settings.templates(), SettingTemplate::key, SettingsController::fieldsOf));
 	}
@@ -94,7 +121,27 @@ class SettingsController {
 	 * @throws UnreadableChangeException when the body is not 1 JSON object or is too long; nothing changes
 	 */
 	@PatchMapping(path = PATH, consumes = { MediaType.APPLICATION_JSON_VALUE, MERGE_PATCH_JSON })
-	public ResponseEntity<Map<String, Map<String, Object>>> change(InputStream body) throws IOException {
+	@Operation(summary = "Change the settings",
+			description = "The body has the form of a read and gives only the settings that change. The value null"
+					+ " resets a setting to its default. The change is all or nothing. The response is the read of"
+					+ " the settings after the change.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The changed settings, by setting group: 1 JSON object of at most " + MAX_BODY_BYTES
+							+ " bytes.",
+					content = { @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = SettingGroups.class)),
+							@Content(mediaType = MERGE_PATCH_JSON,
+									schema = @Schema(implementation = SettingGroups.class)) }))
+	@ApiResponse(responseCode = "200", description = "The settings after the change, by setting group.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = SettingGroups.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-settings: a field is not a setting group, a setting group"
+			+ " is not a JSON object, a setting key is unknown, or a value is not valid. The field errors names each one."
+			+ " bad-request: the body is not 1 JSON object of at most " + MAX_BODY_BYTES + " bytes. Nothing changes.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, SettingErrors.class })))
+	public ResponseEntity<Map<String, Map<String, Object>>> change(@Parameter(hidden = true) InputStream body)
+			throws IOException {
 		return ResponseEntity.ok(groupsOf(settings.change(changesOf(body))));
 	}
 
@@ -197,7 +244,32 @@ class SettingsController {
 	 * @param key     an incorrect setting group or setting key of the change
 	 * @param problem {@code unknown-key}, {@code invalid-value}, or the problem code that the rule of a feature gave
 	 */
-	record ErrorField(String key, String problem) {
+	@Schema(name = "SettingError", description = "An incorrect setting group or setting key of a change.")
+	record ErrorField(@Schema(description = "The setting group or the setting key.") String key,
+			@Schema(description = "unknown-key, invalid-value, or the problem code that the rule of a feature gave.")
+			String problem) {
+
+	}
+
+	/**
+	 * The form of the body of a read, of a change and of the templates in the OpenAPI document; no endpoint returns
+	 * this type. Each field is a setting group, and its value is 1 JSON object of its settings.
+	 */
+	@Schema(description = "The settings by setting group: each field is a setting group, and its value is 1 JSON"
+			+ " object with the name and the value of each setting of the group.",
+			additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
+	record SettingGroups() {
+
+	}
+
+	/**
+	 * The field of the error {@code invalid-settings} in the OpenAPI document; no endpoint returns this type.
+	 *
+	 * @param errors each incorrect setting group or setting key
+	 */
+	@Schema(description = "The more field of the error invalid-settings.")
+	record SettingErrors(@Schema(description = "Only in the error invalid-settings: each incorrect setting group or"
+			+ " setting key of the change, with its problem.") List<ErrorField> errors) {
 
 	}
 

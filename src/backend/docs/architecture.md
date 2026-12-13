@@ -459,6 +459,12 @@ The rule for the tenant documents has 3 exceptions. They are operations of the s
 - The completion runner of the wizard reads the admin marker by its document ID, which is the tenant ID. It deletes the marker after the admin exists (decision 27).
 - The start checks of the root key read the `keys` collection of the database that the yml file names, without a tenant (decision 14). The signing-key loader reads and writes only the system DEK and the signing key there. They are data of the installation, not tenant documents (decision 17).
 
+A test of `core` reads the OpenAPI document (decision 43). These are also build failures:
+
+- An endpoint is not in the OpenAPI document.
+- An endpoint group, an endpoint, a parameter, a body field or a status code has no description.
+- An endpoint has no endpoint group, no summary or no token in the OpenAPI document.
+
 Spring Modulith examines the boundaries of the feature packages of `core` (decision 36). These are also build failures:
 
 - The features make a dependency cycle.
@@ -937,6 +943,20 @@ The decisions are recorded so that they are not discussed again without a reason
 
     *(The icons of a connector and of a workflow, and the icon of a deleted OpenCelium user, are not part of this decision. The roles of the icon endpoint stay on the [open decisions](#open-decisions) list with the ACL detailed design.)*
 
+43. **Core makes its OpenAPI document from the code of its endpoints. A bootstrap property turns the API documentation on, and the API documentation is then open.** *(Extends decisions 13, 18, 19, 22 and 23. Changes the clause of decision 19 on the list of error codes in the plan. Closes the open decision on the REST API contract style, for the OpenAPI document only.)*
+
+    *Why:* The frontend and other HTTP clients must know the paths, the bodies, the status codes and the error codes of each endpoint. A file that a person writes next to the code becomes incorrect when an endpoint changes. The OpenAPI document shows the structure of the REST API without a login, so an operator decides if an installation shows it.
+
+    - **1 source.** The code of each endpoint gives its endpoint group, its summary and its description. It also gives each parameter, each body field and each status code with its error codes. Core makes the OpenAPI document from this code. The repository and the build output have no OpenAPI file.
+    - **The error codes.** The code of an endpoint names its error codes for each status code. Thus the plan of a feature does not keep a second list of them (decision 19).
+    - **The tokens and the permission rules.** Core names the token of each endpoint from the rules of the security filter chains (decision 18). It names the permission rule of each endpoint from its annotation (decision 22). Thus a new endpoint gets its token and its permission rule in the OpenAPI document without more code.
+    - **The error body.** Each error response has 1 form in the OpenAPI document: the problem-details form with the error code (decisions 19, 23). An error with more fields declares them.
+    - **The bootstrap property.** The property `springdoc.api-docs.enabled` turns the API documentation on. Its library owns the name, so the name does not change (decision 13). Its default is `false`. A value other than `true` or `false` stops the start. The paths and the options of the Swagger UI are fixed values of the code.
+    - **The access.** When the API documentation is on, its paths are open endpoints without a token. Each other endpoint keeps its token and its permission rule. The Swagger UI loads no file from another host, and a URL parameter cannot select another OpenAPI document.
+    - **The build check.** A test reads the OpenAPI document. A missing description and an endpoint that is not in the OpenAPI document stop the build ([6.9](#69-build-checks)).
+
+    *(The API documentation of the worker is not part of this decision, because the worker has no REST API (decision 4). The error response that no feature writes stays on the [open decisions](#open-decisions) list.)*
+
 ### Open decisions
 
 These decisions are open on purpose. The first feature that needs one closes it:
@@ -949,7 +969,7 @@ These decisions are open on purpose. The first feature that needs one closes it:
 - **Credential safety of the raw request node:** refer to the secret storage through OCEL instead of plaintext tokens in headers. A raw node has no connector, so it has no connector ACL to use.
 - **Default parallelism for each LOOP.**
 - **Database-user model for tenants:** one scoped user for each tenant, or one core login for each cluster. The decision changes the pool sizes and the catalog schema (decision 11).
-- **REST API contract style:** the OpenAPI file of a feature, and the error response that no feature writes. Examples: a request to an unknown path, and an error that no feature handles (decision 19).
+- **The error response that no feature writes.** Examples: a request to an unknown path, and an error that no feature handles (decision 19). The OpenAPI document does not show such a response (decision 43).
 - **The change notifications of the settings service:** how a component gets a changed setting, and how a change reaches another core instance (decision 24).
 - **Who changes an installation setting in the cloud mode.** No OpenCelium user passes the rule "installation admin" in the cloud mode (decision 22), so the operator of a cloud installation must have another path.
 - **The collection of the tenant settings in the self-host mode.** In the self-host mode the tenant documents and the data of the installation are in 1 database (decision 20).

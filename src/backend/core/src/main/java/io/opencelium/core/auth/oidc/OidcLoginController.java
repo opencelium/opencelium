@@ -4,6 +4,10 @@ import java.time.Clock;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -37,6 +41,7 @@ import io.opencelium.core.settings.SettingReader;
  * log, and it never has the hash, the state, the nonce, the PKCE verifier or a part of an answer of the IdP.
  */
 @RestController
+@Tag(name = OidcApiDocs.TAG)
 final class OidcLoginController {
 
 	private static final String BASE = ApiPath.PREFIX + "/auth/oidc/{providerId}";
@@ -73,8 +78,21 @@ final class OidcLoginController {
 	}
 
 	@GetMapping(PATH)
-	ResponseEntity<Void> login(@PathVariable("providerId") String providerId,
-			@RequestParam(name = LOGIN_VERIFIER_HASH, required = false) String loginVerifierHash,
+	@Operation(summary = "Start an OIDC login",
+			description = "The browser opens this endpoint. Core redirects the browser to the login page of the IdP of"
+					+ " the OIDC provider. An error redirects the browser to the login page of the frontend, "
+					+ OidcLoginError.FRONTEND_PATH + ", with the error code after the #, for example #error=idp-error."
+					+ " The redirect has no body.")
+	@ApiResponse(responseCode = "302", description = "The header Location is the login page of the IdP. After an"
+			+ " error it is the login page of the frontend with 1 of these error codes. unknown-provider: no OIDC"
+			+ " provider has the provider ID, or the deployment mode is the cloud mode. bad-request: the hash of the"
+			+ " login verifier is missing or not valid. idp-error: the IdP gives no discovery document.")
+	ResponseEntity<Void> login(
+			@Parameter(description = "The provider ID of the OIDC provider.") @PathVariable("providerId")
+			String providerId,
+			@Parameter(description = "The SHA-256 hash of the login verifier of the HTTP client, in the base64url"
+					+ " form without padding: 43 characters. The exchange of the login code gives the login verifier"
+					+ " itself.") @RequestParam(name = LOGIN_VERIFIER_HASH, required = false) String loginVerifierHash,
 			HttpServletRequest request) {
 		return switch (mode) {
 			case SELF_HOST -> start(providerId, loginVerifierHash, request);

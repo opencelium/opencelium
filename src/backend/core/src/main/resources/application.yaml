@@ -18,3 +18,5 @@ server:
 #  master-key-file: /etc/opencelium/master.key   # default <data-dir>/master.key; never together with OC_MASTER_KEY
 
 #logging.pattern.correlation: "[%X{tenant:-self-host-tenant}] "   # default; cloud mode: "[%X{tenant:--}] "
+
+#springdoc.api-docs.enabled: false   # true: the OpenAPI document at /api/docs and the Swagger UI at /api/docs/ui, open without a login

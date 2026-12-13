@@ -4,6 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,6 +26,7 @@ import io.opencelium.core.settings.SettingReader;
  * provider.
  */
 @RestController
+@Tag(name = OidcApiDocs.TAG, description = OidcApiDocs.TAG_DESCRIPTION)
 final class LoginOptionsController {
 
 	static final String PATH = ApiPath.PREFIX + "/auth/oidc/providers";
@@ -36,6 +41,10 @@ final class LoginOptionsController {
 	}
 
 	@GetMapping(PATH)
+	@Operation(summary = "List the OIDC providers of the login page",
+			description = "The OIDC providers of the installation, in the order of the setting, with only the provider"
+					+ " ID and the display name of each. The list is empty in the cloud mode.")
+	@ApiResponse(responseCode = "200", description = "The login options.")
 	List<LoginOption> providers() {
 		return switch (mode) {
 			case SELF_HOST -> optionsOf(settings.items(OidcProviders.KEY));
@@ -59,7 +68,9 @@ final class LoginOptionsController {
 	 * @param id          the provider ID, for the login endpoint of the OIDC provider
 	 * @param displayName the name that the login page shows
 	 */
-	record LoginOption(String id, String displayName) {
+	@Schema(description = "An OIDC provider that the login page shows.")
+	record LoginOption(@Schema(description = "The provider ID, for the start of an OIDC login.") String id,
+			@Schema(description = "The name that the login page shows.") String displayName) {
 
 	}
 
