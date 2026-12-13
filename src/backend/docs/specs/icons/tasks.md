@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core on a scratch MongoDB and log in as the admin. 2. Send a 2000 × 1000 PNG with `PUT /api/icons/users/me`. 3. `GET /api/icons/users/me` and `GET /api/auth/me`. 4. Send a GIF, then a 6 MB file. 5. Expected: a 256 × 128 PNG, the same fingerprint in both, then 415 and 413.
 - **Size:** approximately 500 lines. Above 400 lines, because the plan names no seam inside the first slice: the endpoint, the storage and the clean copy have no caller without each other.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): turn, strip and subsample the image of an icon
 - **Criteria:** ICO-02

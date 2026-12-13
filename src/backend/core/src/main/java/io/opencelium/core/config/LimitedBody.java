@@ -52,6 +52,18 @@ public final class LimitedBody {
 		};
 	}
 
+	/**
+	 * The form for an endpoint that reads its body itself, without a message converter, for example the upload of an
+	 * image.
+	 *
+	 * @param body     the request body
+	 * @param maxBytes the largest body in bytes
+	 * @return a stream with the bytes of the body that throws an {@link IOException} at the first byte above the limit
+	 */
+	public static InputStream of(InputStream body, int maxBytes) {
+		throw new UnsupportedOperationException();
+	}
+
 	private static String tooLarge(int maxBytes) {
 		return "The body is larger than " + maxBytes + " bytes.";
 	}

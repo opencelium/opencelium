@@ -65,6 +65,20 @@ public final class ResourceAccess {
 	}
 
 	/**
+	 * The rule of a resource that belongs to 1 OpenCelium user and that only that OpenCelium user changes, for example
+	 * the icon of an OpenCelium user. The rule "tenant admin" does not apply: an admin of the tenant does not change
+	 * such a resource of another OpenCelium user.
+	 *
+	 * @param userId        the ID of the OpenCelium user who sends the request; the caller gives it, because the
+	 *                      authentication uses this feature
+	 * @param subjectUserId the ID of the OpenCelium user whom the resource belongs to
+	 * @throws ResourceAccessDeniedException without a key when the 2 IDs are not the ID of the same OpenCelium user
+	 */
+	public void requireSelf(String userId, String subjectUserId) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * The access level of an OpenCelium user on a resource, without an operation that needs one, for example for the
 	 * access level that a list shows for each resource. The rule "tenant admin" gives admin, the highest access level,
 	 * so no access level of the owner and the ACL entries is above it.

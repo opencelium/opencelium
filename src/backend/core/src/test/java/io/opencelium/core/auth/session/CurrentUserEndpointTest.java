@@ -26,10 +26,12 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.IconRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
+import io.opencelium.core.testsupport.fixture.ImageFiles;
 import io.opencelium.core.testsupport.fixture.TokenFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
 import io.opencelium.core.user.UserDocument;
@@ -43,7 +45,8 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * 401 and no body, and the session JWT of a deleted user gets the error response of an ended session. The field
  * {@code totpOn} shows TOTP on only after the user confirmed a TOTP setup. The session JWTs come from a login of the
  * default admin of the setup, or of a user that a test stores; each test stores a user with its own username. The
- * TOTP code of a confirmation is the code of the time step of the test clock.
+ * TOTP code of a confirmation is the code of the time step of the test clock. The field {@code icon} holds the
+ * fingerprint of the icon of the user, the same as the {@code ETag} of the icon, and {@code null} without an icon.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -213,6 +216,45 @@ class CurrentUserEndpointTest {
 
 		assertThat(me).hasStatusOk();
 		assertThat(me).bodyJson().extractingPath("$.totpOn").isEqualTo(true);
+	}
+
+	@Test
+	void meGivesIconNullWhenTheUserHasNoIcon() {
+		String sessionJwt = sessionJwtOfANewUser("ivy", "Ivy-Password-1");
+
+		MvcTestResult me = LoginRequests.me(mvc, sessionJwt);
+
+		assertThat(me).hasStatusOk();
+		assertThat(me).bodyJson().hasPath("$.icon");
+		assertThat(me).bodyJson().extractingPath("$.icon").isNull();
+	}
+
+	@Test
+	void meGivesTheFingerprintOfTheIconWhenTheUserHasAnIcon() {
+		String sessionJwt = sessionJwtOfANewUser("isaac", "Isaac-Password-1");
+		String fingerprint = IconRequests.setMyIcon(mvc, sessionJwt, ImageFiles.png(2000, 1000));
+		MvcTestResult icon = IconRequests.get(mvc, sessionJwt, IconRequests.USERS, IconRequests.ME);
+		assertThat(icon).as("the read of the icon").hasStatusOk().headers().hasValue(HttpHeaders.ETAG,
+				"\"" + fingerprint + "\"");
+
+		MvcTestResult me = LoginRequests.me(mvc, sessionJwt);
+
+		assertThat(me).hasStatusOk();
+		assertThat(me).bodyJson().extractingPath("$.icon").isEqualTo(fingerprint);
+	}
+
+	@Test
+	void meGivesIconNullWhenTheIconIsRemoved() {
+		String sessionJwt = sessionJwtOfANewUser("irene", "Irene-Password-1");
+		IconRequests.setMyIcon(mvc, sessionJwt, ImageFiles.png(2000, 1000));
+		assertThat(IconRequests.delete(mvc, sessionJwt, IconRequests.USERS, IconRequests.ME)).as("the removal")
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		MvcTestResult me = LoginRequests.me(mvc, sessionJwt);
+
+		assertThat(me).hasStatusOk();
+		assertThat(me).bodyJson().hasPath("$.icon");
+		assertThat(me).bodyJson().extractingPath("$.icon").isNull();
 	}
 
 	private String sessionJwtOfANewUser(String username, String password) {
