@@ -127,6 +127,8 @@ All parts are in `core`. Only core takes an upload and has MongoDB. `common` hol
 | A compressed chunk of a PNG file, a text or a colour profile, inflates to a large size. | The PNG reader ignores the metadata, so it inflates no such chunk. A test file with a large chunk shows it. |
 | A colour profile of a JPEG file gives wrong colours. | The clean copy changes a JPEG image to sRGB. It drops a PNG colour profile. |
 | The EXIF segment is damaged. | The clean copy does not turn the image and refuses nothing (plan decision 1). |
+| A JPEG file holds a second frame header that the header check does not see, with a larger size. | The header check searches each marker as the decoder does, so it finds the same frame header. As a second guard, core also compares the size that the decoder reads with the limit, before the decode (ICO-04). |
+| A JPEG file repeats its scans, and each scan adds the time of a full pass over the image. | Core counts the scans before the decode and refuses a file above the limit of the spec (ICO-03). The count finds the markers as the decoder does. A reserved marker code makes the file damaged (ICO-03), because inside the scan data the decoder skips such a code and runs the scans behind it. |
 
 ## Definition of done
 - Each criterion of spec.md has a test that passes.

@@ -1,6 +1,8 @@
 package io.opencelium.core.icon;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
@@ -13,7 +15,7 @@ import org.springframework.stereotype.Component;
 @Component
 final class IconKinds {
 
-	private final List<IconAccess> accesses;
+	private final Map<IconKind, IconAccess> accesses = new EnumMap<>(IconKind.class);
 
 	/**
 	 * @param accesses the access implementations that the features of the kinds give
@@ -21,7 +23,19 @@ final class IconKinds {
 	 *                               kind
 	 */
 	IconKinds(List<IconAccess> accesses) {
-		this.accesses = accesses;
+		for (IconAccess access : accesses) {
+			IconAccess other = this.accesses.putIfAbsent(access.kind(), access);
+			if (other != null) {
+				throw new IllegalStateException("The kind " + access.kind().pathSegment()
+						+ " has more than 1 icon access implementation: " + other.getClass().getName() + " and "
+						+ access.getClass().getName() + ".");
+			}
+		}
+		for (IconKind kind : IconKind.values()) {
+			if (!this.accesses.containsKey(kind)) {
+				throw new IllegalStateException("The kind " + kind.pathSegment() + " has no icon access implementation.");
+			}
+		}
 	}
 
 	/**
@@ -29,7 +43,12 @@ final class IconKinds {
 	 * @return the access implementation of the kind; nothing for a name that is no kind
 	 */
 	Optional<IconAccess> accessOf(String pathSegment) {
-		throw new UnsupportedOperationException();
+		for (IconKind kind : IconKind.values()) {
+			if (kind.pathSegment().equals(pathSegment)) {
+				return Optional.of(accesses.get(kind));
+			}
+		}
+		return Optional.empty();
 	}
 
 }

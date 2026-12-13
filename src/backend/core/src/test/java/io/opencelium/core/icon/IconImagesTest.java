@@ -22,10 +22,13 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * media type {@code image/png} or {@code image/jpeg}, and the content gives the format: a JPEG with the media type of
  * a PNG is valid. The type and the subtype of the media type have no case, and its parameters do not apply. No media
  * type, another media type, and a GIF, an SVG or a WebP file, a damaged file and a JPEG with CMYK colours are not
- * supported, whatever the media type. Only a file that the decoder refuses with an exception is damaged: a JPEG that
- * ends inside its scan data, as after a broken transfer, gives a PNG. An image whose header declares more than 4096
- * pixels in width or height is too large; the header of such a test file has no pixel data, so a decode of it fails
- * and the result of a decode would be "not supported".
+ * supported, whatever the media type. A file that the decoder refuses with an exception is damaged; a JPEG that ends
+ * inside its scan data, as after a broken transfer, is not, and gives a PNG. A JPEG with restart markers gives a PNG.
+ * A JPEG with a reserved marker code is not supported, although the decoder reads past it. A JPEG with more than 30
+ * scans is not supported, also when the scans hide behind a marker code that the decoder skips, and a JPEG with 30
+ * scans gives a PNG. An image whose header declares more than 4096 pixels in width or height is too large, also when
+ * the frame header that the decoder reads hides behind another one; the header of such a test file has no pixel data
+ * of that size, so the result of a decode would not be "too large".
  * <p>
  * The clean copy holds the fingerprint of its PNG: 22 characters of base64url. 2 equal uploads give the same
  * fingerprint, 2 different uploads that give the same kept PNG give the same fingerprint, and a different image gives
@@ -147,6 +150,61 @@ class IconImagesTest {
 				arguments("a PNG header of 4097 × 1", ImageFiles.pngHeader(4097, 1), PNG),
 				arguments("a PNG header of 1 × 4097", ImageFiles.pngHeader(1, 4097), PNG),
 				arguments("a JPEG header of 5000 × 5000", ImageFiles.jpegHeader(5000, 5000), JPEG));
+	}
+
+	/**
+	 * The size that counts is the size that the decoder reads: a walk over the segments by their lengths finds a frame
+	 * header of 100 × 100 pixels, and the decoder finds a hidden frame header of 5000 × 5000 pixels. The file has no
+	 * pixel data of that size, so a decode of it would give a PNG and not the refusal.
+	 */
+	@Test
+	void cleanCopyGivesTooLargeWithoutADecodeWhenAHiddenFrameHeaderDeclaresMoreThan4096Pixels() {
+		byte[] upload = ImageFiles.jpegWithHiddenFrameHeader(5000, 5000);
+
+		assertThat(images.cleanCopy(upload, JPEG)).isInstanceOf(CleanCopy.TooLarge.class);
+	}
+
+	/** Each scan of a progressive JPEG is 1 more pass of the decoder over the image. */
+	@Test
+	void cleanCopyGivesNotSupportedWhenTheJpegHasMoreThan30Scans() {
+		byte[] upload = ImageFiles.jpegWithScans(64, 64, 31);
+
+		assertThat(images.cleanCopy(upload, JPEG)).isInstanceOf(CleanCopy.NotSupported.class);
+	}
+
+	@Test
+	void cleanCopyGivesAPngWhenTheJpegHas30Scans() {
+		byte[] upload = ImageFiles.jpegWithScans(64, 64, 30);
+
+		assertPng(images.cleanCopy(upload, JPEG), 64, 64);
+	}
+
+	/**
+	 * The scans that count are the scans that the decoder runs: a walk over the segments by their lengths jumps over
+	 * the reserved marker code {@code 05} and finds 11 scans, and the decoder discards the code in the scan data of a
+	 * scan with a restart interval and runs the 31 scans behind it.
+	 */
+	@Test
+	void cleanCopyGivesNotSupportedWhenScansHideBehindAMarkerThatTheDecoderSkips() {
+		byte[] upload = ImageFiles.jpegWithScansBehindAReservedMarker(64, 64, 31);
+
+		assertThat(images.cleanCopy(upload, JPEG)).isInstanceOf(CleanCopy.NotSupported.class);
+	}
+
+	/** A reserved marker code has no use in a JPEG file, and the decoder of the JDK reads past it with a warning. */
+	@Test
+	void cleanCopyGivesNotSupportedWhenTheJpegHasAReservedMarkerCode() {
+		byte[] upload = ImageFiles.jpegWithReservedMarker(64, 64);
+
+		assertThat(images.cleanCopy(upload, JPEG)).isInstanceOf(CleanCopy.NotSupported.class);
+	}
+
+	/** Restart markers in the scan data are part of a valid JPEG file. */
+	@Test
+	void cleanCopyGivesAPngWhenTheJpegHasRestartMarkers() {
+		byte[] upload = ImageFiles.jpegWithRestartMarkers(64, 64);
+
+		assertPng(images.cleanCopy(upload, JPEG), 64, 64);
 	}
 
 	@Test

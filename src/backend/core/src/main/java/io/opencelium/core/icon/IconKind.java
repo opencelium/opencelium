@@ -7,6 +7,20 @@ package io.opencelium.core.icon;
 public enum IconKind {
 
 	/** The OpenCelium users of the tenant. */
-	USERS
+	USERS("users");
+
+	private final String pathSegment;
+
+	IconKind(String pathSegment) {
+		this.pathSegment = pathSegment;
+	}
+
+	/**
+	 * @return the name of the kind in the path of the icon endpoint, which is also the start of the document ID of each
+	 *         icon of the kind
+	 */
+	public String pathSegment() {
+		return pathSegment;
+	}
 
 }

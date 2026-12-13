@@ -3,6 +3,7 @@ package io.opencelium.core.user;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -34,10 +35,12 @@ import static org.mockito.Mockito.when;
  * changes its icon: the change of the icon of another OpenCelium user gets the access-denied exception of the access
  * control, also for the tenant admin, which the access-denied handler answers with 403. A user ID that no OpenCelium
  * user of the current tenant has gives no subject, for a read and for a change, so that the endpoint answers with 404
- * as for an OpenCelium user without an icon. The user lookup is a stub with 2 OpenCelium users of the tenant; a user
- * of another tenant is unknown to it, as the tenant-document access makes it. The access control is the real one of
- * the self-host mode, and the tests put the login of the sender into the security context, as the authentication
- * does for a request.
+ * as for an OpenCelium user without an icon. A sender that is no OpenCelium user of the tenant, for example a deleted
+ * user with a valid session JWT, gets no subject either. The subject is the stored user ID of the user that core
+ * found, also when the path gives it in upper case. The user lookup is a stub with 2 OpenCelium users of the tenant;
+ * a user of another tenant is unknown to it, as the tenant-document access makes it. The access control is the real
+ * one of the self-host mode, and the tests put the login of the sender into the security context, as the
+ * authentication does for a request.
  */
 class UserIconAccessTest {
 
@@ -122,6 +125,34 @@ class UserIconAccessTest {
 		logIn(ANNA);
 
 		assertThat(access.subjectOf(ANNA, UNKNOWN, operation)).isEmpty();
+	}
+
+	/**
+	 * A session JWT outlives the delete of its OpenCelium user, so the sender of a request can be an OpenCelium user that
+	 * no longer exists.
+	 */
+	@ParameterizedTest
+	@EnumSource(IconOperation.class)
+	void subjectOfGivesNothingWhenTheSenderIsNoUserOfTheTenant(IconOperation operation) {
+		logIn(UNKNOWN);
+
+		assertThat(access.subjectOf(UNKNOWN, ME, operation)).as("the path me").isEmpty();
+		assertThat(access.subjectOf(UNKNOWN, ANNA, operation)).as("the path with the user ID of another user")
+			.isEmpty();
+	}
+
+	/**
+	 * The database finds a user by its ID also when the path gives the hexadecimal digits in upper case. The subject is
+	 * the stored user ID of the user that core found, not the text of the path.
+	 */
+	@ParameterizedTest
+	@EnumSource(IconOperation.class)
+	void subjectOfGivesTheStoredUserIdWhenThePathNamesItInUpperCase(IconOperation operation) {
+		String upperCase = ANNA.toUpperCase(Locale.ROOT);
+		when(users.findById(upperCase)).thenReturn(Optional.of(user(ANNA, "anna")));
+		logIn(ANNA);
+
+		assertThat(access.subjectOf(ANNA, upperCase, operation)).contains(ANNA);
 	}
 
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */

@@ -63,11 +63,11 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * without an icon. An unknown kind gets 404 {@code icon-not-found}.
  * <p>
  * A refused upload keeps nothing, and an old icon stays with its PNG and its fingerprint: a GIF, an SVG, a WebP, a
- * damaged file, a JPEG with CMYK colours, a media type other than PNG and JPEG, and a request without the header
- * {@code Content-Type} get 415 {@code unsupported-icon}; the content decides, so a JPEG with the media type of a PNG
- * is valid. A body above 5 MB (5,242,880 bytes), with the
- * header {@code Content-Length} or in chunks without it, and an image whose header declares more than 4096 pixels in
- * width or height get 413 {@code icon-too-large}. A body of exactly 5 MB is valid.
+ * damaged file, a JPEG with CMYK colours, a JPEG with more than 30 scans, a media type other than PNG and JPEG, and a
+ * request without the header {@code Content-Type} get 415 {@code unsupported-icon}; the content decides, so a JPEG
+ * with the media type of a PNG is valid. A body above 5 MB (5,242,880 bytes), with the header {@code Content-Length}
+ * or in chunks without it, and an image whose header declares more than 4096 pixels in width or height get 413
+ * {@code icon-too-large}. A body of exactly 5 MB is valid.
  * <p>
  * Each OpenCelium user of the tenant reads the icon of another by its user ID. Only the OpenCelium user itself sets
  * and removes its icon: another OpenCelium user, also the tenant admin, gets 403 {@code access-denied}, and the icon
@@ -228,7 +228,8 @@ class IconUploadIntegrationTest {
 				arguments("a WebP as image/png", ImageFiles.webp(), PNG),
 				arguments("a damaged PNG", ImageFiles.damagedPng(), PNG),
 				arguments("a damaged JPEG", ImageFiles.damagedJpeg(), JPEG),
-				arguments("a CMYK JPEG", ImageFiles.cmykJpeg(), JPEG));
+				arguments("a CMYK JPEG", ImageFiles.cmykJpeg(), JPEG),
+				arguments("a JPEG with 31 scans", ImageFiles.jpegWithScans(64, 64, 31), JPEG));
 	}
 
 	@Test

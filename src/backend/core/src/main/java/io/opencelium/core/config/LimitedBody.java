@@ -61,7 +61,7 @@ public final class LimitedBody {
 	 * @return a stream with the bytes of the body that throws an {@link IOException} at the first byte above the limit
 	 */
 	public static InputStream of(InputStream body, int maxBytes) {
-		throw new UnsupportedOperationException();
+		return new LimitedStream(body, maxBytes);
 	}
 
 	private static String tooLarge(int maxBytes) {

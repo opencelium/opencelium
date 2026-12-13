@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.TreeSet;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -28,6 +29,8 @@ import org.springframework.web.servlet.HandlerMapping;
 import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.icon.IconKind;
+import io.opencelium.core.icon.IconService;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 
@@ -66,9 +69,12 @@ final class SessionController {
 
 	private final UserService users;
 
-	SessionController(SessionService sessions, UserService users) {
+	private final IconService icons;
+
+	SessionController(SessionService sessions, UserService users, IconService icons) {
 		this.sessions = sessions;
 		this.users = users;
+		this.icons = icons;
 	}
 
 	/** A wrong login verifier uses nothing: the login code stays valid. */
@@ -90,7 +96,8 @@ final class SessionController {
 	}
 
 	/**
-	 * The roles are those of the session JWT. A user that does not exist any more gets {@code session-ended}, as a
+	 * The roles are those of the session JWT, and the field {@code icon} is the fingerprint of the icon of the user, or
+	 * {@code null} without an icon. A user that does not exist any more gets {@code session-ended}, as a
 	 * refresh of that session does; the session record stays until the next refresh deletes it.
 	 */
 	@GetMapping(ME_PATH)
@@ -102,7 +109,8 @@ final class SessionController {
 		}
 		UserDocument user = found.get();
 		return ResponseEntity.ok(new CurrentUser(user.id(), user.username(), user.email(),
-				principal.tenantId().value(), List.copyOf(new TreeSet<>(principal.roles())), user.isTotpOn()));
+				principal.tenantId().value(), List.copyOf(new TreeSet<>(principal.roles())), user.isTotpOn(),
+				icons.fingerprintOf(IconKind.USERS, user.id()).orElse(null)));
 	}
 
 	@ExceptionHandler(InvalidLoginVerifierException.class)
@@ -159,9 +167,12 @@ final class SessionController {
 	/**
 	 * @param email  the email in lower case, or {@code null} when the user has none
 	 * @param totpOn whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup
+	 * @param icon   the fingerprint of the icon of the user, or {@code null} without an icon; the body holds the field
+	 *               in both cases
 	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
 	record CurrentUser(String id, String username, String email, String tenantId, List<String> roles,
-			boolean totpOn) {
+			boolean totpOn, String icon) {
 
 		CurrentUser {
 			roles = List.copyOf(roles);
