@@ -1,17 +1,35 @@
 package io.opencelium.core.icon;
 
+import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 
+import javax.imageio.ImageIO;
+
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.core.testsupport.Bytes;
+import io.opencelium.core.testsupport.assertion.ImageAssertions;
 import io.opencelium.core.testsupport.fixture.ImageFiles;
+import io.opencelium.core.testsupport.fixture.ImageFiles.Quadrant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -33,6 +51,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The clean copy holds the fingerprint of its PNG: 22 characters of base64url. 2 equal uploads give the same
  * fingerprint, 2 different uploads that give the same kept PNG give the same fingerprint, and a different image gives
  * a different fingerprint.
+ * <p>
+ * The clean copy shows a JPEG photo upright by its EXIF orientation; a damaged EXIF segment turns nothing and refuses
+ * nothing. The PNG holds no metadata of the upload: no EXIF data, no GPS position, no text and no colour profile. A
+ * JPEG with a colour profile gives its colours in sRGB. A transparent area stays transparent, and an animated PNG gives
+ * its first frame and no animation. A 4096 × 4096 image decodes at a reduced size, a compressed chunk of a PNG is not
+ * inflated, and the clean copy writes no cache file to a disk.
  */
 class IconImagesTest {
 
@@ -42,6 +66,18 @@ class IconImagesTest {
 
 	/** The form of a fingerprint: 22 characters of base64url, without padding. */
 	private static final String FINGERPRINT_FORM = "[A-Za-z0-9_-]{22}";
+
+	/**
+	 * The largest number of bytes that 1 clean copy allocates: half of the 48 MB of 1 full raster of a 4096 × 4096
+	 * image with 3 bytes for each pixel.
+	 */
+	private static final long MAX_ALLOCATED_BYTES = 24L * 1_048_576;
+
+	/** The size of the data of a compressed chunk after an inflate: more than {@link #MAX_ALLOCATED_BYTES}. */
+	private static final int INFLATED_CHUNK_MEGABYTES = 64;
+
+	/** The largest difference of a channel, 0 to 255, from the grey that a colour profile gives in sRGB. */
+	private static final int SRGB_TOLERANCE = 8;
 
 	private final IconImages images = new IconImages();
 
@@ -268,20 +304,277 @@ class IconImagesTest {
 		assertThat(fingerprintOf(images.cleanCopy(ImageFiles.png(10, 10, shade), PNG))).matches(FINGERPRINT_FORM);
 	}
 
+	// The orientation, the metadata, the frames, the transparency and the colours of the clean copy.
+
+	/**
+	 * A camera stores a photo as its sensor reads it, and the EXIF orientation says how to show it. The photo has 4
+	 * quadrants in 4 colours, so the test sees where each stored quadrant shows: the orientations 5 to 8 swap the width
+	 * and the height. A smaller photo keeps its size, turned.
+	 */
+	@ParameterizedTest(name = "the orientation {2} of a {0} × {1} JPEG")
+	@MethodSource("orientedPhotos")
+	void cleanCopyGivesTheImageUprightWhenTheJpegHasAnExifOrientation(int width, int height, int orientation,
+			int shownWidth, int shownHeight, Quadrant topLeft, Quadrant topRight, Quadrant bottomLeft,
+			Quadrant bottomRight) {
+		CleanCopy copy = images.cleanCopy(ImageFiles.photo(width, height, orientation), JPEG);
+
+		BufferedImage image = assertPng(copy, shownWidth, shownHeight);
+		ImageAssertions.assertQuadrants(image, topLeft, topRight, bottomLeft, bottomRight);
+	}
+
+	/**
+	 * The quadrants of the stored photo that show at the top left, top right, bottom left and bottom right, from the
+	 * definition of each value: the side where row 0 and column 0 of the stored image go.
+	 */
+	static Stream<Arguments> orientedPhotos() {
+		return Stream.of(
+				arguments(2000, 1000, 1, 256, 128, Quadrant.TOP_LEFT, Quadrant.TOP_RIGHT, Quadrant.BOTTOM_LEFT,
+						Quadrant.BOTTOM_RIGHT),
+				arguments(2000, 1000, 2, 256, 128, Quadrant.TOP_RIGHT, Quadrant.TOP_LEFT, Quadrant.BOTTOM_RIGHT,
+						Quadrant.BOTTOM_LEFT),
+				arguments(2000, 1000, 3, 256, 128, Quadrant.BOTTOM_RIGHT, Quadrant.BOTTOM_LEFT, Quadrant.TOP_RIGHT,
+						Quadrant.TOP_LEFT),
+				arguments(2000, 1000, 4, 256, 128, Quadrant.BOTTOM_LEFT, Quadrant.BOTTOM_RIGHT, Quadrant.TOP_LEFT,
+						Quadrant.TOP_RIGHT),
+				arguments(2000, 1000, 5, 128, 256, Quadrant.TOP_LEFT, Quadrant.BOTTOM_LEFT, Quadrant.TOP_RIGHT,
+						Quadrant.BOTTOM_RIGHT),
+				arguments(2000, 1000, 6, 128, 256, Quadrant.BOTTOM_LEFT, Quadrant.TOP_LEFT, Quadrant.BOTTOM_RIGHT,
+						Quadrant.TOP_RIGHT),
+				arguments(2000, 1000, 7, 128, 256, Quadrant.BOTTOM_RIGHT, Quadrant.TOP_RIGHT, Quadrant.BOTTOM_LEFT,
+						Quadrant.TOP_LEFT),
+				arguments(2000, 1000, 8, 128, 256, Quadrant.TOP_RIGHT, Quadrant.BOTTOM_RIGHT, Quadrant.TOP_LEFT,
+						Quadrant.BOTTOM_LEFT),
+				arguments(100, 50, 6, 50, 100, Quadrant.BOTTOM_LEFT, Quadrant.TOP_LEFT, Quadrant.BOTTOM_RIGHT,
+						Quadrant.TOP_RIGHT),
+				arguments(100, 50, 8, 50, 100, Quadrant.TOP_RIGHT, Quadrant.BOTTOM_RIGHT, Quadrant.TOP_LEFT,
+						Quadrant.BOTTOM_LEFT));
+	}
+
+	/** A damaged EXIF segment turns nothing and refuses nothing: the clean copy shows the stored photo. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("damagedExifSegments")
+	void cleanCopyGivesTheStoredImageWithoutATurnWhenTheExifSegmentIsDamaged(String description, byte[] exif) {
+		CleanCopy copy = images.cleanCopy(ImageFiles.photo(2000, 1000, exif), JPEG);
+
+		BufferedImage image = assertPng(copy, 256, 128);
+		ImageAssertions.assertQuadrants(image, Quadrant.TOP_LEFT, Quadrant.TOP_RIGHT, Quadrant.BOTTOM_LEFT,
+				Quadrant.BOTTOM_RIGHT);
+	}
+
+	/** EXIF data with the orientation 6 in big-endian order and 1 damage, and EXIF data with the orientation 9. */
+	static Stream<Arguments> damagedExifSegments() {
+		byte[] outside = ImageFiles.exif(ByteOrder.BIG_ENDIAN, 6);
+		ByteBuffer.wrap(outside).putInt(ImageFiles.EXIF_TIFF_START + 4, outside.length);
+		byte[] unknownByteOrder = ImageFiles.exif(ByteOrder.BIG_ENDIAN, 6);
+		unknownByteOrder[ImageFiles.EXIF_TIFF_START] = 'X';
+		unknownByteOrder[ImageFiles.EXIF_TIFF_START + 1] = 'X';
+		// The TIFF header has 8 bytes; the segment ends in the first field of the first directory.
+		byte[] cut = Arrays.copyOf(ImageFiles.exif(ByteOrder.BIG_ENDIAN, 6), ImageFiles.EXIF_TIFF_START + 12);
+		return Stream.of(arguments("the first directory after the end of the segment", outside),
+				arguments("an unknown byte order", unknownByteOrder),
+				arguments("a segment that ends in the first directory", cut),
+				arguments("the orientation 9", ImageFiles.exif(ByteOrder.BIG_ENDIAN, 9)));
+	}
+
+	/**
+	 * The clean copy is a new PNG with the pixels only: no chunk of EXIF data, of a text, of a colour profile or of a
+	 * time, and no text of the metadata of the upload.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("uploadsWithMetadata")
+	void cleanCopyGivesAPngWithoutTheMetadataOfTheUploadWhenTheUploadHasMetadata(String description, byte[] upload,
+			String mediaType) {
+		byte[] text = ImageFiles.METADATA_TEXT.getBytes(StandardCharsets.US_ASCII);
+		assertThat(Bytes.contains(upload, text)).as("the text of the metadata in the upload").isTrue();
+
+		CleanCopy copy = images.cleanCopy(upload, mediaType);
+
+		assertThat(copy).isInstanceOf(CleanCopy.Png.class);
+		byte[] png = ((CleanCopy.Png) copy).bytes();
+		assertThat(ImageFiles.chunkTypesOf(png)).as("the chunk types of the PNG")
+			.doesNotContainAnyElementsOf(ImageFiles.METADATA_CHUNK_TYPES);
+		assertThat(Bytes.contains(png, text)).as("the text of the metadata in the PNG").isFalse();
+	}
+
+	static Stream<Arguments> uploadsWithMetadata() {
+		return Stream.of(
+				arguments("a JPEG photo with EXIF data and a GPS position", ImageFiles.photo(2000, 1000, 6), JPEG),
+				arguments("a smaller JPEG photo with EXIF data in little-endian order",
+						ImageFiles.photo(100, 50, ImageFiles.exif(ByteOrder.LITTLE_ENDIAN, 1)), JPEG),
+				arguments("a PNG with a text, a colour profile and EXIF data", ImageFiles.pngWithMetadata(2000, 1000),
+						PNG),
+				arguments("a smaller PNG with a text, a colour profile and EXIF data",
+						ImageFiles.pngWithMetadata(100, 50), PNG));
+	}
+
+	/** The first frame shows the 4 quadrants, and the second frame is white. */
+	@ParameterizedTest(name = "a {0} × {1} animated PNG")
+	@CsvSource({ "400, 200, 256, 128", "100, 50, 100, 50" })
+	void cleanCopyGivesTheFirstFrameWithoutAnAnimationWhenThePngIsAnimated(int width, int height, int shownWidth,
+			int shownHeight) {
+		byte[] upload = ImageFiles.animatedPng(width, height);
+		assertThat(ImageFiles.chunkTypesOf(upload)).as("the chunk types of the upload")
+			.containsAll(ImageFiles.ANIMATION_CHUNK_TYPES);
+
+		CleanCopy copy = images.cleanCopy(upload, PNG);
+
+		BufferedImage image = assertPng(copy, shownWidth, shownHeight);
+		ImageAssertions.assertQuadrants(image, Quadrant.TOP_LEFT, Quadrant.TOP_RIGHT, Quadrant.BOTTOM_LEFT,
+				Quadrant.BOTTOM_RIGHT);
+		assertThat(ImageFiles.chunkTypesOf(((CleanCopy.Png) copy).bytes())).as("the chunk types of the PNG")
+			.doesNotContainAnyElementsOf(ImageFiles.ANIMATION_CHUNK_TYPES);
+	}
+
+	/** The left half of the upload is transparent, and its right half is opaque. */
+	@ParameterizedTest(name = "a {0} × {1} PNG")
+	@CsvSource({ "2000, 1000, 256, 128", "100, 50, 100, 50" })
+	void cleanCopyKeepsTheTransparentAreaWhenThePngHasAnAlphaChannel(int width, int height, int shownWidth,
+			int shownHeight) {
+		CleanCopy copy = images.cleanCopy(ImageFiles.transparentPng(width, height), PNG);
+
+		BufferedImage image = assertPng(copy, shownWidth, shownHeight);
+		assertThat(image.getRGB(shownWidth / 4, shownHeight / 2) >>> 24).as("the alpha of the transparent half")
+			.isZero();
+		assertThat(image.getRGB(shownWidth * 3 / 4, shownHeight / 2) >>> 24).as("the alpha of the opaque half")
+			.isEqualTo(255);
+	}
+
+	/**
+	 * The stored values of the JPEG are linear light, as its colour profile says. The clean copy gives the colours in
+	 * sRGB, so the grey shows as bright as in the upload: the stored value 128 is about 188 in sRGB.
+	 */
+	@ParameterizedTest(name = "a {0} × {1} JPEG")
+	@CsvSource({ "2000, 1000, 256, 128", "100, 50, 100, 50" })
+	void cleanCopyGivesTheColoursInSrgbWhenTheJpegHasAColourProfile(int width, int height, int shownWidth,
+			int shownHeight) {
+		int stored = 128;
+		float[] srgb = ColorSpace.getInstance(ColorSpace.CS_LINEAR_RGB)
+			.toRGB(new float[] { stored / 255f, stored / 255f, stored / 255f });
+		int grey = Math.round(srgb[0] * 255);
+
+		CleanCopy copy = images.cleanCopy(ImageFiles.jpegWithLinearRgbProfile(width, height, stored), JPEG);
+
+		BufferedImage image = assertPng(copy, shownWidth, shownHeight);
+		ImageAssertions.assertColourNear(image, shownWidth / 2, shownHeight / 2, grey << 16 | grey << 8 | grey,
+				SRGB_TOLERANCE);
+	}
+
+	// The memory and the disk of the clean copy.
+
+	/**
+	 * A full decode of a 4096 × 4096 image makes a raster of 48 MB or more, for each upload at the same time. The clean
+	 * copy decodes such an image at a reduced size and allocates less than half of that, also for a photo that it turns.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("largestImages")
+	void cleanCopyAllocatesLessThan24MbWhenTheImageHas4096By4096Pixels(String description, byte[] upload,
+			String mediaType) {
+		Allocated allocated = allocatedBy(upload, mediaType);
+
+		assertPng(allocated.copy(), 256, 256);
+		assertThat(allocated.bytes()).as("the bytes that the clean copy allocated").isLessThan(MAX_ALLOCATED_BYTES);
+	}
+
+	static Stream<Arguments> largestImages() {
+		return Stream.of(arguments("a 4096 × 4096 PNG", ImageFiles.png(4096, 4096), PNG),
+				arguments("a 4096 × 4096 JPEG photo with the orientation 6", ImageFiles.photo(4096, 4096, 6), JPEG));
+	}
+
+	/**
+	 * A compressed chunk of a PNG file can inflate to much more than the file. The clean copy inflates neither a
+	 * compressed text nor a colour profile, so it allocates far less than the inflated data.
+	 */
+	@ParameterizedTest(name = "a chunk {0}")
+	@ValueSource(strings = { "zTXt", "iCCP" })
+	void cleanCopyAllocatesLessThan24MbWhenThePngHasACompressedChunkThatInflatesTo64Mb(String chunkType) {
+		byte[] upload = ImageFiles.pngWithCompressedChunk(100, 50, chunkType, INFLATED_CHUNK_MEGABYTES);
+
+		Allocated allocated = allocatedBy(upload, PNG);
+
+		assertPng(allocated.copy(), 100, 50);
+		assertThat(allocated.bytes()).as("the bytes that the clean copy allocated").isLessThan(MAX_ALLOCATED_BYTES);
+	}
+
+	/**
+	 * By default, the image I/O keeps the cache of a stream in a file of its cache folder, and it deletes the file when
+	 * the stream closes, so an empty folder after the clean copy alone shows nothing. The cache folder of the test does
+	 * not exist when the clean copy runs, and a stream with a file cache accepts only an existing folder: each such
+	 * stream fails with an exception, for each user of the system, and the clean copy then gives no PNG.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("uploadsForTheCacheFolder")
+	void cleanCopyGivesAPngWithoutACacheFileWhenTheCacheFolderDoesNotExist(String description, byte[] upload,
+			String mediaType, @TempDir Path tempFolder) throws IOException {
+		Path cacheFolder = Files.createDirectory(tempFolder.resolve("cache"));
+		File previousFolder = ImageIO.getCacheDirectory();
+		boolean previousUseCache = ImageIO.getUseCache();
+		CleanCopy copy;
+		try {
+			ImageIO.setUseCache(true);
+			// The image I/O takes only an existing folder as its cache folder, so the folder goes after the setting.
+			ImageIO.setCacheDirectory(cacheFolder.toFile());
+			Files.delete(cacheFolder);
+			copy = images.cleanCopy(upload, mediaType);
+		}
+		finally {
+			ImageIO.setCacheDirectory(previousFolder);
+			ImageIO.setUseCache(previousUseCache);
+		}
+
+		assertThat(copy).isInstanceOf(CleanCopy.Png.class);
+		try (Stream<Path> entries = Files.list(tempFolder)) {
+			assertThat(entries).as("the files and folders in the temporary folder").isEmpty();
+		}
+	}
+
+	static Stream<Arguments> uploadsForTheCacheFolder() {
+		return Stream.of(arguments("a 2000 × 1000 PNG", ImageFiles.png(2000, 1000), PNG),
+				arguments("a 2000 × 1000 JPEG photo with the orientation 6", ImageFiles.photo(2000, 1000, 6), JPEG));
+	}
+
 	/** @return the fingerprint of a clean copy that is a PNG */
 	private static String fingerprintOf(CleanCopy copy) {
 		assertThat(copy).isInstanceOf(CleanCopy.Png.class);
 		return ((CleanCopy.Png) copy).fingerprint();
 	}
 
-	/** The clean copy is a PNG file of the size. */
-	private static void assertPng(CleanCopy copy, int width, int height) {
+	/**
+	 * The clean copy is a PNG file of the size.
+	 *
+	 * @return the decoded PNG
+	 */
+	private static BufferedImage assertPng(CleanCopy copy, int width, int height) {
 		assertThat(copy).isInstanceOf(CleanCopy.Png.class);
 		byte[] png = ((CleanCopy.Png) copy).bytes();
 		assertThat(ImageFiles.isPng(png)).as("the signature of a PNG file").isTrue();
 		BufferedImage image = ImageFiles.read(png);
 		assertThat(image.getWidth()).as("the width").isEqualTo(width);
 		assertThat(image.getHeight()).as("the height").isEqualTo(height);
+		return image;
+	}
+
+	/**
+	 * Makes the clean copy in the thread of the test and counts the bytes that it allocates in that thread. A clean copy
+	 * of a small PNG and of a small JPEG photo comes first, so that the count holds no first load of the image I/O.
+	 */
+	private Allocated allocatedBy(byte[] upload, String mediaType) {
+		images.cleanCopy(ImageFiles.png(16, 16), PNG);
+		images.cleanCopy(ImageFiles.photo(16, 16, 6), JPEG);
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread").isTrue();
+		long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+		CleanCopy copy = images.cleanCopy(upload, mediaType);
+		return new Allocated(copy, threads.getCurrentThreadAllocatedBytes() - allocatedBefore);
+	}
+
+	/**
+	 * A clean copy and the bytes that it allocated.
+	 *
+	 * @param copy  the result of the clean copy
+	 * @param bytes the bytes that the clean copy allocated in the thread of the test
+	 */
+	private record Allocated(CleanCopy copy, long bytes) {
+
 	}
 
 }

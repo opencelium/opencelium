@@ -7,6 +7,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.stream.Stream;
@@ -39,12 +40,15 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantDocument;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.Bytes;
 import io.opencelium.core.testsupport.IconRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.assertion.ImageAssertions;
 import io.opencelium.core.testsupport.fixture.ImageFiles;
+import io.opencelium.core.testsupport.fixture.ImageFiles.Quadrant;
 import io.opencelium.core.user.UserDocument;
 
 import static io.opencelium.core.testsupport.IconRequests.ME;
@@ -61,6 +65,9 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * fingerprint in the field {@code icon}. {@code GET} gives that PNG with the media type {@code image/png} and the
  * fingerprint as a strong {@code ETag}, and 404 {@code icon-not-found} without an icon. {@code DELETE} answers 204, also
  * without an icon. An unknown kind gets 404 {@code icon-not-found}.
+ * <p>
+ * A JPEG photo with an EXIF orientation shows upright in the kept PNG, and the PNG holds no EXIF data and no GPS
+ * position of the photo.
  * <p>
  * A refused upload keeps nothing, and an old icon stays with its PNG and its fingerprint: a GIF, an SVG, a WebP, a
  * damaged file, a JPEG with CMYK colours, a JPEG with more than 30 scans, a media type other than PNG and JPEG, and a
@@ -200,6 +207,33 @@ class IconUploadIntegrationTest {
 				HttpStatus.NOT_FOUND, "icon-not-found");
 		LoginRequests.assertProblem(IconRequests.delete(mvc, anna.sessionJwt(), kind, "x"), HttpStatus.NOT_FOUND,
 				"icon-not-found");
+	}
+
+	// The clean copy of a photo.
+
+	/**
+	 * A phone photo with the EXIF orientation 6 and a GPS position: the kept PNG shows the photo upright, so its width
+	 * and its height swap, and it holds no EXIF data and no GPS position. The photo has 4 quadrants in 4 colours, so the
+	 * test sees where each stored quadrant shows.
+	 */
+	@Test
+	void putKeepsAnUprightPngWithoutExifDataWhenTheJpegHasTheOrientation6AndAGpsPosition() {
+		LoggedInUser anna = logInANewUser();
+		byte[] photo = ImageFiles.photo(2000, 1000, 6);
+		byte[] exifText = ImageFiles.METADATA_TEXT.getBytes(StandardCharsets.US_ASCII);
+		assertThat(Bytes.contains(photo, exifText)).as("the EXIF data in the upload").isTrue();
+
+		MvcTestResult put = IconRequests.put(mvc, anna.sessionJwt(), USERS, ME, JPEG, photo);
+
+		assertThat(put).hasStatusOk();
+		MvcTestResult get = IconRequests.get(mvc, anna.sessionJwt(), USERS, ME);
+		assertIcon(get, IconRequests.fingerprintOf(put), 128, 256);
+		byte[] png = get.getResponse().getContentAsByteArray();
+		ImageAssertions.assertQuadrants(ImageFiles.read(png), Quadrant.BOTTOM_LEFT, Quadrant.TOP_LEFT,
+				Quadrant.BOTTOM_RIGHT, Quadrant.TOP_RIGHT);
+		assertThat(ImageFiles.chunkTypesOf(png)).as("the chunk types of the PNG")
+			.doesNotContainAnyElementsOf(ImageFiles.METADATA_CHUNK_TYPES);
+		assertThat(Bytes.contains(png, exifText)).as("the EXIF data in the PNG").isFalse();
 	}
 
 	// The content and the media type of an upload.
