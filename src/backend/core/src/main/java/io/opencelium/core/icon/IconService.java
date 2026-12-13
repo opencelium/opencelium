@@ -38,7 +38,8 @@ public final class IconService {
 
 	/**
 	 * Sets the icon of a subject. The order of the checks is the order of the results: the access, the size of the body,
-	 * the media type and the content.
+	 * the media type and the content. An upload that passes them waits for a place to decode, and the result is busy when
+	 * it gets none in time.
 	 * <p>
 	 * A body that the limit refuses is too large. A read that fails for another reason, for example because the HTTP
 	 * client closed the connection, gives the same result: the limit is the only refusal that has a client left to read
@@ -66,7 +67,7 @@ public final class IconService {
 			}
 			case CleanCopy.TooLarge tooLarge -> new SetResult.TooLarge();
 			case CleanCopy.NotSupported notSupported -> new SetResult.NotSupported();
-			case CleanCopy.Busy busy -> throw new UnsupportedOperationException("The busy result is not implemented.");
+			case CleanCopy.Busy busy -> new SetResult.Busy();
 		};
 	}
 

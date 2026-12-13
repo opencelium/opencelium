@@ -53,7 +53,8 @@ final class IconController {
 
 	/**
 	 * The response to a set has the status code 200 and the body {@code {"icon": "<fingerprint>"}}. An upload that core
-	 * refuses gets the error of the refusal and keeps nothing.
+	 * refuses gets the error of the refusal and keeps nothing. An upload that waits too long for a free place to decode
+	 * it gets the status code 503, and the old icon stays.
 	 *
 	 * @throws IOException when the servlet container gives no stream of the body
 	 */
@@ -67,6 +68,7 @@ final class IconController {
 			case SetResult.NoSubject noSubject -> IconError.ICON_NOT_FOUND.response();
 			case SetResult.TooLarge tooLarge -> IconError.ICON_TOO_LARGE.response();
 			case SetResult.NotSupported notSupported -> IconError.UNSUPPORTED_ICON.response();
+			case SetResult.Busy busy -> IconError.ICONS_BUSY.response();
 		};
 	}
 

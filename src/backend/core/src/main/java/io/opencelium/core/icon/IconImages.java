@@ -13,6 +13,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
@@ -50,6 +51,15 @@ import org.springframework.stereotype.Component;
  * over the whole image, and a small file can hold many scans. A colour image of 4096 × 4096 pixels takes the decoder
  * about 1.3 s of processor time with 30 scans and about 4.4 s with 100 scans, and a normal progressive file has about
  * 10 scans and takes about 0.45 s.
+ * <p>
+ * Source subsampling does not limit the memory outside the Java heap: for a JPEG file with more than 1 scan the decoder
+ * keeps the coefficients of the whole image in native memory, about 96 MB at 4096 × 4096 pixels, also for a very small
+ * file. So core decodes at most {@value #MAX_PARALLEL_DECODES} uploads at the same time. A decode takes 1 place from a
+ * fixed number of places and gives it back when the decoder is disposed, with a result or with a refusal. An upload
+ * waits at most {@link #MAX_DECODE_WAIT} for a place, in the order of arrival, and the upload that gets none is busy:
+ * core decodes nothing of it, and the caller keeps nothing. Only the decode holds a place. The checks of the header
+ * come first and take no place, so a refusal of the header never waits, and the fit and the encode work on the
+ * raster that the decode left in the Java heap, which the subsampling keeps small.
  * <p>
  * The signature of the file picks the 1 image reader that decodes it, so the image I/O of the JDK never selects a
  * reader from the content, which would also read a GIF, a BMP or a TIFF file. Each reader and the writer work on a
@@ -90,11 +100,12 @@ final class IconImages {
 	private final Duration decodeWait;
 
 	/**
-	 * The clean copy of the application: {@value #MAX_PARALLEL_DECODES} places for a decode, and a wait of
+	 * The clean copy of the application: {@value #MAX_PARALLEL_DECODES} places for a decode, given in the order of
+	 * arrival so that no later upload takes the place of an upload that waits longer, and a wait of
 	 * {@link #MAX_DECODE_WAIT} for a free place.
 	 */
 	IconImages() {
-		this(new Semaphore(MAX_PARALLEL_DECODES), MAX_DECODE_WAIT);
+		this(new Semaphore(MAX_PARALLEL_DECODES, true), MAX_DECODE_WAIT);
 	}
 
 	/**
@@ -115,7 +126,9 @@ final class IconImages {
 	 * @return the new PNG with its fingerprint; {@link CleanCopy.TooLarge} for an image above 4096 pixels;
 	 *         {@link CleanCopy.NotSupported} without a media type, for another media type, another format, a damaged
 	 *         image, a JPEG with CMYK colours, a JPEG with a marker code that core does not accept and a JPEG with more
-	 *         than {@value #MAX_JPEG_SCANS} scans
+	 *         than {@value #MAX_JPEG_SCANS} scans; {@link CleanCopy.Busy} when no decode place got free within
+	 *         {@link #MAX_DECODE_WAIT}, or when the thread was interrupted while it waited. The checks of the header
+	 *         come before the wait, so only an image that core decodes can be busy.
 	 */
 	CleanCopy cleanCopy(byte[] upload, String mediaType) {
 		if (!isPngOrJpeg(mediaType)) {
@@ -132,10 +145,11 @@ final class IconImages {
 		if (header.hasCmykColours() || header.scans() > MAX_JPEG_SCANS) {
 			return new CleanCopy.NotSupported();
 		}
-		return switch (decode(upload, header.format())) {
+		return switch (decodeInAPlace(upload, header.format())) {
 			case Decoded.Image decoded -> png(fit(header.orientation().upright(decoded.image())));
 			case Decoded.TooLarge tooLarge -> new CleanCopy.TooLarge();
 			case Decoded.Refused refused -> new CleanCopy.NotSupported();
+			case Decoded.Busy busy -> new CleanCopy.Busy();
 		};
 	}
 
@@ -148,6 +162,40 @@ final class IconImages {
 			return MediaType.IMAGE_PNG.equalsTypeAndSubtype(type) || MediaType.IMAGE_JPEG.equalsTypeAndSubtype(type);
 		}
 		catch (InvalidMediaTypeException notAMediaType) {
+			return false;
+		}
+	}
+
+	/**
+	 * Decodes the image in 1 of the places for a decode. The place goes back after the decode, whatever its result is,
+	 * also when the decode throws an error that this class does not catch. A wait that ends without a place gives back
+	 * nothing, because the upload took nothing.
+	 */
+	private Decoded decodeInAPlace(byte[] upload, ImageHeader.Format format) {
+		if (!takeDecodePlace()) {
+			return new Decoded.Busy();
+		}
+		try {
+			return decode(upload, format);
+		}
+		finally {
+			decodePlaces.release();
+		}
+	}
+
+	/**
+	 * Waits for a free place for at most the wait of this class. A thread that is interrupted during the wait stops the
+	 * wait, keeps its interrupt flag for the code above, and gets no place, because a thread that must stop does not
+	 * start a decode.
+	 *
+	 * @return {@code true} when the upload took a place, which it must give back
+	 */
+	private boolean takeDecodePlace() {
+		try {
+			return decodePlaces.tryAcquire(decodeWait.toNanos(), TimeUnit.NANOSECONDS);
+		}
+		catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
 			return false;
 		}
 	}
@@ -270,6 +318,11 @@ final class IconImages {
 
 		/** The decoder, or its check of the size, threw an exception. */
 		record Refused() implements Decoded {
+
+		}
+
+		/** No place for a decode got free in time, so the decoder did not start. */
+		record Busy() implements Decoded {
 
 		}
 
