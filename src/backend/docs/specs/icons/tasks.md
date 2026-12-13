@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): set, read and remove the icon of an opencelium user
-- **Criteria:** ICO-02 (the size case only), ICO-03, ICO-04, ICO-09
-- **Read:** plan: Approach, Modules and packages, decisions 2, 3, 4, 6, Interfaces and contracts, Risks; architecture: 3.4, 6.3, 6.9, decisions 15, 16, 19, 22, 23, 36, 41
-- **Function:** An OpenCelium user sets, reads and removes the own icon at `/api/icons/users/me`, and each OpenCelium user of the tenant reads it. `GET /api/auth/me` gives the fingerprint, and the architecture document gets record 42 and the icons block.
-- **Tests:** `IconImagesTest` (unit), `IconKindsTest` (unit), `UserIconAccessTest` (unit), `ResourceAccessTest` (unit, extended), `IconUploadIntegrationTest` (full application), `CurrentUserEndpointTest` (extended)
-- **Hand test:** 1. Start core on a scratch MongoDB and log in as the admin. 2. Send a 2000 × 1000 PNG with `PUT /api/icons/users/me`. 3. `GET /api/icons/users/me` and `GET /api/auth/me`. 4. Send a GIF, then a 6 MB file. 5. Expected: a 256 × 128 PNG, the same fingerprint in both, then 415 and 413.
-- **Size:** approximately 500 lines. Above 400 lines, because the plan names no seam inside the first slice: the endpoint, the storage and the clean copy have no caller without each other.
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** ICO-02 (the size case only), ICO-03, ICO-04, ICO-09. **Status:** done
 
 ## Task 2: feat(core): turn, strip and subsample the image of an icon
 - **Criteria:** ICO-02

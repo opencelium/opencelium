@@ -28,6 +28,7 @@ The endpoint reads and writes only the icons of the current tenant (decision 15)
 | The size of the body | 5 MB (5,242,880 bytes) or less | 413 |
 | The width and the height of the image | 4096 pixels or less | 413 |
 | The format of the content | PNG or JPEG | 415 |
+| The scans of a JPEG file | 30 or less | 415 |
 
 - An SVG file, a GIF file, a WebP file and a damaged image get the status code 415.
 - A JPEG file in CMYK colours also gets 415.
@@ -85,7 +86,7 @@ The frontend keeps each icon by its fingerprint and reads an icon only for a new
   4. An animated PNG gives its first frame.
 - **ICO-03** Given a GIF, SVG or WebP upload, when core reads it, then the status code must be 415.
   1. Core examines the content, not only the header `Content-Type`.
-  2. A damaged image and a CMYK JPEG also get 415.
+  2. A damaged image, a CMYK JPEG and a JPEG with more than 30 scans also get 415.
   3. Core keeps nothing, and the old icon stays.
 - **ICO-04** Given an upload larger than 5 MB, when core reads it, then the status code must be 413.
   1. An image with a width or a height above 4096 pixels also gets 413.

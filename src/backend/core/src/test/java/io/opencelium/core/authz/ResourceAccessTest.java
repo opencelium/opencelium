@@ -23,6 +23,7 @@ import io.opencelium.common.acl.AclSubject;
 import io.opencelium.core.config.DeploymentMode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.type;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -43,6 +44,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * and above a lower ACL entry. A login without the role, and a login with the role in the cloud mode, get the access
  * level of the owner and the ACL entries only. The tests put the login of the request into the security context of
  * Spring Security, as the authentication does for a request, and clear it after each test.
+ * <p>
+ * A resource that belongs to 1 OpenCelium user, for example the icon of an OpenCelium user, has no ACL: only that
+ * OpenCelium user changes it. Another OpenCelium user gets the access-denied exception without a key, also the tenant
+ * admin.
  */
 class ResourceAccessTest {
 
@@ -236,6 +241,39 @@ class ResourceAccessTest {
 
 		assertThat(cloud.require(CARL, rule(), AccessLevel.VIEW)).as("an operation that needs view").isEmpty();
 		assertThat(cloud.require(CARL, rule(), AccessLevel.ADMIN)).as("an operation that needs admin").isEmpty();
+	}
+
+	/**
+	 * The rule of a resource that only its OpenCelium user changes, for example the icon of an OpenCelium user: the
+	 * OpenCelium user who sends the request passes for its own resource.
+	 */
+	@Test
+	void requireSelfPassesWhenTheSenderIsTheUserOfTheResource() {
+		logIn(ANNA);
+
+		assertThatCode(() -> access.requireSelf(ANNA, ANNA)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireSelfThrowsAccessDeniedWithoutAKeyWhenTheSenderIsAnotherUser() {
+		logIn(BEN);
+
+		assertThatThrownBy(() -> access.requireSelf(BEN, ANNA)).isExactlyInstanceOf(ResourceAccessDeniedException.class)
+			.as("an exception that the access-denied handler answers with 403")
+			.isInstanceOf(AccessDeniedException.class)
+			.asInstanceOf(type(ResourceAccessDeniedException.class))
+			.extracting(ResourceAccessDeniedException::keys)
+			.as("the keys of the refused resources")
+			.isEqualTo(List.of());
+	}
+
+	/** The rule "tenant admin" does not apply: the tenant admin does not change the resource of another user. */
+	@Test
+	void requireSelfThrowsAccessDeniedWhenTheLoginOfTheSenderHasTheAdminRoleInTheSelfHostMode() {
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatThrownBy(() -> access.requireSelf(CARL, ANNA))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
 	}
 
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */

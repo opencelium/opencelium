@@ -15,7 +15,8 @@ import io.opencelium.core.authz.StoredAclForm.SubjectKind;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
- * The access control of a resource with an ACL. The service of a feature reads the owner and the ACL entries of the
+ * The access control of a resource with an ACL, and of a resource that only its own OpenCelium user changes
+ * ({@link #requireSelf}). The service of a feature reads the owner and the ACL entries of the
  * resource 1 time, gives them here with the access level that its operation needs, and holds no copy of the access
  * rule. Without an access level the resource does not exist for the OpenCelium user, so the feature gives the error
  * of an unknown key. An access level that is too low is refused here, and the access-denied handler writes the
@@ -62,6 +63,22 @@ public final class ResourceAccess {
 			throw new ResourceAccessDeniedException();
 		}
 		return level;
+	}
+
+	/**
+	 * The rule of a resource that belongs to 1 OpenCelium user and that only that OpenCelium user changes, for example
+	 * the icon of an OpenCelium user. The rule "tenant admin" does not apply: an admin of the tenant does not change
+	 * such a resource of another OpenCelium user.
+	 *
+	 * @param userId        the ID of the OpenCelium user who sends the request; the caller gives it, because the
+	 *                      authentication uses this feature
+	 * @param subjectUserId the ID of the OpenCelium user whom the resource belongs to
+	 * @throws ResourceAccessDeniedException without a key when the 2 IDs are not the ID of the same OpenCelium user
+	 */
+	public void requireSelf(String userId, String subjectUserId) {
+		if (userId == null || !userId.equals(subjectUserId)) {
+			throw new ResourceAccessDeniedException();
+		}
 	}
 
 	/**

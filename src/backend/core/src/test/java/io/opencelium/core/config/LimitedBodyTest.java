@@ -17,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThatIOException;
  * A limited body gives at most the limit in bytes. A body whose header {@code Content-Length} is above the limit is
  * refused before a read; a body without a length is read up to 1 byte above the limit and then refused. Each refusal
  * is an {@link IOException}, which Spring MVC gives to the endpoint as a body that it cannot read. After the first
- * refusal, each read refuses again and takes no byte from the body.
+ * refusal, each read refuses again and takes no byte from the body. The form for a plain stream, for an endpoint
+ * that reads its body itself, gives the same bytes and refuses at the same byte.
  */
 class LimitedBodyTest {
 
@@ -124,6 +125,23 @@ class LimitedBodyTest {
 		limited(body).close();
 
 		assertThat(closed).as("the body is closed").isTrue();
+	}
+
+	/** The form for a plain stream, for an endpoint that reads its body itself. */
+	@Test
+	void ofAPlainStreamGivesEachByteWhenTheStreamHasExactlyTheLimit() throws IOException {
+		InputStream limited = LimitedBody.of(new ByteArrayInputStream(bytes(LIMIT)), LIMIT);
+
+		assertThat(limited.readAllBytes()).isEqualTo(bytes(LIMIT));
+	}
+
+	@Test
+	void ofAPlainStreamThrowsIoExceptionAfterAtMostOneByteAboveTheLimitWhenTheStreamIsLarger() {
+		ByteArrayInputStream body = new ByteArrayInputStream(bytes(LIMIT + 1000));
+		InputStream limited = LimitedBody.of(body, LIMIT);
+
+		assertThatIOException().isThrownBy(limited::readAllBytes);
+		assertThat(body.available()).as("the bytes that the limit did not read").isGreaterThanOrEqualTo(1000 - 1);
 	}
 
 	private static InputStream limited(InputStream body) throws IOException {
