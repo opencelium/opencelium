@@ -19,10 +19,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The steps of a full-application test of the changes of an invoker with MockMvc: the upload of an invoker, the read of
- * its JSON form with its header {@code ETag}, a JSON form with a changed part, and the assertion that a refused change
- * kept nothing.
+ * its JSON form with its header {@code ETag}, a JSON form with a changed part, a JSON form with or without the field
+ * {@code icon} of a read, and the assertion that a refused change kept nothing.
  */
 public final class InvokerChanges {
+
+	/**
+	 * The field of the read of an invoker with the fingerprint of its icon, or {@code null} without an icon. The JSON
+	 * form of a change response has no such field, and a change does not use it.
+	 */
+	public static final String ICON_FIELD = "icon";
 
 	/** Reads each number as a decimal, so that a changed JSON form keeps each digit of the read. */
 	private static final JsonMapper JSON = JsonMapper.builder()
@@ -66,6 +72,31 @@ public final class InvokerChanges {
 	public static String withDescription(String jsonForm, String description) {
 		ObjectNode changed = jsonOf(jsonForm);
 		changed.put("description", description);
+		return changed.toString();
+	}
+
+	/**
+	 * @param fingerprint the fingerprint of the icon of the invoker, or {@code null} for an invoker without an icon
+	 * @return the JSON form with the field {@code icon} of the read of an invoker; the other fields stay as they are
+	 */
+	public static String withIcon(String jsonForm, String fingerprint) {
+		ObjectNode changed = jsonOf(jsonForm);
+		if (fingerprint == null) {
+			changed.putNull(ICON_FIELD);
+		}
+		else {
+			changed.put(ICON_FIELD, fingerprint);
+		}
+		return changed.toString();
+	}
+
+	/**
+	 * @return the JSON form without the field {@code icon}: the form of the response to a change, which gives no icon;
+	 *         the other fields stay as they are
+	 */
+	public static String withoutIcon(String jsonForm) {
+		ObjectNode changed = jsonOf(jsonForm);
+		changed.remove(ICON_FIELD);
 		return changed.toString();
 	}
 

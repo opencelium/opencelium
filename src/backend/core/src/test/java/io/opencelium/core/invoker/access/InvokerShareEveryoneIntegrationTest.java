@@ -121,8 +121,9 @@ class InvokerShareEveryoneIntegrationTest {
 		MvcTestResult read = InvokerRequests.read(mvc, user.sessionJwt(), key);
 
 		assertThat(read).as("the read by another user of the tenant").hasStatusOk();
-		JSONAssert.assertEquals("the JSON form of the read", InvokerFiles.exampleJsonForm(),
-				LoginRequests.bodyOf(read), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals("the JSON form of the read",
+				InvokerChanges.withIcon(InvokerFiles.exampleJsonForm(), null), LoginRequests.bodyOf(read),
+				JSONCompareMode.STRICT);
 	}
 
 	@Test

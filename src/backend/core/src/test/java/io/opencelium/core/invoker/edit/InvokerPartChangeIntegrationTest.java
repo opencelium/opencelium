@@ -58,10 +58,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A {@code PATCH} body has some of the name, the description, the hint, the license text and the tags, with the media
  * type {@code application/merge-patch+json} or {@code application/json}. Only the parts of the body change, the tags of
  * the body replace all the tags, and {@code null} removes an optional part. The response has the status code 200, the
- * JSON form of the changed invoker and the next revision number. {@code null} for the name, another field, and a body
- * that is not a JSON object get 400 and {@code invalid-change-body}; another media type gets 415 and
- * {@code unsupported-media-type}; the name of another invoker of the owner, not case-sensitive, gets 409 and
- * {@code invoker-name-in-use}.
+ * JSON form of the changed invoker without the field {@code icon} of a read, and the next revision number. {@code null}
+ * for the name, another field, and a body that is not a JSON object get 400 and {@code invalid-change-body}; another
+ * media type gets 415 and {@code unsupported-media-type}; the name of another invoker of the owner, not case-sensitive,
+ * gets 409 and {@code invoker-name-in-use}.
  * <p>
  * Without {@code If-Match}, or with {@code *}, a change gets 428 and {@code revision-required}; with the revision number
  * of a read before another change, 412 and {@code revision-mismatch}, also when the body breaks a rule of its change. A
@@ -375,7 +375,8 @@ class InvokerPartChangeIntegrationTest {
 		assertThat(change).as("the change").hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(change.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag of the change")
 			.containsExactly("\"2\"");
-		JSONAssert.assertEquals(expected.toString(), LoginRequests.bodyOf(change), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(InvokerChanges.withoutIcon(expected.toString()), LoginRequests.bodyOf(change),
+				JSONCompareMode.STRICT);
 		InvokerChanges.Read after = InvokerChanges.read(mvc, owner, key);
 		assertThat(after.etag()).as("the header ETag of the next read").isEqualTo("\"2\"");
 		JSONAssert.assertEquals(expected.toString(), after.body(), JSONCompareMode.STRICT);
@@ -396,7 +397,8 @@ class InvokerPartChangeIntegrationTest {
 						+ " owner.\", \"license\": \"MIT\", \"tags\": [\"crm\", \"tickets\"]}");
 
 		assertThat(change).as("the change").hasStatusOk();
-		JSONAssert.assertEquals(expected.toString(), LoginRequests.bodyOf(change), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(InvokerChanges.withoutIcon(expected.toString()), LoginRequests.bodyOf(change),
+				JSONCompareMode.STRICT);
 		JSONAssert.assertEquals(expected.toString(), InvokerChanges.read(mvc, owner, key).body(),
 				JSONCompareMode.STRICT);
 	}

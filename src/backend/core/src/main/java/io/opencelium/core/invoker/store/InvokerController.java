@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -57,10 +58,11 @@ import io.opencelium.core.invoker.xml.InvokerXmlWriter;
  * the OpenCelium user a JSON array without pages: 1 item for each invoker that the user owns and for each invoker with
  * an ACL entry for the user or for each OpenCelium user, in the order of the invoker names, with the fields
  * {@code key}, {@code name}, {@code description}, {@code tags}, {@code operations}, {@code owner}, {@code access} and
- * {@code icon}. The field {@code owner} is the username of the owner, and the field {@code access} is the access level
- * of the OpenCelium user who lists. The query parameter {@code all} with the only value {@code true} gives the tenant
- * admin the same list for each invoker of the tenant, and another OpenCelium user gets the status code 403. The read
- * gives the JSON form of 1 invoker to an OpenCelium user with the access level {@code view} or higher, and the
+ * {@code icon}. The field {@code owner} is the username of the owner, the field {@code access} is the access level of
+ * the OpenCelium user who lists, and the field {@code icon} is the fingerprint of the icon of the invoker, or
+ * {@code null}. The query parameter {@code all} with the only value {@code true} gives the tenant admin the same list
+ * for each invoker of the tenant, and another OpenCelium user gets the status code 403. The read gives the JSON form
+ * of 1 invoker and the field {@code icon} to an OpenCelium user with the access level {@code view} or higher, and the
  * revision number of the invoker in the header {@code ETag}, for example {@code "8"}. The download takes the body
  * {@code {"keys": ["<invoker key>", ...]}} or the body {@code {"all": true}} and gives the OpenCelium user the XML file
  * of 1 invoker, or the ZIP file {@value #ZIP_FILE_NAME} with the XML file of each of 2 or more invokers; the body
@@ -179,14 +181,16 @@ class InvokerController {
 	/**
 	 * The response gives the revision number of the invoker in the header {@code ETag}, as a strong entity tag: the
 	 * number in quotes, without the prefix {@code W/}. An unknown key and the key of an invoker without an access level
-	 * for the OpenCelium user give the same response.
+	 * for the OpenCelium user give the same response. The body is the JSON form of the invoker and the field
+	 * {@code icon}, which is the fingerprint of the icon of the invoker, or {@code null} without an icon. The responses
+	 * to a change have no such field.
 	 */
 	@GetMapping(KEY_PATH)
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal, @PathVariable String key) {
-		return invokers.readForView(principal, key)
+		return invokers.readWithIcon(principal, key)
 			.<ResponseEntity<?>>map(found -> ResponseEntity.ok()
 				.eTag(strongEntityTag(found.revision()))
-				.body(new ReadResponse(InvokerJsonForm.of(found.invoker()))))
+				.body(ReadResponse.of(found)))
 			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
 	}
 
@@ -397,7 +401,7 @@ class InvokerController {
 	 * @param operations  the number of operations of the invoker
 	 * @param owner       the username of the owner
 	 * @param access      the access level of the OpenCelium user who lists
-	 * @param icon        the icon of the invoker; {@code null}, because an invoker cannot have an icon yet
+	 * @param icon        the fingerprint of the icon of the invoker, or {@code null} when the invoker has no icon
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	record ListItem(String key, String name, String description, List<String> tags, int operations, String owner,
@@ -405,7 +409,7 @@ class InvokerController {
 
 		static ListItem of(InvokerListItem item) {
 			return new ListItem(item.key(), item.name(), item.description(), item.tags(), item.operations(),
-					item.owner(), item.access(), null);
+					item.owner(), item.access(), item.icon());
 		}
 
 		/** Without the invoker name, the description, the tags and the username: Spring writes the body to the log. */
@@ -417,13 +421,23 @@ class InvokerController {
 	}
 
 	/**
-	 * The JSON form of an invoker as the body of a response: the fields of the map are the JSON object. It is no bare
-	 * map, because Spring writes the text form of a body to the log, and the JSON form holds the values of the file,
-	 * which can be credentials.
+	 * The JSON form of an invoker and the field {@code icon} as the body of a response: the fields of the map are the
+	 * JSON object. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form holds
+	 * the values of the file, which can be credentials.
 	 *
-	 * @param invoker the fields of the JSON object of the invoker
+	 * @param invoker the fields of the JSON object of the invoker, with the field {@code icon}
 	 */
 	record ReadResponse(@JsonValue Map<String, Object> invoker) {
+
+		/** The name of the field with the fingerprint of the icon. */
+		private static final String ICON = "icon";
+
+		/** @return the response with the JSON form of the invoker, and the field {@code icon} after its fields */
+		static ReadResponse of(InvokerWithIcon found) {
+			Map<String, Object> fields = new LinkedHashMap<>(InvokerJsonForm.of(found.invoker()));
+			fields.put(ICON, found.icon());
+			return new ReadResponse(fields);
+		}
 
 		@Override
 		public String toString() {

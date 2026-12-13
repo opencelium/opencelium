@@ -18,18 +18,20 @@ import io.opencelium.common.acl.AccessLevel;
  *                    tenant has the ID of the owner
  * @param access      the access level of the OpenCelium user who lists, as a text in lower case, for example
  *                    {@code view}; the owner has {@code admin}
+ * @param icon        the fingerprint of the icon of the invoker, or {@code null} when the invoker has no icon
  */
 record InvokerListItem(String key, String name, String description, List<String> tags, int operations, String owner,
-		String access) {
+		String access, String icon) {
 
 	/**
 	 * @param summary  the invoker in the list
 	 * @param username the current username of the owner of the invoker, or {@code null} when it is not known
 	 * @param level    the access level of the OpenCelium user who lists on the invoker
+	 * @param icon     the fingerprint of the icon of the invoker, or {@code null} when the invoker has no icon
 	 */
-	static InvokerListItem of(InvokerSummary summary, String username, AccessLevel level) {
+	static InvokerListItem of(InvokerSummary summary, String username, AccessLevel level, String icon) {
 		return new InvokerListItem(summary.key(), summary.name(), summary.description(), summary.tags(),
-				summary.operations(), username, level.name().toLowerCase(Locale.ROOT));
+				summary.operations(), username, level.name().toLowerCase(Locale.ROOT), icon);
 	}
 
 	@Override

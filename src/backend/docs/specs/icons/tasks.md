@@ -15,11 +15,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** ICO-04 (the wait case). **Status:** done
 
 ## Task 3: feat(core): set, read and remove the icon of an invoker
-- **Criteria:** ICO-01, ICO-05, ICO-06, ICO-07, ICO-08
-- **Read:** plan: Modules and packages, decision 2, Interfaces and contracts, Risks; architecture: 3.4, decisions 40, 41
-- **Function:** An OpenCelium user with the access level of the spec sets, reads and removes the icon of an invoker at `/api/icons/invokers/{key}`. The invoker list and the invoker read show the fingerprint, and the delete of an invoker deletes its icon.
-- **Tests:** `InvokerIconAccessTest` (unit), `InvokerIconIntegrationTest` (full application), `InvokerListIntegrationTest` (full application, extended), `InvokerReadIntegrationTest` (full application, extended)
-- **Hand test:** 1. Upload an invoker and send a PNG with `PUT /api/icons/invokers/{key}`. 2. `GET /api/invokers` shows the fingerprint in `icon`. 3. Share the invoker at `view` with user B; B sends a PNG. 4. Delete the invoker and `GET /api/icons/invokers/{key}`. 5. Expected: B gets 403, and the last read gets 404.
-- **Size:** approximately 300 lines
-- **Depends on:** 1
-- **Status:** open
+- **Criteria:** ICO-01, ICO-05, ICO-06, ICO-07, ICO-08. **Status:** done

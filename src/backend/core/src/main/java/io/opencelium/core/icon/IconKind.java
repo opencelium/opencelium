@@ -7,7 +7,10 @@ package io.opencelium.core.icon;
 public enum IconKind {
 
 	/** The OpenCelium users of the tenant. */
-	USERS("users");
+	USERS("users"),
+
+	/** The invokers of the tenant, each by its invoker key. */
+	INVOKERS("invokers");
 
 	private final String pathSegment;
 

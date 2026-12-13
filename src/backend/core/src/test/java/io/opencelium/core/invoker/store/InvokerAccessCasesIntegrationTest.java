@@ -169,7 +169,8 @@ class InvokerAccessCasesIntegrationTest {
 		if (expected.isPresent()) {
 			assertThat(read).as("the read in the case: %s", description).hasStatusOk();
 			JSONAssert.assertEquals("the JSON form of the read in the case: " + description,
-					InvokerFiles.exampleJsonForm(), LoginRequests.bodyOf(read), JSONCompareMode.STRICT);
+					InvokerChanges.withIcon(InvokerFiles.exampleJsonForm(), null), LoginRequests.bodyOf(read),
+					JSONCompareMode.STRICT);
 			assertThat(read.getResponse().getHeaders(HttpHeaders.ETAG))
 				.as("the header ETag of the read in the case: %s", description)
 				.containsExactly("\"1\"");

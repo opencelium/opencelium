@@ -20,6 +20,9 @@ public final class IconRequests {
 	/** The kind of the OpenCelium users. */
 	public static final String USERS = "users";
 
+	/** The kind of the invokers, whose ID in the path is the invoker key. */
+	public static final String INVOKERS = "invokers";
+
 	/** The ID in the path that names the OpenCelium user who sends the request. */
 	public static final String ME = "me";
 
@@ -76,6 +79,17 @@ public final class IconRequests {
 	public static String setMyIcon(MockMvcTester mvc, String sessionJwt, byte[] png) {
 		MvcTestResult put = putPng(mvc, sessionJwt, USERS, ME, png);
 		assertThat(put).as("the set of the own icon").hasStatusOk();
+		return fingerprintOf(put);
+	}
+
+	/**
+	 * Sets the icon of the invoker with the invoker key with a PNG body.
+	 *
+	 * @return the fingerprint of the response
+	 */
+	public static String setInvokerIcon(MockMvcTester mvc, String sessionJwt, String key, byte[] png) {
+		MvcTestResult put = putPng(mvc, sessionJwt, INVOKERS, key, png);
+		assertThat(put).as("the set of the icon of the invoker").hasStatusOk();
 		return fingerprintOf(put);
 	}
 

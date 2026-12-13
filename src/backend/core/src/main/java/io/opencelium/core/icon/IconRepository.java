@@ -1,5 +1,8 @@
 package io.opencelium.core.icon;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import org.bson.Document;
@@ -47,6 +50,20 @@ class IconRepository {
 	}
 
 	/**
+	 * The fingerprint of each icon whose document ID is in the collection, by document ID. The database gives only the
+	 * ID and the fingerprint of each icon, so the PNG files stay in the database. An ID without an icon is no key of
+	 * the map.
+	 */
+	Map<String, String> findFingerprintsByIds(Collection<String> ids) {
+		Map<String, String> fingerprints = new HashMap<>();
+		for (Document found : documents.findFields(IconDocument.class, where(IconDocument.ID).in(ids), Sort.unsorted(),
+				IconDocument.FINGERPRINT)) {
+			fingerprints.put(found.getString(IconDocument.ID), found.getString(IconDocument.FINGERPRINT));
+		}
+		return fingerprints;
+	}
+
+	/**
 	 * Keeps the PNG and its fingerprint as the icon with this document ID, and replaces an icon that exists. The
 	 * tenant-document access has no upsert, so the change is 1 update of the icon, or 1 insert when no icon matched.
 	 * When another set inserted the icon in the meantime, the insert is refused and the update runs again. A delete
@@ -66,6 +83,11 @@ class IconRepository {
 	/** Deletes the icon with this document ID; nothing happens when no icon has it. */
 	void deleteById(String id) {
 		documents.delete(IconDocument.class, where(IconDocument.ID).is(id));
+	}
+
+	/** Deletes each icon whose document ID is in the collection; an ID without an icon is no error. */
+	void deleteByIds(Collection<String> ids) {
+		documents.delete(IconDocument.class, where(IconDocument.ID).in(ids));
 	}
 
 	private long replace(String id, byte[] png, String fingerprint) {

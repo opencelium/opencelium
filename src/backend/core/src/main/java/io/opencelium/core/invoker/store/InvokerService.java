@@ -31,6 +31,8 @@ import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
+import io.opencelium.core.icon.IconKind;
+import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.invoker.CheckError;
 import io.opencelium.core.invoker.CheckErrorCode;
 import io.opencelium.core.invoker.CheckResult;
@@ -46,7 +48,8 @@ import io.opencelium.core.user.UsernameLookup;
 /**
  * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers that the user owns or that
  * are shared with it, the list of each invoker of the tenant for the tenant admin, the read of 1 invoker with its
- * revision number, the lookup of the invokers of a download, and the delete of 1 invoker or of a list of invokers.
+ * revision number and the fingerprint of its icon, the lookup of the invokers of a download, and the delete of 1
+ * invoker or of a list of invokers with their icons.
  * An upload checks each file in its order, and it keeps the invoker of each valid file with the OpenCelium user as its
  * owner. Each invoker gets its own invoker key. A file with errors, and a file above the limit of the setting
  * {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next file.
@@ -86,6 +89,16 @@ import io.opencelium.core.user.UsernameLookup;
  * current tenant. Both lists ask the access control for the access level of each item, and an invoker without an
  * access level for the reader is no item, so that a list never shows an invoker that a read refuses.
  * <p>
+ * The list gives the fingerprint of the icon of each item, and the read for the access level {@code view} gives the
+ * fingerprint of the icon of its invoker. The list reads the fingerprints of all its invokers with 1 read, and no read
+ * gives a PNG. The icon is no part of the invoker: the replace of the parts and the upload with a replace keep it, and
+ * the download holds none. The delete of 1 invoker or of a list deletes the invoker first, and then the icon of each
+ * invoker that is gone. A list that the conditional delete did not delete in full, because another request changed
+ * the access or removed an invoker in the meantime, deletes the icons of the keys that no invoker of the tenant has
+ * any more, so an invoker that stays keeps its icon. A delete of an icon that fails after the delete of the invoker
+ * leaves its exception to the caller, and no endpoint gives that icon, because the access rule of an icon examines
+ * the invoker first.
+ * <p>
  * A change examines the access level {@code edit} on its first read, before the caller compares the revision numbers,
  * so that a refusal of the access comes before a refusal of the revision number. A replace that matches nothing reads
  * the access rule again: an invoker that is gone, or that gives the OpenCelium user no access level any more, gives the
@@ -110,7 +123,8 @@ import io.opencelium.core.user.UsernameLookup;
  * The operations {@link #readForEdit}, {@link #revisionForEdit}, {@link #replace}, {@link #delete} and
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #readAccess},
  * {@link #setUserEntry}, {@link #removeUserEntry}, {@link #setEveryoneEntry} and {@link #removeEveryoneEntry} are
- * public, because the part {@code access} uses them. The other operations are for the endpoints of this part.
+ * public, because the part {@code access} uses them. The operations {@link #existsForView} and {@link #existsForEdit}
+ * are public, because the part {@code icon} uses them. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -155,12 +169,15 @@ public final class InvokerService {
 
 	private final ResourceAccess access;
 
+	private final SubjectIconService icons;
+
 	InvokerService(InvokerCheckService checks, InvokerRepository invokers, UsernameLookup users,
-			ResourceAccess access) {
+			ResourceAccess access, SubjectIconService icons) {
 		this.checks = checks;
 		this.invokers = invokers;
 		this.users = users;
 		this.access = access;
+		this.icons = icons;
 	}
 
 	/**
@@ -194,7 +211,7 @@ public final class InvokerService {
 	 * keys for equal names. The list reads the summary of each invoker, not its model, and the usernames of the owners
 	 * with 1 query, so that each username is the current one. Each item has the access level that the access control
 	 * gives the OpenCelium user, and an invoker without an access level is no item, so that the list never shows an
-	 * invoker that a read refuses.
+	 * invoker that a read refuses. Each item has the fingerprint of the icon of its invoker, or none without an icon.
 	 *
 	 * @param reader the OpenCelium user who lists
 	 * @return the invokers of the list; empty when the OpenCelium user has none
@@ -218,8 +235,9 @@ public final class InvokerService {
 	}
 
 	/**
-	 * The items of a list from the summaries: the usernames of the owners with 1 query, and the access level of the
-	 * reader on each invoker from the access control. A summary without an access level for the reader gives no item.
+	 * The items of a list from the summaries: the usernames of the owners with 1 query, the fingerprints of the icons
+	 * with 1 query, and the access level of the reader on each invoker from the access control. A summary without an
+	 * access level for the reader gives no item.
 	 */
 	private List<InvokerListItem> itemsOf(UserPrincipal reader, List<InvokerSummary> summaries) {
 		if (summaries.isEmpty()) {
@@ -227,9 +245,12 @@ public final class InvokerService {
 		}
 		Map<String, String> usernames = users
 			.usernamesOf(summaries.stream().map(summary -> summary.rule().owner()).collect(Collectors.toSet()));
+		Map<String, String> fingerprints = icons.fingerprintsOf(IconKind.INVOKERS,
+				summaries.stream().map(InvokerSummary::key).toList());
 		return summaries.stream()
 			.flatMap(summary -> access.levelOf(reader.userId(), summary.rule())
-				.map(level -> InvokerListItem.of(summary, usernames.get(summary.rule().owner()), level))
+				.map(level -> InvokerListItem.of(summary, usernames.get(summary.rule().owner()), level,
+						fingerprints.get(summary.key())))
 				.stream())
 			.toList();
 	}
@@ -266,6 +287,54 @@ public final class InvokerService {
 	 */
 	Optional<InvokerWithRevision> readForView(UserPrincipal reader, String key) {
 		return readWithAccess(reader, key, AccessLevel.VIEW);
+	}
+
+	/**
+	 * Tells whether the invoker exists for an OpenCelium user who needs the access level {@link AccessLevel#VIEW}, for
+	 * a caller that has only the user ID of the sender. The read gives the owner and the ACL entries and no part of the
+	 * invoker.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request
+	 * @param key    the invoker key
+	 * @return {@code true} when the user has an access level on the invoker; {@code false} when no invoker of the
+	 *         current tenant has the key and when the user has no access level on the invoker, so that the caller
+	 *         cannot tell the 2 cases apart
+	 */
+	public boolean existsForView(String userId, String key) {
+		return findWithLevel(userId, key, AccessLevel.VIEW).isPresent();
+	}
+
+	/**
+	 * Tells whether the invoker exists for an OpenCelium user who needs the access level {@link AccessLevel#EDIT}, for
+	 * a caller that has only the user ID of the sender. The read gives the owner and the ACL entries and no part of the
+	 * invoker.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request
+	 * @param key    the invoker key
+	 * @return {@code true} when the access level of the user on the invoker contains {@link AccessLevel#EDIT};
+	 *         {@code false} when no invoker of the current tenant has the key and when the user has no access level on
+	 *         the invoker, so that the caller cannot tell the 2 cases apart
+	 * @throws ResourceAccessDeniedException when the access level of the user on the invoker is below
+	 *                                       {@link AccessLevel#EDIT}
+	 */
+	public boolean existsForEdit(String userId, String key) {
+		return findWithLevel(userId, key, AccessLevel.EDIT).isPresent();
+	}
+
+	/**
+	 * Reads 1 invoker as {@link #readForView} does, with the fingerprint of its icon. The read of the icon follows the
+	 * read of the invoker and gives no PNG, so an invoker that the reader cannot see shows nothing about its icon.
+	 *
+	 * @param reader the OpenCelium user who reads
+	 * @param key    the invoker key
+	 * @return the invoker model with the revision number of the stored invoker and the fingerprint of its icon, which
+	 *         is {@code null} without an icon; nothing when no invoker of the current tenant has the key and when the
+	 *         reader has no access level on the invoker, so that the caller cannot tell the 2 cases apart
+	 */
+	Optional<InvokerWithIcon> readWithIcon(UserPrincipal reader, String key) {
+		return readForView(reader, key)
+			.map(found -> new InvokerWithIcon(found.invoker(), found.revision(),
+					icons.fingerprintOf(IconKind.INVOKERS, key).orElse(null)));
 	}
 
 	private Optional<InvokerWithRevision> readWithAccess(UserPrincipal reader, String key, AccessLevel needed) {
@@ -429,7 +498,7 @@ public final class InvokerService {
 	 *                                       {@link AccessLevel#EDIT}
 	 */
 	public OptionalLong revisionForEdit(UserPrincipal sender, String key) {
-		return findWithLevel(sender, key, AccessLevel.EDIT).stream()
+		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).stream()
 			.mapToLong(InvokerAccessRevision::revision)
 			.findFirst();
 	}
@@ -462,7 +531,7 @@ public final class InvokerService {
 		catch (DuplicateKeyException duplicate) {
 			return new ReplaceResult.NameInUse();
 		}
-		return findWithLevel(sender, key, AccessLevel.EDIT).isPresent() ? new ReplaceResult.OtherRevision()
+		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).isPresent() ? new ReplaceResult.OtherRevision()
 				: new ReplaceResult.UnknownKey();
 	}
 
@@ -472,15 +541,16 @@ public final class InvokerService {
 	 *
 	 * @throws ResourceAccessDeniedException when the access level of the user on the invoker is below the needed one
 	 */
-	private Optional<InvokerAccessRevision> findWithLevel(UserPrincipal sender, String key, AccessLevel needed) {
-		return invokers.findAccessRevisionByKey(sender.userId(), key)
-			.filter(stored -> access.require(sender.userId(), stored.rule(), needed).isPresent());
+	private Optional<InvokerAccessRevision> findWithLevel(String userId, String key, AccessLevel needed) {
+		return invokers.findAccessRevisionByKey(userId, key)
+			.filter(stored -> access.require(userId, stored.rule(), needed).isPresent());
 	}
 
 	/**
 	 * Deletes the invoker with the key in 1 conditional delete, only when the sender has the access level
 	 * {@link AccessLevel#DELETE} on it. The service reads the owner and the ACL entries first and asks the access
-	 * control, as the change does, and the delete carries the access condition.
+	 * control, as the change does, and the delete carries the access condition. After the invoker, it deletes the icon
+	 * of the invoker.
 	 *
 	 * @param sender the OpenCelium user who deletes
 	 * @param key    the invoker key
@@ -490,8 +560,12 @@ public final class InvokerService {
 	 *                                       {@link AccessLevel#DELETE}; the service deletes nothing
 	 */
 	public boolean delete(UserPrincipal sender, String key) {
-		return findWithLevel(sender, key, AccessLevel.DELETE).isPresent()
+		boolean deleted = findWithLevel(sender.userId(), key, AccessLevel.DELETE).isPresent()
 				&& invokers.deleteWithAccessByKeys(sender.userId(), List.of(key)) > 0;
+		if (deleted) {
+			icons.delete(IconKind.INVOKERS, key);
+		}
+		return deleted;
 	}
 
 	/**
@@ -502,6 +576,11 @@ public final class InvokerService {
 	 * deletes nothing and refuses with each such key. Else it deletes with the access condition, without a transaction.
 	 * When another delete removes an invoker of the list between the examination and the delete, the invoker is gone as
 	 * the sender asked, and the result is the same.
+	 * <p>
+	 * Then it deletes the icons. When the conditional delete deleted as many invokers as the list has keys, it deletes
+	 * the icon of each key. When it deleted fewer, an invoker of the list can stay, because the sender lost its access
+	 * level between the examination and the delete, so the service reads which keys an invoker of the tenant still has,
+	 * of any owner, and deletes only the icons of the other keys. An invoker that stays keeps its icon.
 	 *
 	 * @param sender the OpenCelium user who deletes
 	 * @param keys   the invoker keys
@@ -520,8 +599,15 @@ public final class InvokerService {
 		if (!examined.tooLow().isEmpty()) {
 			throw new ResourceAccessDeniedException(examined.tooLow());
 		}
-		invokers.deleteWithAccessByKeys(sender.userId(), distinct);
+		long deleted = invokers.deleteWithAccessByKeys(sender.userId(), distinct);
+		icons.deleteAll(IconKind.INVOKERS, deleted == distinct.size() ? distinct : keysOfGoneInvokers(distinct));
 		return List.of();
+	}
+
+	/** The keys that no invoker of the current tenant has, of any owner: the invokers that the delete removed. */
+	private List<String> keysOfGoneInvokers(List<String> keys) {
+		Set<String> existing = invokers.findExistingKeys(keys);
+		return keys.stream().filter(key -> !existing.contains(key)).toList();
 	}
 
 	/**

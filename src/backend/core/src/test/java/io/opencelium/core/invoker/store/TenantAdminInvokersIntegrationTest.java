@@ -211,8 +211,9 @@ class TenantAdminInvokersIntegrationTest {
 		assertThat(InvokerRequests.listedAccessOf(list)).as("the items of the list without all=true")
 			.doesNotContainKey(key);
 		assertThat(read).as("the read of the tenant admin").hasStatusOk();
-		JSONAssert.assertEquals("the JSON form of the read", InvokerFiles.exampleJsonForm(),
-				LoginRequests.bodyOf(read), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals("the JSON form of the read",
+				InvokerChanges.withIcon(InvokerFiles.exampleJsonForm(), null), LoginRequests.bodyOf(read),
+				JSONCompareMode.STRICT);
 		assertThat(read.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag of the read")
 			.containsExactly("\"1\"");
 	}

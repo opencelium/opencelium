@@ -72,10 +72,11 @@ All parts are in `core`. Only core takes an upload and has MongoDB. `common` hol
    Recommended: option a. The frontend shows the default picture in each case, and 1 code tells nothing about the existence of a subject.
 
 ## Interfaces and contracts
-**The API of `core.icon`.** 1 service with these operations, by responsibility:
+**The API of `core.icon`.** 2 services with these operations, by responsibility:
 - For the endpoint: set, remove and read the icon of a kind and an ID of the path, for the user ID of the sender. The service asks the access contract first. The set reads the stream and the media type only after it.
 - The result of a set is a result type: the fingerprint, no subject, too large, not supported, or busy. The service applies the limits of the spec.
 - For the features of the subjects: read the fingerprint of 1 subject or of a list of subjects of 1 kind, without a PNG. Delete the icon of 1 subject or of a list.
+- The operations for the features of the subjects are in the second service, which uses only the repository. The icons service uses each access implementation, and an access implementation uses the feature of its kind. When that feature uses the icons service, the services make a cycle, and core does not start.
 
 **The access contract.** 1 implementation for each kind. It gets the user ID of the sender, the ID from the path and the operation (read or change). It gives the subject ID, for example the user ID for `me`, or no subject (404). It refuses an access level that is too low through the access control (decisions 41 and 23).
 

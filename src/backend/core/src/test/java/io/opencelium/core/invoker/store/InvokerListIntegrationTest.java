@@ -17,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockPart;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -26,11 +27,13 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.IconRequests;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.fixture.ImageFiles;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.UserDocument;
 
@@ -44,11 +47,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * {@code key}, the invoker name in {@code name}, the description in {@code description}, the tags in {@code tags}, the
  * number of operations in {@code operations}, the username of the owner in {@code owner}, the access level of the
  * OpenCelium user in {@code access}, which is {@code admin} for the owner, and {@code icon}, which is {@code null} for
- * an invoker without an icon. An invoker whose file has no description and no tags has the same fields, with
- * {@code null} in {@code description} and an empty array in {@code tags}. The number of operations counts only the
- * operations of the invoker, never its authentication steps. The username is the current username of the owner, also
- * after a change of the username since the upload. The items are in the order of the invoker names, not
- * case-sensitive. An OpenCelium user without an invoker gets an empty array.
+ * an invoker without an icon. After the set of an icon with {@code PUT /api/icons/invokers/{key}}, {@code icon} is the
+ * fingerprint of the response of the set, and after the removal of the icon it is {@code null} again. The list of each
+ * invoker of the tenant, which the tenant admin gets with {@code all=true}, gives the fingerprint in the same field. An
+ * invoker whose file has no description and no tags has the same fields, with {@code null} in {@code description} and
+ * an empty array in {@code tags}. The number of operations counts only the operations of the invoker, never its
+ * authentication steps. The username is the current username of the owner, also after a change of the username since
+ * the upload. The items are in the order of the invoker names, not case-sensitive. An OpenCelium user without an
+ * invoker gets an empty array.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -201,6 +207,55 @@ class InvokerListIntegrationTest {
 		MvcTestResult list = InvokerRequests.list(mvc, owner.sessionJwt());
 
 		assertItems("the list", list, keys, List.of(DESK), newUsername);
+	}
+
+	/** The owner sets an icon for the first of 2 invokers with the icon endpoint. */
+	@Test
+	void listGivesTheFingerprintInIconOfTheInvokerWithAnIconAndNullForTheOtherWhenTheOwnerSetsAnIcon() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		List<String> keys = upload(owner, List.of(DESK, TRACKER), InvokerFiles.example(),
+				InvokerFiles.paginationExample());
+		String fingerprint = IconRequests.setInvokerIcon(mvc, owner.sessionJwt(), keys.get(0),
+				ImageFiles.png(200, 100));
+
+		MvcTestResult list = InvokerRequests.list(mvc, owner.sessionJwt());
+
+		assertItems("the list", list, keys, List.of(DESK, TRACKER), usernameOf(owner));
+		assertThat(JsonPath.<List<Object>>read(LoginRequests.bodyOf(list), "$[*].icon")).as("the icon of each item")
+			.containsExactly(fingerprint, null);
+	}
+
+	@Test
+	void listGivesNullInIconWhenTheOwnerRemovesTheIcon() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		List<String> keys = upload(owner, List.of(DESK), InvokerFiles.example());
+		IconRequests.setInvokerIcon(mvc, owner.sessionJwt(), keys.get(0), ImageFiles.png(200, 100));
+		assertThat(IconRequests.delete(mvc, owner.sessionJwt(), IconRequests.INVOKERS, keys.get(0)))
+			.as("the removal of the icon").hasStatus(HttpStatus.NO_CONTENT);
+
+		MvcTestResult list = InvokerRequests.list(mvc, owner.sessionJwt());
+
+		assertItems("the list", list, keys, List.of(DESK), usernameOf(owner));
+		assertThat(JsonPath.<List<Object>>read(LoginRequests.bodyOf(list), "$[*].icon")).as("the icon of each item")
+			.containsExactly((Object) null);
+	}
+
+	/**
+	 * The default admin of the setup is the tenant admin. Its list of each invoker of the tenant also holds the
+	 * invokers of the other tests of the class, so the test reads the item with the invoker key of the test.
+	 */
+	@Test
+	void listWithAllGivesTheFingerprintInIconWhenTheTenantAdminListsEachInvoker() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = upload(owner, List.of(DESK), InvokerFiles.example()).get(0);
+		String fingerprint = IconRequests.setInvokerIcon(mvc, owner.sessionJwt(), key, ImageFiles.png(200, 100));
+
+		MvcTestResult list = InvokerRequests.listWithQuery(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				InvokerRequests.ALL_QUERY);
+
+		assertThat(list).as("the list of each invoker of the tenant").hasStatusOk();
+		assertThat(JsonPath.<List<Object>>read(LoginRequests.bodyOf(list), "$[?(@.key == '" + key + "')].icon"))
+			.as("the icon of the item of the invoker").containsExactly(fingerprint);
 	}
 
 	/**

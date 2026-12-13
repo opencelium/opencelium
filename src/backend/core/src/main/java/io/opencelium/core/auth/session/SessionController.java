@@ -30,7 +30,7 @@ import io.opencelium.core.auth.AuthError;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.icon.IconKind;
-import io.opencelium.core.icon.IconService;
+import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.user.UserDocument;
 import io.opencelium.core.user.UserService;
 
@@ -69,9 +69,9 @@ final class SessionController {
 
 	private final UserService users;
 
-	private final IconService icons;
+	private final SubjectIconService icons;
 
-	SessionController(SessionService sessions, UserService users, IconService icons) {
+	SessionController(SessionService sessions, UserService users, SubjectIconService icons) {
 		this.sessions = sessions;
 		this.users = users;
 		this.icons = icons;
