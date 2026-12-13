@@ -1,6 +1,7 @@
 package io.opencelium.core.icon;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -31,7 +32,7 @@ public final class SubjectIconService {
 	 * @return the fingerprint of the icon of the subject; nothing when the subject has no icon
 	 */
 	public Optional<String> fingerprintOf(IconKind kind, String subjectId) {
-		throw new UnsupportedOperationException("not implemented");
+		return icons.findFingerprintById(IconDocument.idOf(kind, subjectId));
 	}
 
 	/**
@@ -41,7 +42,11 @@ public final class SubjectIconService {
 	 *         icon is no key of the map
 	 */
 	public Map<String, String> fingerprintsOf(IconKind kind, Collection<String> subjectIds) {
-		throw new UnsupportedOperationException("not implemented");
+		Map<String, String> subjectByDocumentId = subjectsByDocumentId(kind, subjectIds);
+		Map<String, String> fingerprints = new HashMap<>();
+		icons.findFingerprintsByIds(subjectByDocumentId.keySet())
+			.forEach((documentId, fingerprint) -> fingerprints.put(subjectByDocumentId.get(documentId), fingerprint));
+		return fingerprints;
 	}
 
 	/**
@@ -51,7 +56,7 @@ public final class SubjectIconService {
 	 * @param subjectId the ID of the subject in its own feature
 	 */
 	public void delete(IconKind kind, String subjectId) {
-		throw new UnsupportedOperationException("not implemented");
+		icons.deleteById(IconDocument.idOf(kind, subjectId));
 	}
 
 	/**
@@ -61,7 +66,16 @@ public final class SubjectIconService {
 	 * @param subjectIds the IDs of the subjects in their own feature
 	 */
 	public void deleteAll(IconKind kind, Collection<String> subjectIds) {
-		throw new UnsupportedOperationException("not implemented");
+		icons.deleteByIds(subjectsByDocumentId(kind, subjectIds).keySet());
+	}
+
+	/** The subject ID for each icon document ID of the subjects, so that a result of the repository maps back. */
+	private static Map<String, String> subjectsByDocumentId(IconKind kind, Collection<String> subjectIds) {
+		Map<String, String> subjectByDocumentId = new HashMap<>();
+		for (String subjectId : subjectIds) {
+			subjectByDocumentId.put(IconDocument.idOf(kind, subjectId), subjectId);
+		}
+		return subjectByDocumentId;
 	}
 
 }

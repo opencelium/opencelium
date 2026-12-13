@@ -22,12 +22,16 @@
  * <li>{@code store}, entry {@code InvokerService}: keeps, replaces, lists and reads the invokers, finds the invokers
  * of a download, and deletes 1 invoker or a list of invokers. The list gives the invokers that the
  * OpenCelium user owns and the invokers with an ACL entry for that user or for each OpenCelium user, each with the
- * username of its owner, which the service reads from the users feature, and with the access level of the OpenCelium
- * user. The read and the download give an invoker to each OpenCelium user with an access level on it. The read gives
- * the model of the invoker with its revision number. Its endpoints use the read for the JSON form and for the header
- * {@code ETag}, and the download writes the XML file of each invoker with the entry of {@code xml}. The replace of the
- * parts of an invoker is 1 conditional update on the access condition and the revision number, and its result tells
- * what it did; it keeps the owner and the ACL entries. A change needs the access level {@code edit}, and a delete needs
+ * username of its owner, which the service reads from the users feature, with the access level of the OpenCelium
+ * user, and with the fingerprint of its icon, which the service reads from the icons feature with 1 read for the
+ * whole list. The read and the download give an invoker to each OpenCelium user with an access level on it. The read
+ * gives the model of the invoker with its revision number and the fingerprint of its icon. Its endpoints use the read
+ * for the JSON form with the field {@code icon} and for the header {@code ETag}, and the download writes the XML file
+ * of each invoker with the entry of {@code xml}; the file holds no icon. The delete of an invoker also deletes its
+ * icon, after the invoker. It tells whether an OpenCelium user has the access level {@code view} or {@code edit} on
+ * an invoker, for the access rule of the icons. The replace of the parts of an invoker is 1 conditional update on the
+ * access condition and the revision number, and its result tells what it did; it keeps the owner and the ACL entries
+ * and the icon. A change needs the access level {@code edit}, and a delete needs
  * the access level {@code delete}: the service asks the access control, which refuses an access level that is too low.
  * The delete of a list examines the access of each key first and names the keys that it refuses. It also reads
  * the owner and the ACL entries of 1 invoker of any owner in the tenant, and asks the access control whether the

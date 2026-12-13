@@ -8,18 +8,19 @@ import org.springframework.stereotype.Service;
 import io.opencelium.core.config.LimitedBody;
 
 /**
- * The icons of the subjects of the current tenant: the set, the read and the removal of the icon of 1 subject for an
- * OpenCelium user, and the read of the fingerprint of an icon for the feature of a subject. The feature of the kind of
- * a subject gives the access rule ({@link IconAccess}), and this service asks it before it reads 1 byte of an upload:
- * a request without access gets the same answer whatever its body is. The access rule can refuse a request with an
- * access-denied exception, which leaves the service as it is.
+ * The icons of the subjects of the current tenant for an OpenCelium user: the set, the read and the removal of the
+ * icon of 1 subject. The feature of the kind of a subject gives the access rule ({@link IconAccess}), and this service
+ * asks it before it reads 1 byte of an upload: a request without access gets the same answer whatever its body is. The
+ * access rule can refuse a request with an access-denied exception, which leaves the service as it is.
  * <p>
  * The set keeps only the clean copy that {@link IconImages} makes, as 1 document for each subject. A refused upload
  * keeps nothing, so the old icon stays. The operations that an endpoint calls name the kind by its path segment, and an
- * unknown kind gives the same result as a subject without access.
+ * unknown kind gives the same result as a subject without access. The features of the subjects use
+ * {@link SubjectIconService} for the fingerprint of an icon and for the delete of the icon of a deleted subject,
+ * because they cannot use this service: it uses their access rules.
  */
 @Service
-public final class IconService {
+final class IconService {
 
 	/** The largest upload in bytes: 5 MB. */
 	static final int MAX_UPLOAD_BYTES = 5_242_880;
@@ -92,18 +93,6 @@ public final class IconService {
 		Optional<String> documentId = documentIdOf(userId, kind, id, IconOperation.CHANGE);
 		documentId.ifPresent(icons::deleteById);
 		return documentId.isPresent();
-	}
-
-	/**
-	 * The fingerprint of the icon of 1 subject, for the feature of the subject to show in its own response. It asks no
-	 * access rule: the caller examined the access of its OpenCelium user to the subject. It reads no PNG.
-	 *
-	 * @param kind      the kind of the subject
-	 * @param subjectId the ID of the subject in its own feature
-	 * @return the fingerprint; nothing when the subject has no icon
-	 */
-	public Optional<String> fingerprintOf(IconKind kind, String subjectId) {
-		return icons.findFingerprintById(IconDocument.idOf(kind, subjectId));
 	}
 
 	/** The ID of the icon document of the subject that the path names; nothing without such a subject. */

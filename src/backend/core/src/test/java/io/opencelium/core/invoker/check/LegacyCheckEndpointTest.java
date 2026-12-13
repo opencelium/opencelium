@@ -31,6 +31,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.invoker.CheckErrorCode;
 import io.opencelium.core.invoker.WarningCode;
 import io.opencelium.core.settings.SettingReader;
@@ -175,6 +176,10 @@ class LegacyCheckEndpointTest {
 	/** The slice loads each bean of the package, also the invoker service, which asks the access control. */
 	@MockitoBean
 	ResourceAccess access;
+
+	/** The slice loads each bean of the package, also the invoker service, which reads the icons of the invokers. */
+	@MockitoBean
+	SubjectIconService icons;
 
 	@Autowired
 	MockMvcTester mvc;

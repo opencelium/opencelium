@@ -33,9 +33,17 @@ final class InvokerIconAccess implements IconAccess {
 		return IconKind.INVOKERS;
 	}
 
+	/**
+	 * The subject is the invoker key of the path. The read asks for the access level {@code view} and the change asks
+	 * for {@code edit}, and an access level below {@code edit} leaves as the refusal of the access control.
+	 */
 	@Override
 	public Optional<String> subjectOf(String userId, String id, IconOperation operation) {
-		throw new UnsupportedOperationException("not implemented");
+		boolean exists = switch (operation) {
+			case READ -> invokers.existsForView(userId, id);
+			case CHANGE -> invokers.existsForEdit(userId, id);
+		};
+		return exists ? Optional.of(id) : Optional.empty();
 	}
 
 }

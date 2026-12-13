@@ -4,6 +4,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -162,6 +164,23 @@ class InvokerRepository {
 	 */
 	Optional<AccessRule> findAccessRuleByKey(String key) {
 		return findStoredAccessByKey(key).map(StoredAccess::rule);
+	}
+
+	/**
+	 * Reads only the invoker keys of the invokers with these invoker keys, of any owner in the current tenant and
+	 * without the access condition, so that no part of an invoker is read. The caller uses it to find the invokers that
+	 * a conditional delete did not remove.
+	 *
+	 * @param keys the invoker keys
+	 * @return the keys among them that an invoker of the current tenant has; empty when no invoker has one
+	 */
+	Set<String> findExistingKeys(Collection<String> keys) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.ID).in(keys), Sort.unsorted(),
+					InvokerDocument.NAME)
+			.stream()
+			.map(found -> found.getString(InvokerDocument.ID))
+			.collect(Collectors.toSet());
 	}
 
 	/**
