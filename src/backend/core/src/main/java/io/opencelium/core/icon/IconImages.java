@@ -8,9 +8,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
+import java.util.concurrent.Semaphore;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReadParam;
@@ -70,10 +72,40 @@ final class IconImages {
 	/** The largest long side in pixels of a decoded image: a larger image decodes with source subsampling. */
 	static final int MAX_DECODED_PIXELS = 1023;
 
+	/** The largest number of uploads that core decodes at the same time. */
+	static final int MAX_PARALLEL_DECODES = 2;
+
+	/** The longest wait of an upload for a free decode place: after it, the upload is busy. */
+	static final Duration MAX_DECODE_WAIT = Duration.ofSeconds(5);
+
 	/** The first bytes of the SHA-256 hash that make the fingerprint: 128 bits, 22 characters of base64url. */
 	private static final int FINGERPRINT_BYTES = 16;
 
 	private static final Log log = LogFactory.getLog(IconImages.class);
+
+	/** The places for a decode: each decode takes 1 place, and an upload without a free place waits for one. */
+	private final Semaphore decodePlaces;
+
+	/** The longest wait of an upload for a free place. */
+	private final Duration decodeWait;
+
+	/**
+	 * The clean copy of the application: {@value #MAX_PARALLEL_DECODES} places for a decode, and a wait of
+	 * {@link #MAX_DECODE_WAIT} for a free place.
+	 */
+	IconImages() {
+		this(new Semaphore(MAX_PARALLEL_DECODES), MAX_DECODE_WAIT);
+	}
+
+	/**
+	 * @param decodePlaces the places for a decode: a decode takes 1 place and gives it back when it ends
+	 * @param decodeWait   the longest wait of an upload for a free place; an upload that gets no place in this time is
+	 *                     busy
+	 */
+	IconImages(Semaphore decodePlaces, Duration decodeWait) {
+		this.decodePlaces = decodePlaces;
+		this.decodeWait = decodeWait;
+	}
 
 	/**
 	 * @param upload    the body of the request, at most 5 MB

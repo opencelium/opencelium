@@ -19,7 +19,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make a progressive JPEG of 4096 × 4096 pixels with 30 scans. 2. Send it 20 times at the same time with `PUT /api/icons/users/me`. 3. Expected: some responses are 200, the others 503 `icons-busy`, and core grows by less than 300 MB of memory.
 - **Size:** approximately 80 lines
 - **Depends on:** 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): set, read and remove the icon of an invoker
 - **Criteria:** ICO-01, ICO-05, ICO-06, ICO-07, ICO-08

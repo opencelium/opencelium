@@ -66,6 +66,7 @@ public final class IconService {
 			}
 			case CleanCopy.TooLarge tooLarge -> new SetResult.TooLarge();
 			case CleanCopy.NotSupported notSupported -> new SetResult.NotSupported();
+			case CleanCopy.Busy busy -> throw new UnsupportedOperationException("The busy result is not implemented.");
 		};
 	}
 

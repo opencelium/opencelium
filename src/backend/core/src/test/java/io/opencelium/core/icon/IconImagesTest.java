@@ -10,9 +10,17 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
@@ -32,6 +40,8 @@ import io.opencelium.core.testsupport.fixture.ImageFiles;
 import io.opencelium.core.testsupport.fixture.ImageFiles.Quadrant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -57,6 +67,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * JPEG with a colour profile gives its colours in sRGB. A transparent area stays transparent, and an animated PNG gives
  * its first frame and no animation. A 4096 × 4096 image decodes at a reduced size, a compressed chunk of a PNG is not
  * inflated, and the clean copy writes no cache file to a disk.
+ * <p>
+ * Core decodes only a limited number of uploads at the same time. Each decode takes a place and gives it back when it
+ * ends, also when the decoder refuses the image. An upload without a free place waits for one; an upload that gets no
+ * place in the wait is busy and holds no place. A refusal from the header of the file comes before a decode, so it
+ * needs no place. The tests of the limit give the clean copy the places and the wait through its constructor, and take
+ * places themselves, so that no test waits the 5 seconds of the application.
  */
 class IconImagesTest {
 
@@ -78,6 +94,18 @@ class IconImagesTest {
 
 	/** The largest difference of a channel, 0 to 255, from the grey that a colour profile gives in sRGB. */
 	private static final int SRGB_TOLERANCE = 8;
+
+	/** A short wait for a free decode place, so that a busy upload ends fast. */
+	private static final Duration SHORT_WAIT = Duration.ofMillis(200);
+
+	/** The time in which an upload that waits for a decode place must not end. */
+	private static final Duration WAITING = Duration.ofMillis(500);
+
+	/**
+	 * The wait for a free decode place in a test in which the test gives a place back, and the longest wait of the test
+	 * for the result of an upload in another thread.
+	 */
+	private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
 	private final IconImages images = new IconImages();
 
@@ -530,6 +558,134 @@ class IconImagesTest {
 	static Stream<Arguments> uploadsForTheCacheFolder() {
 		return Stream.of(arguments("a 2000 × 1000 PNG", ImageFiles.png(2000, 1000), PNG),
 				arguments("a 2000 × 1000 JPEG photo with the orientation 6", ImageFiles.photo(2000, 1000, 6), JPEG));
+	}
+
+	// The decodes at the same time.
+
+	/**
+	 * The test takes each of the 2 places, so the upload gets no place: it waits the whole wait, and then it is busy.
+	 * The busy upload gives back no place that it did not take, so no place is free after it. The clean copy runs in
+	 * another thread and must end within the timeout, so that a wait far longer than the short wait fails the test.
+	 *
+	 * @param description the case of the table
+	 * @param upload      an image that core decodes
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("decodedImages")
+	void cleanCopyGivesBusyAfterTheWaitWhenEachDecodePlaceStaysTaken(String description, byte[] upload,
+			String mediaType) {
+		Semaphore places = new Semaphore(2);
+		places.acquireUninterruptibly(2);
+		IconImages limited = new IconImages(places, SHORT_WAIT);
+
+		long start = System.nanoTime();
+		CleanCopy copy = assertTimeoutPreemptively(TIMEOUT, () -> limited.cleanCopy(upload, mediaType));
+		Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+		assertThat(copy).isInstanceOf(CleanCopy.Busy.class);
+		assertThat(waited).as("the wait of the upload").isGreaterThanOrEqualTo(SHORT_WAIT);
+		assertThat(places.availablePermits()).as("the free places after the busy upload").isZero();
+	}
+
+	static Stream<Arguments> decodedImages() {
+		return Stream.of(arguments("a 100 × 50 PNG", ImageFiles.png(100, 50), PNG),
+				arguments("a 100 × 50 JPEG", ImageFiles.jpeg(100, 50), JPEG));
+	}
+
+	/**
+	 * The test takes each of the 2 places, so the upload waits. The test gives back 1 place within the wait, and the
+	 * upload gets it and gives the PNG.
+	 */
+	@Test
+	void cleanCopyGivesAPngWhenADecodePlaceGetsFreeWithinTheWait() throws Exception {
+		Semaphore places = new Semaphore(2);
+		places.acquireUninterruptibly(2);
+		IconImages limited = new IconImages(places, TIMEOUT);
+		byte[] upload = ImageFiles.png(100, 50);
+
+		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<CleanCopy> copy = threads.submit(() -> limited.cleanCopy(upload, PNG));
+			assertWaitsForAPlace(copy);
+			places.release();
+
+			assertPng(resultOf(copy), 100, 50);
+		}
+	}
+
+	/**
+	 * The clean copy has 1 place, and the test takes it, so the upload waits. The test gives the place back, the upload
+	 * takes it for its decode, and after the decode exactly the 1 place is free again, also when the decoder refused the
+	 * image: a place that the upload did not give back, or gave back 2 times, fails the test.
+	 *
+	 * @param description the case of the table
+	 * @param upload      an image that core decodes
+	 * @param result      the result of the decode
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("decodeResults")
+	void cleanCopyGivesItsDecodePlaceBackWhenTheDecodeEnds(String description, byte[] upload, String mediaType,
+			Class<? extends CleanCopy> result) throws Exception {
+		Semaphore places = new Semaphore(1);
+		places.acquireUninterruptibly();
+		IconImages limited = new IconImages(places, TIMEOUT);
+
+		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+			Future<CleanCopy> copy = threads.submit(() -> limited.cleanCopy(upload, mediaType));
+			assertWaitsForAPlace(copy);
+			places.release();
+
+			assertThat(resultOf(copy)).isInstanceOf(result);
+		}
+		assertThat(places.availablePermits()).as("the free places after the decode").isEqualTo(1);
+	}
+
+	/** A PNG that the decoder reads, and a PNG with a complete header that ends in its pixel data, which it refuses. */
+	static Stream<Arguments> decodeResults() {
+		return Stream.of(arguments("a 100 × 50 PNG", ImageFiles.png(100, 50), PNG, CleanCopy.Png.class),
+				arguments("a damaged PNG", ImageFiles.damagedPng(), PNG, CleanCopy.NotSupported.class));
+	}
+
+	/**
+	 * The test takes each of the 2 places, and the wait is short. A refusal from the header of the file comes before a
+	 * decode, so the upload gets that refusal and not the busy result.
+	 *
+	 * @param description the case of the table
+	 * @param upload      a file that the header check refuses
+	 * @param result      the refusal
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("headerRefusals")
+	void cleanCopyGivesTheRefusalOfTheHeaderWhenEachDecodePlaceIsTaken(String description, byte[] upload,
+			String mediaType, Class<? extends CleanCopy> result) {
+		Semaphore places = new Semaphore(2);
+		places.acquireUninterruptibly(2);
+		IconImages limited = new IconImages(places, SHORT_WAIT);
+
+		assertThat(limited.cleanCopy(upload, mediaType)).isInstanceOf(result);
+	}
+
+	static Stream<Arguments> headerRefusals() {
+		return Stream.of(
+				arguments("a PNG header of 5000 × 5000", ImageFiles.pngHeader(5000, 5000), PNG,
+						CleanCopy.TooLarge.class),
+				arguments("a GIF as image/png", ImageFiles.gif(200, 100), PNG, CleanCopy.NotSupported.class),
+				arguments("a CMYK JPEG", ImageFiles.cmykJpeg(), JPEG, CleanCopy.NotSupported.class),
+				arguments("a JPEG with 31 scans", ImageFiles.jpegWithScans(64, 64, 31), JPEG,
+						CleanCopy.NotSupported.class),
+				arguments("a PNG as image/gif", ImageFiles.png(100, 50), "image/gif", CleanCopy.NotSupported.class));
+	}
+
+	/** The upload in the other thread gives no result while the test holds the places: it waits for a place. */
+	private static void assertWaitsForAPlace(Future<CleanCopy> copy) {
+		assertThatThrownBy(() -> copy.get(WAITING.toMillis(), TimeUnit.MILLISECONDS))
+			.as("the result of the upload in %d ms while each place is taken", WAITING.toMillis())
+			.isInstanceOf(TimeoutException.class);
+	}
+
+	/** @return the result of the upload in the other thread, which must come within the timeout */
+	private static CleanCopy resultOf(Future<CleanCopy> copy)
+			throws InterruptedException, ExecutionException, TimeoutException {
+		return copy.get(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
 	}
 
 	/** @return the fingerprint of a clean copy that is a PNG */
