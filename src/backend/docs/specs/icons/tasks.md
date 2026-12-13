@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** ICO-02 (the size case only), ICO-03, ICO-04, ICO-09. **Status:** done
 
 ## Task 2: feat(core): turn, strip and subsample the image of an icon
-- **Criteria:** ICO-02
-- **Read:** plan: decisions 1, 5, Test strategy, Risks; architecture: 3.4
-- **Function:** A phone photo shows upright in its icon, and the kept PNG holds no metadata of the upload. A large upload decodes at a reduced size, and core writes no file to a disk.
-- **Tests:** `ExifOrientationTest` (unit), `IconImagesTest` (unit, extended), `IconUploadIntegrationTest` (full application, extended)
-- **Hand test:** 1. Take a JPEG phone photo with an EXIF orientation of 6 and a GPS position. 2. Send it with `PUT /api/icons/users/me`. 3. Save the response of `GET /api/icons/users/me` to a file. 4. Run `exiftool` on the file and open it. 5. Expected: the photo shows upright, and `exiftool` shows no EXIF and no GPS data.
-- **Size:** approximately 250 lines
-- **Depends on:** 1
-- **Status:** in work
+- **Criteria:** ICO-02. **Status:** done
 
 ## Task 3: feat(core): set, read and remove the icon of an invoker
 - **Criteria:** ICO-01, ICO-05, ICO-06, ICO-07, ICO-08

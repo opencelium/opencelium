@@ -5,10 +5,10 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The format, the size, the number of colour components and the number of scans of an image file, read from the file
- * without a decode. The signature gives the format, so a file that is no PNG and no JPEG has no header here, whatever
- * its media type says. The size is the size that the frame header declares: a decoder reads the pixel data afterwards,
- * and a file with a small size in its header and more pixel data is the decoder's problem.
+ * The format, the size, the number of colour components, the number of scans and the EXIF orientation of an image file,
+ * read from the file without a decode. The signature gives the format, so a file that is no PNG and no JPEG has no
+ * header here, whatever its media type says. The size is the size that the frame header declares: a decoder reads the
+ * pixel data afterwards, and a file with a small size in its header and more pixel data is the decoder's problem.
  * <p>
  * A JPEG file is read as the decoder of the JDK reads it, because a check of a size or of a scan count is worth only
  * what the decoder finds in the file. A walk from one segment to the next by their lengths is not enough: the decoder
@@ -31,8 +31,11 @@ import java.util.Optional;
  *                   YCCK; 0 for a PNG file, which has no such number in its header
  * @param scans      the number of scans of a JPEG file up to its end marker, also of a file that ends inside its scan
  *                   data; 0 for a PNG file. Each scan is 1 more pass of the decoder over the image.
+ * @param orientation the EXIF orientation of a JPEG file, from the first APP1 segment with EXIF data; {@code TOP_LEFT},
+ *                   which turns nothing, for a JPEG file without such a segment and for a PNG file: the EXIF chunk of a
+ *                   PNG file does not turn the image
  */
-record ImageHeader(Format format, long width, long height, int components, int scans) {
+record ImageHeader(Format format, long width, long height, int components, int scans, ExifOrientation orientation) {
 
 	private static final byte[] PNG_SIGNATURE = { (byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
 
@@ -75,6 +78,9 @@ record ImageHeader(Format format, long width, long height, int components, int s
 	private static final int FIRST_APPLICATION_MARKER = 0xe0;
 
 	private static final int LAST_APPLICATION_MARKER = 0xef;
+
+	/** The application segment that holds the EXIF data of a photo. */
+	private static final int MARKER_EXIF = 0xe1;
 
 	private static final int MARKER_COMMENT = 0xfe;
 
@@ -140,11 +146,12 @@ record ImageHeader(Format format, long width, long height, int components, int s
 		}
 		ByteBuffer size = ByteBuffer.wrap(file, typeStart + PNG_HEADER_TYPE.length, 8);
 		return Optional.of(new ImageHeader(Format.PNG, Integer.toUnsignedLong(size.getInt()),
-				Integer.toUnsignedLong(size.getInt()), 0, 0));
+				Integer.toUnsignedLong(size.getInt()), 0, 0, ExifOrientation.TOP_LEFT));
 	}
 
 	/**
-	 * Walks a JPEG file from its start marker to its end marker, takes the first frame header and counts the scans.
+	 * Walks a JPEG file from its start marker to its end marker, takes the first frame header, counts the scans and reads
+	 * the orientation from the first APP1 segment with EXIF data.
 	 * <p>
 	 * Where a marker must come, the walk searches as the decoder does: it skips each byte that is not FF, skips the fill
 	 * bytes FF, and discards the bytes FF 00, which are no marker. A segment with a length is skipped by its length.
@@ -162,6 +169,8 @@ record ImageHeader(Format format, long width, long height, int components, int s
 		long height = 0;
 		int components = 0;
 		int scans = 0;
+		boolean exif = false;
+		ExifOrientation orientation = ExifOrientation.TOP_LEFT;
 		int marker = nextMarker(file, JPEG_START_LENGTH);
 		while (marker >= 0) {
 			int code = file[marker] & 0xff;
@@ -183,6 +192,11 @@ record ImageHeader(Format format, long width, long height, int components, int s
 					break;
 				}
 				int length = Math.max(unsignedShort(file, position), 2);
+				int segmentEnd = Math.min(position + length, file.length);
+				if (code == MARKER_EXIF && !exif && ExifOrientation.startsExifData(file, position + 2, segmentEnd)) {
+					exif = true;
+					orientation = ExifOrientation.of(Arrays.copyOfRange(file, position + 2, segmentEnd));
+				}
 				if (isFrameHeader(code) && !frame) {
 					int componentsAt = marker + 8;
 					if (length < FRAME_HEADER_LENGTH || componentsAt >= file.length) {
@@ -200,7 +214,7 @@ record ImageHeader(Format format, long width, long height, int components, int s
 			}
 			marker = nextMarker(file, position);
 		}
-		return frame ? Optional.of(new ImageHeader(Format.JPEG, width, height, components, scans))
+		return frame ? Optional.of(new ImageHeader(Format.JPEG, width, height, components, scans, orientation))
 				: Optional.empty();
 	}
 

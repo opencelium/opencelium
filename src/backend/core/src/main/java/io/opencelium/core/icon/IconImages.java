@@ -13,6 +13,7 @@ import java.util.Base64;
 import java.util.Optional;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
@@ -29,10 +30,19 @@ import org.springframework.stereotype.Component;
  * The clean copy of an uploaded image, with its fingerprint. The upload is a PNG or a JPEG file with the header
  * {@code Content-Type} {@code image/png} or {@code image/jpeg}; the content gives the format, so a JPEG with the header
  * {@code image/png} is valid. The clean copy is a new PNG that fits in 256 × 256 pixels with the aspect ratio of the
- * upload, and a smaller image keeps its size. The width and the height in the header of the file must be 4096 pixels
- * or less, and they are read before a decode, so that a small file cannot make core decode a very large image. The
- * decoder also gives its own width and height before it decodes, and core compares them with the limit too: the size
- * that counts is the size that the decoder reads, whatever another reader of the file finds.
+ * upload, and a smaller image keeps its size. A JPEG photo shows upright: the clean copy turns it by the EXIF
+ * orientation that the walk over the JPEG segments finds, and a PNG file is never turned. The new PNG holds only the
+ * pixels, so nothing of the metadata of the upload stays in it. The width and the height in the header of the file must
+ * be 4096 pixels or less, and they are read before a decode, so that a small file cannot make core decode a very large
+ * image. The decoder also gives its own width and height before it decodes, and core compares them with the limit too:
+ * the size that counts is the size that the decoder reads, whatever another reader of the file finds.
+ * <p>
+ * A full raster of a 4096 × 4096 image is 48 MB or more, for each upload at the same time. So the decoder reads only
+ * each n-th pixel of a row and each n-th row (source subsampling) when the long side of the image is more than
+ * {@value #MAX_DECODED_PIXELS} pixels. The step n is the smallest that brings the long side to
+ * {@value #MAX_DECODED_PIXELS} pixels or less, so the decoded long side is at least 512 pixels and the fit to 256
+ * pixels shrinks it by a factor of 2 or more. An image with a long side of {@value #MAX_DECODED_PIXELS} pixels or less
+ * decodes in full.
  * <p>
  * A JPEG file has at most {@value #MAX_JPEG_SCANS} scans. Each scan of a progressive file is 1 more pass of the decoder
  * over the whole image, and a small file can hold many scans. A colour image of 4096 × 4096 pixels takes the decoder
@@ -56,6 +66,9 @@ final class IconImages {
 
 	/** The width and the height in pixels that the clean copy fits in. */
 	static final int ICON_PIXELS = 256;
+
+	/** The largest long side in pixels of a decoded image: a larger image decodes with source subsampling. */
+	static final int MAX_DECODED_PIXELS = 1023;
 
 	/** The first bytes of the SHA-256 hash that make the fingerprint: 128 bits, 22 characters of base64url. */
 	private static final int FINGERPRINT_BYTES = 16;
@@ -88,7 +101,7 @@ final class IconImages {
 			return new CleanCopy.NotSupported();
 		}
 		return switch (decode(upload, header.format())) {
-			case Decoded.Image decoded -> png(fit(decoded.image()));
+			case Decoded.Image decoded -> png(fit(header.orientation().upright(decoded.image())));
 			case Decoded.TooLarge tooLarge -> new CleanCopy.TooLarge();
 			case Decoded.Refused refused -> new CleanCopy.NotSupported();
 		};
@@ -108,17 +121,23 @@ final class IconImages {
 	}
 
 	/**
-	 * Decodes the whole image with the reader of the format, after a check of the size that the reader gives. The reader
-	 * ignores the metadata of the file, so it inflates no text chunk and no colour profile of a PNG file.
+	 * Decodes the image with the reader of the format, after a check of the size that the reader gives, in full or with
+	 * source subsampling. The reader ignores the metadata of the file, so it inflates no text chunk and no colour profile
+	 * of a PNG file.
 	 */
 	private static Decoded decode(byte[] upload, ImageHeader.Format format) {
 		ImageReader reader = ImageIO.getImageReadersByFormatName(format.readerName()).next();
 		try (ImageInputStream input = new MemoryCacheImageInputStream(new ByteArrayInputStream(upload))) {
 			reader.setInput(input, true, true);
-			if (reader.getWidth(0) > MAX_UPLOAD_PIXELS || reader.getHeight(0) > MAX_UPLOAD_PIXELS) {
+			int width = reader.getWidth(0);
+			int height = reader.getHeight(0);
+			if (width > MAX_UPLOAD_PIXELS || height > MAX_UPLOAD_PIXELS) {
 				return new Decoded.TooLarge();
 			}
-			return new Decoded.Image(reader.read(0));
+			ImageReadParam parameters = reader.getDefaultReadParam();
+			int step = subsamplingStep(Math.max(width, height));
+			parameters.setSourceSubsampling(step, step, 0, 0);
+			return new Decoded.Image(reader.read(0, parameters));
 		}
 		catch (IOException | RuntimeException refused) {
 			log.warn("The decoder refused an uploaded image with an exception of the class "
@@ -128,6 +147,11 @@ final class IconImages {
 		finally {
 			reader.dispose();
 		}
+	}
+
+	/** @return 1 for a long side of {@value #MAX_DECODED_PIXELS} pixels or less, else the smallest step that gets there */
+	private static int subsamplingStep(int longSide) {
+		return Math.max(1, Math.ceilDiv(longSide, MAX_DECODED_PIXELS));
 	}
 
 	private static CleanCopy.Png png(BufferedImage image) {
@@ -202,7 +226,7 @@ final class IconImages {
 	/** What the decoder made of an upload. */
 	private sealed interface Decoded {
 
-		/** The decoder read the whole image. */
+		/** The decoder read the image, in full or each n-th pixel of each n-th row. */
 		record Image(BufferedImage image) implements Decoded {
 
 		}
