@@ -34,7 +34,15 @@ enum IconError {
 	UNSUPPORTED_ICON(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-icon",
 			"The upload is a PNG or a JPEG image with the media type image/png or image/jpeg. A damaged image, a JPEG"
 					+ " with CMYK colours and a JPEG with more than " + IconImages.MAX_JPEG_SCANS
-					+ " scans are not supported.");
+					+ " scans are not supported."),
+
+	/**
+	 * Core decodes only a limited number of uploads at the same time, and the upload waited for a free place longer than
+	 * {@link IconImages#MAX_DECODE_WAIT}. The icon stays as it was, and the same upload can succeed later.
+	 */
+	ICONS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "icons-busy",
+			"Core is busy with other uploads and did not read this upload in time. The icon stays as it was. Try again"
+					+ " later.");
 
 	static final String CODE_FIELD = "code";
 

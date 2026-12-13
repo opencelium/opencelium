@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.concurrent.Semaphore;
 import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
@@ -33,6 +34,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -76,6 +78,10 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * or in chunks without it, and an image whose header declares more than 4096 pixels in width or height get 413
  * {@code icon-too-large}. A body of exactly 5 MB is valid.
  * <p>
+ * Core decodes at most 2 uploads at the same time, and an upload waits at most 5 seconds for a free place: an upload
+ * that gets no place in that time gets 503 {@code icons-busy}, and the old icon stays. The clean copy of the
+ * application has the 2 places and the wait of 5 seconds of the application, on places that the test can take.
+ * <p>
  * Each OpenCelium user of the tenant reads the icon of another by its user ID. Only the OpenCelium user itself sets
  * and removes its icon: another OpenCelium user, also the tenant admin, gets 403 {@code access-denied}, and the icon
  * stays. A user ID that no OpenCelium user of the tenant has gets 404 {@code icon-not-found}, also the user ID of an
@@ -106,12 +112,32 @@ class IconUploadIntegrationTest {
 
 	private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
+	/** The number of uploads that core decodes at the same time. */
+	private static final int PARALLEL_DECODES = 2;
+
+	/** The longest wait of an upload for a free decode place. */
+	private static final Duration DECODE_WAIT = Duration.ofSeconds(5);
+
+	/** The longest time of a busy upload besides its wait: the login check, the access check and the answer. */
+	private static final Duration REQUEST_TOLERANCE = Duration.ofSeconds(2);
+
+	/** The decode places of the clean copy of the application, which the test can take. */
+	private static final Semaphore DECODE_PLACES = new Semaphore(IconImages.MAX_PARALLEL_DECODES);
+
 	@TempDir
 	static Path dataDir;
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
 		LocalMongo.register(registry, IconUploadIntegrationTest.class, () -> dataDir);
+	}
+
+	@TestBean
+	IconImages images;
+
+	/** The clean copy of the application, with its limits, on the decode places of the test. */
+	static IconImages images() {
+		return new IconImages(DECODE_PLACES, IconImages.MAX_DECODE_WAIT);
 	}
 
 	@LocalServerPort
@@ -374,6 +400,34 @@ class IconUploadIntegrationTest {
 		MvcTestResult put = IconRequests.putPng(mvc, anna.sessionJwt(), USERS, ME, ImageFiles.pngHeader(width, height));
 
 		LoginRequests.assertProblem(put, HttpStatus.CONTENT_TOO_LARGE, "icon-too-large");
+		assertTheIconStays(anna, old);
+	}
+
+	// The decodes at the same time.
+
+	/**
+	 * The test takes the 2 decode places of the application, so the upload gets no place: it waits 5 seconds, and then
+	 * it gets 503. The test gives the places back after the response.
+	 */
+	@Test
+	void putGivesIconsBusyAfter5SecondsAndKeepsTheOldIconWhenEachDecodePlaceStaysTaken() {
+		LoggedInUser anna = logInANewUser();
+		Icon old = setAnIcon(anna);
+		assertThat(DECODE_PLACES.tryAcquire(PARALLEL_DECODES)).as("the %d decode places of the application",
+				PARALLEL_DECODES).isTrue();
+		MvcTestResult put;
+		Duration time;
+		try {
+			long start = System.nanoTime();
+			put = IconRequests.putPng(mvc, anna.sessionJwt(), USERS, ME, ImageFiles.png(100, 50));
+			time = Duration.ofNanos(System.nanoTime() - start);
+		}
+		finally {
+			DECODE_PLACES.release(PARALLEL_DECODES);
+		}
+
+		LoginRequests.assertProblem(put, HttpStatus.SERVICE_UNAVAILABLE, "icons-busy");
+		assertThat(time).as("the time of the upload").isBetween(DECODE_WAIT, DECODE_WAIT.plus(REQUEST_TOLERANCE));
 		assertTheIconStays(anna, old);
 	}
 

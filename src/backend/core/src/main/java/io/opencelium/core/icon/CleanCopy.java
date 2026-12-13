@@ -48,4 +48,12 @@ sealed interface CleanCopy {
 
 	}
 
+	/**
+	 * Each place for a decode stayed taken for the whole wait of the upload, so core did not decode it. The upload holds
+	 * no place.
+	 */
+	record Busy() implements CleanCopy {
+
+	}
+
 }

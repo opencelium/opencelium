@@ -36,4 +36,12 @@ sealed interface SetResult {
 
 	}
 
+	/**
+	 * Core decodes only a limited number of uploads at the same time, and no place for a decode got free while this
+	 * upload waited. The service kept nothing, and the old icon stays. The same upload can succeed later.
+	 */
+	record Busy() implements SetResult {
+
+	}
+
 }
