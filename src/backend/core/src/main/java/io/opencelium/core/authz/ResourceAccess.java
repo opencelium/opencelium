@@ -4,6 +4,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.common.acl.AccessLevel;
@@ -20,14 +22,28 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * response. The refusal of a request on 1 resource names no key.
  * <p>
  * The access rule has 2 forms here: the access level of 1 OpenCelium user on 1 resource, which {@link #levelOf} and
- * {@link #require} give from the owner and the ACL entries that a feature read, and {@link #accessCondition}, the
- * condition of a query that finds the resources with an access level for the OpenCelium user. A feature uses these and
- * holds no copy of the rule, so that a list never shows a resource that a read refuses.
+ * {@link #require} give from the owner and the ACL entries that a feature read, and the condition of a query that
+ * finds the resources with an access level for the OpenCelium user, which {@link #accessCondition} gives. A feature
+ * uses these and holds no copy of the rule, so that a list never shows a resource that a read refuses.
+ * <p>
+ * The rule "tenant admin" adds the access level admin on each resource of the tenant to the access level from the
+ * owner and the ACL entries, in both forms. It applies to the OpenCelium user of the current request only: the login
+ * of the request, from the security context of Spring Security, must pass the rule {@link TenantAdmin}, and the name of
+ * the login must be the user ID that the caller gives. For the access level of any other OpenCelium user, and without
+ * a login, the access rule is the owner and the ACL entries only. The condition {@link #listCondition} leaves the rule
+ * out, for the list of the resources that an OpenCelium user owns or that are shared with the user.
  */
 @Component
 public final class ResourceAccess {
 
-	ResourceAccess() {
+	private final TenantAdmin tenantAdmin;
+
+	/**
+	 * @param tenantAdmin the rule "tenant admin", which gives the OpenCelium user of the current request the access level
+	 *                    admin on each resource of the tenant
+	 */
+	ResourceAccess(TenantAdmin tenantAdmin) {
+		this.tenantAdmin = tenantAdmin;
 	}
 
 	/**
@@ -50,7 +66,8 @@ public final class ResourceAccess {
 
 	/**
 	 * The access level of an OpenCelium user on a resource, without an operation that needs one, for example for the
-	 * access level that a list shows for each resource.
+	 * access level that a list shows for each resource. The rule "tenant admin" gives admin, the highest access level,
+	 * so no access level of the owner and the ACL entries is above it.
 	 *
 	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
 	 * @param rule   the owner and the ACL entries of the resource
@@ -58,26 +75,48 @@ public final class ResourceAccess {
 	 *         access to the resource
 	 */
 	public Optional<AccessLevel> levelOf(String userId, AccessRule rule) {
-		return rule.levelOf(userId);
+		return passesTenantAdmin(userId) ? Optional.of(AccessLevel.ADMIN) : rule.levelOf(userId);
 	}
 
 	/**
-	 * The access rule as the condition of a query on the stored form of a resource, for a list of the resources that an
-	 * OpenCelium user can use. It matches a resource when the OpenCelium user is its owner, when an ACL entry names
-	 * that user, or when an ACL entry is for each OpenCelium user of the tenant. These are the resources for which
-	 * {@link #levelOf} gives an access level. The condition has no tenant clause: the tenant-document access of the
-	 * query adds it. It gives no access level, so a caller that needs one reads the owner and the ACL entries of each
-	 * resource and asks {@link #levelOf}.
+	 * The access rule as the condition of a query on the stored form of a resource, for a read, a change or a delete of
+	 * the resources that an OpenCelium user can use. It matches the resources for which {@link #levelOf} gives an access
+	 * level: the condition {@link #listCondition}, and for the tenant admin each resource. The condition has no tenant
+	 * clause: the tenant-document access of the query adds it. It gives no access level, so a caller that needs one
+	 * reads the owner and the ACL entries of each resource and asks {@link #levelOf}.
 	 *
 	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
 	 * @return the condition of the query
 	 */
 	public Criteria accessCondition(String userId) {
 		Objects.requireNonNull(userId, "userId");
+		return passesTenantAdmin(userId) ? new Criteria() : listCondition(userId);
+	}
+
+	/**
+	 * The condition of a query for the list of the resources of an OpenCelium user: the resources that the user owns,
+	 * and each resource with an ACL entry for that user or for each OpenCelium user of the tenant. The rule "tenant
+	 * admin" does not apply, so a tenant admin gets the same list as each other OpenCelium user. The condition has no
+	 * tenant clause: the tenant-document access of the query adds it.
+	 *
+	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
+	 * @return the condition of the query
+	 */
+	public Criteria listCondition(String userId) {
+		Objects.requireNonNull(userId, "userId");
 		return new Criteria().orOperator(where(StoredAclForm.OWNER).is(userId),
 				where(StoredAclForm.ACL).elemMatch(where(StoredAclForm.KIND).is(SubjectKind.USER.stored())
 					.and(StoredAclForm.USER_ID).is(userId)),
 				where(StoredAclForm.ACL).elemMatch(where(StoredAclForm.KIND).is(SubjectKind.EVERYONE.stored())));
+	}
+
+	/**
+	 * @return {@code true} when the login of the current request passes the rule "tenant admin" and is the login of the
+	 *         OpenCelium user with this ID; {@code false} for another OpenCelium user and without a login
+	 */
+	private boolean passesTenantAdmin(String userId) {
+		Authentication login = SecurityContextHolder.getContext().getAuthentication();
+		return tenantAdmin.check(login) && userId != null && userId.equals(login.getName());
 	}
 
 }

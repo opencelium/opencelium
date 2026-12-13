@@ -45,8 +45,8 @@ import io.opencelium.core.user.UsernameLookup;
 
 /**
  * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers that the user owns or that
- * are shared with it, the read of 1 invoker with its revision number, the lookup of the invokers of a download, and the
- * delete of 1 invoker or of a list of invokers.
+ * are shared with it, the list of each invoker of the tenant for the tenant admin, the read of 1 invoker with its
+ * revision number, the lookup of the invokers of a download, and the delete of 1 invoker or of a list of invokers.
  * An upload checks each file in its order, and it keeps the invoker of each valid file with the OpenCelium user as its
  * owner. Each invoker gets its own invoker key. A file with errors, and a file above the limit of the setting
  * {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next file.
@@ -72,12 +72,19 @@ import io.opencelium.core.user.UsernameLookup;
  * <p>
  * The list, the read for the access level {@code view}, the download, the read for the access level {@code edit}, the
  * replace, the delete, the read of the owner and the ACL entries, and the set and the removal of 1 ACL entry reach the
- * invoker of another owner. The list, the reads, the download, the replace and the delete find the invokers with the
- * access condition of the access control, so that the database returns or changes an invoker only for an OpenCelium
- * user with an access level on it. The read of 1 invoker then reads the owner and the ACL entries once and asks the
- * access control for the access level that the operation needs, and the list asks the access control for the access
- * level of each item. An OpenCelium user without an access level gets the same result as for a key that no invoker
- * has, and an access level that is too low gets the refusal of the access control.
+ * invoker of another owner. The reads, the download by invoker keys, the replace and the delete find the invokers with
+ * the access condition of the access control, so that the database returns or changes an invoker only for an
+ * OpenCelium user with an access level on it. The read of 1 invoker then reads the owner and the ACL entries once and
+ * asks the access control for the access level that the operation needs. An OpenCelium user without an access level
+ * gets the same result as for a key that no invoker has, and an access level that is too low gets the refusal of the
+ * access control.
+ * <p>
+ * The list and the download of all invokers find the invokers with the list condition of the access control: the
+ * invokers that the user owns and the invokers with an ACL entry for the user or for each OpenCelium user. The tenant
+ * admin gets that list too, with the access level {@code admin} on each item, and an invoker of another owner without
+ * an ACL entry is no item of it. The list of each invoker of the tenant reads the summaries of each invoker of the
+ * current tenant. Both lists ask the access control for the access level of each item, and an invoker without an
+ * access level for the reader is no item, so that a list never shows an invoker that a read refuses.
  * <p>
  * A change examines the access level {@code edit} on its first read, before the caller compares the revision numbers,
  * so that a refusal of the access comes before a refusal of the revision number. A replace that matches nothing reads
@@ -182,17 +189,39 @@ public final class InvokerService {
 
 	/**
 	 * Lists the invokers of the OpenCelium user: the invokers that it owns, and each invoker with an ACL entry for it
-	 * or for each OpenCelium user. The order is the order of the invoker names, not case-sensitive, and the order of
-	 * the invoker keys for equal names. The list reads the summary of each invoker, not its model, and the usernames of
-	 * the owners with 1 query, so that each username is the current one. Each item has the access level that the
-	 * access control gives the OpenCelium user, and an invoker without an access level is no item, so that the list
-	 * never shows an invoker that a read refuses.
+	 * or for each OpenCelium user. The tenant admin gets this list too and not each invoker of the tenant, see
+	 * {@link #listAll}. The order is the order of the invoker names, not case-sensitive, and the order of the invoker
+	 * keys for equal names. The list reads the summary of each invoker, not its model, and the usernames of the owners
+	 * with 1 query, so that each username is the current one. Each item has the access level that the access control
+	 * gives the OpenCelium user, and an invoker without an access level is no item, so that the list never shows an
+	 * invoker that a read refuses.
 	 *
 	 * @param reader the OpenCelium user who lists
 	 * @return the invokers of the list; empty when the OpenCelium user has none
 	 */
 	List<InvokerListItem> list(UserPrincipal reader) {
-		List<InvokerSummary> summaries = invokers.findSummariesWithAccessOrderedByName(reader.userId());
+		return itemsOf(reader, invokers.findListedSummariesOrderedByName(reader.userId()));
+	}
+
+	/**
+	 * Lists each invoker of the current tenant, of each owner, also an invoker without an ACL entry for the OpenCelium
+	 * user, for the tenant admin, in the order and with the items of {@link #list}. Each item has the access level that
+	 * the access control gives the OpenCelium user who lists, which is {@code admin} for the tenant admin. The endpoint
+	 * lets no other OpenCelium user call it, and the access control would give another user no item for an invoker
+	 * without an access level.
+	 *
+	 * @param reader the tenant admin who lists
+	 * @return the invokers of the current tenant; empty when the tenant has none
+	 */
+	List<InvokerListItem> listAll(UserPrincipal reader) {
+		return itemsOf(reader, invokers.findSummariesOrderedByName());
+	}
+
+	/**
+	 * The items of a list from the summaries: the usernames of the owners with 1 query, and the access level of the
+	 * reader on each invoker from the access control. A summary without an access level for the reader gives no item.
+	 */
+	private List<InvokerListItem> itemsOf(UserPrincipal reader, List<InvokerSummary> summaries) {
 		if (summaries.isEmpty()) {
 			return List.of();
 		}
@@ -542,7 +571,7 @@ public final class InvokerService {
 	 */
 	InvokerDownload download(UserPrincipal reader, DownloadRequest request) {
 		if (request.all()) {
-			List<InvokerIdentity> identities = invokers.findIdentitiesWithAccessOrderedByName(reader.userId());
+			List<InvokerIdentity> identities = invokers.findListedIdentitiesOrderedByName(reader.userId());
 			return identities.isEmpty() ? new InvokerDownload.NoInvokers() : filesOf(reader, identities);
 		}
 		List<String> keys = List.copyOf(new LinkedHashSet<>(request.keys()));

@@ -21,18 +21,22 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
  * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A condition that
  * limits an operation to the invokers that a caller can reach is part of the method, and no caller can leave it out.
- * The upload reaches an invoker only for its owner. The list, the read of 1 invoker, the download, the change and the
- * delete reach the invokers that the access condition of the access control matches for the user ID that the caller
- * gives: the database returns nothing for an invoker without an access level, so that its model never leaves the
- * database, as for a key that no invoker has, and the write changes nothing of it. The service then asks the access
- * control for the access level of each invoker that a read gives. The 1 exception is the read and the write of the
- * ACL entries, which reach an invoker of any owner, because the service examines the access level first, with the
- * owner and the ACL entries that it reads. A read of the invoker keys and the invoker names gives only these 2 fields,
- * a read of the revision number gives only the access rule and the revision number, and a read of the summaries gives
- * only the fields of the list, so that the parts of the invokers stay in the database. A list is in the order of the
- * name keys, and the invoker key breaks a tie, so that the list and the download of all invokers have 1 order. The
- * write of the ACL entries replaces the whole list, only when the stored list is still the list that the caller read,
- * and it never changes the revision number. A change of the parts keeps the owner and the ACL entries.
+ * The upload reaches an invoker only for its owner. The read of 1 invoker, the download by invoker keys, the change and
+ * the delete reach the invokers that the access condition of the access control matches for the user ID that the
+ * caller gives: the database returns nothing for an invoker without an access level, so that its model never leaves
+ * the database, as for a key that no invoker has, and the write changes nothing of it. The service then asks the
+ * access control for the access level of each invoker that a read gives. The list and the download of all invokers
+ * reach the invokers that the list condition of the access control matches: the invokers that the user owns and the
+ * invokers with an ACL entry for the user, also for the tenant admin. Only the list of each invoker of the tenant has
+ * no condition: it reaches each invoker of the current tenant, and the service asks the access control for the access
+ * level of each item. The read and the write of the ACL entries also reach an invoker of any owner, because the
+ * service examines the access level first, with the owner and the ACL entries that it reads. A read of the invoker
+ * keys and the invoker names gives only these 2 fields, a read of the revision number gives only the access rule and
+ * the revision number, and a read of the summaries gives only the fields of the list, so that the parts of the
+ * invokers stay in the database. A list is in the order of the name keys, and the invoker key breaks a tie, so that
+ * the list and the download of all invokers have 1 order. The write of the ACL entries replaces the whole list, only
+ * when the stored list is still the list that the caller read, and it never changes the revision number. A change of
+ * the parts keeps the owner and the ACL entries.
  */
 @Repository
 class InvokerRepository {
@@ -222,37 +226,55 @@ class InvokerRepository {
 	}
 
 	/**
-	 * Reads only the invoker key and the invoker name of each invoker that the access condition of the user matches.
-	 * The database orders them by name key, which is the order of the invoker names, not case-sensitive: without a
-	 * collation it compares the name keys by their code points. The invoker key breaks a tie between 2 invokers with
-	 * the same name key of different owners.
+	 * Reads only the invoker key and the invoker name of each invoker that the list condition of the user matches: the
+	 * invokers that the user owns and the invokers with an ACL entry for the user or for each OpenCelium user, also for
+	 * the tenant admin. The database orders them by name key, which is the order of the invoker names, not
+	 * case-sensitive: without a collation it compares the name keys by their code points. The invoker key breaks a tie
+	 * between 2 invokers with the same name key of different owners.
 	 *
 	 * @param userId the ID of the OpenCelium user who lists
 	 * @return the invoker key and the invoker name of each matching invoker, in the order of the name keys; empty when
 	 *         no invoker matches
 	 */
-	List<InvokerIdentity> findIdentitiesWithAccessOrderedByName(String userId) {
+	List<InvokerIdentity> findListedIdentitiesOrderedByName(String userId) {
 		return documents
-			.findFields(InvokerDocument.class, access.accessCondition(userId), BY_NAME,
-					withSortKey(InvokerDocument.NAME))
+			.findFields(InvokerDocument.class, access.listCondition(userId), BY_NAME, withSortKey(InvokerDocument.NAME))
 			.stream()
 			.map(InvokerIdentity::of)
 			.toList();
 	}
 
 	/**
-	 * Reads only the fields of the summary of each invoker that the access condition of the user matches, with the
-	 * owner and the ACL entries. The order is the same as in {@link #findIdentitiesWithAccessOrderedByName}. Of the
-	 * operations, the database gives only their IDs, so that the requests, the responses and the bodies of the
-	 * operations stay in the database.
+	 * Reads only the fields of the summary of each invoker that the list condition of the user matches, with the owner
+	 * and the ACL entries. The order is the same as in {@link #findListedIdentitiesOrderedByName}.
 	 *
 	 * @param userId the ID of the OpenCelium user who lists
 	 * @return the summary of each matching invoker, in the order of the name keys; empty when no invoker matches
 	 */
-	List<InvokerSummary> findSummariesWithAccessOrderedByName(String userId) {
+	List<InvokerSummary> findListedSummariesOrderedByName(String userId) {
+		return summariesMatching(access.listCondition(userId));
+	}
+
+	/**
+	 * Reads the summary of each invoker of the current tenant, of each owner, as
+	 * {@link #findListedSummariesOrderedByName} does, without a condition of the access control. The caller asks the
+	 * access control for the access level of each summary.
+	 *
+	 * @return the summary of each invoker of the current tenant, in the order of the name keys; empty when the tenant has
+	 *         none
+	 */
+	List<InvokerSummary> findSummariesOrderedByName() {
+		return summariesMatching(new Criteria());
+	}
+
+	/**
+	 * Reads only the fields of the summary: the invoker name, the owner, the ACL entries, the description, the tags and
+	 * the IDs of the operations. Of the operations the database gives only their IDs, so that the requests, the
+	 * responses and the bodies of the operations stay in the database.
+	 */
+	private List<InvokerSummary> summariesMatching(Criteria condition) {
 		return documents
-			.findFields(InvokerDocument.class, access.accessCondition(userId), BY_NAME,
-					withSortKey(InvokerStorageMapping.summaryFields()))
+			.findFields(InvokerDocument.class, condition, BY_NAME, withSortKey(InvokerStorageMapping.summaryFields()))
 			.stream()
 			.map(InvokerStorageMapping::toSummary)
 			.toList();

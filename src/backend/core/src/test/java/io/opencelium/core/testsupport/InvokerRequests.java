@@ -18,10 +18,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
- * request, the list of the invokers with the owner and the access level of each item, the read of an invoker by its
- * invoker key, the read of the owner and the ACL entries of an invoker, the change of 1 ACL entry of an invoker, the
- * download of invokers by their invoker keys, the change of the full invoker, of 1 operation and of some parts, the
- * delete of 1 invoker or of a list of invokers, and the check of an invoker file.
+ * request, the list of the invokers, also with a query, with the owner and the access level of each item, the read of
+ * an invoker by its invoker key, the read of the owner and the ACL entries of an invoker, the change of 1 ACL entry of
+ * an invoker, the download of invokers by their invoker keys, the change of the full invoker, of 1 operation and of
+ * some parts, the delete of 1 invoker or of a list of invokers, and the check of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -41,6 +41,9 @@ public final class InvokerRequests {
 
 	/** The query parameter of an upload that permits a file to replace an invoker of the owner. */
 	public static final String REPLACE_QUERY = "replace=true";
+
+	/** The query parameter of a list that asks for each invoker of the tenant, which only the tenant admin gets. */
+	public static final String ALL_QUERY = "all=true";
 
 	/** The media type of a JSON merge patch, a body of the change of some parts of an invoker. */
 	public static final MediaType MERGE_PATCH_JSON = MediaType.parseMediaType("application/merge-patch+json");
@@ -100,6 +103,16 @@ public final class InvokerRequests {
 	/** A list of the invokers of the OpenCelium user, with the session JWT as the bearer token. */
 	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
 		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A list of the invokers as {@link #list} sends it, with the query, for example {@value #ALL_QUERY} or
+	 * {@code all=false}.
+	 *
+	 * @param query the query of the URL without the {@code ?}; the values must need no URL escape
+	 */
+	public static MvcTestResult listWithQuery(MockMvcTester mvc, String sessionJwt, String query) {
+		return mvc.get().uri(PATH + "?" + query).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
 
 	/**
