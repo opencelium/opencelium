@@ -61,7 +61,10 @@ All parts are in `core`. Only core takes an upload and has MongoDB. `common` hol
    - Option a: source subsampling: the reader reads each n-th pixel, to a long side of 512 to 1023 pixels.
    - Option b: a full decode, with a fixed limit of parallel decodes.
    - Option c: a full decode without a limit.
-   Recommended: option a. The PNG and JPEG readers of the JDK support it. The largest raster is approximately 4 MB, so no lock and no queue is necessary.
+   Recommended: options a and b together.
+   - The PNG and JPEG readers of the JDK support source subsampling, so the largest raster in the Java heap is approximately 4 MB.
+   - Subsampling does not limit the memory outside the Java heap. For a JPEG file with more than 1 scan, the decoder keeps the coefficients of the whole image. At 4096 × 4096 that is approximately 96 MB, also for a file of 314 bytes.
+   - The limit of parallel decodes of ICO-04 keeps that memory small, and an upload that waits too long gets 503.
 
 6. **The error of an unknown subject.** Which error code does a 404 of the endpoint give?
    - Option a: 1 code `icon-not-found` for an unknown kind, an unknown subject, a subject without access and a subject without an icon.
@@ -71,7 +74,7 @@ All parts are in `core`. Only core takes an upload and has MongoDB. `common` hol
 ## Interfaces and contracts
 **The API of `core.icon`.** 1 service with these operations, by responsibility:
 - For the endpoint: set, remove and read the icon of a kind and an ID of the path, for the user ID of the sender. The service asks the access contract first. The set reads the stream and the media type only after it.
-- The result of a set is a result type: the fingerprint, no subject, too large, or not supported. The service applies the limits of the spec.
+- The result of a set is a result type: the fingerprint, no subject, too large, not supported, or busy. The service applies the limits of the spec.
 - For the features of the subjects: read the fingerprint of 1 subject or of a list of subjects of 1 kind, without a PNG. Delete the icon of 1 subject or of a list.
 
 **The access contract.** 1 implementation for each kind. It gets the user ID of the sender, the ID from the path and the operation (read or change). It gives the subject ID, for example the user ID for `me`, or no subject (404). It refuses an access level that is too low through the access control (decisions 41 and 23).
@@ -88,6 +91,7 @@ All parts are in `core`. Only core takes an upload and has MongoDB. `common` hol
 | 415 | `unsupported-icon` | ICO-03 |
 | 404 | `icon-not-found` | ICO-05, ICO-08, ICO-09 |
 | 403 | `access-denied` | ICO-08, ICO-09 |
+| 503 | `icons-busy` | ICO-04 |
 
 **The storage.** The `icons` collection holds tenant documents on the tenant-document access (decisions 15 and 16). A document holds the document ID of plan decision 3, the tenant ID, the PNG as binary data and the fingerprint.
 
@@ -100,7 +104,7 @@ All parts are in `core`. Only core takes an upload and has MongoDB. `common` hol
 | ICO-01 | — | The fingerprint in the list and the read, the revision number, the log output |
 | ICO-02 | The clean copy: the size, the aspect ratio, no EXIF, the orientation, the first frame, the transparency | 1 upload gives a PNG of 256 × 128 |
 | ICO-03 | GIF, SVG, WebP, CMYK JPEG, a damaged file, a JPEG as `image/png`, another media type | The old icon stays |
-| ICO-04 | 4097 pixels, without a decode | 5,242,881 bytes, with and without `Content-Length`; the old icon stays |
+| ICO-04 | 4097 pixels, without a decode; a decode that waits too long | 5,242,881 bytes, with and without `Content-Length`; the old icon stays |
 | ICO-05 | — | The PNG, the `ETag`, 404 without an icon and for an unknown kind |
 | ICO-06 | — | 204 also without an icon, then 404 |
 | ICO-07 | — | The delete of 1 and of a list, a replace, a change, the download |
@@ -127,6 +131,7 @@ All parts are in `core`. Only core takes an upload and has MongoDB. `common` hol
 | A compressed chunk of a PNG file, a text or a colour profile, inflates to a large size. | The PNG reader ignores the metadata, so it inflates no such chunk. A test file with a large chunk shows it. |
 | A colour profile of a JPEG file gives wrong colours. | The clean copy changes a JPEG image to sRGB. It drops a PNG colour profile. |
 | The EXIF segment is damaged. | The clean copy does not turn the image and refuses nothing (plan decision 1). |
+| A JPEG file with more than 1 scan makes the decoder keep approximately 96 MB outside the Java heap, and many parallel uploads stop core. | Core decodes only a limited number of uploads at the same time (ICO-04, plan decision 5). |
 | A JPEG file holds a second frame header that the header check does not see, with a larger size. | The header check searches each marker as the decoder does, so it finds the same frame header. As a second guard, core also compares the size that the decoder reads with the limit, before the decode (ICO-04). |
 | A JPEG file repeats its scans, and each scan adds the time of a full pass over the image. | Core counts the scans before the decode and refuses a file above the limit of the spec (ICO-03). The count finds the markers as the decoder does. A reserved marker code makes the file damaged (ICO-03), because inside the scan data the decoder skips such a code and runs the scans behind it. |
 

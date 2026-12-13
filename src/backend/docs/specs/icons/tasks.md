@@ -11,6 +11,16 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 2: feat(core): turn, strip and subsample the image of an icon
 - **Criteria:** ICO-02. **Status:** done
 
+## Task 2a: feat(core): limit the parallel decodes of icon uploads
+- **Criteria:** ICO-04 (the wait case)
+- **Read:** plan: decision 5, Interfaces and contracts (the error codes), Risks
+- **Function:** Many parallel icon uploads cannot use all the memory of core. Core decodes only a limited number of uploads at the same time, and an upload that waits too long gets 503 `icons-busy`; the old icon stays.
+- **Tests:** `IconImagesTest` (unit, extended), `IconUploadIntegrationTest` (full application, extended)
+- **Hand test:** 1. Make a progressive JPEG of 4096 × 4096 pixels with 30 scans. 2. Send it 20 times at the same time with `PUT /api/icons/users/me`. 3. Expected: some responses are 200, the others 503 `icons-busy`, and core grows by less than 300 MB of memory.
+- **Size:** approximately 80 lines
+- **Depends on:** 2
+- **Status:** open
+
 ## Task 3: feat(core): set, read and remove the icon of an invoker
 - **Criteria:** ICO-01, ICO-05, ICO-06, ICO-07, ICO-08
 - **Read:** plan: Modules and packages, decision 2, Interfaces and contracts, Risks; architecture: 3.4, decisions 40, 41
