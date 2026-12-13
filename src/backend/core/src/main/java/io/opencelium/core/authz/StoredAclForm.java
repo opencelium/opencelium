@@ -3,12 +3,15 @@ package io.opencelium.core.authz;
 import java.util.Arrays;
 import java.util.Optional;
 
+import io.opencelium.common.acl.AccessLevel;
+
 /**
  * The names of the stored form of the owner and the ACL entries in the document of a resource with an ACL. The document
  * holds the user ID of the owner in {@value #OWNER} and a list of entries in {@value #ACL}. An entry holds the subject
  * kind in {@value #KIND}, the user ID of an entry for 1 OpenCelium user in {@value #USER_ID}, and the access level in
- * {@value #LEVEL}. The access control owns the names, so that its query condition and the code of each feature that
- * reads or writes the entries use 1 set of names, and a resource of another feature has the same stored form.
+ * {@value #LEVEL} as the text of {@link #storedLevel}. The access control owns the names and the texts, so that its
+ * query condition and the code of each feature that reads or writes the entries use 1 set of them, and a resource of
+ * another feature has the same stored form.
  */
 public final class StoredAclForm {
 
@@ -28,6 +31,32 @@ public final class StoredAclForm {
 	public static final String LEVEL = "level";
 
 	private StoredAclForm() {
+	}
+
+	/**
+	 * The stored text of an access level: a fixed text in lower case and never the name of a constant, so that a rename
+	 * in the access-control model changes no stored entry. The switch has no default branch, so an access level without
+	 * a text does not compile.
+	 *
+	 * @param level an access level
+	 * @return the text that a stored entry holds in {@value #LEVEL}
+	 */
+	public static String storedLevel(AccessLevel level) {
+		return switch (level) {
+			case VIEW -> "view";
+			case EXECUTE -> "execute";
+			case EDIT -> "edit";
+			case DELETE -> "delete";
+			case ADMIN -> "admin";
+		};
+	}
+
+	/**
+	 * @param stored the text of a stored entry in {@value #LEVEL}; can be {@code null}
+	 * @return the access level with the text; nothing for a text that no access level has
+	 */
+	public static Optional<AccessLevel> levelOfStored(String stored) {
+		return Arrays.stream(AccessLevel.values()).filter(level -> storedLevel(level).equals(stored)).findFirst();
 	}
 
 	/**

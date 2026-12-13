@@ -1,7 +1,6 @@
 package io.opencelium.core.invoker.store;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
 
@@ -22,14 +21,12 @@ import static io.opencelium.core.authz.StoredAclForm.USER_ID;
  * The stored form of the owner and the ACL entries of an invoker. The field {@value InvokerDocument#OWNER} holds the ID
  * of the owner. The field {@value InvokerDocument#ACL} is a list, and each entry of it has the subject kind in
  * {@value StoredAclForm#KIND}, the ID of the OpenCelium user in {@value StoredAclForm#USER_ID} for an entry of 1 user,
- * and the access level in {@value StoredAclForm#LEVEL}. The names of the fields and the texts of the subject kinds are
- * those of the access control, which also gives the access rule as a query condition on this form. The access level is
- * kept as a fixed text that this class holds, in lower case, and never as the name of a constant of the access-control
- * model, so that a rename in the model changes no stored entry. The access levels are
- * {@code view}, {@code execute}, {@code edit}, {@code delete} and {@code admin}. The class also builds the stored list
- * for the set or the removal of the entry of 1 OpenCelium user, or of the entry for each OpenCelium user, from the
- * stored list that a read gave: it keeps each other entry exactly as stored, so that the list is equal to the stored
- * list in each field and in its order until another write changes it.
+ * and the access level in {@value StoredAclForm#LEVEL}. The names of the fields, the texts of the subject kinds and the
+ * texts of the access levels are those of the access control, which also gives the access rule as a query condition on
+ * this form. The access levels are {@code view}, {@code execute}, {@code edit}, {@code delete} and {@code admin}. The
+ * class also builds the stored list for the set or the removal of the entry of 1 OpenCelium user, or of the entry for
+ * each OpenCelium user, from the stored list that a read gave: it keeps each other entry exactly as stored, so that the
+ * list is equal to the stored list in each field and in its order until another write changes it.
  */
 final class AclStorageMapping {
 
@@ -146,11 +143,12 @@ final class AclStorageMapping {
 	}
 
 	private static Document userEntry(String userId, AccessLevel level) {
-		return new Document(KIND, SubjectKind.USER.stored()).append(USER_ID, userId).append(LEVEL, storedText(level));
+		return new Document(KIND, SubjectKind.USER.stored()).append(USER_ID, userId)
+			.append(LEVEL, StoredAclForm.storedLevel(level));
 	}
 
 	private static Document everyoneEntry(AccessLevel level) {
-		return new Document(KIND, SubjectKind.EVERYONE.stored()).append(LEVEL, storedText(level));
+		return new Document(KIND, SubjectKind.EVERYONE.stored()).append(LEVEL, StoredAclForm.storedLevel(level));
 	}
 
 	private static boolean isEntryOfUser(Document entry, String userId) {
@@ -179,22 +177,7 @@ final class AclStorageMapping {
 	}
 
 	private static AccessLevel level(String stored) {
-		return Arrays.stream(AccessLevel.values()).filter(level -> storedText(level).equals(stored)).findFirst()
-			.orElseThrow(AclStorageMapping::unreadable);
-	}
-
-	/**
-	 * The stored text of an access level. The switch has no default branch, so an access level without a text does not
-	 * compile.
-	 */
-	private static String storedText(AccessLevel level) {
-		return switch (level) {
-			case VIEW -> "view";
-			case EXECUTE -> "execute";
-			case EDIT -> "edit";
-			case DELETE -> "delete";
-			case ADMIN -> "admin";
-		};
+		return StoredAclForm.levelOfStored(stored).orElseThrow(AclStorageMapping::unreadable);
 	}
 
 	private static IllegalStateException unreadable() {

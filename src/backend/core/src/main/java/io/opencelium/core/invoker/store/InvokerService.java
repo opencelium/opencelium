@@ -75,12 +75,13 @@ import io.opencelium.core.user.UsernameLookup;
  * <p>
  * The list, the read for the access level {@code view}, the download, the read for the access level {@code edit}, the
  * replace, the delete, the read of the owner and the ACL entries, and the set and the removal of 1 ACL entry reach the
- * invoker of another owner. The reads, the download by invoker keys, the replace and the delete find the invokers with
- * the access condition of the access control, so that the database returns or changes an invoker only for an
- * OpenCelium user with an access level on it. The read of 1 invoker then reads the owner and the ACL entries once and
- * asks the access control for the access level that the operation needs. An OpenCelium user without an access level
- * gets the same result as for a key that no invoker has, and an access level that is too low gets the refusal of the
- * access control.
+ * invoker of another owner. The reads and the download by invoker keys find the invokers with the access condition of
+ * the access control, so that the database returns an invoker only for an OpenCelium user with an access level on it.
+ * The replace and the delete find them with the access condition for the access level {@code edit} or {@code delete},
+ * so that the database changes an invoker only for an OpenCelium user who still has that access level in the write. The
+ * read of 1 invoker then reads the owner and the ACL entries once and asks the access control for the access level that
+ * the operation needs. An OpenCelium user without an access level gets the same result as for a key that no invoker
+ * has, and an access level that is too low gets the refusal of the access control.
  * <p>
  * The list and the download of all invokers find the invokers with the list condition of the access control: the
  * invokers that the user owns and the invokers with an ACL entry for the user or for each OpenCelium user. The tenant
@@ -107,8 +108,10 @@ import io.opencelium.core.user.UsernameLookup;
  * and asks the access control for the access level of each, before it deletes. A list with a key without an access
  * level gets the result with these keys only, also when other keys have an access level that is too low. Else a list
  * with a key whose access level is below {@code delete} gets the refusal of the access control, which names each such
- * key. In both cases the service deletes nothing. Else 1 conditional delete with the access condition removes the
- * invokers of the list.
+ * key. In both cases the service deletes nothing. Else 1 conditional delete removes the invokers of the list on which
+ * the OpenCelium user still has the access level {@code delete}. A delete of 1 invoker that matches nothing reads the
+ * access rule again, as a replace does, so an access level that dropped below {@code delete} gives the refusal of the
+ * access control.
  * <p>
  * An invoker has 1 ACL entry or less for each OpenCelium user, and 1 entry or less for all OpenCelium users of the
  * tenant, which also gives its access level to an OpenCelium user that core adds later. The set and the
@@ -549,23 +552,30 @@ public final class InvokerService {
 	/**
 	 * Deletes the invoker with the key in 1 conditional delete, only when the sender has the access level
 	 * {@link AccessLevel#DELETE} on it. The service reads the owner and the ACL entries first and asks the access
-	 * control, as the change does, and the delete carries the access condition. After the invoker, it deletes the icon
-	 * of the invoker.
+	 * control, as the change does, and the delete carries the access condition with the access level {@code delete}.
+	 * When the delete matches nothing, a new examination tells whether the invoker is gone or the sender has no access
+	 * level on it any more, or its access level dropped below {@code delete}. After the invoker, it deletes the icon of
+	 * the invoker.
 	 *
 	 * @param sender the OpenCelium user who deletes
 	 * @param key    the invoker key
 	 * @return {@code true} when the service deleted the invoker; {@code false} when no invoker of the current tenant
 	 *         has the key, when the sender has no access level on it, and when another delete removed it first
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the invoker is below
-	 *                                       {@link AccessLevel#DELETE}; the service deletes nothing
+	 *                                       {@link AccessLevel#DELETE}, also when it dropped below it after the first
+	 *                                       examination; the service deletes nothing
 	 */
 	public boolean delete(UserPrincipal sender, String key) {
-		boolean deleted = findWithLevel(sender.userId(), key, AccessLevel.DELETE).isPresent()
-				&& invokers.deleteWithAccessByKeys(sender.userId(), List.of(key)) > 0;
-		if (deleted) {
-			icons.delete(IconKind.INVOKERS, key);
+		if (findWithLevel(sender.userId(), key, AccessLevel.DELETE).isEmpty()) {
+			return false;
 		}
-		return deleted;
+		if (invokers.deleteWithAccessByKeys(sender.userId(), List.of(key)) == 0) {
+			// Throws when the access level of the sender dropped below delete after the first examination.
+			findWithLevel(sender.userId(), key, AccessLevel.DELETE);
+			return false;
+		}
+		icons.delete(IconKind.INVOKERS, key);
+		return true;
 	}
 
 	/**
@@ -578,9 +588,10 @@ public final class InvokerService {
 	 * the sender asked, and the result is the same.
 	 * <p>
 	 * Then it deletes the icons. When the conditional delete deleted as many invokers as the list has keys, it deletes
-	 * the icon of each key. When it deleted fewer, an invoker of the list can stay, because the sender lost its access
-	 * level between the examination and the delete, so the service reads which keys an invoker of the tenant still has,
-	 * of any owner, and deletes only the icons of the other keys. An invoker that stays keeps its icon.
+	 * the icon of each key. When it deleted fewer, an invoker of the list can stay, because the access level of the
+	 * sender dropped below {@code delete} or ended between the examination and the delete, so the service reads which
+	 * keys an invoker of the tenant still has, of any owner, and deletes only the icons of the other keys. An invoker
+	 * that stays keeps its icon.
 	 *
 	 * @param sender the OpenCelium user who deletes
 	 * @param keys   the invoker keys

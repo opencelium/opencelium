@@ -13,6 +13,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
+import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -23,10 +24,12 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The invokers collection, limited to the invokers of the current tenant: each operation goes through the
  * tenant-document access, so an invoker of another tenant looks like an invoker that does not exist. A condition that
  * limits an operation to the invokers that a caller can reach is part of the method, and no caller can leave it out.
- * The upload reaches an invoker only for its owner. The read of 1 invoker, the download by invoker keys, the change and
- * the delete reach the invokers that the access condition of the access control matches for the user ID that the
- * caller gives: the database returns nothing for an invoker without an access level, so that its model never leaves
- * the database, as for a key that no invoker has, and the write changes nothing of it. The service then asks the
+ * The upload reaches an invoker only for its owner. The read of 1 invoker and the download by invoker keys reach the
+ * invokers that the access condition of the access control matches for the user ID that the caller gives: the database
+ * returns nothing for an invoker without an access level, so that its model never leaves the database, as for a key
+ * that no invoker has. The change and the delete reach only the invokers on which the user has the access level
+ * {@code edit} or {@code delete}, so that the database examines the access level in the write itself and an ACL entry
+ * that another write lowered after the examination of the service gives no write. The service then asks the
  * access control for the access level of each invoker that a read gives. The list and the download of all invokers
  * reach the invokers that the list condition of the access control matches: the invokers that the user owns and the
  * invokers with an ACL entry for the user, also for the tenant admin. Only the list of each invoker of the tenant has
@@ -108,8 +111,10 @@ class InvokerRepository {
 
 	/**
 	 * Replaces the invoker name, the name key, the revision and the parts of the invoker with the key, in 1 conditional
-	 * update: only when the access condition of the user matches the invoker and its stored revision is the revision
-	 * that the caller read. The owner and the ACL entries stay, so that the invoker names of its owner stay unique.
+	 * update: only when the user has the access level {@link AccessLevel#EDIT} on the invoker and its stored revision
+	 * is the revision that the caller read. A share does not change the revision, so the condition on the access level
+	 * is what refuses an ACL entry that another write lowered after the examination. The owner and the ACL entries
+	 * stay, so that the invoker names of its owner stay unique.
 	 *
 	 * @param userId   the ID of the OpenCelium user who changes the invoker
 	 * @param key      the invoker key
@@ -117,8 +122,9 @@ class InvokerRepository {
 	 * @param name     the new invoker name
 	 * @param nameKey  the name key of the new invoker name
 	 * @param parts    the new parts of the invoker, in the stored form of the invoker model
-	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker has the key, when the user has
-	 *         no access level on it, and when its stored revision is not the revision that the caller read
+	 * @return {@code true} when the invoker is replaced; {@code false} when no invoker has the key, when the access
+	 *         level of the user on it is below {@code edit} or missing, and when its stored revision is not the
+	 *         revision that the caller read
 	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the name key
 	 *                                                       is the name key of another invoker of its owner; nothing
 	 *                                                       is replaced
@@ -126,8 +132,8 @@ class InvokerRepository {
 	boolean replaceWithAccess(String userId, String key, long revision, String name, String nameKey,
 			Document parts) {
 		return documents.update(InvokerDocument.class,
-				new Criteria().andOperator(where(InvokerDocument.ID).is(key), access.accessCondition(userId),
-						where(InvokerDocument.REVISION).is(revision)),
+				new Criteria().andOperator(where(InvokerDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EDIT), where(InvokerDocument.REVISION).is(revision)),
 				contentChange(name, nameKey, revision + 1, parts)) > 0;
 	}
 
@@ -333,17 +339,19 @@ class InvokerRepository {
 	}
 
 	/**
-	 * Deletes the invokers among the keys that the access condition of the user matches, in 1 conditional delete: the
-	 * invokers without an access level for the user and the keys that no invoker has stay out of it.
+	 * Deletes the invokers among the keys on which the user has the access level {@link AccessLevel#DELETE}, in 1
+	 * conditional delete: the invokers with a lower access level or none for the user and the keys that no invoker has
+	 * stay out of it.
 	 *
 	 * @param userId the ID of the OpenCelium user who deletes
 	 * @param keys   the invoker keys
 	 * @return the number of deleted invokers; less than the number of keys for a key that no invoker has, for an
-	 *         invoker without an access level for the user, and for an invoker that another delete removed first
+	 *         invoker on which the access level of the user is below {@code delete} or missing, and for an invoker that
+	 *         another delete removed first
 	 */
 	long deleteWithAccessByKeys(String userId, Collection<String> keys) {
-		return documents.delete(InvokerDocument.class,
-				new Criteria().andOperator(where(InvokerDocument.ID).in(keys), access.accessCondition(userId)));
+		return documents.delete(InvokerDocument.class, new Criteria().andOperator(where(InvokerDocument.ID).in(keys),
+				access.accessCondition(userId, AccessLevel.DELETE)));
 	}
 
 }

@@ -1,5 +1,7 @@
 package io.opencelium.core.authz;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -25,7 +27,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The access rule has 2 forms here: the access level of 1 OpenCelium user on 1 resource, which {@link #levelOf} and
  * {@link #require} give from the owner and the ACL entries that a feature read, and the condition of a query that
  * finds the resources with an access level for the OpenCelium user, which {@link #accessCondition} gives. A feature
- * uses these and holds no copy of the rule, so that a list never shows a resource that a read refuses.
+ * uses these and holds no copy of the rule, so that a list never shows a resource that a read refuses. A conditional
+ * write carries the condition with the access level of its operation, so that an ACL entry that another write lowers
+ * after the examination gives no write.
  * <p>
  * The rule "tenant admin" adds the access level admin on each resource of the tenant to the access level from the
  * owner and the ACL entries, in both forms. It applies to the OpenCelium user of the current request only: the login
@@ -96,11 +100,12 @@ public final class ResourceAccess {
 	}
 
 	/**
-	 * The access rule as the condition of a query on the stored form of a resource, for a read, a change or a delete of
-	 * the resources that an OpenCelium user can use. It matches the resources for which {@link #levelOf} gives an access
-	 * level: the condition {@link #listCondition}, and for the tenant admin each resource. The condition has no tenant
-	 * clause: the tenant-document access of the query adds it. It gives no access level, so a caller that needs one
-	 * reads the owner and the ACL entries of each resource and asks {@link #levelOf}.
+	 * The access rule as the condition of a query on the stored form of a resource, for a read of the resources that an
+	 * OpenCelium user can use. A conditional write uses {@link #accessCondition(String, AccessLevel)}. It matches the
+	 * resources for which {@link #levelOf} gives an access level: the condition {@link #listCondition}, and for the
+	 * tenant admin each resource. The condition has no tenant clause: the tenant-document access of the query adds it.
+	 * It gives no access level, so a caller that needs one reads the owner and the ACL entries of each resource and
+	 * asks {@link #levelOf}.
 	 *
 	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
 	 * @return the condition of the query
@@ -108,6 +113,37 @@ public final class ResourceAccess {
 	public Criteria accessCondition(String userId) {
 		Objects.requireNonNull(userId, "userId");
 		return passesTenantAdmin(userId) ? new Criteria() : listCondition(userId);
+	}
+
+	/**
+	 * The access rule as the condition of a conditional write on the stored form of a resource, for an operation that
+	 * needs an access level. It matches the resources on which {@link #levelOf} gives an access level that contains the
+	 * needed one: the resources that the OpenCelium user owns, each resource with an ACL entry for that user or for each
+	 * OpenCelium user of the tenant whose access level contains the needed one, and for the tenant admin each resource.
+	 * The database examines the access level in the write itself, so an ACL entry that another write lowers or removes
+	 * after the examination of the service makes the write match nothing. An entry with an unknown stored access level
+	 * matches nothing. The condition has no tenant clause: the tenant-document access of the query adds it.
+	 *
+	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
+	 * @param needed the access level that the operation needs
+	 * @return the condition of the query
+	 */
+	public Criteria accessCondition(String userId, AccessLevel needed) {
+		Objects.requireNonNull(userId, "userId");
+		Objects.requireNonNull(needed, "needed");
+		if (passesTenantAdmin(userId)) {
+			return new Criteria();
+		}
+		List<String> containing = Arrays.stream(AccessLevel.values())
+			.filter(level -> level.contains(needed))
+			.map(StoredAclForm::storedLevel)
+			.toList();
+		return new Criteria().orOperator(where(StoredAclForm.OWNER).is(userId),
+				where(StoredAclForm.ACL).elemMatch(where(StoredAclForm.KIND).is(SubjectKind.USER.stored())
+					.and(StoredAclForm.USER_ID).is(userId)
+					.and(StoredAclForm.LEVEL).in(containing)),
+				where(StoredAclForm.ACL).elemMatch(where(StoredAclForm.KIND).is(SubjectKind.EVERYONE.stored())
+					.and(StoredAclForm.LEVEL).in(containing)));
 	}
 
 	/**
