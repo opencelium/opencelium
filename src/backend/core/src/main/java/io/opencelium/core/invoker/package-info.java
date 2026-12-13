@@ -53,10 +53,13 @@
  * entry, which the users feature finds by its username or its email, and it refuses an entry for the owner. An entry
  * for each OpenCelium user has no such user. It writes 1 log line for each change of an entry. They use the entry of
  * {@code store}.</li>
+ * <li>{@code icon}, no entry for another part: the access rule of the icons of the invokers, which the icons feature
+ * asks: an OpenCelium user with the access level {@code view} reads the icon of an invoker, and an OpenCelium user
+ * with the access level {@code edit} sets and removes it. It uses the entry of {@code store}.</li>
  * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "settings", "tenant",
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "icon", "settings", "tenant",
 		"user::username-lookup" })
 package io.opencelium.core.invoker;
 

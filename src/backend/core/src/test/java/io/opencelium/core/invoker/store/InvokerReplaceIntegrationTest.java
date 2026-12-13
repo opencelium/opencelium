@@ -41,6 +41,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.InvokerChanges;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -204,7 +205,8 @@ class InvokerReplaceIntegrationTest {
 
 		assertThat(read).as("the read of the invoker with the number").hasStatusOk();
 		JSONAssert.assertEquals("the JSON form of the invoker with the number",
-				InvokerFiles.exampleJsonForm().replace("\"name\": \"" + DESK + "\"", "\"name\": \"" + DESK + "_2\""),
+				InvokerChanges.withIcon(InvokerFiles.exampleJsonForm()
+					.replace("\"name\": \"" + DESK + "\"", "\"name\": \"" + DESK + "_2\""), null),
 				LoginRequests.bodyOf(read), JSONCompareMode.STRICT);
 	}
 
@@ -247,7 +249,8 @@ class InvokerReplaceIntegrationTest {
 		assertThat(stored.get("nameKey")).as("the name key").isEqualTo("example desk");
 		MvcTestResult read = InvokerRequests.read(mvc, user.sessionJwt(), key);
 		assertThat(read).as("the read of the replaced invoker").hasStatusOk();
-		JSONAssert.assertEquals("the JSON form of the new file", trackerJsonFormNamed(DESK), LoginRequests.bodyOf(read),
+		JSONAssert.assertEquals("the JSON form of the new file",
+				InvokerChanges.withIcon(trackerJsonFormNamed(DESK), null), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
 	}
 

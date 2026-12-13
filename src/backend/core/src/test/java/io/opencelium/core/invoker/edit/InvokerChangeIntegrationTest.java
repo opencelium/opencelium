@@ -55,9 +55,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The owner changes the full invoker with {@code PUT /api/invokers/{key}}: the body is the JSON form that the read gives,
  * with changes, and the header {@code If-Match} gives the revision number of the read. The response has the status code
- * 200, the JSON form of the changed invoker, and the next revision number in the header {@code ETag}; the next read
- * gives the same. Each change adds 1 to the revision number. Core does not use the fields {@code key}, {@code owner}
- * and {@code icon}, and the sample body of each request and response.
+ * 200, the JSON form of the changed invoker without the field {@code icon}, and the next revision number in the header
+ * {@code ETag}; the next read gives the same, with the field {@code icon}, which is {@code null} for an invoker without
+ * an icon. Each change adds 1 to the revision number. Core does not use the fields {@code key}, {@code owner} and
+ * {@code icon}, and the sample body of each request and response.
  * <p>
  * A change whose revision number is not the stored one gets 412 and {@code revision-mismatch}, also a weak entity tag
  * and a change after an upload with replace. A change without {@code If-Match}, or with {@code *}, gets 428 and
@@ -121,10 +122,12 @@ class InvokerChangeIntegrationTest {
 		assertThat(change).as("the change").hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(change.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag of the change")
 			.containsExactly("\"2\"");
-		JSONAssert.assertEquals(changed, LoginRequests.bodyOf(change), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(InvokerChanges.withoutIcon(changed), LoginRequests.bodyOf(change),
+				JSONCompareMode.STRICT);
 		InvokerChanges.Read after = InvokerChanges.read(mvc, owner, key);
 		assertThat(after.etag()).as("the header ETag of the next read").isEqualTo("\"2\"");
-		JSONAssert.assertEquals(LoginRequests.bodyOf(change), after.body(), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(InvokerChanges.withIcon(LoginRequests.bodyOf(change), null), after.body(),
+				JSONCompareMode.STRICT);
 	}
 
 	/** Only a change of the full invoker adds and removes an operation, so the body gives the new list. */
@@ -148,7 +151,8 @@ class InvokerChangeIntegrationTest {
 		MvcTestResult change = InvokerRequests.change(mvc, owner.sessionJwt(), key, read.etag(), changed);
 
 		assertThat(change).as("the change").hasStatusOk();
-		JSONAssert.assertEquals(changed, LoginRequests.bodyOf(change), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(InvokerChanges.withoutIcon(changed), LoginRequests.bodyOf(change),
+				JSONCompareMode.STRICT);
 		InvokerChanges.Read after = InvokerChanges.read(mvc, owner, key);
 		assertThat(JsonPath.<List<String>>read(after.body(), "$.operations[*].id")).as("the operation IDs")
 			.containsExactly("getTicket", "listTickets");
@@ -177,8 +181,10 @@ class InvokerChangeIntegrationTest {
 		MvcTestResult change = InvokerRequests.change(mvc, owner.sessionJwt(), key, read.etag(), jsonForm.toString());
 
 		assertThat(change).as("the change").hasStatusOk();
-		JSONAssert.assertEquals(expected, LoginRequests.bodyOf(change), JSONCompareMode.STRICT);
-		JSONAssert.assertEquals(expected, InvokerChanges.read(mvc, owner, key).body(), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(InvokerChanges.withoutIcon(expected), LoginRequests.bodyOf(change),
+				JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(InvokerChanges.withIcon(expected, null), InvokerChanges.read(mvc, owner, key).body(),
+				JSONCompareMode.STRICT);
 		InvokerChanges.assertUnchanged(mvc, owner, trackerKey, tracker);
 		assertThat(InvokerRequests.read(mvc, other.sessionJwt(), key)).as("the read by the other OpenCelium user")
 			.hasStatus(HttpStatus.NOT_FOUND);

@@ -22,4 +22,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload an invoker and send a PNG with `PUT /api/icons/invokers/{key}`. 2. `GET /api/invokers` shows the fingerprint in `icon`. 3. Share the invoker at `view` with user B; B sends a PNG. 4. Delete the invoker and `GET /api/icons/invokers/{key}`. 5. Expected: B gets 403, and the last read gets 404.
 - **Size:** approximately 300 lines
 - **Depends on:** 1
-- **Status:** open
+- **Status:** in work

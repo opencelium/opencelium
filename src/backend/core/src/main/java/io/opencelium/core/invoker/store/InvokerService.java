@@ -110,7 +110,8 @@ import io.opencelium.core.user.UsernameLookup;
  * The operations {@link #readForEdit}, {@link #revisionForEdit}, {@link #replace}, {@link #delete} and
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #readAccess},
  * {@link #setUserEntry}, {@link #removeUserEntry}, {@link #setEveryoneEntry} and {@link #removeEveryoneEntry} are
- * public, because the part {@code access} uses them. The other operations are for the endpoints of this part.
+ * public, because the part {@code access} uses them. The operations {@link #existsForView} and {@link #existsForEdit}
+ * are public, because the part {@code icon} uses them. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -266,6 +267,38 @@ public final class InvokerService {
 	 */
 	Optional<InvokerWithRevision> readForView(UserPrincipal reader, String key) {
 		return readWithAccess(reader, key, AccessLevel.VIEW);
+	}
+
+	/**
+	 * Tells whether the invoker exists for an OpenCelium user who needs the access level {@link AccessLevel#VIEW}, for
+	 * a caller that has only the user ID of the sender. The read gives the owner and the ACL entries and no part of the
+	 * invoker.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request
+	 * @param key    the invoker key
+	 * @return {@code true} when the user has an access level on the invoker; {@code false} when no invoker of the
+	 *         current tenant has the key and when the user has no access level on the invoker, so that the caller
+	 *         cannot tell the 2 cases apart
+	 */
+	public boolean existsForView(String userId, String key) {
+		throw new UnsupportedOperationException("not implemented");
+	}
+
+	/**
+	 * Tells whether the invoker exists for an OpenCelium user who needs the access level {@link AccessLevel#EDIT}, for
+	 * a caller that has only the user ID of the sender. The read gives the owner and the ACL entries and no part of the
+	 * invoker.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request
+	 * @param key    the invoker key
+	 * @return {@code true} when the access level of the user on the invoker contains {@link AccessLevel#EDIT};
+	 *         {@code false} when no invoker of the current tenant has the key and when the user has no access level on
+	 *         the invoker, so that the caller cannot tell the 2 cases apart
+	 * @throws ResourceAccessDeniedException when the access level of the user on the invoker is below
+	 *                                       {@link AccessLevel#EDIT}
+	 */
+	public boolean existsForEdit(String userId, String key) {
+		throw new UnsupportedOperationException("not implemented");
 	}
 
 	private Optional<InvokerWithRevision> readWithAccess(UserPrincipal reader, String key, AccessLevel needed) {
