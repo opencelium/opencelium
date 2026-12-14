@@ -23,7 +23,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 4. A value in the secret storage stays in the secret storage. The value of an item that the invoker marks as `protected` moves into it. A new text follows the access of its item.
 5. Core deletes each replaced or removed `protected` value from the secret storage. It also removes each value of an item that the invoker does not accept.
 6. A change of the values needs the access level `view` on the invoker, the same as a make. Without it, the status code is 404.
-7. For `tlsCertificateCheck`, `null` gives the default. A change to `false` writes the application log line of the connectors spec.
+7. For `tlsCertificateCheck`, `null` gives the default. A change to `false` writes the application log line of the connectors spec. The line also has the username of the sender.
 
 **A kept credential.** A kept credential is a value in the secret storage, or a value of an item that the invoker marks as `protected`. These rules apply to a change by an OpenCelium user who is not the owner, for example the tenant admin:
 
@@ -51,7 +51,7 @@ The response to a change has the status code 200, the form of a read and the hea
 - Core examines the access to the invoker first (invokers-access spec). Thus the status codes 404 and 403 come before 409.
 - An invoker change, also an upload with `replace=true`, changes no connector value. The read of the connectors spec shows `values` and `missing` by the invoker as core keeps it.
 
-**The access.** The owner and the tenant admin can change and delete a connector (decision 41).
+**The access.** The owner and the tenant admin can change and delete a connector (decision 41). The connectors-access spec gives the access of the other OpenCelium users.
 
 ## Acceptance criteria
 

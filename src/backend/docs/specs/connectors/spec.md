@@ -57,7 +57,7 @@ A 400 response has the problem-details form with the field `code` (decision 19).
 
 The header `ETag` gives the revision number. A make gives the revision number 1, and its response also has the header `ETag`.
 
-**The list.** `GET /api/connectors` gives the connectors that the OpenCelium user owns, without pages. A list entry has `key`, `name`, `description` (or `null`), `invoker` and `owner`. The order is by connector name, not case-sensitive.
+**The list.** `GET /api/connectors` gives the connectors that the OpenCelium user can see, without pages (connectors-access spec). A list entry has `key`, `name`, `description` (or `null`), `invoker` and `owner`. The order is by connector name, not case-sensitive, then by the username of the owner.
 
 ## Acceptance criteria
 
@@ -93,7 +93,7 @@ The header `ETag` gives the revision number. A make gives the revision number 1,
 - **CON-08** Given no access to a connector, when an OpenCelium user reads it, then the status code must be 404.
   1. An unknown connector key gives the same response.
   2. The tenant admin gets the status code 200.
-- **CON-09** Given 2 owners, when 1 owner lists the connectors, then each list entry must belong to that owner.
+- **CON-09** Given 2 owners without shares, when 1 owner lists the connectors, then each list entry must belong to that owner.
   1. Each list entry has the fields of the scope.
   2. The order is by connector name, not case-sensitive.
 
