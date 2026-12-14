@@ -27,6 +27,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,9 +50,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * session JWT gets the status code 401 and no body. The limit of the wrong codes of the TOTP block,
  * {@code totp.max-wrong-codes}, is a setting of the installation: 1 to 10, with the default 5.
  * <p>
- * The templates give 1 item of each list setting in the object of its setting group, as a read does: each field of the
- * item is 1 JSON object with its default and its example, in the order of the fields of a read. A secret field has no
- * example. A setting group without a list setting is not in the templates. The templates need the admin role too.
+ * The templates give 1 template of each list setting in the object of its setting group, as a read does: the maximum
+ * number of items of the list, and the fields of 1 item. The maximum is 5 for the LDAP configurations, and
+ * {@code null} for the OIDC providers, whose list has no maximum. Each field of the item is 1 JSON object with its
+ * default and its example, in the order of the fields of a read. A secret field has no example. A setting group
+ * without a list setting is not in the templates. The templates need the admin role too.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -75,9 +78,8 @@ class SettingsEndpointTest {
 	/** The JSON parser of the templates; it keeps the order of the fields of an object. */
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
-	private static final TypeReference<Map<String, Map<String, Map<String, Map<String, Object>>>>> TEMPLATES =
-			new TypeReference<>() {
-			};
+	private static final TypeReference<Map<String, Map<String, Template>>> TEMPLATES = new TypeReference<>() {
+	};
 
 	@TempDir
 	static Path dataDir;
@@ -491,22 +493,36 @@ class SettingsEndpointTest {
 	}
 
 	@Test
-	void templatesGivesOneItemOfEachListSettingInTheObjectOfItsGroupWhenTheUserIsAnAdmin() {
+	void templatesGivesOneTemplateOfEachListSettingInTheObjectOfItsGroupWhenTheUserIsAnAdmin() {
 		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(templates).hasStatusOk();
-		Map<String, Map<String, Map<String, Map<String, Object>>>> groups = templatesOf(templates);
+		Map<String, Map<String, Template>> groups = templatesOf(templates);
 		assertThat(groups).as("the groups with a list setting").containsOnlyKeys("ldap", "oidc");
 		assertThat(groups.get("ldap")).containsOnlyKeys("directories");
 		assertThat(groups.get("oidc")).containsOnlyKeys("providers");
-		assertThat(groups.get("ldap").get("directories").keySet()).containsExactlyElementsOf(LDAP_FIELDS);
-		assertThat(groups.get("oidc").get("providers").keySet()).containsExactlyElementsOf(OIDC_FIELDS);
-		assertThat(groups.get("ldap").get("directories"))
+		assertThat(templates).bodyJson().extractingPath("$.ldap.directories").asMap()
+			.containsOnlyKeys("max-items", "fields");
+		assertThat(templates).bodyJson().extractingPath("$.oidc.providers").asMap()
+			.containsOnlyKeys("max-items", "fields");
+		assertThat(groups.get("ldap").get("directories").fields().keySet()).containsExactlyElementsOf(LDAP_FIELDS);
+		assertThat(groups.get("oidc").get("providers").fields().keySet()).containsExactlyElementsOf(OIDC_FIELDS);
+		assertThat(groups.get("ldap").get("directories").fields())
 			.allSatisfy((name, field) -> assertThat(field).as("the field %s", name).containsOnlyKeys("default",
 					"example"));
-		assertThat(groups.get("oidc").get("providers"))
+		assertThat(groups.get("oidc").get("providers").fields())
 			.allSatisfy((name, field) -> assertThat(field).as("the field %s", name).containsOnlyKeys("default",
 					"example"));
+	}
+
+	@Test
+	void templatesGivesTheMaximumNumberOfItemsOfEachListSettingAndNullWhenTheListHasNoMaximum() {
+		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(templates).hasStatusOk();
+		Map<String, Map<String, Template>> groups = templatesOf(templates);
+		assertThat(groups.get("ldap").get("directories").maxItems()).as("the LDAP configurations").isEqualTo(5);
+		assertThat(groups.get("oidc").get("providers").maxItems()).as("the OIDC providers").isNull();
 	}
 
 	@Test
@@ -514,14 +530,14 @@ class SettingsEndpointTest {
 		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(templates).hasStatusOk();
-		Map<String, Map<String, Map<String, Map<String, Object>>>> groups = templatesOf(templates);
+		Map<String, Map<String, Template>> groups = templatesOf(templates);
 		Map<String, Object> ldapDefaults = withoutValues(LDAP_FIELDS);
 		ldapDefaults.put("plain-ldap", false);
 		ldapDefaults.put("timeout-seconds", 5);
 		Map<String, Object> oidcDefaults = withoutValues(OIDC_FIELDS);
 		oidcDefaults.put("email-link", false);
-		assertThat(valuesOf(groups.get("ldap").get("directories"), "default")).isEqualTo(ldapDefaults);
-		assertThat(valuesOf(groups.get("oidc").get("providers"), "default")).isEqualTo(oidcDefaults);
+		assertThat(valuesOf(groups.get("ldap").get("directories").fields(), "default")).isEqualTo(ldapDefaults);
+		assertThat(valuesOf(groups.get("oidc").get("providers").fields(), "default")).isEqualTo(oidcDefaults);
 	}
 
 	@Test
@@ -529,9 +545,9 @@ class SettingsEndpointTest {
 		MvcTestResult templates = SettingsRequests.templates(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
 
 		assertThat(templates).hasStatusOk();
-		Map<String, Map<String, Map<String, Map<String, Object>>>> groups = templatesOf(templates);
-		Map<String, Object> ldapExamples = valuesOf(groups.get("ldap").get("directories"), "example");
-		Map<String, Object> oidcExamples = valuesOf(groups.get("oidc").get("providers"), "example");
+		Map<String, Map<String, Template>> groups = templatesOf(templates);
+		Map<String, Object> ldapExamples = valuesOf(groups.get("ldap").get("directories").fields(), "example");
+		Map<String, Object> oidcExamples = valuesOf(groups.get("oidc").get("providers").fields(), "example");
 		assertThat(ldapExamples).containsEntry("bind-password", null);
 		assertThat(oidcExamples).containsEntry("client-secret", null);
 		ldapExamples.remove("bind-password");
@@ -575,8 +591,8 @@ class SettingsEndpointTest {
 		assertThat(read).bodyText().isEmpty();
 	}
 
-	/** The body of the templates: each setting group, each list setting, each field and its default and example. */
-	private static Map<String, Map<String, Map<String, Map<String, Object>>>> templatesOf(MvcTestResult templates) {
+	/** The body of the templates: each setting group, and the template of each of its list settings. */
+	private static Map<String, Map<String, Template>> templatesOf(MvcTestResult templates) {
 		return JSON.readValue(LoginRequests.bodyOf(templates), TEMPLATES);
 	}
 
@@ -616,6 +632,16 @@ class SettingsEndpointTest {
 		else if (value instanceof Binary binary) {
 			assertThat(Bytes.contains(binary.getData(), PASSWORD.getBytes(StandardCharsets.UTF_8))).as(place).isFalse();
 		}
+	}
+
+	/**
+	 * The template of 1 list setting in the body of the templates.
+	 *
+	 * @param maxItems the maximum number of items of the list, or {@code null} when the list has no maximum
+	 * @param fields   each field of 1 item with its default and its example, in the order of the fields
+	 */
+	private record Template(@JsonProperty("max-items") Integer maxItems, Map<String, Map<String, Object>> fields) {
+
 	}
 
 }

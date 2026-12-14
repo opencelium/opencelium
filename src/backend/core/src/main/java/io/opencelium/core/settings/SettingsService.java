@@ -77,7 +77,7 @@ final class SettingsService implements SettingReader {
 		return registry.definitions()
 			.stream()
 			.filter(definition -> definition.type() == SettingType.LIST)
-			.map(definition -> new SettingTemplate(definition.key(), definition.list().fields()))
+			.map(definition -> new SettingTemplate(definition.key(), 0, definition.list().fields()))
 			.toList();
 	}
 
@@ -472,10 +472,11 @@ final class SettingsService implements SettingReader {
 	}
 
 	/**
-	 * @param key    the setting key of the list setting
-	 * @param fields the fields of 1 item of the list, in the order of a read, each with its default and its example
+	 * @param key      the setting key of the list setting
+	 * @param maxItems the maximum number of items of the list, or {@code null} when the list has no maximum
+	 * @param fields   the fields of 1 item of the list, in the order of a read, each with its default and its example
 	 */
-	record SettingTemplate(String key, List<ItemField> fields) {
+	record SettingTemplate(String key, Integer maxItems, List<ItemField> fields) {
 
 		SettingTemplate {
 			fields = List.copyOf(fields);

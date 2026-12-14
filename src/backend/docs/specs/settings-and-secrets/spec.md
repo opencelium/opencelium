@@ -49,7 +49,9 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   2. A setting without a value has the value `null`.
   3. The response does not show if a value is the default.
   4. A new installation has no database value.
-  5. `GET /api/settings/templates` gives 1 item of each list setting, in the form of a read. Each field of the item is a JSON object with `default` and `example`. `default` is the default of the field, or `null`. `example` is a valid value that shows the form of the field, or `null` for a secret.
+  5. `GET /api/settings/templates` gives 1 template for each list setting, in the form of a read. A template is a JSON object with 2 fields:
+     - `max-items` is the maximum number of items of the list, or `null` when the list has no maximum. A change with more items gives `invalid-value` (SS-03).
+     - `fields` is 1 item of the list. Each field of the item is a JSON object with `default` and `example`. `default` is the default of the field, or `null`. `example` is a valid value that shows the form of the field, or `null` for a secret.
 - **SS-02** Given a valid value, when an admin changes a setting, then core must return the new value without a restart. These rules apply to the change:
   1. The next read through each core instance returns the new value.
   2. If the new value is the default, core deletes the database value.

@@ -30,8 +30,9 @@ import static org.mockito.Mockito.when;
  * setting has no integer.
  * <p>
  * The templates of the settings API give 1 template for each list setting, in the order of the setting keys: the
- * fields of 1 item of the list in their order, each with its default and its example. A setting that is not a list
- * setting has no template.
+ * maximum number of items of the list, and the fields of 1 item of the list in their order, each with its default and
+ * its example. A list without a fixed upper bound has no maximum number of items. A setting that is not a list setting
+ * has no template.
  */
 class SettingsServiceReadTest {
 
@@ -135,7 +136,20 @@ class SettingsServiceReadTest {
 
 		List<SettingTemplate> templates = serviceOf(accounts, BrokerSettings.PORT).templates();
 
-		assertThat(templates).containsExactly(new SettingTemplate(KEY, fields));
+		assertThat(templates).singleElement().extracting(SettingTemplate::fields).isEqualTo(fields);
+	}
+
+	@Test
+	void templatesGivesTheUpperBoundOfTheListAsTheMaximumNumberOfItems() {
+		assertThat(serviceOf(ACCOUNTS).templates()).singleElement().extracting(SettingTemplate::maxItems).isEqualTo(10);
+	}
+
+	@Test
+	void templatesGivesNoMaximumNumberOfItemsWhenTheListHasNoFixedUpperBound() {
+		SettingDefinition unbounded = new SettingDefinition(KEY, SettingType.LIST, List.of(), 0, Integer.MAX_VALUE,
+				ACCOUNTS.list(), null);
+
+		assertThat(serviceOf(unbounded).templates()).singleElement().extracting(SettingTemplate::maxItems).isNull();
 	}
 
 	@Test
