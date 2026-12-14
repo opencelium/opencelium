@@ -15,7 +15,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 2. `null` removes the description. For `timeoutSeconds`, `null` gives the default.
 3. Another field, for example `invoker`, `values` or `tlsCertificateCheck`, gets the status code 400. The invoker of a connector does not change.
 
-**The change of the values.** `PATCH /api/connectors/{key}/values` takes the optional fields `values`, `tlsCertificateCheck` and `acceptAddresses` (connectors-test spec). The rules of a kept credential apply to them:
+**The change of the values.** `PATCH /api/connectors/{key}/values` takes the optional fields `values`, `tlsCertificateCheck`, `acceptAddresses` (connectors-test spec) and `proxy` (proxy spec). The rules of a kept credential apply to them:
 
 1. In `values`, a text replaces the value of that item. `null` removes it.
 2. Each item that the body does not name keeps its value.
@@ -31,6 +31,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 2. A default value that the change takes from the invoker also counts.
 3. A change of `tlsCertificateCheck` to `false` must also give each kept credential again.
 4. A change that gives a new accepted address (connectors-test spec) must also give each kept credential again.
+5. A change of the proxy to `inherit` or `own`, or a new proxy URL (proxy spec), must also give each kept credential again.
 
 The owner controls the credentials, so the owner gives none again. Thus a change by another OpenCelium user gives a kept credential no new address and no connection without the TLS certificate check.
 
@@ -44,7 +45,7 @@ The response to a change has the status code 200, the form of a read and the hea
 - `POST /api/connectors/delete` takes the body `{"keys": ["6f1c2a", "9b3e07"]}` with 1 to 100 connector keys. Another body gets the status code 400.
 - A connector key that the body names 2 times counts 1 time.
 - Core examines each connector key of the body before the delete. An unknown connector key gets the status code 404 that names it, and core deletes nothing.
-- The response to a delete has the status code 204. Core also deletes each `protected` value of the connector from the secret storage.
+- The response to a delete has the status code 204. Core also deletes each `protected` value and the proxy password of the connector from the secret storage.
 
 **The invoker of a connector.**
 

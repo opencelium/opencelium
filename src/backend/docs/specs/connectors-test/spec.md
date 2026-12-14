@@ -31,6 +31,7 @@ The result is `ok` when the status code is in `2XX` and no error condition appli
 
 | Reason | Status | Cause |
 |---|---|---|
+| `proxy` | `down` | Core cannot connect to the proxy, or the proxy refuses the request (proxy spec). |
 | `no-connection` | `down` | Core cannot connect to the host, for example an unknown host name. |
 | `tls` | `down` | The TLS connection fails, for example the TLS certificate check refuses the certificate. |
 | `status-code` | `auth-failed` | The status code is 401 or 403. |
@@ -63,7 +64,7 @@ A test result is not a change of the connector, so it keeps the revision number.
 
 **The reset.** After each of these changes, the read shows the status `not-tested`:
 
-- A change of the values, of `timeoutSeconds` or of `tlsCertificateCheck` (connectors-edit spec).
+- A change of the values, of `timeoutSeconds`, of `tlsCertificateCheck` (connectors-edit spec) or of `proxy` (proxy spec).
 - A change of the invoker, also an upload with `replace=true`.
 
 A change of the connector name, of the description, of an ACL entry or of an icon keeps the result.
@@ -114,7 +115,6 @@ A change of the connector name, of the description, of an ACL entry or of an ico
 
 ## Out of scope
 - The authentication steps and the values of the `private` items (connectors-authentication spec).
-- The proxy of a test request (proxy spec).
 - A limit for the addresses that a test request can reach, for example a private IP address in the cloud mode.
 - A test request from a worker in the distributed shape.
 - A test of more than 1 connector in 1 request, a test before the make, and a test of another operation.
