@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runtimeConfig } from '@shared/config/runtimeConfig'
 import { ApiFetchError } from '@shared/api/apiFetch'
+import { SessionHydrationError } from '@features/auth/strategies/PasswordStrategy'
 import LoginPage from '@pages/LoginPage'
 
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), login: vi.fn(), verify: vi.fn(), dispatch: vi.fn() }))
@@ -122,6 +123,31 @@ describe('Core two-step login', () => {
         submit()
         await screen.findByTestId('destination')
         expect(mocks.verify).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'new-challenge' }))
+    })
+    it('blocks more submits when the code was accepted but the account could not be loaded', async () => {
+        mocks.verify.mockRejectedValueOnce(new SessionHydrationError(new Error('me failed')))
+        await begin()
+        submit()
+        expect(await screen.findByTestId('core-totp-error')).toHaveTextContent('coreTotp.errors.sessionLoadFailed')
+        expect(screen.getByTestId('core-totp-submit')).toBeDisabled()
+        fireEvent.submit(screen.getByTestId('core-totp-form'))
+        expect(mocks.verify).toHaveBeenCalledTimes(1)
+        expect(screen.queryByTestId('destination')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByTestId('core-totp-back'))
+        expect(screen.getByTestId('login-password')).toBeInTheDocument()
+    })
+    it.each([
+        ['a network failure', new TypeError('Failed to fetch')],
+        ['an unknown problem code', new ApiFetchError('Server error', { status: 500, code: 'internal' })],
+    ])('shows the generic error after %s and allows a retry', async (_label, error) => {
+        mocks.verify.mockRejectedValueOnce(error)
+        await begin()
+        submit()
+        expect(await screen.findByTestId('core-totp-error')).toHaveTextContent('coreTotp.errors.failed')
+        expect(screen.getByTestId('core-totp-submit')).not.toBeDisabled()
+        submit('654321')
+        await screen.findByTestId('destination')
+        expect(mocks.verify).toHaveBeenCalledTimes(2)
     })
     it('does not submit a single-use code twice while verification is pending', async () => {
         let finish!: () => void
