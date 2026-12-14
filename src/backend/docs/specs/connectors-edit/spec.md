@@ -45,7 +45,7 @@ The response to a change has the status code 200, the form of a read and the hea
 - `POST /api/connectors/delete` takes the body `{"keys": ["6f1c2a", "9b3e07"]}` with 1 to 100 connector keys. Another body gets the status code 400.
 - A connector key that the body names 2 times counts 1 time.
 - Core examines each connector key of the body before the delete. An unknown connector key gets the status code 404 that names it, and core deletes nothing.
-- The response to a delete has the status code 204. Core also deletes each `protected` value and the proxy password of the connector from the secret storage.
+- The response to a delete has the status code 204. Core also deletes each `protected` value, the proxy password and the connector session (connectors-authentication spec) from the secret storage.
 
 **The invoker of a connector.**
 

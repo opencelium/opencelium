@@ -9,7 +9,7 @@ A wrong address or credential of a connector shows only when a workflow fails. T
 ## Scope
 Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient, without an RBAC role. The test needs the access level `execute` on the connector and no access level on the invoker (connectors-access spec). Core examines the access first, so 404 and 403 come before 409.
 
-**The test.** `POST /api/connectors/{key}/test` sends the test operation of the invoker 1 time. In the 2 deployment shapes, core sends it itself. The request follows the test operation of the invoker-format spec:
+**The test.** `POST /api/connectors/{key}/test` sends the test operation of the invoker. In the 2 deployment shapes, core sends it itself. The request follows the test operation of the invoker-format spec:
 
 1. Core replaces each placeholder with the value of its item. An item without a value gives an empty text.
 2. The request has each header with a value, and each parameter and field with a default value.
@@ -26,6 +26,8 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 | `testedAt` | The time of the test in ISO 8601 and UTC, or `null` |
 | `reason` | A reason of the table below, or `null` |
 | `statusCode` | The status code of the response, or `null` |
+
+The connectors-authentication spec gives 2 more fields of the result, `step` and `message`.
 
 The result is `ok` when the status code is in `2XX` and no error condition applies. In the other cases, the first row that applies gives the reason:
 
@@ -50,9 +52,8 @@ A test result is not a change of the connector, so it keeps the revision number.
 |---|---|
 | `no-test-operation` | The invoker has no test operation. |
 | `values-missing` | A required item has no value. The field `missing` names each such item. |
-| `authentication-not-supported` | The test request uses a `private` item (connectors-authentication spec). |
-| `no-address` | The URL of the test request has no address. |
-| `new-address` | The address of the test request is not an accepted address. The field `address` gives it. |
+| `no-address` | The URL of a request of the test has no address. |
+| `new-address` | The address of a request of the test is not an accepted address. The field `address` gives it. |
 
 **The accepted addresses.** These rules give a kept credential no new address without an explicit acceptance:
 

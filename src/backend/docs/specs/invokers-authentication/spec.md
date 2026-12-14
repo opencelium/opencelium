@@ -117,12 +117,7 @@ An incorrect part breaks a rule of its term.
   3. A step ID that is also an operation ID.
 
 ## Out of scope
-- The execution of the authentication steps and the storage of the values of the private items. The connector test runs the authentication steps for the first time, in the connectors spec.
-- These rules for the connectors spec and the execution of a workflow:
-  1. A protected or private value never goes to the frontend or into a log.
-  2. When a lifetime ends, its authentication step runs again.
-  3. On the status code 401, the authentication steps behind the private items of the request run again. Then the request repeats 1 time.
-  4. An error of an authentication step gives its ID and the status code, never the body.
+- The execution of the authentication steps and the storage of the values of the private items (connectors-authentication spec).
 - The OAuth2 authorization-code flow, because it must have a browser redirect and a callback endpoint.
 - Digest authentication, NTLM, request signing and client certificates.
 - An OAuth2 refresh token that changes at each refresh (open question 1).
