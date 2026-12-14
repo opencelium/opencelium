@@ -20,11 +20,14 @@ import io.opencelium.core.user.UserDocument;
  * @param passwordHash the password hash of the user, never the password; {@link #toString()} does not show it
  * @param locked       a locked user starts no session
  * @param totpOn       the user confirmed a TOTP setup, so a correct password gives a TOTP challenge and no session
- * @param ldapLinkDn   the DN of the LDAP link of the user, or {@code null} for a user without an LDAP link; only the
- *                     LDAP login strategy logs in a user with an LDAP link. {@link #toString()} does not show it.
+ * @param ldapLinkDirectoryId the directory ID of the LDAP link of the user, or {@code null} for a user without an LDAP
+ *                            link
+ * @param ldapLinkDn          the DN of the LDAP link of the user, or {@code null} for a user without an LDAP link;
+ *                            only the LDAP login strategy logs in a user with an LDAP link. {@link #toString()} does
+ *                            not show it.
  */
 record LoginUser(String userId, TenantId tenantId, String username, String passwordHash, Set<String> roles,
-		boolean locked, boolean totpOn, String ldapLinkDn) implements UserDetails {
+		boolean locked, boolean totpOn, String ldapLinkDirectoryId, String ldapLinkDn) implements UserDetails {
 
 	LoginUser {
 		roles = roles == null ? Set.of() : Set.copyOf(roles);
@@ -33,12 +36,14 @@ record LoginUser(String userId, TenantId tenantId, String username, String passw
 	/** A user without an LDAP link. */
 	LoginUser(String userId, TenantId tenantId, String username, String passwordHash, Set<String> roles,
 			boolean locked, boolean totpOn) {
-		this(userId, tenantId, username, passwordHash, roles, locked, totpOn, null);
+		this(userId, tenantId, username, passwordHash, roles, locked, totpOn, null, null);
 	}
 
 	static LoginUser of(UserDocument user) {
+		UserDocument.LdapLink link = user.ldapLink();
 		return new LoginUser(user.id(), TenantId.of(user.tenantId()), user.username(), user.passwordHash(), user.roles(),
-				user.locked(), user.isTotpOn(), user.ldapLink() == null ? null : user.ldapLink().dn());
+				user.locked(), user.isTotpOn(), link == null ? null : link.directoryId(),
+				link == null ? null : link.dn());
 	}
 
 	/**

@@ -66,7 +66,7 @@ public class LdapUserService {
 	 *                                  that the lookup finds no user and makes none
 	 */
 	public LdapUser findOrCreateByLdapLink(LdapIdentity identity) {
-		var link = new UserDocument.LdapLink(identity.dn());
+		var link = new UserDocument.LdapLink(identity.directoryId(), identity.dn());
 		String email = identity.email() == null || identity.email().isBlank() ? null
 				: UserDocument.lowerCaseEmail(identity.email());
 		for (int attempt = 0; attempt < LDAP_USER_ATTEMPTS; attempt++) {

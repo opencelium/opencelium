@@ -12,7 +12,7 @@ class LdapIdentityTest {
 		String dn = "cn=Jane Doe,ou=people,dc=example,dc=com";
 		String email = "jane.doe@example.com";
 
-		String text = new LdapIdentity(dn, "jdoe", email).toString();
+		String text = new LdapIdentity("corp", dn, "jdoe", email).toString();
 
 		assertThat(text).as("the text of the LDAP identity")
 			.doesNotContain(dn)

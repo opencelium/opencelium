@@ -36,7 +36,8 @@ import static org.mockito.Mockito.mock;
  * The cases use the real LDAP client against a server that never answers and the in-memory LDAP directory of the
  * tests, on 127.0.0.1. With the timeout of 1 second, the wait at the server that never answers ends after about 1
  * second for the search and again for the bind. The LDAP configuration and the bind password come from stubs of the
- * settings service and of the secret provider.
+ * settings service and of the secret provider. The total wait is also 1 for the searches of more than 1 LDAP
+ * configuration together.
  */
 class LdapLoginStrategyTest {
 
@@ -108,19 +109,55 @@ class LdapLoginStrategyTest {
 	}
 
 	/**
-	 * The LDAP configuration of the server URLs, in the form of a read of the settings service: each field with its
-	 * value, the timeout of the cases, and the secret reference of the bind password, whose read gives new bytes each
-	 * time, because the login zeroes them.
+	 * 3 LDAP configurations, each with 1 server that never answers. The search of the first one waits its timeout of
+	 * about 1 second, and the search of the second one gets only the rest of the total wait. The login skips the LDAP
+	 * configurations without an answer, and when no LDAP configuration finds the LDAP account it stops with
+	 * {@link LdapUnavailableException} at about the end of the total wait: the 3 timeouts together are longer than the
+	 * total wait and the margin.
 	 */
+	@Test
+	void authenticateThrowsLdapUnavailableExceptionAtAboutTheTotalWaitWhenThreeLdapConfigurationsNeverAnswer() {
+		List<Map<String, Object>> items = new ArrayList<>();
+		for (String id : List.of("corp", "partners", "lab")) {
+			SilentLdapServer silent = new SilentLdapServer();
+			servers.add(silent);
+			items.add(item(id, List.of(silent.ldapUrl())));
+		}
+		configureDirectories(items);
+		AuthenticationProvider login = new LdapLoginStrategy(settings, secrets, client, mock(LdapUserService.class),
+				TOTAL_WAIT).authenticationProvider();
+
+		long start = System.nanoTime();
+		Throwable thrown = assertTimeoutPreemptively(TOTAL_WAIT.plus(MARGIN), () -> catchThrowable(() -> login
+			.authenticate(UsernamePasswordAuthenticationToken.unauthenticated("jdoe", UUID.randomUUID().toString()))));
+		Duration waited = Duration.ofNanos(System.nanoTime() - start);
+
+		assertThat(thrown).isExactlyInstanceOf(LdapUnavailableException.class);
+		assertThat(waited).as("the wait of the login").isGreaterThanOrEqualTo(TOTAL_WAIT.minus(TOLERANCE));
+	}
+
+	/** The LDAP configuration of the server URLs as the only one of the installation. */
 	private void configure(List<String> serverUrls) {
-		Map<String, Object> item = Map.of(LdapDirectories.ID, "corp", LdapDirectories.SERVER_URLS, serverUrls,
-				LdapDirectories.BIND_DN, BIND_DN, LdapDirectories.BIND_PASSWORD, bindPasswordReference,
-				LdapDirectories.USER_SEARCH_BASE, FakeLdapDirectory.PEOPLE_DN, LdapDirectories.USER_SEARCH_FILTER,
-				"(uid={0})", LdapDirectories.USERNAME_ATTRIBUTE, "uid", LdapDirectories.EMAIL_ATTRIBUTE, "mail",
-				LdapDirectories.PLAIN_LDAP, true, LdapDirectories.TIMEOUT_SECONDS, TIMEOUT_SECONDS);
-		given(settings.items(LdapDirectories.KEY)).willReturn(List.of(item));
+		configureDirectories(List.of(item("corp", serverUrls)));
+	}
+
+	/**
+	 * The LDAP configurations in the form of a read of the settings service, with the secret reference of the bind
+	 * password, whose read gives new bytes each time, because the login zeroes them.
+	 */
+	private void configureDirectories(List<Map<String, Object>> items) {
+		given(settings.items(LdapDirectories.KEY)).willReturn(items);
 		given(secrets.read(bindPasswordReference))
 			.willAnswer(read -> bindPassword.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/** 1 LDAP configuration of the server URLs: each field with its value and the timeout of the cases. */
+	private Map<String, Object> item(String id, List<String> serverUrls) {
+		return Map.of(LdapDirectories.ID, id, LdapDirectories.SERVER_URLS, serverUrls, LdapDirectories.BIND_DN, BIND_DN,
+				LdapDirectories.BIND_PASSWORD, bindPasswordReference, LdapDirectories.USER_SEARCH_BASE,
+				FakeLdapDirectory.PEOPLE_DN, LdapDirectories.USER_SEARCH_FILTER, "(uid={0})",
+				LdapDirectories.USERNAME_ATTRIBUTE, "uid", LdapDirectories.EMAIL_ATTRIBUTE, "mail",
+				LdapDirectories.PLAIN_LDAP, true, LdapDirectories.TIMEOUT_SECONDS, TIMEOUT_SECONDS);
 	}
 
 }

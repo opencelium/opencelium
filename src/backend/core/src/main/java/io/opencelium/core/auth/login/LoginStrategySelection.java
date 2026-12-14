@@ -114,7 +114,8 @@ final class LoginStrategySelection implements AuthenticationProvider {
 		var ldapAttempt = UsernamePasswordAuthenticationToken.unauthenticated(attempt.getName(),
 				attempt.getCredentials());
 		if (linkedUser != null) {
-			ldapAttempt.setDetails(new LdapLinkedUser(linkedUser.ldapLinkDn(), linkedUser.ldapUser()));
+			ldapAttempt.setDetails(new LdapLinkedUser(linkedUser.ldapLinkDirectoryId(), linkedUser.ldapLinkDn(),
+					linkedUser.ldapUser()));
 		}
 		Authentication login = ldapLoginStrategy.authenticate(ldapAttempt);
 		if (login == null || !(login.getPrincipal() instanceof LdapUser user)) {

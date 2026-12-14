@@ -29,10 +29,11 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * After a correct LDAP login core finds the OpenCelium user of the LDAP account in the current tenant: the OpenCelium
- * user with the LDAP link of the DN of the LDAP account. Else core makes a new OpenCelium user with that LDAP link,
- * without a role, without a password and not locked. It gets its username from the username attribute and its email
- * from the email attribute of the LDAP account, the email in lower case. A DN that differs only in upper case and lower
- * case and in the spaces around {@code ,} and {@code =} is the same DN. An LDAP account without an email gives an
+ * user with the LDAP link of the directory ID and the DN of the LDAP account. Else core makes a new OpenCelium user
+ * with that LDAP link, without a role, without a password and not locked. It gets its username from the username
+ * attribute and its email from the email attribute of the LDAP account, the email in lower case. A DN that differs
+ * only in upper case and lower case and in the spaces around {@code ,} and {@code =} is the same DN. The same DN with
+ * another directory ID is the LDAP account of another LDAP directory. An LDAP account without an email gives an
  * OpenCelium user without an email. A later LDAP login does not change the username or the email of the OpenCelium
  * user. The lookup gives the OpenCelium user as the login starts its session; the cases read the other fields in the
  * stored user document, and find a user through a second lookup and the number of users, not through the stored text
@@ -49,6 +50,12 @@ class LdapUserLookupTest {
 	private static final String ADMIN = SetupContext.DEFAULT_ADMIN_USERNAME;
 
 	private static final String JDOE_DN = "cn=jdoe,ou=people,dc=example,dc=com";
+
+	/** The directory ID of the LDAP configuration of most cases. */
+	private static final String CORP = "corp";
+
+	/** The directory ID of a second LDAP configuration, whose LDAP directory can hold the same DN. */
+	private static final String PARTNERS = "partners";
 
 	@TempDir
 	static Path dataDir;
@@ -78,7 +85,7 @@ class LdapUserLookupTest {
 
 	@Test
 	void findOrCreateByLdapLinkMakesAnOpenCeliumUserWithTheLdapLinkWithoutARoleOrAPasswordWhenNoUserHasTheLink() {
-		LdapUser user = findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "JDoe@Example.COM"));
+		LdapUser user = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "JDoe@Example.COM"));
 
 		assertThat(user.id()).as("the ID of the stored OpenCelium user").isNotBlank();
 		assertThat(user.tenantId()).isEqualTo(TenantId.SELF_HOST);
@@ -92,12 +99,13 @@ class LdapUserLookupTest {
 		assertThat(stored.passwordHash()).as("the stored password hash").isNull();
 		assertThat(stored.locked()).as("the stored lock").isFalse();
 		assertThat(stored.ldapLink()).as("the stored LDAP link").isNotNull();
+		assertThat(stored.ldapLink().directoryId()).as("the directory ID of the stored LDAP link").isEqualTo(CORP);
 		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isOne();
 	}
 
 	@Test
 	void findOrCreateByLdapLinkMakesAnOpenCeliumUserWithoutAnEmailWhenTheLdapAccountHasNoEmail() {
-		LdapUser user = findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", null));
+		LdapUser user = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", null));
 
 		UserDocument stored = storedUser(user.id());
 		assertThat(stored.username()).isEqualTo("jdoe");
@@ -108,9 +116,9 @@ class LdapUserLookupTest {
 
 	@Test
 	void findOrCreateByLdapLinkGivesTheOpenCeliumUserOfTheLinkWithoutANewUserWhenTheLinkExists() {
-		LdapUser first = findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com"));
+		LdapUser first = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com"));
 
-		LdapUser second = findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com"));
+		LdapUser second = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com"));
 
 		assertThat(second.id()).as("the OpenCelium user of the second lookup").isEqualTo(first.id());
 		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isOne();
@@ -118,10 +126,10 @@ class LdapUserLookupTest {
 
 	@Test
 	void findOrCreateByLdapLinkGivesTheUserOfTheLinkWhenTheDnDiffersOnlyInCaseAndInTheSpacesAroundTheSeparators() {
-		LdapUser first = findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com"));
+		LdapUser first = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com"));
 
 		LdapUser second = findOrCreate(
-				new LdapIdentity("CN = JDoe , OU=People,DC = Example, dc=COM", "jdoe", "jdoe@example.com"));
+				new LdapIdentity(CORP, "CN = JDoe , OU=People,DC = Example, dc=COM", "jdoe", "jdoe@example.com"));
 
 		assertThat(second.id()).as("the OpenCelium user of the second lookup").isEqualTo(first.id());
 		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isOne();
@@ -129,9 +137,9 @@ class LdapUserLookupTest {
 
 	@Test
 	void findOrCreateByLdapLinkKeepsTheUsernameAndTheEmailWhenTheLdapAccountHasOtherValuesAtALaterLogin() {
-		LdapUser first = findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com"));
+		LdapUser first = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com"));
 
-		LdapUser second = findOrCreate(new LdapIdentity(JDOE_DN, "john.doe", "john.doe@example.com"));
+		LdapUser second = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "john.doe", "john.doe@example.com"));
 
 		assertThat(second.id()).as("the OpenCelium user of the second lookup").isEqualTo(first.id());
 		assertThat(second.username()).isEqualTo("jdoe");
@@ -143,19 +151,51 @@ class LdapUserLookupTest {
 
 	@Test
 	void findOrCreateByLdapLinkMakesAnotherOpenCeliumUserWhenTheDnIsOfAnotherLdapAccount() {
-		LdapUser jdoe = findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com"));
+		LdapUser jdoe = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com"));
 
 		LdapUser asmith = findOrCreate(
-				new LdapIdentity("cn=asmith,ou=people,dc=example,dc=com", "asmith", "asmith@example.com"));
+				new LdapIdentity(CORP, "cn=asmith,ou=people,dc=example,dc=com", "asmith", "asmith@example.com"));
 
 		assertThat(asmith.id()).as("the OpenCelium user of the other LDAP account").isNotEqualTo(jdoe.id());
 		assertThat(asmith.username()).isEqualTo("asmith");
 		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isEqualTo(2);
 	}
 
+	/**
+	 * 2 LDAP directories can hold the same DN for 2 different persons. The LDAP link holds the directory ID with the DN,
+	 * so the account of the second LDAP directory gets a user of its own.
+	 */
+	@Test
+	void findOrCreateByLdapLinkMakesAnotherOpenCeliumUserWhenTheDnIsTheSameAndTheDirectoryIdIsAnother() {
+		LdapUser corpUser = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com"));
+
+		LdapUser partnerUser = findOrCreate(new LdapIdentity(PARTNERS, JDOE_DN, "jdoe.partner", "jdoe@partner.com"));
+
+		assertThat(partnerUser.id()).as("the OpenCelium user of the second LDAP directory").isNotEqualTo(corpUser.id());
+		assertThat(partnerUser.username()).isEqualTo("jdoe.partner");
+		UserDocument.LdapLink link = storedUser(partnerUser.id()).ldapLink();
+		assertThat(link.directoryId()).as("the directory ID of the stored LDAP link").isEqualTo(PARTNERS);
+		assertThat(newUserCount()).as("the OpenCelium users other than the default admin").isEqualTo(2);
+	}
+
+	/**
+	 * The person of the second LDAP directory has the same DN and the same username as the OpenCelium user of the
+	 * first one. The lookup must not give that user: it refuses to make a second user with the username.
+	 */
+	@Test
+	void findOrCreateByLdapLinkThrowsUsernameTakenExceptionAndGivesNotTheUserOfTheSameDnOfAnotherDirectory() {
+		LdapUser corpUser = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com"));
+		UserDocument stored = storedUser(corpUser.id());
+
+		assertThatExceptionOfType(UsernameTakenException.class)
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(PARTNERS, JDOE_DN, "jdoe", "jdoe@partner.com")));
+
+		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(stored);
+	}
+
 	@Test
 	void findOrCreateByLdapLinkThrowsUserLockedExceptionAndChangesNoUserWhenTheUserOfTheLinkIsLocked() {
-		LdapIdentity jdoe = new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com");
+		LdapIdentity jdoe = new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com");
 		LdapUser user = findOrCreate(jdoe);
 		mongo.updateFirst(new Query(where("username").is("jdoe")), new Update().set("locked", true),
 				UserDocument.class);
@@ -174,7 +214,7 @@ class LdapUserLookupTest {
 			.id());
 
 		assertThatExceptionOfType(UsernameTakenException.class)
-			.isThrownBy(() -> findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@example.com")));
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@example.com")));
 
 		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(local);
 	}
@@ -191,7 +231,7 @@ class LdapUserLookupTest {
 			.id());
 
 		assertThatExceptionOfType(UsernameTakenException.class)
-			.isThrownBy(() -> findOrCreate(new LdapIdentity(JDOE_DN, "Jane@Example.com", "jdoe@example.com")));
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(CORP, JDOE_DN, "Jane@Example.com", "jdoe@example.com")));
 
 		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(jane);
 	}
@@ -204,7 +244,7 @@ class LdapUserLookupTest {
 			.id());
 
 		assertThatExceptionOfType(EmailTakenException.class)
-			.isThrownBy(() -> findOrCreate(new LdapIdentity(JDOE_DN, "jdoe", "jdoe@EXAMPLE.COM")));
+			.isThrownBy(() -> findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "jdoe@EXAMPLE.COM")));
 
 		assertThat(newUsers()).as("the OpenCelium users other than the default admin").containsExactly(jane);
 	}

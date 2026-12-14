@@ -14,14 +14,17 @@ import io.opencelium.core.user.LdapUserService;
 
 /**
  * The LDAP login strategy: the LDAP client, the login strategy itself and the installation setting of the LDAP
- * configuration. The setting has no LDAP configuration by default, and it has at most 1. A change of the setting binds
- * at the LDAP server before the save.
+ * configurations. The setting has no LDAP configuration by default, and it has at most 5, 1 for each LDAP directory. A
+ * change of the setting binds at the LDAP server of each LDAP configuration before the save.
  */
 @Configuration(proxyBeanMethods = false)
 class LdapConfig {
 
-	/** The number of LDAP configurations of an installation: 1 or none. */
-	private static final int MAX_DIRECTORIES = 1;
+	/**
+	 * The most LDAP configurations of an installation. A login with an unknown name can search each of them inside 1
+	 * total wait, so the limit keeps the search time of 1 login small.
+	 */
+	private static final int MAX_DIRECTORIES = 5;
 
 	/** Each request to an LDAP server runs on a new virtual thread, which an interrupt at the timeout ends at once. */
 	@Bean

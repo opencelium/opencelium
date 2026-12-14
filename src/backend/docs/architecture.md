@@ -786,7 +786,7 @@ The decisions are recorded so that they are not discussed again without a reason
     - **A kept secret.** An item keeps its secret only when the stored item has each text of the address. Core compares the texts exactly. An item with a new text in the address must give the secret again. An item that removes a text, or that gives the same texts in another order, keeps its secret. Thus core sends a kept secret only to an address of that secret (decision 13).
     - **The default of a field.** A field of an item can have a default. The ID field and the secret field have no default. An item of a change must give each field without a default. The secret field is the exception: an item without a secret keeps its secret (decision 30).
     - **Where the default applies.** The settings service gives the default for an item without a value in that field. The default applies in a read of the settings API and in the read of a feature. It also applies when the rule of the feature examines a change (decision 32).
-    - **The first setting.** The first setting with a list of texts is `ldap.directories`, an installation setting with at most 1 item (decision 20). Its server URLs are the address of the bind password. Its timeout is a field with a default.
+    - **The first setting.** The first setting with a list of texts is `ldap.directories`, an installation setting (decision 20). Its server URLs are the address of the bind password. Its timeout is a field with a default.
 
     *(The rule of a feature that uses the secret of a change is in decision 32.)*
 

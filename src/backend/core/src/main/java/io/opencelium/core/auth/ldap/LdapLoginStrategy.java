@@ -26,23 +26,35 @@ import io.opencelium.core.user.UsernameTakenException;
 
 /**
  * The LDAP login strategy: it logs in a person with the username and the LDAP password of an LDAP account, and gives
- * the {@link LdapUser} of the LDAP account. It reads the LDAP configuration at each login, so that a change applies at
+ * the {@link LdapUser} of the LDAP account. It reads the LDAP configurations at each login, so that a change applies at
  * the next login on each core instance. The selection of the login strategies uses it through
  * {@link #authenticationProvider()}.
  * <ul>
- * <li>For a name without an OpenCelium user, it searches the LDAP account of the name with the bind DN, binds with the
- * DN of that LDAP account and the LDAP password, and then finds or makes the LDAP OpenCelium user of the LDAP
- * account.</li>
+ * <li>For a name without an OpenCelium user, it searches the LDAP account of the name in the LDAP configurations in the
+ * order of the list, each with its own bind DN. Only the first LDAP configuration that finds exactly 1 LDAP account
+ * binds, with the DN of that LDAP account and the LDAP password. Then the strategy finds or makes the LDAP OpenCelium
+ * user of the directory ID of that LDAP configuration and the DN, so the same DN in 2 LDAP directories is 2 LDAP
+ * accounts.</li>
  * <li>For an OpenCelium user with an LDAP link, an {@link LdapLinkedUser} in the details of the attempt, it binds only
- * with the DN of the link and searches nothing. Thus an LDAP account with another DN never logs in as that user.</li>
+ * with the DN of the link at the LDAP configuration of the directory ID of the link, and searches nothing. Thus an LDAP
+ * account with another DN, or of another LDAP directory, never logs in as that user. Without the LDAP configuration of
+ * that directory ID no request goes out.</li>
  * </ul>
- * A wrong LDAP password, 0 or more than 1 LDAP account for the name, no LDAP configuration and an empty password get
- * the refusal of a wrong name or password. Without an LDAP configuration or with an empty password, no request goes to
- * the LDAP directory. An LDAP configuration that does not fit the LDAP directory gets the same refusal, so that the
- * response does not show which names exist: an LDAP server that refuses the bind DN or answers the search with an
- * error, a user search base that is not a DN, and a user search filter that is not a filter. That refusal writes
- * {@link LdapDirectories#CONFIGURATION_WARNING} to the application log for the admin, and a wrong LDAP password never
- * writes it. No LDAP server that answers gets {@link LdapUnavailableException}.
+ * A wrong LDAP password, no LDAP configuration that finds exactly 1 LDAP account for the name, no LDAP configuration
+ * and an empty password get the refusal of a wrong name or password. Without an LDAP configuration or with an empty
+ * password, no request goes to an LDAP directory. An LDAP configuration that does not fit its LDAP directory finds no
+ * LDAP account, so that the response does not show which names exist: an LDAP server that refuses the bind DN or
+ * answers the search with an error, a user search base that is not a DN, and a user search filter that is not a
+ * filter. It writes {@link LdapDirectories#CONFIGURATION_WARNING} with the directory ID to the application log for the
+ * admin, and the search goes on with the next LDAP configuration. A wrong LDAP password never writes it.
+ * <p>
+ * An LDAP configuration without an answer of its LDAP servers can hold the LDAP account of the name, so the search
+ * skips it and goes on. A login that fails after such a skip gets {@link LdapUnavailableException} and not the refusal
+ * of a wrong name or password: the person can have given the LDAP password of the skipped LDAP directory. After a
+ * refused bind the search still goes on with the next LDAP configurations, but binds at none of them. Thus a wrong
+ * LDAP password and a name without an LDAP account get the same status code: else, while a later LDAP configuration
+ * has no answer, 401 or 503 would show which names an earlier one has. A bind without an answer gets
+ * {@link LdapUnavailableException} too.
  * <p>
  * The login with a name refuses, after the correct LDAP password, the OpenCelium user of the LDAP link that is locked
  * with {@link LockedException}, as the local login refuses a locked user. It refuses to make a new OpenCelium user with
@@ -50,13 +62,15 @@ import io.opencelium.core.user.UsernameTakenException;
  * {@link LdapEmailTakenException}. For an OpenCelium user with an LDAP link in the details of the attempt, the selection
  * of the login strategies examines the lock, because it read that user.
  * <p>
- * 1 login waits for the LDAP servers at most a total wait, for the search and the bind together: the bind gets only
- * the rest of the total wait after the search. When the total wait ends before an LDAP answer, the login gets
- * {@link LdapUnavailableException}. The login endpoint needs no session, so the total wait limits how long 1 request of
- * any person holds a thread of core, whatever the number of server URLs and their timeout.
+ * 1 login waits for the LDAP servers at most a total wait, for the searches of all LDAP configurations and the bind
+ * together: each search and the bind get only the rest of the total wait. When the total wait ends before the login
+ * has its answer, the login gets {@link LdapUnavailableException}. The login endpoint needs no session, so the total
+ * wait limits how long 1 request of any person holds a thread of core, whatever the number of LDAP configurations,
+ * their server URLs and their timeout.
  * <p>
  * The bind password and the LDAP password exist as bytes only for the requests, and the strategy zeroes them after
- * use, also after an error. No refusal and no log line holds a value of the login or of the LDAP configuration.
+ * use, also after an error. No refusal and no log line holds a value of the login, and only the warning holds a value
+ * of the LDAP configuration: its directory ID.
  */
 public final class LdapLoginStrategy {
 
@@ -135,9 +149,10 @@ public final class LdapLoginStrategy {
 	 * @param attempt the name and the password of the login, and for an OpenCelium user with an LDAP link its
 	 *                {@link LdapLinkedUser} as the details
 	 * @return the LDAP OpenCelium user of the login
-	 * @throws BadCredentialsException    for a wrong name or LDAP password, without an LDAP configuration, and for an
-	 *                                    LDAP configuration that the LDAP server refuses
-	 * @throws LdapUnavailableException   when no LDAP server answers within the total wait
+	 * @throws BadCredentialsException    for a wrong name or LDAP password, without an LDAP configuration, and without
+	 *                                    the LDAP configuration of the directory ID of an LDAP link
+	 * @throws LdapUnavailableException   when the login fails after an LDAP configuration without an answer, also at
+	 *                                    the end of the total wait
 	 * @throws LockedException            when the login with a name finds a locked OpenCelium user by its LDAP link
 	 * @throws LdapUsernameTakenException when the new OpenCelium user would get the username of another one
 	 * @throws LdapEmailTakenException    when the new OpenCelium user would get the email of another one
@@ -146,25 +161,76 @@ public final class LdapLoginStrategy {
 		if (!(attempt.getCredentials() instanceof String password) || password.isEmpty()) {
 			throw wrongNameOrPassword();
 		}
-		Directory directory = settings.items(LdapDirectories.KEY).stream().findFirst().map(Directory::of)
-			.orElseThrow(LdapLoginStrategy::wrongNameOrPassword);
-		return attempt.getDetails() instanceof LdapLinkedUser linked ? logInLinkedUser(directory, linked, password)
-				: logInByName(directory, attempt.getName(), password);
+		List<Directory> directories = settings.items(LdapDirectories.KEY).stream().map(Directory::of).toList();
+		return attempt.getDetails() instanceof LdapLinkedUser linked ? logInLinkedUser(directories, linked, password)
+				: logInByName(directories, attempt.getName(), password);
 	}
 
-	/** The bind with the DN of the link gets the whole total wait, because the login searches nothing. */
-	private LdapUser logInLinkedUser(Directory directory, LdapLinkedUser linked, String password) {
-		bindAccount(directory, linked.dn(), password, totalWait);
+	/**
+	 * The bind with the DN of the link at the LDAP configuration of its directory ID. It gets the whole total wait,
+	 * because the login searches nothing.
+	 */
+	private LdapUser logInLinkedUser(List<Directory> directories, LdapLinkedUser linked, String password) {
+		Directory directory = directories.stream()
+			.filter(candidate -> candidate.id().equals(linked.directoryId()))
+			.findFirst()
+			.orElseThrow(LdapLoginStrategy::wrongNameOrPassword);
+		switch (bind(directory, linked.dn(), password, totalWait)) {
+			case BindResult.Bound _ -> {
+			}
+			case BindResult.Refused _ -> throw wrongNameOrPassword();
+			case BindResult.NoServer _ -> throw new LdapUnavailableException();
+		}
 		return linked.user();
 	}
 
-	/** The search gets the total wait, and the bind the rest of it after the search. */
-	private LdapUser logInByName(Directory directory, String name, String password) {
+	/**
+	 * The searches of the LDAP configurations in the order of the list. Only the first one that finds exactly 1 LDAP
+	 * account binds. After a refused bind the later LDAP configurations get the search alone, so that the login finds
+	 * out if one of them has no answer. Each search and the bind get the rest of the total wait, and an LDAP
+	 * configuration after its end gets no request.
+	 */
+	private LdapUser logInByName(List<Directory> directories, String name, String password) {
 		long start = System.nanoTime();
-		LdapAccount account = accountOf(directory, name, totalWait);
-		bindAccount(directory, account.dn(), password, totalWait.minusNanos(System.nanoTime() - start));
+		boolean skipped = false;
+		boolean refused = false;
+		for (Directory directory : directories) {
+			Duration rest = totalWait.minusNanos(System.nanoTime() - start);
+			if (!rest.isPositive() || Thread.currentThread().isInterrupted()) {
+				throw new LdapUnavailableException();
+			}
+			switch (search(directory, name, rest)) {
+				case SearchResult.Found found -> {
+					if (refused) {
+						continue;
+					}
+					Duration bindWait = totalWait.minusNanos(System.nanoTime() - start);
+					switch (bind(directory, found.account().dn(), password, bindWait)) {
+						case BindResult.Bound _ -> {
+							return userOf(directory, found.account());
+						}
+						case BindResult.Refused _ -> refused = true;
+						case BindResult.NoServer _ -> throw new LdapUnavailableException();
+					}
+				}
+				case SearchResult.NoAccount _ -> {
+				}
+				case SearchResult.Refused _ ->
+					log.warn(LdapDirectories.CONFIGURATION_WARNING + " Directory ID: " + directory.id());
+				case SearchResult.NoServer _ -> skipped = true;
+			}
+		}
+		throw skipped ? new LdapUnavailableException() : wrongNameOrPassword();
+	}
+
+	/**
+	 * The LDAP OpenCelium user of the directory ID of the LDAP configuration and the DN of the LDAP account, after the
+	 * bind of the LDAP account.
+	 */
+	private LdapUser userOf(Directory directory, LdapAccount account) {
 		try {
-			return users.findOrCreateByLdapLink(new LdapIdentity(account.dn(), account.username(), account.email()));
+			return users.findOrCreateByLdapLink(
+					new LdapIdentity(directory.id(), account.dn(), account.username(), account.email()));
 		}
 		catch (UserLockedException ex) {
 			throw new LockedException("The OpenCelium user of the LDAP login is locked.");
@@ -178,50 +244,33 @@ public final class LdapLoginStrategy {
 	}
 
 	/**
-	 * The LDAP account of the name, from a search with the bind DN and the bind password.
+	 * The search for the LDAP account of the name at the LDAP configuration, with its bind DN and its bind password.
 	 *
 	 * @param wait the longest wait of the search for the LDAP servers
 	 */
-	private LdapAccount accountOf(Directory directory, String name, Duration wait) {
+	private SearchResult search(Directory directory, String name, Duration wait) {
 		byte[] bindPassword = secrets.read(directory.bindPassword());
-		SearchResult result;
 		try {
-			result = client.search(directory.serverUrls(), directory.timeout(), wait, directory.bindDn(),
-					bindPassword, directory.search(), name);
+			return client.search(directory.serverUrls(), directory.timeout(), wait, directory.bindDn(), bindPassword,
+					directory.search(), name);
 		}
 		finally {
 			Arrays.fill(bindPassword, (byte) 0);
 		}
-		return switch (result) {
-			case SearchResult.Found found -> found.account();
-			case SearchResult.NoAccount _ -> throw wrongNameOrPassword();
-			case SearchResult.Refused _ -> {
-				log.warn(LdapDirectories.CONFIGURATION_WARNING);
-				throw wrongNameOrPassword();
-			}
-			case SearchResult.NoServer _ -> throw new LdapUnavailableException();
-		};
 	}
 
 	/**
-	 * The bind with the DN of the LDAP account and the LDAP password; it returns only when a server accepts it.
+	 * The bind with the DN of the LDAP account and the LDAP password at the LDAP configuration.
 	 *
 	 * @param wait the longest wait of the bind for the LDAP servers; a wait that is not positive sends no request
 	 */
-	private void bindAccount(Directory directory, String dn, String password, Duration wait) {
+	private BindResult bind(Directory directory, String dn, String password, Duration wait) {
 		byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
-		BindResult result;
 		try {
-			result = client.bind(directory.serverUrls(), directory.timeout(), wait, dn, passwordBytes);
+			return client.bind(directory.serverUrls(), directory.timeout(), wait, dn, passwordBytes);
 		}
 		finally {
 			Arrays.fill(passwordBytes, (byte) 0);
-		}
-		switch (result) {
-			case BindResult.Bound _ -> {
-			}
-			case BindResult.Refused _ -> throw wrongNameOrPassword();
-			case BindResult.NoServer _ -> throw new LdapUnavailableException();
 		}
 	}
 
@@ -233,10 +282,11 @@ public final class LdapLoginStrategy {
 	/**
 	 * The values of the stored LDAP configuration that a login uses.
 	 *
+	 * @param id           the directory ID of the LDAP configuration
 	 * @param bindPassword the secret reference of the bind password, never its plaintext
 	 */
-	private record Directory(List<String> serverUrls, Duration timeout, String bindDn, SecretReference bindPassword,
-			AccountSearch search) {
+	private record Directory(String id, List<String> serverUrls, Duration timeout, String bindDn,
+			SecretReference bindPassword, AccountSearch search) {
 
 		/** The values of 1 stored item, in the form of the setting with the defaults of the settings service. */
 		static Directory of(Map<String, Object> item) {
@@ -248,7 +298,8 @@ public final class LdapLoginStrategy {
 					(String) item.get(LdapDirectories.USER_SEARCH_FILTER),
 					(String) item.get(LdapDirectories.USERNAME_ATTRIBUTE),
 					(String) item.get(LdapDirectories.EMAIL_ATTRIBUTE));
-			return new Directory(serverUrls, timeout, (String) item.get(LdapDirectories.BIND_DN),
+			return new Directory((String) item.get(LdapDirectories.ID), serverUrls, timeout,
+					(String) item.get(LdapDirectories.BIND_DN),
 					(SecretReference) item.get(LdapDirectories.BIND_PASSWORD), search);
 		}
 
