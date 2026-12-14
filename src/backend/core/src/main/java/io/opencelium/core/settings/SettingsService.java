@@ -69,16 +69,26 @@ final class SettingsService implements SettingReader {
 	}
 
 	/**
-	 * The template of each list setting, in the order of the setting keys: the fields of 1 item of the list, with the
-	 * default and the example of each field, so that a client can show the form of a new item. A setting that is not a
-	 * list setting has no template. The templates come from the setting definitions alone, not from the database.
+	 * The template of each list setting, in the order of the setting keys: the maximum number of items of the list,
+	 * and the fields of 1 item of the list with the default and the example of each field. Thus a client can show the
+	 * form of a new item, and the limit of the list before a change with too many items gets {@code invalid-value}. A
+	 * setting that is not a list setting has no template. The templates come from the setting definitions alone, not
+	 * from the database.
 	 */
 	List<SettingTemplate> templates() {
 		return registry.definitions()
 			.stream()
 			.filter(definition -> definition.type() == SettingType.LIST)
-			.map(definition -> new SettingTemplate(definition.key(), 0, definition.list().fields()))
+			.map(definition -> new SettingTemplate(definition.key(), maxItemsOf(definition), definition.list().fields()))
 			.toList();
+	}
+
+	/**
+	 * The upper bound of a list setting, or {@code null} for a list without a fixed upper bound: its definition gives
+	 * {@link Integer#MAX_VALUE}, and only the size of the body of a change limits it.
+	 */
+	private static Integer maxItemsOf(SettingDefinition definition) {
+		return definition.max() == Integer.MAX_VALUE ? null : definition.max();
 	}
 
 	/**

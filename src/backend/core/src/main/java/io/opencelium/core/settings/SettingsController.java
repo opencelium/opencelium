@@ -58,7 +58,10 @@ class SettingsController {
 
 	static final String PATH = ApiPath.PREFIX + "/settings";
 
-	/** The path of the templates: 1 item of each list setting, in the setting groups of a read. */
+	/**
+	 * The path of the templates: the maximum number of items and 1 item of each list setting, in the setting groups of
+	 * a read.
+	 */
 	static final String TEMPLATES_PATH = PATH + "/templates";
 
 	/** The media type of a JSON merge patch, which a change also accepts. */
@@ -96,22 +99,27 @@ class SettingsController {
 	}
 
 	/**
-	 * 1 item of each list setting, in the setting groups of a read: each field of the item is 1 JSON object with the
-	 * default and the example of the field, for example
-	 * {@code {"oidc": {"providers": {"email-link": {"default": false, "example": false}}}}}. A setting that is not a
-	 * list setting, and a setting group without a list setting, is not in the response.
+	 * 1 template of each list setting, in the setting groups of a read: the maximum number of items of the list, or
+	 * {@code null} when the list has no maximum, and 1 item of the list. Each field of the item is 1 JSON object with
+	 * the default and the example of the field, for example {@code {"ldap": {"directories": {"max-items": 5,
+	 * "fields": {"plain-ldap": {"default": false, "example": false}}}}}}. The fields of the item are in their own
+	 * object, so that no field name can clash with {@code max-items}. A setting that is not a list setting, and a
+	 * setting group without a list setting, is not in the response.
 	 */
 	@GetMapping(TEMPLATES_PATH)
 	@Operation(summary = "Read the templates of the list settings",
-			description = "Gives 1 item of each list setting, in the setting groups of a read. Each field of the item"
-					+ " is 1 JSON object with the default and the example of the field, for example {\"oidc\":"
-					+ " {\"providers\": {\"email-link\": {\"default\": false, \"example\": false}}}}. A setting that is"
-					+ " not a list setting, and a setting group without a list setting, is not in the response.")
+			description = "Gives 1 template of each list setting, in the setting groups of a read. A template has"
+					+ " max-items, the maximum number of items of the list or null when the list has no maximum, and"
+					+ " fields, 1 item of the list. A change with more items gets invalid-value. Each field of the item"
+					+ " is 1 JSON object with the default and the example of the field, for example {\"ldap\":"
+					+ " {\"directories\": {\"max-items\": 5, \"fields\": {\"plain-ldap\": {\"default\": false,"
+					+ " \"example\": false}}}}}. A setting that is not a list setting, and a setting group without a"
+					+ " list setting, is not in the response.")
 	@ApiResponse(responseCode = "200", description = "The templates, by setting group.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
-					schema = @Schema(implementation = SettingGroups.class)))
+					schema = @Schema(implementation = SettingTemplates.class)))
 	public ResponseEntity<Map<String, Map<String, Object>>> templates() {
-		return ResponseEntity.ok(grouped(settings.templates(), SettingTemplate::key, SettingsController::fieldsOf));
+		return ResponseEntity.ok(grouped(settings.templates(), SettingTemplate::key, SettingsController::templateOf));
 	}
 
 	/**
@@ -210,6 +218,11 @@ class SettingsController {
 		return groups;
 	}
 
+	/** The template of a list setting in the response: its maximum number of items and its fields. */
+	private static ListTemplate templateOf(SettingTemplate template) {
+		return new ListTemplate(template.maxItems(), fieldsOf(template));
+	}
+
 	/** The fields of the template of a list setting, by the name of the field, in the order of the fields. */
 	private static Map<String, FieldTemplate> fieldsOf(SettingTemplate template) {
 		Map<String, FieldTemplate> fields = new LinkedHashMap<>();
@@ -233,6 +246,14 @@ class SettingsController {
 	}
 
 	/**
+	 * @param maxItems the maximum number of items of the list, or {@code null} when the list has no maximum
+	 * @param fields   the fields of 1 item, by the name of the field, in the order of the fields
+	 */
+	record ListTemplate(@JsonProperty("max-items") Integer maxItems, Map<String, FieldTemplate> fields) {
+
+	}
+
+	/**
 	 * @param defaultValue the default of the field, or {@code null} when the field has none
 	 * @param example      a valid value that shows the form of the field, or {@code null} for a secret field
 	 */
@@ -252,13 +273,26 @@ class SettingsController {
 	}
 
 	/**
-	 * The form of the body of a read, of a change and of the templates in the OpenAPI document; no endpoint returns
-	 * this type. Each field is a setting group, and its value is 1 JSON object of its settings.
+	 * The form of the body of a read and of a change in the OpenAPI document; no endpoint returns this type. Each field
+	 * is a setting group, and its value is 1 JSON object of its settings.
 	 */
 	@Schema(description = "The settings by setting group: each field is a setting group, and its value is 1 JSON"
 			+ " object with the name and the value of each setting of the group.",
 			additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
 	record SettingGroups() {
+
+	}
+
+	/**
+	 * The form of the body of the templates in the OpenAPI document; no endpoint returns this type. Each field is a
+	 * setting group, and its value has 1 template for each list setting of the group.
+	 */
+	@Schema(description = "The templates of the list settings by setting group: each field is a setting group, and its"
+			+ " value has 1 field for each list setting of the group. That value is 1 JSON object with max-items, the"
+			+ " maximum number of items of the list or null when the list has no maximum, and fields, 1 JSON object"
+			+ " with the default and the example of each field of an item.",
+			additionalProperties = Schema.AdditionalPropertiesValue.TRUE)
+	record SettingTemplates() {
 
 	}
 
