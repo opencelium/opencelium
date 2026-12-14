@@ -1,0 +1,134 @@
+# Connectors test
+
+## User story
+As an OpenCelium user, I want to test a connector, so that I know if its external system answers and accepts its credentials.
+
+## Context
+A wrong address or credential of a connector shows only when a workflow fails. Thus an OpenCelium user must test a connector before its use. The connector test is the first request that core sends with the values of a connector. Sections 3.3, 3.4, 6.4, 6.5 and 6.7 of the architecture document apply.
+
+## Scope
+Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient, without an RBAC role. The test needs the access level `execute` on the connector and no access level on the invoker (connectors-access spec). Core examines the access first, so 404 and 403 come before 409.
+
+**The test.** `POST /api/connectors/{key}/test` sends the test operation of the invoker 1 time. In the 2 deployment shapes, core sends it itself. The request follows the test operation of the invoker-format spec:
+
+1. Core replaces each placeholder with the value of its item. An item without a value gives an empty text.
+2. The request has each header with a value, and each parameter and field with a default value.
+3. `timeoutSeconds` limits the time of the request and its full response.
+4. With `tlsCertificateCheck` set to `false`, core accepts each TLS certificate.
+5. Core follows no redirect and sends no page request.
+6. Core reads 10 MB or less of the response body. The limit is a fixed value (assumption).
+
+**The result.** The response has the status code 200 and the result. Core keeps the result in the connector document. The read and each list entry of the connectors spec also show it in the field `test`:
+
+| Field | Value |
+|---|---|
+| `status` | `not-tested`, `ok`, `auth-failed` or `down` |
+| `testedAt` | The time of the test in ISO 8601 and UTC, or `null` |
+| `reason` | A reason of the table below, or `null` |
+| `statusCode` | The status code of the response, or `null` |
+
+The result is `ok` when the status code is in `2XX` and no error condition applies. In the other cases, the first row that applies gives the reason:
+
+| Reason | Status | Cause |
+|---|---|---|
+| `no-connection` | `down` | Core cannot connect to the host, for example an unknown host name. |
+| `tls` | `down` | The TLS connection fails, for example the TLS certificate check refuses the certificate. |
+| `status-code` | `auth-failed` | The status code is 401 or 403. |
+| `status-code` | `down` | Another status code outside `2XX`, also a redirect. |
+| `timeout` | `down` | The full response does not come in `timeoutSeconds`. |
+| `too-large` | `down` | The response body is larger than 10 MB. |
+| `error-condition` | `down` | An error condition of the test operation applies. |
+
+No response and no application log line holds a value of a `protected` item, a header or a body.
+
+A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test.
+
+**A test without a request.** In these cases, core sends no request and keeps the stored result. The status code is 409, and the first row that applies gives the error code:
+
+| Error code | Case |
+|---|---|
+| `no-test-operation` | The invoker has no test operation. |
+| `values-missing` | A required item has no value. The field `missing` names each such item. |
+| `authentication-not-supported` | The test request uses a `private` item (connectors-authentication spec). |
+| `no-address` | The URL of the test request has no address. |
+| `new-address` | The address of the test request is not an accepted address. The field `address` gives it. |
+
+**The accepted addresses.** These rules give a kept credential no new address without an explicit acceptance:
+
+1. An address is the scheme, the host and the port of a request URL. Without a port, the default port of the scheme applies.
+2. A URL has an address only with the scheme `http` or `https` and a host. A `protected` or `private` item in its scheme, host or port gives no address. Thus an address holds no secret.
+3. The accepted addresses of a connector are the addresses of each operation and each authentication step of its invoker.
+4. Core sets them at the make. The change of the values (connectors-edit spec) sets them when its body has `"acceptAddresses": true`.
+5. The read also shows them in the field `addresses`.
+
+**The reset.** After each of these changes, the read shows the status `not-tested`:
+
+- A change of the values, of `timeoutSeconds` or of `tlsCertificateCheck` (connectors-edit spec).
+- A change of the invoker, also an upload with `replace=true`.
+
+A change of the connector name, of the description, of an ACL entry or of an icon keeps the result.
+
+## Acceptance criteria
+
+### The result
+
+- **COT-01** Given a `2XX` status code, when an OpenCelium user tests a connector, then the result must be `ok`.
+  1. The response holds `status`, `testedAt` and `statusCode`.
+  2. The read and the list show the result.
+  3. The connector keeps its revision number.
+- **COT-02** Given the status code 401 or 403, when an OpenCelium user tests a connector, then the result must be `auth-failed`.
+  1. The reason is `status-code`, with the status code.
+  2. No response or application log line holds a `protected` value, a header or a body.
+- **COT-03** Given another error response, when an OpenCelium user tests a connector, then the result must be `down`.
+  1. A status code outside `2XX`, also a redirect, gives the reason `status-code`.
+  2. An error condition of the test operation gives the reason `error-condition`.
+- **COT-04** Given no full response in `timeoutSeconds`, when a connector test runs, then the result must be `down` with `timeout`.
+  1. An unknown host name gives `no-connection`.
+  2. A response body larger than 10 MB gives `too-large`.
+- **COT-05** Given a TLS certificate that the trust store refuses, when a connector test runs, then the reason must be `tls`.
+  1. With `tlsCertificateCheck` as `false`, the same test gives `ok`.
+
+### A test without a request
+
+- **COT-06** Given an invoker without a test operation, when a connector test runs, then the status code must be 409.
+  1. The other cases of the table also give 409.
+  2. The error code names the case.
+  3. Core sends no request and keeps the stored result.
+- **COT-07** Given an invoker change with a new address, when a connector test runs, then the error code must be `new-address`.
+  1. Core sends no request.
+  2. `acceptAddresses` of the owner permits the test.
+  3. A new `public` value without `acceptAddresses` also counts.
+  4. The read shows the accepted addresses.
+
+### The status
+
+- **COT-08** Given a stored result, when the values, `timeoutSeconds`, `tlsCertificateCheck` or the invoker change, then the read must show `not-tested`.
+  1. A change of the connector name or of the description keeps the result.
+
+### The access
+
+- **COT-09** Given the access level `view`, when an OpenCelium user tests a connector, then the status code must be 403.
+  1. Without access, the status code is 404, the same as for an unknown connector key.
+  2. `execute` without access to the invoker gives 200.
+  3. The tenant admin gets 200.
+
+## Out of scope
+- The authentication steps and the values of the `private` items (connectors-authentication spec).
+- The proxy of a test request (proxy spec).
+- A limit for the addresses that a test request can reach, for example a private IP address in the cloud mode.
+- A test request from a worker in the distributed shape.
+- A test of more than 1 connector in 1 request, a test before the make, and a test of another operation.
+- A test at fixed times without an OpenCelium user, and a message for a new status.
+- A limit for the number of tests at the same time.
+- The execution quota. A connector test is not an execution of a workflow (assumption).
+- The screens of the frontend.
+
+## Decisions that apply
+Decisions 3, 7, 13, 14, 15, 16, 19, 22, 23, 24, 30, 31, 33, 36, 37, 38, 39, 40, 41 and 43.
+
+A new decision is necessary for the stored result of a connector test, because it changes a clause of decision 40. The architect agent drafts it. The accepted addresses need clauses in the new decision on the kept credential of a connector (connectors-edit spec).
+
+The feature closes a part of the open decision on the ACL detailed design. It gives the use of a connector with `execute`, without an access level on the invoker. It depends on the open decision on the encryption of a connection that carries a secret. No decision limits the addresses that a request of a connector can reach. The architect agent drafts the entry for the open decisions.
+
+## Open questions
+1. Must core refuse a test request without TLS when it carries a kept credential? Assumption until the answer comes: no. The scheme is a part of the address, so each `http` address is an accepted address (assumption).
