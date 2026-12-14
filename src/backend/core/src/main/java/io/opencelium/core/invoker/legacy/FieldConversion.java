@@ -12,8 +12,8 @@ import java.util.Set;
 
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.WarningCode;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.WarningCode;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the old fields of a body or of a field. A field keeps its name, its type, its attributes

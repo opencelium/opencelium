@@ -32,14 +32,14 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
-import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerChanges;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
-import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.SettingsRequests;
 

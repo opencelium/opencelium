@@ -8,8 +8,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.invoker.InvokerFormat;
-import io.opencelium.core.invoker.ElementPaths;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.ElementPaths;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;

@@ -12,7 +12,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import io.opencelium.core.invoker.InvokerConfig;
+import io.opencelium.core.invoker.model.InvokerConfig;
 
 /**
  * The body of a download: 1 JSON object in 1 of 2 forms. The first has the only field {@code keys}, a list with 1 to

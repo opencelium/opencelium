@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Optional;
 
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.core.invoker.LocatedInvoker;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.LocatedInvoker;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.invoker.rules.InvokerRules;
 
 /**

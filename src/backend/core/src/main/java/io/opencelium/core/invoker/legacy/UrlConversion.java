@@ -7,8 +7,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import io.opencelium.core.invoker.XmlCharacters;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlCharacters;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the old element {@code endpoint} into the URL of a request and its parameters. The old URL has the

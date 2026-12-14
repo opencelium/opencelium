@@ -19,12 +19,12 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import io.opencelium.core.invoker.CheckError;
+import io.opencelium.core.invoker.model.CheckError;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
-import static io.opencelium.core.invoker.CheckErrorCode.DOCTYPE_NOT_ALLOWED;
-import static io.opencelium.core.invoker.CheckErrorCode.SYNTAX_ERROR;
-import static io.opencelium.core.invoker.CheckErrorCode.TOO_DEEP;
+import static io.opencelium.core.invoker.model.CheckErrorCode.DOCTYPE_NOT_ALLOWED;
+import static io.opencelium.core.invoker.model.CheckErrorCode.SYNTAX_ERROR;
+import static io.opencelium.core.invoker.model.CheckErrorCode.TOO_DEEP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;

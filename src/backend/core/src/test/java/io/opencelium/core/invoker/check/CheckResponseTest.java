@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.Test;
 
-import io.opencelium.core.invoker.CheckResult;
+import io.opencelium.core.invoker.model.CheckResult;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 

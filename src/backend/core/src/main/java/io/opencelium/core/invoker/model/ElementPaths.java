@@ -1,10 +1,10 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.model;
 
 import java.util.List;
 
-import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
+import io.opencelium.common.invoker.InvokerFormat;
 
 /**
  * The element paths of the check result, in the XPath form. The structure check and the rule sets write each path with

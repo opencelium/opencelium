@@ -21,8 +21,8 @@ import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.TypedValue;
 import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.LocatedInvoker;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.LocatedInvoker;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The invoker model of an element tree whose structure is correct, with the element that each record of the model

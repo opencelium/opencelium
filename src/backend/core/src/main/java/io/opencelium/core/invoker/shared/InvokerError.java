@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.shared;
 
 import java.util.List;
 
@@ -7,6 +7,9 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
 import io.opencelium.core.config.MultipartConfig;
+import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.core.invoker.model.ErrorField;
+import io.opencelium.core.invoker.model.InvokerConfig;
 
 /**
  * The error responses of the invoker endpoints. Each has the problem-details form of RFC 9457 with the extra field

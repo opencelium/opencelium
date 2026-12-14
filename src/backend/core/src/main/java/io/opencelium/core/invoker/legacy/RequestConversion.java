@@ -3,8 +3,8 @@ package io.opencelium.core.invoker.legacy;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-import io.opencelium.core.invoker.WarningCode;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.WarningCode;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the old element {@code request} of an operation. The element {@code method} gives the attribute

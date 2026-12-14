@@ -4,11 +4,11 @@ import java.util.List;
 
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.CheckResult;
-import io.opencelium.core.invoker.ElementPaths;
-import io.opencelium.core.invoker.LocatedInvoker;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.model.ElementPaths;
+import io.opencelium.core.invoker.model.LocatedInvoker;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The examination of the invoker model of a file against the rule sets of the format. It is the 1 place that lists the

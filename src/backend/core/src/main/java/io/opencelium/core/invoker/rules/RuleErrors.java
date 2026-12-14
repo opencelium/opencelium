@@ -6,9 +6,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.PriorityQueue;
 
-import io.opencelium.core.invoker.CheckErrorCode;
-import io.opencelium.core.invoker.LocatedInvoker;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.core.invoker.model.LocatedInvoker;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The errors that the rule sets of 1 file report against the parts of the invoker model. A rule set gives each error at

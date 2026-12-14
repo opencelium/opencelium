@@ -3,7 +3,7 @@ package io.opencelium.core.invoker.legacy;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The change of the converted tree that the second pass makes for a pagination that breaks a rule of the pagination:

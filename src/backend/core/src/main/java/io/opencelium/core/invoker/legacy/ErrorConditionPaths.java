@@ -11,7 +11,7 @@ import java.util.Set;
 
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The paths of the error conditions that an old {@code fail} gives to the response that it shares with an old

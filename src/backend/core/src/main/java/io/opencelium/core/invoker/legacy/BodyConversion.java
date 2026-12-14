@@ -5,9 +5,9 @@ import java.util.Set;
 
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.BodyKind;
-import io.opencelium.core.invoker.WarningCode;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.BodyKind;
+import io.opencelium.core.invoker.model.WarningCode;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the old element {@code body} of a request or of a response.

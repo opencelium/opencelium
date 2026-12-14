@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.model;
 
 /**
  * The character rule of XML 1.0: a text of an invoker file holds a tab, a line feed, a carriage return, and the

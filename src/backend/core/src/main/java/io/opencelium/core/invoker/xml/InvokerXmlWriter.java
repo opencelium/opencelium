@@ -17,7 +17,7 @@ import io.opencelium.common.invoker.Pagination;
 import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
-import io.opencelium.core.invoker.DefaultValueText;
+import io.opencelium.core.invoker.model.DefaultValueText;
 
 /**
  * The XML form of an invoker model: the invoker file that a download gives. The file has equal content with the file

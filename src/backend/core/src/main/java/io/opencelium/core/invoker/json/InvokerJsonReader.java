@@ -9,13 +9,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.InvokerFormat.Attribute;
 import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
 import io.opencelium.common.invoker.InvokerFormat.TextKind;
-import io.opencelium.core.invoker.DefaultValueText;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.common.invoker.InvokerFormat;
+import io.opencelium.core.invoker.model.DefaultValueText;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * Reads the JSON form of an invoker into the element tree of the invoker format, so that the check of an invoker file

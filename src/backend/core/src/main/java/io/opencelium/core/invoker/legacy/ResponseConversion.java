@@ -2,8 +2,8 @@ package io.opencelium.core.invoker.legacy;
 
 import java.util.function.UnaryOperator;
 
-import io.opencelium.core.invoker.WarningCode;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.WarningCode;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the old element {@code response} of an operation into {@code responses}. The old {@code success} and

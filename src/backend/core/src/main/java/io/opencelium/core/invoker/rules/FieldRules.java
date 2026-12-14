@@ -13,8 +13,8 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.BodyKind;
-import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.model.BodyKind;
+import io.opencelium.core.invoker.model.CheckErrorCode;
 
 /**
  * The rules of the fields and of the {@code items} of a body, also of the child fields and of the {@code items} below

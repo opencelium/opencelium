@@ -22,7 +22,7 @@ import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.TypedValue;
 import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.DefaultValueText;
+import io.opencelium.core.invoker.model.DefaultValueText;
 
 /**
  * The stored form of an invoker model: the parts of the invoker as 1 document, and the model again from that document.

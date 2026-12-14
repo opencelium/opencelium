@@ -25,7 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import io.opencelium.core.invoker.InvokerConfig;
+import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;

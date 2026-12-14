@@ -2,8 +2,8 @@ package io.opencelium.core.invoker.legacy;
 
 import java.util.Set;
 
-import io.opencelium.core.invoker.WarningCode;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.WarningCode;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the headers and the body of 1 old request, {@code success} or {@code fail}. The 2 parts depend on

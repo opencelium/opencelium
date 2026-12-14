@@ -13,9 +13,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.opencelium.core.invoker.InvokerWarning;
-import io.opencelium.core.invoker.XmlElement;
 import io.opencelium.core.invoker.check.InvokerCheckRun;
+import io.opencelium.core.invoker.model.InvokerWarning;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.testsupport.fixture.LegacyInvokerFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;

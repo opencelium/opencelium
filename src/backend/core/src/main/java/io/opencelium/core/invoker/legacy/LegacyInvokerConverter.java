@@ -1,8 +1,8 @@
 package io.opencelium.core.invoker.legacy;
 
 import io.opencelium.common.invoker.InvokerFormat;
-import io.opencelium.core.invoker.LocatedInvoker;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.LocatedInvoker;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.invoker.rules.InvokerRules;
 
 /**

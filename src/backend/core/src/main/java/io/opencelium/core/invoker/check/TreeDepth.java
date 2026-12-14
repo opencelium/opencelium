@@ -4,13 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.InvokerFormat.Child;
 import io.opencelium.common.invoker.InvokerFormat.Element;
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.CheckErrorCode;
-import io.opencelium.core.invoker.ElementPaths;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.common.invoker.InvokerFormat;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.core.invoker.model.ElementPaths;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The depth limit of an element tree that the XML reader did not read: the tree of a converted invoker, and the tree of

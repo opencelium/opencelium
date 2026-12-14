@@ -11,10 +11,10 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
-import io.opencelium.core.invoker.CheckResult;
-import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.check.InvokerCheckService;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
+import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.shared.InvokerError;
 import io.opencelium.core.invoker.store.InvokerService;
 import io.opencelium.core.invoker.store.InvokerWithRevision;
 import io.opencelium.core.invoker.store.ReplaceResult;

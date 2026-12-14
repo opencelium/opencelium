@@ -5,7 +5,7 @@ import java.util.List;
 import io.opencelium.common.invoker.Header;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.model.CheckErrorCode;
 
 /**
  * The rule of the headers of a request, of an operation and of an authentication step: a request has no header

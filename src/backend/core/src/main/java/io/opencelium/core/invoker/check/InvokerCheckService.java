@@ -6,14 +6,14 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.invoker.InvokerFormat;
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.CheckErrorCode;
-import io.opencelium.core.invoker.CheckResult;
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.LocatedInvoker;
-import io.opencelium.core.invoker.XmlElement;
 import io.opencelium.core.invoker.legacy.Conversion;
 import io.opencelium.core.invoker.legacy.LegacyInvokerConverter;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.model.LocatedInvoker;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.invoker.rules.InvokerRules;
 import io.opencelium.core.settings.SettingReader;
 

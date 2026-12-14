@@ -4,8 +4,8 @@ import java.util.List;
 
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.InvokerError;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.shared.InvokerError;
 
 /**
  * The result of a change of an invoker: the full invoker, 1 operation, or some parts. The text of a result shows no

@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The builder of 1 element of the converted tree. The element has the line of its old part. Its number among the start

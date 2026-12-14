@@ -6,7 +6,7 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.InvokerFormat;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the old element {@code header} of a request or of a response. Each {@code item} becomes a

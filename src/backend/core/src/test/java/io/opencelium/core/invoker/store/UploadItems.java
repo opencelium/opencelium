@@ -1,7 +1,7 @@
 package io.opencelium.core.invoker.store;
 
-import io.opencelium.core.invoker.CheckErrorCode;
-import io.opencelium.core.invoker.WarningCode;
+import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.core.invoker.model.WarningCode;
 
 /**
  * The JSON texts of the items of an upload result that a test expects: the item of a kept invoker, of a kept invoker

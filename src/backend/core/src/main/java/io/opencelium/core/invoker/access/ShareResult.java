@@ -1,6 +1,6 @@
 package io.opencelium.core.invoker.access;
 
-import io.opencelium.core.invoker.InvokerError;
+import io.opencelium.core.invoker.shared.InvokerError;
 
 /**
  * The result of a request that sets or removes 1 ACL entry of an invoker. A refusal of the access control, an access

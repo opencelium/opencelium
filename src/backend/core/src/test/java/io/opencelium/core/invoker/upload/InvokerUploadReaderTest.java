@@ -19,8 +19,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockPart;
 
 import io.opencelium.core.config.ApiPath;
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.UploadRefusedException;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.shared.UploadRefusedException;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.ZipFiles;
 

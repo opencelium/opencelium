@@ -6,7 +6,7 @@ import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Response;
-import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.execution.path.InvokerPath;
 
 /**

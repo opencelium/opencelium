@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.model;
 
 /**
  * The error codes of the check result of an invoker file, each with 1 fixed message. An HTTP client compares the code

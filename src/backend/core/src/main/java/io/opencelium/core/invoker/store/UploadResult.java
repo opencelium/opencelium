@@ -2,8 +2,8 @@ package io.opencelium.core.invoker.store;
 
 import java.util.List;
 
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.InvokerWarning;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.InvokerWarning;
 
 /**
  * The result of the upload of 1 invoker file. The result of an old invoker file tells that core converted the file and

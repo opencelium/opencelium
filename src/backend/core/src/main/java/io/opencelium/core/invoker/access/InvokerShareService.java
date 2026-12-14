@@ -18,7 +18,7 @@ import io.opencelium.common.acl.AclSubject;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.TerminalText;
-import io.opencelium.core.invoker.InvokerError;
+import io.opencelium.core.invoker.shared.InvokerError;
 import io.opencelium.core.invoker.store.AclChangeResult;
 import io.opencelium.core.invoker.store.InvokerService;
 import io.opencelium.core.user.UserIdMatch;

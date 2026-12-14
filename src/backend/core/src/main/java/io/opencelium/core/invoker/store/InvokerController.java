@@ -16,15 +16,6 @@ import java.util.zip.ZipOutputStream;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonValue;
-import io.swagger.v3.oas.annotations.Hidden;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.enums.ParameterIn;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -46,16 +37,25 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.MultipartConfig;
-import io.opencelium.core.invoker.ErrorField;
-import io.opencelium.core.invoker.InvokerApiDocs;
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.InvokerError;
-import io.opencelium.core.invoker.InvokerWarning;
-import io.opencelium.core.invoker.UploadRefusedException;
-import io.opencelium.core.invoker.WarningField;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
+import io.opencelium.core.invoker.model.ErrorField;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.model.InvokerWarning;
+import io.opencelium.core.invoker.model.WarningField;
+import io.opencelium.core.invoker.shared.InvokerApiDocs;
+import io.opencelium.core.invoker.shared.InvokerError;
+import io.opencelium.core.invoker.shared.UploadRefusedException;
 import io.opencelium.core.invoker.upload.UploadReader;
 import io.opencelium.core.invoker.xml.InvokerXmlWriter;
+import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * The endpoints of the invokers of an OpenCelium user. Each endpoint makes 1 call of {@link InvokerService}, which holds

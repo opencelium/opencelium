@@ -42,7 +42,7 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.icon.SubjectIconService;
-import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.testsupport.LoginRequests;

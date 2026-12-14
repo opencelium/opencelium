@@ -12,7 +12,7 @@ import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The JSON form of an invoker model, as the tree of maps, lists and values that the REST API writes, and the read of a

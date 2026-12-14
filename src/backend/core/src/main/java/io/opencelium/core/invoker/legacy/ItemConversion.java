@@ -5,7 +5,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import io.opencelium.common.invoker.InvokerFormat;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The conversion of the items of an old invoker file: {@code requiredData} becomes {@code config}, and each

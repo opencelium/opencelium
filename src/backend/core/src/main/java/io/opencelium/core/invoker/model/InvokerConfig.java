@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.model;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

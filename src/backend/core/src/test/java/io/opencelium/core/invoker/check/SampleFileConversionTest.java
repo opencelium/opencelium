@@ -8,8 +8,8 @@ import java.util.List;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.opencelium.core.invoker.CheckResult;
-import io.opencelium.core.invoker.InvokerConfig;
+import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.invoker.xml.InvokerXmlWriter;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.testsupport.assertion.InvokerFileAssertions;

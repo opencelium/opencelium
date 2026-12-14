@@ -1,7 +1,8 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.shared;
 
 import java.util.List;
 
+import io.opencelium.core.invoker.model.ErrorField;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**

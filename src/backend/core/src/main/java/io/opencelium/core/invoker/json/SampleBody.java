@@ -11,7 +11,7 @@ import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Items;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.BodyKind;
+import io.opencelium.core.invoker.model.BodyKind;
 
 /**
  * The sample body of a body of a valid invoker model: the tree of maps, lists and values that the JSON form of a

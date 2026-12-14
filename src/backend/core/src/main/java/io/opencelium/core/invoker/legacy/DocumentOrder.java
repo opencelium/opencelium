@@ -2,7 +2,7 @@ package io.opencelium.core.invoker.legacy;
 
 import java.util.List;
 
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The numbers of the start tags of a converted tree. The path writer of the check finds the element of an error by the

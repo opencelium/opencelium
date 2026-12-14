@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.model;
 
 /**
  * The codes of the warnings of an invoker file, each with 1 fixed message. A warning does not stop the check or the

@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.shared;
 
 /**
  * An upload that core refuses as a whole, because the request breaks a limit or has the wrong form, or because other

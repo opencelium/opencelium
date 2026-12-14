@@ -12,7 +12,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import io.opencelium.core.invoker.InvokerConfig;
+import io.opencelium.core.invoker.model.InvokerConfig;
 
 /**
  * The body of the delete of a list of invokers: 1 JSON object with the only field {@code keys}, a list with 1 to

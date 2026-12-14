@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.model;
 
 /**
  * 1 warning of an invoker file: a change that core made to the file, with the place of the changed part. The warning

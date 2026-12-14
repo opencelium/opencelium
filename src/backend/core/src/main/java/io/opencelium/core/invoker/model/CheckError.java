@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker;
+package io.opencelium.core.invoker.model;
 
 /**
  * 1 error of the check result of an invoker file. The error code gives the fixed message, so an error holds no text

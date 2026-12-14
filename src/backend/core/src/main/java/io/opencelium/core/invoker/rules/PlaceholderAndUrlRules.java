@@ -15,7 +15,7 @@ import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.Response;
-import io.opencelium.core.invoker.CheckErrorCode;
+import io.opencelium.core.invoker.model.CheckErrorCode;
 
 /**
  * The rules of the placeholders and of the URL of a request, of an operation and of an authentication step:

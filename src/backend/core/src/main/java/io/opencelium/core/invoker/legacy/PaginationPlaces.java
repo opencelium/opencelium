@@ -10,7 +10,7 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.InvokerFormat;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The places of the placeholders of an old pagination in a converted request. An old request has a placeholder

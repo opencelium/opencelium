@@ -8,8 +8,8 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.common.invoker.Invoker;
-import io.opencelium.core.invoker.CheckResult;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 

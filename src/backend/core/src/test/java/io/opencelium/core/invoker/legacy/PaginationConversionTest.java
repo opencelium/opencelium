@@ -22,13 +22,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.CheckResult;
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.InvokerWarning;
-import io.opencelium.core.invoker.XmlElement;
 import io.opencelium.core.invoker.check.InvokerCheckRun;
 import io.opencelium.core.invoker.check.InvokerCheckService;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.model.InvokerWarning;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.settings.SettingReader;
 
 import static org.assertj.core.api.Assertions.assertThat;

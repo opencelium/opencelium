@@ -15,9 +15,9 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.InvokerError;
-import io.opencelium.core.invoker.UploadRefusedException;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.shared.InvokerError;
+import io.opencelium.core.invoker.shared.UploadRefusedException;
 
 /**
  * Gives the invoker files of a multipart request to the invoker service. An upload is XML files or 1 ZIP file. A part

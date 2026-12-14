@@ -15,9 +15,9 @@ import javax.xml.stream.XMLStreamReader;
 
 import org.springframework.stereotype.Component;
 
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.CheckErrorCode;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.core.invoker.model.XmlElement;
 
 /**
  * The XML reader of an invoker file. It reads the file in 1 pass: it refuses a document type definition, reads no

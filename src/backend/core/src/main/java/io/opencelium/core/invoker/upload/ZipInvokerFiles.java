@@ -11,9 +11,9 @@ import java.util.NoSuchElementException;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.InvokerError;
-import io.opencelium.core.invoker.UploadRefusedException;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.shared.InvokerError;
+import io.opencelium.core.invoker.shared.UploadRefusedException;
 
 /**
  * The invoker files of 1 ZIP file, in the order of its entries. The file name of an invoker file is the path of its

@@ -6,12 +6,6 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.http.HttpHeaders;
@@ -25,13 +19,19 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.config.ApiPath;
-import io.opencelium.core.invoker.CheckResult;
-import io.opencelium.core.invoker.ErrorField;
-import io.opencelium.core.invoker.InvokerApiDocs;
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.InvokerError;
-import io.opencelium.core.invoker.WarningField;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
+import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.model.ErrorField;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.model.WarningField;
+import io.opencelium.core.invoker.shared.InvokerApiDocs;
+import io.opencelium.core.invoker.shared.InvokerError;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * The check endpoint of an invoker file. The body of the request is the file, with the media type

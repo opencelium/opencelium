@@ -12,9 +12,9 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.BodyKind;
-import io.opencelium.core.invoker.CheckErrorCode;
-import io.opencelium.core.invoker.LocatedInvoker;
+import io.opencelium.core.invoker.model.BodyKind;
+import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.core.invoker.model.LocatedInvoker;
 
 /**
  * The rules of the test operation, which the attribute {@code test} of the operations names. A connector test executes

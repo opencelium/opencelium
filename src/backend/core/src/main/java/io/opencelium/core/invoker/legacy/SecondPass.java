@@ -9,10 +9,10 @@ import java.util.Optional;
 import java.util.Set;
 
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.core.invoker.InvokerWarning;
-import io.opencelium.core.invoker.LocatedInvoker;
-import io.opencelium.core.invoker.WarningCode;
-import io.opencelium.core.invoker.XmlElement;
+import io.opencelium.core.invoker.model.InvokerWarning;
+import io.opencelium.core.invoker.model.LocatedInvoker;
+import io.opencelium.core.invoker.model.WarningCode;
+import io.opencelium.core.invoker.model.XmlElement;
 import io.opencelium.core.invoker.rules.InvokerRules;
 
 /**

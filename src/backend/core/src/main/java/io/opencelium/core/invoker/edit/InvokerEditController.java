@@ -9,13 +9,6 @@ import java.util.Optional;
 import java.util.function.Function;
 
 import com.fasterxml.jackson.annotation.JsonValue;
-import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.enums.ParameterIn;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.springframework.http.HttpHeaders;
@@ -38,13 +31,20 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
-import io.opencelium.core.invoker.CheckError;
-import io.opencelium.core.invoker.ErrorField;
-import io.opencelium.core.invoker.InvokerApiDocs;
-import io.opencelium.core.invoker.InvokerConfig;
-import io.opencelium.core.invoker.InvokerError;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.ErrorField;
+import io.opencelium.core.invoker.model.InvokerConfig;
+import io.opencelium.core.invoker.shared.InvokerApiDocs;
+import io.opencelium.core.invoker.shared.InvokerError;
 import io.opencelium.core.invoker.store.InvokerService;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * The endpoints that change and remove the invokers that an OpenCelium user can use. Each endpoint makes 1 call of a
