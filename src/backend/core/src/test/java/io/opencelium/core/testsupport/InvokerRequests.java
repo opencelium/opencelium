@@ -20,8 +20,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The requests of the invokers for a full-application test with MockMvc: the upload of invoker files as a multipart
  * request, the list of the invokers, also with a query, with the owner and the access level of each item, the read of
  * an invoker by its invoker key, the read of the owner and the ACL entries of an invoker, the change of 1 ACL entry of
- * an invoker, the download of invokers by their invoker keys, the change of the full invoker, of 1 operation and of
- * some parts, the delete of 1 invoker or of a list of invokers, and the check of an invoker file.
+ * an invoker, the download of invokers by their invoker keys, the make of an invoker from its JSON form, the change of
+ * the full invoker, of 1 operation and of some parts, the delete of 1 invoker or of a list of invokers, and the check
+ * of an invoker file.
  */
 public final class InvokerRequests {
 
@@ -339,6 +340,23 @@ public final class InvokerRequests {
 			request.header(HttpHeaders.IF_MATCH, ifMatch);
 		}
 		return request.exchange();
+	}
+
+	/**
+	 * A make of an invoker: a {@code POST} request to {@value #PATH} with the JSON form of the invoker as the body, the
+	 * media type {@code application/json}, and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String body) {
+		return make(mvc, sessionJwt, MediaType.APPLICATION_JSON, body.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * A make of an invoker as {@link #make(MockMvcTester, String, String)} sends it, with the media type, also a media
+	 * type that is not JSON, and the body as bytes.
+	 */
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, MediaType mediaType, byte[] body) {
+		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(mediaType).content(body).exchange();
 	}
 
 	/** A check of the invoker file, with the session JWT as the bearer token. */

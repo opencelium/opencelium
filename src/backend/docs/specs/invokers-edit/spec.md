@@ -1,10 +1,10 @@
 # Invokers edit
 
 ## User story
-As an OpenCelium user, I want to change and delete my invokers, so that I can correct an invoker without a new upload of the full file.
+As an OpenCelium user, I want to make, change and delete my invokers without an invoker file, so that I can write and correct an invoker on a screen.
 
 ## Context
-The invokers spec gives the upload, the list, the read and the download of an invoker. An owner must also change 1 part of an invoker, for example 1 operation, without an upload. 2 HTTP clients with the same invoker must not lose a change without a message. Sections 3.4, 6.3, 6.4 and 6.7 of the architecture document apply.
+The invokers spec gives the upload, the list, the read and the download of an invoker. An owner must also change 1 part of an invoker, for example 1 operation, without an upload. An owner must also make a new invoker or a copy of an invoker without a file. 2 HTTP clients with the same invoker must not lose a change without a message. Sections 3.4, 6.3, 6.4 and 6.7 of the architecture document apply.
 
 ## Scope
 Each endpoint of this feature reads and writes only the invokers of the current tenant (decision 15). The invoker key, the owner and the JSON form follow the invokers spec and the invoker-format spec.
@@ -23,9 +23,17 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 - In a `PATCH` body, `null` removes an optional part. The tags of the body replace all the tags.
 - The response to a change has the status code 200. It holds the JSON form of the invoker, or of the operation for a change of 1 operation.
 
+**The make.** A **make** is a request `POST /api/invokers` with the media type `application/json`. Its body is the JSON form of an invoker. The upload of the invokers spec keeps the other media types.
+
+- Each OpenCelium user can send a make, the same as an upload.
+- Core makes a new invoker with a new invoker key. The sender is the owner. The invoker has no ACL entries and no icon.
+- Core does not use the fields `key`, `owner`, `icon` and the field `body` of each request. A change of the full invoker has the same rule. Thus the response of `GET /api/invokers/{key}` with a new name gives a copy of an invoker.
+- The make gets the check of a change, the limit `invokers.max-size-mb` of a change, and the status code 409 for a name in use. Core adds no number to the name at a make.
+- The response has the status code 201 and the JSON form of the invoker with the field `key`. The header `Location` gives the path of the new invoker, and the header `ETag` gives `"1"`.
+
 **The revision number.** Each invoker has a **revision number**:
 
-1. An upload of a new invoker gives the revision number 1.
+1. An upload of a new invoker and a make give the revision number 1.
 2. An upload with `replace=true` and each change add 1. The upload examines no header `If-Match`.
 3. `GET /api/invokers/{key}` and the response to each change give the revision number in the header `ETag`, for example `ETag: "8"`.
 4. Each change must have the header `If-Match` with the revision number that the HTTP client read, for example `If-Match: "7"`.
@@ -114,6 +122,14 @@ A change gets the status code 409 when the new invoker name is the name of anoth
 - **IVE-09** Given an invoker, when an OpenCelium user without access changes or deletes it, then the status code must be 404.
   1. The response is the same as for an unknown invoker key.
   2. Core changes and deletes nothing.
+
+### The make
+
+- **IVE-10** Given a make with a valid JSON form, when core gets it, then core must keep a new invoker.
+  1. The response has the status code 201, the new invoker key and the revision number 1.
+  2. The sender is the owner. The invoker has no ACL entries and no icon.
+  3. Core does not use `key`, `owner`, `icon` and the `body` of each request.
+  4. A name in use gives the status code 409. A check error gives 400. Core then keeps nothing.
 
 ## Out of scope
 - The history of the changes, a copy of a deleted invoker, a return to an older state and a comparison of 2 states.
