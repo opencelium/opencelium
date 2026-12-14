@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.store;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -8,6 +8,10 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import io.opencelium.core.icon.IconAccess;
+import io.opencelium.core.icon.IconKind;
+import io.opencelium.core.icon.IconOperation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

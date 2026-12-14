@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.image;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;

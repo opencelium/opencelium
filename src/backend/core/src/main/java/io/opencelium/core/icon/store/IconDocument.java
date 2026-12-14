@@ -1,8 +1,9 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.store;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**

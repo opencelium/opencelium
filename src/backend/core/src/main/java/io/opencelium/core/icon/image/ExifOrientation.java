@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.image;
 
 import java.awt.AlphaComposite;
 import java.awt.Graphics2D;

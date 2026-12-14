@@ -1,8 +1,10 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.store;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+
+import io.opencelium.core.icon.image.IconImages;
 
 /**
  * The error responses of the icon endpoint. Each has the problem-details form of RFC 9457 with the extra field
@@ -38,7 +40,7 @@ enum IconError {
 
 	/**
 	 * Core decodes only a limited number of uploads at the same time, and the upload waited for a free place longer than
-	 * {@link IconImages#MAX_DECODE_WAIT}. The icon stays as it was, and the same upload can succeed later.
+	 * {@code IconImages.MAX_DECODE_WAIT}. The icon stays as it was, and the same upload can succeed later.
 	 */
 	ICONS_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "icons-busy",
 			"Core is busy with other uploads and did not read this upload in time. The icon stays as it was. Try again"

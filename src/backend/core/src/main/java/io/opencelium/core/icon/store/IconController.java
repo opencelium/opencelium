@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.store;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.icon.image.CleanCopy;
+import io.opencelium.core.icon.image.IconImages;
 
 /**
  * The icon endpoint: {@code PUT}, {@code GET} and {@code DELETE} at {@code /api/icons/{kind}/{id}}. Each method makes 1

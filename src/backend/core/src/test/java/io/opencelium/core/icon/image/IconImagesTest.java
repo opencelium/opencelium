@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.image;
 
 import java.awt.color.ColorSpace;
 import java.awt.image.BufferedImage;

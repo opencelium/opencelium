@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.store;
 
 /** The result of a set of an icon. */
 sealed interface SetResult {

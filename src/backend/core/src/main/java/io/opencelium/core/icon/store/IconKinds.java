@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.store;
 
 import java.util.EnumMap;
 import java.util.List;
@@ -6,6 +6,9 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.stereotype.Component;
+
+import io.opencelium.core.icon.IconAccess;
+import io.opencelium.core.icon.IconKind;
 
 /**
  * The fixed list of the kinds of subject, each with its access implementation. The endpoint selects the access of a

@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.image;
 
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -68,13 +68,13 @@ import org.springframework.stereotype.Component;
  * holds its class and nothing of the image, because the image is the picture of a person.
  */
 @Component
-final class IconImages {
+public final class IconImages {
 
 	/** The largest width and height in pixels that the header of an upload declares. */
-	static final int MAX_UPLOAD_PIXELS = 4096;
+	public static final int MAX_UPLOAD_PIXELS = 4096;
 
 	/** The largest number of scans of a JPEG file. */
-	static final int MAX_JPEG_SCANS = 30;
+	public static final int MAX_JPEG_SCANS = 30;
 
 	/** The width and the height in pixels that the clean copy fits in. */
 	static final int ICON_PIXELS = 256;
@@ -130,7 +130,7 @@ final class IconImages {
 	 *         {@link #MAX_DECODE_WAIT}, or when the thread was interrupted while it waited. The checks of the header
 	 *         come before the wait, so only an image that core decodes can be busy.
 	 */
-	CleanCopy cleanCopy(byte[] upload, String mediaType) {
+	public CleanCopy cleanCopy(byte[] upload, String mediaType) {
 		if (!isPngOrJpeg(mediaType)) {
 			return new CleanCopy.NotSupported();
 		}

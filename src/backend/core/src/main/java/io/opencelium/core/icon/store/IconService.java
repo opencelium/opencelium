@@ -1,4 +1,4 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.store;
 
 import java.io.IOException;
 import java.util.Optional;
@@ -6,6 +6,11 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.core.config.LimitedBody;
+import io.opencelium.core.icon.IconAccess;
+import io.opencelium.core.icon.IconOperation;
+import io.opencelium.core.icon.SubjectIconService;
+import io.opencelium.core.icon.image.CleanCopy;
+import io.opencelium.core.icon.image.IconImages;
 
 /**
  * The icons of the subjects of the current tenant for an OpenCelium user: the set, the read and the removal of the

@@ -1,13 +1,12 @@
-package io.opencelium.core.icon;
+package io.opencelium.core.icon.image;
 
 import java.util.Objects;
 
 /** The result of the clean copy of an uploaded image. */
-sealed interface CleanCopy {
+public sealed interface CleanCopy {
 
 	/**
-	 * The upload is a PNG or a JPEG image that core reads. The record also carries the PNG that core keeps, with its
-	 * fingerprint, from the store to the endpoint.
+	 * The upload is a PNG or a JPEG image that core reads.
 	 *
 	 * @param bytes       the new PNG, which fits in 256 × 256 pixels. The record keeps its own copy of the array and
 	 *                    gives a copy, so that no caller changes the PNG.
