@@ -66,14 +66,17 @@ final class LdapDirectories implements SettingRule {
 			+ " and each LDAP password go over the network without encryption.";
 
 	/**
-	 * The warning in the application log at each LDAP login that fails because the LDAP configuration does not fit the
-	 * LDAP directory: a refused bind DN, an error result of the user search, a user search base that is not a DN, or a
-	 * user search filter that is not a filter. The login gets the response of a wrong name or password, so this warning
-	 * is how the admin learns of the fault. It is 1 line and holds no value of the configuration or of the login.
+	 * The warning in the application log at each LDAP login whose search finds that an LDAP configuration does not fit
+	 * its LDAP directory: a refused bind DN, an error result of the user search, a user search base that is not a DN, or
+	 * a user search filter that is not a filter. The login passes over that LDAP configuration, and without another one
+	 * that finds the LDAP account it gets the response of a wrong name or password, so this warning is how the admin
+	 * learns of the fault. The login strategy adds the directory ID of the LDAP configuration to it, the label of the
+	 * admin, so that the admin knows which one to correct. It is 1 line and holds no other value of the configuration
+	 * or of the login.
 	 */
-	static final String CONFIGURATION_WARNING = "An LDAP login failed: an LDAP server refused the bind DN of the LDAP"
-			+ " configuration or answered the user search with an error, or the user search base or the user search"
-			+ " filter is not valid. Correct the LDAP configuration.";
+	static final String CONFIGURATION_WARNING = "An LDAP configuration does not fit its LDAP directory: an LDAP server"
+			+ " refused the bind DN or answered the user search with an error, or the user search base or the user"
+			+ " search filter is not valid. Correct the LDAP configuration.";
 
 	/**
 	 * The form of the LDAP configuration. The plain-LDAP option is off and the timeout is 5 seconds when an item does

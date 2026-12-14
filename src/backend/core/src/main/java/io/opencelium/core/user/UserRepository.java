@@ -67,12 +67,15 @@ class UserRepository {
 	}
 
 	/**
-	 * The user with the LDAP link of this DN. The link holds the DN in its standard form, so the query gives MongoDB the
-	 * index of the LDAP links ({@link UserIndexes}).
+	 * The user with the LDAP link of this directory ID and this DN: the same DN in another LDAP directory is another
+	 * LDAP account. The link holds the DN in its standard form, so the query gives MongoDB the index of the LDAP links
+	 * ({@link UserIndexes}).
 	 */
 	Optional<UserDocument> findByLdapLink(UserDocument.LdapLink link) {
 		return documents.findOne(UserDocument.class,
-				where(UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN).is(link.dn()));
+				where(UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DIRECTORY_ID).is(link.directoryId())
+					.and(UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN)
+					.is(link.dn()));
 	}
 
 	/**
