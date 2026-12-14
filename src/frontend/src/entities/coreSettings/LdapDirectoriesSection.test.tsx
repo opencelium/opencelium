@@ -12,13 +12,13 @@ import CoreSettingsPage from './CoreSettingsPage'
 import { newLdapDirectory, prepareLdap } from './ldapSettings'
 import type { LdapDirectory } from './ldapSettings'
 const directory: LdapDirectory = { id: 'corp', 'server-urls': ['ldaps://directory.test:636'], 'bind-dn': 'cn=reader,dc=test', 'bind-password': '****', 'user-search-base': 'ou=people,dc=test', 'user-search-filter': '(uid={0})', 'username-attribute': 'uid', 'email-attribute': 'mail', 'plain-ldap': false, 'timeout-seconds': 5 }
-const templates = { ldap: { directories: {
+const templates = { ldap: { directories: { 'max-items': 2 as number | null, fields: {
     id: { default: null, example: 'example-directory' },
     'server-urls': { default: null, example: ['ldaps://example.test:636'] },
     'bind-password': { default: null, example: null },
     'plain-ldap': { default: false, example: false },
     'timeout-seconds': { default: 7, example: 9 },
-} } }
+} } } }
 const response = { broker: { host: 'localhost', port: 5672 }, oidc: { providers: [] }, ldap: { directories: [directory] } }
 const path = (key: string, index = 0) => `ldap.directories[${index}].${key}`
 const patchCalls = () => vi.mocked(coreRequest).mock.calls.filter(call => call[1] === 'PATCH')
@@ -44,6 +44,34 @@ describe('LDAP settings', () => {
         expect(screen.getByTestId(path('server-urls', 1))).toHaveAttribute('placeholder', 'ldaps://example.test:636')
         expect(screen.getByTestId(path('timeout-seconds', 1))).toHaveValue('7')
         expect(screen.getByTestId(path('timeout-seconds', 1))).toHaveAttribute('placeholder', '9')
+    })
+    it('disables adding at the template maximum and shows the limit', async () => {
+        render(<CoreSettingsPage />)
+        expect(await screen.findByTestId('ldap-add')).toBeEnabled()
+        expect(screen.queryByTestId('ldap-limit')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByTestId('ldap-add'))
+        expect(screen.getByTestId('ldap-add')).toBeDisabled()
+        expect(screen.getByTestId('ldap-limit')).toHaveTextContent('settings.ldap.limitReached')
+        fireEvent.click(screen.getByTestId('ldap-directory-1-remove'))
+        expect(screen.getByTestId('ldap-add')).toBeEnabled()
+    })
+    it('does not limit adding when the template has no maximum', async () => {
+        vi.mocked(coreRequest).mockImplementation(async url => url === '/settings/templates'
+            ? { ldap: { directories: { ...templates.ldap.directories, 'max-items': null } } } : response)
+        render(<CoreSettingsPage />)
+        for (let i = 0; i < 3; i++) fireEvent.click(await screen.findByTestId('ldap-add'))
+        expect(screen.getByTestId('ldap-add')).toBeEnabled()
+        expect(screen.queryByTestId('ldap-limit')).not.toBeInTheDocument()
+    })
+    it('refuses to save more directories than the maximum without a request', async () => {
+        vi.mocked(coreRequest).mockImplementation(async url => url === '/settings/templates' ? templates
+            : { ...response, ldap: { directories: [directory, { ...directory, id: 'second' }, { ...directory, id: 'third' }] } })
+        render(<CoreSettingsPage />)
+        expect(await screen.findByTestId('ldap-add')).toBeDisabled()
+        fireEvent.change(screen.getByTestId(path('bind-dn')), { target: { value: 'cn=edited,dc=test' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        expect(await screen.findByTestId('ldap-error')).toHaveTextContent('settings.ldap.limitReached')
+        expect(patchCalls()).toHaveLength(0)
     })
     it('keeps the stored password by omitting it from the nested patch', async () => {
         render(<CoreSettingsPage />)
@@ -156,17 +184,27 @@ describe('LDAP validation', () => {
         ['user-search-filter', '(uid=admin)'], ['timeout-seconds', 0], ['timeout-seconds', 31], ['timeout-seconds', 1.5], ['timeout-seconds', null],
         ['id', ''], ['id', 'a'.repeat(41)], ['username-attribute', 'a'.repeat(256)], ['bind-dn', ''],
     ])('rejects invalid %s (%j)', (key, value) => {
-        const result = prepareLdap([{ ...directory, 'bind-password': '', [key]: value }], [directory], translate)
+        const result = prepareLdap([{ ...directory, 'bind-password': '', [key]: value }], [directory], 5, translate)
         expect(result.errors[path(key as string)]).toBeTruthy()
     })
     it('rejects duplicate IDs and new items without passwords', () => {
-        expect(prepareLdap([directory, directory], [directory], translate).errors[path('id', 1)]).toBe('settings.ldap.uniqueId')
-        expect(prepareLdap([{ ...directory, id: 'new', 'bind-password': '' }], [directory], translate).errors[path('bind-password')]).toBe('settings.ldap.passwordRequired')
+        expect(prepareLdap([directory, directory], [directory], 5, translate).errors[path('id', 1)]).toBe('settings.ldap.uniqueId')
+        expect(prepareLdap([{ ...directory, id: 'new', 'bind-password': '' }], [directory], 5, translate).errors[path('bind-password')]).toBe('settings.ldap.passwordRequired')
+    })
+    it('rejects more directories than the maximum and passes the maximum to the message', () => {
+        const spy = vi.fn((key: string) => key)
+        const two = [directory, { ...directory, id: 'second' }]
+        expect(prepareLdap(two, two, 1, spy).errors['ldap.directories']).toBe('settings.ldap.limitReached')
+        expect(spy).toHaveBeenCalledWith('settings.ldap.limitReached', { max: 1 })
+        expect(prepareLdap(two, two, 2, translate).errors['ldap.directories']).toBeUndefined()
+        expect(prepareLdap(two, two, null, translate).errors['ldap.directories']).toBeUndefined()
     })
     it('does not use examples as values or copy secret defaults', () => {
         const created = newLdapDirectory(templates.ldap.directories)
         expect(created.id).toBe('')
         expect(created['bind-password']).toBeUndefined()
         expect(created['timeout-seconds']).toBe(7)
+        expect(Object.hasOwn(created, 'max-items')).toBe(false)
+        expect(Object.hasOwn(created, 'fields')).toBe(false)
     })
 })

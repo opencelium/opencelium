@@ -1,6 +1,6 @@
 import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Space, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { ldapTextFields, newLdapDirectory } from './ldapSettings'
+import { ldapLimitReached, ldapTextFields, newLdapDirectory } from './ldapSettings'
 import type { LdapDirectory, LdapField, LdapTemplate } from './ldapSettings'
 
 type Props = {
@@ -14,9 +14,11 @@ export function LdapDirectoriesSection({ directories, template, errors, disabled
     const { t } = useTranslation('auth')
     const update = (index: number, key: LdapField, value: unknown) => onChange(directories.map((item, i) => i === index ? { ...item, [key]: value } : item))
     const placeholder = (key: LdapField) => {
-        const example = template[key]?.example
+        const example = template.fields[key]?.example
         return example == null ? undefined : Array.isArray(example) ? example.join('\n') : String(example)
     }
+    const maxItems = template['max-items']
+    const limitReached = ldapLimitReached(directories.length, maxItems)
     const fieldError = (path: string) => errors[path] ?? errors[path.replace(/\[(\d+)\]/g, '.$1')]
     return <section data-testid="ldap-directories">
         <Typography.Title level={4}>{t('settings.ldap.title')}</Typography.Title>
@@ -47,8 +49,9 @@ export function LdapDirectoriesSection({ directories, template, errors, disabled
             </Card>
         })}
         <Space wrap>
-            <Button data-testid="ldap-add" disabled={disabled} onClick={() => onChange([...directories, newLdapDirectory(template)])}>{t('settings.ldap.add')}</Button>
+            <Button data-testid="ldap-add" disabled={disabled || limitReached} onClick={() => onChange([...directories, newLdapDirectory(template)])}>{t('settings.ldap.add')}</Button>
             <Button data-testid="ldap-reset" disabled={disabled} onClick={() => onChange(null)}>{t('settings.reset')}</Button>
+            {limitReached && <Typography.Text data-testid="ldap-limit" type="secondary">{t('settings.ldap.limitReached', { max: maxItems })}</Typography.Text>}
         </Space>
     </section>
 }

@@ -96,7 +96,7 @@ export default function CoreSettingsPage() {
             })
         }
         if (patch['ldap.directories'] !== undefined && patch['ldap.directories'] !== null) {
-            const prepared = prepareLdap(directories, settings?.['ldap.directories']?.value as LdapDirectory[] ?? [], key => t(key))
+            const prepared = prepareLdap(directories, settings?.['ldap.directories']?.value as LdapDirectory[] ?? [], templates.ldap?.directories?.['max-items'] ?? null, (key, options) => t(key, options))
             patch['ldap.directories'] = prepared.value
             Object.assign(fieldErrors, prepared.errors)
         }
