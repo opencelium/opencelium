@@ -15,7 +15,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 2. `null` removes the description. For `timeoutSeconds`, `null` gives the default.
 3. Another field, for example `invoker`, `values` or `tlsCertificateCheck`, gets the status code 400. The invoker of a connector does not change.
 
-**The change of the values.** `PATCH /api/connectors/{key}/values` takes the optional fields `values` and `tlsCertificateCheck`, because the rules of a kept credential apply to both:
+**The change of the values.** `PATCH /api/connectors/{key}/values` takes the optional fields `values`, `tlsCertificateCheck` and `acceptAddresses` (connectors-test spec). The rules of a kept credential apply to them:
 
 1. In `values`, a text replaces the value of that item. `null` removes it.
 2. Each item that the body does not name keeps its value.
@@ -30,6 +30,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 1. The `public` values are the values of the items that the invoker marks as `public`, without the kept credentials. When a change changes them, the body must give each kept credential again, as a text or `null`. Core compares the values exactly.
 2. A default value that the change takes from the invoker also counts.
 3. A change of `tlsCertificateCheck` to `false` must also give each kept credential again.
+4. A change that gives a new accepted address (connectors-test spec) must also give each kept credential again.
 
 The owner controls the credentials, so the owner gives none again. Thus a change by another OpenCelium user gives a kept credential no new address and no connection without the TLS certificate check.
 
@@ -73,7 +74,7 @@ The response to a change has the status code 200, the form of a read and the hea
   3. Without `view` on the invoker, it gives 404.
 - **COE-04** Given a kept credential, when the tenant admin changes a `public` value, then the change must give each kept credential.
   1. Without it, core keeps nothing and gives 400.
-  2. An invoker default and `tlsCertificateCheck` as `false` also count.
+  2. An invoker default, new accepted addresses and `tlsCertificateCheck` as `false` also count.
   3. The owner gives no kept credential again.
 
 ### The revision number
