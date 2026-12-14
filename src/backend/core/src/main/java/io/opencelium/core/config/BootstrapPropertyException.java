@@ -3,9 +3,9 @@ package io.opencelium.core.config;
 import java.util.Optional;
 
 /**
- * A bootstrap property the operator must fix. Stops the application; {@link BootstrapFailureAnalyzer} renders the
- * message together with the offending property name, and an action: by default "set this property", or the specific
- * action given here when the fix is something else (for example removing a conflicting property).
+ * A bootstrap property the operator must fix. Stops the application; {@code bootstrap.BootstrapFailureAnalyzer}
+ * renders the message together with the offending property name, and an action: by default "set this property", or
+ * the specific action given here when the fix is something else (for example removing a conflicting property).
  */
 public final class BootstrapPropertyException extends RuntimeException {
 

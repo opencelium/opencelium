@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.bootstrap;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -11,6 +11,7 @@ import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
+import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.testsupport.CoreStartup;
 
 import static io.opencelium.core.config.BootstrapProperties.MONGODB_URI;

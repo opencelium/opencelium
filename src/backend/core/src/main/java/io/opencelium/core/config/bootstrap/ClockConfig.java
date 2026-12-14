@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.bootstrap;
 
 import java.time.Clock;
 

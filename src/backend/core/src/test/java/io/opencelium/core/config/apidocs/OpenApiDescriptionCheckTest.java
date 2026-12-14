@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.apidocs;
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;

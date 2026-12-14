@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.web;
 
 import java.io.IOException;
 import java.io.InputStream;

@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.apidocs;
 
 import java.util.List;
 
@@ -12,6 +12,9 @@ import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import io.opencelium.core.config.ApiDocs;
+import io.opencelium.core.config.ApiProblem;
 
 /**
  * The parts of the OpenAPI document that no endpoint gives: its title, its server, the 3 tokens of core and the form

@@ -12,6 +12,8 @@ import org.springframework.boot.test.context.assertj.AssertableApplicationContex
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mock.env.MockEnvironment;
 
+import io.opencelium.core.config.bootstrap.BootstrapConfig;
+
 import static io.opencelium.core.config.DeploymentMode.CLOUD;
 import static io.opencelium.core.config.DeploymentMode.SELF_HOST;
 import static io.opencelium.core.config.OpenCeliumProperties.DATA_DIR;

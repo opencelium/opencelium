@@ -17,7 +17,7 @@ public final class DataDirectory {
 		this.path = path;
 	}
 
-	static DataDirectory prepare(Path dir) {
+	public static DataDirectory prepare(Path dir) {
 		try {
 			Files.createDirectories(dir);
 		}

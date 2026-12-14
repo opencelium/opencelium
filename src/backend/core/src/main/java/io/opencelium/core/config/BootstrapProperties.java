@@ -39,7 +39,7 @@ public final class BootstrapProperties {
 	}
 
 	/** Reads through the {@link Binder}, so relaxed names ({@code OPENCELIUM_DEPLOYMENTMODE}) count as set. */
-	static Optional<String> read(Binder binder, String name) {
+	public static Optional<String> read(Binder binder, String name) {
 		return binder.bind(name, String.class).map(Optional::of).orElseGet(Optional::empty);
 	}
 

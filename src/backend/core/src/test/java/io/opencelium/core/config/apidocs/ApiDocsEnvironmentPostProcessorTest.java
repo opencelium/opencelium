@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.apidocs;
 
 import java.nio.file.Path;
 import java.util.Locale;
@@ -15,6 +15,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 
+import io.opencelium.core.config.BootstrapPropertyException;
 import io.opencelium.core.testsupport.CoreStartup;
 import io.opencelium.core.testsupport.LocalMongo;
 

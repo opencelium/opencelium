@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.apidocs;
 
 import java.util.Set;
 
@@ -9,6 +9,9 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import org.springdoc.core.customizers.OpenApiCustomizer;
+
+import io.opencelium.core.config.ApiDocs;
+import io.opencelium.core.config.ApiProblem;
 
 /**
  * Gives each response of the OpenAPI document its true body. springdoc derives the body of each declared status code

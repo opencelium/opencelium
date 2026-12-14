@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.apidocs;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,6 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.testsupport.InvokerRequests;

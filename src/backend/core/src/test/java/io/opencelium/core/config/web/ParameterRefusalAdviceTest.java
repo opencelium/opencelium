@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.web;
 
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.Test;

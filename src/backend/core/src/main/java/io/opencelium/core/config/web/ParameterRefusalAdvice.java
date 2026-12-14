@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.web;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;

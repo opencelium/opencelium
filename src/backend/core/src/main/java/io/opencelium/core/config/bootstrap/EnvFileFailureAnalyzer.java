@@ -1,9 +1,11 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.bootstrap;
 
 import org.springframework.boot.diagnostics.AbstractFailureAnalyzer;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+
+import io.opencelium.core.config.EnvFileException;
 
 /**
  * Renders an {@link EnvFileException} as Boot's "APPLICATION FAILED TO START" report: the file, the line and the

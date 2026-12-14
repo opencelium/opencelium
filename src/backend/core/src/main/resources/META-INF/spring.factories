@@ -1,9 +1,9 @@
 org.springframework.boot.EnvironmentPostProcessor=\
 io.opencelium.core.config.EnvFileEnvironmentPostProcessor,\
 io.opencelium.core.config.DefaultsEnvironmentPostProcessor,\
-io.opencelium.core.config.ApiDocsEnvironmentPostProcessor
+io.opencelium.core.config.apidocs.ApiDocsEnvironmentPostProcessor
 
 org.springframework.boot.diagnostics.FailureAnalyzer=\
-io.opencelium.core.config.BootstrapFailureAnalyzer,\
-io.opencelium.core.config.EnvFileFailureAnalyzer,\
+io.opencelium.core.config.bootstrap.BootstrapFailureAnalyzer,\
+io.opencelium.core.config.bootstrap.EnvFileFailureAnalyzer,\
 io.opencelium.core.secrets.keys.KeyStartupFailureAnalyzer

@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.apidocs;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -14,6 +14,11 @@ import org.springframework.core.Ordered;
 import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.http.MediaType;
+
+import io.opencelium.core.config.ApiDocs;
+import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.BootstrapProperties;
+import io.opencelium.core.config.BootstrapPropertyException;
 
 /**
  * The bootstrap property of the API documentation, and the fixed values of springdoc around it. The API documentation

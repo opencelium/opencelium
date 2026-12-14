@@ -1,4 +1,4 @@
-package io.opencelium.core.config;
+package io.opencelium.core.config.bootstrap;
 
 import java.util.Locale;
 
@@ -6,6 +6,8 @@ import org.springframework.boot.diagnostics.AbstractFailureAnalyzer;
 import org.springframework.boot.diagnostics.FailureAnalysis;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+
+import io.opencelium.core.config.BootstrapPropertyException;
 
 /**
  * Renders a {@link BootstrapPropertyException} as Boot's "APPLICATION FAILED TO START" report, ending the
