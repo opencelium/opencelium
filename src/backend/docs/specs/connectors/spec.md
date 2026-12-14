@@ -52,7 +52,8 @@ A 400 response has the problem-details form with the field `code` (decision 19).
 
 1. `key`, `name`, `description` (or `null`), `invoker`, `timeoutSeconds` and `tlsCertificateCheck`.
 2. `owner`: the username of the owner.
-3. `values`: each kept value by item name. The value of a `protected` item is `****`.
+3. `values`: each kept value of a `public` or `protected` item of the invoker, by item name. The value is `****` when the secret storage holds it, or when the invoker marks its item as `protected`.
+4. `missing`: the name of each required item of the invoker without a value, or an empty list.
 
 The header `ETag` gives the revision number. A make gives the revision number 1, and its response also has the header `ETag`.
 

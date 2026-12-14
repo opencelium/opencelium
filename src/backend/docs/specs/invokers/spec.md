@@ -131,7 +131,7 @@ An attribute with its default value stays, for example `required="false"`. Equal
 - The endpoints that change or delete an invoker.
 - The ACL entries of an invoker and the tenant admin (invokers-access spec).
 - The invokers that OpenCelium supplies, for example from the Service Portal.
-- The effect of a replace on the connectors of the invoker.
+- The effect of a replace on the connectors of the invoker. The connectors-edit spec gives it.
 - The screens of the frontend.
 
 ## Decisions that apply

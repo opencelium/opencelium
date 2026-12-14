@@ -131,8 +131,8 @@ The response to the 2 access endpoints has the status code 200 and this form. An
 - A change of the owner of an invoker.
 - A list or a search of the OpenCelium users.
 - A message to an OpenCelium user who gets or loses access.
-- The connectors of an OpenCelium user who loses access. The connectors spec gives it.
-- A change by an OpenCelium user with `edit` to an invoker that a connector of another OpenCelium user uses. The connector can then send its credentials to a new URL. The connectors spec gives it.
+- The connectors of an OpenCelium user who loses access. The connectors-edit spec and the connectors-test spec give it.
+- A change by an OpenCelium user with `edit` to an invoker that a connector of another OpenCelium user uses. The connector can then send its credentials to a new URL. The connectors-test spec gives it.
 - The ACL entries of a deleted OpenCelium user.
 - The ACL entries of connectors and workflows.
 - The migration tool. It gives each migrated invoker an owner and gives `view` to all OpenCelium users of the tenant.

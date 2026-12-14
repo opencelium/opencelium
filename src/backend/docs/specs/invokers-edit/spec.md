@@ -65,6 +65,7 @@ A change gets the status code 409 when the new invoker name is the name of anoth
 - Core examines each invoker key of the body before the delete. With an unknown invoker key, core deletes nothing.
 - The response to a delete has the status code 204. Core keeps no copy of a deleted invoker.
 - A delete also deletes the icon of the invoker (icons spec).
+- Core does not delete an invoker that a connector uses (connectors-edit spec).
 
 **The access.** The invokers-access spec gives who changes and deletes an invoker. An unknown invoker key gets the status code 404.
 
@@ -119,7 +120,7 @@ A change gets the status code 409 when the new invoker name is the name of anoth
 - A change of the XML text of an invoker.
 - A `PATCH` request for other parts than the parts of the scope.
 - The ACL entries of an invoker and the share of an invoker (invokers-access spec).
-- The effect of a change or a delete on the connectors of the invoker, for example a delete of an invoker that a connector uses. The connectors spec gives it.
+- The effect of a change or a delete on the connectors of the invoker, for example a delete of an invoker that a connector uses. The connectors-edit spec gives it.
 - The screens of the frontend.
 
 ## Decisions that apply
