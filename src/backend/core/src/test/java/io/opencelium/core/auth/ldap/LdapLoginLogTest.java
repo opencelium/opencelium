@@ -50,7 +50,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * LDAP account belongs to another OpenCelium user. A successful first LDAP
  * login, which makes the LDAP OpenCelium user, writes none of these values either. An LDAP server that refuses the bind
  * DN gets the response of a wrong name or password, and the log gets 1 warning line for the admin, without a value of
- * the LDAP configuration or of the login.
+ * the login and with no value of the LDAP configuration other than its directory ID.
  * <p>
  * The usernames, the emails and the passwords of the cases are new and random, so that their absence in the log means
  * something. Each DN and each email holds the username of its LDAP account, so the log has no DN and no email when it

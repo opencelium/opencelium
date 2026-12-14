@@ -72,7 +72,7 @@ class LoginStrategiesTest {
 	/** An LDAP OpenCelium user to which an admin gave a role. */
 	private final UserDocument jdoe = new UserDocument("jdoe-id", TENANT, "jdoe", "jdoe@example.com", null,
 			Set.of(Roles.ADMIN), false, CREATED_AT, List.of(), null,
-			new UserDocument.LdapLink("cn=jdoe,ou=people,dc=example,dc=com"));
+			new UserDocument.LdapLink("corp", "cn=jdoe,ou=people,dc=example,dc=com"));
 
 	private final UserDocument oidcUser = new UserDocument("oidc-id", TENANT, "kc-5d4c3b2a", null, null, Set.of(),
 			false, CREATED_AT,

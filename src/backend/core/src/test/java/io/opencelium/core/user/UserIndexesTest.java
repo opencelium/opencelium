@@ -12,8 +12,11 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.index.IndexField;
 import org.springframework.data.mongodb.core.index.IndexInfo;
+import org.springframework.data.mongodb.core.index.PartialIndexFilter;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -24,6 +27,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 @MongoIntegrationTest
 class UserIndexesTest {
@@ -33,6 +37,10 @@ class UserIndexesTest {
 	private static final String ADMIN = "admin";
 
 	private static final String JDOE_DN = "cn=jdoe,ou=people,dc=example,dc=com";
+
+	private static final String CORP = "corp";
+
+	private static final String PARTNERS = "partners";
 
 	@TempDir
 	static Path dataDir;
@@ -104,38 +112,71 @@ class UserIndexesTest {
 	}
 
 	@Test
-	void startupCreatesAUniqueIndexOnTenantAndTheDnOfTheLdapLink() {
-		Optional<IndexInfo> found = mongo.indexOps(UserDocument.class).getIndexInfo().stream()
-				.filter(info -> info.getName().equals(UserIndexes.TENANT_LDAP_LINK)).findFirst();
+	void startupCreatesAUniqueIndexOnTenantAndTheDirectoryIdAndTheDnOfTheLdapLink() {
+		Optional<IndexInfo> found = indexNamed(UserIndexes.TENANT_LDAP_LINK);
 
 		assertThat(found).as("the index %s of the users", UserIndexes.TENANT_LDAP_LINK).isPresent();
 		IndexInfo index = found.get();
 		assertThat(index.isUnique()).isTrue();
 		assertThat(index.getIndexFields()).extracting(IndexField::getKey).containsExactly("tenantId",
+				UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DIRECTORY_ID,
 				UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN);
+	}
+
+	/**
+	 * A database can still have the unique index of the time when an LDAP link held only the DN. That index refuses the
+	 * same DN in 2 LDAP directories, so startup removes it.
+	 */
+	@Test
+	void startupRemovesTheUniqueIndexOnTenantAndTheDnAloneWhenTheDatabaseStillHasIt() {
+		String dn = UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN;
+		mongo.indexOps(UserDocument.class)
+			.createIndex(new Index().on("tenantId", Sort.Direction.ASC).on(dn, Sort.Direction.ASC).unique()
+				.named(UserIndexes.TENANT_LDAP_DN).partial(PartialIndexFilter.of(where(dn).exists(true))));
+
+		new UserIndexes(mongo).afterPropertiesSet();
+
+		assertThat(indexNamed(UserIndexes.TENANT_LDAP_DN)).as("the index %s of the users", UserIndexes.TENANT_LDAP_DN)
+			.isEmpty();
+		assertThat(indexNamed(UserIndexes.TENANT_LDAP_LINK)).as("the index %s of the users", UserIndexes.TENANT_LDAP_LINK)
+			.isPresent();
 	}
 
 	@Test
 	void insertFailsForASecondUserWithTheSameLdapLinkInOneTenant() {
-		mongo.insert(ldapUser(TENANT, "jdoe", JDOE_DN));
+		mongo.insert(ldapUser(TENANT, "jdoe", CORP, JDOE_DN));
 
 		assertThatExceptionOfType(DuplicateKeyException.class)
-				.isThrownBy(() -> mongo.insert(ldapUser(TENANT, "john", JDOE_DN)));
+				.isThrownBy(() -> mongo.insert(ldapUser(TENANT, "john", CORP, JDOE_DN)));
 	}
 
 	@Test
-	void insertStoresTheSameLdapLinkWhenTheUsersAreOfTwoTenants() {
-		mongo.insert(ldapUser(TENANT, "jdoe", JDOE_DN));
+	void insertStoresTheSameDnWhenTheLdapLinksAreOfTwoLdapDirectories() {
+		mongo.insert(ldapUser(TENANT, "jdoe", CORP, JDOE_DN));
 
-		mongo.insert(ldapUser("other", "jdoe", JDOE_DN));
+		mongo.insert(ldapUser(TENANT, "jdoe.partner", PARTNERS, JDOE_DN));
 
 		assertThat(mongo.count(new Query(), UserDocument.class)).isEqualTo(2);
 	}
 
-	/** A user of an LDAP login: no password, and the LDAP link of the DN. */
-	private static UserDocument ldapUser(String tenant, String username, String dn) {
+	@Test
+	void insertStoresTheSameLdapLinkWhenTheUsersAreOfTwoTenants() {
+		mongo.insert(ldapUser(TENANT, "jdoe", CORP, JDOE_DN));
+
+		mongo.insert(ldapUser("other", "jdoe", CORP, JDOE_DN));
+
+		assertThat(mongo.count(new Query(), UserDocument.class)).isEqualTo(2);
+	}
+
+	/** A user of an LDAP login: no password, and the LDAP link of the directory ID and the DN. */
+	private static UserDocument ldapUser(String tenant, String username, String directoryId, String dn) {
 		return new UserDocument(null, tenant, username, null, null, Set.of(), false, Instant.now(), List.of(), null,
-				new UserDocument.LdapLink(dn));
+				new UserDocument.LdapLink(directoryId, dn));
+	}
+
+	private Optional<IndexInfo> indexNamed(String name) {
+		return mongo.indexOps(UserDocument.class).getIndexInfo().stream()
+				.filter(info -> info.getName().equals(name)).findFirst();
 	}
 
 	private static UserDocument user(String tenant, String username) {

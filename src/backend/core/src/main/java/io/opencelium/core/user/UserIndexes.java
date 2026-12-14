@@ -32,7 +32,14 @@ class UserIndexes implements InitializingBean {
 
 	static final String TENANT_OIDC_LINK = "tenantId_oidcLink_unique";
 
-	static final String TENANT_LDAP_LINK = "tenantId_ldapLink_unique";
+	/** The unique index of the LDAP links: the directory ID and the DN together. */
+	static final String TENANT_LDAP_LINK = "tenantId_ldapLink_directoryId_dn_unique";
+
+	/**
+	 * The name of an index that a database can still have from the time when an LDAP link held only the DN. It refuses
+	 * the same DN in 2 LDAP directories, so startup removes it.
+	 */
+	static final String TENANT_LDAP_DN = "tenantId_ldapLink_unique";
 
 	private final MongoTemplate mongo;
 
@@ -58,7 +65,7 @@ class UserIndexes implements InitializingBean {
 		String dn = UserDocument.LDAP_LINK + "." + UserDocument.LDAP_DN;
 		mongo.indexOps(UserDocument.class)
 				.createIndex(new Index().on(TenantDocument.TENANT_ID, Sort.Direction.ASC).on(dn, Sort.Direction.ASC)
-						.unique().named(TENANT_LDAP_LINK).partial(PartialIndexFilter.of(where(dn).exists(true))));
+						.unique().named(TENANT_LDAP_DN).partial(PartialIndexFilter.of(where(dn).exists(true))));
 	}
 
 }

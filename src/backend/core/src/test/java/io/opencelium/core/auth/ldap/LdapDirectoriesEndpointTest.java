@@ -43,10 +43,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * An admin of a self-host installation saves and reads the LDAP configuration through the settings API. Each response
  * shows the mask in place of the bind password, the plain-LDAP option is off and the timeout is 5 seconds when a
- * change does not give them. The installation has 1 LDAP configuration or none. Core refuses a server URL without
- * {@code ldap} or {@code ldaps}, a server URL with {@code ldap} without the plain-LDAP option, a list with
- * {@code ldap} and {@code ldaps}, a user search filter without {@code {0}}, a timeout outside 1 to 30 seconds, and the
- * mask as a bind password.
+ * change does not give them. The installation has 5 LDAP configurations or less, and no 2 of them have the same
+ * directory ID. Core refuses a server URL without {@code ldap} or {@code ldaps}, a server URL with {@code ldap} without
+ * the plain-LDAP option, a list with {@code ldap} and {@code ldaps}, a user search filter without {@code {0}}, a
+ * timeout outside 1 to 30 seconds, and the mask as a bind password.
  * <p>
  * An LDAP configuration without a bind password keeps the stored bind password while each of its server URLs is a
  * stored server URL: a change can remove a server URL or give the server URLs in another order. A change with a new
@@ -241,15 +241,58 @@ class LdapDirectoriesEndpointTest {
 		assertThat(read).bodyJson().extractingPath(valuePath(KEY)).asArray().isEmpty();
 	}
 
+	/** 2 of the LDAP configurations use the same LDAP directory: only the directory ID must differ. */
 	@Test
-	void patchGivesInvalidSettingsWhenTheChangeHasTwoLdapConfigurations() {
-		Map<String, Object> second = directory(List.of(SECOND_LDAPS_URL), newBindPassword());
-		second.put("id", "corp2");
+	void patchSavesFiveLdapConfigurationsInTheOrderOfTheChangeWhenEachBindIsAccepted() {
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), withId(directory, "corp"),
+				withId(secondDirectory, "partners"), withId(thirdDirectory, "lab"), withId(directory, "sales"),
+				withId(secondDirectory, "support"));
 
-		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				directory(List.of(LDAPS_URL), bindPassword), second);
+		assertThat(change).hasStatusOk();
+		assertThat(change).bodyJson().extractingPath(valuePath(KEY) + "[*]['id']").asArray()
+			.containsExactly("corp", "partners", "lab", "sales", "support");
+		assertThat(change).bodyJson().extractingPath(valuePath(KEY) + "[*]['bind-password']").asArray()
+			.containsOnly("****");
+		assertThat(directory.binds()).containsExactly(Bind.of(BIND_DN, true), Bind.of(BIND_DN, true));
+		assertThat(secondDirectory.binds()).containsExactly(Bind.of(BIND_DN, true), Bind.of(BIND_DN, true));
+		assertThat(thirdDirectory.binds()).containsExactly(Bind.of(BIND_DN, true));
+		assertThat(mongo.getCollection("secrets").countDocuments()).as("the bind passwords").isEqualTo(5);
+	}
+
+	@Test
+	void patchGivesInvalidSettingsAndSendsNoBindWhenTheChangeHasSixLdapConfigurations() {
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), withId(directory, "d1"),
+				withId(directory, "d2"), withId(directory, "d3"), withId(directory, "d4"), withId(directory, "d5"),
+				withId(directory, "d6"));
 
 		assertInvalidValue(change);
+		assertThat(directory.binds()).isEmpty();
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
+	}
+
+	@Test
+	void patchGivesInvalidSettingsAndSendsNoBindWhenTwoLdapConfigurationsHaveTheSameDirectoryId() {
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), withId(directory, "corp"),
+				withId(secondDirectory, "corp"));
+
+		assertInvalidValue(change);
+		assertThat(directory.binds()).isEmpty();
+		assertThat(secondDirectory.binds()).isEmpty();
+		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
+		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
+	}
+
+	@Test
+	void patchGivesLdapBindRefusedAndKeepsNothingWhenTheLdapServerOfTheSecondLdapConfigurationRefusesTheBind() {
+		Map<String, Object> refused = plainLdap(directory(List.of(secondDirectory.url()), newBindPassword()));
+		refused.put("id", "partners");
+
+		MvcTestResult change = save(LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), withId(directory, "corp"),
+				refused);
+
+		assertBindRefused(change);
+		assertThat(secondDirectory.binds()).containsExactly(Bind.of(BIND_DN, false));
 		assertThat(mongo.getCollection("settings").countDocuments()).isZero();
 		assertThat(mongo.getCollection("secrets").countDocuments()).isZero();
 	}
@@ -672,6 +715,11 @@ class LdapDirectoriesEndpointTest {
 		directory.put("username-attribute", "uid");
 		directory.put("email-attribute", "mail");
 		return directory;
+	}
+
+	/** An LDAP configuration with the directory ID for the in-memory LDAP directory and the bind password of the case. */
+	private Map<String, Object> withId(FakeLdapDirectory server, String id) {
+		return with(plainLdap(directory(List.of(server.url()), bindPassword)), "id", id);
 	}
 
 	private static Map<String, Object> plainLdap(Map<String, Object> directory) {

@@ -164,7 +164,8 @@ public final class LdapLoginStrategy {
 		LdapAccount account = accountOf(directory, name, totalWait);
 		bindAccount(directory, account.dn(), password, totalWait.minusNanos(System.nanoTime() - start));
 		try {
-			return users.findOrCreateByLdapLink(new LdapIdentity(account.dn(), account.username(), account.email()));
+			return users.findOrCreateByLdapLink(
+					new LdapIdentity(directory.id(), account.dn(), account.username(), account.email()));
 		}
 		catch (UserLockedException ex) {
 			throw new LockedException("The OpenCelium user of the LDAP login is locked.");
@@ -233,10 +234,11 @@ public final class LdapLoginStrategy {
 	/**
 	 * The values of the stored LDAP configuration that a login uses.
 	 *
+	 * @param id           the directory ID of the LDAP configuration
 	 * @param bindPassword the secret reference of the bind password, never its plaintext
 	 */
-	private record Directory(List<String> serverUrls, Duration timeout, String bindDn, SecretReference bindPassword,
-			AccountSearch search) {
+	private record Directory(String id, List<String> serverUrls, Duration timeout, String bindDn,
+			SecretReference bindPassword, AccountSearch search) {
 
 		/** The values of 1 stored item, in the form of the setting with the defaults of the settings service. */
 		static Directory of(Map<String, Object> item) {
@@ -248,7 +250,8 @@ public final class LdapLoginStrategy {
 					(String) item.get(LdapDirectories.USER_SEARCH_FILTER),
 					(String) item.get(LdapDirectories.USERNAME_ATTRIBUTE),
 					(String) item.get(LdapDirectories.EMAIL_ATTRIBUTE));
-			return new Directory(serverUrls, timeout, (String) item.get(LdapDirectories.BIND_DN),
+			return new Directory((String) item.get(LdapDirectories.ID), serverUrls, timeout,
+					(String) item.get(LdapDirectories.BIND_DN),
 					(SecretReference) item.get(LdapDirectories.BIND_PASSWORD), search);
 		}
 

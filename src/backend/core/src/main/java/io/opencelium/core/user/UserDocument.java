@@ -61,6 +61,9 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 
 	static final String LDAP_LINK = "ldapLink";
 
+	/** The field of the directory ID in the LDAP link, below {@link #LDAP_LINK}. */
+	static final String LDAP_DIRECTORY_ID = "directoryId";
+
 	/** The field of the DN in the LDAP link, below {@link #LDAP_LINK}. */
 	static final String LDAP_DN = "dn";
 
@@ -141,12 +144,13 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	}
 
 	/**
-	 * The account of a person in the LDAP directory.
+	 * The account of a person in 1 LDAP directory of the installation.
 	 *
-	 * @param dn the DN of the LDAP account; the constructor turns it into the form of {@link #standardDn}
+	 * @param directoryId the ID of the LDAP configuration of the LDAP directory that holds the LDAP account
+	 * @param dn          the DN of the LDAP account; the constructor turns it into the form of {@link #standardDn}
 	 * @throws IllegalArgumentException when the DN is not a valid DN
 	 */
-	public record LdapLink(String dn) {
+	public record LdapLink(String directoryId, String dn) {
 
 		public LdapLink {
 			dn = standardDn(dn);
@@ -155,7 +159,7 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		/** Without the DN: a DN names a person. */
 		@Override
 		public String toString() {
-			return "LdapLink[dn=****]";
+			return "LdapLink[directoryId=" + directoryId + ", dn=****]";
 		}
 
 	}
