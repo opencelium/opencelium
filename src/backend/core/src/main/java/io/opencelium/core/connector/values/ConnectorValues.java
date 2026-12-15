@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -15,6 +16,12 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * more, and the connector keeps it as it is. A private item gets no value from the body, a public item without a value
  * gets the default of the invoker, a protected value is not the mask, and each required item has a value. Each item
  * that breaks a rule gets 1 error, and an item that the body gives with a value that is no text is not also missing.
+ * <p>
+ * The same class gives the values of the read of a connector, against the items that the invoker has at the time of
+ * the read. The read shows the mask for the value of each item that is protected now and for each value in the secret
+ * storage, also when the item was public at the make, so that no stored text of an item that the invoker now protects
+ * leaves core. It shows no value of an item that is private now or that the invoker no longer has, and it names each
+ * required item without a value.
  */
 @Component
 public final class ConnectorValues {
@@ -63,6 +70,35 @@ public final class ConnectorValues {
 		}
 		return errors.isEmpty() ? new ValueCheck.Accepted(publicValues, protectedValues)
 				: new ValueCheck.Refused(errors);
+	}
+
+	/**
+	 * The values and the missing items of the read of a connector, against the items that its invoker has now. The
+	 * stored values do not change: only the read form follows the invoker.
+	 *
+	 * @param items       the current items of the invoker, without default values; empty when the invoker is gone
+	 * @param texts       the stored text of each value of the connector, by item name
+	 * @param secretItems the name of each item whose value of the connector the secret storage holds
+	 * @return each stored value of a current public or protected item, and each current required item without a value
+	 */
+	public ShownValues show(List<InvokerItem> items, Map<String, String> texts, Set<String> secretItems) {
+		Map<String, String> shown = new LinkedHashMap<>();
+		List<String> missing = new ArrayList<>();
+		for (InvokerItem item : items) {
+			if (item.access() == ItemAccess.PRIVATE) {
+				continue;
+			}
+			if (secretItems.contains(item.name())) {
+				shown.put(item.name(), MASK);
+			}
+			else if (texts.containsKey(item.name())) {
+				shown.put(item.name(), item.access() == ItemAccess.PROTECTED ? MASK : texts.get(item.name()));
+			}
+			else if (item.required()) {
+				missing.add(item.name());
+			}
+		}
+		return new ShownValues(shown, missing);
 	}
 
 	/** @return the rule that the value of the item breaks; {@code null} when the value obeys the rules */

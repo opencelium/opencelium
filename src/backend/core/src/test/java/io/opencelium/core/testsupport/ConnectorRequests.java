@@ -15,8 +15,8 @@ import tools.jackson.databind.node.ObjectNode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The requests of the connectors for a test with MockMvc: the make of a connector, the body of a make, which a test
- * changes field by field, and the connector key of a make that core kept.
+ * The requests of the connectors for a test with MockMvc: the make and the read of a connector, the body of a make,
+ * which a test changes field by field, and the connector key of a make that core kept.
  */
 public final class ConnectorRequests {
 
@@ -39,6 +39,12 @@ public final class ConnectorRequests {
 	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, byte[] body) {
 		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/** A read of the connector with the connector key, with the session JWT as the bearer token. */
+	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
 	}
 
 	/**

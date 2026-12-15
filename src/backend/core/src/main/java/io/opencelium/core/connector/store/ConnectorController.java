@@ -16,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +30,11 @@ import io.opencelium.core.config.ApiProblem;
 /**
  * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
  * holds the rules, and changes the result into a response. A session JWT is sufficient.
+ * <p>
+ * The read takes the connector key from the path and gives the status code 200, the read form of the connector, and
+ * its revision number in the header {@code ETag}. A connector key that no connector has and the key of a connector
+ * without an access level for the OpenCelium user get the same response, the status code 404 and the error
+ * {@code connector-not-found}.
  * <p>
  * The make takes the JSON body of the body table and gives the status code 201, the read form of the new connector,
  * and the revision number 1 in the header {@code ETag}. A body that core cannot read, a body above 256 KB and a body
@@ -90,7 +97,7 @@ class ConnectorController {
 		try {
 			return switch (connectors.make(principal, body)) {
 				case MakeResult.Made made -> ResponseEntity.status(HttpStatus.CREATED)
-					.eTag("\"" + made.connector().revision() + "\"")
+					.eTag(strongEntityTag(made.connector().revision()))
 					.body(ConnectorResponse.of(made.connector()));
 				case MakeResult.Invalid invalid -> ConnectorError.INVALID_CONNECTOR
 					.responseWithErrors(entriesOf(invalid));
@@ -104,6 +111,36 @@ class ConnectorController {
 					+ ".");
 			return ConnectorError.MAKE_FAILED.response();
 		}
+	}
+
+	/**
+	 * The response gives the revision number of the connector in the header {@code ETag}, as a strong entity tag. An
+	 * unknown connector key and the key of a connector without an access level for the OpenCelium user give the same
+	 * response.
+	 */
+	@GetMapping(PATH + "/{key}")
+	@Operation(summary = "Read a connector",
+			description = "Gives the read form of the connector to its owner and to the tenant admin. The value of each"
+					+ " protected item is ****. The values and the missing items follow the items that the invoker has"
+					+ " now. The header ETag is the revision number of the connector, for example \"1\".")
+	@ApiResponse(responseCode = "200", description = "The read form of the connector. The header ETag is its revision"
+			+ " number.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ConnectorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
+			+ " OpenCelium user has no access level on it.")
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The connector key.") @PathVariable String key) {
+		return connectors.read(principal, key)
+			.<ResponseEntity<?>>map(found -> ResponseEntity.ok()
+				.eTag(strongEntityTag(found.revision()))
+				.body(ConnectorResponse.of(found)))
+			.orElseGet(ConnectorError.CONNECTOR_NOT_FOUND::response);
+	}
+
+	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
+	private static String strongEntityTag(long revision) {
+		return "\"" + revision + "\"";
 	}
 
 	/** The errors of the body table first, then the errors of the items. */

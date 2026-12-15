@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -17,13 +18,16 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
+import io.opencelium.core.connector.values.ShownValues;
 import io.opencelium.core.connector.values.ValueCheck;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.invoker.items.InvokerItem;
@@ -31,7 +35,7 @@ import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
- * The connectors of an OpenCelium user: the make of a connector from an invoker.
+ * The connectors of an OpenCelium user: the make of a connector from an invoker, and the read of 1 connector.
  * <p>
  * A make examines the body against the body table, reads the items of the invoker for the OpenCelium user, and
  * examines the values against the value rules. Only a body without an error reaches the writes. The writes go in 1
@@ -48,6 +52,14 @@ import io.opencelium.core.user.UsernameLookup;
  * name and the username go through {@link TerminalText#printable}, so that a control character in either, for
  * example a line feed or a bidi control, cannot fake a log line or change the order of its text. The name also shows
  * {@code ?} in place of each quote, so that it cannot close its own quotes and fake another part of the line.
+ * <p>
+ * A read finds the connector with the access condition of the access control, so that the database returns a connector
+ * only for an OpenCelium user with an access level on it, and then asks the access control for the access level
+ * {@code view}. A connector key that no connector of the current tenant has and a connector without an access level
+ * for the reader give the same result. The read takes the items of the invoker at the time of the read, also when the
+ * reader has no access level on the invoker, and shows the value of a protected item and each value in the secret
+ * storage as the mask. It decrypts no secret and gives no secret ID to its caller. An invoker that is gone gives no
+ * item, so the read shows no value and names no missing item.
  */
 @Service
 final class ConnectorService {
@@ -77,13 +89,16 @@ final class ConnectorService {
 
 	private final UsernameLookup users;
 
+	private final ResourceAccess access;
+
 	ConnectorService(InvokerItems invokerItems, ConnectorValues values, SecretProvider secrets,
-			ConnectorRepository connectors, UsernameLookup users) {
+			ConnectorRepository connectors, UsernameLookup users, ResourceAccess access) {
 		this.invokerItems = invokerItems;
 		this.values = values;
 		this.secrets = secrets;
 		this.connectors = connectors;
 		this.users = users;
+		this.access = access;
 	}
 
 	/**
@@ -118,6 +133,51 @@ final class ConnectorService {
 		}
 		List<ValueError> itemErrors = check instanceof ValueCheck.Refused refused ? refused.errors() : List.of();
 		return new MakeResult.Invalid(table.errors(), itemErrors);
+	}
+
+	/**
+	 * Reads 1 connector of the current tenant for an OpenCelium user with an access level on it. The values and the
+	 * missing items follow the items that the invoker has now, also when the reader has no access level on the
+	 * invoker. The read decrypts no secret.
+	 *
+	 * @param reader the OpenCelium user who reads the connector
+	 * @param key    the connector key
+	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
+	 *         when the reader has no access level on it, so that the caller cannot tell the 2 cases apart
+	 * @throws IllegalStateException when a stored ACL entry of the connector is unreadable, or its owner is no user of
+	 *                               the current tenant
+	 */
+	Optional<ConnectorView> read(UserPrincipal reader, String key) {
+		return connectors.findWithAccessByKey(reader.userId(), key)
+			.filter(stored -> access
+				.require(reader.userId(), ConnectorAclMapping.toRule(stored.owner(), stored.acl()), AccessLevel.VIEW)
+				.isPresent())
+			.map(this::viewOf);
+	}
+
+	/**
+	 * The read form of a stored connector. The values follow the items that the invoker has now, and the stored values
+	 * stay as they are.
+	 */
+	private ConnectorView viewOf(ConnectorDocument stored) {
+		String username = users.usernamesOf(Set.of(stored.owner())).get(stored.owner());
+		if (username == null) {
+			throw new IllegalStateException("The owner of the connector is no user of the current tenant.");
+		}
+		Map<String, String> texts = new LinkedHashMap<>();
+		Set<String> secretItems = new LinkedHashSet<>();
+		for (StoredValue value : stored.values()) {
+			if (value.secretId() != null) {
+				secretItems.add(value.item());
+			}
+			else if (value.text() != null) {
+				texts.put(value.item(), value.text());
+			}
+		}
+		ShownValues shown = values.show(invokerItems.itemsForConnectorRead(stored.invoker()), texts, secretItems);
+		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
+				stored.timeoutSeconds(), stored.tlsCertificateCheck(), username, shown.values(), shown.missing(),
+				stored.revision());
 	}
 
 	/** Writes the secrets, then the connector, and gives the read form of the new connector. */

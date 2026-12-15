@@ -16,7 +16,8 @@ import io.opencelium.core.connector.values.ValueError;
  * repeats a value of the body: a value can be a credential. The error {@code invalid-connector} has the more field
  * {@value #ERRORS_FIELD}, with 1 entry for each field or item that breaks a rule, and never a value of the body. The
  * error {@code invoker-not-found} has the more field {@value #KEYS_FIELD} with the invoker key of the body, which the
- * HTTP client sent.
+ * HTTP client sent. The error {@code connector-not-found} has no more field, so that it is the same for a connector key
+ * that no connector has and for a connector without an access level for the OpenCelium user.
  */
 enum ConnectorError {
 
@@ -50,6 +51,14 @@ enum ConnectorError {
 	 * show that the invoker exists.
 	 */
 	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
+
+	/**
+	 * No connector of the current tenant has the connector key, or the OpenCelium user has no access level on the
+	 * connector. The 2 cases give this same response, so that it does not show that the connector exists. It has no
+	 * more field.
+	 */
+	CONNECTOR_NOT_FOUND(HttpStatus.NOT_FOUND, "connector-not-found",
+			"No connector of the OpenCelium user has this key."),
 
 	/** The owner has a connector with the connector name. The comparison is not case-sensitive. */
 	CONNECTOR_NAME_IN_USE(HttpStatus.CONFLICT, "connector-name-in-use",

@@ -28,8 +28,9 @@
  * <li>{@code store}, {@code InvokerService}: keeps, makes, lists, reads, replaces and deletes the invokers and their
  * ACL entries, and asks the access control for the access level that each operation needs.</li>
  * <li>{@code items}, {@code InvokerItems}: gives the items of the config of 1 invoker, with the access, the required
- * flag and the default value of each item, to an OpenCelium user with the access level {@code view}. It uses
- * {@code InvokerService} and reads no other part of the invoker.</li>
+ * flag and the default value of each item, to an OpenCelium user with the access level {@code view}. A second
+ * operation gives the read of a connector the access and the required flag of each item, without a default value and
+ * without an access level on the invoker. It uses {@code InvokerService} and reads no other part of the invoker.</li>
  * <li>{@code json}, {@code InvokerJsonForm}: writes and reads the JSON form of an invoker.</li>
  * <li>{@code xml}, {@code InvokerXmlWriter}: writes the XML file of an invoker.</li>
  * <li>{@code edit} and {@code access}: no entry class for other parts.</li>
