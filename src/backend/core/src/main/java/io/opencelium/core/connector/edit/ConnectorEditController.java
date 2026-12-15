@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.edit;
 
 import java.util.List;
+import java.util.Map;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -33,25 +34,30 @@ import io.opencelium.core.connector.shared.FieldRules;
 
 /**
  * The endpoints that change a connector of an OpenCelium user: the change of its name, its description and its time
- * limit with the revision number that the HTTP client read. Each endpoint makes 1 call of
- * {@link ConnectorChangeService}, which holds the rules, and changes the result into a response. A session JWT is
- * sufficient. A change needs the access level {@code edit} on the connector, which the owner and the tenant admin have.
- * An OpenCelium user without an access level on a connector gets the same response as for a key that no connector has.
- * An access level that is too low is a refusal of the access control, which the endpoint does not catch, so that the
- * access-denied handler of the security chain answers it with the status code 403 and the error {@code access-denied}.
+ * limit, and the change of its values and its TLS certificate check, each with the revision number that the HTTP
+ * client read. Each endpoint makes 1 call of {@link ConnectorChangeService}, which holds the rules, and changes the
+ * result into a response. A session JWT is sufficient. A change needs the access level {@code edit} on the connector,
+ * which the owner and the tenant admin have. An OpenCelium user without an access level on a connector gets the same
+ * response as for a key that no connector has. An access level that is too low is a refusal of the access control, which
+ * the endpoint does not catch, so that the access-denied handler of the security chain answers it with the status code
+ * 403 and the error {@code access-denied}.
  * <p>
- * The change of the fields takes the header {@code If-Match} with the revision number that the HTTP client read, for
- * example {@code "3"}, and the body of the fields that change, with the media type
- * {@code application/merge-patch+json} or {@code application/json}. A body that core cannot read, a body above 256 KB
- * and a body that no JSON converter reads get their response from {@code shared.ConnectorBodyRefusalAdvice}, before
- * core reads the connector. The JSON converter reads each media type with the suffix {@code +json}, so the endpoint
- * itself refuses a body with a media type other than the 2, with the error {@code unsupported-media-type}, before it
- * calls the service. The response has the status code 200, the read form of the changed connector, and the next
- * revision number in the header {@code ETag}.
+ * Each change takes the header {@code If-Match} with the revision number that the HTTP client read, for example
+ * {@code "3"}, and the body of the fields that change, with the media type {@code application/merge-patch+json} or
+ * {@code application/json}. A body that core cannot read, a body above 256 KB and a body that no JSON converter reads
+ * get their response from {@code shared.ConnectorBodyRefusalAdvice}, before core reads the connector. The JSON
+ * converter reads each media type with the suffix {@code +json}, so the endpoint itself refuses a body with a media type
+ * other than the 2, with the error {@code unsupported-media-type}, before it calls the service. The response has the
+ * status code 200, the read form of the changed connector, and the next revision number in the header {@code ETag}.
+ * <p>
+ * The change of the values also needs the access level {@code view} on the invoker of the connector. Without it, the
+ * response is the error {@code invoker-not-found} with the invoker key, before the revision number and the body are
+ * examined.
  */
 @RestController
-@Tag(name = "Connector changes", description = "The change of the fields of a connector. A change needs the access"
-		+ " level edit on the connector and the revision number that the HTTP client read.")
+@Tag(name = "Connector changes", description = "The change of the fields and of the values of a connector. A change"
+		+ " needs the access level edit on the connector and the revision number that the HTTP client read. The change"
+		+ " of the values also needs the access level view on the invoker.")
 class ConnectorEditController {
 
 	private static final String KEY_PATH = ApiPath.PREFIX + "/connectors/{key}";
@@ -123,13 +129,86 @@ class ConnectorEditController {
 		if (!hasBodyType(headers)) {
 			return ConnectorError.UNSUPPORTED_MEDIA_TYPE.response();
 		}
-		return switch (changes.changeFields(principal, key, ifMatch(headers), body)) {
+		return respond(changes.changeFields(principal, key, ifMatch(headers), body));
+	}
+
+	/**
+	 * The change of the values: the body is a JSON merge patch of the values of the items and of the TLS certificate
+	 * check, and the header {@code If-Match} gives the revision number that the HTTP client read. The status codes come
+	 * in this order: 404 of the connector, 403, 404 of the invoker, 428 and 412 of the revision number, and then 400
+	 * of the body and of the values.
+	 */
+	@PatchMapping(KEY_PATH + "/values")
+	@Operation(summary = "Change the values of a connector",
+			description = "A JSON merge patch of the values of the items and of the TLS certificate check. A text"
+					+ " replaces the value of its item, and null removes it. An item that the body does not name keeps"
+					+ " its value, and a field that the body does not have stays as it is. A public item without a"
+					+ " value gets the default value of the invoker. A value in the secret storage stays there, and a"
+					+ " new text follows the access that its item has now. Core deletes each replaced or removed"
+					+ " secret. A change needs the access level edit on the connector and the access level view on"
+					+ " the invoker. A change by an OpenCelium user who is not the owner, for example the tenant"
+					+ " admin, must give each kept credential again, as a text or as null, when it changes a public"
+					+ " value or turns the TLS certificate check off. The owner gives none again. A change that turns"
+					+ " the TLS certificate check off writes 1 line to the application log. The response is the read"
+					+ " form of the changed connector.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The fields that change. The body has no other field.",
+					content = { @Content(mediaType = MERGE_PATCH_JSON,
+							schema = @Schema(implementation = ValuesForm.class)),
+							@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+									schema = @Schema(implementation = ValuesForm.class)) }))
+	@Parameter(name = HttpHeaders.IF_MATCH, in = ParameterIn.HEADER, required = true,
+			schema = @Schema(type = "string"), description = "The revision number that the HTTP client read, as the"
+					+ " strong entity tag of the header ETag of the read, for example \"3\". The value * is not"
+					+ " permitted.")
+	@ApiResponse(responseCode = "200", description = "Core keeps the change: the read form of the changed connector."
+			+ " The header ETag is the next revision number.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ConnectorResponse.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-connector: the body has a field outside the change, for"
+			+ " example name, invoker, acceptAddresses or proxy, a field has the wrong JSON type, an item breaks a"
+			+ " value rule, or the change does not give each kept credential again. The field errors names each field"
+			+ " or item with a problem code. A field has one of unknown-field and wrong-type. An item has one of"
+			+ " unknown-item, private-item, not-text, empty-value, mask-value, missing-value and kept-credential."
+			+ " invalid-connector-body: the body is not 1 JSON object. Core keeps nothing.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
+	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
+			+ " edit on the connector.")
+	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
+			+ " OpenCelium user has no access level on it. invoker-not-found: no invoker has the invoker key of the"
+			+ " connector, or the OpenCelium user has no access level view on it. The field keys has the invoker key.")
+	@ApiResponse(responseCode = "412", description = "revision-mismatch: the header If-Match is not the revision number"
+			+ " of the connector. Another write changed the connector, or the header is wrong. Read the connector"
+			+ " again.")
+	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than "
+			+ ConnectorBodyLimitAdvice.MAX_BODY_BYTES + " bytes.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the body does not have the media type"
+			+ " application/merge-patch+json or application/json.")
+	@ApiResponse(responseCode = "428", description = "revision-required: the request has no header If-Match, or the"
+			+ " header is *.")
+	ResponseEntity<?> changeValues(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The connector key.") @PathVariable String key,
+			@Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+			@Parameter(hidden = true) @RequestBody ValuesChangeBody body) {
+		if (!hasBodyType(headers)) {
+			return ConnectorError.UNSUPPORTED_MEDIA_TYPE.response();
+		}
+		return respond(changes.changeValues(principal, key, ifMatch(headers), body));
+	}
+
+	private static ResponseEntity<?> respond(ChangeResult result) {
+		return switch (result) {
 			case ChangeResult.Changed changed -> ResponseEntity.ok()
 				.eTag(strongEntityTag(changed.connector().revision()))
 				.body(ConnectorResponse.of(changed.connector()));
 			case ChangeResult.Invalid invalid -> ConnectorError.INVALID_CONNECTOR
 				.responseWithErrors(invalid.errors().stream().map(ConnectorError.Entry::of).toList());
+			case ChangeResult.InvalidValues invalid -> ConnectorError.INVALID_CONNECTOR
+				.responseWithErrors(invalid.errors().stream().map(ConnectorError.Entry::of).toList());
 			case ChangeResult.NotFound _ -> ConnectorError.CONNECTOR_NOT_FOUND.response();
+			case ChangeResult.InvokerNotFound notFound -> ConnectorError.INVOKER_NOT_FOUND
+				.response(List.of(notFound.invokerKey()));
 			case ChangeResult.NameInUse _ -> ConnectorError.CONNECTOR_NAME_IN_USE.response();
 			case ChangeResult.RevisionRequired _ -> ConnectorError.REVISION_REQUIRED.response();
 			case ChangeResult.RevisionMismatch _ -> ConnectorError.REVISION_MISMATCH.response();
@@ -180,6 +259,24 @@ class ConnectorEditController {
 					+ " default.", minimum = "" + FieldRules.TIMEOUT_MIN_SECONDS,
 					maximum = "" + FieldRules.TIMEOUT_MAX_SECONDS,
 					defaultValue = "" + FieldRules.DEFAULT_TIMEOUT_SECONDS) Integer timeoutSeconds) {
+
+	}
+
+	/**
+	 * The form of the body of a change of the values in the OpenAPI document; the endpoint reads the body as a
+	 * {@link ValuesChangeBody}.
+	 *
+	 * @param values              1 text or null for each item name
+	 * @param tlsCertificateCheck {@code false} stops the check of the TLS certificate
+	 */
+	@Schema(name = "ConnectorValuesChange", description = "The values and the TLS certificate check of a connector"
+			+ " that change. A field that is not in the body stays as it is. The body has no other field.")
+	record ValuesForm(@Schema(description = "1 text with 1 character or more for each public or protected item of the"
+			+ " invoker that changes, by item name, or null to remove the value of the item. A private item gets no"
+			+ " value. A public item without a value gets the default value of the invoker. A protected value is not"
+			+ " ****. An item that is not in the object keeps its value.") Map<String, String> values,
+			@Schema(description = "False stops the check of the TLS certificate of the external system. Null gives the"
+					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck) {
 
 	}
 

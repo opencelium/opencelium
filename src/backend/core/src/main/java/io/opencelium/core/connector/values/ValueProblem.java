@@ -19,7 +19,13 @@ public enum ValueProblem {
 	MASK_VALUE("mask-value"),
 
 	/** A required item has no value and no default value. A value that is no text is {@link #NOT_TEXT} only. */
-	MISSING_VALUE("missing-value");
+	MISSING_VALUE("missing-value"),
+
+	/**
+	 * The item holds a kept credential, and a change by an OpenCelium user who is not the owner must give it again, as
+	 * a text or as {@code null}: the change changes a public value or turns the TLS certificate check off.
+	 */
+	KEPT_CREDENTIAL("kept-credential");
 
 	private final String code;
 

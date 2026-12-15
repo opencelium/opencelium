@@ -23,8 +23,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * list carries the list condition of the access control, the connectors that the user owns and the connectors with an
  * ACL entry for the user or for each OpenCelium user, also for the tenant admin. It reads only the fields of a list
  * entry, so that the values of the connectors stay in the database, and the database orders the connectors by name
- * key, which is the order of the connector names, not case-sensitive. The change of the fields is 1 conditional update
- * with the access condition and the revision number, so a change that another write overtakes matches nothing.
+ * key, which is the order of the connector names, not case-sensitive. The change of the fields and the change of the
+ * values are each 1 conditional update with the access condition and the revision number, so a change that another
+ * write overtakes matches nothing.
  */
 @Repository
 class ConnectorRepository {
@@ -80,6 +81,32 @@ class ConnectorRepository {
 		else {
 			change.set(ConnectorDocument.DESCRIPTION, fields.description());
 		}
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EDIT),
+						where(ConnectorDocument.REVISION).is(revision)),
+				change) > 0;
+	}
+
+	/**
+	 * Replaces the values and the TLS certificate check, and adds 1 to the revision number, in 1 conditional update:
+	 * only when the user has the access level {@link AccessLevel#EDIT} on the connector and its stored revision number
+	 * is the given one.
+	 *
+	 * @param userId              the ID of the OpenCelium user who changes
+	 * @param key                 the connector key
+	 * @param revision            the revision number that the caller read; the connector gets the next one
+	 * @param values              the values after the change
+	 * @param tlsCertificateCheck the TLS certificate check after the change
+	 * @return {@code true} when a connector matched the condition and now has the values; {@code false} when no
+	 *         connector of the current tenant has the key, the user has no access level of at least {@code edit} on it,
+	 *         or its stored revision number is not the given one
+	 */
+	boolean updateValues(String userId, String key, long revision, List<ConnectorDocument.StoredValue> values,
+			boolean tlsCertificateCheck) {
+		Update change = new Update().set(ConnectorDocument.VALUES, values)
+			.set(ConnectorDocument.TLS_CERTIFICATE_CHECK, tlsCertificateCheck)
+			.set(ConnectorDocument.REVISION, revision + 1);
 		return documents.update(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
 						access.accessCondition(userId, AccessLevel.EDIT),

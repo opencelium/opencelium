@@ -22,6 +22,10 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * storage, also when the item was public at the make, so that no stored text of an item that the invoker now protects
  * leaves core. It shows no value of an item that is private now or that the invoker no longer has, and it names each
  * required item without a value.
+ * <p>
+ * A change of the values merges the body into the stored values and applies the value rules to all values after the
+ * merge. It then applies the rule of a kept credential, so a change by an OpenCelium user who is not the owner cannot
+ * keep a credential for a new address. The result says where core keeps each value, and it gives no secret ID.
  */
 @Component
 public final class ConnectorValues {
@@ -73,6 +77,29 @@ public final class ConnectorValues {
 	}
 
 	/**
+	 * Examines a change of the values of a connector against the items that its invoker has now and the values that
+	 * core keeps for it: the value rules over all values after the change, and then the rule of a kept credential.
+	 *
+	 * @param items        the items that the invoker has now, with the default values
+	 * @param stored       the values that core keeps for the connector before the change
+	 * @param body         the values of the body by item name, as the JSON form gives them: a {@link String} for a
+	 *                     text, {@code null} to remove the value, and each other value breaks a rule
+	 * @param owner        {@code true} when the sender of the change is the owner of the connector
+	 * @param tlsTurnedOff {@code true} when the stored TLS certificate check is on and the change turns it off
+	 * @return the place of each value after the change, or each item that breaks a rule
+	 */
+	public ValueChange change(List<InvokerItem> items, StoredValues stored, Map<String, ?> body, boolean owner,
+			boolean tlsTurnedOff) {
+		ValueChange applied = ChangeRules.apply(items, stored, body);
+		if (!(applied instanceof ValueChange.Accepted accepted)) {
+			return applied;
+		}
+		List<ValueError> missing = KeptCredential.missing(items, stored, body, accepted.publicValues(), owner,
+				tlsTurnedOff);
+		return missing.isEmpty() ? accepted : new ValueChange.Refused(missing);
+	}
+
+	/**
 	 * The values and the missing items of the read of a connector, against the items that its invoker has now. The
 	 * stored values do not change: only the read form follows the invoker.
 	 *
@@ -101,8 +128,12 @@ public final class ConnectorValues {
 		return new ShownValues(shown, missing);
 	}
 
-	/** @return the rule that the value of the item breaks; {@code null} when the value obeys the rules */
-	private static ValueProblem problemOf(InvokerItem item, Object value) {
+	/**
+	 * The rules of the body entry of an item that the invoker has, which a make and a change share.
+	 *
+	 * @return the rule that the value of the item breaks; {@code null} when the value obeys the rules
+	 */
+	static ValueProblem problemOf(InvokerItem item, Object value) {
 		if (item.access() == ItemAccess.PRIVATE) {
 			return ValueProblem.PRIVATE_ITEM;
 		}
