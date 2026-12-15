@@ -68,12 +68,6 @@ class ConnectorListTest {
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
-	/**
-	 * The most makes of {@code desk} in the test of the order by the username: each make gives a connector key after
-	 * the other key with a chance of 1 in 2, so 20 tries all fail with a chance of about 1 in a million.
-	 */
-	private static final int MAX_KEY_TRIES = 20;
-
 	@TempDir
 	static Path dataDir;
 
@@ -207,21 +201,24 @@ class ConnectorListTest {
 	 * in the stored form of the access control, and a third OpenCelium user lists them. The reads of the third
 	 * OpenCelium user show that core accepts the written entries.
 	 * <p>
-	 * The owner with the higher username is stored first and makes its connector {@code Desk} first. Then owners with
-	 * lower usernames make {@code desk}, 1 new owner for each try, until the connector key of a {@code desk} sorts after
-	 * the connector key of {@code Desk} in binary order, the order in which MongoDB compares 2 texts. The connector key
-	 * is random, so only this choice makes the order of the keys known. Only {@code Desk} and that {@code desk} are
-	 * shared, so the other tries are not in the list of the third OpenCelium user. Thus an order by the connector name
-	 * that is case-sensitive, by the order of the makes, by the order of the users or by the connector key puts
-	 * {@code Desk} first, and only the order by the username of the owner puts {@code desk} first.
+	 * The owner with the higher username is stored first and makes its connector {@code Desk} first. Then the owner with
+	 * the lower username is stored and makes {@code desk}. The connector key is random, so the test then gives the lower
+	 * of the 2 connector keys to {@code Desk} and the higher to {@code desk}, in binary order, the order in which
+	 * MongoDB compares 2 texts. Thus an order by the connector name that is case-sensitive, by the order of the makes,
+	 * by the order of the users or by the connector key puts {@code Desk} first, and only the order by the username of
+	 * the owner puts {@code desk} first.
 	 */
 	@Test
 	void listOrdersConnectorsWithNamesThatDifferOnlyInCaseByTheUsernameOfTheOwnerWhenBothAreShared()
 			throws JSONException {
 		String suffix = HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong());
 		Owner higher = anOwnerNamed("ownerb" + suffix);
-		Listed upperCaseDesk = make(higher, "Desk");
-		Listed lowerCaseDesk = deskWithAKeyAfter(upperCaseDesk.key(), "ownera" + suffix);
+		Listed madeUpperCaseDesk = make(higher, "Desk");
+		Owner lower = anOwnerNamed("ownera" + suffix);
+		Listed madeLowerCaseDesk = make(lower, "desk");
+		List<Listed> keyed = withTheKeysInBinaryOrder(madeUpperCaseDesk, madeLowerCaseDesk);
+		Listed upperCaseDesk = keyed.get(0);
+		Listed lowerCaseDesk = keyed.get(1);
 		shareWithEachUser(upperCaseDesk.key());
 		shareWithEachUser(lowerCaseDesk.key());
 		LoggedInUser lister = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
@@ -271,22 +268,26 @@ class ConnectorListTest {
 	}
 
 	/**
-	 * Makes the connector {@code desk} of a new owner, 1 new owner for each try, until the connector key of a make
-	 * sorts after the connector key in binary order, and gives the expected list entry of that make. The connector keys
-	 * are base64url texts in ASCII, so {@link String#compareTo} gives the order in which MongoDB compares them. The
-	 * username of the owner of a try is the prefix and the number of the try.
-	 *
-	 * @throws AssertionError when no try of {@value #MAX_KEY_TRIES} gives such a connector key
+	 * Gives the lower of the 2 connector keys of the makes to the first stored connector and the higher to the second,
+	 * and gives their expected list entries in the same order. The connector keys are base64url texts in ASCII, so
+	 * {@link String#compareTo} gives the order in which MongoDB compares them. The connector key is the document ID,
+	 * which an update cannot change, so the test removes both documents and writes them again with the new keys, the
+	 * first connector first, so that the order of the stored documents stays the order of the makes. Each key stays a
+	 * key that core made, and no other document holds a connector key.
 	 */
-	private Listed deskWithAKeyAfter(String key, String usernamePrefix) {
-		for (int attempt = 1; attempt <= MAX_KEY_TRIES; attempt++) {
-			Listed desk = make(anOwnerNamed(usernamePrefix + attempt), "desk");
-			if (desk.key().compareTo(key) > 0) {
-				return desk;
-			}
-		}
-		throw new AssertionError("No make of desk in " + MAX_KEY_TRIES
-				+ " tries gave a connector key that sorts after the connector key of Desk.");
+	private List<Listed> withTheKeysInBinaryOrder(Listed first, Listed second) {
+		boolean inOrder = first.key().compareTo(second.key()) < 0;
+		String lowerKey = inOrder ? first.key() : second.key();
+		String higherKey = inOrder ? second.key() : first.key();
+		Document storedFirst = mongo.getCollection(CONNECTORS).findOneAndDelete(new Document("_id", first.key()));
+		Document storedSecond = mongo.getCollection(CONNECTORS).findOneAndDelete(new Document("_id", second.key()));
+		assertThat(storedFirst).as("the stored connector %s", first.name()).isNotNull();
+		assertThat(storedSecond).as("the stored connector %s", second.name()).isNotNull();
+		storedFirst.put("_id", lowerKey);
+		storedSecond.put("_id", higherKey);
+		mongo.getCollection(CONNECTORS).insertOne(storedFirst);
+		mongo.getCollection(CONNECTORS).insertOne(storedSecond);
+		return List.of(first.withKey(lowerKey), second.withKey(higherKey));
 	}
 
 	/** Adds 1 ACL entry with the access level view for each OpenCelium user of the tenant to the stored connector. */
@@ -362,6 +363,11 @@ class ConnectorListTest {
 	 * @param owner       the username of the owner
 	 */
 	private record Listed(String key, String name, String description, String invoker, String owner) {
+
+		/** The same entry with another connector key. */
+		Listed withKey(String newKey) {
+			return new Listed(newKey, name, description, invoker, owner);
+		}
 
 	}
 
