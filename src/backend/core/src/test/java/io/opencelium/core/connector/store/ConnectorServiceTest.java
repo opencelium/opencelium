@@ -1055,7 +1055,8 @@ class ConnectorServiceTest {
 		given(access.levelOf(OWNER.userId(), secondRule)).willReturn(Optional.of(AccessLevel.EDIT));
 		given(access.require(OWNER.userId(), secondRule, AccessLevel.DELETE))
 			.willThrow(new ResourceAccessDeniedException());
-		given(connectors.deleteWithAccessByKey(OWNER.userId(), SECOND_KEY)).willReturn(Optional.empty());
+		// The stub form that does not call the mock, so the earlier answer records no delete.
+		willAnswer(call -> Optional.empty()).given(connectors).deleteWithAccessByKey(OWNER.userId(), SECOND_KEY);
 	}
 
 	/** The summary of a stored connector without ACL entries, as the read of the connectors of a list gives it. */

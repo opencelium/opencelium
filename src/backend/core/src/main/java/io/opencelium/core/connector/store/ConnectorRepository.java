@@ -26,7 +26,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * entry, so that the values of the connectors stay in the database, and the database orders the connectors by name
  * key, which is the order of the connector names, not case-sensitive. The change of the fields and the change of the
  * values are each 1 conditional update with the access condition and the revision number, so a change that another
- * write overtakes matches nothing.
+ * write overtakes matches nothing. The delete reads and deletes 1 connector in 1 operation with the access condition
+ * and the access level {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its
+ * secret IDs.
  */
 @Repository
 class ConnectorRepository {
@@ -141,7 +143,13 @@ class ConnectorRepository {
 	 * @return the summary of each matching connector among the keys, in no fixed order
 	 */
 	List<ConnectorSummary> findSummariesWithAccessByKeys(String userId, Collection<String> keys) {
-		throw new UnsupportedOperationException("The read of the connectors of a list is not implemented yet.");
+		return documents
+			.findFields(ConnectorDocument.class,
+					new Criteria().andOperator(where(ConnectorDocument.ID).in(keys), access.accessCondition(userId)),
+					Sort.unsorted(), ConnectorSummary.fields())
+			.stream()
+			.map(ConnectorSummary::of)
+			.toList();
 	}
 
 	/**
@@ -154,7 +162,8 @@ class ConnectorRepository {
 	 *         has the key or the user has no access level of at least {@code delete} on it
 	 */
 	Optional<ConnectorDocument> deleteWithAccessByKey(String userId, String key) {
-		throw new UnsupportedOperationException("The delete of a connector is not implemented yet.");
+		return documents.findAndDelete(ConnectorDocument.class, new Criteria().andOperator(
+				where(ConnectorDocument.ID).is(key), access.accessCondition(userId, AccessLevel.DELETE)));
 	}
 
 	/**

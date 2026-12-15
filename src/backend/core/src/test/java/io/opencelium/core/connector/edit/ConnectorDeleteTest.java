@@ -41,6 +41,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.core.connector.shared.ConnectorBodyLimitAdvice;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.ConnectorRequests;
@@ -242,6 +243,26 @@ class ConnectorDeleteTest {
 		MvcTestResult delete = ConnectorRequests.deleteWithBody(mvc, owner.sessionJwt(), bodyTemplate.formatted(key));
 
 		LoginRequests.assertProblem(delete, HttpStatus.BAD_REQUEST, INVALID_DELETE_REQUEST_CODE);
+		assertUnchanged(owner.sessionJwt(), key, before);
+		assertThat(secretIds()).as("the secrets of the tenant after the refused delete").isEqualTo(secretsBefore);
+	}
+
+	/**
+	 * The body names the key of a connector of the owner and is padded with spaces after the JSON value, so only its
+	 * length breaks a rule: the body limit of the connector endpoints refuses it before the endpoint reads it.
+	 */
+	@Test
+	void deleteListGivesBodyTooLargeAndDeletesNothingWhenTheBodyIsOneByteAboveTheLimitOf256Kb() throws JSONException {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String key = make(owner, "Desk Prod");
+		Read before = read(owner.sessionJwt(), key);
+		Set<String> secretsBefore = secretIds();
+		String body = "{\"keys\": [\"" + key + "\"]}";
+
+		MvcTestResult delete = ConnectorRequests.deleteWithBody(mvc, owner.sessionJwt(),
+				body + " ".repeat(ConnectorBodyLimitAdvice.MAX_BODY_BYTES + 1 - body.length()));
+
+		LoginRequests.assertProblem(delete, HttpStatus.CONTENT_TOO_LARGE, "body-too-large");
 		assertUnchanged(owner.sessionJwt(), key, before);
 		assertThat(secretIds()).as("the secrets of the tenant after the refused delete").isEqualTo(secretsBefore);
 	}

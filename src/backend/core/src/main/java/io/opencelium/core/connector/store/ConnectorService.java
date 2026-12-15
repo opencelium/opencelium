@@ -7,10 +7,12 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -43,7 +45,8 @@ import io.opencelium.core.user.UsernameLookup;
 
 /**
  * The connectors of an OpenCelium user: the make of a connector from an invoker, the read of 1 connector, the list of
- * the connectors, and the change of the fields and of the values of a connector.
+ * the connectors, the change of the fields and of the values of a connector, and the delete of 1 connector or of a list
+ * of connectors.
  * <p>
  * A make examines the body against the body table, reads the items of the invoker for the OpenCelium user, and
  * examines the values against the value rules. Only a body without an error reaches the writes. The writes go in 1
@@ -98,8 +101,24 @@ import io.opencelium.core.user.UsernameLookup;
  * stops between the last secret write and the update, for example by a crash, leaves ciphertexts that no connector
  * refers to, as a make does. The change decrypts no secret.
  * <p>
- * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues} and {@link #invokerOpenTo} are
- * public, because the part {@code edit} uses them. The other operations are for the endpoints of this part.
+ * The delete of 1 connector reads and deletes the connector document in 1 operation of the database, with the access
+ * condition and the access level {@code delete}, and then deletes each secret that the deleted document names. So no
+ * connector document names a deleted secret, also when a change of the same connector runs at the same time: the delete
+ * gets the document that the change left, or the change finds the connector gone and deletes its own new secrets. A
+ * secret delete that fails after the document is gone leaves the delete complete: core deletes each other secret of the
+ * document, and writes 1 warning with the connector key and the number of secrets that it could not delete, never a
+ * secret ID or the text of the failure.
+ * <p>
+ * The delete of a list examines each key before the first delete, with 1 read of the owner and the ACL entries of the
+ * connectors of the list, and it deletes nothing when 1 key has no connector for the sender, or the access level of the
+ * sender on 1 connector is below {@code delete}. Else it deletes each connector with its secrets, 1 after the other
+ * and without a transaction. A connector that another delete removed, or whose access level for the sender dropped
+ * below {@code delete} after the examination, stays out of the delete as the conditional delete decides, and the
+ * delete of the others goes on. The delete decrypts no secret.
+ * <p>
+ * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues}, {@link #delete},
+ * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them. The other
+ * operations are for the endpoints of this part.
  */
 @Service
 public final class ConnectorService {
@@ -280,18 +299,28 @@ public final class ConnectorService {
 
 	/**
 	 * Deletes the connector and then each secret that the deleted connector names. The sender needs the access level
-	 * {@link AccessLevel#DELETE} on the connector.
+	 * {@link AccessLevel#DELETE} on the connector. The service deletes the connector with the access condition and the
+	 * access level {@code delete} in 1 operation. When that deletes nothing, the service reads the connector with the
+	 * same access condition, to tell a connector that is gone or not open to the sender from an access level that is too
+	 * low.
 	 *
 	 * @param sender the OpenCelium user who deletes the connector
 	 * @param key    the connector key
 	 * @return {@code true} when the service deleted the connector; {@code false} when no connector of the current
-	 *         tenant has the key and when the sender has no access level on it, so that the caller cannot tell the 2
-	 *         cases apart
+	 *         tenant has the key, when the sender has no access level on it, and when another delete removed it first,
+	 *         so that the caller cannot tell these cases apart
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is
 	 *                                       below {@link AccessLevel#DELETE}; the service deletes nothing
 	 */
 	public boolean delete(UserPrincipal sender, String key) {
-		throw new UnsupportedOperationException("The delete of a connector is not implemented yet.");
+		Optional<ConnectorDocument> deleted = connectors.deleteWithAccessByKey(sender.userId(), key);
+		if (deleted.isEmpty()) {
+			// Throws when the access level of the sender on the connector is below delete.
+			findWithLevel(sender.userId(), key, AccessLevel.DELETE);
+			return false;
+		}
+		deleteSecretsOf(deleted.get(), sender.tenantId());
+		return true;
 	}
 
 	/**
@@ -308,7 +337,19 @@ public final class ConnectorService {
 	 *                                       service deletes nothing
 	 */
 	public List<String> deleteMany(UserPrincipal sender, Collection<String> keys) {
-		throw new UnsupportedOperationException("The delete of a list of connectors is not implemented yet.");
+		List<String> distinct = List.copyOf(new LinkedHashSet<>(keys));
+		DeleteExamination examined = examineDelete(sender, distinct);
+		if (!examined.withoutAccess().isEmpty()) {
+			return examined.withoutAccess();
+		}
+		if (!examined.tooLow().isEmpty()) {
+			throw new ResourceAccessDeniedException(examined.tooLow());
+		}
+		for (String key : distinct) {
+			connectors.deleteWithAccessByKey(sender.userId(), key)
+				.ifPresent(deleted -> deleteSecretsOf(deleted, sender.tenantId()));
+		}
+		return List.of();
 	}
 
 	/**
@@ -331,6 +372,72 @@ public final class ConnectorService {
 		return connectors.findWithAccessByKey(userId, key)
 			.filter(stored -> access.require(userId, ConnectorAclMapping.toRule(stored.owner(), stored.acl()), needed)
 				.isPresent());
+	}
+
+	/**
+	 * Sorts the keys by what the access control says about the sender: no access level on the connector, or an access
+	 * level below {@link AccessLevel#DELETE}. A key that no connector of the current tenant has counts as no access
+	 * level.
+	 *
+	 * @param keys the connector keys, each 1 time
+	 */
+	private DeleteExamination examineDelete(UserPrincipal sender, List<String> keys) {
+		Map<String, AccessLevel> levels = new HashMap<>();
+		for (ConnectorSummary found : connectors.findSummariesWithAccessByKeys(sender.userId(), keys)) {
+			access.levelOf(sender.userId(), found.rule()).ifPresent(level -> levels.put(found.key(), level));
+		}
+		return new DeleteExamination(keys.stream().filter(key -> !levels.containsKey(key)).toList(),
+				keys.stream()
+					.filter(key -> levels.containsKey(key) && !levels.get(key).contains(AccessLevel.DELETE))
+					.toList());
+	}
+
+	/**
+	 * @param withoutAccess the keys that no connector of the current tenant has, or that the sender has no access level
+	 *                      on
+	 * @param tooLow        the keys of the connectors that the sender has an access level on that is below
+	 *                      {@link AccessLevel#DELETE}
+	 */
+	private record DeleteExamination(List<String> withoutAccess, List<String> tooLow) {
+
+	}
+
+	/**
+	 * Deletes each secret that the deleted connector names, each also after a delete that fails: no connector names
+	 * these secrets any more, so a failure leaves only a ciphertext that nothing reads. The warning has the connector
+	 * key and the number of failures, and neither a secret ID nor the text of a failure, which can hold one.
+	 */
+	private void deleteSecretsOf(ConnectorDocument deleted, TenantId tenant) {
+		List<String> secretIds = deleted.values()
+			.stream()
+			.map(StoredValue::secretId)
+			.filter(Objects::nonNull)
+			.distinct()
+			.toList();
+		int failed = deleteAndCountFailures(tenant, secretIds);
+		if (failed > 0) {
+			log.warn("The connector " + deleted.id() + " is deleted, and core could not delete " + failed
+					+ " of its secrets from the secret storage.");
+		}
+	}
+
+	/**
+	 * Deletes each secret, each also after a delete that fails.
+	 *
+	 * @return the number of secrets whose delete failed; the failure itself is not kept, because its text can hold a
+	 *         secret ID
+	 */
+	private int deleteAndCountFailures(TenantId tenant, Collection<String> secretIds) {
+		int failed = 0;
+		for (String secretId : secretIds) {
+			try {
+				secrets.delete(new SecretReference(tenant, secretId));
+			}
+			catch (RuntimeException deleteFailed) {
+				failed++;
+			}
+		}
+		return failed;
 	}
 
 	/**
@@ -476,18 +583,12 @@ public final class ConnectorService {
 	 */
 	private void deleteReplacedSecrets(ConnectorDocument stored, Map<String, String> secretIdsByItem,
 			Set<String> keptItems, TenantId tenant) {
-		int failed = 0;
-		for (Map.Entry<String, String> secret : secretIdsByItem.entrySet()) {
-			if (keptItems.contains(secret.getKey())) {
-				continue;
-			}
-			try {
-				secrets.delete(new SecretReference(tenant, secret.getValue()));
-			}
-			catch (RuntimeException deleteFailed) {
-				failed++;
-			}
-		}
+		List<String> replaced = secretIdsByItem.entrySet()
+			.stream()
+			.filter(secret -> !keptItems.contains(secret.getKey()))
+			.map(Map.Entry::getValue)
+			.toList();
+		int failed = deleteAndCountFailures(tenant, replaced);
 		if (failed > 0) {
 			log.warn("The connector " + stored.id() + " has the new values, and core could not delete " + failed
 					+ " of its old secrets from the secret storage.");
