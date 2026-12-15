@@ -5,9 +5,12 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
+import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -20,7 +23,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * list carries the list condition of the access control, the connectors that the user owns and the connectors with an
  * ACL entry for the user or for each OpenCelium user, also for the tenant admin. It reads only the fields of a list
  * entry, so that the values of the connectors stay in the database, and the database orders the connectors by name
- * key, which is the order of the connector names, not case-sensitive.
+ * key, which is the order of the connector names, not case-sensitive. The change of the fields is 1 conditional update
+ * with the access condition and the revision number, so a change that another write overtakes matches nothing.
  */
 @Repository
 class ConnectorRepository {
@@ -45,6 +49,42 @@ class ConnectorRepository {
 	 */
 	void insert(ConnectorDocument connector) {
 		documents.insert(connector);
+	}
+
+	/**
+	 * Replaces the name, the name key, the description and the time limit, and adds 1 to the revision number, in 1
+	 * conditional update: only when the user has the access level {@link AccessLevel#EDIT} on the connector and its
+	 * stored revision number is the given one. A {@code null} description is removed, as a make of a connector without
+	 * a description does not store the field. The owner, the ACL entries, the invoker, the values and the TLS
+	 * certificate check stay. The unique index of the owner refuses the name key of another connector of the owner, so a
+	 * name in use needs no read before the write.
+	 *
+	 * @param userId   the ID of the OpenCelium user who changes
+	 * @param key      the connector key
+	 * @param revision the revision number that the caller read; the connector gets the next one
+	 * @param fields   the fields after the change
+	 * @return {@code true} when a connector matched the condition and now has the fields; {@code false} when no
+	 *         connector of the current tenant has the key, the user has no access level of at least {@code edit} on it,
+	 *         or its stored revision number is not the given one
+	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the name key
+	 *                                                       is the name key of another connector of the owner
+	 */
+	boolean updateFields(String userId, String key, long revision, ConnectorFields fields) {
+		Update change = new Update().set(ConnectorDocument.NAME, fields.name())
+			.set(ConnectorDocument.NAME_KEY, ConnectorDocument.nameKeyOf(fields.name()))
+			.set(ConnectorDocument.TIMEOUT_SECONDS, fields.timeoutSeconds())
+			.set(ConnectorDocument.REVISION, revision + 1);
+		if (fields.description() == null) {
+			change.unset(ConnectorDocument.DESCRIPTION);
+		}
+		else {
+			change.set(ConnectorDocument.DESCRIPTION, fields.description());
+		}
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EDIT),
+						where(ConnectorDocument.REVISION).is(revision)),
+				change) > 0;
 	}
 
 	/**

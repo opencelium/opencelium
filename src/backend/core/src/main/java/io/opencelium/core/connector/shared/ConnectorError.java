@@ -31,11 +31,15 @@ public enum ConnectorError {
 	 * text of the parser can quote a value of the body, so the response has this text only.
 	 */
 	INVALID_CONNECTOR_BODY(HttpStatus.BAD_REQUEST, "invalid-connector-body",
-			"The body of a make must be 1 JSON object."),
+			"The body of a request to a connector endpoint must be 1 JSON object."),
 
-	/** The media type of the body is not {@code application/json}. */
+	/**
+	 * The media type of the body is not one that the endpoint reads: {@code application/json}, and for a change also
+	 * {@code application/merge-patch+json}.
+	 */
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
-			"The body must be JSON with the media type application/json."),
+			"The body must be JSON with the media type application/json. A change of a connector also accepts the"
+					+ " media type application/merge-patch+json."),
 
 	/**
 	 * A field of the body breaks a rule of the body table, or an item breaks a value rule. The field
@@ -63,6 +67,19 @@ public enum ConnectorError {
 	/** The owner has a connector with the connector name. The comparison is not case-sensitive. */
 	CONNECTOR_NAME_IN_USE(HttpStatus.CONFLICT, "connector-name-in-use",
 			"The OpenCelium user has a connector with this connector name. The comparison is not case-sensitive."),
+
+	/** A change has no header {@code If-Match}, or the header is {@code *}. */
+	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
+			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
+					+ " The value * is not permitted. Read the connector to get its revision number."),
+
+	/**
+	 * The header {@code If-Match} of a change is not the revision number of the connector: another revision number, a
+	 * weak entity tag, or an entity tag that is no revision number. Another write changed the connector, or the header
+	 * is wrong. The connector is not changed.
+	 */
+	REVISION_MISMATCH(HttpStatus.PRECONDITION_FAILED, "revision-mismatch",
+			"The header If-Match is not the revision number of the connector. Read the connector again."),
 
 	/**
 	 * A make ended with an unexpected error. The text says nothing of the cause, because the text of an exception can

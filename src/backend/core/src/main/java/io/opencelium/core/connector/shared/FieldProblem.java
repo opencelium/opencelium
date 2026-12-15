@@ -1,6 +1,6 @@
 package io.opencelium.core.connector.shared;
 
-/** The rule of the body table that a field of the body of a make breaks. */
+/** The rule of the body table that a field of the body of a make or of a change breaks. */
 public enum FieldProblem {
 
 	/** The body table has no field with the name. */
