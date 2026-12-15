@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import io.opencelium.core.invoker.model.JsonObjectBody;
+
 /**
  * The merge of the body of a change of a part of an invoker into the JSON form of the stored invoker. The result is the
  * JSON form of the full invoker, which then gets the same check as an upload. The merge judges no value of the body;
@@ -37,10 +39,10 @@ final class JsonFormMerge {
 	/**
 	 * @param jsonForm the fields of the JSON object of the stored invoker
 	 * @param body     the fields of the JSON object of the {@code PATCH} body
-	 * @return the JSON form with the parts of the body, as a change body whose text hides each value; nothing when the
-	 *         body has another field than the 5 parts, or {@code null} for the name, which an invoker must have
+	 * @return the JSON form with the parts of the body, as a JSON object body whose text hides each value; nothing when
+	 *         the body has another field than the 5 parts, or {@code null} for the name, which an invoker must have
 	 */
-	static Optional<ChangeBody> patch(Map<String, Object> jsonForm, Map<String, Object> body) {
+	static Optional<JsonObjectBody> patch(Map<String, Object> jsonForm, Map<String, Object> body) {
 		if (!PATCH_PARTS.containsAll(body.keySet()) || (body.containsKey(NAME) && body.get(NAME) == null)) {
 			return Optional.empty();
 		}
@@ -53,7 +55,7 @@ final class JsonFormMerge {
 				merged.put(part, value);
 			}
 		});
-		return Optional.of(new ChangeBody(merged));
+		return Optional.of(new JsonObjectBody(merged));
 	}
 
 	/**
@@ -79,7 +81,7 @@ final class JsonFormMerge {
 		operations.set(index, operation);
 		Map<String, Object> merged = new LinkedHashMap<>(jsonForm);
 		merged.put(OPERATIONS, operations);
-		return new OperationMerge.Merged(new ChangeBody(merged));
+		return new OperationMerge.Merged(new JsonObjectBody(merged));
 	}
 
 	/** @return the index of the operation with the operation ID in the array {@code operations}; -1 when none has it */

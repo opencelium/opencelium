@@ -32,8 +32,6 @@ import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
-import io.opencelium.core.invoker.model.CheckError;
-import io.opencelium.core.invoker.model.ErrorField;
 import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.invoker.shared.InvokerApiDocs;
 import io.opencelium.core.invoker.shared.InvokerError;
@@ -292,7 +290,7 @@ class InvokerEditController {
 				.eTag(strongEntityTag(kept.revision()))
 				.body(new ChangedForm(changed.apply(kept.invoker())));
 			case ChangeResult.Invalid invalid -> InvokerError.INVALID_INVOKER
-				.responseWithErrors(invalid.errors().stream().map(InvokerEditController::errorField).toList());
+				.responseWithErrors(invalid.errors().stream().map(InvokerJsonForm::errorField).toList());
 			case ChangeResult.Refused refused -> refused.error().response();
 			case ChangeResult.Denied denied -> throw denied.refusal();
 		};
@@ -345,12 +343,6 @@ class InvokerEditController {
 	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
 	private static String strongEntityTag(long revision) {
 		return "\"" + revision + "\"";
-	}
-
-	/** An error of the check with the JSONPath of its part in the JSON form of the full invoker, and no line number. */
-	private static ErrorField errorField(CheckError error) {
-		return new ErrorField(null, error.path() == null ? null : InvokerJsonForm.jsonPath(error.path()),
-				error.code().code(), error.code().message());
 	}
 
 	@DeleteMapping(KEY_PATH)

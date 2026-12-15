@@ -35,11 +35,12 @@ public final class InvokerApiDocs {
 	/**
 	 * The more field of the error {@code invalid-invoker}.
 	 *
-	 * @param errors each error of the check of the changed invoker
+	 * @param errors each error of the check of the changed or the new invoker
 	 */
 	@Schema(name = "InvokerCheckErrors", description = "The more field of the error invalid-invoker.")
-	public record CheckErrors(@Schema(description = "Only in the error invalid-invoker: each error of the changed"
-			+ " invoker, with the JSONPath of its part in the JSON form of the full invoker.") List<ErrorField> errors) {
+	public record CheckErrors(@Schema(description = "Only in the error invalid-invoker: each error of the changed or"
+			+ " the new invoker, with the JSONPath of its part in the JSON form of the full invoker.")
+			List<ErrorField> errors) {
 
 	}
 

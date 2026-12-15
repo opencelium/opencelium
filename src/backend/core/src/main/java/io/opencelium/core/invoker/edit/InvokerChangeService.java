@@ -14,6 +14,7 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.invoker.check.InvokerCheckService;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.model.CheckResult;
+import io.opencelium.core.invoker.model.JsonObjectBody;
 import io.opencelium.core.invoker.shared.InvokerError;
 import io.opencelium.core.invoker.store.InvokerService;
 import io.opencelium.core.invoker.store.InvokerWithRevision;
@@ -158,7 +159,7 @@ final class InvokerChangeService {
 	}
 
 	private ChangeResult keepFullInvoker(UserPrincipal sender, String key, Admitted admitted) {
-		Optional<ChangeBody> change = ChangeBody.parse(admitted.bytes());
+		Optional<JsonObjectBody> change = JsonObjectBody.parse(admitted.bytes());
 		if (change.isEmpty()) {
 			return refused(InvokerError.INVALID_CHANGE_BODY);
 		}
@@ -166,7 +167,7 @@ final class InvokerChangeService {
 	}
 
 	private ChangeResult keepOperation(UserPrincipal sender, String key, String operationId, Admitted admitted) {
-		Optional<ChangeBody> operation = ChangeBody.parse(admitted.bytes());
+		Optional<JsonObjectBody> operation = JsonObjectBody.parse(admitted.bytes());
 		if (operation.isEmpty()) {
 			return refused(InvokerError.INVALID_OPERATION_BODY);
 		}
@@ -180,7 +181,7 @@ final class InvokerChangeService {
 	}
 
 	private ChangeResult keepParts(UserPrincipal sender, String key, Admitted admitted) {
-		Optional<ChangeBody> parts = ChangeBody.parse(admitted.bytes());
+		Optional<JsonObjectBody> parts = JsonObjectBody.parse(admitted.bytes());
 		if (parts.isEmpty()) {
 			return refused(InvokerError.INVALID_PATCH_BODY);
 		}
@@ -210,7 +211,7 @@ final class InvokerChangeService {
 		return change.apply(InvokerJsonForm.of(stored.get().invoker()));
 	}
 
-	private ChangeResult checkAndReplace(UserPrincipal sender, String key, long revision, ChangeBody jsonForm) {
+	private ChangeResult checkAndReplace(UserPrincipal sender, String key, long revision, JsonObjectBody jsonForm) {
 		CheckResult checked = checks.check(InvokerJsonForm.read(jsonForm.fields()));
 		if (!checked.valid()) {
 			return new ChangeResult.Invalid(checked.errors());

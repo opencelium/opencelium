@@ -1,13 +1,14 @@
 /**
- * The invokers: the check, the upload, the list, the read, the download, the change and the delete of invokers, and
- * the owner and the ACL entries of an invoker.
+ * The invokers: the check, the upload, the make, the list, the read, the download, the change and the delete of
+ * invokers, and the owner and the ACL entries of an invoker.
  * <p>
  * <b>API for other features:</b> none yet. A type in this package is for other features. Each other type is in a
  * sub-package, which other features cannot use.
  * <p>
  * <b>Endpoints</b>, 1 controller for each part that has endpoints:
  * <ul>
- * <li>{@code store.InvokerController}: the upload, the list, the read and the download of invokers.</li>
+ * <li>{@code store.InvokerController}: the upload, the make from a JSON form, the list, the read and the download of
+ * invokers.</li>
  * <li>{@code edit.InvokerEditController}: the change of the full invoker, of 1 operation or of some parts, and the
  * delete of 1 invoker or of a list of invokers.</li>
  * <li>{@code access.InvokerAccessController}: the read of the owner and the ACL entries of an invoker, and the set,
@@ -22,8 +23,8 @@
  * format, and gives the conversion warnings.</li>
  * <li>{@code rules}, {@code InvokerRules}: examines the model against the rules of the format.</li>
  * <li>{@code upload}, {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
- * <li>{@code store}, {@code InvokerService}: keeps, lists, reads, replaces and deletes the invokers and their ACL
- * entries, and asks the access control for the access level that each operation needs.</li>
+ * <li>{@code store}, {@code InvokerService}: keeps, makes, lists, reads, replaces and deletes the invokers and their
+ * ACL entries, and asks the access control for the access level that each operation needs.</li>
  * <li>{@code json}, {@code InvokerJsonForm}: writes and reads the JSON form of an invoker.</li>
  * <li>{@code xml}, {@code InvokerXmlWriter}: writes the XML file of an invoker.</li>
  * <li>{@code edit} and {@code access}: no entry class for other parts.</li>
@@ -31,9 +32,9 @@
  * icons.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code model} holds the element tree and the model of a file, the check result with its
- * error codes and its conversion warnings, and the setting and the limits. {@code shared} holds the error responses,
- * the refusal of an upload and the body forms of the API documentation. {@code shared} uses {@code model}. Neither of
- * them uses a part, and this package uses no sub-package.
+ * error codes and its conversion warnings, the body of a request that is 1 JSON object, and the setting and the
+ * limits. {@code shared} holds the error responses, the refusal of an upload and the body forms of the API
+ * documentation. {@code shared} uses {@code model}. Neither of them uses a part, and this package uses no sub-package.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

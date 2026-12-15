@@ -83,9 +83,10 @@ public enum InvokerError {
 	ZIP_UNREADABLE(HttpStatus.BAD_REQUEST, "zip-unreadable",
 			"The ZIP file cannot be read. It is damaged, it is encrypted, or it is not a ZIP file."),
 
-	/** The request of an upload is not a multipart request. */
+	/** The request on the path of the upload and of the make is not a multipart request and not JSON. */
 	UPLOAD_NOT_MULTIPART(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
-			"The upload must be a multipart request with the media type multipart/form-data."),
+			"An upload must be a multipart request with the media type multipart/form-data, and a make must have the"
+					+ " media type application/json."),
 
 	/** The check ended with an unexpected error. */
 	CHECK_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "check-failed", "The check of the invoker file failed."),
@@ -120,6 +121,14 @@ public enum InvokerError {
 	INVALID_PATCH_BODY(HttpStatus.BAD_REQUEST, "invalid-change-body",
 			"The body of a PATCH request must be 1 JSON object with only these fields: name, description, hint,"
 					+ " license and tags. The name cannot be null."),
+
+	/**
+	 * The body of a make is not 1 JSON object. It has the code of {@link #INVALID_CHANGE_BODY}, because a make takes
+	 * the same body as a change of the full invoker, and the 2 differ in their text, because each text names the
+	 * request.
+	 */
+	INVALID_MAKE_BODY(HttpStatus.BAD_REQUEST, "invalid-change-body",
+			"The body of a make must be 1 JSON object, the JSON form of an invoker."),
 
 	/**
 	 * The body of a change of 1 operation has another operation ID than the path. A change of 1 operation keeps the
@@ -170,6 +179,13 @@ public enum InvokerError {
 	 */
 	CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "change-failed",
 			"The change of the invoker failed. Read the invoker again to see whether core kept the change."),
+
+	/**
+	 * A make ended with an unexpected error. The text says nothing of the cause, because the text of an exception can
+	 * hold a value of the body. The new invoker can be kept or not, so the HTTP client reads the list of the invokers.
+	 */
+	MAKE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "make-failed",
+			"The make of the invoker failed. Read the list of the invokers to see whether core kept the invoker."),
 
 	/** The body of a download is {@code {"all": true}}, and the OpenCelium user has no invoker. */
 	NO_INVOKERS(HttpStatus.NOT_FOUND, "no-invokers", "The OpenCelium user has no invoker."),

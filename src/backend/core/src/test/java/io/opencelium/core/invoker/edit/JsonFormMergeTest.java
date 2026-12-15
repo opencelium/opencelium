@@ -16,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.invoker.model.JsonObjectBody;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +36,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  */
 class JsonFormMergeTest {
 
-	/** Reads each number as a decimal, as the reader of a change body does. */
+	/** Reads each number as a decimal, as the reader of a JSON object body does. */
 	private static final JsonMapper EXACT = JsonMapper.builder()
 		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
 		.build();
@@ -49,10 +50,10 @@ class JsonFormMergeTest {
 		expected.put("name", "Help Desk").put("hint", "Ask the owner.");
 		expected.putArray("tags").add("crm");
 
-		Optional<ChangeBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()),
+		Optional<JsonObjectBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()),
 				mapOf("{\"name\": \"Help Desk\", \"hint\": \"Ask the owner.\", \"tags\": [\"crm\"]}"));
 
-		assertThat(merged.map(ChangeBody::fields)).as("the merged JSON form").contains(mapOf(expected));
+		assertThat(merged.map(JsonObjectBody::fields)).as("the merged JSON form").contains(mapOf(expected));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -62,10 +63,10 @@ class JsonFormMergeTest {
 		assertThat(expected.has(part)).as("the part %s before the change", part).isTrue();
 		expected.remove(part);
 
-		Optional<ChangeBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()),
+		Optional<JsonObjectBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()),
 				mapOf("{\"" + part + "\": null}"));
 
-		assertThat(merged.map(ChangeBody::fields)).as("the merged JSON form").contains(mapOf(expected));
+		assertThat(merged.map(JsonObjectBody::fields)).as("the merged JSON form").contains(mapOf(expected));
 	}
 
 	@Test
@@ -74,17 +75,17 @@ class JsonFormMergeTest {
 		expected.put("description", "The tickets of the help desk.").put("hint", "Ask the owner.").put("license", "MIT");
 		expected.putArray("tags").add("crm").add("tickets");
 
-		Optional<ChangeBody> merged = JsonFormMerge.patch(mapOf(exampleJsonForm()),
+		Optional<JsonObjectBody> merged = JsonFormMerge.patch(mapOf(exampleJsonForm()),
 				mapOf("{\"description\": \"The tickets of the help desk.\", \"hint\": \"Ask the owner.\","
 						+ " \"license\": \"MIT\", \"tags\": [\"crm\", \"tickets\"]}"));
 
-		assertThat(merged.map(ChangeBody::fields)).as("the merged JSON form").contains(mapOf(expected));
+		assertThat(merged.map(JsonObjectBody::fields)).as("the merged JSON form").contains(mapOf(expected));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{\"name\": null}", "{\"name\": null, \"hint\": \"Ask the owner.\"}" })
 	void patchGivesNothingWhenTheBodyGivesNullForTheName(String body) {
-		Optional<ChangeBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()), mapOf(body));
+		Optional<JsonObjectBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()), mapOf(body));
 
 		assertThat(merged).as("the merged JSON form").isEmpty();
 	}
@@ -99,7 +100,7 @@ class JsonFormMergeTest {
 			"{\"test\": \"listTickets\"}", "{\"formatVersion\": 1}", "{\"key\": \"6f1c2a\"}", "{\"color\": \"blue\"}",
 			"{\"hint\": \"Ask the owner.\", \"operations\": []}" })
 	void patchGivesNothingWhenTheBodyHasAnotherField(String body) {
-		Optional<ChangeBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()), mapOf(body));
+		Optional<JsonObjectBody> merged = JsonFormMerge.patch(mapOf(eachPartJsonForm()), mapOf(body));
 
 		assertThat(merged).as("the merged JSON form").isEmpty();
 	}

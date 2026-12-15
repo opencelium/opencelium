@@ -1,5 +1,7 @@
 package io.opencelium.core.invoker.store;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -34,11 +36,13 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.invoker.check.InvokerCheckService;
+import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.model.CheckError;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.core.invoker.model.CheckResult;
 import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.invoker.model.InvokerWarning;
+import io.opencelium.core.invoker.model.JsonObjectBody;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.shared.InvokerError;
 import io.opencelium.core.invoker.shared.UploadRefusedException;
@@ -46,10 +50,10 @@ import io.opencelium.core.invoker.upload.InvokerFile;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
- * The invokers of an OpenCelium user: the upload of invoker files, the list of the invokers that the user owns or that
- * are shared with it, the list of each invoker of the tenant for the tenant admin, the read of 1 invoker with its
- * revision number and the fingerprint of its icon, the lookup of the invokers of a download, and the delete of 1
- * invoker or of a list of invokers with their icons.
+ * The invokers of an OpenCelium user: the upload of invoker files, the make of 1 new invoker from its JSON form, the
+ * list of the invokers that the user owns or that are shared with it, the list of each invoker of the tenant for the
+ * tenant admin, the read of 1 invoker with its revision number and the fingerprint of its icon, the lookup of the
+ * invokers of a download, and the delete of 1 invoker or of a list of invokers with their icons.
  * An upload checks each file in its order, and it keeps the invoker of each valid file with the OpenCelium user as its
  * owner. Each invoker gets its own invoker key. A file with errors, and a file above the limit of the setting
  * {@value InvokerConfig#MAX_SIZE_MB}, is kept nowhere and does not stop the upload of the next file.
@@ -58,10 +62,16 @@ import io.opencelium.core.user.UsernameLookup;
  * also when the result is {@link UploadResult.Invalid}. The warning about an invoker name in use comes after them in the
  * same list.
  * <p>
- * The revision number of an invoker is 1 at the first upload, and each replace of its parts adds 1. A change of the
- * parts of an invoker is 1 conditional replace on the invoker key, the access condition of the access control and the
- * revision number that the caller read, so of 2 changes with the same revision number only 1 matches. It gives the new
- * invoker name as it is, never with a number, and it keeps the owner and the ACL entries.
+ * A make reads at most 1 byte more than the limit of the setting {@value InvokerConfig#MAX_SIZE_MB}, so a large body
+ * never fills the memory. A body below the limit that is 1 JSON object gets the check of the JSON form of a change. A
+ * valid invoker is kept with the OpenCelium user as the owner and no ACL entries, and with the invoker name as it is:
+ * the unique index of the owner refuses a name that another invoker of the owner has, so a name in use needs no lookup
+ * and gets no number.
+ * <p>
+ * The revision number of an invoker is 1 at the first upload and at a make, and each replace of its parts adds 1. A
+ * change of the parts of an invoker is 1 conditional replace on the invoker key, the access condition of the access
+ * control and the revision number that the caller read, so of 2 changes with the same revision number only 1 matches.
+ * It gives the new invoker name as it is, never with a number, and it keeps the owner and the ACL entries.
  * <p>
  * The invoker names of 1 owner are unique, not case-sensitive. A file with an invoker name that the owner uses already
  * gets the name with {@code _} and the lowest available number, and the warning. When the upload permits a replace, the
@@ -536,6 +546,43 @@ public final class InvokerService {
 		}
 		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).isPresent() ? new ReplaceResult.OtherRevision()
 				: new ReplaceResult.UnknownKey();
+	}
+
+	/**
+	 * Makes a new invoker of the sender from the JSON form in the body, with a new invoker key, the first revision
+	 * number and no ACL entries. The endpoint gives only a body with the media type JSON. The fields {@code key},
+	 * {@code owner} and {@code icon} and the sample body of each request and response are not read.
+	 *
+	 * @param owner the OpenCelium user who makes the invoker; its owner
+	 * @param body  the body of the request, the JSON form of the invoker
+	 * @return what the make did; core keeps nothing for {@link MakeResult.Invalid} and {@link MakeResult.Refused}
+	 * @throws IOException when the stream of the body cannot be read
+	 */
+	MakeResult make(UserPrincipal owner, InputStream body) throws IOException {
+		long limit = checks.maxFileBytes();
+		byte[] bytes = body.readNBytes(Math.toIntExact(limit + 1));
+		if (bytes.length > limit) {
+			return new MakeResult.Refused(InvokerError.INVOKER_TOO_LARGE);
+		}
+		Optional<JsonObjectBody> jsonForm = JsonObjectBody.parse(bytes);
+		if (jsonForm.isEmpty()) {
+			return new MakeResult.Refused(InvokerError.INVALID_MAKE_BODY);
+		}
+		CheckResult checked = checks.check(InvokerJsonForm.read(jsonForm.get().fields()));
+		if (!checked.valid()) {
+			return new MakeResult.Invalid(checked.errors());
+		}
+		Invoker model = checked.invoker();
+		String key = newKey();
+		try {
+			invokers.insert(new InvokerDocument(key, owner.tenantId().value(), owner.userId(), model.name(),
+					InvokerNames.nameKey(model.name()), FIRST_REVISION, List.of(),
+					InvokerStorageMapping.toDocument(model)));
+		}
+		catch (DuplicateKeyException duplicate) {
+			return new MakeResult.Refused(InvokerError.INVOKER_NAME_IN_USE);
+		}
+		return new MakeResult.Made(key, model, FIRST_REVISION);
 	}
 
 	/**

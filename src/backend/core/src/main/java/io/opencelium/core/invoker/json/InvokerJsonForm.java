@@ -12,6 +12,8 @@ import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.core.invoker.model.CheckError;
+import io.opencelium.core.invoker.model.ErrorField;
 import io.opencelium.core.invoker.model.XmlElement;
 
 /**
@@ -79,6 +81,18 @@ public final class InvokerJsonForm {
 	 */
 	public static String jsonPath(String elementPath) {
 		return JsonPaths.of(InvokerFormat.version1(), elementPath);
+	}
+
+	/**
+	 * The error field of an error of the check of a tree that {@link #read} made: the JSONPath of its part in the JSON
+	 * form, and no line, because a JSON form has no lines.
+	 *
+	 * @param error an error of the check of a JSON form
+	 * @return the error field for an error response
+	 */
+	public static ErrorField errorField(CheckError error) {
+		return new ErrorField(null, error.path() == null ? null : jsonPath(error.path()), error.code().code(),
+				error.code().message());
 	}
 
 	private static Map<String, Object> object(Record model) {

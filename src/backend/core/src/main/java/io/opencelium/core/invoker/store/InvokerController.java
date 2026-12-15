@@ -6,6 +6,7 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,7 +36,9 @@ import org.springframework.web.util.UriComponentsBuilder;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.TenantAdminOnly;
+import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.config.MultipartConfig;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.model.ErrorField;
@@ -81,10 +84,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * {@code {"all": true}} names the invokers of the list. A body of another form gets the error
  * {@code invalid-download-request}, and a download that fails to read an invoker gets the error
  * {@code download-failed}.
+ * <p>
+ * A request on the path of the upload with the media type {@code application/json} is a make: it makes 1 invoker from
+ * the JSON form in the body, with the OpenCelium user as its owner. Its response has the status code 201, the JSON form
+ * of the new invoker with the field {@code key} before its other fields, the path of the new invoker in the header
+ * {@code Location}, and the revision number in the header {@code ETag}. A JSON form that breaks the check gets the
+ * error {@code invalid-invoker} with the JSONPath of each error, and an unexpected error gets {@code make-failed}.
  */
 @RestController
 @Tag(name = "Invokers", description = "The invokers that an OpenCelium user owns or that are shared with the user: the"
-		+ " upload of invoker files, the list, the read and the download.")
+		+ " upload of invoker files, the make of an invoker from its JSON form, the list, the read and the download.")
 class InvokerController {
 
 	static final String PATH = ApiPath.PREFIX + "/invokers";
@@ -141,37 +150,60 @@ class InvokerController {
 	 * A refused upload gets the error response of its limit. An unexpected error of the upload gets the error response
 	 * {@code upload-failed}. The log line and the response name no value of a file, because the text of an exception
 	 * can hold one: the log line holds only the class of the exception. The invokers of the files before the error stay.
+	 * <p>
+	 * A request with the media type JSON goes to {@link #make} instead, and each other request comes here. The OpenAPI
+	 * document has 1 operation for a method and a path, so this operation describes the make too.
 	 */
 	@PostMapping(PATH)
-	@Operation(summary = "Upload invoker files",
-			description = "The request is a multipart request with 1 to " + InvokerConfig.MAX_UPLOAD_FILES + " XML"
+	@Operation(summary = "Upload invoker files or make an invoker",
+			description = "An upload is a multipart request with 1 to " + InvokerConfig.MAX_UPLOAD_FILES + " XML"
 					+ " files, or with 1 ZIP file of invoker files. Core checks each file and keeps the invoker of each"
 					+ " valid file, with the OpenCelium user as its owner. An old invoker file is converted first. The"
 					+ " response has 1 item for each file, in the order of the request or of the entries of the ZIP"
 					+ " file. A file with errors is no error response: its item gives the errors. An upload that breaks"
-					+ " a limit keeps no invoker.",
+					+ " a limit keeps no invoker. A make is a request with the media type application/json and the JSON"
+					+ " form of 1 invoker. Core checks it and keeps the invoker with the OpenCelium user as its owner"
+					+ " and no ACL entries. The response is the JSON form of the new invoker with its key.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
-					description = "The invoker files, at most " + MultipartConfig.MAX_REQUEST_MB + " MB in all.",
-					content = @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
-							schema = @Schema(implementation = UploadForm.class))))
+					description = "For an upload: the invoker files, at most " + MultipartConfig.MAX_REQUEST_MB
+							+ " MB in all. For a make: the JSON form of the invoker. Core does not use the fields key,"
+							+ " owner and icon, and the field body of each request and response.",
+					content = { @Content(mediaType = MediaType.MULTIPART_FORM_DATA_VALUE,
+							schema = @Schema(implementation = UploadForm.class)),
+							@Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+									schema = @Schema(implementation = InvokerApiDocs.InvokerForm.class)) }))
 	@Parameter(name = REPLACE_PARAMETER, in = ParameterIn.QUERY, schema = @Schema(type = "string",
-			allowableValues = REPLACE_VALUE), description = "With the value true, a file replaces the invoker of"
-					+ " the owner with the same invoker name. Without it, such a file is invalid.")
+			allowableValues = REPLACE_VALUE), description = "Only for an upload. With the value true, a file replaces"
+					+ " the invoker of the owner with the same invoker name. Without it, such a file is invalid.")
 	@ApiResponse(responseCode = "200", description = "The upload result: 1 item for each invoker file.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					array = @ArraySchema(schema = @Schema(implementation = UploadItem.class))))
+	@ApiResponse(responseCode = "201", description = "The make result: the JSON form of the new invoker with the field"
+			+ " key. The header Location is the path of the new invoker, and the header ETag is its revision number"
+			+ " \"1\".",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = InvokerApiDocs.InvokerForm.class)))
 	@ApiResponse(responseCode = "400", description = "invoker-file-count: the upload or its ZIP file has no invoker"
 			+ " file, or more than " + InvokerConfig.MAX_UPLOAD_FILES + ". upload-file-mix: a part is not a file, or"
 			+ " the upload has an XML file and a ZIP file, or 2 ZIP files. zip-unreadable: the ZIP file is damaged or"
-			+ " encrypted, or it is not a ZIP file.")
+			+ " encrypted, or it is not a ZIP file. invalid-change-body: the body of a make is not 1 JSON object."
+			+ " invalid-invoker: the invoker of a make breaks the invoker format. The field errors names each error"
+			+ " with the JSONPath of its part in the JSON form of the invoker.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, InvokerApiDocs.CheckErrors.class })))
 	@ApiResponse(responseCode = "409", description = "invoker-name-conflict: other uploads with the same invoker name"
-			+ " ran at the same time, and the upload stopped at 1 file. The invokers of the files before it are kept.")
+			+ " ran at the same time, and the upload stopped at 1 file. The invokers of the files before it are kept."
+			+ " invoker-name-in-use: another invoker of the OpenCelium user has the invoker name of a make. The"
+			+ " comparison is not case-sensitive.")
 	@ApiResponse(responseCode = "413", description = "upload-too-large: the upload is larger than "
 			+ MultipartConfig.MAX_REQUEST_MB + " MB, or the entries of the ZIP file are larger than "
-			+ InvokerConfig.MAX_ZIP_UNPACKED_MB + " MB when unpacked.")
-	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the request is not a multipart request.")
+			+ InvokerConfig.MAX_ZIP_UNPACKED_MB + " MB when unpacked. invoker-too-large: the body of a make is larger"
+			+ " than the setting " + InvokerConfig.MAX_SIZE_MB + ".")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the request is not a multipart request"
+			+ " and not JSON.")
 	@ApiResponse(responseCode = "500", description = "upload-failed: the upload ended with an unexpected error. The"
-			+ " invokers of the files before the error are kept.")
+			+ " invokers of the files before the error are kept. make-failed: the make ended with an unexpected error."
+			+ " Read the list of the invokers to see whether core kept the invoker.")
 	ResponseEntity<?> upload(@AuthenticationPrincipal UserPrincipal principal, HttpServletRequest request) {
 		try {
 			List<UploadResult> results = invokers.upload(principal, reader.read(request), permitsReplace(request));
@@ -185,6 +217,38 @@ class InvokerController {
 					+ failure.getClass().getName() + ".");
 			return InvokerError.UPLOAD_FAILED.response();
 		}
+	}
+
+	/**
+	 * The make of a new invoker from the JSON form in the body. Spring gives this method only a request with the media
+	 * type JSON, also with a parameter such as the character set; the operation of {@link #upload} describes it in the
+	 * OpenAPI document. An unexpected error, also of the form of the response after core kept the invoker, gets the
+	 * error response {@code make-failed}. The log line and the response name no value of the body, because the text of
+	 * an exception can hold one: the log line holds only the class of the exception.
+	 */
+	@PostMapping(path = PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Hidden
+	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal, InputStream body) {
+		try {
+			return switch (invokers.make(principal, body)) {
+				case MakeResult.Made made -> ResponseEntity.created(locationOf(made.key()))
+					.eTag(strongEntityTag(made.revision()))
+					.body(MadeResponse.of(made));
+				case MakeResult.Invalid invalid -> InvokerError.INVALID_INVOKER
+					.responseWithErrors(invalid.errors().stream().map(InvokerJsonForm::errorField).toList());
+				case MakeResult.Refused refused -> refused.error().response();
+			};
+		}
+		catch (IOException | RuntimeException failure) {
+			log.error("The make of an invoker failed with an exception of the class " + failure.getClass().getName()
+					+ ".");
+			return InvokerError.MAKE_FAILED.response();
+		}
+	}
+
+	/** The path of the new invoker; the invoker key is base64url, so it needs no escape in a path. */
+	private static URI locationOf(String key) {
+		return UriComponentsBuilder.fromPath(KEY_PATH).buildAndExpand(key).toUri();
 	}
 
 	/**
@@ -550,6 +614,32 @@ class InvokerController {
 		@Override
 		public String toString() {
 			return "ReadResponse[invoker=present]";
+		}
+
+	}
+
+	/**
+	 * The JSON form of a new invoker with the field {@code key} before its other fields, as the body of the response to
+	 * a make. It is no bare map, because Spring writes the text form of a body to the log, and the JSON form holds the
+	 * values of the invoker, which can be credentials.
+	 *
+	 * @param invoker the fields of the JSON object of the invoker, after the field {@code key}
+	 */
+	record MadeResponse(@JsonValue Map<String, Object> invoker) {
+
+		/** The name of the field with the invoker key. */
+		private static final String KEY = "key";
+
+		static MadeResponse of(MakeResult.Made made) {
+			Map<String, Object> fields = new LinkedHashMap<>();
+			fields.put(KEY, made.key());
+			fields.putAll(InvokerJsonForm.of(made.invoker()));
+			return new MadeResponse(fields);
+		}
+
+		@Override
+		public String toString() {
+			return "MadeResponse[invoker=present]";
 		}
 
 	}
