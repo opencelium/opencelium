@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Log in as the admin and as a second local OpenCelium user, Ben. 2. As the admin, make an invoker and a connector. 3. Share the connector with Ben at `execute`; the access read shows Ben. 4. As Ben, read the connector; each kept credential shows `****`. 5. As Ben, change the fields; the status code is 403.
 - **Size:** the 2 access endpoints with their API descriptions, and the contract implementation of the part `store`. The other connector endpoints get tests only.
 - **Depends on:** the refactoring PR of the plan, section "Modules and packages"
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): show the access level in the list of the connectors
 - **Criteria:** COA-03, COA-06, COA-07

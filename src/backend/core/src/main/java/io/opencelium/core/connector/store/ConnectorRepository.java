@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -154,6 +155,23 @@ class ConnectorRepository {
 			.stream()
 			.map(ConnectorSummary::of)
 			.toList();
+	}
+
+	/**
+	 * Replaces the list of ACL entries of the connector in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#ADMIN} on the connector and the stored list is equal to the list that the caller read, in each
+	 * entry, each field and the order. It never changes the revision number.
+	 *
+	 * @param userId   the ID of the OpenCelium user who changes the list
+	 * @param key      the connector key
+	 * @param expected the stored entries that the caller read; empty for a connector with no entry, also a connector
+	 *                 that has no stored list
+	 * @param entries  the new stored entries
+	 * @return {@code true} when the list is replaced; {@code false} when no connector has the key, the access level of
+	 *         the user on it is below {@code admin} or missing, or the stored list is not the expected one
+	 */
+	boolean replaceAcl(String userId, String key, List<Document> expected, List<Document> entries) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**
