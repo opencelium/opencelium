@@ -25,7 +25,8 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 | `timeoutSeconds` | The time limit of 1 request to the external system. Each connector has its own time limit. | Optional, a whole number from 1 to 300, default `30` |
 | `tlsCertificateCheck` | `false` stops the check of the TLS certificate of the external system | Optional, default `true` |
 | `values` | 1 text for each item of the invoker config, by item name | Optional, see the value rules |
-| `proxy` | The proxy of the connector | Optional, see the proxy spec |
+
+The body has no other field.
 
 **The value rules.** The items and their access come from the invoker format spec:
 
