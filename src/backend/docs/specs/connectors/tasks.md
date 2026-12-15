@@ -10,7 +10,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Read:** plan: Approach, Modules and packages, Interfaces and contracts, Test strategy, Risks, Definition of done, decisions 1, 2, 3, 4; architecture: 3.4, 6.4, 6.5, decisions 15, 16, 19, 23, 33, 36, 40, 41, 43
 - **Function:** `POST /api/connectors` makes a connector from an invoker and gives its read form. The secret storage keeps each `protected` value, and a refused make keeps nothing.
 - **Tests:** ConnectorValuesTest (unit), ConnectorServiceTest (unit), ConnectorControllerTest (slice), ConnectorMakeTest (full application), FeatureBoundariesTest (unit, 1 more limit), PlaceholderTextTest (unit, more cases)
-- **Hand test:** 1. Start core on a scratch MongoDB and log in as the default admin. 2. Upload an invoker with a `public`, a `protected` and a `private` item. 3. Send `POST /api/connectors` with a `protected` value and `tlsCertificateCheck` set to `false`: expect 201 with `****`. 4. Send the same body again: expect 409. 5. Expect 1 warning in the log, and only a secret reference in the `connectors` document.
+- **Hand test:** 1. Start core on a scratch MongoDB and log in as the default admin. 2. Upload an invoker with a `public`, a `protected` and a `private` item. 3. Send `POST /api/connectors` with a `protected` value and `tlsCertificateCheck` set to `false`: expect 201 with `****`. 4. Send the same body again: expect 409. 5. Expect 1 warning in the log, and only a secret ID in the `connectors` document.
 - **Size:** approximately 700 lines. The service of decision 1, the value rules and the secret writes have no other first user, so no seam of the plan gives a hand test.
 - **Depends on:** nothing
 - **Status:** open

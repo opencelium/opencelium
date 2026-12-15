@@ -8,10 +8,10 @@ The feature is the package `core.connector`, with the pattern of the invoker sto
 3. It keeps each `protected` value as 1 secret of the tenant (decision 33).
 4. It writes 1 tenant document of the `connectors` collection.
 
-The document holds the `public` values, the secret references, the owner, an empty list of ACL entries and the revision number 1 (decisions 40, 41). The read and the list get the access level from the access control (decision 41). The read also takes the items of the current invoker, to mask the values and to find the items without a value. The read and the list decrypt no secret.
+The document holds the `public` values, the secret IDs, the owner, an empty list of ACL entries and the revision number 1 (decisions 40, 41). The read and the list get the access level from the access control (decision 41). The read also takes the items of the current invoker, to mask the values and to find the items without a value. The read and the list decrypt no secret.
 
 ## Modules and packages
-The document, its repository, the REST API and the secret references are parts of core only (decisions 16, 33). The engine gets the values of a connector from core only (connectors-test spec). 1 part goes to `common`: the reader of a placeholder in `common.invoker` gets the operation that gives a text without its escapes (decision 38). The connector descriptor of `common.connector` comes with the first code of `execution` that reads a connector.
+The document, its repository, the REST API and the secret IDs are parts of core only (decisions 16, 33). The engine gets the values of a connector from core only (connectors-test spec). 1 part goes to `common`: the reader of a placeholder in `common.invoker` gets the operation that gives a text without its escapes (decision 38). The connector descriptor of `common.connector` comes with the first code of `execution` that reads a connector.
 
 The feature has 2 parts (design guide rule 12):
 
@@ -69,7 +69,7 @@ The code of each endpoint names its error codes (decision 43). The error respons
 - The 404 response of an unknown invoker has the invoker key in `keys`, as for the invokers.
 - A body that the JSON parser refuses gets 1 fixed error code. The response holds no text of the parser, because that text can quote a value.
 
-**The stored form.** The `connectors` collection holds tenant documents on the tenant-document access (decisions 15, 16). The connector key is the document ID, a random value as for the invoker key. The fields `owner` and `acl` have the names of the stored form of the access control (decision 41). The list `values` holds 1 entry for each value: the item name, and a text or a secret reference. An item name is not a field name, because MongoDB reads `.` and `$` in a field name. No log line shows a value of the stored form.
+**The stored form.** The `connectors` collection holds tenant documents on the tenant-document access (decisions 15, 16). The connector key is the document ID, a random value as for the invoker key. The fields `owner` and `acl` have the names of the stored form of the access control (decision 41). The list `values` holds 1 entry for each value: the item name, and a text or a secret ID. The secret owner is the tenant of the document. An item name is not a field name, because MongoDB reads `.` and `$` in a field name. No log line shows a value of the stored form.
 
 **The indexes.** Core makes 2 indexes at the start, as for the invokers:
 
@@ -91,7 +91,7 @@ The open decision on the indexes of a tenant collection in the cloud mode applie
 | Criterion | Test | What the test examines |
 |---|---|---|
 | CON-01 | Full application | The read form, the owner, the default of a `public` item, the escapes of the default |
-| CON-02 | Full application | The stored document through the test MongoDB client: a secret reference and no plaintext. The captured output and each response hold no value. |
+| CON-02 | Full application | The stored document through the test MongoDB client: a secret ID and no plaintext. The captured output and each response hold no value. |
 | CON-03 | Unit and full application | Unit tests of the part `values` for each value rule. A full-application test for the 400 response, its `errors`, and the count of the `tenant_secrets` documents. |
 | CON-04 | Full application | An unknown invoker key, and the invoker of another OpenCelium user without a share, give the same response |
 | CON-05 | Full application | Upper case and lower case, the connector name of another owner, 2 parallel makes, and the count of the `tenant_secrets` documents |
