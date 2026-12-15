@@ -1,5 +1,9 @@
 package io.opencelium.core.connector.store;
 
+import java.util.Locale;
+
+import io.opencelium.common.acl.AccessLevel;
+
 /**
  * A connector of the list for the OpenCelium user who lists. The list shows no value of the connector. The text of the
  * value shows no connector name, description or username, because a log line can show it.
@@ -9,12 +13,24 @@ package io.opencelium.core.connector.store;
  * @param description the description, or {@code null} when the connector has none
  * @param invoker     the invoker key
  * @param owner       the current username of the owner of the connector
+ * @param access      the access level of the OpenCelium user who lists, as a text in lower case, for example
+ *                    {@code view}; the owner has {@code admin}
  */
-record ConnectorListItem(String key, String name, String description, String invoker, String owner) {
+record ConnectorListItem(String key, String name, String description, String invoker, String owner, String access) {
+
+	/**
+	 * @param summary  the connector in the list
+	 * @param username the current username of the owner of the connector
+	 * @param level    the access level of the OpenCelium user who lists on the connector
+	 */
+	static ConnectorListItem of(ConnectorSummary summary, String username, AccessLevel level) {
+		return new ConnectorListItem(summary.key(), summary.name(), summary.description(), summary.invoker(), username,
+				level.name().toLowerCase(Locale.ROOT));
+	}
 
 	@Override
 	public String toString() {
-		return "ConnectorListItem[key=" + key + ", invoker=" + invoker + "]";
+		return "ConnectorListItem[key=" + key + ", invoker=" + invoker + ", access=" + access + "]";
 	}
 
 }

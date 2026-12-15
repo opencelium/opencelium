@@ -79,10 +79,10 @@ import io.opencelium.core.user.UsernameLookup;
  * <p>
  * The list finds the connectors with the list condition of the access control: the connectors that the OpenCelium user
  * owns and the connectors with an ACL entry for the user or for each OpenCelium user. The tenant admin gets this list
- * too, and not each connector of the tenant. The list asks the access control for the access level of the reader on
- * each connector, and a connector without an access level is no entry, so that a list never shows a connector that a
- * read refuses. The list reads only the fields of a list entry, and the usernames of the owners with 1 query. It
- * decrypts no secret and shows no value.
+ * too, and the list of each connector of the tenant is {@link #listAll}. Both lists ask the access control for the
+ * access level of the reader on each connector and show it in each entry, and a connector without an access level is
+ * no entry, so that a list never shows a connector that a read refuses. They read only the fields of a list entry, and
+ * the usernames of the owners with 1 query. They decrypt no secret and show no value.
  * <p>
  * The change of the fields takes the fields as {@link ConnectorFields}, which examines its own rules, so no caller can
  * store a connector name that breaks them. It is 1 conditional update that carries the access condition with the access
@@ -481,12 +481,13 @@ public final class ConnectorService implements SharedResource {
 
 	/**
 	 * Lists the connectors of the OpenCelium user: the connectors that it owns, and each connector with an ACL entry
-	 * for it or for each OpenCelium user. The tenant admin gets this list too, and not each connector of the tenant. The
-	 * order is the order of the connector names, not case-sensitive, and then the order of the usernames of the owners
-	 * for connector names that differ only in upper case and lower case. The list reads the fields of a list entry
-	 * of each connector, not its values, and the usernames of the owners with 1 query, so that each username is the
-	 * current one. A connector without an access level for the reader is no entry, so that the list never shows a
-	 * connector that a read refuses.
+	 * for it or for each OpenCelium user. The tenant admin gets this list too, and not each connector of the tenant, see
+	 * {@link #listAll}. The order is the order of the connector names, not case-sensitive, and then the order of the
+	 * usernames of the owners for connector names that differ only in upper case and lower case. The list reads the
+	 * fields of a list entry of each connector, not its values, and the usernames of the owners with 1 query, so that
+	 * each username is the current one. Each entry has the access level that the access control gives the OpenCelium
+	 * user, and a connector without an access level is no entry, so that the list never shows a connector that a read
+	 * refuses.
 	 *
 	 * @param reader the OpenCelium user who lists
 	 * @return the entries of the list; empty when the OpenCelium user has no connector
@@ -494,7 +495,32 @@ public final class ConnectorService implements SharedResource {
 	 *                               a connector of the list is no user of the current tenant
 	 */
 	List<ConnectorListItem> list(UserPrincipal reader) {
-		List<ConnectorSummary> summaries = connectors.findListedSummariesOrderedByNameKey(reader.userId());
+		return itemsOf(reader, connectors.findListedSummariesOrderedByNameKey(reader.userId()));
+	}
+
+	/**
+	 * Lists each connector of the current tenant, of each owner, also a connector without an ACL entry for the
+	 * OpenCelium user, for the tenant admin, in the order and with the entries of {@link #list}. Each entry has the
+	 * access level that the access control gives the OpenCelium user who lists, which is {@code admin} for the tenant
+	 * admin. The endpoint lets no other OpenCelium user call it, and the access control would give another user no entry
+	 * for a connector without an access level.
+	 *
+	 * @param reader the tenant admin who lists
+	 * @return the entries for the connectors of the current tenant; empty when the tenant has none
+	 * @throws IllegalStateException when a stored ACL entry of a connector of the tenant is unreadable, or the owner of
+	 *                               a connector of the tenant is no user of the current tenant
+	 */
+	List<ConnectorListItem> listAll(UserPrincipal reader) {
+		return itemsOf(reader, connectors.findSummariesOrderedByNameKey());
+	}
+
+	/**
+	 * The entries of a list from the summaries, which the database gives in the order of the name keys: the usernames of
+	 * the owners with 1 query, and the access level of the reader on each connector from the access control. A summary
+	 * without an access level for the reader gives no entry. Entries with 1 name key are in the order of the usernames
+	 * of their owners.
+	 */
+	private List<ConnectorListItem> itemsOf(UserPrincipal reader, List<ConnectorSummary> summaries) {
 		if (summaries.isEmpty()) {
 			return List.of();
 		}
@@ -504,12 +530,11 @@ public final class ConnectorService implements SharedResource {
 		// the order of the first connector of each name key.
 		Map<String, List<ConnectorListItem>> byNameKey = new LinkedHashMap<>();
 		for (ConnectorSummary summary : summaries) {
-			if (access.levelOf(reader.userId(), summary.rule()).isPresent()) {
+			access.levelOf(reader.userId(), summary.rule()).ifPresent(level -> {
 				String username = ownerUsername(usernames, summary.rule().owner());
 				byNameKey.computeIfAbsent(summary.nameKey(), nameKey -> new ArrayList<>())
-					.add(new ConnectorListItem(summary.key(), summary.name(), summary.description(),
-							summary.invoker(), username));
-			}
+					.add(ConnectorListItem.of(summary, username, level));
+			});
 		}
 		return byNameKey.values()
 			.stream()

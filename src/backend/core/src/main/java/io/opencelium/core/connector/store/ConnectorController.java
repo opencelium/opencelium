@@ -5,8 +5,10 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -25,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -52,7 +55,9 @@ import io.opencelium.core.connector.shared.FieldRules;
  * <p>
  * The list gives the status code 200 and a JSON array without pages, with 1 entry for each connector that the
  * OpenCelium user owns or that is shared with the user. An entry has the connector key, the connector name, the
- * description, the invoker key and the username of the owner, and no value of the connector.
+ * description, the invoker key, the username of the owner and the access level of the OpenCelium user who lists, and
+ * no value of the connector. The query parameter {@code all} with the only value {@code true} gives the tenant admin
+ * the same list for each connector of the tenant, and another OpenCelium user gets the status code 403.
  */
 @RestController
 @Tag(name = "Connectors", description = "The connectors that an OpenCelium user makes from an invoker with the values"
@@ -60,6 +65,9 @@ import io.opencelium.core.connector.shared.FieldRules;
 class ConnectorController {
 
 	static final String PATH = ApiPath.PREFIX + "/connectors";
+
+	/** The query parameter of the list of each connector of the tenant, with its only value. */
+	private static final String ALL_CONNECTORS = "all=true";
 
 	private static final Log log = LogFactory.getLog(ConnectorController.class);
 
@@ -159,14 +167,33 @@ class ConnectorController {
 					+ " entry for each connector that the OpenCelium user owns, and for each connector with an ACL"
 					+ " entry for the user or for each OpenCelium user. Connectors with names that differ only in upper"
 					+ " case and lower case are in the order of the usernames of their owners. The tenant admin gets"
-					+ " only the connectors that it owns or that are shared with it. An entry has no value of the"
-					+ " connector.")
+					+ " only the connectors that it owns or that are shared with it, and the query parameter all=true"
+					+ " gives it each connector of the tenant. An entry has the access level of the OpenCelium user in"
+					+ " the field access, and no value of the connector.")
+	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
+			description = "With the value true: the list of each connector of the tenant, in the same form. Only for"
+					+ " the permission rule tenant admin, and another OpenCelium user gets 403 with the error"
+					+ " access-denied. The field access of each entry is then the access level of the tenant admin.")
 	@ApiResponse(responseCode = "200", description = "The connectors; an empty array when the OpenCelium user has"
 			+ " none.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					array = @ArraySchema(schema = @Schema(implementation = ListItem.class))))
+	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
+			+ " user does not pass the permission rule tenant admin.")
 	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
 		return connectors.list(principal).stream().map(ListItem::of).toList();
+	}
+
+	/**
+	 * The list of each connector of the current tenant, in the form of {@link #list}, for the tenant admin only: the
+	 * method security refuses another OpenCelium user with the status code 403. Only the query parameter {@code all}
+	 * with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
+	 */
+	@TenantAdminOnly
+	@GetMapping(path = PATH, params = ALL_CONNECTORS)
+	@Hidden
+	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
+		return connectors.listAll(principal).stream().map(ListItem::of).toList();
 	}
 
 	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
@@ -191,6 +218,7 @@ class ConnectorController {
 	 * @param description the description, or {@code null}
 	 * @param invoker     the invoker key
 	 * @param owner       the username of the owner
+	 * @param access      the access level of the OpenCelium user who lists
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "ConnectorListItem", description = "A connector of the list. Each field is in the entry, also a"
@@ -199,16 +227,19 @@ class ConnectorController {
 			@Schema(description = "The connector name.") String name,
 			@Schema(description = "The description of the connector, or null.") String description,
 			@Schema(description = "The invoker key.") String invoker,
-			@Schema(description = "The username of the owner.") String owner) {
+			@Schema(description = "The username of the owner.") String owner,
+			@Schema(description = "The access level of the OpenCelium user who lists: view, execute, edit, delete or"
+					+ " admin.") String access) {
 
 		static ListItem of(ConnectorListItem item) {
-			return new ListItem(item.key(), item.name(), item.description(), item.invoker(), item.owner());
+			return new ListItem(item.key(), item.name(), item.description(), item.invoker(), item.owner(),
+					item.access());
 		}
 
 		/** Without the name, the description and the owner: Spring writes the body of a response to the log. */
 		@Override
 		public String toString() {
-			return "ListItem[key=" + key + ", invoker=" + invoker + "]";
+			return "ListItem[key=" + key + ", invoker=" + invoker + ", access=" + access + "]";
 		}
 
 	}
