@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
+import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.tenant.TenantDocuments;
 
@@ -35,7 +36,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * invokers with an ACL entry for the user, also for the tenant admin. Only the list of each invoker of the tenant has
  * no condition: it reaches each invoker of the current tenant, and the service asks the access control for the access
  * level of each item. The read and the write of the ACL entries also reach an invoker of any owner, because the
- * service examines the access level first, with the owner and the ACL entries that it reads. A read of the invoker
+ * service examines the access level first, with the owner and the ACL entries that it reads. The read of the config
+ * by invoker key has no condition either: it serves the read of a connector, whose reader has an access level on the
+ * connector and can have none on its invoker, and it gives only the config. A read of the invoker
  * keys and the invoker names gives only these 2 fields, a read of the revision number gives only the access rule and
  * the revision number, and a read of the summaries gives only the fields of the list, so that the parts of the
  * invokers stay in the database. A list is in the order of the name keys, and the invoker key breaks a tie, so that
@@ -269,6 +272,25 @@ class InvokerRepository {
 			.stream()
 			.findFirst()
 			.map(InvokerAccessConfig::of);
+	}
+
+	/**
+	 * Reads only the config of the invoker with the key, without a condition of the access control, so that the
+	 * operations and the authentication steps of the invoker stay in the database. The caller must be sure that its
+	 * request needs no access level on the invoker.
+	 *
+	 * @param key the invoker key
+	 * @return the items of the config in their stored order; empty for a key that no invoker of the current tenant has,
+	 *         and for an invoker without a config
+	 */
+	List<ConfigItem> findConfigByKey(String key) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
+					InvokerStorageMapping.configField())
+			.stream()
+			.findFirst()
+			.map(InvokerStorageMapping::toConfig)
+			.orElse(List.of());
 	}
 
 	/**

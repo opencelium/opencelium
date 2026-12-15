@@ -11,7 +11,9 @@ import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.core.invoker.store.InvokerService;
 
 /**
- * The items of the config of an invoker for the connectors, which give each item a value. The name
+ * The items of the config of an invoker for the connectors, which give each item a value. The make of a connector
+ * gets the items for a user with the access level {@code view} on the invoker, with the default values. The read of a
+ * connector gets the items without an access level on the invoker, and without default values. The name
  * {@code invoker::connectors} opens only this class, {@link InvokerItem} and {@link ItemAccess} to the connector
  * feature.
  */
@@ -55,16 +57,29 @@ public final class InvokerItems {
 	 *         key
 	 */
 	public List<InvokerItem> itemsForConnectorRead(String invokerKey) {
-		throw new UnsupportedOperationException("The items for the read of a connector are not implemented yet.");
+		return invokers.readConfigWithoutAccessLevel(invokerKey).stream().map(InvokerItems::withoutDefault).toList();
 	}
 
 	/**
-	 * A private item needs no value from a connector, and only a public item has a default value for it. A missing
-	 * flag {@code required} is {@code false}.
+	 * A private item needs no value from a connector, and only a public item has a default value for it.
 	 *
 	 * @throws IllegalStateException when the stored access is none of the 3 that the invoker format has
 	 */
 	private static InvokerItem of(ConfigItem item) {
+		InvokerItem withoutDefault = withoutDefault(item);
+		String defaultValue = withoutDefault.access() == ItemAccess.PUBLIC && item.value() != null
+				? PlaceholderText.withoutEscapes(item.value()) : null;
+		return new InvokerItem(withoutDefault.name(), withoutDefault.access(), withoutDefault.required(),
+				defaultValue);
+	}
+
+	/**
+	 * The name, the access and the required flag of an item, and no default value. A missing flag {@code required} is
+	 * {@code false}, and a private item is never required.
+	 *
+	 * @throws IllegalStateException when the stored access is none of the 3 that the invoker format has
+	 */
+	private static InvokerItem withoutDefault(ConfigItem item) {
 		ItemAccess access = switch (item.access()) {
 			case PUBLIC -> ItemAccess.PUBLIC;
 			case PROTECTED -> ItemAccess.PROTECTED;
@@ -72,9 +87,7 @@ public final class InvokerItems {
 			default -> throw new IllegalStateException("A stored item has no access that the invoker format has.");
 		};
 		boolean required = access != ItemAccess.PRIVATE && Boolean.TRUE.equals(item.required());
-		String defaultValue = access == ItemAccess.PUBLIC && item.value() != null
-				? PlaceholderText.withoutEscapes(item.value()) : null;
-		return new InvokerItem(item.name(), access, required, defaultValue);
+		return new InvokerItem(item.name(), access, required, null);
 	}
 
 }

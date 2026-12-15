@@ -22,6 +22,7 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.connector.values.ValueProblem;
@@ -77,10 +78,12 @@ class ConnectorServiceTest {
 
 	private final UsernameLookup users = mock(UsernameLookup.class);
 
+	private final ResourceAccess access = mock(ResourceAccess.class);
+
 	private final RecordingSecrets secrets = new RecordingSecrets();
 
 	private final ConnectorService service = new ConnectorService(invokerItems, new ConnectorValues(), secrets,
-			connectors, users);
+			connectors, users, access);
 
 	private final String apiKey = secretValue();
 

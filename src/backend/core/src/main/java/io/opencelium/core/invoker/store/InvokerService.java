@@ -138,8 +138,10 @@ import io.opencelium.core.user.UsernameLookup;
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #readAccess},
  * {@link #setUserEntry}, {@link #removeUserEntry}, {@link #setEveryoneEntry} and {@link #removeEveryoneEntry} are
  * public, because the part {@code access} uses them. The operations {@link #existsForView} and {@link #existsForEdit}
- * are public, because the part {@code icon} uses them. The operation {@link #readConfigForView} is public, because the
- * part {@code items} uses it. The other operations are for the endpoints of this part.
+ * are public, because the part {@code icon} uses them. The operations {@link #readConfigForView} and
+ * {@link #readConfigWithoutAccessLevel} are public, because the part {@code items} uses them. The second one examines
+ * no access level on the invoker, because the read of a connector needs the items of its invoker for a reader who can
+ * have none. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -319,6 +321,21 @@ public final class InvokerService {
 		return invokers.findAccessConfigByKey(userId, key)
 			.filter(stored -> access.require(userId, stored.rule(), AccessLevel.VIEW).isPresent())
 			.map(InvokerAccessConfig::config);
+	}
+
+	/**
+	 * Reads the config of 1 invoker of the current tenant without an access level on the invoker, for the read of a
+	 * connector: its reader has an access level on the connector and can have none on the invoker, and the read must
+	 * still mask each protected item and name each required item without a value. The read gives the config and no
+	 * other part of the invoker, so that a large invoker does not make each read slow, and it reads no owner and no ACL
+	 * entry. The caller must not give the result to a request that needs an access level on the invoker.
+	 *
+	 * @param key the invoker key
+	 * @return the items of the config in the order of the invoker; empty when no invoker of the current tenant has the
+	 *         key
+	 */
+	public List<ConfigItem> readConfigWithoutAccessLevel(String key) {
+		return invokers.findConfigByKey(key);
 	}
 
 	/**

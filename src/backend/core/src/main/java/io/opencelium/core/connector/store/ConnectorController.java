@@ -31,6 +31,11 @@ import io.opencelium.core.config.ApiProblem;
  * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
  * holds the rules, and changes the result into a response. A session JWT is sufficient.
  * <p>
+ * The read takes the connector key from the path and gives the status code 200, the read form of the connector, and
+ * its revision number in the header {@code ETag}. A connector key that no connector has and the key of a connector
+ * without an access level for the OpenCelium user get the same response, the status code 404 and the error
+ * {@code connector-not-found}.
+ * <p>
  * The make takes the JSON body of the body table and gives the status code 201, the read form of the new connector,
  * and the revision number 1 in the header {@code ETag}. A body that core cannot read, a body above 256 KB and a body
  * with another media type get their response from {@link ConnectorBodyRefusalAdvice}. An unexpected error, also of the
@@ -92,7 +97,7 @@ class ConnectorController {
 		try {
 			return switch (connectors.make(principal, body)) {
 				case MakeResult.Made made -> ResponseEntity.status(HttpStatus.CREATED)
-					.eTag("\"" + made.connector().revision() + "\"")
+					.eTag(strongEntityTag(made.connector().revision()))
 					.body(ConnectorResponse.of(made.connector()));
 				case MakeResult.Invalid invalid -> ConnectorError.INVALID_CONNECTOR
 					.responseWithErrors(entriesOf(invalid));
@@ -126,7 +131,16 @@ class ConnectorController {
 			+ " OpenCelium user has no access level on it.")
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The connector key.") @PathVariable String key) {
-		throw new UnsupportedOperationException("The read of a connector is not implemented yet.");
+		return connectors.read(principal, key)
+			.<ResponseEntity<?>>map(found -> ResponseEntity.ok()
+				.eTag(strongEntityTag(found.revision()))
+				.body(ConnectorResponse.of(found)))
+			.orElseGet(ConnectorError.CONNECTOR_NOT_FOUND::response);
+	}
+
+	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
+	private static String strongEntityTag(long revision) {
+		return "\"" + revision + "\"";
 	}
 
 	/** The errors of the body table first, then the errors of the items. */

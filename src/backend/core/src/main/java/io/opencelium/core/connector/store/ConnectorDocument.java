@@ -35,6 +35,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String COLLECTION = "connectors";
 
+	static final String ID = "_id";
+
 	static final String OWNER = StoredAclForm.OWNER;
 
 	static final String ACL = StoredAclForm.ACL;
