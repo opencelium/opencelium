@@ -2,10 +2,6 @@
    each editor renders into. Same surface, border and shadow tokens as the canvas
    cards and the minimap; only sizes are new. */
 
-.editorWindowStyleSelect {
-  width: 132px;
-}
-
 .editorWindowHost {
   position: absolute;
   z-index: 15;

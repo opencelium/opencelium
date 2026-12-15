@@ -71,18 +71,6 @@
   border-color: var(--color-border-default);
 }
 
-/* The view switcher: a sunken track, the picked view raised on it. */
-.workflowDesign .workflowViewSwitcher .ant-segmented-item-label {
-  padding: 0 7px;
-  min-height: 24px;
-  line-height: 24px;
-}
-
-.workflowDesign .workflowViewSwitcher .ant-segmented-item-selected,
-.workflowDesign .workflowViewSwitcher .ant-segmented-thumb {
-  box-shadow: var(--shadow-sm);
-}
-
 /* Flow canvas steps: a grey ring around a white disc carrying the logo. */
 .workflowDesign .startNode,
 .workflowDesign .circleNode {

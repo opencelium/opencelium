@@ -1728,7 +1728,6 @@
     "hint": "Set by the busy policy of these mutable global variables, not by the workflow."
   },
   "views": {
-    "switcherLabel": "View",
     "startLane": "Start",
     "modes": {
       "flow": "Flow",
@@ -1738,15 +1737,6 @@
       "swimlanes": "Swimlanes",
       "versions": "Versions",
       "custom": "Custom"
-    },
-    "descriptions": {
-      "flow": "The editable graph — add, move and connect steps here.",
-      "detail": "Cards with each step's URL, HTTP method and field links.",
-      "data": "Shows which fields flow between the steps.",
-      "list": "Every step as a table row — handy for large workflows.",
-      "swimlanes": "One band per system: who talks to whom, and when.",
-      "versions": "Differences to an earlier saved version, colour-coded.",
-      "custom": "Choose yourself what the steps show."
     },
     "card": {
       "url": "URL",
@@ -1871,6 +1861,48 @@
     },
     "toolbar": {
       "more": "More actions"
+    },
+    "switcher": {
+      "menuLabel": "View options",
+      "layout": "Layout",
+      "highlights": "Highlight on top",
+      "openStepsAs": "Open steps as",
+      "openAs": "Open as:",
+      "showing": "Showing",
+      "custom": "Custom…",
+      "customHint": "node shape, content, colouring",
+      "layouts": {
+        "flow": "Flow",
+        "detail": "Details",
+        "swimlanes": "Swim lanes",
+        "list": "List",
+        "custom": "Custom"
+      },
+      "layoutDescriptions": {
+        "flow": "Round nodes, the plain flow",
+        "detail": "Nodes show URL and field links",
+        "swimlanes": "Steps grouped by system",
+        "list": "Searchable table of steps"
+      },
+      "highlightNames": {
+        "data": "Data flow",
+        "versions": "Versions"
+      },
+      "highlightDescriptions": {
+        "data": "Draw data references between steps",
+        "versions": "Compare with an earlier version"
+      },
+      "unavailable": {
+        "notInList": "Not available in List",
+        "onlyInFlow": "Only available in Flow"
+      },
+      "styleDescriptions": {
+        "modal": "Large centred window over the editor.",
+        "inspector": "Docked on the right. The canvas stays visible.",
+        "drawer": "Slides up from the bottom. Request and response side by side.",
+        "popover": "Floating card next to the step. Can be docked.",
+        "focus": "Fills the editor. Source fields, body and transformation."
+      }
     }
   },
   "editorWindow": {
@@ -1884,13 +1916,6 @@
       "drawer": "Drawer",
       "popover": "Popover",
       "focus": "Focus"
-    },
-    "descriptions": {
-      "modal": "Editors open as a dialog over the canvas, as before.",
-      "inspector": "Editors dock on the right; the canvas stays visible and clicking another step switches to it.",
-      "drawer": "Editors open at the bottom, with the response beside the request.",
-      "popover": "A small editor next to the step, for quick changes.",
-      "focus": "Editors take the whole canvas area, without a dialog frame."
     },
     "backTo": "Back to {{name}} · Response"
   },

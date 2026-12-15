@@ -9,22 +9,6 @@
   min-width: 0;
 }
 
-.workflowViewSwitcherOption {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-}
-
-.workflowViewSwitcherOption svg {
-  width: 14px;
-  height: 14px;
-}
-
-.workflowViewSwitcherSelect {
-  width: 160px;
-}
-
 .workflowViewStage {
   position: relative;
   width: 100%;

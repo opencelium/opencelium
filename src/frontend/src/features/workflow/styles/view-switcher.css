@@ -1,0 +1,302 @@
+/* The header view switcher (views/switcher/): one mode button naming the whole
+   view and the menu under it. Theme tokens only; secondary and accent text is
+   mixed 30% towards the primary text colour so it keeps 4.5:1 on the selected
+   and hover backgrounds in both modes. */
+
+.viewSwitcher {
+  --view-switcher-muted: color-mix(in srgb, var(--color-text-secondary) 70%, var(--color-text-primary));
+  --view-switcher-accent: color-mix(in srgb, var(--color-action-primary) 70%, var(--color-text-primary));
+  position: relative;
+  display: flex;
+  font-size: 13px;
+}
+
+.viewSwitcher button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.viewSwitcher button:focus-visible {
+  outline: 2px solid var(--color-action-primary);
+  outline-offset: 2px;
+}
+
+.viewSwitcherButton {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.viewSwitcherButton:hover {
+  border-color: var(--color-border-strong);
+}
+
+.viewSwitcherButton--open,
+.viewSwitcherButton--open:hover {
+  background: var(--color-action-primary-subtle);
+  border-color: var(--color-action-primary);
+}
+
+.viewSwitcherButtonIcon {
+  display: flex;
+  color: var(--color-action-primary);
+}
+
+.viewSwitcherButtonLayout {
+  font-weight: 500;
+}
+
+.viewSwitcherChip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--color-action-primary-subtle);
+  color: var(--view-switcher-accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.viewSwitcherChip > span {
+  display: flex;
+}
+
+.viewSwitcherButtonRule {
+  width: 1px;
+  height: 16px;
+  background: var(--color-border-default);
+}
+
+.viewSwitcherButtonOpenAs {
+  color: var(--view-switcher-muted);
+}
+
+.viewSwitcherButtonOpenAs strong {
+  color: var(--color-text-primary);
+  font-weight: 500;
+}
+
+.viewSwitcherChevron {
+  display: flex;
+  color: var(--view-switcher-muted);
+}
+
+.viewSwitcherMenu {
+  position: fixed;
+  z-index: 30;
+  width: 664px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  background: var(--color-background-elevated);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text-primary);
+}
+
+.viewSwitcherColumns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+}
+
+.viewSwitcherColumn {
+  width: 256px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.viewSwitcherColumnRule {
+  width: 1px;
+  background: var(--color-border-subtle);
+}
+
+.viewSwitcherDivider {
+  height: 1px;
+  margin: 0 8px;
+  background: var(--color-border-subtle);
+}
+
+.viewSwitcherGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.viewSwitcherOpenAs {
+  flex: 1;
+  min-width: 240px;
+}
+
+.viewSwitcherHeading {
+  padding: 4px 8px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--view-switcher-muted);
+}
+
+.viewSwitcherRow {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+}
+
+.viewSwitcherRow:hover:not(:disabled) {
+  background: var(--color-background-hover);
+}
+
+.viewSwitcherRow[role='radio'][aria-checked='true'],
+.viewSwitcherRow[role='radio'][aria-checked='true']:hover {
+  background: var(--color-action-primary-subtle);
+}
+
+.viewSwitcherRow[role='radio'][aria-checked='true'] .viewSwitcherRowIcon,
+.viewSwitcherRow[role='radio'][aria-checked='true']:not(.viewSwitcherStyleRow) .viewSwitcherRowName {
+  color: var(--view-switcher-accent);
+}
+
+/* Greyed by the icon and switch only: faded text would fall below 4.5:1. */
+.viewSwitcherRow:disabled {
+  cursor: default;
+}
+
+.viewSwitcherRow:disabled .viewSwitcherRowIcon,
+.viewSwitcherRow:disabled .viewSwitcherTrack {
+  opacity: 0.45;
+}
+
+.viewSwitcherRow:disabled .viewSwitcherRowName {
+  color: var(--view-switcher-muted);
+}
+
+.viewSwitcherRowIcon {
+  flex: none;
+  display: flex;
+}
+
+.viewSwitcherRowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.viewSwitcherRowName {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.viewSwitcherRowDescription {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--view-switcher-muted);
+}
+
+.viewSwitcherTrack {
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--color-border-strong);
+  transition: background 0.15s;
+}
+
+.viewSwitcherKnob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-background-surface);
+  box-shadow: var(--shadow-sm);
+  transition: left 0.15s;
+}
+
+.viewSwitcherRow[aria-checked='true'] .viewSwitcherTrack {
+  background: var(--color-action-primary);
+}
+
+.viewSwitcherRow[aria-checked='true'] .viewSwitcherKnob {
+  left: 16px;
+}
+
+.viewSwitcherStyleRow {
+  gap: 12px;
+  padding: 8px;
+}
+
+.viewSwitcherCheck {
+  flex: none;
+  display: flex;
+  color: var(--view-switcher-accent);
+}
+
+.viewSwitcherFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-border-subtle);
+  font-size: 12px;
+  color: var(--view-switcher-muted);
+}
+
+.viewSwitcherCustom {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.viewSwitcherCustom > span:first-child {
+  display: flex;
+}
+
+.viewSwitcherCustom:hover {
+  background: var(--color-background-hover);
+}
+
+.viewSwitcherCustomHint {
+  color: var(--view-switcher-muted);
+  font-weight: 400;
+}
+
+.viewSwitcherSummary {
+  padding-right: 8px;
+}
+
+.viewSwitcherSummary strong {
+  color: var(--color-text-primary);
+  font-weight: 500;
+}

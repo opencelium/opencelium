@@ -1728,7 +1728,6 @@
     "hint": "Festgelegt durch das Verhalten bei laufender Ausführung dieser veränderbaren globalen Variablen, nicht durch den Workflow."
   },
   "views": {
-    "switcherLabel": "Ansicht",
     "startLane": "Start",
     "modes": {
       "flow": "Flow",
@@ -1738,15 +1737,6 @@
       "swimlanes": "Swimlanes",
       "versions": "Versionen",
       "custom": "Eigene"
-    },
-    "descriptions": {
-      "flow": "Der bearbeitbare Graph – hier fügst du Schritte hinzu, verschiebst und verbindest sie.",
-      "detail": "Karten mit URL, HTTP-Methode und Field-Links jedes Schritts.",
-      "data": "Zeigt, welche Felder zwischen den Schritten fließen.",
-      "list": "Alle Schritte als Tabelle – ideal für große Workflows.",
-      "swimlanes": "Ein Band pro System: wer spricht wann mit wem.",
-      "versions": "Unterschiede zu einer früher gespeicherten Version, farbig markiert.",
-      "custom": "Du stellst selbst ein, was die Schritte zeigen."
     },
     "card": {
       "url": "URL",
@@ -1871,6 +1861,48 @@
     },
     "toolbar": {
       "more": "Weitere Aktionen"
+    },
+    "switcher": {
+      "menuLabel": "Ansichtsoptionen",
+      "layout": "Layout",
+      "highlights": "Darüber hervorheben",
+      "openStepsAs": "Schritte öffnen als",
+      "openAs": "Öffnen als:",
+      "showing": "Angezeigt:",
+      "custom": "Eigene…",
+      "customHint": "Knotenform, Inhalt, Farben",
+      "layouts": {
+        "flow": "Flow",
+        "detail": "Details",
+        "swimlanes": "Swimlanes",
+        "list": "Liste",
+        "custom": "Eigene"
+      },
+      "layoutDescriptions": {
+        "flow": "Runde Knoten, der reine Ablauf",
+        "detail": "Knoten zeigen URL und Field-Links",
+        "swimlanes": "Schritte nach System gruppiert",
+        "list": "Durchsuchbare Tabelle der Schritte"
+      },
+      "highlightNames": {
+        "data": "Datenfluss",
+        "versions": "Versionen"
+      },
+      "highlightDescriptions": {
+        "data": "Datenreferenzen zwischen Schritten zeichnen",
+        "versions": "Mit einer früheren Version vergleichen"
+      },
+      "unavailable": {
+        "notInList": "In der Liste nicht verfügbar",
+        "onlyInFlow": "Nur im Flow verfügbar"
+      },
+      "styleDescriptions": {
+        "modal": "Großes Fenster mittig über dem Editor.",
+        "inspector": "Rechts angedockt. Der Canvas bleibt sichtbar.",
+        "drawer": "Fährt von unten hoch. Request und Response nebeneinander.",
+        "popover": "Schwebende Karte neben dem Schritt. Lässt sich andocken.",
+        "focus": "Füllt den Editor. Quellfelder, Body und Transformation."
+      }
     }
   },
   "editorWindow": {
@@ -1884,13 +1916,6 @@
       "drawer": "Drawer",
       "popover": "Popover",
       "focus": "Fokus"
-    },
-    "descriptions": {
-      "modal": "Editoren öffnen wie bisher als Dialog über dem Canvas.",
-      "inspector": "Editoren docken rechts an; der Canvas bleibt sichtbar, ein Klick auf einen anderen Schritt wechselt dorthin.",
-      "drawer": "Editoren öffnen unten, die Response neben dem Request.",
-      "popover": "Ein kleiner Editor direkt am Schritt, für schnelle Änderungen.",
-      "focus": "Editoren nutzen die ganze Canvas-Fläche, ohne Dialog-Rahmen."
     },
     "backTo": "Zurück zu {{name}} · Response"
   },

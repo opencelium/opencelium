@@ -31,7 +31,6 @@ import { useFocusElementFromUrl } from './hooks/useFocusElementFromUrl';
 import { NotificationEditorContext } from './notification/ui/NotificationEditorContext';
 import { useNotificationEditorOpener } from './notification/ui/useNotificationEditorOpener';
 import { WorkflowViewSwitcher } from './views/switcher/WorkflowViewSwitcher';
-import { EditorWindowStyleSelect } from './editor-window/EditorWindowStyleSelect';
 import { EditorWindowContext } from './editor-window/EditorWindowContext';
 import { useEditorWindows } from './editor-window/useEditorWindows';
 import { WorkflowDesignProvider } from './design/WorkflowDesignProvider';
@@ -156,10 +155,8 @@ export default function Workflow({ readOnly = false }: WorkflowProps = {}) {
     <div className="page" data-testid="workflow-page">
       <WorkflowPageHeader connectionId={schedulesConnectionId} schedulesOpen={schedulesOpen}
         runPolicy={runPolicy}
-        viewSwitcher={<>
-          <WorkflowViewSwitcher isLensOpen={workflow.bindingLens.open} onToggleLens={workflow.bindingLens.onToggle} />
-          <EditorWindowStyleSelect />
-        </>}
+        viewSwitcher={<WorkflowViewSwitcher isLensOpen={workflow.bindingLens.open}
+          onToggleLens={workflow.bindingLens.onToggle} />}
         onToggleSchedules={() => setSchedulesOpen((open) => {
           if (!open) {
             workflow.setHistoryOpen(false);

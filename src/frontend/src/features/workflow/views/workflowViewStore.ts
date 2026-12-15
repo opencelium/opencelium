@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { z } from 'zod';
 import { createShortId } from '@shared/lib/createId';
 import { CUSTOM_VIEW_PRESETS } from './customViewPresets';
+import { NO_HIGHLIGHTS, type ViewHighlights } from './switcher/viewSwitcherModel';
 import type { CustomViewConfig, EditorWindowStyle, SavedCustomView, WorkflowViewMode } from './workflowView.types';
 
 const STORAGE_KEY = 'opencelium:workflow-view';
@@ -82,6 +83,12 @@ type WorkflowViewState = StoredView & {
 	 */
 	temporaryStyle: EditorWindowStyle | null;
 	setTemporaryStyle: (style: EditorWindowStyle | null) => void;
+	/**
+	 * The view switcher's highlight switches, kept while a layout that can't draw
+	 * them is shown so they come back with Flow. Not stored: the lens never was.
+	 */
+	parkedHighlights: ViewHighlights;
+	setParkedHighlights: (highlights: ViewHighlights) => void;
 };
 
 const storedOf = ({ mode, custom, saved, windowStyle, windowStyleVersion }: StoredView): StoredView =>
@@ -106,6 +113,8 @@ export const useWorkflowViewStore = create<WorkflowViewState>((set, get) => {
 			set({ temporaryStyle: null });
 			update({ windowStyle });
 		},
+		parkedHighlights: NO_HIGHLIGHTS,
+		setParkedHighlights: (parkedHighlights) => set({ parkedHighlights }),
 		temporaryStyle: null,
 		setTemporaryStyle: (temporaryStyle) => set({ temporaryStyle }),
 		focusReturnStyle: 'inspector',
