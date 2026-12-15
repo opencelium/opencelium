@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core with a scratch database, and log in as the admin. 2. Make a connector, read it, and note its `ETag`. 3. Send `PATCH /api/connectors/{key}` with a new name and that `ETag`: 200 and a new `ETag`. 4. Send the same request again: 412. 5. Send it without `If-Match`: 428.
 - **Size:** approximately 300 lines
 - **Depends on:** the refactoring PR that moves the types of plan decisions 3 and 4, outside this list (CONTRIBUTING.md, section 5.3)
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): change the values of a connector
 - **Criteria:** COE-03, COE-04, COE-05, COE-09. This task writes the tests of COE-05 and COE-09 for the change of the values.

@@ -15,12 +15,16 @@ import tools.jackson.databind.node.ObjectNode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The requests of the connectors for a test with MockMvc: the make and the read of a connector, the list of the
- * connectors, the body of a make, which a test changes field by field, and the connector key of a make that core kept.
+ * The requests of the connectors for a test with MockMvc: the make, the read and the change of the fields of a
+ * connector, the list of the connectors, the body of a make, which a test changes field by field, and the connector key
+ * of a make that core kept.
  */
 public final class ConnectorRequests {
 
 	public static final String PATH = "/api/connectors";
+
+	/** The media type of a JSON merge patch, which a change of the fields accepts besides JSON. */
+	public static final MediaType MERGE_PATCH_JSON = MediaType.parseMediaType("application/merge-patch+json");
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -45,6 +49,34 @@ public final class ConnectorRequests {
 	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	/**
+	 * A change of the fields of the connector with the connector key: a {@code PATCH} request whose body has the media
+	 * type {@code application/merge-patch+json}, with the session JWT as the bearer token.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, for example {@code "1"} with the quotes; {@code null}
+	 *                for a request without the header
+	 */
+	public static MvcTestResult changeFields(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			String body) {
+		return changeFields(mvc, sessionJwt, key, ifMatch, MERGE_PATCH_JSON, body.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * A change of the fields as {@link #changeFields(MockMvcTester, String, String, String, String)} sends it, with the
+	 * media type, also a media type that is not JSON, and the body as bytes.
+	 */
+	public static MvcTestResult changeFields(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			MediaType mediaType, byte[] body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.patch().uri(PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(mediaType)
+			.content(body);
+		if (ifMatch != null) {
+			request.header(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		return request.exchange();
 	}
 
 	/**
