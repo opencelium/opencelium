@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** COE-03, COE-04, COE-05, COE-09. **Status:** done
 
 ## Task 2a: feat(core): count a protected value in the kept-credential rule
-- **Criteria:** COE-04
-- **Read:** plan: Approach, Risks; architecture: decision 46
-- **Function:** A change by the tenant admin that gives a `protected` value must give each kept credential again. The PR changes the text of decision 46.
-- **Tests:** KeptCredentialTest (unit), ConnectorValuesChangeTest (full application)
-- **Hand test:** 1. As a second OpenCelium user, make a connector with 2 protected values. 2. As the admin, change 1 protected value only: 400 names the other item. 3. Send the change with the 2 values: 200. 4. As the owner, change 1 protected value only: 200.
-- **Size:** approximately 30 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** COE-04. **Status:** done
 
 ## Task 3: feat(core): delete one connector or a list of connectors
 - **Criteria:** COE-06, COE-09. This task writes the tests of COE-09 for the 2 deletes.

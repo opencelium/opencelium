@@ -22,8 +22,9 @@ public enum ValueProblem {
 	MISSING_VALUE("missing-value"),
 
 	/**
-	 * The item holds a kept credential, and a change by an OpenCelium user who is not the owner must give it again, as
-	 * a text or as {@code null}: the change changes a public value or turns the TLS certificate check off.
+	 * The item holds a kept credential, and a change of a value by an OpenCelium user who is not the owner must give it
+	 * again, as a text or as {@code null}. A public value counts when its text changes, and a protected value or a
+	 * value in the secret storage counts each time the body gives it. Turning the TLS certificate check off counts too.
 	 */
 	KEPT_CREDENTIAL("kept-credential");
 

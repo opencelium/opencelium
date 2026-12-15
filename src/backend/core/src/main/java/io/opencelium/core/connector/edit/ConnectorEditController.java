@@ -147,10 +147,11 @@ class ConnectorEditController {
 					+ " new text follows the access that its item has now. Core deletes each replaced or removed"
 					+ " secret. A change needs the access level edit on the connector and the access level view on"
 					+ " the invoker. A change by an OpenCelium user who is not the owner, for example the tenant"
-					+ " admin, must give each kept credential again, as a text or as null, when it changes a public"
-					+ " value or turns the TLS certificate check off. The owner gives none again. A change that turns"
-					+ " the TLS certificate check off writes 1 line to the application log. The response is the read"
-					+ " form of the changed connector.",
+					+ " admin, must give each kept credential again, as a text or as null, when it changes a value or"
+					+ " turns the TLS certificate check off. A public value counts when its text changes; a protected"
+					+ " value, or a value in the secret storage, counts each time the body gives it. The owner gives"
+					+ " none again. A change that turns the TLS certificate check off writes 1 line to the application"
+					+ " log. The response is the read form of the changed connector.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,

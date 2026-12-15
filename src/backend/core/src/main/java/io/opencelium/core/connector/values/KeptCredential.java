@@ -9,13 +9,14 @@ import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.ItemAccess;
 
 /**
- * The rule of a kept credential: a change by an OpenCelium user who is not the owner that changes a public value or
- * turns the TLS certificate check off must give each kept credential again.
+ * The rule of a kept credential: a change of a value by an OpenCelium user who is not the owner must give each kept
+ * credential again.
  * <p>
  * A kept credential is a value in the secret storage of a public or a protected item, or a stored text of an item that
  * the invoker marks as protected now. The public values are the stored texts of the items that are public now, without
- * the kept credentials. The rule compares the public values before and after the change exactly, and it reads no
- * secret.
+ * the kept credentials. The rule compares the public values before and after the change exactly. It reads no secret,
+ * so each text or {@code null} that the body gives for a protected item or for a kept credential counts as a change,
+ * without a comparison. A change that turns the TLS certificate check off counts too.
  */
 final class KeptCredential {
 
@@ -23,6 +24,11 @@ final class KeptCredential {
 	}
 
 	/**
+	 * Finds each kept credential that a change of a value must give again. The rule applies when the public values
+	 * change, when the change turns the TLS certificate check off, or when the body names a protected item or a kept
+	 * credential. An entry of the body for a private item or for a name that the invoker does not have is no change
+	 * here: the value rules refuse it.
+	 *
 	 * @param items        the items that the invoker has now
 	 * @param stored       the values that core keeps for the connector before the change
 	 * @param body         the values of the body by item name; a text and {@code null} both give an item again
@@ -39,20 +45,26 @@ final class KeptCredential {
 		}
 		List<String> keptCredentials = new ArrayList<>();
 		Map<String, String> publicBefore = new LinkedHashMap<>();
+		boolean secretValueGiven = false;
 		for (InvokerItem item : items) {
 			String name = item.name();
 			if (item.access() == ItemAccess.PRIVATE) {
 				continue;
 			}
 			boolean storedText = stored.texts().containsKey(name);
-			if (stored.secretItems().contains(name) || item.access() == ItemAccess.PROTECTED && storedText) {
+			boolean keptCredential = stored.secretItems().contains(name)
+					|| item.access() == ItemAccess.PROTECTED && storedText;
+			if (keptCredential) {
 				keptCredentials.add(name);
 			}
 			else if (storedText) {
 				publicBefore.put(name, stored.texts().get(name));
 			}
+			if (body.containsKey(name) && (keptCredential || item.access() == ItemAccess.PROTECTED)) {
+				secretValueGiven = true;
+			}
 		}
-		if (publicBefore.equals(publicAfter) && !tlsTurnedOff) {
+		if (publicBefore.equals(publicAfter) && !tlsTurnedOff && !secretValueGiven) {
 			return List.of();
 		}
 		return keptCredentials.stream()
