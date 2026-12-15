@@ -15,8 +15,8 @@ import tools.jackson.databind.node.ObjectNode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The requests of the connectors for a test with MockMvc: the make and the read of a connector, the body of a make,
- * which a test changes field by field, and the connector key of a make that core kept.
+ * The requests of the connectors for a test with MockMvc: the make and the read of a connector, the list of the
+ * connectors, the body of a make, which a test changes field by field, and the connector key of a make that core kept.
  */
 public final class ConnectorRequests {
 
@@ -45,6 +45,14 @@ public final class ConnectorRequests {
 	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	/**
+	 * A list of the connectors that the OpenCelium user can see: a {@code GET} request to {@value #PATH} with the
+	 * session JWT as the bearer token.
+	 */
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
 
 	/**

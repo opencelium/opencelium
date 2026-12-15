@@ -4,8 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -42,6 +44,10 @@ import io.opencelium.core.config.ApiProblem;
  * form of the response after core kept the connector, gets the error response {@code make-failed}. The log line and the
  * response name no value of the body, because the text of an exception can hold one: the log line holds only the class
  * of the exception.
+ * <p>
+ * The list gives the status code 200 and a JSON array without pages, with 1 entry for each connector that the
+ * OpenCelium user owns or that is shared with the user. An entry has the connector key, the connector name, the
+ * description, the invoker key and the username of the owner, and no value of the connector.
  */
 @RestController
 @Tag(name = "Connectors", description = "The connectors that an OpenCelium user makes from an invoker with the values"
@@ -138,6 +144,26 @@ class ConnectorController {
 			.orElseGet(ConnectorError.CONNECTOR_NOT_FOUND::response);
 	}
 
+	/**
+	 * The list is a JSON array without pages, with 1 entry for each connector that the OpenCelium user owns and for each
+	 * connector that is shared with the user.
+	 */
+	@GetMapping(PATH)
+	@Operation(summary = "List the connectors",
+			description = "A JSON array without pages, in the order of the connector names, not case-sensitive: 1"
+					+ " entry for each connector that the OpenCelium user owns, and for each connector with an ACL"
+					+ " entry for the user or for each OpenCelium user. Connectors with names that differ only in upper"
+					+ " case and lower case are in the order of the usernames of their owners. The tenant admin gets"
+					+ " only the connectors that it owns or that are shared with it. An entry has no value of the"
+					+ " connector.")
+	@ApiResponse(responseCode = "200", description = "The connectors; an empty array when the OpenCelium user has"
+			+ " none.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = ListItem.class))))
+	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
+		return connectors.list(principal).stream().map(ListItem::of).toList();
+	}
+
 	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
 	private static String strongEntityTag(long revision) {
 		return "\"" + revision + "\"";
@@ -149,6 +175,37 @@ class ConnectorController {
 		invalid.fields().forEach(error -> entries.add(ConnectorError.Entry.of(error)));
 		invalid.items().forEach(error -> entries.add(ConnectorError.Entry.of(error)));
 		return entries;
+	}
+
+	/**
+	 * The JSON form of an entry of the list. Each field is in the entry, also a field without a value: {@code description}
+	 * is {@code null} then.
+	 *
+	 * @param key         the connector key
+	 * @param name        the connector name
+	 * @param description the description, or {@code null}
+	 * @param invoker     the invoker key
+	 * @param owner       the username of the owner
+	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	@Schema(name = "ConnectorListItem", description = "A connector of the list. Each field is in the entry, also a"
+			+ " field with null. The entry has no value of the connector.")
+	record ListItem(@Schema(description = "The connector key.") String key,
+			@Schema(description = "The connector name.") String name,
+			@Schema(description = "The description of the connector, or null.") String description,
+			@Schema(description = "The invoker key.") String invoker,
+			@Schema(description = "The username of the owner.") String owner) {
+
+		static ListItem of(ConnectorListItem item) {
+			return new ListItem(item.key(), item.name(), item.description(), item.invoker(), item.owner());
+		}
+
+		/** Without the name, the description and the owner: Spring writes the body of a response to the log. */
+		@Override
+		public String toString() {
+			return "ListItem[key=" + key + ", invoker=" + invoker + "]";
+		}
+
 	}
 
 	/**

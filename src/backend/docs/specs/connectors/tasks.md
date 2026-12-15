@@ -12,11 +12,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CON-06, CON-07, CON-08. **Status:** done
 
 ## Task 3: feat(core): list the connectors
-- **Criteria:** CON-09
-- **Read:** plan: Interfaces and contracts; architecture: decision 41
-- **Function:** `GET /api/connectors` gives the connectors of the sender, without pages.
-- **Tests:** ConnectorListTest (full application)
-- **Hand test:** 1. Log in as the default admin, and as a second OpenCelium user through LDAP. 2. As the admin, make the connectors `beta` and `Alpha`. 3. As the second user, make the connector `alpha`. 4. As the admin, send `GET /api/connectors`. 5. Expect only `Alpha`, then `beta`, each with the owner `admin`.
-- **Size:** approximately 150 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** CON-09. **Status:** done

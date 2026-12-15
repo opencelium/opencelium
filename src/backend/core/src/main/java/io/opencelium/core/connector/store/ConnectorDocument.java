@@ -41,7 +41,13 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String ACL = StoredAclForm.ACL;
 
+	static final String NAME = "name";
+
 	static final String NAME_KEY = "nameKey";
+
+	static final String DESCRIPTION = "description";
+
+	static final String INVOKER = "invoker";
 
 	ConnectorDocument {
 		values = values == null ? List.of() : List.copyOf(values);
