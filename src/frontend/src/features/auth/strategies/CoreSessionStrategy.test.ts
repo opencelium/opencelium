@@ -99,8 +99,8 @@ describe('Core TOTP login', () => {
     it('passes a recovery code unchanged to the same endpoint', async () => {
         clearCoreSession()
         vi.mocked(fetch).mockResolvedValueOnce(response(sessionTokens())).mockResolvedValueOnce(response(currentUser))
-        await new CoreSessionStrategy().validateTotp({ sessionId: 'challenge', code: 'ABCD-EFGH-1234' })
-        expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(JSON.stringify({ totpChallenge: 'challenge', code: 'ABCD-EFGH-1234' }))
+        await new CoreSessionStrategy().validateTotp({ sessionId: 'challenge', code: '0123456789' })
+        expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(JSON.stringify({ totpChallenge: 'challenge', code: '0123456789' }))
     })
     it.each([
         [401, 'invalid-totp-code'], [401, 'totp-challenge-ended'], [429, 'totp-blocked'],

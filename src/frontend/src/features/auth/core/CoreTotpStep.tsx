@@ -29,8 +29,8 @@ export function CoreTotpStep({ challenge, remember, onBack, onExpired }: Props) 
     const submit = async (event: FormEvent) => {
         event.preventDefault()
         if (blocked || submitting.current) return
-        const value = code.trim()
-        if (!value || (!recovery && !/^\d{6}$/.test(value))) {
+        const value = code.replace(recovery ? /[\s-]/g : /\s/g, '')
+        if (!(recovery ? /^\d{10}$/ : /^\d{6}$/).test(value)) {
             setError(recovery ? 'requiredRecovery' : 'sixDigits')
             return
         }
@@ -61,8 +61,8 @@ export function CoreTotpStep({ challenge, remember, onBack, onExpired }: Props) 
             <Typography variant="label" isBold>{t('coreTotp.title')}</Typography>
             <label htmlFor="core-totp-code">{t(recovery ? 'coreTotp.recoveryLabel' : 'coreTotp.codeLabel')}</label>
             <Input id="core-totp-code" data-testid="core-totp-code" value={code} onChange={event => setCode(event.target.value)}
-                autoFocus autoComplete={recovery ? 'off' : 'one-time-code'} inputMode={recovery ? 'text' : 'numeric'}
-                maxLength={recovery ? undefined : 6} disabled={busy || blocked} status={error ? 'error' : undefined}
+                autoFocus autoComplete={recovery ? 'off' : 'one-time-code'} inputMode="numeric"
+                disabled={busy || blocked} status={error ? 'error' : undefined}
                 aria-invalid={!!error} aria-describedby={error ? 'core-totp-error' : undefined} />
             {error && <div id="core-totp-error"><Alert data-testid="core-totp-error" role="alert" type="error" title={t(`coreTotp.errors.${error}`)} /></div>}
             <Button type="link" testId="core-totp-recovery" disabled={busy || blocked} onClick={() => { setRecovery(!recovery); setCode(''); setError('') }}>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode, InputHTMLAttributes, ButtonHTMLAttributes } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runtimeConfig } from '@shared/config/runtimeConfig'
@@ -56,6 +57,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); runtimeConfig.authBackend = 'legacy' })
 
 describe('Core two-step login', () => {
+    it('pastes a spaced authenticator code without truncating it', async () => {
+        const interaction = userEvent.setup()
+        await begin()
+        await interaction.click(screen.getByTestId('core-totp-code'))
+        await interaction.paste('123 456')
+        expect(screen.getByTestId('core-totp-code')).toHaveValue('123 456')
+        fireEvent.submit(screen.getByTestId('core-totp-form'))
+        await screen.findByTestId('destination')
+        expect(mocks.verify).toHaveBeenCalledWith(expect.objectContaining({ code: '123456' }))
+    })
     it('shows the code step instead of the password form without persisting the challenge', async () => {
         await begin()
         expect(screen.queryByTestId('login-password')).not.toBeInTheDocument()
@@ -99,13 +110,27 @@ describe('Core two-step login', () => {
         fireEvent.click(screen.getByTestId('core-totp-back'))
         expect(screen.getByTestId('login-password')).toBeInTheDocument()
     })
-    it('accepts a recovery code and uses the same challenge', async () => {
+    it.each(['0123456789', '01234 56789', '01234-56789', ' 01234 - 56789 '])('accepts recovery code %s and uses the same challenge', async code => {
         await begin()
         fireEvent.click(screen.getByTestId('core-totp-recovery'))
-        expect(screen.getByLabelText('coreTotp.recoveryLabel')).toHaveAttribute('inputmode', 'text')
-        submit('ABCD-EFGH-1234')
+        expect(screen.getByLabelText('coreTotp.recoveryLabel')).toHaveAttribute('inputmode', 'numeric')
+        submit(code)
         await screen.findByTestId('destination')
-        expect(mocks.verify).toHaveBeenCalledWith({ sessionId: 'memory-only-challenge', code: 'ABCD-EFGH-1234', remember: true })
+        expect(mocks.verify).toHaveBeenCalledWith({ sessionId: 'memory-only-challenge', code: '0123456789', remember: true })
+    })
+    it.each(['', '123456', '012345678', '01234567890', 'ABCD-EFGH-1234', '01234.56789'])('rejects malformed recovery code %s without consuming an attempt', async code => {
+        await begin()
+        fireEvent.click(screen.getByTestId('core-totp-recovery'))
+        submit(code)
+        expect(await screen.findByTestId('core-totp-error')).toHaveTextContent('coreTotp.errors.requiredRecovery')
+        expect(mocks.verify).not.toHaveBeenCalled()
+    })
+    it.each(['123 456', ' 123\u00a0456 ', '1 2 3 4 5 6'])('normalizes whitespace in TOTP code %s', async code => {
+        await begin()
+        expect(screen.getByTestId('core-totp-code')).not.toHaveAttribute('maxlength')
+        submit(code)
+        await screen.findByTestId('destination')
+        expect(mocks.verify).toHaveBeenCalledWith(expect.objectContaining({ code: '123456' }))
     })
     it('requires exactly six digits in authenticator mode', async () => {
         await begin()

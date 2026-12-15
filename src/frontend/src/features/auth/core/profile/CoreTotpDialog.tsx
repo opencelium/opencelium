@@ -51,9 +51,13 @@ export function CoreTotpDialog({ mode, username, onClose, onStatus, onUnavailabl
     }
     const submit = async () => {
         if (submitting.current || blocked) return
-        const value = code.trim()
+        const value = code.replace(mode === 'disable' ? /[\s-]/g : /\s/g, '')
         if (mode === 'setup' ? !/^\d{6}$/.test(value) : !value || !password) {
             setError(mode === 'setup' ? 'sixDigits' : 'required')
+            return
+        }
+        if (mode === 'disable' && !/^(?:\d{6}|\d{10})$/.test(value)) {
+            setError('invalidCodeFormat')
             return
         }
         submitting.current = true; setBusy(true); setError('')
@@ -112,7 +116,7 @@ export function CoreTotpDialog({ mode, username, onClose, onStatus, onUnavailabl
             </>}
             {mode === 'disable' && <><label htmlFor="profile-totp-password">{t('profileTotp.password')}</label><Input id="profile-totp-password" name="password" data-testid="profile-totp-password" type="password" autoComplete="current-password" value={password} disabled={busy || blocked} onChange={event => setPassword(event.target.value)} /></>}
             <label htmlFor="profile-totp-code">{t(mode === 'setup' ? 'profileTotp.code' : 'profileTotp.disableCode')}</label>
-            <Input id="profile-totp-code" name="totp-code" data-testid="profile-totp-code" value={code} autoComplete="one-time-code" inputMode={mode === 'setup' ? 'numeric' : 'text'} maxLength={mode === 'setup' ? 6 : undefined}
+            <Input id="profile-totp-code" name="totp-code" data-testid="profile-totp-code" value={code} autoComplete="one-time-code" inputMode="numeric"
                 disabled={busy || blocked || (mode === 'setup' && !setup)} onChange={event => setCode(event.target.value)} />
             </Space>
         </form>}

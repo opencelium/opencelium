@@ -32,6 +32,7 @@ export interface AuthSchema {
                 'session-ended': string
                 'sixDigits': string
                 'required': string
+                'invalidCodeFormat': string
                 'failed': string
                 'loadFailed': string
                 'copyFailed': string
