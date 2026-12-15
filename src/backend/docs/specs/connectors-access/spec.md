@@ -82,7 +82,7 @@ GET /api/connectors/6f1c2a/access
 
 ### The credentials and the invoker
 
-- **COA-04** Given an ACL entry `admin`, when its OpenCelium user changes `public` values, then the change must give each kept credential.
+- **COA-04** Given an ACL entry `admin`, when its OpenCelium user changes a value, then the change must give each kept credential.
   1. Without them, core keeps nothing and gives 400.
   2. This also applies to `edit` and to `tlsCertificateCheck` as `false`.
 - **COA-05** Given `edit` and no invoker access, when the OpenCelium user changes the values, then the status code must be 404.
