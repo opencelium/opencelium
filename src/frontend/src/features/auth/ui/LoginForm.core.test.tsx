@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { ReactNode, InputHTMLAttributes, ButtonHTMLAttributes } from 'react'
+import type { ReactNode, HTMLAttributes, InputHTMLAttributes, ButtonHTMLAttributes } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -19,7 +19,7 @@ vi.mock('@features/auth/ui/PublicPageLayout', () => ({ PublicPageLayout: ({ chil
 vi.mock('@shared/i18n/hooks/useI18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('@shared/form/FormConstraintsContext.tsx', () => ({ FormConstraintsProvider: ({ children }: { children: ReactNode }) => <>{children}</> }))
-vi.mock('@shared/ui/primitives/Card', () => ({ Card: ({ children }: { children: ReactNode }) => <div>{children}</div> }))
+vi.mock('@shared/ui/primitives/Card', () => ({ Card: ({ children, ...props }: HTMLAttributes<HTMLDivElement>) => <div {...props}>{children}</div> }))
 vi.mock('@shared/ui/primitives/Typography', () => ({ Typography: ({ children }: { children: ReactNode }) => <span>{children}</span> }))
 vi.mock('@shared/ui/primitives/Input', () => ({ Input: ({ testId, error: _error, ...props }: InputHTMLAttributes<HTMLInputElement> & { testId: string; error?: boolean }) => { void _error; return <input {...props} data-testid={testId} /> } }))
 vi.mock('@shared/ui/primitives/Button', () => ({ Button: ({ testId, htmlType, type: _type, loading, ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & { testId: string; htmlType?: 'button' | 'submit' | 'reset'; type?: string; loading?: boolean }) => { void _type; return <button {...props} type={htmlType ?? 'button'} disabled={props.disabled || loading} data-testid={testId} /> } }))
@@ -57,6 +57,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); runtimeConfig.authBackend = 'legacy' })
 
 describe('Core two-step login', () => {
+    it.each([false, true])('returns focus to the code input after each wrong-code response (recovery=%s)', async recovery => {
+        const interaction = userEvent.setup()
+        mocks.verify.mockRejectedValue(new ApiFetchError('Wrong code', { status: 401, code: 'invalid-totp-code' }))
+        await begin()
+        if (recovery) await interaction.click(screen.getByTestId('core-totp-recovery'))
+        await interaction.type(screen.getByTestId('core-totp-code'), recovery ? '0123456789' : '012345')
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            await interaction.click(screen.getByTestId('core-totp-submit'))
+            await waitFor(() => expect(mocks.verify).toHaveBeenCalledTimes(attempt))
+            expect(screen.getByTestId('core-totp-error')).toHaveTextContent('coreTotp.errors.invalid-totp-code')
+            expect(screen.getByTestId('core-totp-code')).toBeEnabled()
+            expect(screen.getByTestId('core-totp-code')).toHaveFocus()
+        }
+    })
     it('pastes a spaced authenticator code without truncating it', async () => {
         const interaction = userEvent.setup()
         await begin()
@@ -96,6 +110,9 @@ describe('Core two-step login', () => {
         await begin()
         submit()
         expect(await screen.findByTestId('core-totp-expired')).toHaveTextContent('coreTotp.errors.ended')
+        const form = screen.getByTestId('login-password').closest('form')!
+        expect(form).toContainElement(screen.getByTestId('core-totp-expired'))
+        expect(form.parentElement).toHaveStyle({ width: '400px' })
         expect(screen.getByTestId('login-password')).toHaveValue('')
         expect(screen.queryByTestId('core-totp-code')).not.toBeInTheDocument()
     })

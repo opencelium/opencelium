@@ -91,7 +91,6 @@ export function LoginForm() {
 
     return (
         <>
-        {totpNotice && <Alert data-testid="core-totp-expired" role="alert" type="error" title={t('coreTotp.errors.ended')} />}
         <Card style={{ width: FORM_WIDTH }}>
             <FormProvider {...form}>
                 <FormConstraintsProvider constraints={constraints}>
@@ -99,6 +98,7 @@ export function LoginForm() {
                         onSubmit={handleSubmit(onSubmit)}
                         style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
                     >
+                        {totpNotice && <Alert data-testid="core-totp-expired" role="alert" type="error" title={t('coreTotp.errors.ended')} />}
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                             <Typography variant="label" isBold>
                                 {t('fields.emailOrUsername.label')}
