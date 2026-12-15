@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core on a scratch MongoDB and log in as the default admin. 2. Upload an invoker with a `public`, a `protected` and a `private` item. 3. Send `POST /api/connectors` with a `protected` value and `tlsCertificateCheck` set to `false`: expect 201 with `****`. 4. Send the same body again: expect 409. 5. Expect 1 warning in the log, and only a secret ID in the `connectors` document.
 - **Size:** approximately 700 lines. The service of decision 1, the value rules and the secret writes have no other first user, so no seam of the plan gives a hand test.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): read 1 connector with its masked values
 - **Criteria:** CON-06, CON-07, CON-08

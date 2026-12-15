@@ -39,6 +39,13 @@ class FeatureBoundariesTest {
 	/** Each name that opens types of the secrets, and the 1 feature that can have that name in its list. */
 	private static final Map<String, String> KEY_GROUPS = Map.of("token-signature", "auth", "root-key", "setup");
 
+	/** The feature of the invokers, the name that opens the items of an invoker, and the 1 feature that can use it. */
+	private static final String INVOKERS = "invoker";
+
+	private static final String INVOKER_ITEMS_NAME = "connectors";
+
+	private static final String CONNECTORS = "connector";
+
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
 
@@ -99,6 +106,28 @@ class FeatureBoundariesTest {
 		assertThat(names).as("the names that open types of the secrets").containsExactlyInAnyOrderElementsOf(
 				KEY_GROUPS.keySet());
 		assertThat(wrong).as("features that name a group of key types of another feature").isEmpty();
+	}
+
+	/**
+	 * The invokers open the items of an invoker to the connectors only, with the name {@value #INVOKER_ITEMS_NAME}. The
+	 * invokers have no other name, so each name of the invokers in the list of a feature opens the items: the name
+	 * itself, and also {@code invoker::*}, which opens each name of the invokers.
+	 */
+	@Test
+	void onlyTheConnectorsNameTheItemsOfTheInvokers() {
+		List<String> names = FEATURES.getModuleByName(INVOKERS).orElseThrow().getNamedInterfaces().stream()
+			.filter(NamedInterface::isNamed)
+			.map(NamedInterface::getName)
+			.toList();
+		List<String> naming = FEATURES.stream()
+			.filter(feature -> allowedBy(feature.getBasePackage()).stream()
+				.map(name -> name.replace(" ", ""))
+				.anyMatch(name -> name.startsWith(INVOKERS + "::")))
+			.map(feature -> feature.getIdentifier().toString())
+			.toList();
+
+		assertThat(names).as("the names that open types of the invokers").containsExactly(INVOKER_ITEMS_NAME);
+		assertThat(naming).as("the features that name the items of the invokers").containsExactly(CONNECTORS);
 	}
 
 	/**
