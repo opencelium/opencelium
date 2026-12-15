@@ -18,15 +18,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the connectors for a test with MockMvc: the make, the read, the change of the fields and the change
- * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, the read and the
- * change of the ACL entries of a connector, the body of a make, which a test changes field by field, and the connector
- * key of a make that core kept.
+ * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, also with a query
+ * such as {@value #ALL_QUERY}, the read and the change of the ACL entries of a connector, the body of a make, which a
+ * test changes field by field, and the connector key of a make that core kept.
  */
 public final class ConnectorRequests {
 
 	public static final String PATH = "/api/connectors";
 
 	public static final String DELETE_PATH = PATH + "/delete";
+
+	/** The query of the list of each connector of the tenant, for the tenant admin. */
+	public static final String ALL_QUERY = "all=true";
 
 	/** The media type of a JSON merge patch, which a change of the fields accepts besides JSON. */
 	public static final MediaType MERGE_PATCH_JSON = MediaType.parseMediaType("application/merge-patch+json");
@@ -147,6 +150,15 @@ public final class ConnectorRequests {
 	 */
 	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
 		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A list of the connectors as {@link #list} sends it, with the query, for example {@value #ALL_QUERY}.
+	 *
+	 * @param query the query of the URL without the {@code ?}; the values must need no URL escape
+	 */
+	public static MvcTestResult listWithQuery(MockMvcTester mvc, String sessionJwt, String query) {
+		return mvc.get().uri(PATH + "?" + query).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
 
 	/**

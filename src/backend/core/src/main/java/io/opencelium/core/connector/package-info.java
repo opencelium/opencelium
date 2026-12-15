@@ -1,6 +1,7 @@
 /**
  * The connectors: the make of a connector from an invoker, with the values of the items of the invoker, the read of 1
  * connector with its masked values, the list of the connectors that an OpenCelium user owns or that are shared with it,
+ * with the access level of the user in each entry, and the list of each connector of the tenant for the tenant admin,
  * the change of the fields and of the values of a connector, the delete of 1 connector or of a list of connectors,
  * and the read and the change of the ACL entries of a connector.
  * <p>

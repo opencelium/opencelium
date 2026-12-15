@@ -27,17 +27,19 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * connector carries the access condition of the access control, so the database returns a connector only for an
  * OpenCelium user with an access level on it, and the content of any other connector never leaves the database. The
  * list carries the list condition of the access control, the connectors that the user owns and the connectors with an
- * ACL entry for the user or for each OpenCelium user, also for the tenant admin. It reads only the fields of a list
- * entry, so that the values of the connectors stay in the database, and the database orders the connectors by name
- * key, which is the order of the connector names, not case-sensitive. The change of the fields and the change of the
- * values are each 1 conditional update with the access condition and the revision number, so a change that another
- * write overtakes matches nothing. The delete reads and deletes 1 connector in 1 operation with the access condition
- * and the access level {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its
- * secret IDs. The search for the invoker keys in use is the 1 read without an access condition: it gives the invoker
- * field of the connectors of each owner and no other field. The read of the ACL entries has no access condition either,
- * and it gives only the owner and the ACL entries, because the service examines the access level first. The write of
- * the ACL entries replaces the whole list with the access condition for the access level {@code admin}, only when the
- * stored list is still the list that the caller read, and it never changes the revision number.
+ * ACL entry for the user or for each OpenCelium user, also for the tenant admin. The list of each connector of the
+ * tenant carries no condition, and the caller asks the access control for the access level of each connector. Both
+ * lists read only the fields of a list entry, so that the values of the connectors stay in the database, and the
+ * database orders the connectors by name key, which is the order of the connector names, not case-sensitive. The
+ * change of the fields and the change of the values are each 1 conditional update with the access condition and the
+ * revision number, so a change that another write overtakes matches nothing. The delete reads and deletes 1 connector
+ * in 1 operation with the access condition and the access level {@code delete}, so that of 2 deletes of the same
+ * connector only 1 gets its document, and so its secret IDs. The search for the invoker keys in use has no access
+ * condition either: it gives the invoker field of the connectors of each owner and no other field. The read of the ACL
+ * entries has no access condition, and it gives only the owner and the ACL entries, because the service examines the
+ * access level first. The write of the ACL entries replaces the whole list with the access condition for the access
+ * level {@code admin}, only when the stored list is still the list that the caller read, and it never changes the
+ * revision number.
  */
 @Repository
 class ConnectorRepository {
@@ -254,8 +256,25 @@ class ConnectorRepository {
 	 *                               {@link StoredAclMapping#toRule} says
 	 */
 	List<ConnectorSummary> findListedSummariesOrderedByNameKey(String userId) {
-		return documents
-			.findFields(ConnectorDocument.class, access.listCondition(userId), BY_NAME_KEY, ConnectorSummary.fields())
+		return summariesMatching(access.listCondition(userId));
+	}
+
+	/**
+	 * Reads the summary of each connector of the current tenant, of each owner, as
+	 * {@link #findListedSummariesOrderedByNameKey} does, without a condition of the access control. The caller asks the
+	 * access control for the access level of each summary.
+	 *
+	 * @return the summary of each connector of the current tenant, in the order of the name keys; empty when the tenant
+	 *         has none
+	 * @throws IllegalStateException when a stored ACL entry of a connector is unreadable, as
+	 *                               {@link StoredAclMapping#toRule} says
+	 */
+	List<ConnectorSummary> findSummariesOrderedByNameKey() {
+		return summariesMatching(new Criteria());
+	}
+
+	private List<ConnectorSummary> summariesMatching(Criteria condition) {
+		return documents.findFields(ConnectorDocument.class, condition, BY_NAME_KEY, ConnectorSummary.fields())
 			.stream()
 			.map(ConnectorSummary::of)
 			.toList();
