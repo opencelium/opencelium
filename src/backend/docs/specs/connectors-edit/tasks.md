@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. As a second OpenCelium user, make a connector with a protected token. 2. As the admin, change a public value without the token: 400 names the token item. 3. Send the same change with a new token: 200. 4. Count the secrets of the tenant in `tenant_secrets`: the old secret is gone. 5. Read the connector: the token shows `****`.
 - **Size:** approximately 400 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): delete one connector or a list of connectors
 - **Criteria:** COE-06, COE-09. This task writes the tests of COE-09 for the 2 deletes.

@@ -88,6 +88,25 @@ class ConnectorRepository {
 	}
 
 	/**
+	 * Replaces the values and the TLS certificate check, and adds 1 to the revision number, in 1 conditional update:
+	 * only when the user has the access level {@link AccessLevel#EDIT} on the connector and its stored revision number
+	 * is the given one.
+	 *
+	 * @param userId              the ID of the OpenCelium user who changes
+	 * @param key                 the connector key
+	 * @param revision            the revision number that the caller read; the connector gets the next one
+	 * @param values              the values after the change
+	 * @param tlsCertificateCheck the TLS certificate check after the change
+	 * @return {@code true} when a connector matched the condition and now has the values; {@code false} when no
+	 *         connector of the current tenant has the key, the user has no access level of at least {@code edit} on it,
+	 *         or its stored revision number is not the given one
+	 */
+	boolean updateValues(String userId, String key, long revision, List<ConnectorDocument.StoredValue> values,
+			boolean tlsCertificateCheck) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Reads the whole connector, with its owner and its ACL entries, only when the access condition of the user
 	 * matches. The caller still examines the access level of the user on the owner and the ACL entries that this read
 	 * gives.

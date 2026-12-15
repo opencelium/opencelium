@@ -73,6 +73,23 @@ public final class ConnectorValues {
 	}
 
 	/**
+	 * Examines a change of the values of a connector against the items that its invoker has now and the values that
+	 * core keeps for it: the value rules over all values after the change, and then the rule of a kept credential.
+	 *
+	 * @param items        the items that the invoker has now, with the default values
+	 * @param stored       the values that core keeps for the connector before the change
+	 * @param body         the values of the body by item name, as the JSON form gives them: a {@link String} for a
+	 *                     text, {@code null} to remove the value, and each other value breaks a rule
+	 * @param owner        {@code true} when the sender of the change is the owner of the connector
+	 * @param tlsTurnedOff {@code true} when the stored TLS certificate check is on and the change turns it off
+	 * @return the place of each value after the change, or each item that breaks a rule
+	 */
+	public ValueChange change(List<InvokerItem> items, StoredValues stored, Map<String, ?> body, boolean owner,
+			boolean tlsTurnedOff) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * The values and the missing items of the read of a connector, against the items that its invoker has now. The
 	 * stored values do not change: only the read form follows the invoker.
 	 *

@@ -222,6 +222,28 @@ public final class ConnectorService {
 	}
 
 	/**
+	 * Changes the values and the TLS certificate check of the connector, and nothing else of it. The sender needs the
+	 * access level {@link AccessLevel#EDIT} on the connector and the access level {@code view} on its invoker. The
+	 * change keeps each new secret first, then writes the connector in 1 conditional update, and then deletes each
+	 * replaced or removed secret.
+	 *
+	 * @param sender              the OpenCelium user who changes the connector
+	 * @param key                 the connector key
+	 * @param revision            the revision number that the caller read
+	 * @param values              the field {@code values} of the body by item name, as the JSON form gives them: a
+	 *                            {@link String} for a text, {@code null} to remove the value, and each other value
+	 *                            breaks a rule
+	 * @param tlsCertificateCheck the TLS certificate check after the change
+	 * @return what the change did; core keeps nothing for each result other than {@link ValuesChangeResult.Changed}
+	 * @throws ResourceAccessDeniedException when the access level of the sender on the connector is below
+	 *                                       {@link AccessLevel#EDIT}
+	 */
+	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> values,
+			boolean tlsCertificateCheck) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * The stored connector, only when the OpenCelium user has an access level on it that contains the needed one.
 	 *
 	 * @throws ResourceAccessDeniedException when the access level of the user on the connector is below the needed one
