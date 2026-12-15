@@ -2,6 +2,7 @@ package io.opencelium.core.connector.store;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DuplicateKeyException;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
@@ -88,6 +90,21 @@ import static org.mockito.Mockito.never;
  * leaves the change kept and writes 1 warning with the connector key and the number of secrets, and no secret ID. A
  * change that turns the TLS certificate check off writes 1 warning with the connector key, the name, the owner and the
  * sender; a change that leaves it off, and a refused change, write none. The change decrypts no secret.
+ * <p>
+ * The delete of 1 connector. Core deletes the connector document first and then each secret that it names, so no
+ * connector names a deleted secret. A secret delete that fails leaves the delete complete: core deletes each other
+ * secret, gives the result of a delete, and writes 1 warning with the connector key and the number of secrets that
+ * stay, and no secret ID. A connector that the sender cannot see gives the result of an unknown key and deletes
+ * nothing, and an access level below delete gives the refusal of the access control without a key and deletes
+ * nothing. The delete decrypts no secret.
+ * <p>
+ * The delete of a list of connectors deletes each connector of the list or none. Core examines each key before the
+ * first delete: a key without a connector that the sender can see is a result that names that key, and an access level
+ * below delete on a connector is the refusal of the access control that names its key; in both cases core deletes no
+ * connector and no secret, and the unknown key comes before the refusal. A key that the list names 2 times counts 1
+ * time. Core deletes each connector document before the secrets of that document, and a secret delete that fails
+ * leaves the delete complete with 1 warning with the connector key and the number of secrets that stay, and no secret
+ * ID.
  */
 @ExtendWith(OutputCaptureExtension.class)
 class ConnectorServiceTest {
@@ -106,6 +123,21 @@ class ConnectorServiceTest {
 	private static final String INVOKER_KEY = "invoker-1";
 
 	private static final String CONNECTOR_KEY = "6f1c2a";
+
+	/** The key of the second connector of a delete of a list, which another OpenCelium user owns. */
+	private static final String SECOND_KEY = "9b3e07";
+
+	/** A connector key that no connector of the tenant has. */
+	private static final String UNKNOWN_KEY = "c4d8e1";
+
+	/** The ID of the OpenCelium user who owns the second connector of a delete of a list. */
+	private static final String SECOND_OWNER_ID = "user-2";
+
+	/** The secret ID of the stored value of {@code apiKey} of the second connector. */
+	private static final String SECOND_API_KEY_ID = "second-api-key";
+
+	/** The secret ID of the stored value of {@code webhookSecret} of the second connector. */
+	private static final String SECOND_WEBHOOK_ID = "second-webhook-secret";
 
 	private static final String SECRET_FAILURE = "the secret storage is down";
 
@@ -800,6 +832,267 @@ class ConnectorServiceTest {
 		assertThat(secrets.writes).as("the writes").isEmpty();
 	}
 
+	@Test
+	void deleteDeletesTheConnectorDocumentBeforeEachOfItsSecretsWhenTheOwnerDeletesAConnectorWithTwoSecrets() {
+		aStoredConnectorToDelete(OWNER);
+
+		boolean deleted = service.delete(OWNER, CONNECTOR_KEY);
+
+		assertThat(deleted).as("the result of the delete").isTrue();
+		assertThat(secrets.writes).as("the writes").hasSize(3).first().isEqualTo(documentDeleteOf(CONNECTOR_KEY));
+		assertThat(secrets.writes.subList(1, secrets.writes.size())).as("the writes after the delete of the document")
+			.containsExactlyInAnyOrder(deleteOf(STORED_API_KEY_ID), deleteOf(STORED_WEBHOOK_ID));
+		assertThat(secrets.kept).as("the secrets that the storage keeps").isEmpty();
+	}
+
+	/** The connector document is gone, and no connector names the secret that stays. */
+	@Test
+	void deleteGivesTrueAndDeletesTheOtherSecretAndCountsOnlyTheFailedDeleteWhenOneSecretDeleteFails(
+			CapturedOutput output) {
+		aStoredConnectorToDelete(OWNER);
+		secrets.failingDeletes.add(STORED_API_KEY_ID);
+
+		boolean deleted = service.delete(OWNER, CONNECTOR_KEY);
+
+		assertThat(deleted).as("the result of the delete").isTrue();
+		assertThat(secrets.writes).as("the writes").first().isEqualTo(documentDeleteOf(CONNECTOR_KEY));
+		assertThat(secrets.kept).as("the secrets that the storage keeps").containsOnlyKeys(reference(STORED_API_KEY_ID));
+		assertThat(warningsWithTheKey(output)).as("the warnings with the connector key").singleElement()
+			.satisfies(line -> assertThat(line.replace(CONNECTOR_KEY, "")).as("the warning without the connector key")
+				.containsPattern("\\b1\\b")
+				.doesNotContain(STORED_API_KEY_ID)
+				.doesNotContain(STORED_WEBHOOK_ID));
+	}
+
+	@Test
+	void deleteGivesTrueAndWritesOneWarningWithTheKeyAndTheCountAndNoSecretIdWhenBothSecretDeletesFail(
+			CapturedOutput output) {
+		aStoredConnectorToDelete(OWNER);
+		secrets.failingDeletes.addAll(Set.of(STORED_API_KEY_ID, STORED_WEBHOOK_ID));
+
+		boolean deleted = service.delete(OWNER, CONNECTOR_KEY);
+
+		assertThat(deleted).as("the result of the delete").isTrue();
+		assertThat(warningsWithTheKey(output)).as("the warnings with the connector key").singleElement()
+			.satisfies(line -> assertThat(line.replace(CONNECTOR_KEY, "")).as("the warning without the connector key")
+				.containsPattern("\\b2\\b")
+				.doesNotContain(STORED_API_KEY_ID)
+				.doesNotContain(STORED_WEBHOOK_ID));
+		assertThat(output.getAll()).as("the log").doesNotContain(STORED_API_KEY_ID).doesNotContain(STORED_WEBHOOK_ID)
+			.doesNotContain(oldApiKey).doesNotContain(oldWebhookSecret);
+	}
+
+	/** No connector of the current tenant has the key, or the sender has no access level on it. */
+	@Test
+	void deleteGivesFalseAndDeletesNoSecretWhenNoConnectorOfTheTenantHasTheKeyForTheSender() {
+		secrets.keep(reference(STORED_API_KEY_ID), oldApiKey);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
+		given(connectors.deleteWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
+
+		boolean deleted = service.delete(OWNER, CONNECTOR_KEY);
+
+		assertThat(deleted).as("the result of the delete").isFalse();
+		assertThat(secrets.writes).as("the writes").isEmpty();
+		assertThat(secrets.kept).as("the secrets that the storage keeps").containsOnlyKeys(reference(STORED_API_KEY_ID));
+	}
+
+	/** The delete carries the access condition with the level delete, so the database deletes nothing either. */
+	@Test
+	void deleteThrowsResourceAccessDeniedWithoutAKeyAndDeletesNothingWhenTheAccessLevelOfTheSenderIsBelowDelete() {
+		secrets.keep(reference(STORED_API_KEY_ID), oldApiKey);
+		secrets.keep(reference(STORED_WEBHOOK_ID), oldWebhookSecret);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
+			.willReturn(Optional.of(connectorWith("Desk Prod", true, storedValues(), REVISION)));
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.DELETE)))
+			.willThrow(new ResourceAccessDeniedException());
+		given(access.levelOf(eq(OWNER.userId()), any())).willReturn(Optional.of(AccessLevel.EDIT));
+		given(connectors.deleteWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> service.delete(OWNER, CONNECTOR_KEY))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class)
+			.satisfies(refusal -> assertThat(((ResourceAccessDeniedException) refusal).keys()).as("the refused keys")
+				.isEmpty());
+
+		assertThat(secrets.writes).as("the writes").isEmpty();
+		assertThat(secrets.kept).as("the secrets that the storage keeps")
+			.containsOnlyKeys(reference(STORED_API_KEY_ID), reference(STORED_WEBHOOK_ID));
+	}
+
+	/** Core examines each key before the first delete. */
+	@Test
+	void deleteManyGivesTheUnknownKeyAndDeletesNoConnectorAndNoSecretWhenTheListHasAKeyWithoutAConnector() {
+		twoStoredConnectorsToDelete();
+
+		List<String> unknown = service.deleteMany(OWNER, List.of(CONNECTOR_KEY, UNKNOWN_KEY, SECOND_KEY));
+
+		assertThat(unknown).as("the unknown keys").containsExactly(UNKNOWN_KEY);
+		assertThat(secrets.writes).as("the writes").isEmpty();
+		assertThat(secrets.kept).as("the secrets that the storage keeps").containsOnlyKeys(reference(STORED_API_KEY_ID),
+				reference(STORED_WEBHOOK_ID), reference(SECOND_API_KEY_ID), reference(SECOND_WEBHOOK_ID));
+	}
+
+	/** A connector key that the list names 2 times counts 1 time. */
+	@Test
+	void deleteManyDeletesTheConnectorAndEachOfItsSecretsOneTimeWhenTheListNamesTheKeyTwoTimes() {
+		twoStoredConnectorsToDelete();
+
+		List<String> unknown = service.deleteMany(OWNER, List.of(CONNECTOR_KEY, CONNECTOR_KEY));
+
+		assertThat(unknown).as("the unknown keys").isEmpty();
+		assertThat(secrets.writes).as("the writes").hasSize(3).first().isEqualTo(documentDeleteOf(CONNECTOR_KEY));
+		assertThat(secrets.writes.subList(1, secrets.writes.size())).as("the writes after the delete of the document")
+			.containsExactlyInAnyOrder(deleteOf(STORED_API_KEY_ID), deleteOf(STORED_WEBHOOK_ID));
+		assertThat(secrets.kept).as("the secrets that the storage keeps")
+			.containsOnlyKeys(reference(SECOND_API_KEY_ID), reference(SECOND_WEBHOOK_ID));
+	}
+
+	/** The access control gives the sender the access level edit on the connector of the other owner. */
+	@Test
+	void deleteManyThrowsResourceAccessDeniedThatNamesTheKeyAndDeletesNothingWhenTheAccessLevelOnOneConnectorIsBelowDelete() {
+		twoStoredConnectorsToDelete();
+		theSenderHasEditOnTheSecondConnector();
+
+		assertThatThrownBy(() -> service.deleteMany(OWNER, List.of(CONNECTOR_KEY, SECOND_KEY)))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class)
+			.satisfies(refusal -> assertThat(((ResourceAccessDeniedException) refusal).keys()).as("the refused keys")
+				.containsExactly(SECOND_KEY));
+
+		assertThat(secrets.writes).as("the writes").isEmpty();
+		assertThat(secrets.kept).as("the secrets that the storage keeps").containsOnlyKeys(reference(STORED_API_KEY_ID),
+				reference(STORED_WEBHOOK_ID), reference(SECOND_API_KEY_ID), reference(SECOND_WEBHOOK_ID));
+	}
+
+	/** The 404 of an unknown key comes before the 403 of an access level that is too low. */
+	@Test
+	void deleteManyGivesTheUnknownKeyAndDeletesNothingWhenTheListHasAnUnknownKeyAndAConnectorBelowDelete() {
+		twoStoredConnectorsToDelete();
+		theSenderHasEditOnTheSecondConnector();
+
+		List<String> unknown = service.deleteMany(OWNER, List.of(SECOND_KEY, UNKNOWN_KEY));
+
+		assertThat(unknown).as("the unknown keys").containsExactly(UNKNOWN_KEY);
+		assertThat(secrets.writes).as("the writes").isEmpty();
+	}
+
+	@Test
+	void deleteManyDeletesEachConnectorDocumentBeforeTheSecretsOfThatDocumentWhenTheSenderDeletesTwoConnectors() {
+		twoStoredConnectorsToDelete();
+
+		List<String> unknown = service.deleteMany(OWNER, List.of(CONNECTOR_KEY, SECOND_KEY));
+
+		assertThat(unknown).as("the unknown keys").isEmpty();
+		assertThat(secrets.writes).as("the writes").containsExactlyInAnyOrder(documentDeleteOf(CONNECTOR_KEY),
+				documentDeleteOf(SECOND_KEY), deleteOf(STORED_API_KEY_ID), deleteOf(STORED_WEBHOOK_ID),
+				deleteOf(SECOND_API_KEY_ID), deleteOf(SECOND_WEBHOOK_ID));
+		assertDeletedBefore(documentDeleteOf(CONNECTOR_KEY), deleteOf(STORED_API_KEY_ID), deleteOf(STORED_WEBHOOK_ID));
+		assertDeletedBefore(documentDeleteOf(SECOND_KEY), deleteOf(SECOND_API_KEY_ID), deleteOf(SECOND_WEBHOOK_ID));
+		assertThat(secrets.kept).as("the secrets that the storage keeps").isEmpty();
+	}
+
+	/** The connector documents are gone, and no connector names the secret that stays. */
+	@Test
+	void deleteManyGivesNoUnknownKeyAndWritesOneWarningWithTheKeyAndTheCountAndNoSecretIdWhenOneSecretDeleteFails(
+			CapturedOutput output) {
+		twoStoredConnectorsToDelete();
+		secrets.failingDeletes.add(STORED_API_KEY_ID);
+
+		List<String> unknown = service.deleteMany(OWNER, List.of(CONNECTOR_KEY, SECOND_KEY));
+
+		assertThat(unknown).as("the unknown keys").isEmpty();
+		assertThat(secrets.kept).as("the secrets that the storage keeps").containsOnlyKeys(reference(STORED_API_KEY_ID));
+		assertThat(warningsWith(output, CONNECTOR_KEY)).as("the warnings with the key of the first connector")
+			.singleElement()
+			.satisfies(line -> assertThat(line.replace(CONNECTOR_KEY, "")).as("the warning without the connector key")
+				.containsPattern("\\b1\\b")
+				.doesNotContain(STORED_API_KEY_ID)
+				.doesNotContain(STORED_WEBHOOK_ID));
+		assertThat(warningsWith(output, SECOND_KEY)).as("the warnings with the key of the second connector").isEmpty();
+		assertThat(output.getAll()).as("the log").doesNotContain(STORED_API_KEY_ID);
+	}
+
+	/**
+	 * The stored connector {@value #CONNECTOR_KEY} of the owner and the stored connector {@value #SECOND_KEY} of the
+	 * OpenCelium user {@value #SECOND_OWNER_ID}, each with the 2 protected values in the secret storage, for a delete of
+	 * a list by the owner. The read of the connectors of a list gives the summary of each of the 2 among the keys, the
+	 * access control gives the sender the access level admin on each, and the delete of each connector document gives
+	 * that stored connector and is 1 recorded write.
+	 */
+	private void twoStoredConnectorsToDelete() {
+		ConnectorDocument first = connectorWith("Desk Prod", true, storedValues(), REVISION);
+		ConnectorDocument second = new ConnectorDocument(SECOND_KEY, TENANT.value(), SECOND_OWNER_ID, "Desk Test",
+				"desk test", null, INVOKER_KEY, 30, true,
+				List.of(new StoredValue("apiKey", null, SECOND_API_KEY_ID),
+						new StoredValue("webhookSecret", null, SECOND_WEBHOOK_ID)),
+				List.of(), REVISION);
+		secrets.keep(reference(STORED_API_KEY_ID), oldApiKey);
+		secrets.keep(reference(STORED_WEBHOOK_ID), oldWebhookSecret);
+		secrets.keep(reference(SECOND_API_KEY_ID), secretValue());
+		secrets.keep(reference(SECOND_WEBHOOK_ID), secretValue());
+		Map<String, ConnectorDocument> stored = Map.of(CONNECTOR_KEY, first, SECOND_KEY, second);
+		willAnswer(call -> call.<Collection<String>>getArgument(1).stream()
+			.distinct()
+			.filter(stored::containsKey)
+			.map(key -> summaryOf(stored.get(key)))
+			.toList()).given(connectors).findSummariesWithAccessByKeys(eq(OWNER.userId()), any());
+		given(access.levelOf(eq(OWNER.userId()), any())).willReturn(Optional.of(AccessLevel.ADMIN));
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.DELETE)))
+			.willReturn(Optional.of(AccessLevel.ADMIN));
+		stored.forEach((key, connector) -> {
+			given(connectors.findWithAccessByKey(OWNER.userId(), key)).willReturn(Optional.of(connector));
+			willAnswer(call -> {
+				secrets.writes.add(documentDeleteOf(key));
+				return Optional.of(connector);
+			}).given(connectors).deleteWithAccessByKey(OWNER.userId(), key);
+		});
+	}
+
+	/**
+	 * The access control gives the sender the access level edit on the connector {@value #SECOND_KEY}. The conditional
+	 * delete of that connector carries the level delete, so the database deletes nothing.
+	 */
+	private void theSenderHasEditOnTheSecondConnector() {
+		AccessRule secondRule = new AccessRule(SECOND_OWNER_ID, List.of());
+		given(access.levelOf(OWNER.userId(), secondRule)).willReturn(Optional.of(AccessLevel.EDIT));
+		given(access.require(OWNER.userId(), secondRule, AccessLevel.DELETE))
+			.willThrow(new ResourceAccessDeniedException());
+		// The stub form that does not call the mock, so the earlier answer records no delete.
+		willAnswer(call -> Optional.empty()).given(connectors).deleteWithAccessByKey(OWNER.userId(), SECOND_KEY);
+	}
+
+	/** The summary of a stored connector without ACL entries, as the read of the connectors of a list gives it. */
+	private static ConnectorSummary summaryOf(ConnectorDocument stored) {
+		return new ConnectorSummary(stored.id(), stored.name(), stored.nameKey(), stored.description(),
+				stored.invoker(), new AccessRule(stored.owner(), List.of()));
+	}
+
+	/** Each later write is in the recorded writes after the first one. */
+	private void assertDeletedBefore(String first, String... later) {
+		int position = secrets.writes.indexOf(first);
+		for (String write : later) {
+			assertThat(secrets.writes.indexOf(write)).as("the position of %s after %s", write, first)
+				.isGreaterThan(position);
+		}
+	}
+
+	/**
+	 * The stored connector of the owner with the public value of {@code url} and the 2 protected values in the secret
+	 * storage, for a delete by the sender. The access control gives the sender the access level admin, and the delete of
+	 * the connector document gives the stored connector and is 1 recorded write, before the secret deletes after it.
+	 */
+	private void aStoredConnectorToDelete(UserPrincipal sender) {
+		ConnectorDocument stored = connectorWith("Desk Prod", true, storedValues(), REVISION);
+		secrets.keep(reference(STORED_API_KEY_ID), oldApiKey);
+		secrets.keep(reference(STORED_WEBHOOK_ID), oldWebhookSecret);
+		given(connectors.findWithAccessByKey(sender.userId(), CONNECTOR_KEY)).willReturn(Optional.of(stored));
+		given(access.require(eq(sender.userId()), any(), eq(AccessLevel.DELETE)))
+			.willReturn(Optional.of(AccessLevel.ADMIN));
+		given(access.levelOf(eq(sender.userId()), any())).willReturn(Optional.of(AccessLevel.ADMIN));
+		willAnswer(call -> {
+			secrets.writes.add(documentDeleteOf(CONNECTOR_KEY));
+			return Optional.of(stored);
+		}).given(connectors).deleteWithAccessByKey(sender.userId(), CONNECTOR_KEY);
+	}
+
 	/**
 	 * The stored connector of the owner with the revision number {@value #REVISION}, the public value of {@code url}
 	 * and the 2 protected values in the secret storage, and the items of the invoker for the sender. The access control
@@ -864,7 +1157,12 @@ class ConnectorServiceTest {
 
 	/** The warnings of the log with the connector key. */
 	private static List<String> warningsWithTheKey(CapturedOutput output) {
-		return output.getAll().lines().filter(line -> line.contains(CONNECTOR_KEY) && line.contains(" WARN ")).toList();
+		return warningsWith(output, CONNECTOR_KEY);
+	}
+
+	/** The warnings of the log with the key. */
+	private static List<String> warningsWith(CapturedOutput output, String key) {
+		return output.getAll().lines().filter(line -> line.contains(key) && line.contains(" WARN ")).toList();
 	}
 
 	private static SecretReference reference(String secretId) {
@@ -884,6 +1182,11 @@ class ConnectorServiceTest {
 	/** @return the recorded delete of the secret */
 	private static String deleteOf(String secretId) {
 		return "delete " + secretId;
+	}
+
+	/** @return the recorded delete of the connector document with the key */
+	private static String documentDeleteOf(String key) {
+		return "delete the connector " + key;
 	}
 
 	/**

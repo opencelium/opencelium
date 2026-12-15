@@ -1,7 +1,9 @@
 package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.jayway.jsonpath.JsonPath;
 import org.springframework.http.HttpHeaders;
@@ -16,12 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the connectors for a test with MockMvc: the make, the read, the change of the fields and the change
- * of the values of a connector, the list of the connectors, the body of a make, which a test changes field by field,
- * and the connector key of a make that core kept.
+ * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, the body of a
+ * make, which a test changes field by field, and the connector key of a make that core kept.
  */
 public final class ConnectorRequests {
 
 	public static final String PATH = "/api/connectors";
+
+	public static final String DELETE_PATH = PATH + "/delete";
 
 	/** The media type of a JSON merge patch, which a change of the fields accepts besides JSON. */
 	public static final MediaType MERGE_PATCH_JSON = MediaType.parseMediaType("application/merge-patch+json");
@@ -106,6 +110,34 @@ public final class ConnectorRequests {
 			request.header(HttpHeaders.IF_MATCH, ifMatch);
 		}
 		return request.exchange();
+	}
+
+	/**
+	 * A delete of the connector with the connector key, with the session JWT as the bearer token and without the header
+	 * {@code If-Match}.
+	 */
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A delete of the connectors with the connector keys, with the body {@code {"keys": [...]}} and the session JWT as
+	 * the bearer token. The keys must need no JSON escape.
+	 */
+	public static MvcTestResult deleteList(MockMvcTester mvc, String sessionJwt, String... keys) {
+		String body = Arrays.stream(keys).map(key -> "\"" + key + "\"")
+			.collect(Collectors.joining(", ", "{\"keys\": [", "]}"));
+		return deleteWithBody(mvc, sessionJwt, body);
+	}
+
+	/**
+	 * A delete of a list: a {@code POST} request to {@value #DELETE_PATH} with the text as the body, also a body that
+	 * is not the form of a delete, the media type {@code application/json}, and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult deleteWithBody(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.post().uri(DELETE_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 
 	/**

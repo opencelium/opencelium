@@ -1,5 +1,6 @@
 package io.opencelium.core.connector.store;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,7 +26,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * entry, so that the values of the connectors stay in the database, and the database orders the connectors by name
  * key, which is the order of the connector names, not case-sensitive. The change of the fields and the change of the
  * values are each 1 conditional update with the access condition and the revision number, so a change that another
- * write overtakes matches nothing.
+ * write overtakes matches nothing. The delete reads and deletes 1 connector in 1 operation with the access condition
+ * and the access level {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its
+ * secret IDs.
  */
 @Repository
 class ConnectorRepository {
@@ -127,6 +130,40 @@ class ConnectorRepository {
 	Optional<ConnectorDocument> findWithAccessByKey(String userId, String key) {
 		return documents.findOne(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key), access.accessCondition(userId)));
+	}
+
+	/**
+	 * Reads only the fields of a list entry, with the owner and the ACL entries, of the connectors with these keys that
+	 * the access condition of the user matches. A key that no connector has and the key of a connector without an
+	 * access level for the user give nothing. The caller still examines the access level on the access rule of each
+	 * connector that this read gives.
+	 *
+	 * @param userId the ID of the OpenCelium user who deletes
+	 * @param keys   the connector keys
+	 * @return the summary of each matching connector among the keys, in no fixed order
+	 */
+	List<ConnectorSummary> findSummariesWithAccessByKeys(String userId, Collection<String> keys) {
+		return documents
+			.findFields(ConnectorDocument.class,
+					new Criteria().andOperator(where(ConnectorDocument.ID).in(keys), access.accessCondition(userId)),
+					Sort.unsorted(), ConnectorSummary.fields())
+			.stream()
+			.map(ConnectorSummary::of)
+			.toList();
+	}
+
+	/**
+	 * Reads and deletes the connector in 1 operation, only when the user has the access level
+	 * {@link AccessLevel#DELETE} on it.
+	 *
+	 * @param userId the ID of the OpenCelium user who deletes
+	 * @param key    the connector key
+	 * @return the deleted connector, with the secret IDs of its values; nothing when no connector of the current tenant
+	 *         has the key or the user has no access level of at least {@code delete} on it
+	 */
+	Optional<ConnectorDocument> deleteWithAccessByKey(String userId, String key) {
+		return documents.findAndDelete(ConnectorDocument.class, new Criteria().andOperator(
+				where(ConnectorDocument.ID).is(key), access.accessCondition(userId, AccessLevel.DELETE)));
 	}
 
 	/**

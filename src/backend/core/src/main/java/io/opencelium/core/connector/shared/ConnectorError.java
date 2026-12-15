@@ -16,8 +16,10 @@ import io.opencelium.core.connector.values.ValueError;
  * repeats a value of the body: a value can be a credential. The error {@code invalid-connector} has the more field
  * {@value #ERRORS_FIELD}, with 1 entry for each field or item that breaks a rule, and never a value of the body. The
  * error {@code invoker-not-found} has the more field {@value #KEYS_FIELD} with the invoker key of the body, which the
- * HTTP client sent. The error {@code connector-not-found} has no more field, so that it is the same for a connector key
- * that no connector has and for a connector without an access level for the OpenCelium user.
+ * HTTP client sent. The error {@code connector-not-found} of 1 connector has no more field, so that it is the same for a
+ * connector key that no connector has and for a connector without an access level for the OpenCelium user. For a
+ * delete of a list it has the more field {@value #KEYS_FIELD} with each connector key of the body that no connector
+ * has for the OpenCelium user, which the HTTP client sent.
  */
 public enum ConnectorError {
 
@@ -59,10 +61,19 @@ public enum ConnectorError {
 	/**
 	 * No connector of the current tenant has the connector key, or the OpenCelium user has no access level on the
 	 * connector. The 2 cases give this same response, so that it does not show that the connector exists. It has no
-	 * more field.
+	 * more field, except for a delete of a list, where the field {@value #KEYS_FIELD} names each such key of the body.
 	 */
 	CONNECTOR_NOT_FOUND(HttpStatus.NOT_FOUND, "connector-not-found",
 			"No connector of the OpenCelium user has this key."),
+
+	/**
+	 * The body of a delete of a list is not {@code {"keys": ["<connector key>", ...]}} with 1 to
+	 * {@value ConnectorBodyLimitAdvice#MAX_DELETE_KEYS} connector keys, for example because it is not JSON, it has
+	 * another field, or it has no connector key or more than {@value ConnectorBodyLimitAdvice#MAX_DELETE_KEYS}.
+	 */
+	INVALID_DELETE_REQUEST(HttpStatus.BAD_REQUEST, "invalid-delete-request",
+			"The body of a delete of a list must be {\"keys\": [\"<connector key>\", ...]} with 1 to "
+					+ ConnectorBodyLimitAdvice.MAX_DELETE_KEYS + " connector keys."),
 
 	/** The owner has a connector with the connector name. The comparison is not case-sensitive. */
 	CONNECTOR_NAME_IN_USE(HttpStatus.CONFLICT, "connector-name-in-use",
@@ -118,7 +129,7 @@ public enum ConnectorError {
 	/**
 	 * The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}.
 	 *
-	 * @param keys the invoker keys of the request
+	 * @param keys the keys of the request that the error names: the invoker key, or each unknown connector key
 	 */
 	public ResponseEntity<ProblemDetail> response(List<String> keys) {
 		ProblemDetail problem = problem();

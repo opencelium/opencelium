@@ -15,14 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** COE-04. **Status:** done
 
 ## Task 3: feat(core): delete one connector or a list of connectors
-- **Criteria:** COE-06, COE-09. This task writes the tests of COE-09 for the 2 deletes.
-- **Read:** plan: decisions 1, 2, Interfaces and contracts, Risks; architecture: 3.4, decisions 41, 45
-- **Function:** The owner or the tenant admin deletes 1 connector or a list of connectors, and the secret storage keeps no secret of them.
-- **Tests:** ConnectorDeleteTest (full application), DeleteRequestTest (unit), ConnectorServiceTest (unit)
-- **Hand test:** 1. Make 2 connectors, each with a protected value. 2. Delete the first with `DELETE /api/connectors/{key}`: 204. 3. Send `POST /api/connectors/delete` with the second key and an unknown key: 404, and the second connector stays. 4. Send it with the second key only: 204. 5. Read the 2 connectors: 404, and `tenant_secrets` holds none of their secrets.
-- **Size:** approximately 250 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** COE-06, COE-09. **Status:** done
 
 ## Task 4: feat(core): refuse the delete of an invoker that a connector uses
 - **Criteria:** COE-07, COE-08
