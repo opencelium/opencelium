@@ -1,9 +1,11 @@
-package io.opencelium.core.invoker.access;
+package io.opencelium.core.share;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -21,23 +23,28 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The body of a change of 1 ACL entry is {@code {"user": ..., "level": ...}} or {@code {"everyone": true, "level":
  * ...}}. The field {@code user} holds the username or the email of 1 OpenCelium user, and the reader keeps the text as
  * the body gives it, because the username is case-sensitive. The field {@code everyone} with the value {@code true}
- * names each OpenCelium user of the tenant. The field {@code level} holds 1 access level of an invoker, {@code view},
- * {@code edit}, {@code delete} or {@code admin}, or {@code none}, which removes the ACL entry; for {@code everyone} the
- * highest access level is {@code delete}, so that {@code admin} stays with named OpenCelium users. Each other body is
- * no access request: a body that is not JSON or not 1 JSON object, a body without 1 of the 2 fields, with another or 1
- * more field, with a field 2 times or with text after the JSON value, a field {@code user} that is not a text or that
- * is empty, a field {@code everyone} that is not {@code true}, a field {@code level} with another value, also
- * {@code execute}, which an invoker does not have, and an access level in upper case, a body with {@code user} and
- * {@code everyone}, and {@code everyone} with {@code admin}. The reader reads a body of up to
- * {@link AccessRequest#MAX_BODY_BYTES} bytes, and a longer body is no access request.
+ * names each OpenCelium user of the tenant. The field {@code level} holds 1 access level that the resource accepts, or
+ * {@code none}, which removes the ACL entry; for {@code everyone} the highest access level is {@code delete}, so that
+ * {@code admin} stays with named OpenCelium users. Each other body is no access request: a body that is not JSON or
+ * not 1 JSON object, a body without 1 of the 2 fields, with another or 1 more field, with a field 2 times or with text
+ * after the JSON value, a field {@code user} that is not a text or that is empty, a field {@code everyone} that is not
+ * {@code true}, a field {@code level} with another value, also an access level that the resource does not accept, and
+ * an access level in upper case, a body with {@code user} and {@code everyone}, and {@code everyone} with
+ * {@code admin}. The reader reads a body of up to {@link AccessRequest#MAX_BODY_BYTES} bytes, and a longer body is no
+ * access request.
  */
 class AccessRequestTest {
 
+	/** The access levels of a resource without {@code execute}, as an invoker has them. */
+	private static final Set<AccessLevel> LEVELS = EnumSet.of(AccessLevel.VIEW, AccessLevel.EDIT, AccessLevel.DELETE,
+			AccessLevel.ADMIN);
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("accessLevels")
-	void readGivesTheUserAndTheAccessLevelWhenTheLevelIsAnAccessLevelOfAnInvoker(String level, AccessLevel expected)
+	void readGivesTheUserAndTheAccessLevelWhenTheLevelIsAnAccessLevelOfTheResource(String level, AccessLevel expected)
 			throws IOException {
-		Optional<AccessRequest> request = AccessRequest.read(body("{\"user\": \"ben\", \"level\": \"" + level + "\"}"));
+		Optional<AccessRequest> request = AccessRequest
+			.read(body("{\"user\": \"ben\", \"level\": \"" + level + "\"}"), LEVELS);
 
 		assertUserRequest(request, "ben", Optional.of(expected));
 	}
@@ -50,7 +57,7 @@ class AccessRequestTest {
 	@Test
 	void readGivesTheUserAndNoAccessLevelWhenTheLevelIsNone() throws IOException {
 		Optional<AccessRequest> request = AccessRequest
-			.read(body("{\"user\": \"ben@acme.com\", \"level\": \"none\"}"));
+			.read(body("{\"user\": \"ben@acme.com\", \"level\": \"none\"}"), LEVELS);
 
 		assertUserRequest(request, "ben@acme.com", Optional.empty());
 	}
@@ -58,14 +65,14 @@ class AccessRequestTest {
 	@Test
 	void readKeepsTheUserAsTheBodyGivesItWhenTheUserHasUpperCaseLetters() throws IOException {
 		Optional<AccessRequest> request = AccessRequest
-			.read(body("{\"user\": \"Ben.Miller@Acme.COM\", \"level\": \"edit\"}"));
+			.read(body("{\"user\": \"Ben.Miller@Acme.COM\", \"level\": \"edit\"}"), LEVELS);
 
 		assertUserRequest(request, "Ben.Miller@Acme.COM", Optional.of(AccessLevel.EDIT));
 	}
 
 	@Test
 	void readGivesTheAccessRequestWhenTheLevelComesBeforeTheUser() throws IOException {
-		Optional<AccessRequest> request = AccessRequest.read(body("{\"level\": \"view\", \"user\": \"ben\"}"));
+		Optional<AccessRequest> request = AccessRequest.read(body("{\"level\": \"view\", \"user\": \"ben\"}"), LEVELS);
 
 		assertUserRequest(request, "ben", Optional.of(AccessLevel.VIEW));
 	}
@@ -75,7 +82,7 @@ class AccessRequestTest {
 		String body = bodyOfSize(AccessRequest.MAX_BODY_BYTES);
 		assertThat(body.getBytes(StandardCharsets.UTF_8)).as("the body").hasSize(AccessRequest.MAX_BODY_BYTES);
 
-		Optional<AccessRequest> request = AccessRequest.read(body(body));
+		Optional<AccessRequest> request = AccessRequest.read(body(body), LEVELS);
 
 		assertUserRequest(request, "ben", Optional.of(AccessLevel.VIEW));
 	}
@@ -85,13 +92,13 @@ class AccessRequestTest {
 		String body = bodyOfSize(AccessRequest.MAX_BODY_BYTES + 1);
 		assertThat(body.getBytes(StandardCharsets.UTF_8)).as("the body").hasSize(AccessRequest.MAX_BODY_BYTES + 1);
 
-		assertThat(AccessRequest.read(body(body))).as("the access request").isEmpty();
+		assertThat(AccessRequest.read(body(body), LEVELS)).as("the access request").isEmpty();
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invalidBodies")
 	void readGivesNothingWhenTheBodyIsNotOneUserAndOneLevel(String description, String body) throws IOException {
-		assertThat(AccessRequest.read(body(body))).as(description).isEmpty();
+		assertThat(AccessRequest.read(body(body), LEVELS)).as(description).isEmpty();
 	}
 
 	static Stream<Arguments> invalidBodies() {
@@ -100,7 +107,7 @@ class AccessRequestTest {
 				arguments("a JSON array with the object", "[{\"user\": \"ben\", \"level\": \"view\"}]"),
 				arguments("no field level", "{\"user\": \"ben\"}"),
 				arguments("no field user", "{\"level\": \"view\"}"),
-				arguments("the level execute, which an invoker does not have",
+				arguments("the level execute, which the resource does not accept",
 						"{\"user\": \"ben\", \"level\": \"execute\"}"),
 				arguments("a level that is no access level", "{\"user\": \"ben\", \"level\": \"owner\"}"),
 				arguments("a level in upper case", "{\"user\": \"ben\", \"level\": \"VIEW\"}"),
@@ -118,12 +125,24 @@ class AccessRequestTest {
 				arguments("an unknown field", "{\"user\": \"ben\", \"level\": \"view\", \"extra\": 1}"));
 	}
 
+	@Test
+	void readGivesTheAccessLevelExecuteWhenTheResourceAcceptsIt() throws IOException {
+		Optional<AccessRequest> forUser = AccessRequest.read(body("{\"user\": \"ben\", \"level\": \"execute\"}"),
+				EnumSet.allOf(AccessLevel.class));
+		Optional<AccessRequest> forEveryone = AccessRequest.read(
+				body("{\"everyone\": true, \"level\": \"execute\"}"), EnumSet.allOf(AccessLevel.class));
+
+		assertUserRequest(forUser, "ben", Optional.of(AccessLevel.EXECUTE));
+		assertThat(forEveryone).as("the access request for everyone")
+			.contains(AccessRequest.ofEveryone(Optional.of(AccessLevel.EXECUTE)));
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("accessLevelsForEveryone")
 	void readGivesARequestForEveryoneWithTheAccessLevelWhenTheBodyIsForEveryone(String level, AccessLevel expected)
 			throws IOException {
 		Optional<AccessRequest> request = AccessRequest
-			.read(body("{\"everyone\": true, \"level\": \"" + level + "\"}"));
+			.read(body("{\"everyone\": true, \"level\": \"" + level + "\"}"), LEVELS);
 
 		assertThat(request).as("the access request").contains(AccessRequest.ofEveryone(Optional.of(expected)));
 	}
@@ -135,14 +154,14 @@ class AccessRequestTest {
 
 	@Test
 	void readGivesARequestForEveryoneWithoutAnAccessLevelWhenTheLevelIsNone() throws IOException {
-		Optional<AccessRequest> request = AccessRequest.read(body("{\"everyone\": true, \"level\": \"none\"}"));
+		Optional<AccessRequest> request = AccessRequest.read(body("{\"everyone\": true, \"level\": \"none\"}"), LEVELS);
 
 		assertThat(request).as("the access request").contains(AccessRequest.ofEveryone(Optional.empty()));
 	}
 
 	@Test
 	void readGivesARequestForEveryoneWhenTheLevelComesBeforeEveryone() throws IOException {
-		Optional<AccessRequest> request = AccessRequest.read(body("{\"level\": \"edit\", \"everyone\": true}"));
+		Optional<AccessRequest> request = AccessRequest.read(body("{\"level\": \"edit\", \"everyone\": true}"), LEVELS);
 
 		assertThat(request).as("the access request")
 			.contains(AccessRequest.ofEveryone(Optional.of(AccessLevel.EDIT)));
@@ -154,8 +173,9 @@ class AccessRequestTest {
 	 */
 	@Test
 	void readGivesNothingForAdminButARequestForDeleteWhenTheBodyIsForEveryone() throws IOException {
-		Optional<AccessRequest> delete = AccessRequest.read(body("{\"everyone\": true, \"level\": \"delete\"}"));
-		Optional<AccessRequest> admin = AccessRequest.read(body("{\"everyone\": true, \"level\": \"admin\"}"));
+		Optional<AccessRequest> delete = AccessRequest
+			.read(body("{\"everyone\": true, \"level\": \"delete\"}"), LEVELS);
+		Optional<AccessRequest> admin = AccessRequest.read(body("{\"everyone\": true, \"level\": \"admin\"}"), LEVELS);
 
 		assertThat(delete).as("the access request for everyone with delete")
 			.contains(AccessRequest.ofEveryone(Optional.of(AccessLevel.DELETE)));
@@ -176,11 +196,11 @@ class AccessRequestTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("invalidBodiesForEveryone")
 	void readGivesNothingWhenTheBodyForEveryoneHasAnotherForm(String description, String body) throws IOException {
-		Optional<AccessRequest> valid = AccessRequest.read(body("{\"everyone\": true, \"level\": \"view\"}"));
+		Optional<AccessRequest> valid = AccessRequest.read(body("{\"everyone\": true, \"level\": \"view\"}"), LEVELS);
 
 		assertThat(valid).as("the access request of the valid body for everyone")
 			.contains(AccessRequest.ofEveryone(Optional.of(AccessLevel.VIEW)));
-		assertThat(AccessRequest.read(body(body))).as(description).isEmpty();
+		assertThat(AccessRequest.read(body(body), LEVELS)).as(description).isEmpty();
 	}
 
 	static Stream<Arguments> invalidBodiesForEveryone() {
@@ -189,7 +209,7 @@ class AccessRequestTest {
 				arguments("everyone that is a number", "{\"everyone\": 1, \"level\": \"view\"}"),
 				arguments("everyone that is null", "{\"everyone\": null, \"level\": \"view\"}"),
 				arguments("no field level", "{\"everyone\": true}"),
-				arguments("the level execute, which an invoker does not have",
+				arguments("the level execute, which the resource does not accept",
 						"{\"everyone\": true, \"level\": \"execute\"}"),
 				arguments("a level in upper case", "{\"everyone\": true, \"level\": \"VIEW\"}"),
 				arguments("a level that is null", "{\"everyone\": true, \"level\": null}"),

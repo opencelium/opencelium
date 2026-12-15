@@ -5,6 +5,7 @@ import java.util.List;
 import org.bson.Document;
 
 import io.opencelium.common.acl.AccessRule;
+import io.opencelium.core.authz.StoredAclMapping;
 
 /**
  * The fields of a stored connector that the list shows: a read of these few fields gives them, so that the values of
@@ -32,13 +33,13 @@ record ConnectorSummary(String key, String name, String nameKey, String descript
 	 * @param fields a document with the fields of {@link #fields()} as the database gives them back, and the connector
 	 *               key
 	 * @return the summary of the connector; a connector without a stored list of ACL entries has no ACL entry
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link ConnectorAclMapping#toRule} says
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
 	 */
 	static ConnectorSummary of(Document fields) {
 		return new ConnectorSummary(fields.getString(ConnectorDocument.ID), fields.getString(ConnectorDocument.NAME),
 				fields.getString(ConnectorDocument.NAME_KEY), fields.getString(ConnectorDocument.DESCRIPTION),
 				fields.getString(ConnectorDocument.INVOKER),
-				ConnectorAclMapping.toRule(fields.getString(ConnectorDocument.OWNER),
+				StoredAclMapping.toRule(fields.getString(ConnectorDocument.OWNER),
 						fields.getList(ConnectorDocument.ACL, Document.class, List.of())));
 	}
 

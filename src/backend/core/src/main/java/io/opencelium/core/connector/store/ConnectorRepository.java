@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.tenant.TenantDocuments;
 
@@ -200,7 +201,7 @@ class ConnectorRepository {
 	 * @param userId the ID of the OpenCelium user who lists
 	 * @return the summary of each matching connector, in the order of the name keys; empty when no connector matches
 	 * @throws IllegalStateException when a stored ACL entry of a matching connector is unreadable, as
-	 *                               {@link ConnectorAclMapping#toRule} says
+	 *                               {@link StoredAclMapping#toRule} says
 	 */
 	List<ConnectorSummary> findListedSummariesOrderedByNameKey(String userId) {
 		return documents
