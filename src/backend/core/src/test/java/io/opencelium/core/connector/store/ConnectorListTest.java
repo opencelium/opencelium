@@ -12,6 +12,9 @@ import org.json.JSONException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,9 +29,6 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import io.opencelium.common.acl.AccessLevel;
-import io.opencelium.core.authz.StoredAclForm;
-import io.opencelium.core.authz.StoredAclForm.SubjectKind;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -46,25 +46,35 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * An OpenCelium user lists the connectors with {@code GET /api/connectors}. The response has the status code 200 and
- * a JSON array without pages, with 1 entry for each connector that the OpenCelium user owns and no entry for a
- * connector of another owner without an ACL entry, also when that connector name differs only in upper case and lower
- * case. The tenant admin gets only its own connectors in the list, because the rule "tenant admin" does not apply to a
- * list. An OpenCelium user without a connector gets an empty array.
+ * a JSON array without pages, with 1 entry for each connector that the OpenCelium user owns, and for each connector
+ * with an ACL entry for the user or for all OpenCelium users of the tenant. A connector of another owner without such
+ * an ACL entry is no entry, also when its connector name differs only in upper case and lower case. Without the query
+ * {@code all=true}, the tenant admin gets only its own connectors and the connectors that are shared with it. An
+ * OpenCelium user without a connector gets an empty array.
  * <p>
  * Each entry has exactly the connector key in {@code key}, the connector name in {@code name}, the description or
- * {@code null} in {@code description}, the invoker key in {@code invoker} and the username of the owner in
- * {@code owner}: no values, no missing items, no time limit and no TLS certificate check, and thus no protected value.
- * The entries are in the order of the connector names, not case-sensitive, and 2 entries with connector names that
- * differ only in upper case and lower case are in the order of the usernames of their owners.
+ * {@code null} in {@code description}, the invoker key in {@code invoker}, the username of the owner in {@code owner}
+ * and the access level of the OpenCelium user who lists in {@code access}: no values, no missing items, no time limit
+ * and no TLS certificate check, and thus no protected value. The owner has {@code admin}. An OpenCelium user with an
+ * ACL entry has the access level of the entry, also {@code execute}, and with an ACL entry for the user and an ACL
+ * entry for all OpenCelium users, the higher of the 2 access levels. The entries are in the order of the connector
+ * names, not case-sensitive, and 2 entries with connector names that differ only in upper case and lower case are in
+ * the order of the usernames of their owners.
  * <p>
- * The default admin of the setup has the role {@code ADMIN} and is the tenant admin; the other OpenCelium users of the
- * tests have no role.
+ * A test gives each ACL entry through the share endpoint of the connector. The default admin of the setup has the role
+ * {@code ADMIN} and is the tenant admin; the other OpenCelium users of the tests have no role.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
 class ConnectorListTest {
 
 	private static final String CONNECTORS = "connectors";
+
+	private static final String VIEW = "view";
+
+	private static final String EXECUTE = "execute";
+
+	private static final String ADMIN = "admin";
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -90,7 +100,7 @@ class ConnectorListTest {
 
 	/**
 	 * Each test starts without a connector. The default admin is the same OpenCelium user in each test of the class,
-	 * and an ACL entry for each OpenCelium user puts a connector in the list of each OpenCelium user, so a connector of
+	 * and an ACL entry for all OpenCelium users puts a connector in the list of each OpenCelium user, so a connector of
 	 * 1 test must not stay for the next test.
 	 */
 	@BeforeEach
@@ -139,7 +149,7 @@ class ConnectorListTest {
 		MvcTestResult list = ConnectorRequests.list(mvc, owner.sessionJwt());
 
 		assertEntries("the list", list, lab, new Listed(prodKey, "Desk Prod", "The desk of the production.",
-				owner.invokerKey(), owner.username()));
+				owner.invokerKey(), owner.username(), ADMIN));
 		assertThat(LoginRequests.bodyOf(list)).as("the body of the list").doesNotContain(apiKey)
 			.doesNotContain(secret);
 	}
@@ -165,8 +175,8 @@ class ConnectorListTest {
 
 	/**
 	 * The tenant admin makes {@code beta} and {@code Alpha}, and another OpenCelium user makes {@code alpha}. The
-	 * tenant admin can read the connector of the other OpenCelium user, but the list holds only the connectors that it
-	 * owns or that are shared with it.
+	 * tenant admin can read the connector of the other OpenCelium user, but the list without {@code all=true} holds only
+	 * the connectors that it owns or that are shared with it.
 	 */
 	@Test
 	void listGivesOnlyTheOwnConnectorsWhenTheTenantAdminListsAndAnotherOwnerHasAConnector() throws JSONException {
@@ -195,11 +205,9 @@ class ConnectorListTest {
 	}
 
 	/**
-	 * No endpoint writes an ACL entry of a connector yet, and without an ACL entry 1 list never holds 2 connectors with
-	 * connector names that differ only in upper case and lower case, because the connector names of 1 owner differ also
-	 * in lower case. So the test writes 1 ACL entry for each OpenCelium user of the tenant into the 2 stored connectors,
-	 * in the stored form of the access control, and a third OpenCelium user lists them. The reads of the third
-	 * OpenCelium user show that core accepts the written entries.
+	 * Without an ACL entry, 1 list never holds 2 connectors with connector names that differ only in upper case and
+	 * lower case, because the connector names of 1 owner differ also in lower case. So each owner shares its connector
+	 * with all OpenCelium users of the tenant through the share endpoint, and a third OpenCelium user lists them.
 	 * <p>
 	 * The owner with the higher username is stored first and makes its connector {@code Desk} first. Then the owner with
 	 * the lower username is stored and makes {@code desk}. The connector key is random, so the test then gives the lower
@@ -219,17 +227,95 @@ class ConnectorListTest {
 		List<Listed> keyed = withTheKeysInBinaryOrder(madeUpperCaseDesk, madeLowerCaseDesk);
 		Listed upperCaseDesk = keyed.get(0);
 		Listed lowerCaseDesk = keyed.get(1);
-		shareWithEachUser(upperCaseDesk.key());
-		shareWithEachUser(lowerCaseDesk.key());
-		LoggedInUser lister = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
-		assertThat(ConnectorRequests.read(mvc, lister.sessionJwt(), upperCaseDesk.key()))
-			.as("the read of the shared connector Desk").hasStatusOk();
-		assertThat(ConnectorRequests.read(mvc, lister.sessionJwt(), lowerCaseDesk.key()))
-			.as("the read of the shared connector desk").hasStatusOk();
+		share(higher, upperCaseDesk.key(), InvokerRequests.shareWithEveryoneBody(VIEW));
+		share(lower, lowerCaseDesk.key(), InvokerRequests.shareWithEveryoneBody(VIEW));
+		Lister lister = aLister();
 
 		MvcTestResult list = ConnectorRequests.list(mvc, lister.sessionJwt());
 
-		assertEntries("the list of the third OpenCelium user", list, lowerCaseDesk, upperCaseDesk);
+		assertEntries("the list of the third OpenCelium user", list, lowerCaseDesk.withAccess(VIEW),
+				upperCaseDesk.withAccess(VIEW));
+	}
+
+	/** The owner shares the connector with the lister at {@code execute}: the lister can use it, not change it. */
+	@Test
+	void listGivesExecuteInAccessWhenTheListerHasAnEntryExecute() throws JSONException {
+		Owner owner = anOwner();
+		Lister ben = aLister();
+		Listed desk = make(owner, "Desk Prod");
+		share(owner, desk.key(), InvokerRequests.shareBody(ben.username(), EXECUTE));
+
+		MvcTestResult list = ConnectorRequests.list(mvc, ben.sessionJwt());
+
+		assertEntries("the list of the user with the entry execute", list, desk.withAccess(EXECUTE));
+	}
+
+	/**
+	 * The owner makes 2 connectors and shares only {@code Desk Prod} with the lister. The case {@code execute} is
+	 * {@link #listGivesExecuteInAccessWhenTheListerHasAnEntryExecute()}.
+	 *
+	 * @param level the access level of the ACL entry for the lister
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "view", "edit", "delete", "admin" })
+	void listGivesTheSharedConnectorWithTheLevelOfTheEntryInAccessWhenTheListerHasAnEntry(String level)
+			throws JSONException {
+		Owner owner = anOwner();
+		Lister ben = aLister();
+		Listed prod = make(owner, "Desk Prod");
+		make(owner, "Desk Lab");
+		share(owner, prod.key(), InvokerRequests.shareBody(ben.username(), level));
+
+		MvcTestResult list = ConnectorRequests.list(mvc, ben.sessionJwt());
+
+		assertEntries("the list of the user with the entry " + level, list, prod.withAccess(level));
+	}
+
+	/**
+	 * The owner shares the connector with all OpenCelium users of the tenant, an ACL entry that accepts {@code delete}
+	 * or lower, and a new OpenCelium user lists. The owner keeps {@code admin} in its own list.
+	 *
+	 * @param level the access level of the ACL entry for all OpenCelium users
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "view", "execute", "edit", "delete" })
+	void listGivesTheSharedConnectorWithTheLevelOfTheEntryInAccessWhenTheEntryIsForAllOpenCeliumUsers(String level)
+			throws JSONException {
+		Owner owner = anOwner();
+		Lister ben = aLister();
+		Listed desk = make(owner, "Desk Prod");
+		share(owner, desk.key(), InvokerRequests.shareWithEveryoneBody(level));
+
+		MvcTestResult list = ConnectorRequests.list(mvc, ben.sessionJwt());
+		MvcTestResult listOfTheOwner = ConnectorRequests.list(mvc, owner.sessionJwt());
+
+		assertEntries("the list of a user with the entry " + level + " for all OpenCelium users", list,
+				desk.withAccess(level));
+		assertEntries("the list of the owner", listOfTheOwner, desk);
+	}
+
+	/**
+	 * The owner shares the connector with the lister first and with all OpenCelium users second. In the first case the
+	 * entry for all OpenCelium users is higher, in the second case the entry for the lister is higher, and it is also
+	 * the earlier share.
+	 *
+	 * @param userLevel     the access level of the ACL entry for the lister
+	 * @param everyoneLevel the access level of the ACL entry for all OpenCelium users
+	 * @param higherLevel   the higher of the 2 access levels
+	 */
+	@ParameterizedTest(name = "entry {0}, entry for all OpenCelium users {1}")
+	@CsvSource({ "view, edit, edit", "delete, execute, delete" })
+	void listGivesTheHigherLevelInAccessWhenTheListerHasAnEntryAndAnEntryForAllOpenCeliumUsers(String userLevel,
+			String everyoneLevel, String higherLevel) throws JSONException {
+		Owner owner = anOwner();
+		Lister ben = aLister();
+		Listed desk = make(owner, "Desk Prod");
+		share(owner, desk.key(), InvokerRequests.shareBody(ben.username(), userLevel));
+		share(owner, desk.key(), InvokerRequests.shareWithEveryoneBody(everyoneLevel));
+
+		MvcTestResult list = ConnectorRequests.list(mvc, ben.sessionJwt());
+
+		assertEntries("the list of the user with 2 entries", list, desk.withAccess(higherLevel));
 	}
 
 	/**
@@ -252,6 +338,7 @@ class ConnectorListTest {
 			}
 			item.put("invoker", entry.invoker());
 			item.put("owner", entry.owner());
+			item.put("access", entry.access());
 		}
 		JSONAssert.assertEquals(description, expected.toString(), LoginRequests.bodyOf(list),
 				JSONCompareMode.STRICT);
@@ -259,12 +346,18 @@ class ConnectorListTest {
 
 	/**
 	 * Makes a connector of the owner with the connector name, the invoker of the owner and only the necessary values,
-	 * and gives its expected list entry, without a description.
+	 * and gives its expected list entry for the owner, without a description and with {@code admin}.
 	 */
 	private Listed make(Owner owner, String name) {
 		String key = ConnectorRequests.keyOf(ConnectorRequests.make(mvc, owner.sessionJwt(),
 				ConnectorRequests.body(name, owner.invokerKey(), Map.of("apiKey", secretValue())).toString()));
-		return new Listed(key, name, null, owner.invokerKey(), owner.username());
+		return new Listed(key, name, null, owner.invokerKey(), owner.username(), ADMIN);
+	}
+
+	/** A change of 1 ACL entry of the connector by its owner, through the share endpoint, which must succeed. */
+	private void share(Owner owner, String key, String body) {
+		assertThat(ConnectorRequests.share(mvc, owner.sessionJwt(), key, body)).as("the share %s", body)
+			.hasStatusOk();
 	}
 
 	/**
@@ -290,22 +383,10 @@ class ConnectorListTest {
 		return List.of(first.withKey(lowerKey), second.withKey(higherKey));
 	}
 
-	/** Adds 1 ACL entry with the access level view for each OpenCelium user of the tenant to the stored connector. */
-	private void shareWithEachUser(String key) {
-		Document entry = new Document(StoredAclForm.KIND, SubjectKind.EVERYONE.stored()).append(StoredAclForm.LEVEL,
-				StoredAclForm.storedLevel(AccessLevel.VIEW));
-		long changed = mongo.getCollection(CONNECTORS)
-			.updateOne(new Document("_id", key), new Document("$push", new Document(StoredAclForm.ACL, entry)))
-			.getModifiedCount();
-		assertThat(changed).as("the stored connectors with the new ACL entry").isEqualTo(1L);
-	}
-
 	/** A new OpenCelium user, logged in, with the username that the database holds and its connector invoker. */
 	private Owner anOwner() {
 		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
-		UserDocument stored = mongo.findById(user.userId(), UserDocument.class);
-		assertThat(stored).as("the stored user").isNotNull();
-		return new Owner(user.sessionJwt(), stored.username(), uploadTheConnectorInvoker(user.sessionJwt()));
+		return new Owner(user.sessionJwt(), usernameOf(user), uploadTheConnectorInvoker(user.sessionJwt()));
 	}
 
 	/** A new OpenCelium user with the username, stored now and logged in, with its connector invoker. */
@@ -322,6 +403,19 @@ class ConnectorListTest {
 	private Owner theTenantAdmin() {
 		String sessionJwt = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		return new Owner(sessionJwt, SetupContext.DEFAULT_ADMIN_USERNAME, uploadTheConnectorInvoker(sessionJwt));
+	}
+
+	/** A new OpenCelium user without a connector and without a role, logged in, with its username. */
+	private Lister aLister() {
+		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		return new Lister(user.sessionJwt(), usernameOf(user));
+	}
+
+	/** The username of the OpenCelium user as the database holds it now. */
+	private String usernameOf(LoggedInUser user) {
+		UserDocument stored = mongo.findById(user.userId(), UserDocument.class);
+		assertThat(stored).as("the stored user").isNotNull();
+		return stored.username();
 	}
 
 	/** Uploads {@link InvokerFiles#connectorExample()} for the OpenCelium user and gives its invoker key. */
@@ -354,6 +448,21 @@ class ConnectorListTest {
 	}
 
 	/**
+	 * An OpenCelium user who lists the connectors that are shared with it.
+	 *
+	 * @param sessionJwt the session JWT of its login
+	 * @param username   its username, which a share names
+	 */
+	private record Lister(String sessionJwt, String username) {
+
+		@Override
+		public String toString() {
+			return "Lister[username=" + username + "]";
+		}
+
+	}
+
+	/**
 	 * The expected list entry of 1 connector.
 	 *
 	 * @param key         the connector key
@@ -361,12 +470,18 @@ class ConnectorListTest {
 	 * @param description the description, or {@code null}
 	 * @param invoker     the invoker key
 	 * @param owner       the username of the owner
+	 * @param access      the access level of the OpenCelium user who lists, in lower case
 	 */
-	private record Listed(String key, String name, String description, String invoker, String owner) {
+	private record Listed(String key, String name, String description, String invoker, String owner, String access) {
 
 		/** The same entry with another connector key. */
 		Listed withKey(String newKey) {
-			return new Listed(newKey, name, description, invoker, owner);
+			return new Listed(newKey, name, description, invoker, owner, access);
+		}
+
+		/** The same entry for an OpenCelium user who lists with another access level. */
+		Listed withAccess(String level) {
+			return new Listed(key, name, description, invoker, owner, level);
 		}
 
 	}

@@ -16,4 +16,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. As the admin, share a connector with all OpenCelium users at `view`. 2. As Ben, list the connectors; the entry shows `view`. 3. As Ben, list with `all=true`; the status code is 403. 4. As the admin, list with `all=true`; each connector shows `admin`.
 - **Size:** the field `access` of a list entry, and the list endpoint with `all=true` and the rule "tenant admin"
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
