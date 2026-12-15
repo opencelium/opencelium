@@ -1,11 +1,11 @@
-package io.opencelium.core.invoker.edit;
+package io.opencelium.core.config;
 
 /**
  * The header {@code If-Match} of a change, as the revision number that the HTTP client read. The comparison is strong:
  * only an entity tag without the prefix {@code W/} whose text is the written form of a revision number, for example
  * {@code "8"}, names a revision number.
  */
-sealed interface IfMatch {
+public sealed interface IfMatch {
 
 	/**
 	 * @param header the value of the header {@code If-Match}; {@code null} when the request has no such header

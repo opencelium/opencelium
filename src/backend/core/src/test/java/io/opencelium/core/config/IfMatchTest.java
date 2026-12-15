@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker.edit;
+package io.opencelium.core.config;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

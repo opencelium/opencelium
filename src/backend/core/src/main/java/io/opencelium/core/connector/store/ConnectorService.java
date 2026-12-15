@@ -27,6 +27,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ShownValues;

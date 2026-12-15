@@ -28,6 +28,9 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
+import io.opencelium.core.connector.shared.ConnectorBodyLimitAdvice;
+import io.opencelium.core.connector.shared.ConnectorError;
+import io.opencelium.core.connector.shared.ConnectorResponse;
 
 /**
  * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
@@ -40,10 +43,10 @@ import io.opencelium.core.config.ApiProblem;
  * <p>
  * The make takes the JSON body of the body table and gives the status code 201, the read form of the new connector,
  * and the revision number 1 in the header {@code ETag}. A body that core cannot read, a body above 256 KB and a body
- * with another media type get their response from {@link ConnectorBodyRefusalAdvice}. An unexpected error, also of the
- * form of the response after core kept the connector, gets the error response {@code make-failed}. The log line and the
- * response name no value of the body, because the text of an exception can hold one: the log line holds only the class
- * of the exception.
+ * with another media type get their response from {@code shared.ConnectorBodyRefusalAdvice}. An unexpected error, also
+ * of the form of the response after core kept the connector, gets the error response {@code make-failed}. The log line
+ * and the response name no value of the body, because the text of an exception can hold one: the log line holds only
+ * the class of the exception.
  * <p>
  * The list gives the status code 200 and a JSON array without pages, with 1 entry for each connector that the
  * OpenCelium user owns or that is shared with the user. An entry has the connector key, the connector name, the

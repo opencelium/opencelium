@@ -1,4 +1,4 @@
-package io.opencelium.core.connector.store;
+package io.opencelium.core.connector.shared;
 
 import java.util.List;
 import java.util.Map;
@@ -24,7 +24,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Connector", description = "The read form of a connector. Each field is in the body, also a field"
 		+ " with null.")
-record ConnectorResponse(@Schema(description = "The connector key.") String key,
+public record ConnectorResponse(@Schema(description = "The connector key.") String key,
 		@Schema(description = "The connector name.") String name,
 		@Schema(description = "The description of the connector, or null.") String description,
 		@Schema(description = "The invoker key.") String invoker,
@@ -37,7 +37,7 @@ record ConnectorResponse(@Schema(description = "The connector key.") String key,
 		@Schema(description = "The name of each required item of the invoker without a value; empty when each"
 				+ " required item has a value.") List<String> missing) {
 
-	static ConnectorResponse of(ConnectorView view) {
+	public static ConnectorResponse of(ConnectorView view) {
 		return new ConnectorResponse(view.key(), view.name(), view.description(), view.invoker(),
 				view.timeoutSeconds(), view.tlsCertificateCheck(), view.owner(), view.values(), view.missing());
 	}

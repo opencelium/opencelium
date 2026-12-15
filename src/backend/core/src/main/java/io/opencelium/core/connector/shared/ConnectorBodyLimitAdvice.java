@@ -1,4 +1,4 @@
-package io.opencelium.core.connector.store;
+package io.opencelium.core.connector.shared;
 
 import java.io.IOException;
 import java.lang.reflect.Type;
@@ -18,10 +18,10 @@ import io.opencelium.core.config.LimitedBody;
  * {@link LimitedBody} gives the details of a refusal; {@link ConnectorBodyRefusalAdvice} answers it.
  */
 @ControllerAdvice(basePackages = "io.opencelium.core.connector")
-final class ConnectorBodyLimitAdvice extends RequestBodyAdviceAdapter {
+public final class ConnectorBodyLimitAdvice extends RequestBodyAdviceAdapter {
 
 	/** The largest body in bytes: 256 KB. */
-	static final int MAX_BODY_BYTES = 256 * 1024;
+	public static final int MAX_BODY_BYTES = 256 * 1024;
 
 	/** Each body that an endpoint of the connectors reads, whatever its type and its converter. */
 	@Override

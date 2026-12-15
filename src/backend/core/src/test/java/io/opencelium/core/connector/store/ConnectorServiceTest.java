@@ -23,6 +23,8 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.connector.shared.FieldError;
+import io.opencelium.core.connector.shared.FieldProblem;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.connector.values.ValueProblem;

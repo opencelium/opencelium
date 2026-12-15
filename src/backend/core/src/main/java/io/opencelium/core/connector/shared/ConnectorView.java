@@ -1,4 +1,4 @@
-package io.opencelium.core.connector.store;
+package io.opencelium.core.connector.shared;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -19,10 +19,10 @@ import java.util.Map;
  * @param missing             the name of each required item without a value
  * @param revision            the revision number
  */
-record ConnectorView(String key, String name, String description, String invoker, int timeoutSeconds,
+public record ConnectorView(String key, String name, String description, String invoker, int timeoutSeconds,
 		boolean tlsCertificateCheck, String owner, Map<String, String> values, List<String> missing, long revision) {
 
-	ConnectorView {
+	public ConnectorView {
 		values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
 		missing = List.copyOf(missing);
 	}

@@ -2,6 +2,8 @@ package io.opencelium.core.connector.store;
 
 import java.util.List;
 
+import io.opencelium.core.connector.shared.ConnectorView;
+import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.values.ValueError;
 
 /** The result of the make of a connector. Core keeps nothing for each result other than {@link Made}. */
