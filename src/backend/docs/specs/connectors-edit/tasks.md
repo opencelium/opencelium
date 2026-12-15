@@ -22,7 +22,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make 2 connectors, each with a protected value. 2. Delete the first with `DELETE /api/connectors/{key}`: 204. 3. Send `POST /api/connectors/delete` with the second key and an unknown key: 404, and the second connector stays. 4. Send it with the second key only: 204. 5. Read the 2 connectors: 404, and `tenant_secrets` holds none of their secrets.
 - **Size:** approximately 250 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): refuse the delete of an invoker that a connector uses
 - **Criteria:** COE-07, COE-08

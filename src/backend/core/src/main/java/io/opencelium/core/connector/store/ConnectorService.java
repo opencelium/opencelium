@@ -5,6 +5,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -275,6 +276,39 @@ public final class ConnectorService {
 			case ValueChange.Accepted accepted -> writeChange(sender, stored, items.get(), accepted,
 					tlsCertificateCheck, tlsTurnedOff);
 		};
+	}
+
+	/**
+	 * Deletes the connector and then each secret that the deleted connector names. The sender needs the access level
+	 * {@link AccessLevel#DELETE} on the connector.
+	 *
+	 * @param sender the OpenCelium user who deletes the connector
+	 * @param key    the connector key
+	 * @return {@code true} when the service deleted the connector; {@code false} when no connector of the current
+	 *         tenant has the key and when the sender has no access level on it, so that the caller cannot tell the 2
+	 *         cases apart
+	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is
+	 *                                       below {@link AccessLevel#DELETE}; the service deletes nothing
+	 */
+	public boolean delete(UserPrincipal sender, String key) {
+		throw new UnsupportedOperationException("The delete of a connector is not implemented yet.");
+	}
+
+	/**
+	 * Deletes the connectors with the keys, each with its secrets, or none of them. A key that the list names 2 times
+	 * counts 1 time. The service examines each key before the first delete. The sender needs the access level
+	 * {@link AccessLevel#DELETE} on each connector.
+	 *
+	 * @param sender the OpenCelium user who deletes the connectors
+	 * @param keys   the connector keys
+	 * @return the keys that no connector of the current tenant has or that the sender has no access level on, each 1
+	 *         time, in the order of the list; empty when the service deleted each connector
+	 * @throws ResourceAccessDeniedException with the keys of the connectors whose access level for the sender is below
+	 *                                       {@link AccessLevel#DELETE}, each 1 time, in the order of the list; the
+	 *                                       service deletes nothing
+	 */
+	public List<String> deleteMany(UserPrincipal sender, Collection<String> keys) {
+		throw new UnsupportedOperationException("The delete of a list of connectors is not implemented yet.");
 	}
 
 	/**

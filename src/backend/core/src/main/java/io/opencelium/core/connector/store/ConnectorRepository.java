@@ -1,5 +1,6 @@
 package io.opencelium.core.connector.store;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -127,6 +128,33 @@ class ConnectorRepository {
 	Optional<ConnectorDocument> findWithAccessByKey(String userId, String key) {
 		return documents.findOne(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key), access.accessCondition(userId)));
+	}
+
+	/**
+	 * Reads only the fields of a list entry, with the owner and the ACL entries, of the connectors with these keys that
+	 * the access condition of the user matches. A key that no connector has and the key of a connector without an
+	 * access level for the user give nothing. The caller still examines the access level on the access rule of each
+	 * connector that this read gives.
+	 *
+	 * @param userId the ID of the OpenCelium user who deletes
+	 * @param keys   the connector keys
+	 * @return the summary of each matching connector among the keys, in no fixed order
+	 */
+	List<ConnectorSummary> findSummariesWithAccessByKeys(String userId, Collection<String> keys) {
+		throw new UnsupportedOperationException("The read of the connectors of a list is not implemented yet.");
+	}
+
+	/**
+	 * Reads and deletes the connector in 1 operation, only when the user has the access level
+	 * {@link AccessLevel#DELETE} on it.
+	 *
+	 * @param userId the ID of the OpenCelium user who deletes
+	 * @param key    the connector key
+	 * @return the deleted connector, with the secret IDs of its values; nothing when no connector of the current tenant
+	 *         has the key or the user has no access level of at least {@code delete} on it
+	 */
+	Optional<ConnectorDocument> deleteWithAccessByKey(String userId, String key) {
+		throw new UnsupportedOperationException("The delete of a connector is not implemented yet.");
 	}
 
 	/**
