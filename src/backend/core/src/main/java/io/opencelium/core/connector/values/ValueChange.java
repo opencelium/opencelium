@@ -1,5 +1,8 @@
 package io.opencelium.core.connector.values;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +22,19 @@ public sealed interface ValueChange {
 	record Accepted(Map<String, String> publicValues, Map<String, String> newSecrets, Set<String> keptSecrets)
 			implements ValueChange {
 
+		public Accepted {
+			publicValues = Collections.unmodifiableMap(new LinkedHashMap<>(publicValues));
+			newSecrets = Collections.unmodifiableMap(new LinkedHashMap<>(newSecrets));
+			keptSecrets = Collections.unmodifiableSet(new LinkedHashSet<>(keptSecrets));
+		}
+
+		/** Only the counts: a new secret is a credential, a public value can be an address, and a log line can show it. */
+		@Override
+		public String toString() {
+			return "Accepted[publicValues=" + publicValues.size() + ", newSecrets=" + newSecrets.size()
+					+ ", keptSecrets=" + keptSecrets.size() + "]";
+		}
+
 	}
 
 	/**
@@ -27,6 +43,10 @@ public sealed interface ValueChange {
 	 * @param errors 1 error for each item that breaks a rule
 	 */
 	record Refused(List<ValueError> errors) implements ValueChange {
+
+		public Refused {
+			errors = List.copyOf(errors);
+		}
 
 	}
 

@@ -4,10 +4,11 @@ import java.util.List;
 
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.FieldError;
+import io.opencelium.core.connector.values.ValueError;
 
 /**
- * The result of a change of the fields of a connector. Core keeps nothing for each result other than {@link Changed}.
- * The text of a result shows no field of the connector, because a log line can show it.
+ * The result of a change of the fields or of the values of a connector. Core keeps nothing for each result other than
+ * {@link Changed}. The text of a result shows no field of the connector, because a log line can show it.
  */
 sealed interface ChangeResult {
 
@@ -45,6 +46,28 @@ sealed interface ChangeResult {
 		public Invalid {
 			errors = List.copyOf(errors);
 		}
+
+	}
+
+	/**
+	 * A value of the body breaks a value rule of its item, or the change does not give a kept credential again.
+	 *
+	 * @param errors 1 error for each item that breaks a rule
+	 */
+	record InvalidValues(List<ValueError> errors) implements ChangeResult {
+
+		public InvalidValues {
+			errors = List.copyOf(errors);
+		}
+
+	}
+
+	/**
+	 * No invoker of the current tenant has the invoker key of the connector, or the sender has no access level on it.
+	 *
+	 * @param invokerKey the invoker key of the connector
+	 */
+	record InvokerNotFound(String invokerKey) implements ChangeResult {
 
 	}
 

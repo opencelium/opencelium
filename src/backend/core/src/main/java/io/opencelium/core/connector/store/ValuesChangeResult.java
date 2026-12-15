@@ -24,6 +24,10 @@ public sealed interface ValuesChangeResult {
 	 */
 	record Invalid(List<ValueError> errors) implements ValuesChangeResult {
 
+		public Invalid {
+			errors = List.copyOf(errors);
+		}
+
 	}
 
 	/**

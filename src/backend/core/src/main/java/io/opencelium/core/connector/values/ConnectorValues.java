@@ -22,6 +22,10 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * storage, also when the item was public at the make, so that no stored text of an item that the invoker now protects
  * leaves core. It shows no value of an item that is private now or that the invoker no longer has, and it names each
  * required item without a value.
+ * <p>
+ * A change of the values merges the body into the stored values and applies the value rules to all values after the
+ * merge. It then applies the rule of a kept credential, so a change by an OpenCelium user who is not the owner cannot
+ * keep a credential for a new address. The result says where core keeps each value, and it gives no secret ID.
  */
 @Component
 public final class ConnectorValues {
@@ -86,7 +90,13 @@ public final class ConnectorValues {
 	 */
 	public ValueChange change(List<InvokerItem> items, StoredValues stored, Map<String, ?> body, boolean owner,
 			boolean tlsTurnedOff) {
-		throw new UnsupportedOperationException();
+		ValueChange applied = ChangeRules.apply(items, stored, body);
+		if (!(applied instanceof ValueChange.Accepted accepted)) {
+			return applied;
+		}
+		List<ValueError> missing = KeptCredential.missing(items, stored, body, accepted.publicValues(), owner,
+				tlsTurnedOff);
+		return missing.isEmpty() ? accepted : new ValueChange.Refused(missing);
 	}
 
 	/**
@@ -118,8 +128,12 @@ public final class ConnectorValues {
 		return new ShownValues(shown, missing);
 	}
 
-	/** @return the rule that the value of the item breaks; {@code null} when the value obeys the rules */
-	private static ValueProblem problemOf(InvokerItem item, Object value) {
+	/**
+	 * The rules of the body entry of an item that the invoker has, which a make and a change share.
+	 *
+	 * @return the rule that the value of the item breaks; {@code null} when the value obeys the rules
+	 */
+	static ValueProblem problemOf(InvokerItem item, Object value) {
 		if (item.access() == ItemAccess.PRIVATE) {
 			return ValueProblem.PRIVATE_ITEM;
 		}

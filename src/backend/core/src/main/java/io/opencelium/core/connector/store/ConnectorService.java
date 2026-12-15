@@ -32,6 +32,8 @@ import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ShownValues;
+import io.opencelium.core.connector.values.StoredValues;
+import io.opencelium.core.connector.values.ValueChange;
 import io.opencelium.core.connector.values.ValueCheck;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.invoker.items.InvokerItem;
@@ -40,7 +42,7 @@ import io.opencelium.core.user.UsernameLookup;
 
 /**
  * The connectors of an OpenCelium user: the make of a connector from an invoker, the read of 1 connector, the list of
- * the connectors, and the change of the fields of a connector.
+ * the connectors, and the change of the fields and of the values of a connector.
  * <p>
  * A make examines the body against the body table, reads the items of the invoker for the OpenCelium user, and
  * examines the values against the value rules. Only a body without an error reaches the writes. The writes go in 1
@@ -81,8 +83,22 @@ import io.opencelium.core.user.UsernameLookup;
  * connector again with the same access condition, to tell a connector that is gone or no longer open to the sender
  * from another revision number.
  * <p>
- * The operations {@link #readForChange} and {@link #changeFields} are public, because the part {@code edit} uses them.
- * The other operations are for the endpoints of this part.
+ * The change of the values and of the TLS certificate check is complete in 1 call. It reads the connector with the
+ * access level {@code edit}, compares the revision number, reads the items of the invoker for the sender, and examines
+ * the values and the rule of a kept credential before it writes anything. The writes go in 1 order: each new secret,
+ * then 1 conditional update with the access condition and the revision number, then the delete of each secret that the
+ * stored values name and the new values do not keep. So a connector never names a secret that core deleted, and a
+ * refused or overtaken change keeps no new secret. A secret write that fails, or an update that matches nothing,
+ * deletes the new secrets of the change and no old secret. A delete of an old secret that fails after the update
+ * leaves the change kept: the connector no longer names that secret, so core only writes 1 warning with the connector
+ * key and the number of secrets that it could not delete, never a secret ID or the text of the failure. A change that
+ * turns the TLS certificate check off writes 1 warning after the update, with the connector key, the connector name
+ * and the usernames of the owner and of the sender, in the same form as the warning of a make. A change that core
+ * stops between the last secret write and the update, for example by a crash, leaves ciphertexts that no connector
+ * refers to, as a make does. The change decrypts no secret.
+ * <p>
+ * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues} and {@link #invokerOpenTo} are
+ * public, because the part {@code edit} uses them. The other operations are for the endpoints of this part.
  */
 @Service
 public final class ConnectorService {
@@ -230,7 +246,7 @@ public final class ConnectorService {
 	 * @param sender              the OpenCelium user who changes the connector
 	 * @param key                 the connector key
 	 * @param revision            the revision number that the caller read
-	 * @param values              the field {@code values} of the body by item name, as the JSON form gives them: a
+	 * @param body                the field {@code values} of the body by item name, as the JSON form gives them: a
 	 *                            {@link String} for a text, {@code null} to remove the value, and each other value
 	 *                            breaks a rule
 	 * @param tlsCertificateCheck the TLS certificate check after the change
@@ -238,9 +254,38 @@ public final class ConnectorService {
 	 * @throws ResourceAccessDeniedException when the access level of the sender on the connector is below
 	 *                                       {@link AccessLevel#EDIT}
 	 */
-	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> values,
+	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> body,
 			boolean tlsCertificateCheck) {
-		throw new UnsupportedOperationException();
+		Optional<ConnectorDocument> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
+		if (found.isEmpty()) {
+			return new ValuesChangeResult.NotFound();
+		}
+		ConnectorDocument stored = found.get();
+		if (stored.revision() != revision) {
+			return new ValuesChangeResult.RevisionMismatch();
+		}
+		Optional<List<InvokerItem>> items = invokerItems.itemsForView(sender.userId(), stored.invoker());
+		if (items.isEmpty()) {
+			return new ValuesChangeResult.InvokerNotFound(stored.invoker());
+		}
+		boolean owner = sender.userId().equals(stored.owner());
+		boolean tlsTurnedOff = stored.tlsCertificateCheck() && !tlsCertificateCheck;
+		return switch (values.change(items.get(), storedValuesOf(stored), body, owner, tlsTurnedOff)) {
+			case ValueChange.Refused refused -> new ValuesChangeResult.Invalid(refused.errors());
+			case ValueChange.Accepted accepted -> writeChange(sender, stored, items.get(), accepted,
+					tlsCertificateCheck, tlsTurnedOff);
+		};
+	}
+
+	/**
+	 * @param sender     the OpenCelium user who changes the values of a connector of the invoker
+	 * @param invokerKey the invoker key of the connector
+	 * @return {@code true} when an invoker of the current tenant has the key and the sender has the access level
+	 *         {@code view} on it; {@code false} for a key that no invoker has and for an invoker without an access
+	 *         level for the sender, so that the caller cannot tell the 2 cases apart
+	 */
+	public boolean invokerOpenTo(UserPrincipal sender, String invokerKey) {
+		return invokerItems.itemsForView(sender.userId(), invokerKey).isPresent();
 	}
 
 	/**
@@ -298,6 +343,16 @@ public final class ConnectorService {
 	 */
 	private ConnectorView viewOf(ConnectorDocument stored) {
 		String username = ownerUsername(users.usernamesOf(Set.of(stored.owner())), stored.owner());
+		StoredValues storedValues = storedValuesOf(stored);
+		ShownValues shown = values.show(invokerItems.itemsForConnectorRead(stored.invoker()), storedValues.texts(),
+				storedValues.secretItems());
+		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
+				stored.timeoutSeconds(), stored.tlsCertificateCheck(), username, shown.values(), shown.missing(),
+				stored.revision());
+	}
+
+	/** The stored values of the connector: the text of each public value and the item of each secret. */
+	private static StoredValues storedValuesOf(ConnectorDocument stored) {
 		Map<String, String> texts = new LinkedHashMap<>();
 		Set<String> secretItems = new LinkedHashSet<>();
 		for (StoredValue value : stored.values()) {
@@ -308,10 +363,7 @@ public final class ConnectorService {
 				texts.put(value.item(), value.text());
 			}
 		}
-		ShownValues shown = values.show(invokerItems.itemsForConnectorRead(stored.invoker()), texts, secretItems);
-		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
-				stored.timeoutSeconds(), stored.tlsCertificateCheck(), username, shown.values(), shown.missing(),
-				stored.revision());
+		return new StoredValues(texts, secretItems);
 	}
 
 	/**
@@ -325,6 +377,101 @@ public final class ConnectorService {
 			throw new IllegalStateException("The owner of the connector is no user of the current tenant.");
 		}
 		return username;
+	}
+
+	/**
+	 * Writes the new secrets, then the connector, and then deletes the old secrets that the connector no longer names.
+	 * The usernames are read before the first write, so a failure of the lookup leaves nothing behind.
+	 */
+	private ValuesChangeResult writeChange(UserPrincipal sender, ConnectorDocument stored, List<InvokerItem> items,
+			ValueChange.Accepted accepted, boolean tlsCertificateCheck, boolean tlsTurnedOff) {
+		Map<String, String> usernames = users.usernamesOf(Set.copyOf(List.of(stored.owner(), sender.userId())));
+		String ownerUsername = ownerUsername(usernames, stored.owner());
+		String senderUsername = usernames.get(sender.userId());
+		if (tlsTurnedOff && senderUsername == null) {
+			throw new IllegalStateException("The sender of the change is no user of the current tenant.");
+		}
+		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
+		stored.values()
+			.stream()
+			.filter(value -> value.secretId() != null)
+			.forEach(value -> secretIdsByItem.put(value.item(), value.secretId()));
+		List<SecretReference> written = new ArrayList<>();
+		boolean updated;
+		try {
+			List<StoredValue> changed = new ArrayList<>();
+			accepted.publicValues().forEach((item, text) -> changed.add(new StoredValue(item, text, null)));
+			accepted.keptSecrets().forEach(item -> changed.add(new StoredValue(item, null, secretIdsByItem.get(item))));
+			accepted.newSecrets().forEach((item, value) -> {
+				SecretReference reference = storeSecret(sender.tenantId(), value);
+				written.add(reference);
+				changed.add(new StoredValue(item, null, reference.id()));
+			});
+			updated = connectors.updateValues(sender.userId(), stored.id(), stored.revision(), changed,
+					tlsCertificateCheck);
+		}
+		catch (RuntimeException failure) {
+			try {
+				deleteSecrets(written);
+			}
+			catch (RuntimeException cleanup) {
+				failure.addSuppressed(cleanup);
+			}
+			throw failure;
+		}
+		if (!updated) {
+			deleteSecrets(written);
+			// Throws when the access level of the sender dropped below edit after the read.
+			return findWithLevel(sender.userId(), stored.id(), AccessLevel.EDIT).isPresent()
+					? new ValuesChangeResult.RevisionMismatch() : new ValuesChangeResult.NotFound();
+		}
+		if (tlsTurnedOff) {
+			log.warn("The OpenCelium user " + TerminalText.printable(senderUsername)
+					+ " turned off the TLS certificate check of the connector " + stored.id() + " with the name \""
+					+ quotable(stored.name()) + "\" of the OpenCelium user " + TerminalText.printable(ownerUsername)
+					+ ": it does not check the TLS certificate of the external system now.");
+		}
+		deleteReplacedSecrets(stored, secretIdsByItem, accepted.keptSecrets(), sender.tenantId());
+		return new ValuesChangeResult.Changed(changedForm(stored, ownerUsername, items, accepted, tlsCertificateCheck));
+	}
+
+	/**
+	 * Deletes each stored secret whose item the change does not keep, each also after a delete that fails: the connector
+	 * no longer names these secrets, so a failure leaves only a ciphertext that nothing reads. The warning has the
+	 * connector key and the number of failures, and neither a secret ID nor the text of a failure, which can hold one.
+	 */
+	private void deleteReplacedSecrets(ConnectorDocument stored, Map<String, String> secretIdsByItem,
+			Set<String> keptItems, TenantId tenant) {
+		int failed = 0;
+		for (Map.Entry<String, String> secret : secretIdsByItem.entrySet()) {
+			if (keptItems.contains(secret.getKey())) {
+				continue;
+			}
+			try {
+				secrets.delete(new SecretReference(tenant, secret.getValue()));
+			}
+			catch (RuntimeException deleteFailed) {
+				failed++;
+			}
+		}
+		if (failed > 0) {
+			log.warn("The connector " + stored.id() + " has the new values, and core could not delete " + failed
+					+ " of its old secrets from the secret storage.");
+		}
+	}
+
+	/**
+	 * The read form of the connector after the change: the public values as they are and {@code ****} for each value in
+	 * the secret storage, with the next revision number. A change that obeys the value rules leaves no item missing.
+	 */
+	private ConnectorView changedForm(ConnectorDocument stored, String username, List<InvokerItem> items,
+			ValueChange.Accepted accepted, boolean tlsCertificateCheck) {
+		Set<String> secretItems = new LinkedHashSet<>(accepted.keptSecrets());
+		secretItems.addAll(accepted.newSecrets().keySet());
+		ShownValues shown = values.show(items, accepted.publicValues(), secretItems);
+		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
+				stored.timeoutSeconds(), tlsCertificateCheck, username, shown.values(), shown.missing(),
+				stored.revision() + 1);
 	}
 
 	/** Writes the secrets, then the connector, and gives the read form of the new connector. */

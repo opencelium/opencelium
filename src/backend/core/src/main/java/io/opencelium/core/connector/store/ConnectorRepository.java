@@ -23,8 +23,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * list carries the list condition of the access control, the connectors that the user owns and the connectors with an
  * ACL entry for the user or for each OpenCelium user, also for the tenant admin. It reads only the fields of a list
  * entry, so that the values of the connectors stay in the database, and the database orders the connectors by name
- * key, which is the order of the connector names, not case-sensitive. The change of the fields is 1 conditional update
- * with the access condition and the revision number, so a change that another write overtakes matches nothing.
+ * key, which is the order of the connector names, not case-sensitive. The change of the fields and the change of the
+ * values are each 1 conditional update with the access condition and the revision number, so a change that another
+ * write overtakes matches nothing.
  */
 @Repository
 class ConnectorRepository {
@@ -103,7 +104,14 @@ class ConnectorRepository {
 	 */
 	boolean updateValues(String userId, String key, long revision, List<ConnectorDocument.StoredValue> values,
 			boolean tlsCertificateCheck) {
-		throw new UnsupportedOperationException();
+		Update change = new Update().set(ConnectorDocument.VALUES, values)
+			.set(ConnectorDocument.TLS_CERTIFICATE_CHECK, tlsCertificateCheck)
+			.set(ConnectorDocument.REVISION, revision + 1);
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EDIT),
+						where(ConnectorDocument.REVISION).is(revision)),
+				change) > 0;
 	}
 
 	/**

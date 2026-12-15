@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** COE-01, COE-02, COE-05, COE-09. **Status:** done
 
 ## Task 2: feat(core): change the values of a connector
-- **Criteria:** COE-03, COE-04, COE-05, COE-09. This task writes the tests of COE-05 and COE-09 for the change of the values.
-- **Read:** plan: Approach, Modules and packages, decisions 1, 2, 5, Interfaces and contracts, Risks; architecture: 6.4, 6.5, decisions 13, 24, 30, 33, 44, 45
-- **Function:** The owner or the tenant admin changes the values and `tlsCertificateCheck` of a connector, and the secret storage keeps only the current secrets. The PR adds the record of plan decision 1.
-- **Tests:** ChangeRulesTest (unit), KeptCredentialTest (unit), ConnectorServiceTest (unit), ConnectorValuesChangeTest (full application)
-- **Hand test:** 1. As a second OpenCelium user, make a connector with a protected token. 2. As the admin, change a public value without the token: 400 names the token item. 3. Send the same change with a new token: 200. 4. Count the secrets of the tenant in `tenant_secrets`: the old secret is gone. 5. Read the connector: the token shows `****`.
-- **Size:** approximately 400 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** COE-03, COE-04, COE-05, COE-09. **Status:** done
 
 ## Task 3: feat(core): delete one connector or a list of connectors
 - **Criteria:** COE-06, COE-09. This task writes the tests of COE-09 for the 2 deletes.

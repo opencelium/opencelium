@@ -52,6 +52,10 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String TIMEOUT_SECONDS = "timeoutSeconds";
 
+	static final String TLS_CERTIFICATE_CHECK = "tlsCertificateCheck";
+
+	static final String VALUES = "values";
+
 	static final String REVISION = "revision";
 
 	ConnectorDocument {
