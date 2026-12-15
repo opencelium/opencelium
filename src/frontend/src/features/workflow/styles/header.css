@@ -85,6 +85,27 @@
   position: relative;
 }
 
+/* The command palette here matches the 32px header buttons beside it; elsewhere
+   (the sidebar) it keeps its own size. */
+.headerActions [cmdk-root] {
+  height: 32px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+}
+
+.headerActions [cmdk-input] {
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: 13px;
+}
+
+.headerActions .cmdk-loading {
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+}
+
 .headerActionsDivider {
   width: 1px;
   height: 20px;
