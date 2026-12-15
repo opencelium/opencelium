@@ -19,6 +19,7 @@ export default function CoreSettingsPage() {
     const [settings, setSettings] = useState<Settings>()
     const [grouped, setGrouped] = useState(false)
     const [templates, setTemplates] = useState<SettingsTemplates>({})
+    const [templatesFailed, setTemplatesFailed] = useState(false)
     const [directories, setDirectories] = useState<LdapDirectory[]>([])
     const [changes, setChanges] = useState<Record<string, unknown>>({})
     const [providers, setProviders] = useState<Provider[]>([])
@@ -41,30 +42,38 @@ export default function CoreSettingsPage() {
             ])))
         } else notifyError(t('settings.failed'))
     }, [t])
-    const apply = useCallback((response: SettingsResponse, templateData: SettingsTemplates) => {
+    const apply = useCallback((response: SettingsResponse, templateData: SettingsTemplates, templateLoadFailed: boolean) => {
         const data = normalizeSettings(response)
         setGrouped(!Object.keys(response).some(key => key.includes('.')))
         setSettings(data)
         setTemplates(templateData)
+        setTemplatesFailed(templateLoadFailed)
         setProviders((data['oidc.providers']?.value as Provider[] ?? []).map(provider => ({ ...provider, 'client-secret': undefined })))
         setDirectories((data['ldap.directories']?.value as LdapDirectory[] ?? []).map(directory => ({ ...directory, 'bind-password': undefined })))
         setChanges({}); setErrors({}); setLoadFailed(false)
     }, [])
     const fetchSettings = useCallback(async () => {
         const response = await coreRequest<SettingsResponse>('/settings')
-        const templateData = Object.hasOwn(response, 'ldap') || Object.hasOwn(response, 'ldap.directories')
-            ? await coreRequest<SettingsTemplates>('/settings/templates') : {}
-        return { response, templateData }
+        if (Object.hasOwn(response, 'ldap') || Object.hasOwn(response, 'ldap.directories')) {
+            try {
+                const templateData = await coreRequest<SettingsTemplates>('/settings/templates')
+                return { response, templateData, templateLoadFailed: false }
+            } catch (error) {
+                if (error instanceof ApiFetchError && error.status === 401) throw error
+                return { response, templateData: {}, templateLoadFailed: true }
+            }
+        }
+        return { response, templateData: {}, templateLoadFailed: false }
     }, [])
     const load = useCallback(async () => {
-        const { response, templateData } = await fetchSettings()
-        apply(response, templateData)
+        const { response, templateData, templateLoadFailed } = await fetchSettings()
+        apply(response, templateData, templateLoadFailed)
     }, [apply, fetchSettings])
     useEffect(() => {
         if (!admin) return
         let active = true
-        void fetchSettings().then(({ response, templateData }) => {
-            if (active) apply(response, templateData)
+        void fetchSettings().then(({ response, templateData, templateLoadFailed }) => {
+            if (active) apply(response, templateData, templateLoadFailed)
         }).catch(error => {
             if (!active) return
             setLoadFailed(true)
@@ -141,7 +150,8 @@ export default function CoreSettingsPage() {
                 <Button data-testid="provider-add" onClick={() => { const next = [...providers, { id: '', 'display-name': '', 'issuer-url': '', 'client-id': '', 'email-link': false }]; setProviders(next); setChanges(previous => ({ ...previous, 'oidc.providers': next })) }}>{t('settings.add')}</Button>
                 <Button data-testid="providers-reset" onClick={() => { setProviders([]); setChanges(previous => ({ ...previous, 'oidc.providers': null })) }}>{t('settings.reset')}</Button>
             </Space>
-            {settings['ldap.directories'] && templates.ldap?.directories && <LdapDirectoriesSection directories={directories} template={templates.ldap.directories} errors={errors} disabled={busy} onChange={next => {
+            {templatesFailed && <Alert data-testid="ldap-templates-error" type="warning" title={t('settings.ldap.templatesFailed')} />}
+            {settings['ldap.directories'] && templates.ldap?.directories && <LdapDirectoriesSection directories={directories} originals={settings['ldap.directories'].value as LdapDirectory[]} template={templates.ldap.directories} errors={errors} disabled={busy} onChange={next => {
                 setDirectories(next ?? [])
                 setChanges(previous => ({ ...previous, 'ldap.directories': next }))
             }} />}

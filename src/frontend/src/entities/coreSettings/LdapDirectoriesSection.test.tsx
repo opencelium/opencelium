@@ -44,6 +44,9 @@ describe('LDAP settings', () => {
         expect(screen.getByTestId(path('server-urls', 1))).toHaveAttribute('placeholder', 'ldaps://example.test:636')
         expect(screen.getByTestId(path('timeout-seconds', 1))).toHaveValue('7')
         expect(screen.getByTestId(path('timeout-seconds', 1))).toHaveAttribute('placeholder', '9')
+        expect(screen.getByTestId('ldap-directory-0')).toHaveTextContent('settings.ldap.keepPassword')
+        expect(screen.getByTestId('ldap-directory-1')).toHaveTextContent('settings.ldap.newPassword')
+        expect(screen.getByTestId('ldap-directory-1')).not.toHaveTextContent('settings.ldap.keepPassword')
     })
     it('disables adding at the template maximum and shows the limit', async () => {
         render(<CoreSettingsPage />)
@@ -172,13 +175,82 @@ describe('LDAP settings', () => {
         await screen.findByTestId('settings-access-denied')
         expect(screen.queryByTestId('ldap-directories')).not.toBeInTheDocument()
     })
-    it('shows a load failure when templates cannot be loaded', async () => {
-        vi.mocked(coreRequest).mockImplementation(async url => { if (url === '/settings/templates') throw new Error('Offline'); return response })
+    it.each(['offline', 'forbidden'])('keeps broker and OIDC editable when templates fail (%s)', async failure => {
+        const provider = { id: 'example', 'display-name': 'Example', 'issuer-url': 'https://example.test', 'client-id': 'client', 'email-link': false }
+        vi.mocked(coreRequest).mockImplementation(async url => {
+            if (url === '/settings/templates') throw failure === 'forbidden' ? new ApiFetchError('Forbidden', { status: 403 }) : new Error('Offline')
+            return { ...response, oidc: { providers: [provider] } }
+        })
+        render(<CoreSettingsPage />)
+        expect(await screen.findByTestId('ldap-templates-error')).toHaveTextContent('settings.ldap.templatesFailed')
+        expect(screen.queryByTestId('settings-load-error')).not.toBeInTheDocument()
+        expect(screen.queryByTestId('ldap-directories')).not.toBeInTheDocument()
+        fireEvent.change(screen.getByTestId('broker.port'), { target: { value: '6000' } })
+        fireEvent.change(screen.getByTestId('oidc.providers[0].display-name'), { target: { value: 'Renamed' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()[0]?.[2]).toEqual({ broker: { port: 6000 }, oidc: { providers: [{ ...provider, 'display-name': 'Renamed' }] } }))
+        await waitFor(() => expect(screen.getByTestId('settings-save')).toBeDisabled())
+        expect(screen.getByTestId('core-settings')).toBeInTheDocument()
+    })
+    it('does not treat an ended session as an optional templates failure', async () => {
+        vi.mocked(coreRequest).mockImplementation(async url => {
+            if (url === '/settings/templates') throw new ApiFetchError('Session ended', { status: 401 })
+            return response
+        })
         render(<CoreSettingsPage />)
         expect(await screen.findByTestId('settings-load-error')).toBeInTheDocument()
+        expect(screen.queryByTestId('ldap-templates-error')).not.toBeInTheDocument()
+    })
+    it('filters blank URL lines in the saved request without requiring a new password', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('server-urls')), { target: { value: 'ldaps://directory.test:636\n\n  \n' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()).toHaveLength(1))
+        const saved = (patchCalls()[0]?.[2] as typeof response).ldap.directories[0]!
+        expect(saved['server-urls']).toEqual(directory['server-urls'])
+        expect(Object.hasOwn(saved, 'bind-password')).toBe(false)
+    })
+    it('reports plain LDAP policy on the URL field before sending', async () => {
+        render(<CoreSettingsPage />)
+        fireEvent.change(await screen.findByTestId(path('server-urls')), { target: { value: 'ldap://directory.test' } })
+        fireEvent.change(screen.getByTestId(path('bind-password')), { target: { value: 'test-secret' } })
+        fireEvent.click(screen.getByTestId('settings-save'))
+        expect(await screen.findByText('settings.ldap.plainLdapRequired')).toBeInTheDocument()
+        expect(patchCalls()).toHaveLength(0)
+        fireEvent.click(screen.getByTestId(path('plain-ldap')))
+        fireEvent.click(screen.getByTestId('settings-save'))
+        await waitFor(() => expect(patchCalls()).toHaveLength(1))
     })
 })
 describe('LDAP validation', () => {
+    it.each([false, true])('rejects mixed protocols even when plain LDAP is allowed=%s', allowed => {
+        const item = { ...directory, 'bind-password': 'test-secret', 'server-urls': ['ldap://one.test', 'ldaps://two.test'], 'plain-ldap': allowed }
+        expect(prepareLdap([item], [directory], null, translate).errors[path('server-urls')]).toBe('settings.ldap.mixedProtocols')
+    })
+    it.each([false, true])('requires permission for plain LDAP (allowed=%s)', allowed => {
+        const item = { ...directory, 'bind-password': 'test-secret', 'server-urls': ['ldap://one.test'], 'plain-ldap': allowed }
+        const result = prepareLdap([item], [directory], null, translate)
+        expect(result.errors[path('server-urls')]).toBe(allowed ? undefined : 'settings.ldap.plainLdapRequired')
+    })
+    it.each([
+        ['ldaps://one.test'],
+        ['ldaps://two.test', 'ldaps://one.test'],
+        ['ldaps://one.test', '', '  ', 'ldaps://two.test', ''],
+    ])('preserves the password for URL removal, reordering or blank lines: %j', (...urls: string[]) => {
+        const original = { ...directory, 'server-urls': ['ldaps://one.test', 'ldaps://two.test'] }
+        const result = prepareLdap([{ ...original, 'server-urls': urls, 'bind-password': '' }], [original], null, translate)
+        expect(result.errors).toEqual({})
+        expect(result.value[0]?.['server-urls']).toEqual(urls.filter(url => url.trim()))
+        expect(result.value[0]).not.toHaveProperty('bind-password')
+    })
+    it('requires a password when adding a URL but accepts it once supplied', () => {
+        const item = { ...directory, 'server-urls': [...directory['server-urls'], 'ldaps://new.test'], 'bind-password': '' }
+        expect(prepareLdap([item], [directory], null, translate).errors[path('bind-password')]).toBe('settings.ldap.passwordRequired')
+        expect(prepareLdap([{ ...item, 'bind-password': 'test-secret' }], [directory], null, translate).errors).toEqual({})
+    })
+    it('rejects URL lists containing only blank lines', () => {
+        expect(prepareLdap([{ ...directory, 'server-urls': ['', '  '], 'bind-password': '' }], [directory], null, translate).errors[path('server-urls')]).toBe('settings.ldap.invalidUrl')
+    })
     it.each([
         ['server-urls', ['https://directory.test']], ['server-urls', []], ['server-urls', ['ldap://']],
         ['user-search-filter', '(uid=admin)'], ['timeout-seconds', 0], ['timeout-seconds', 31], ['timeout-seconds', 1.5], ['timeout-seconds', null],

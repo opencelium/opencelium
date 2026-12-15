@@ -59,19 +59,25 @@ export function prepareLdap(directories: LdapDirectory[], originals: LdapDirecto
         }
         if (ids.has(directory.id)) errors[`${path}.id`] = translate('settings.ldap.uniqueId')
         ids.add(directory.id)
-        if (!directory['server-urls'].length || directory['server-urls'].some(url => {
+        const urls = directory['server-urls'].map(url => url.trim()).filter(Boolean)
+        if (!urls.length || urls.some(url => {
             try { const parsed = new URL(url); return !['ldap:', 'ldaps:'].includes(parsed.protocol) || !parsed.hostname }
             catch { return true }
         })) errors[`${path}.server-urls`] = translate('settings.ldap.invalidUrl')
+        else {
+            const protocols = new Set(urls.map(url => new URL(url).protocol))
+            if (protocols.size > 1) errors[`${path}.server-urls`] = translate('settings.ldap.mixedProtocols')
+            else if (protocols.has('ldap:') && !directory['plain-ldap']) errors[`${path}.server-urls`] = translate('settings.ldap.plainLdapRequired')
+        }
         if (!directory['user-search-filter'].includes('{0}')) errors[`${path}.user-search-filter`] = translate('settings.ldap.invalidFilter')
         const timeout = directory['timeout-seconds']
         if (timeout === null || !Number.isInteger(timeout) || timeout < 1 || timeout > 30) errors[`${path}.timeout-seconds`] = translate('settings.ldap.invalidTimeout')
         const original = originals.find(item => item.id === directory.id)
         const password = directory['bind-password']
-        if ((!original || JSON.stringify(original['server-urls']) !== JSON.stringify(directory['server-urls'])) && !password) errors[`${path}.bind-password`] = translate('settings.ldap.passwordRequired')
+        if ((!original || urls.some(url => !original['server-urls'].includes(url))) && !password) errors[`${path}.bind-password`] = translate('settings.ldap.passwordRequired')
         if (password === '****') errors[`${path}.bind-password`] = translate('settings.masked')
         if (password && password.length > 1024) errors[`${path}.bind-password`] = translate('settings.ldap.invalidText')
-        const cleaned = { ...directory }
+        const cleaned = { ...directory, 'server-urls': urls }
         if (!password) delete cleaned['bind-password']
         return cleaned
     })

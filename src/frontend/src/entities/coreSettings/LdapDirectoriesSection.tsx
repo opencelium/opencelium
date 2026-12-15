@@ -5,12 +5,13 @@ import type { LdapDirectory, LdapField, LdapTemplate } from './ldapSettings'
 
 type Props = {
     directories: LdapDirectory[]
+    originals: LdapDirectory[]
     template: LdapTemplate
     errors: Record<string, string>
     disabled: boolean
     onChange: (directories: LdapDirectory[] | null) => void
 }
-export function LdapDirectoriesSection({ directories, template, errors, disabled, onChange }: Props) {
+export function LdapDirectoriesSection({ directories, originals, template, errors, disabled, onChange }: Props) {
     const { t } = useTranslation('auth')
     const update = (index: number, key: LdapField, value: unknown) => onChange(directories.map((item, i) => i === index ? { ...item, [key]: value } : item))
     const placeholder = (key: LdapField) => {
@@ -36,7 +37,7 @@ export function LdapDirectoriesSection({ directories, template, errors, disabled
                 <Form.Item label={t('settings.ldap.fields.server-urls')} help={fieldError(`${path}.server-urls`)} validateStatus={fieldError(`${path}.server-urls`) ? 'error' : undefined}>
                     <Input.TextArea data-testid={`${path}.server-urls`} disabled={disabled} value={directory['server-urls'].join('\n')} placeholder={placeholder('server-urls')} onChange={event => update(index, 'server-urls', event.target.value.split(/\r?\n/))} />
                 </Form.Item>
-                <Form.Item label={t('settings.ldap.fields.bind-password')} help={fieldError(`${path}.bind-password`) ?? t('settings.ldap.keepPassword')} validateStatus={fieldError(`${path}.bind-password`) ? 'error' : undefined}>
+                <Form.Item label={t('settings.ldap.fields.bind-password')} help={fieldError(`${path}.bind-password`) ?? t(originals.some(item => item.id === directory.id) ? 'settings.ldap.keepPassword' : 'settings.ldap.newPassword')} validateStatus={fieldError(`${path}.bind-password`) ? 'error' : undefined}>
                     <Input type="password" autoComplete="new-password" data-testid={`${path}.bind-password`} disabled={disabled} value={directory['bind-password'] ?? ''} onChange={event => update(index, 'bind-password', event.target.value)} />
                 </Form.Item>
                 <Form.Item label={t('settings.ldap.fields.timeout-seconds')} help={fieldError(`${path}.timeout-seconds`)} validateStatus={fieldError(`${path}.timeout-seconds`) ? 'error' : undefined}>
