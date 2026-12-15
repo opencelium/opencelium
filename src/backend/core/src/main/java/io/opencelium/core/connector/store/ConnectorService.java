@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.bson.Document;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -42,6 +44,8 @@ import io.opencelium.core.connector.values.ValueCheck;
 import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
+import io.opencelium.core.share.SharedResource;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
@@ -117,12 +121,17 @@ import io.opencelium.core.user.UsernameLookup;
  * below {@code delete} after the examination, stays out of the delete as the conditional delete decides, and the
  * delete of the others goes on. The delete decrypts no secret.
  * <p>
+ * The service is also the {@link SharedResource} of the connectors: the share service reads and replaces the owner and
+ * the stored ACL entries through it, and each of the 2 operations asks the access control for the access level
+ * {@code admin}. A connector accepts each access level in an ACL entry, also {@code execute}.
+ * <p>
  * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues}, {@link #delete},
- * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them. The other
- * operations are for the endpoints of this part.
+ * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them. The operations of
+ * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
+ * other operations are for the endpoints of this part.
  */
 @Service
-public final class ConnectorService {
+public final class ConnectorService implements SharedResource {
 
 	private static final Log log = LogFactory.getLog(ConnectorService.class);
 
@@ -351,6 +360,35 @@ public final class ConnectorService {
 				.ifPresent(deleted -> deleteSecretsOf(deleted, sender.tenantId()));
 		}
 		return List.of();
+	}
+
+	/**
+	 * Reads the owner and the stored ACL entries of the connector, of any owner in the current tenant, for the share
+	 * service. The read asks the access control for the access level {@link AccessLevel#ADMIN} of the sender.
+	 */
+	@Override
+	public Optional<StoredAcl> readAcl(UserPrincipal sender, String key) {
+		return connectors.findStoredAccessByKey(key)
+			.filter(stored -> access.require(sender.userId(), stored.rule(), AccessLevel.ADMIN).isPresent());
+	}
+
+	/**
+	 * Replaces the stored ACL entries of the connector for the share service, with the access condition for the access
+	 * level {@link AccessLevel#ADMIN}, so a sender whose access level drops after the read writes nothing.
+	 */
+	@Override
+	public boolean replaceAcl(UserPrincipal sender, String key, List<Document> expected, List<Document> entries) {
+		return connectors.replaceAcl(sender.userId(), key, expected, entries);
+	}
+
+	@Override
+	public Set<AccessLevel> levels() {
+		return EnumSet.allOf(AccessLevel.class);
+	}
+
+	@Override
+	public String noun() {
+		return "connector";
 	}
 
 	/**
