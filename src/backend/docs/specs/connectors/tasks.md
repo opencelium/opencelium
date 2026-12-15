@@ -19,4 +19,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Log in as the default admin, and as a second OpenCelium user through LDAP. 2. As the admin, make the connectors `beta` and `Alpha`. 3. As the second user, make the connector `alpha`. 4. As the admin, send `GET /api/connectors`. 5. Expect only `Alpha`, then `beta`, each with the owner `admin`.
 - **Size:** approximately 150 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
