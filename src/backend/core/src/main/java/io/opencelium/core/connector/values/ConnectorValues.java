@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
@@ -63,6 +64,19 @@ public final class ConnectorValues {
 		}
 		return errors.isEmpty() ? new ValueCheck.Accepted(publicValues, protectedValues)
 				: new ValueCheck.Refused(errors);
+	}
+
+	/**
+	 * The values and the missing items of the read of a connector, against the items that its invoker has now. The
+	 * stored values do not change: only the read form follows the invoker.
+	 *
+	 * @param items       the current items of the invoker, without default values; empty when the invoker is gone
+	 * @param texts       the stored text of each value of the connector, by item name
+	 * @param secretItems the name of each item whose value of the connector the secret storage holds
+	 * @return each stored value of a current public or protected item, and each current required item without a value
+	 */
+	public ShownValues show(List<InvokerItem> items, Map<String, String> texts, Set<String> secretItems) {
+		throw new UnsupportedOperationException("The values of the read of a connector are not implemented yet.");
 	}
 
 	/** @return the rule that the value of the item breaks; {@code null} when the value obeys the rules */

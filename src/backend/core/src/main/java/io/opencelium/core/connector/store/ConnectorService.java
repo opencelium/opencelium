@@ -120,6 +120,20 @@ final class ConnectorService {
 		return new MakeResult.Invalid(table.errors(), itemErrors);
 	}
 
+	/**
+	 * Reads 1 connector of the current tenant for an OpenCelium user with an access level on it. The values and the
+	 * missing items follow the items that the invoker has now, also when the reader has no access level on the
+	 * invoker. The read decrypts no secret.
+	 *
+	 * @param reader the OpenCelium user who reads the connector
+	 * @param key    the connector key
+	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
+	 *         when the reader has no access level on it, so that the caller cannot tell the 2 cases apart
+	 */
+	Optional<ConnectorView> read(UserPrincipal reader, String key) {
+		throw new UnsupportedOperationException("The read of a connector is not implemented yet.");
+	}
+
 	/** Writes the secrets, then the connector, and gives the read form of the new connector. */
 	private MakeResult keep(UserPrincipal owner, BodyTable.Examined table, ValueCheck.Accepted accepted) {
 		String username = users.usernamesOf(Set.of(owner.userId())).get(owner.userId());

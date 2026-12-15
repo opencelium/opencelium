@@ -46,6 +46,19 @@ public final class InvokerItems {
 	}
 
 	/**
+	 * The items of the invoker for the read of a connector, without an access level on the invoker: the reader of a
+	 * connector can have no access level on its invoker. Each item gives only its name, its access and its required
+	 * flag, and no default value, so the result holds no value and no other part of the invoker.
+	 *
+	 * @param invokerKey the invoker key of the connector
+	 * @return the items of the invoker in the order of the invoker; empty when no invoker of the current tenant has the
+	 *         key
+	 */
+	public List<InvokerItem> itemsForConnectorRead(String invokerKey) {
+		throw new UnsupportedOperationException("The items for the read of a connector are not implemented yet.");
+	}
+
+	/**
 	 * A private item needs no value from a connector, and only a public item has a default value for it. A missing
 	 * flag {@code required} is {@code false}.
 	 *

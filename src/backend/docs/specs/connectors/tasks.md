@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Log in as the default admin, and as a second OpenCelium user through LDAP. 2. As the second user, make a connector with 1 `protected` value. 3. As the second user, read it: expect `****` and the header `ETag` with the value `"1"`. 4. As the admin, read it: expect 200. 5. As the second user, read a connector of the admin: expect the 404 of an unknown connector key.
 - **Size:** approximately 200 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): list the connectors
 - **Criteria:** CON-09

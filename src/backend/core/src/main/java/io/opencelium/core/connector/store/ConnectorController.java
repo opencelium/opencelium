@@ -16,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -104,6 +106,27 @@ class ConnectorController {
 					+ ".");
 			return ConnectorError.MAKE_FAILED.response();
 		}
+	}
+
+	/**
+	 * The response gives the revision number of the connector in the header {@code ETag}, as a strong entity tag. An
+	 * unknown connector key and the key of a connector without an access level for the OpenCelium user give the same
+	 * response.
+	 */
+	@GetMapping(PATH + "/{key}")
+	@Operation(summary = "Read a connector",
+			description = "Gives the read form of the connector to its owner and to the tenant admin. The value of each"
+					+ " protected item is ****. The values and the missing items follow the items that the invoker has"
+					+ " now. The header ETag is the revision number of the connector, for example \"1\".")
+	@ApiResponse(responseCode = "200", description = "The read form of the connector. The header ETag is its revision"
+			+ " number.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ConnectorResponse.class)))
+	@ApiResponse(responseCode = "404", description = "connector-not-found: no connector has the key, or the"
+			+ " OpenCelium user has no access level on it.")
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The connector key.") @PathVariable String key) {
+		throw new UnsupportedOperationException("The read of a connector is not implemented yet.");
 	}
 
 	/** The errors of the body table first, then the errors of the items. */

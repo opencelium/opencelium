@@ -3,6 +3,7 @@ package io.opencelium.core.connector.values;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -32,6 +33,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * A refusal names each item that breaks a rule 1 time, and no other item. The defaults of the items are the defaults
  * that the invoker gives, already without their escapes. The values come as the JSON form gives them: a
  * {@link String} for a JSON text, and each other value, also {@code null}, is no text.
+ * <p>
+ * The read of a connector shows its stored values against the items that the invoker has now, which come without
+ * default values. It shows each stored value of a public or a protected item by item name, with {@code ****} when the
+ * secret storage holds the value or when the invoker now marks the item as protected. It leaves out the value of an
+ * item that is now private or that the invoker no longer has. It names each required item without a value as
+ * missing. An invoker that is gone gives no items, and the read then shows no value and no missing item.
  */
 class ConnectorValuesTest {
 
@@ -54,6 +61,12 @@ class ConnectorValuesTest {
 	private static final List<InvokerItem> ITEMS = List.of(URL, API_KEY, LABEL, TEAM, VERSION, SECRET, AUTHORIZATION);
 
 	private static final String MASK = "****";
+
+	/** The items of {@link #ITEMS} as the read of a connector gets them: without the default values. */
+	private static final List<InvokerItem> READ_ITEMS = ITEMS.stream().map(ConnectorValuesTest::withoutDefault)
+		.toList();
+
+	private static final String STORED_URL = "https://desk.example.org";
 
 	private final ConnectorValues values = new ConnectorValues();
 
@@ -257,6 +270,115 @@ class ConnectorValuesTest {
 
 		assertThat(check).as("the result").isInstanceOf(ValueCheck.Accepted.class);
 		assertThat(check.toString()).as("the text of the result").doesNotContain(apiKey);
+	}
+
+	@Test
+	void showGivesEachStoredTextAndTheMaskForEachValueInTheSecretStorageWhenTheItemsAreUnchanged() {
+		ShownValues shown = values.show(READ_ITEMS, Map.of("url", STORED_URL, "team", "blue", "label", "Desk {eu:1}",
+				"api.version", "v2"), Set.of("apiKey", "$secret"));
+
+		assertThat(shown.values()).as("the values").isEqualTo(Map.of("url", STORED_URL, "team", "blue", "label",
+				"Desk {eu:1}", "api.version", "v2", "apiKey", MASK, "$secret", MASK));
+		assertThat(shown.missing()).as("the missing items").isEmpty();
+	}
+
+	/** The connector keeps the text of an item that was public at the make; the invoker now marks it as protected. */
+	@Test
+	void showGivesTheMaskWhenTheInvokerNowMarksTheItemOfAStoredTextAsProtected() {
+		String team = secretValue();
+		List<InvokerItem> items = List.of(withoutDefault(URL), withoutDefault(API_KEY),
+				new InvokerItem("team", ItemAccess.PROTECTED, false, null));
+
+		ShownValues shown = values.show(items, Map.of("url", STORED_URL, "team", team), Set.of("apiKey"));
+
+		assertThat(shown.values()).as("the values")
+			.isEqualTo(Map.of("url", STORED_URL, "team", MASK, "apiKey", MASK));
+		assertThat(shown.values().values()).as("the shown texts").doesNotContain(team);
+	}
+
+	/** The secret storage holds the value of an item that was protected at the make; the item is now public. */
+	@Test
+	void showGivesTheMaskWhenTheSecretStorageHoldsTheValueOfAnItemThatIsNowPublic() {
+		List<InvokerItem> items = List.of(withoutDefault(URL), withoutDefault(API_KEY),
+				new InvokerItem("$secret", ItemAccess.PUBLIC, false, null));
+
+		ShownValues shown = values.show(items, Map.of("url", STORED_URL), Set.of("apiKey", "$secret"));
+
+		assertThat(shown.values()).as("the values")
+			.isEqualTo(Map.of("url", STORED_URL, "apiKey", MASK, "$secret", MASK));
+	}
+
+	/** A private item gets no value of a connector, so a stored value of an item that is now private is not shown. */
+	@Test
+	void showLeavesOutEachStoredValueWhenItsItemIsNowPrivate() {
+		List<InvokerItem> items = List.of(withoutDefault(URL), withoutDefault(API_KEY),
+				new InvokerItem("team", ItemAccess.PRIVATE, false, null),
+				new InvokerItem("$secret", ItemAccess.PRIVATE, false, null));
+
+		ShownValues shown = values.show(items, Map.of("url", STORED_URL, "team", "blue"), Set.of("apiKey", "$secret"));
+
+		assertThat(shown.values()).as("the values").isEqualTo(Map.of("url", STORED_URL, "apiKey", MASK));
+		assertThat(shown.missing()).as("the missing items").isEmpty();
+	}
+
+	@Test
+	void showLeavesOutEachStoredValueWhenTheInvokerHasNoItemWithItsName() {
+		List<InvokerItem> items = List.of(withoutDefault(URL), withoutDefault(API_KEY));
+
+		ShownValues shown = values.show(items, Map.of("url", STORED_URL, "team", "blue", "api.version", "v2"),
+				Set.of("apiKey", "$secret"));
+
+		assertThat(shown.values()).as("the values").isEqualTo(Map.of("url", STORED_URL, "apiKey", MASK));
+		assertThat(shown.missing()).as("the missing items").isEmpty();
+	}
+
+	/** The invoker now has a required public item and a required protected item, and the connector has no value. */
+	@Test
+	void showNamesEachRequiredItemWithoutAValueWhenTheInvokerHasNewRequiredItems() {
+		List<InvokerItem> items = List.of(withoutDefault(URL), withoutDefault(API_KEY),
+				new InvokerItem("region", ItemAccess.PUBLIC, true, null),
+				new InvokerItem("vault", ItemAccess.PROTECTED, true, null), withoutDefault(TEAM),
+				withoutDefault(AUTHORIZATION));
+
+		ShownValues shown = values.show(items, Map.of("url", STORED_URL), Set.of("apiKey"));
+
+		assertThat(shown.missing()).as("the missing items").containsExactlyInAnyOrder("region", "vault");
+		assertThat(shown.values()).as("the values").isEqualTo(Map.of("url", STORED_URL, "apiKey", MASK));
+	}
+
+	/** A stored text and a value in the secret storage are each a value, whatever the access of the item is now. */
+	@Test
+	void showNamesNoRequiredItemWhenItsValueIsAStoredTextOrInTheSecretStorage() {
+		List<InvokerItem> items = List.of(new InvokerItem("url", ItemAccess.PROTECTED, true, null),
+				new InvokerItem("apiKey", ItemAccess.PUBLIC, true, null));
+
+		ShownValues shown = values.show(items, Map.of("url", STORED_URL), Set.of("apiKey"));
+
+		assertThat(shown.missing()).as("the missing items").isEmpty();
+		assertThat(shown.values()).as("the values").isEqualTo(Map.of("url", MASK, "apiKey", MASK));
+	}
+
+	/** The optional public and protected items and the private item have no value. */
+	@Test
+	void showNamesNoOptionalItemAndNoPrivateItemWhenTheyHaveNoValue() {
+		ShownValues shown = values.show(READ_ITEMS, Map.of("url", STORED_URL), Set.of("apiKey"));
+
+		assertThat(shown.missing()).as("the missing items").isEmpty();
+		assertThat(shown.values()).as("the values").isEqualTo(Map.of("url", STORED_URL, "apiKey", MASK));
+	}
+
+	/** An invoker that is gone gives no items; the read is no error. */
+	@Test
+	void showGivesNoValuesAndNoMissingItemsWhenTheInvokerHasNoItems() {
+		ShownValues shown = values.show(List.of(), Map.of("url", STORED_URL, "team", "blue"), Set.of("apiKey"));
+
+		assertThat(shown.values()).as("the values").isEmpty();
+		assertThat(shown.missing()).as("the missing items").isEmpty();
+	}
+
+	/** The item as the read of a connector gets it: the name, the access and the required flag, no default value. */
+	private static InvokerItem withoutDefault(InvokerItem item) {
+		return new InvokerItem(item.name(), item.access(), item.required(), null);
 	}
 
 	/** 2 values by item name; the second value replaces the first when the 2 item names are equal. */
