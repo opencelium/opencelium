@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.store;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -49,9 +50,21 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String INVOKER = "invoker";
 
+	static final String TIMEOUT_SECONDS = "timeoutSeconds";
+
+	static final String REVISION = "revision";
+
 	ConnectorDocument {
 		values = values == null ? List.of() : List.copyOf(values);
 		acl = acl == null ? List.of() : List.copyOf(acl);
+	}
+
+	/**
+	 * @param name a connector name
+	 * @return the name key of the connector name: the name in lower case without a locale
+	 */
+	static String nameKeyOf(String name) {
+		return name.toLowerCase(Locale.ROOT);
 	}
 
 	/**

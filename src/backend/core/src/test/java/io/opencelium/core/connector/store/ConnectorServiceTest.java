@@ -18,11 +18,14 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.DuplicateKeyException;
 
+import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
+import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
 import io.opencelium.core.connector.values.ConnectorValues;
@@ -37,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
@@ -57,6 +61,10 @@ import static org.mockito.Mockito.never;
  * necessary field that the field is missing. 1 result names each field and each item that breaks a rule. When the
  * field {@code invoker} breaks a rule, core reads no invoker and examines no value. When the field {@code values} is
  * neither a JSON object nor {@code null}, core names that field only.
+ * <p>
+ * A change of the fields whose conditional update matches nothing reads the connector again: a connector with the access
+ * level edit gives another revision number, no connector gives the result of an unknown key, and an access level below
+ * edit gives the refusal of the access control.
  */
 class ConnectorServiceTest {
 
@@ -65,6 +73,8 @@ class ConnectorServiceTest {
 	private static final UserPrincipal OWNER = new UserPrincipal("user-1", TENANT, "session-1", Set.of());
 
 	private static final String INVOKER_KEY = "invoker-1";
+
+	private static final String CONNECTOR_KEY = "6f1c2a";
 
 	private static final String SECRET_FAILURE = "the secret storage is down";
 
@@ -243,6 +253,56 @@ class ConnectorServiceTest {
 				.containsExactly(new ValueError("apiKey", ValueProblem.MISSING_VALUE));
 		});
 		assertThat(secrets.stored).as("the secrets that core wrote").isEmpty();
+	}
+
+	/**
+	 * Another write changed the connector after the read for the change, so the conditional update matches nothing,
+	 * and the read again finds the connector with the access level edit: the result is another revision number.
+	 */
+	@Test
+	void changeFieldsGivesRevisionMismatchWhenTheUpdateMatchesNothingAndTheConnectorIsStillThere() {
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields)).willReturn(false);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
+			.willReturn(Optional.of(storedConnector(2)));
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
+			.willReturn(Optional.of(AccessLevel.ADMIN));
+
+		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields);
+
+		assertThat(result).isEqualTo(new FieldsChangeResult.RevisionMismatch());
+	}
+
+	/** The connector is gone, or no longer open to the sender, after the read for the change. */
+	@Test
+	void changeFieldsGivesNotFoundWhenTheUpdateMatchesNothingAndTheReadAgainFindsNoConnector() {
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields)).willReturn(false);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
+
+		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields);
+
+		assertThat(result).isEqualTo(new FieldsChangeResult.NotFound());
+	}
+
+	/** The access level of the sender dropped below edit after the read for the change. */
+	@Test
+	void changeFieldsThrowsResourceAccessDeniedWhenTheUpdateMatchesNothingAndTheAccessLevelIsBelowEditNow() {
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields)).willReturn(false);
+		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
+			.willReturn(Optional.of(storedConnector(1)));
+		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
+			.willThrow(new ResourceAccessDeniedException());
+
+		assertThatThrownBy(() -> service.changeFields(OWNER, CONNECTOR_KEY, 1, fields))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+	}
+
+	/** A stored connector of the owner without values and without ACL entries. */
+	private static ConnectorDocument storedConnector(long revision) {
+		return new ConnectorDocument(CONNECTOR_KEY, TENANT.value(), OWNER.userId(), "Desk Prod", "desk prod", null,
+				INVOKER_KEY, 30, true, List.of(), List.of(), revision);
 	}
 
 	private MakeBody twoProtectedValues() {

@@ -130,6 +130,24 @@ class ConnectorEditControllerTest {
 	}
 
 	/**
+	 * The JSON parser of Spring reads each media type {@code application/*+json}, but the change accepts only the 2
+	 * media types of a JSON merge patch and of JSON.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "application/vnd.api+json", MediaType.APPLICATION_PROBLEM_JSON_VALUE })
+	void changeFieldsGivesUnsupportedMediaTypeWithoutAValueOfTheBodyWhenTheBodyIsJsonOfAnotherMediaType(
+			String mediaType, CapturedOutput output) {
+		String name = "Desk " + InvokerFiles.marker();
+
+		MvcTestResult change = ConnectorRequests.changeFields(mvc, "unused-in-the-slice", KEY, FIRST_ETAG,
+				MediaType.parseMediaType(mediaType), nameBody(name).getBytes(StandardCharsets.UTF_8));
+
+		LoginRequests.assertProblem(change, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
+		assertThat(LoginRequests.bodyOf(change)).as("the error response").doesNotContain(name);
+		assertThat(output.getAll()).as("the log").doesNotContain(name);
+	}
+
+	/**
 	 * The JSON parser reads the body only for an accepted media type, so its refusal shows that the endpoint accepts
 	 * the media type. The JSON parser names the token that it cannot read: here a name without quotes.
 	 */

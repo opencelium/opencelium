@@ -30,7 +30,9 @@ import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
 import io.opencelium.core.connector.shared.ConnectorBodyLimitAdvice;
 import io.opencelium.core.connector.shared.ConnectorError;
+import io.opencelium.core.connector.shared.ConnectorErrors;
 import io.opencelium.core.connector.shared.ConnectorResponse;
+import io.opencelium.core.connector.shared.FieldRules;
 
 /**
  * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
@@ -222,32 +224,21 @@ class ConnectorController {
 	 * @param values              1 text for each item name
 	 */
 	@Schema(name = "ConnectorMake", description = "The body of the make of a connector. The body has no other field.")
-	record MakeForm(@Schema(description = "The connector name: " + BodyTable.NAME_MAX_LENGTH + " characters or less,"
+	record MakeForm(@Schema(description = "The connector name: " + FieldRules.NAME_MAX_LENGTH + " characters or less,"
 			+ " without a control character. It is unique for each owner, and the comparison is not case-sensitive.",
 			requiredMode = Schema.RequiredMode.REQUIRED) String name,
-			@Schema(description = "A text of " + BodyTable.DESCRIPTION_MAX_LENGTH + " characters or less.")
+			@Schema(description = "A text of " + FieldRules.DESCRIPTION_MAX_LENGTH + " characters or less.")
 			String description,
 			@Schema(description = "The invoker key. The OpenCelium user needs the access level view on the invoker.",
 					requiredMode = Schema.RequiredMode.REQUIRED) String invoker,
 			@Schema(description = "The time limit of 1 request to the external system, in seconds.",
-					minimum = "" + BodyTable.TIMEOUT_MIN_SECONDS, maximum = "" + BodyTable.TIMEOUT_MAX_SECONDS,
-					defaultValue = "" + BodyTable.DEFAULT_TIMEOUT_SECONDS) Integer timeoutSeconds,
+					minimum = "" + FieldRules.TIMEOUT_MIN_SECONDS, maximum = "" + FieldRules.TIMEOUT_MAX_SECONDS,
+					defaultValue = "" + FieldRules.DEFAULT_TIMEOUT_SECONDS) Integer timeoutSeconds,
 			@Schema(description = "False stops the check of the TLS certificate of the external system.",
 					defaultValue = "true") Boolean tlsCertificateCheck,
 			@Schema(description = "1 text with 1 character or more for each public or protected item of the invoker, by"
 					+ " item name. A private item gets no value. A public item without a value gets the default value"
 					+ " of the invoker. A protected value is not ****.") Map<String, String> values) {
-
-	}
-
-	/**
-	 * The more field of the error {@code invalid-connector} in the OpenAPI document.
-	 *
-	 * @param errors each field and each item that breaks a rule
-	 */
-	@Schema(name = "ConnectorErrors", description = "The more field of the error invalid-connector.")
-	record ConnectorErrors(@Schema(description = "Only in the error invalid-connector: each field of the body and each"
-			+ " item of the values that breaks a rule, the fields first.") List<ConnectorError.Entry> errors) {
 
 	}
 

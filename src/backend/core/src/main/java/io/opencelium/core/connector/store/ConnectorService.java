@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -26,7 +25,9 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.TerminalText;
+import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
@@ -38,8 +39,8 @@ import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
- * The connectors of an OpenCelium user: the make of a connector from an invoker, the read of 1 connector, and the list
- * of the connectors.
+ * The connectors of an OpenCelium user: the make of a connector from an invoker, the read of 1 connector, the list of
+ * the connectors, and the change of the fields of a connector.
  * <p>
  * A make examines the body against the body table, reads the items of the invoker for the OpenCelium user, and
  * examines the values against the value rules. Only a body without an error reaches the writes. The writes go in 1
@@ -71,9 +72,20 @@ import io.opencelium.core.user.UsernameLookup;
  * each connector, and a connector without an access level is no entry, so that a list never shows a connector that a
  * read refuses. The list reads only the fields of a list entry, and the usernames of the owners with 1 query. It
  * decrypts no secret and shows no value.
+ * <p>
+ * The change of the fields takes the fields as {@link ConnectorFields}, which examines its own rules, so no caller can
+ * store a connector name that breaks them. It is 1 conditional update that carries the access condition with the access
+ * level {@code edit} and the revision number that the caller read, and it changes the name, the name key, the
+ * description, the time limit and the revision number only. The unique index of the owner refuses the connector name of
+ * another connector of the owner, also for 2 changes at the same time. An update that matches nothing reads the
+ * connector again with the same access condition, to tell a connector that is gone or no longer open to the sender
+ * from another revision number.
+ * <p>
+ * The operations {@link #readForChange} and {@link #changeFields} are public, because the part {@code edit} uses them.
+ * The other operations are for the endpoints of this part.
  */
 @Service
-final class ConnectorService {
+public final class ConnectorService {
 
 	private static final Log log = LogFactory.getLog(ConnectorService.class);
 
@@ -159,11 +171,65 @@ final class ConnectorService {
 	 *                               the current tenant
 	 */
 	Optional<ConnectorView> read(UserPrincipal reader, String key) {
-		return connectors.findWithAccessByKey(reader.userId(), key)
-			.filter(stored -> access
-				.require(reader.userId(), ConnectorAclMapping.toRule(stored.owner(), stored.acl()), AccessLevel.VIEW)
-				.isPresent())
-			.map(this::viewOf);
+		return findWithLevel(reader.userId(), key, AccessLevel.VIEW).map(this::viewOf);
+	}
+
+	/**
+	 * Reads 1 connector of the current tenant for an OpenCelium user who changes it, as {@link #read} does, but with the
+	 * access level {@code edit} as the needed one. The revision number of the result is the revision number that a
+	 * change must give.
+	 *
+	 * @param sender the OpenCelium user who changes the connector
+	 * @param key    the connector key
+	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
+	 *         when the sender has no access level on it, so that the caller cannot tell the 2 cases apart
+	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
+	 *                                       {@link AccessLevel#EDIT}
+	 * @throws IllegalStateException         when a stored ACL entry of the connector is unreadable, or its owner is no
+	 *                                       user of the current tenant
+	 */
+	public Optional<ConnectorView> readForChange(UserPrincipal sender, String key) {
+		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).map(this::viewOf);
+	}
+
+	/**
+	 * Changes the name, the description and the time limit of the connector, and nothing else of it, in 1 conditional
+	 * update: only when the access level of the sender on the connector contains {@link AccessLevel#EDIT} and the stored
+	 * revision number is the given one. The connector gets the next revision number. An update that matches nothing
+	 * reads the connector again, so that the result tells whether the connector is gone or no longer open to the
+	 * sender, or has another revision number.
+	 *
+	 * @param sender   the OpenCelium user who changes the connector
+	 * @param key      the connector key
+	 * @param revision the revision number that the caller read
+	 * @param fields   the fields after the change
+	 * @return what the change did; core keeps nothing for each result other than {@link FieldsChangeResult.Changed}
+	 * @throws ResourceAccessDeniedException when the update matched nothing and the access level of the sender on the
+	 *                                       connector is below {@link AccessLevel#EDIT} now
+	 */
+	public FieldsChangeResult changeFields(UserPrincipal sender, String key, long revision, ConnectorFields fields) {
+		try {
+			if (connectors.updateFields(sender.userId(), key, revision, fields)) {
+				return new FieldsChangeResult.Changed(revision + 1);
+			}
+		}
+		catch (DuplicateKeyException inUse) {
+			return new FieldsChangeResult.NameInUse();
+		}
+		// Throws when the access level of the sender dropped below edit after the read.
+		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).isPresent()
+				? new FieldsChangeResult.RevisionMismatch() : new FieldsChangeResult.NotFound();
+	}
+
+	/**
+	 * The stored connector, only when the OpenCelium user has an access level on it that contains the needed one.
+	 *
+	 * @throws ResourceAccessDeniedException when the access level of the user on the connector is below the needed one
+	 */
+	private Optional<ConnectorDocument> findWithLevel(String userId, String key, AccessLevel needed) {
+		return connectors.findWithAccessByKey(userId, key)
+			.filter(stored -> access.require(userId, ConnectorAclMapping.toRule(stored.owner(), stored.acl()), needed)
+				.isPresent());
 	}
 
 	/**
@@ -257,7 +323,7 @@ final class ConnectorService {
 				stored.add(new StoredValue(item, null, reference.id()));
 			});
 			inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
-					table.name().toLowerCase(Locale.ROOT), table.description(), table.invoker(),
+					ConnectorDocument.nameKeyOf(table.name()), table.description(), table.invoker(),
 					table.timeoutSeconds(), table.tlsCertificateCheck(), stored, List.of(), FIRST_REVISION));
 		}
 		catch (RuntimeException failure) {
