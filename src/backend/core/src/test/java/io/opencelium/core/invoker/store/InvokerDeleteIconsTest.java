@@ -56,7 +56,7 @@ class InvokerDeleteIconsTest {
 	private final SubjectIconService icons = mock(SubjectIconService.class);
 
 	private final InvokerService service = new InvokerService(mock(InvokerCheckService.class), invokers,
-			mock(UsernameLookup.class), access, icons);
+			mock(UsernameLookup.class), access, icons, List.of());
 
 	@BeforeEach
 	void letTheSenderDeleteEachInvokerOfTheList() {

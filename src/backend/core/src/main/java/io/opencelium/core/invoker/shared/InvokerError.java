@@ -18,9 +18,10 @@ import io.opencelium.core.invoker.model.InvokerConfig;
  * the check result at the check, and its item at the upload. The download and the delete of a list with unknown invoker
  * keys have 1 more field in their response, {@value #KEYS_FIELD}, which names the unknown invoker keys of the request:
  * the HTTP client sent them, and they are no value of a file. The read and the delete of 1 unknown invoker key give the
- * same error without that field. The error of a change that breaks the check has the more field
- * {@value #ERRORS_FIELD}, with 1 item for each error: its JSONPath, its code and its fixed message, and never a value of
- * the body.
+ * same error without that field. The refusal of a delete for an invoker in use has the same field, with the invoker keys
+ * in use of the request, also for the delete of 1 invoker. The error of a change that breaks the check has the more
+ * field {@value #ERRORS_FIELD}, with 1 item for each error: its JSONPath, its code and its fixed message, and never a
+ * value of the body.
  */
 public enum InvokerError {
 
@@ -160,6 +161,16 @@ public enum InvokerError {
 			"Another invoker of the owner has this invoker name. The comparison is not case-sensitive."),
 
 	/**
+	 * The delete of 1 invoker or of a list names an invoker that a resource of the current tenant uses, for example a
+	 * connector, and the sender may delete each invoker of the request. The field {@value #KEYS_FIELD} names each invoker
+	 * key of the request that a resource uses. The text and the field name no resource, because the resource can belong
+	 * to another OpenCelium user. Core deleted no invoker of the request.
+	 */
+	INVOKER_IN_USE(HttpStatus.CONFLICT, "invoker-in-use",
+			"A resource uses an invoker of the request, so core deleted no invoker. The field keys names each invoker"
+					+ " in use."),
+
+	/**
 	 * The header {@code If-Match} of a change is not the revision number of the invoker: another revision number, a
 	 * weak entity tag, or an entity tag that is no revision number. Another write changed the invoker, or the header is
 	 * wrong. The invoker is not changed.
@@ -281,8 +292,8 @@ public enum InvokerError {
 	/**
 	 * The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}.
 	 *
-	 * @param keys the invoker keys of the request that no invoker of the OpenCelium user has, each 1 time, in the order
-	 *             of the request
+	 * @param keys the invoker keys of the request that the error names, each 1 time, in the order of the request: the
+	 *             keys that no invoker of the OpenCelium user has, or the keys of the invokers in use
 	 */
 	public ResponseEntity<ProblemDetail> response(List<String> keys) {
 		ProblemDetail problem = problem();

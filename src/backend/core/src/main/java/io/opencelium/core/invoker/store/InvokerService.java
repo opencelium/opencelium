@@ -48,6 +48,7 @@ import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.shared.InvokerError;
 import io.opencelium.core.invoker.shared.UploadRefusedException;
 import io.opencelium.core.invoker.upload.InvokerFile;
+import io.opencelium.core.invoker.use.InvokerUse;
 import io.opencelium.core.user.UsernameLookup;
 
 /**
@@ -119,10 +120,16 @@ import io.opencelium.core.user.UsernameLookup;
  * and asks the access control for the access level of each, before it deletes. A list with a key without an access
  * level gets the result with these keys only, also when other keys have an access level that is too low. Else a list
  * with a key whose access level is below {@code delete} gets the refusal of the access control, which names each such
- * key. In both cases the service deletes nothing. Else 1 conditional delete removes the invokers of the list on which
- * the OpenCelium user still has the access level {@code delete}. A delete of 1 invoker that matches nothing reads the
- * access rule again, as a replace does, so an access level that dropped below {@code delete} gives the refusal of the
- * access control.
+ * key. In both cases the service deletes nothing. Else the service asks each {@link InvokerUse}, which the features
+ * above the invokers implement, for the invoker keys of the list that a resource of the current tenant uses, of any
+ * owner. When there are such keys, it deletes nothing and refuses with {@link InvokerInUseException}, which names each
+ * such key and no resource. The refusals of the access come first, so that a sender without an access level on an
+ * invoker, or with an access level below {@code delete}, learns nothing about the use of that invoker. Else 1
+ * conditional delete removes the invokers of the list on which the OpenCelium user still has the access level
+ * {@code delete}. The check of the use and the delete are 2 operations, and no lock joins them: a resource that a
+ * request makes between them can name an invoker that is gone, and the read of that resource then shows no value and
+ * no missing item. A delete of 1 invoker that matches nothing reads the access rule again, as a replace does, so an
+ * access level that dropped below {@code delete} gives the refusal of the access control.
  * <p>
  * An invoker has 1 ACL entry or less for each OpenCelium user, and 1 entry or less for all OpenCelium users of the
  * tenant, which also gives its access level to an OpenCelium user that core adds later. The set and the
@@ -188,13 +195,16 @@ public final class InvokerService {
 
 	private final SubjectIconService icons;
 
+	private final List<InvokerUse> uses;
+
 	InvokerService(InvokerCheckService checks, InvokerRepository invokers, UsernameLookup users,
-			ResourceAccess access, SubjectIconService icons) {
+			ResourceAccess access, SubjectIconService icons, List<InvokerUse> uses) {
 		this.checks = checks;
 		this.invokers = invokers;
 		this.users = users;
 		this.access = access;
 		this.icons = icons;
+		this.uses = List.copyOf(uses);
 	}
 
 	/**
@@ -634,11 +644,12 @@ public final class InvokerService {
 
 	/**
 	 * Deletes the invoker with the key in 1 conditional delete, only when the sender has the access level
-	 * {@link AccessLevel#DELETE} on it. The service reads the owner and the ACL entries first and asks the access
-	 * control, as the change does, and the delete carries the access condition with the access level {@code delete}.
-	 * When the delete matches nothing, a new examination tells whether the invoker is gone or the sender has no access
-	 * level on it any more, or its access level dropped below {@code delete}. After the invoker, it deletes the icon of
-	 * the invoker.
+	 * {@link AccessLevel#DELETE} on it and no resource of the current tenant uses the invoker. The service reads the
+	 * owner and the ACL entries first and asks the access control, as the change does, then asks each
+	 * {@link InvokerUse} whether a resource uses the invoker, and the delete carries the access condition with the
+	 * access level {@code delete}. When the delete matches nothing, a new examination tells whether the invoker is gone
+	 * or the sender has no access level on it any more, or its access level dropped below {@code delete}. After the
+	 * invoker, it deletes the icon of the invoker.
 	 *
 	 * @param sender the OpenCelium user who deletes
 	 * @param key    the invoker key
@@ -647,11 +658,14 @@ public final class InvokerService {
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the invoker is below
 	 *                                       {@link AccessLevel#DELETE}, also when it dropped below it after the first
 	 *                                       examination; the service deletes nothing
+	 * @throws InvokerInUseException         with the invoker key when a resource of the current tenant uses the invoker,
+	 *                                       also a resource of another owner; the service deletes nothing
 	 */
 	public boolean delete(UserPrincipal sender, String key) {
 		if (findWithLevel(sender.userId(), key, AccessLevel.DELETE).isEmpty()) {
 			return false;
 		}
+		refuseWhenInUse(List.of(key));
 		if (invokers.deleteWithAccessByKeys(sender.userId(), List.of(key)) == 0) {
 			// Throws when the access level of the sender dropped below delete after the first examination.
 			findWithLevel(sender.userId(), key, AccessLevel.DELETE);
@@ -666,9 +680,11 @@ public final class InvokerService {
 	 * rule of each key with 1 read and asks the access control for the access level {@link AccessLevel#DELETE} of the
 	 * sender before it deletes anything: when 1 key has no invoker with an access level for the sender, it deletes
 	 * nothing and names each such key; else, when the sender has an access level below {@code delete} on 1 invoker, it
-	 * deletes nothing and refuses with each such key. Else it deletes with the access condition, without a transaction.
-	 * When another delete removes an invoker of the list between the examination and the delete, the invoker is gone as
-	 * the sender asked, and the result is the same.
+	 * deletes nothing and refuses with each such key; else, when a resource of the current tenant uses an invoker of the
+	 * list, it deletes nothing and refuses with each invoker key in use, also when the list has an invoker that no
+	 * resource uses. Else it deletes with the access condition, without a transaction. When another delete removes an
+	 * invoker of the list between the examination and the delete, the invoker is gone as the sender asked, and the
+	 * result is the same.
 	 * <p>
 	 * Then it deletes the icons. When the conditional delete deleted as many invokers as the list has keys, it deletes
 	 * the icon of each key. When it deleted fewer, an invoker of the list can stay, because the access level of the
@@ -683,6 +699,8 @@ public final class InvokerService {
 	 * @throws ResourceAccessDeniedException with the keys of the invokers whose access level for the sender is below
 	 *                                       {@link AccessLevel#DELETE}, each 1 time, in the order of the list; the
 	 *                                       service deletes nothing
+	 * @throws InvokerInUseException         with the keys of the invokers that a resource of the current tenant uses,
+	 *                                       each 1 time, in the order of the list; the service deletes nothing
 	 */
 	public List<String> deleteMany(UserPrincipal sender, Collection<String> keys) {
 		List<String> distinct = List.copyOf(new LinkedHashSet<>(keys));
@@ -693,9 +711,28 @@ public final class InvokerService {
 		if (!examined.tooLow().isEmpty()) {
 			throw new ResourceAccessDeniedException(examined.tooLow());
 		}
+		refuseWhenInUse(distinct);
 		long deleted = invokers.deleteWithAccessByKeys(sender.userId(), distinct);
 		icons.deleteAll(IconKind.INVOKERS, deleted == distinct.size() ? distinct : keysOfGoneInvokers(distinct));
 		return List.of();
+	}
+
+	/**
+	 * Asks each {@link InvokerUse} for the invoker keys of the list that a resource uses, and refuses when there are
+	 * some. The refusal names the keys in the order of the list, whatever the order of the answers is.
+	 *
+	 * @param keys the invoker keys of a delete, each 1 time, that the sender may delete
+	 * @throws InvokerInUseException when a resource uses at least 1 invoker of the list
+	 */
+	private void refuseWhenInUse(List<String> keys) {
+		Set<String> inUse = new HashSet<>();
+		for (InvokerUse use : uses) {
+			inUse.addAll(use.keysInUse(keys));
+		}
+		List<String> named = keys.stream().filter(inUse::contains).toList();
+		if (!named.isEmpty()) {
+			throw new InvokerInUseException(named);
+		}
 	}
 
 	/** The keys that no invoker of the current tenant has, of any owner: the invokers that the delete removed. */

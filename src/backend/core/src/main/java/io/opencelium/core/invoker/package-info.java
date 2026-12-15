@@ -6,8 +6,8 @@
  * {@code items.InvokerItem} and {@code items.ItemAccess}. The name {@code connectors} opens these 3 types to the
  * connector feature only. A feature whose resources name an invoker key implements the contract
  * {@code use.InvokerUse}, so that the delete of an invoker can refuse an invoker in use. The name {@code in-use} opens
- * it to the connector feature only. This package has no type. Each other type is in a sub-package, which other features cannot
- * use.
+ * it to the connector feature only. This package has no type. Each other type is in a sub-package, which other
+ * features cannot use.
  * <p>
  * <b>Endpoints</b>, 1 controller for each part that has endpoints:
  * <ul>

@@ -142,7 +142,7 @@ class InvokerNameConflictTest {
 
 	private static InvokerService serviceWith(InvokerRepository invokers) {
 		return new InvokerService(InvokerCheckRun.checkService(new DefaultSizeLimit()), invokers,
-				mock(UsernameLookup.class), mock(ResourceAccess.class), mock(SubjectIconService.class));
+				mock(UsernameLookup.class), mock(ResourceAccess.class), mock(SubjectIconService.class), List.of());
 	}
 
 	/** The example file with the invoker name. */

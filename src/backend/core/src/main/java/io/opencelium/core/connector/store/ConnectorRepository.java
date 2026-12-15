@@ -3,6 +3,8 @@ package io.opencelium.core.connector.store;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -28,7 +30,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * values are each 1 conditional update with the access condition and the revision number, so a change that another
  * write overtakes matches nothing. The delete reads and deletes 1 connector in 1 operation with the access condition
  * and the access level {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its
- * secret IDs.
+ * secret IDs. The search for the invoker keys in use is the 1 read without an access condition: it gives the invoker
+ * field of the connectors of each owner and no other field.
  */
 @Repository
 class ConnectorRepository {
@@ -164,6 +167,27 @@ class ConnectorRepository {
 	Optional<ConnectorDocument> deleteWithAccessByKey(String userId, String key) {
 		return documents.findAndDelete(ConnectorDocument.class, new Criteria().andOperator(
 				where(ConnectorDocument.ID).is(key), access.accessCondition(userId, AccessLevel.DELETE)));
+	}
+
+	/**
+	 * Reads only the invoker key of each connector of the current tenant whose invoker key is in the list. It carries no
+	 * access condition, so a connector of each owner counts, and it reads no other field of a connector, so a value, a
+	 * secret ID and an ACL entry stay in the database. The index of the tenant and the invoker key serves the read.
+	 *
+	 * @param invokerKeys the invoker keys to look for
+	 * @return the invoker keys of the list that a connector of the current tenant has, each 1 time; empty when no
+	 *         connector has one
+	 */
+	Set<String> findInvokerKeysIn(Collection<String> invokerKeys) {
+		if (invokerKeys.isEmpty()) {
+			return Set.of();
+		}
+		return documents
+			.findFields(ConnectorDocument.class, where(ConnectorDocument.INVOKER).in(invokerKeys), Sort.unsorted(),
+					ConnectorDocument.INVOKER)
+			.stream()
+			.map(fields -> fields.getString(ConnectorDocument.INVOKER))
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	/**

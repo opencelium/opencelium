@@ -17,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,6 +37,7 @@ import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.invoker.shared.InvokerApiDocs;
 import io.opencelium.core.invoker.shared.InvokerError;
+import io.opencelium.core.invoker.store.InvokerInUseException;
 import io.opencelium.core.invoker.store.InvokerService;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -74,8 +76,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * list with a key that no invoker has, or that the OpenCelium user has no access level on, deletes no invoker and gets
  * the error {@code invoker-not-found}, with these keys in the field {@code keys}. Else a list with an invoker that the
  * OpenCelium user has an access level below {@code delete} on deletes no invoker and gets the error
- * {@code access-denied}, with the keys of these invokers in the field {@code keys}. A delete gives the status code 204
- * without a body.
+ * {@code access-denied}, with the keys of these invokers in the field {@code keys}. Else a delete of 1 invoker or of a
+ * list that names an invoker that a resource of the current tenant uses, for example a connector, deletes no invoker
+ * and gets the status code 409 with the error {@code invoker-in-use}. Its field {@code keys} names each invoker key in
+ * use, and the response names no resource, because the resource can belong to another OpenCelium user. The 2 errors of
+ * the access come first, so that an OpenCelium user without the access level {@code delete} on an invoker never learns
+ * whether a resource uses it. A delete gives the status code 204 without a body.
  */
 @RestController
 @Tag(name = "Invoker changes", description = "The change and the delete of invokers. A change needs the access level"
@@ -348,12 +354,15 @@ class InvokerEditController {
 
 	@DeleteMapping(KEY_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Delete an invoker",
-			description = "Deletes 1 invoker. It needs the access level delete.")
+			description = "Deletes 1 invoker. It needs the access level delete. Core does not delete an invoker that a"
+					+ " connector uses.")
 	@ApiResponse(responseCode = "204", description = "The invoker is deleted.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
 			+ " delete on the invoker.")
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the key, or the OpenCelium user"
 			+ " has no access level on it.")
+	@ApiResponse(responseCode = "409", description = "invoker-in-use: a connector uses the invoker, also a connector of"
+			+ " another OpenCelium user. The field keys has the invoker key. Core deletes nothing.")
 	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal, 
 			@Parameter(description = "The invoker key.") @PathVariable String key) {
 		return invokers.delete(principal, key) ? ResponseEntity.noContent().build()
@@ -367,7 +376,8 @@ class InvokerEditController {
 	@PostMapping(DELETE_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Delete a list of invokers",
 			description = "Deletes each invoker of the list, or none: a refusal of 1 invoker deletes no invoker. Each"
-					+ " invoker needs the access level delete. Core reads the body whatever its media type is.",
+					+ " invoker needs the access level delete, and a connector must not use it. Core reads the body"
+					+ " whatever its media type is.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The invokers to delete.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -380,6 +390,9 @@ class InvokerEditController {
 			+ " delete on an invoker of the list. The field keys names these invokers.")
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has a key of the list, or the"
 			+ " OpenCelium user has no access level on it. The field keys names these keys.")
+	@ApiResponse(responseCode = "409", description = "invoker-in-use: a connector uses an invoker of the list, also a"
+			+ " connector of another OpenCelium user. The field keys names each invoker in use, and no connector."
+			+ " Core deletes no invoker of the list.")
 	ResponseEntity<?> deleteList(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(hidden = true) InputStream body) throws IOException {
 		Optional<DeleteRequest> request = DeleteRequest.read(body);
@@ -389,6 +402,15 @@ class InvokerEditController {
 		List<String> unknown = invokers.deleteMany(principal, request.get().keys());
 		return unknown.isEmpty() ? ResponseEntity.noContent().build()
 				: InvokerError.INVOKER_NOT_FOUND.response(unknown);
+	}
+
+	/**
+	 * The response of a delete that the service refused because a resource uses an invoker of the request: the status
+	 * code 409 with each invoker key in use.
+	 */
+	@ExceptionHandler(InvokerInUseException.class)
+	ResponseEntity<?> invokerInUse(InvokerInUseException refusal) {
+		return InvokerError.INVOKER_IN_USE.response(refusal.keys());
 	}
 
 	/**

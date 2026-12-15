@@ -18,11 +18,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** COE-06, COE-09. **Status:** done
 
 ## Task 4: feat(core): refuse the delete of an invoker that a connector uses
-- **Criteria:** COE-07, COE-08
-- **Read:** plan: Approach, Modules and packages, decision 6, Interfaces and contracts; architecture: 3.4, decisions 23, 36, 41, 44
-- **Function:** The delete of an invoker that a connector uses gets 409 with the invoker key, and core deletes nothing. The PR adds the record of the invoker in use and the text of section 3.4.
-- **Tests:** InvokerInUseIntegrationTest (full application), ConnectorInvokerChangeTest (full application), the build test of the feature boundaries (unit)
-- **Hand test:** 1. Upload an invoker and make a connector of it. 2. Send `DELETE /api/invokers/{key}`: 409 with `invoker-in-use` and the invoker key. 3. Upload the invoker again with `replace=true` and a new required item. 4. Read the connector: `missing` names the new item. 5. Delete the connector, then the invoker: 204.
-- **Size:** approximately 150 lines
-- **Depends on:** task 3
-- **Status:** in work
+- **Criteria:** COE-07, COE-08. **Status:** done

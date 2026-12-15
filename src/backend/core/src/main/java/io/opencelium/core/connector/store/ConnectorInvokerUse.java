@@ -23,7 +23,7 @@ final class ConnectorInvokerUse implements InvokerUse {
 
 	@Override
 	public Set<String> keysInUse(Collection<String> invokerKeys) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		return connectors.findInvokerKeysIn(invokerKeys);
 	}
 
 }
