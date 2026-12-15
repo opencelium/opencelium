@@ -1,7 +1,7 @@
-package io.opencelium.core.connector.store;
+package io.opencelium.core.connector.shared;
 
 /** The rule of the body table that a field of the body of a make breaks. */
-enum FieldProblem {
+public enum FieldProblem {
 
 	/** The body table has no field with the name. */
 	UNKNOWN_FIELD("unknown-field"),

@@ -1,4 +1,4 @@
-package io.opencelium.core.connector.store;
+package io.opencelium.core.connector.shared;
 
 import java.io.IOException;
 

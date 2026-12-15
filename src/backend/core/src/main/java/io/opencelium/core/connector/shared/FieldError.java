@@ -1,4 +1,4 @@
-package io.opencelium.core.connector.store;
+package io.opencelium.core.connector.shared;
 
 /**
  * 1 field of the body of a make that breaks a rule of the body table.
@@ -6,6 +6,6 @@ package io.opencelium.core.connector.store;
  * @param field   the name of the field, as the body gives it
  * @param problem the rule that the field breaks
  */
-record FieldError(String field, FieldProblem problem) {
+public record FieldError(String field, FieldProblem problem) {
 
 }

@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.OptionalLong;
 import java.util.Set;
 
+import io.opencelium.core.connector.shared.FieldError;
+import io.opencelium.core.connector.shared.FieldProblem;
+
 /**
  * The rules of the body table of the make of a connector: the fields, their types and their limits. It examines each
  * field and names each field that breaks a rule, so that 1 response gives all errors of the body table. The value

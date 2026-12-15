@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
+import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.invoker.check.InvokerCheckService;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.model.CheckResult;

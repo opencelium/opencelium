@@ -31,6 +31,7 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
+import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.invoker.json.InvokerJsonForm;
 import io.opencelium.core.invoker.model.InvokerConfig;
 import io.opencelium.core.invoker.shared.InvokerApiDocs;

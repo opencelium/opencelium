@@ -1,4 +1,4 @@
-package io.opencelium.core.connector.store;
+package io.opencelium.core.connector.shared;
 
 import java.util.List;
 
@@ -19,7 +19,7 @@ import io.opencelium.core.connector.values.ValueError;
  * HTTP client sent. The error {@code connector-not-found} has no more field, so that it is the same for a connector key
  * that no connector has and for a connector without an access level for the OpenCelium user.
  */
-enum ConnectorError {
+public enum ConnectorError {
 
 	/** The body is larger than {@value ConnectorBodyLimitAdvice#MAX_BODY_BYTES} bytes. */
 	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
@@ -94,7 +94,7 @@ enum ConnectorError {
 	}
 
 	/** The response with a new problem detail: a problem detail is mutable, so no response shares one. */
-	ResponseEntity<ProblemDetail> response() {
+	public ResponseEntity<ProblemDetail> response() {
 		return ResponseEntity.status(status).body(problem());
 	}
 
@@ -103,7 +103,7 @@ enum ConnectorError {
 	 *
 	 * @param keys the invoker keys of the request
 	 */
-	ResponseEntity<ProblemDetail> response(List<String> keys) {
+	public ResponseEntity<ProblemDetail> response(List<String> keys) {
 		ProblemDetail problem = problem();
 		problem.setProperty(KEYS_FIELD, keys);
 		return ResponseEntity.status(status).body(problem);
@@ -114,7 +114,7 @@ enum ConnectorError {
 	 *
 	 * @param errors the fields and the items that break a rule: first the fields, then the items
 	 */
-	ResponseEntity<ProblemDetail> responseWithErrors(List<Entry> errors) {
+	public ResponseEntity<ProblemDetail> responseWithErrors(List<Entry> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, errors);
 		return ResponseEntity.status(status).body(problem);
@@ -137,18 +137,18 @@ enum ConnectorError {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	@Schema(name = "ConnectorErrorEntry", description = "1 field of the body or 1 item of the values that breaks a"
 			+ " rule. An entry has the name of the field or the name of the item, and never a value of the body.")
-	record Entry(@Schema(description = "Only for a field: the name of the field of the body that breaks a rule of the"
-			+ " body table.") String field,
+	public record Entry(@Schema(description = "Only for a field: the name of the field of the body that breaks a rule"
+			+ " of the body table.") String field,
 			@Schema(description = "Only for an item: the name of the item in the field values that breaks a value"
 					+ " rule.") String item,
 			@Schema(description = "The problem code, for example wrong-type, outside-limits or missing-value. The"
 					+ " description of the status code 400 names each code.") String problem) {
 
-		static Entry of(FieldError error) {
+		public static Entry of(FieldError error) {
 			return new Entry(error.field(), null, error.problem().code());
 		}
 
-		static Entry of(ValueError error) {
+		public static Entry of(ValueError error) {
 			return new Entry(null, error.item(), error.problem().code());
 		}
 

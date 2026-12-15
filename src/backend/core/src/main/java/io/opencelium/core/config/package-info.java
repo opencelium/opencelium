@@ -1,6 +1,7 @@
 /**
  * The bootstrap configuration: the properties of the yml file and of the env file, the data directory, the clock, the
- * MongoDB connection, the body formats and the body limits, and the API documentation.
+ * MongoDB connection, the body formats and the body limits, the header {@code If-Match} of a change, and the API
+ * documentation.
  * <p>
  * <b>API for other features:</b> the types in this package, and the MongoDB connection in {@code mongo}. Each other
  * type is in a sub-package, which other features cannot use.
