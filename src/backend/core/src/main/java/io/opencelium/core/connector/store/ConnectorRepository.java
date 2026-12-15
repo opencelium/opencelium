@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
@@ -15,6 +16,7 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.shared.ConnectorFields;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -32,7 +34,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * write overtakes matches nothing. The delete reads and deletes 1 connector in 1 operation with the access condition
  * and the access level {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its
  * secret IDs. The search for the invoker keys in use is the 1 read without an access condition: it gives the invoker
- * field of the connectors of each owner and no other field.
+ * field of the connectors of each owner and no other field. The read of the ACL entries has no access condition either,
+ * and it gives only the owner and the ACL entries, because the service examines the access level first. The write of
+ * the ACL entries replaces the whole list with the access condition for the access level {@code admin}, only when the
+ * stored list is still the list that the caller read, and it never changes the revision number.
  */
 @Repository
 class ConnectorRepository {
@@ -154,6 +159,51 @@ class ConnectorRepository {
 			.stream()
 			.map(ConnectorSummary::of)
 			.toList();
+	}
+
+	/**
+	 * Reads only the owner and the ACL entries, so that the values of the connector stay in the database, and keeps the
+	 * ACL entries as the database stores them, for {@link #replaceAcl}. The read has no condition on the owner, because
+	 * the access rule of the connector decides who has access: the caller examines it.
+	 *
+	 * @param key the connector key
+	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no connector of the
+	 *         current tenant has
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
+	 */
+	Optional<StoredAcl> findStoredAccessByKey(String key) {
+		return documents
+			.findFields(ConnectorDocument.class, where(ConnectorDocument.ID).is(key), Sort.unsorted(),
+					StoredAclMapping.fields())
+			.stream()
+			.findFirst()
+			.map(StoredAcl::of);
+	}
+
+	/**
+	 * Replaces the list of ACL entries of the connector in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#ADMIN} on the connector and the stored list is equal to the list that the caller read, in each
+	 * entry, each field and the order. Thus the write keeps the access level that the caller examined: a write that
+	 * changed the list in between, or an access level of the user that dropped, makes the update match nothing. It
+	 * never changes the revision number.
+	 *
+	 * @param userId   the ID of the OpenCelium user who changes the list
+	 * @param key      the connector key
+	 * @param expected the stored entries that the caller read; empty for a connector with no entry, also a connector
+	 *                 that has no stored list
+	 * @param entries  the new stored entries
+	 * @return {@code true} when the list is replaced; {@code false} when no connector has the key, the access level of
+	 *         the user on it is below {@code admin} or missing, or the stored list is not the expected one
+	 */
+	boolean replaceAcl(String userId, String key, List<Document> expected, List<Document> entries) {
+		Criteria unchanged = expected.isEmpty()
+				? new Criteria().orOperator(where(ConnectorDocument.ACL).is(List.of()),
+						where(ConnectorDocument.ACL).is(null))
+				: where(ConnectorDocument.ACL).is(expected);
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.ADMIN), unchanged),
+				new Update().set(ConnectorDocument.ACL, entries)) > 0;
 	}
 
 	/**

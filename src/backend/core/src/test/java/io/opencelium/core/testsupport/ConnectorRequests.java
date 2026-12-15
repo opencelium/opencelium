@@ -18,8 +18,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the connectors for a test with MockMvc: the make, the read, the change of the fields and the change
- * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, the body of a
- * make, which a test changes field by field, and the connector key of a make that core kept.
+ * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, the read and the
+ * change of the ACL entries of a connector, the body of a make, which a test changes field by field, and the connector
+ * key of a make that core kept.
  */
 public final class ConnectorRequests {
 
@@ -146,6 +147,26 @@ public final class ConnectorRequests {
 	 */
 	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
 		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A read of the owner and the ACL entries of the connector with the connector key, with the session JWT as the
+	 * bearer token.
+	 */
+	public static MvcTestResult readAccess(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A change of 1 ACL entry of the connector with the connector key: a {@code PUT} request with the text as the JSON
+	 * body, also a body that is not the form of a share, with the session JWT as the bearer token and without the
+	 * header {@code If-Match}. The body of a share has the same form as for an invoker, for example
+	 * {@link InvokerRequests#shareBody(String, String)}.
+	 */
+	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return mvc.put().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 
 	/**

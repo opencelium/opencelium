@@ -43,6 +43,7 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.ItemAccess;
+import io.opencelium.core.share.ShareService;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -65,8 +66,8 @@ import static org.mockito.BDDMockito.given;
  * the text of an exception can hold a value of the body.
  * <p>
  * The slice has the endpoint and each component of the connectors, with an OpenCelium user in the security context.
- * The items of the invoker, the secret storage, the usernames, the access control and the database are mocks: no case
- * of the slice keeps a connector. It has no security filter chain and no tenant.
+ * The items of the invoker, the secret storage, the usernames, the access control, the share service and the database
+ * are mocks: no case of the slice keeps a connector. It has no security filter chain and no tenant.
  */
 @WebMvcTest(controllers = ConnectorController.class,
 		// The application has no Spring Security user with a generated password, and the slice has none too.
@@ -112,6 +113,10 @@ class ConnectorControllerTest {
 	/** The slice loads each bean of the connectors, also a bean that creates an index at the start. */
 	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
 	MongoTemplate mongo;
+
+	/** The slice loads each bean of the connectors, also the access endpoints, which call the share service. */
+	@MockitoBean
+	ShareService shares;
 
 	@Autowired
 	MockMvcTester mvc;
