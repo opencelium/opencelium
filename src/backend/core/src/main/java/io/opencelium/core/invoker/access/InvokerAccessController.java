@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.invoker.shared.InvokerError;
+import io.opencelium.core.invoker.store.InvokerService;
+import io.opencelium.core.share.AccessView;
+import io.opencelium.core.share.ShareResult;
+import io.opencelium.core.share.ShareService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -25,8 +29,9 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * The endpoints of the access of an invoker. Each makes 1 call of a service, which holds the rules, and changes the
- * result into a response. A session JWT is sufficient, and the access level {@code admin} on the invoker is necessary.
+ * The endpoints of the access of an invoker. Each makes 1 call of the share service, which holds the rules, with the
+ * invoker service as the shared resource, and changes the result into a response. A session JWT is sufficient, and
+ * the access level {@code admin} on the invoker is necessary.
  * <p>
  * The read and the change of 1 ACL entry have the same response, with the status code 200, the field {@code owner} with
  * the username of the owner, and the field {@code entries}: 1 item for each ACL entry, with the field {@code user} and
@@ -50,13 +55,13 @@ class InvokerAccessController {
 
 	private static final String ACCESS_PATH = ApiPath.PREFIX + "/invokers/{key}/access";
 
-	private final InvokerAccessService access;
+	private final ShareService shares;
 
-	private final InvokerShareService shares;
+	private final InvokerService invokers;
 
-	InvokerAccessController(InvokerAccessService access, InvokerShareService shares) {
-		this.access = access;
+	InvokerAccessController(ShareService shares, InvokerService invokers) {
 		this.shares = shares;
+		this.invokers = invokers;
 	}
 
 	@GetMapping(ACCESS_PATH)
@@ -71,7 +76,7 @@ class InvokerAccessController {
 			+ " has no access level on it.")
 	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The invoker key.") @PathVariable String key) {
-		return access.read(principal, key)
+		return shares.read(invokers, principal, key)
 			.<ResponseEntity<?>>map(view -> ResponseEntity.ok(AccessResponse.of(view)))
 			.orElseGet(InvokerError.INVOKER_NOT_FOUND::response);
 	}
@@ -100,9 +105,10 @@ class InvokerAccessController {
 	ResponseEntity<?> share(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The invoker key.") @PathVariable String key,
 			@Parameter(hidden = true) InputStream body) throws IOException {
-		return switch (shares.share(principal, key, body)) {
+		return switch (shares.share(invokers, principal, key, body)) {
 			case ShareResult.Shared shared -> ResponseEntity.ok(AccessResponse.of(shared.view()));
 			case ShareResult.Refused refused -> refused.error().response();
+			case ShareResult.NotFound _ -> InvokerError.INVOKER_NOT_FOUND.response();
 		};
 	}
 
@@ -160,8 +166,7 @@ class InvokerAccessController {
 	}
 
 	/**
-	 * The form of the body of a change of 1 ACL entry in the OpenAPI document; the service reads the body as an
-	 * {@link AccessRequest}.
+	 * The form of the body of a change of 1 ACL entry in the OpenAPI document; the share service reads the body.
 	 *
 	 * @param user     the username or the email of 1 OpenCelium user
 	 * @param everyone {@code true} for each OpenCelium user of the tenant

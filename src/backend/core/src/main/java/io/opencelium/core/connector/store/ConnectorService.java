@@ -29,6 +29,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
+import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.connector.shared.ConnectorView;
@@ -370,7 +371,7 @@ public final class ConnectorService {
 	 */
 	private Optional<ConnectorDocument> findWithLevel(String userId, String key, AccessLevel needed) {
 		return connectors.findWithAccessByKey(userId, key)
-			.filter(stored -> access.require(userId, ConnectorAclMapping.toRule(stored.owner(), stored.acl()), needed)
+			.filter(stored -> access.require(userId, StoredAclMapping.toRule(stored.owner(), stored.acl()), needed)
 				.isPresent());
 	}
 

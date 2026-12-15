@@ -14,9 +14,10 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
-import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.StoredAclMapping;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -163,17 +164,6 @@ class InvokerRepository {
 				new Criteria().andOperator(where(InvokerDocument.ID).is(key), access.accessCondition(userId)));
 	}
 
-	/**
-	 * Reads only the owner and the ACL entries, so that the parts of the invoker stay in the database. The read has no
-	 * condition on the owner, because the access rule of the invoker decides who has access: the caller examines it.
-	 *
-	 * @param key the invoker key
-	 * @return the owner and the ACL entries of the invoker with the key, of any owner in the current tenant; nothing
-	 *         for a key that no invoker of the current tenant has
-	 */
-	Optional<AccessRule> findAccessRuleByKey(String key) {
-		return findStoredAccessByKey(key).map(StoredAccess::rule);
-	}
 
 	/**
 	 * Reads only the invoker keys of the invokers with these invoker keys, of any owner in the current tenant and
@@ -193,42 +183,46 @@ class InvokerRepository {
 	}
 
 	/**
-	 * Reads the owner and the ACL entries as {@link #findAccessRuleByKey} does, and keeps the ACL entries as the
-	 * database stores them, for {@link #replaceAcl}.
+	 * Reads only the owner and the ACL entries, so that the parts of the invoker stay in the database, and keeps the ACL
+	 * entries as the database stores them, for {@link #replaceAcl}. The read has no condition on the owner, because the
+	 * access rule of the invoker decides who has access: the caller examines it.
 	 *
 	 * @param key the invoker key
 	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no invoker of the current
 	 *         tenant has
 	 */
-	Optional<StoredAccess> findStoredAccessByKey(String key) {
+	Optional<StoredAcl> findStoredAccessByKey(String key) {
 		return documents
 			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
-					AclStorageMapping.fields())
+					StoredAclMapping.fields())
 			.stream()
 			.findFirst()
-			.map(StoredAccess::of);
+			.map(StoredAcl::of);
 	}
 
 	/**
-	 * Replaces the list of ACL entries in 1 conditional update: only when the stored list is equal to the list that the
-	 * caller read, in each entry, each field and the order. Thus the write keeps the access level that the caller
-	 * examined: the owner does not change, so an unchanged list gives each OpenCelium user the same access level. A
-	 * write that changed the list in between makes the update match nothing. It never changes the revision number.
+	 * Replaces the list of ACL entries in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#ADMIN} on the invoker and the stored list is equal to the list that the caller read, in each
+	 * entry, each field and the order. Thus the write keeps the access level that the caller examined: a write that
+	 * changed the list in between, or an access level of the user that dropped, makes the update match nothing. It
+	 * never changes the revision number.
 	 *
+	 * @param userId   the ID of the OpenCelium user who changes the list
 	 * @param key      the invoker key
 	 * @param expected the stored entries that the caller read; empty for an invoker with no entry, also an invoker that
 	 *                 has no stored list
 	 * @param entries  the new stored entries
-	 * @return {@code true} when the list is replaced; {@code false} when no invoker has the key, or the stored list is
-	 *         not the expected one
+	 * @return {@code true} when the list is replaced; {@code false} when no invoker has the key, the access level of the
+	 *         user on it is below {@code admin} or missing, or the stored list is not the expected one
 	 */
-	boolean replaceAcl(String key, List<Document> expected, List<Document> entries) {
+	boolean replaceAcl(String userId, String key, List<Document> expected, List<Document> entries) {
 		Criteria unchanged = expected.isEmpty()
 				? new Criteria().orOperator(where(InvokerDocument.ACL).is(List.of()),
 						where(InvokerDocument.ACL).is(null))
 				: where(InvokerDocument.ACL).is(expected);
 		return documents.update(InvokerDocument.class,
-				new Criteria().andOperator(where(InvokerDocument.ID).is(key), unchanged),
+				new Criteria().andOperator(where(InvokerDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.ADMIN), unchanged),
 				new Update().set(InvokerDocument.ACL, entries)) > 0;
 	}
 

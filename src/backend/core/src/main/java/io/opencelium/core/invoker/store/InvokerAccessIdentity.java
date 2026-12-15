@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.store;
 import org.bson.Document;
 
 import io.opencelium.common.acl.AccessRule;
+import io.opencelium.core.authz.StoredAclMapping;
 
 /**
  * The invoker key and the invoker name of a stored invoker together with its owner and its ACL entries: the fields of
@@ -22,10 +23,10 @@ record InvokerAccessIdentity(InvokerIdentity identity, AccessRule rule) {
 	/**
 	 * @param fields a document with the fields of {@link #fields()} as the database gives them back, and the invoker
 	 *               key
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link AclStorageMapping#toRule} says
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
 	 */
 	static InvokerAccessIdentity of(Document fields) {
-		return new InvokerAccessIdentity(InvokerIdentity.of(fields), AclStorageMapping.toRule(fields));
+		return new InvokerAccessIdentity(InvokerIdentity.of(fields), StoredAclMapping.toRule(fields));
 	}
 
 	@Override

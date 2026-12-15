@@ -1,10 +1,11 @@
-package io.opencelium.core.invoker.access;
+package io.opencelium.core.share;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
@@ -13,18 +14,17 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.common.acl.AccessLevel;
-import io.opencelium.core.invoker.store.InvokerService;
 
 /**
- * The body of a change of 1 ACL entry of an invoker: 1 JSON object with the field {@code level}, 1 of the texts
- * {@code view}, {@code edit}, {@code delete}, {@code admin} and {@code none}, and 1 of 2 fields that name the subject of
- * the entry. The field {@code user} is a text with the username or the email of 1 OpenCelium user. The field
- * {@code everyone} with the value {@code true} names each OpenCelium user of the tenant, and its access level is
- * {@code delete} or lower, so that {@code admin} stays with named OpenCelium users. Any other body is no access
- * request: a body that is not JSON, that has more or other fields, that repeats a field, or that has text after the
- * JSON value, a field {@code user} that is not a text or that is empty, a field {@code everyone} that is not
- * {@code true}, a field {@code level} with another value, also an access level in upper case, a body with the 2 fields
- * {@code user} and {@code everyone}, and {@code everyone} with {@code admin}.
+ * The body of a change of 1 ACL entry of a resource: 1 JSON object with the field {@code level}, the text of 1 access
+ * level that the resource accepts or {@code none}, and 1 of 2 fields that name the subject of the entry. The field
+ * {@code user} is a text with the username or the email of 1 OpenCelium user. The field {@code everyone} with the value
+ * {@code true} names each OpenCelium user of the tenant, and its access level is {@code delete} or lower, so that
+ * {@code admin} stays with named OpenCelium users. Any other body is no access request: a body that is not JSON, that
+ * has more or other fields, that repeats a field, or that has text after the JSON value, a field {@code user} that is
+ * not a text or that is empty, a field {@code everyone} that is not {@code true}, a field {@code level} with another
+ * value, also an access level that the resource does not accept or an access level in upper case, a body with the 2
+ * fields {@code user} and {@code everyone}, and {@code everyone} with {@code admin}.
  * <p>
  * The text of the request shows no username and no email, because a log line can show it.
  *
@@ -41,6 +41,12 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 	 */
 	static final int MAX_BODY_BYTES = 16 * 1024;
 
+	/**
+	 * The highest access level of the ACL entry for each OpenCelium user of the tenant. A higher access level stays
+	 * with named OpenCelium users, so that an entry for each OpenCelium user never gives the access to the ACL entries.
+	 */
+	static final AccessLevel HIGHEST_EVERYONE_LEVEL = AccessLevel.DELETE;
+
 	private static final String USER = "user";
 
 	private static final String EVERYONE = "everyone";
@@ -53,15 +59,13 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		.build();
 
 	/**
-	 * The texts of the field {@code level}, each with the access level that it gives. They are the access levels that an
-	 * invoker accepts, so {@code execute}, which an invoker has not, is no text of the field. The texts are in lower
-	 * case only.
+	 * The texts of the field {@code level}, each with the access level that it gives. The texts are in lower case only.
 	 */
 	private enum LevelText {
 
-		VIEW("view", Optional.of(AccessLevel.VIEW)), EDIT("edit", Optional.of(AccessLevel.EDIT)),
-		DELETE("delete", Optional.of(AccessLevel.DELETE)), ADMIN("admin", Optional.of(AccessLevel.ADMIN)),
-		NONE("none", Optional.empty());
+		VIEW("view", Optional.of(AccessLevel.VIEW)), EXECUTE("execute", Optional.of(AccessLevel.EXECUTE)),
+		EDIT("edit", Optional.of(AccessLevel.EDIT)), DELETE("delete", Optional.of(AccessLevel.DELETE)),
+		ADMIN("admin", Optional.of(AccessLevel.ADMIN)), NONE("none", Optional.empty());
 
 		private final String text;
 
@@ -72,9 +76,10 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 			this.level = level;
 		}
 
-		static Optional<LevelText> of(String text) {
+		/** @return the text of the field with the access level; nothing for a level that the resource does not accept */
+		static Optional<LevelText> of(String text, Set<AccessLevel> accepted) {
 			for (LevelText each : values()) {
-				if (each.text.equals(text)) {
+				if (each.text.equals(text) && each.level.map(accepted::contains).orElse(true)) {
 					return Optional.of(each);
 				}
 			}
@@ -100,30 +105,31 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		}
 		if (everyone && !permittedForEveryone(level)) {
 			throw new IllegalArgumentException("The access level for each OpenCelium user is "
-					+ InvokerService.HIGHEST_EVERYONE_LEVEL.name().toLowerCase(Locale.ROOT) + " or lower.");
+					+ HIGHEST_EVERYONE_LEVEL.name().toLowerCase(Locale.ROOT) + " or lower.");
 		}
 	}
 
 	/**
-	 * @param body the body of the request
+	 * @param body     the body of the request
+	 * @param accepted the access levels that an ACL entry of the resource can have
 	 * @return the access request; nothing when the body is no access request, also when it is longer than
 	 *         {@value #MAX_BODY_BYTES} bytes
 	 * @throws IOException when the stream cannot be read
 	 */
-	static Optional<AccessRequest> read(InputStream body) throws IOException {
+	static Optional<AccessRequest> read(InputStream body, Set<AccessLevel> accepted) throws IOException {
 		byte[] json = body.readNBytes(MAX_BODY_BYTES + 1);
 		if (json.length > MAX_BODY_BYTES) {
 			return Optional.empty();
 		}
 		try {
-			return of(JSON.readTree(json));
+			return of(JSON.readTree(json), accepted);
 		}
 		catch (JacksonException notJson) {
 			return Optional.empty();
 		}
 	}
 
-	private static Optional<AccessRequest> of(JsonNode body) {
+	private static Optional<AccessRequest> of(JsonNode body, Set<AccessLevel> accepted) {
 		if (!body.isObject() || body.size() != 2) {
 			return Optional.empty();
 		}
@@ -131,7 +137,7 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 		if (level == null || !level.isString()) {
 			return Optional.empty();
 		}
-		return LevelText.of(level.stringValue()).flatMap(text -> subjectOf(body, text.level));
+		return LevelText.of(level.stringValue(), accepted).flatMap(text -> subjectOf(body, text.level));
 	}
 
 	/**
@@ -149,9 +155,9 @@ record AccessRequest(String user, boolean everyone, Optional<AccessLevel> level)
 				? Optional.of(ofEveryone(level)) : Optional.empty();
 	}
 
-	/** The limit is that of the invoker service, so that the reader, the factory and the service share 1 rule. */
+	/** The reader and the factory share 1 rule. */
 	private static boolean permittedForEveryone(Optional<AccessLevel> level) {
-		return level.isEmpty() || InvokerService.HIGHEST_EVERYONE_LEVEL.contains(level.get());
+		return level.isEmpty() || HIGHEST_EVERYONE_LEVEL.contains(level.get());
 	}
 
 	/**

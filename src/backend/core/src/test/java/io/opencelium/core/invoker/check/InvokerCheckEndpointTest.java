@@ -44,6 +44,7 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 import io.opencelium.core.settings.SettingReader;
+import io.opencelium.core.share.ShareService;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
@@ -113,6 +114,10 @@ class InvokerCheckEndpointTest {
 	/** The slice loads each bean of the package, also the invoker service, which reads the icons of the invokers. */
 	@MockitoBean
 	SubjectIconService icons;
+
+	/** The slice loads each bean of the package, also the access endpoints, which call the share service. */
+	@MockitoBean
+	ShareService shares;
 
 	@Autowired
 	MockMvcTester mvc;

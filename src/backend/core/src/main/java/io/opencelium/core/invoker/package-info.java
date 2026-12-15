@@ -27,8 +27,9 @@
  * format, and gives the conversion warnings.</li>
  * <li>{@code rules}, {@code InvokerRules}: examines the model against the rules of the format.</li>
  * <li>{@code upload}, {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
- * <li>{@code store}, {@code InvokerService}: keeps, makes, lists, reads, replaces and deletes the invokers and their
- * ACL entries, and asks the access control for the access level that each operation needs.</li>
+ * <li>{@code store}, {@code InvokerService}: keeps, makes, lists, reads, replaces and deletes the invokers, and asks
+ * the access control for the access level that each operation needs. It also implements the contract of the share
+ * feature on the stored owner and ACL entries of the invokers.</li>
  * <li>{@code items}, {@code InvokerItems}: gives the items of the config of 1 invoker, with the access, the required
  * flag and the default value of each item, to an OpenCelium user with the access level {@code view}. A second
  * operation gives the read of a connector the access and the required flag of each item, without a default value and
@@ -37,7 +38,9 @@
  * feature. The other feature implements it, and {@code store} calls each implementation.</li>
  * <li>{@code json}, {@code InvokerJsonForm}: writes and reads the JSON form of an invoker.</li>
  * <li>{@code xml}, {@code InvokerXmlWriter}: writes the XML file of an invoker.</li>
- * <li>{@code edit} and {@code access}: no entry class for other parts.</li>
+ * <li>{@code edit}: no entry class for other parts.</li>
+ * <li>{@code access}: no entry class for other parts. Its endpoints call the share service with
+ * {@code InvokerService}.</li>
  * <li>{@code icon}: no entry class for other parts. It gives the icons feature the access rule of the invoker
  * icons.</li>
  * </ul>
@@ -48,7 +51,7 @@
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "icon", "settings", "tenant",
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "icon", "settings", "share", "tenant",
 		"user::username-lookup" })
 package io.opencelium.core.invoker;
 

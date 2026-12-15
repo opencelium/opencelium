@@ -22,6 +22,7 @@ import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.TypedValue;
 import io.opencelium.common.invoker.ValueFormat;
 import io.opencelium.common.invoker.ValueType;
+import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.invoker.model.DefaultValueText;
 
 /**
@@ -198,12 +199,12 @@ final class InvokerStorageMapping {
 	 *               invoker key
 	 * @return the summary of the invoker: the number of operations is the size of the stored list of operations, and an
 	 *         invoker without a stored list has 0
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link AclStorageMapping#toRule} says
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
 	 */
 	static InvokerSummary toSummary(Document fields) {
 		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
 		return new InvokerSummary(fields.getString(InvokerDocument.ID), fields.getString(InvokerDocument.NAME),
-				AclStorageMapping.toRule(fields), parts.text(DESCRIPTION), parts.texts(TAGS),
+				StoredAclMapping.toRule(fields), parts.text(DESCRIPTION), parts.texts(TAGS),
 				parts.count(OPERATIONS));
 	}
 
