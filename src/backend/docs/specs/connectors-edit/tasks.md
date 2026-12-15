@@ -25,4 +25,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload an invoker and make a connector of it. 2. Send `DELETE /api/invokers/{key}`: 409 with `invoker-in-use` and the invoker key. 3. Upload the invoker again with `replace=true` and a new required item. 4. Read the connector: `missing` names the new item. 5. Delete the connector, then the invoker: 204.
 - **Size:** approximately 150 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work

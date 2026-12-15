@@ -4,7 +4,9 @@
  * <p>
  * <b>API for other features:</b> the items of the config of an invoker for the connectors: {@code items.InvokerItems},
  * {@code items.InvokerItem} and {@code items.ItemAccess}. The name {@code connectors} opens these 3 types to the
- * connector feature only. This package has no type. Each other type is in a sub-package, which other features cannot
+ * connector feature only. A feature whose resources name an invoker key implements the contract
+ * {@code use.InvokerUse}, so that the delete of an invoker can refuse an invoker in use. The name {@code in-use} opens
+ * it to the connector feature only. This package has no type. Each other type is in a sub-package, which other features cannot
  * use.
  * <p>
  * <b>Endpoints</b>, 1 controller for each part that has endpoints:
@@ -31,6 +33,8 @@
  * flag and the default value of each item, to an OpenCelium user with the access level {@code view}. A second
  * operation gives the read of a connector the access and the required flag of each item, without a default value and
  * without an access level on the invoker. It uses {@code InvokerService} and reads no other part of the invoker.</li>
+ * <li>{@code use}, {@code InvokerUse}: the contract that gives the invoker keys in use by the resources of another
+ * feature. The other feature implements it, and {@code store} calls each implementation.</li>
  * <li>{@code json}, {@code InvokerJsonForm}: writes and reads the JSON form of an invoker.</li>
  * <li>{@code xml}, {@code InvokerXmlWriter}: writes the XML file of an invoker.</li>
  * <li>{@code edit} and {@code access}: no entry class for other parts.</li>

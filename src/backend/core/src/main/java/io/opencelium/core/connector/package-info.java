@@ -10,7 +10,8 @@
  * <ul>
  * <li>{@code store}: the make, the read, the list, the change of the fields, the change of the values with the writes
  * of the secrets, the delete of 1 connector or of a list with the delete of its secrets, the stored connectors and the
- * endpoints of the make, the read and the list.</li>
+ * endpoints of the make, the read and the list. It also gives the invoker feature the invoker keys that the connectors
+ * use, through the contract of the name {@code invoker::in-use}.</li>
  * <li>{@code edit}: the endpoints of the change of the fields and of the values, the body of each change and the order
  * of its checks: the connector and the access level, the invoker for the values, the revision number, and the body.
  * It also has the endpoints of the delete of 1 connector and of a list, and the body of the delete of a list.</li>
@@ -26,7 +27,7 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "tenant", "user::username-lookup",
-		"invoker::connectors" })
+		"invoker::connectors", "invoker::in-use" })
 package io.opencelium.core.connector;
 
 import org.springframework.modulith.ApplicationModule;
