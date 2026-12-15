@@ -6,6 +6,10 @@ import java.util.Optional;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.PlaceholderText;
+import io.opencelium.core.invoker.store.InvokerService;
+
 /**
  * The items of the config of an invoker for the connectors, which give each item a value. The name
  * {@code invoker::connectors} opens only this class, {@link InvokerItem} and {@link ItemAccess} to the connector
@@ -15,7 +19,16 @@ import org.springframework.stereotype.Service;
 @Service
 public final class InvokerItems {
 
-	InvokerItems() {
+	private static final String PUBLIC = "public";
+
+	private static final String PROTECTED = "protected";
+
+	private static final String PRIVATE = "private";
+
+	private final InvokerService invokers;
+
+	InvokerItems(InvokerService invokers) {
+		this.invokers = invokers;
 	}
 
 	/**
@@ -28,7 +41,27 @@ public final class InvokerItems {
 	 *         no access level on the invoker, so that the caller cannot tell the 2 cases apart
 	 */
 	public Optional<List<InvokerItem>> itemsForView(String userId, String invokerKey) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		return invokers.readConfigForView(userId, invokerKey)
+			.map(config -> config.stream().map(InvokerItems::of).toList());
+	}
+
+	/**
+	 * A private item needs no value from a connector, and only a public item has a default value for it. A missing
+	 * flag {@code required} is {@code false}.
+	 *
+	 * @throws IllegalStateException when the stored access is none of the 3 that the invoker format has
+	 */
+	private static InvokerItem of(ConfigItem item) {
+		ItemAccess access = switch (item.access()) {
+			case PUBLIC -> ItemAccess.PUBLIC;
+			case PROTECTED -> ItemAccess.PROTECTED;
+			case PRIVATE -> ItemAccess.PRIVATE;
+			default -> throw new IllegalStateException("A stored item has no access that the invoker format has.");
+		};
+		boolean required = access != ItemAccess.PRIVATE && Boolean.TRUE.equals(item.required());
+		String defaultValue = access == ItemAccess.PUBLIC && item.value() != null
+				? PlaceholderText.withoutEscapes(item.value()) : null;
+		return new InvokerItem(item.name(), access, required, defaultValue);
 	}
 
 }

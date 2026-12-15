@@ -1,5 +1,7 @@
 package io.opencelium.core.connector.store;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,5 +21,16 @@ import java.util.Map;
  */
 record ConnectorView(String key, String name, String description, String invoker, int timeoutSeconds,
 		boolean tlsCertificateCheck, String owner, Map<String, String> values, List<String> missing, long revision) {
+
+	ConnectorView {
+		values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
+		missing = List.copyOf(missing);
+	}
+
+	/** Without the name, the description, the owner and the values: a log line can show the text of a record. */
+	@Override
+	public String toString() {
+		return "ConnectorView[key=" + key + ", invoker=" + invoker + ", revision=" + revision + "]";
+	}
 
 }

@@ -24,6 +24,11 @@ sealed interface MakeResult {
 	 */
 	record Invalid(List<FieldError> fields, List<ValueError> items) implements MakeResult {
 
+		public Invalid {
+			fields = List.copyOf(fields);
+			items = List.copyOf(items);
+		}
+
 	}
 
 	/**

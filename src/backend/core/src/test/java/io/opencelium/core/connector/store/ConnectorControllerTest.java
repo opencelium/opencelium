@@ -27,6 +27,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
@@ -58,7 +59,10 @@ import static org.mockito.BDDMockito.given;
  * the status code 413 and the error {@code body-too-large}. A body with a field that is not in the body table gets 400
  * and the error {@code invalid-connector}, and its field {@code errors} names each such field, also the field
  * {@code proxy}. A body that the JSON parser refuses gets 400 and the error {@code invalid-connector-body}, with a
- * fixed text: the text of the parser can quote a value of the body, so no response and no log line holds it.
+ * fixed text: the text of the parser can quote a value of the body, so no response and no log line holds it. A body
+ * with another media type than JSON gets 415 and the error {@code unsupported-media-type}. An unexpected error of the
+ * make gets 500 and the error {@code make-failed}, and the log line names only the class of the exception, because
+ * the text of an exception can hold a value of the body.
  * <p>
  * The slice has the endpoint and each component of the connectors, with an OpenCelium user in the security context.
  * The items of the invoker, the secret storage, the usernames, the access control and the database are mocks: no case
@@ -174,6 +178,32 @@ class ConnectorControllerTest {
 		JSONAssert.assertEquals(LoginRequests.bodyOf(first), LoginRequests.bodyOf(second), JSONCompareMode.STRICT);
 		assertThat(LoginRequests.bodyOf(first)).as("the error response").doesNotContain(marker);
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	@Test
+	void makeGivesUnsupportedMediaTypeWithoutAValueOfTheBodyWhenTheBodyIsNotJson(CapturedOutput output) {
+		MvcTestResult make = mvc.post().uri(ConnectorRequests.PATH).contentType(MediaType.TEXT_PLAIN)
+			.content(validBody().toString()).exchange();
+
+		LoginRequests.assertProblem(make, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
+		assertThat(LoginRequests.bodyOf(make)).as("the error response").doesNotContain(apiKey);
+		assertThat(output.getAll()).as("the log").doesNotContain(apiKey);
+	}
+
+	/**
+	 * The secret storage fails with a text that holds the protected value of the body, as the text of an exception can.
+	 * The response has a fixed text, and the log line names the class of the exception and not its text.
+	 */
+	@Test
+	void makeGivesMakeFailedWithoutTheTextOfTheExceptionWhenTheSecretStorageFails(CapturedOutput output) {
+		given(secrets.store(any(), any())).willThrow(new IllegalStateException("The storage refused " + apiKey));
+
+		MvcTestResult make = make(validBody().toString().getBytes(StandardCharsets.UTF_8));
+
+		LoginRequests.assertProblem(make, HttpStatus.INTERNAL_SERVER_ERROR, "make-failed");
+		assertThat(LoginRequests.bodyOf(make)).as("the error response").doesNotContain(apiKey);
+		assertThat(output.getAll()).as("the log").contains(IllegalStateException.class.getName())
+			.doesNotContain(apiKey);
 	}
 
 	/** A body of a make whose fields each obey the rules of the body table and the value rules. */

@@ -1,5 +1,7 @@
 package io.opencelium.core.connector.values;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -15,6 +17,17 @@ public sealed interface ValueCheck {
 	 */
 	record Accepted(Map<String, String> publicValues, Map<String, String> protectedValues) implements ValueCheck {
 
+		public Accepted {
+			publicValues = Collections.unmodifiableMap(new LinkedHashMap<>(publicValues));
+			protectedValues = Collections.unmodifiableMap(new LinkedHashMap<>(protectedValues));
+		}
+
+		/** Without the values: a protected value is a credential, and a log line can show the text of a result. */
+		@Override
+		public String toString() {
+			return "Accepted[publicValues=" + publicValues.size() + ", protectedValues=" + protectedValues.size() + "]";
+		}
+
 	}
 
 	/**
@@ -23,6 +36,10 @@ public sealed interface ValueCheck {
 	 * @param errors 1 error for each item that breaks a rule
 	 */
 	record Refused(List<ValueError> errors) implements ValueCheck {
+
+		public Refused {
+			errors = List.copyOf(errors);
+		}
 
 	}
 

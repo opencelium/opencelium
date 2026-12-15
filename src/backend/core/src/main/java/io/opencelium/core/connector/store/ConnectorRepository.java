@@ -4,7 +4,10 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.core.tenant.TenantDocuments;
 
-/** The connectors collection, limited to the connectors of the current tenant. */
+/**
+ * The connectors collection, limited to the connectors of the current tenant: each operation goes through the
+ * tenant-document access, so a connector of another tenant looks like a connector that does not exist.
+ */
 @Repository
 class ConnectorRepository {
 
@@ -18,7 +21,7 @@ class ConnectorRepository {
 	 * @throws org.springframework.dao.DuplicateKeyException when the owner has a connector with the name key already
 	 */
 	void insert(ConnectorDocument connector) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		documents.insert(connector);
 	}
 
 }

@@ -207,6 +207,24 @@ final class InvokerStorageMapping {
 				parts.count(OPERATIONS));
 	}
 
+	/**
+	 * @return the path of the stored field that {@link #toConfig} reads: the config in the parts of the invoker, for a
+	 *         read that leaves the operations and the authentication steps in the database
+	 */
+	static String configField() {
+		return InvokerDocument.INVOKER + "." + CONFIG;
+	}
+
+	/**
+	 * @param fields a document with the field of {@link #configField()} as the database gives it back
+	 * @return the items of the config in their stored order; empty when the document has no config
+	 */
+	static List<ConfigItem> toConfig(Document fields) {
+		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
+		List<ConfigItem> config = parts.list(CONFIG, InvokerStorageMapping::configItem);
+		return config == null ? List.of() : config;
+	}
+
 	private static Document configItem(ConfigItem item) {
 		return new Fields().put(NAME, item.name())
 			.put(ACCESS, item.access())

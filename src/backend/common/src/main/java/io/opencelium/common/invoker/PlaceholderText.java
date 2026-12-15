@@ -156,7 +156,22 @@ public record PlaceholderText(String text) {
 	 * @return the text with each escaped character in place of its escape
 	 */
 	public static String withoutEscapes(String text) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		Objects.requireNonNull(text, "text");
+		StringBuilder plain = new StringBuilder(text.length());
+		int length = text.length();
+		int i = 0;
+		while (i < length) {
+			char character = text.charAt(i);
+			if (character == ESCAPE && i + 1 < length && isEscapable(text.charAt(i + 1))) {
+				plain.append(text.charAt(i + 1));
+				i += 2;
+			}
+			else {
+				plain.append(character);
+				i++;
+			}
+		}
+		return plain.toString();
 	}
 
 	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */

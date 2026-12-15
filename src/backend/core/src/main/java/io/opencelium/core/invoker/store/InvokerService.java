@@ -29,6 +29,7 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.acl.AclEntry;
 import io.opencelium.common.acl.AclSubject;
+import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
@@ -137,7 +138,8 @@ import io.opencelium.core.user.UsernameLookup;
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #readAccess},
  * {@link #setUserEntry}, {@link #removeUserEntry}, {@link #setEveryoneEntry} and {@link #removeEveryoneEntry} are
  * public, because the part {@code access} uses them. The operations {@link #existsForView} and {@link #existsForEdit}
- * are public, because the part {@code icon} uses them. The other operations are for the endpoints of this part.
+ * are public, because the part {@code icon} uses them. The operation {@link #readConfigForView} is public, because the
+ * part {@code items} uses it. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService {
@@ -300,6 +302,23 @@ public final class InvokerService {
 	 */
 	Optional<InvokerWithRevision> readForView(UserPrincipal reader, String key) {
 		return readWithAccess(reader, key, AccessLevel.VIEW);
+	}
+
+	/**
+	 * Reads the config of 1 invoker for an OpenCelium user who needs the access level {@link AccessLevel#VIEW}, for a
+	 * caller that has only the user ID of the sender. The read gives the owner, the ACL entries and the config, and no
+	 * other part of the invoker, so that a large invoker does not make each read slow.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request
+	 * @param key    the invoker key
+	 * @return the items of the config in the order of the invoker; nothing when no invoker of the current tenant has the
+	 *         key and when the user has no access level on the invoker, so that the caller cannot tell the 2 cases
+	 *         apart
+	 */
+	public Optional<List<ConfigItem>> readConfigForView(String userId, String key) {
+		return invokers.findAccessConfigByKey(userId, key)
+			.filter(stored -> access.require(userId, stored.rule(), AccessLevel.VIEW).isPresent())
+			.map(InvokerAccessConfig::config);
 	}
 
 	/**

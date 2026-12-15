@@ -542,6 +542,30 @@ class ConnectorMakeTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(apiKey);
 	}
 
+	/**
+	 * A bidi control in a log line can show its text in reverse order, and a quote in the name can end the quotes of the
+	 * name early and add a false owner to the line. A connector name can hold both. The warning puts the name in quotes
+	 * and shows {@code ?} in place of each of them, and the connector keeps the name as it is.
+	 */
+	@Test
+	void makeWritesTheWarningWithoutTheBidiControlOrTheQuoteWhenTheConnectorNameHasThem(CapturedOutput output) {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String marker = InvokerFiles.marker();
+		String name = "Desk \u202E\"" + marker;
+		ObjectNode body = ConnectorRequests.body(name, owner.invokerKey(), Map.of("apiKey", secretValue()));
+		body.put("tlsCertificateCheck", false);
+
+		MvcTestResult make = ConnectorRequests.make(mvc, owner.sessionJwt(), body.toString());
+
+		String key = ConnectorRequests.keyOf(make);
+		assertThat(make).bodyJson().extractingPath("$.name").isEqualTo(name);
+		List<String> warnings = output.getAll().lines()
+			.filter(line -> line.contains(key) && line.contains(" WARN "))
+			.toList();
+		assertThat(warnings).as("the warnings with the connector key").singleElement()
+			.satisfies(line -> assertThat(line).contains("\"Desk ??" + marker + "\"").doesNotContain("\u202E"));
+	}
+
 	/** The second make with the name is refused at the insert, after the write of its secret. */
 	@Test
 	void makeWritesNoTlsWarningWhenCoreRefusesAMakeWithTheTlsCertificateCheckOff(CapturedOutput output) {

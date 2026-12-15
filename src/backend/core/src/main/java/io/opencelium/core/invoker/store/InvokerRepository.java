@@ -251,6 +251,27 @@ class InvokerRepository {
 	}
 
 	/**
+	 * Reads only the owner, the ACL entries and the config, only when the access condition of the user matches, so that
+	 * the operations and the authentication steps of the invoker stay in the database. The caller still examines the
+	 * access level of the user on the access rule that this read gives.
+	 *
+	 * @param userId the ID of the OpenCelium user who reads
+	 * @param key    the invoker key
+	 * @return the access rule and the config of the invoker with the key when the OpenCelium user has an access level
+	 *         on it; nothing for a key that no invoker of the current tenant has and for an invoker without an access
+	 *         level for the user
+	 */
+	Optional<InvokerAccessConfig> findAccessConfigByKey(String userId, String key) {
+		return documents
+			.findFields(InvokerDocument.class,
+					new Criteria().andOperator(where(InvokerDocument.ID).is(key), access.accessCondition(userId)),
+					Sort.unsorted(), InvokerAccessConfig.fields())
+			.stream()
+			.findFirst()
+			.map(InvokerAccessConfig::of);
+	}
+
+	/**
 	 * Reads only the invoker key and the invoker name of each invoker that the list condition of the user matches: the
 	 * invokers that the user owns and the invokers with an ACL entry for the user or for each OpenCelium user, also for
 	 * the tenant admin. The database orders them by name key, which is the order of the invoker names, not
