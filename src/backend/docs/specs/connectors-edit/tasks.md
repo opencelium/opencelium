@@ -11,6 +11,9 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 2: feat(core): change the values of a connector
 - **Criteria:** COE-03, COE-04, COE-05, COE-09. **Status:** done
 
+## Task 2a: feat(core): count a protected value in the kept-credential rule
+- **Criteria:** COE-04. **Status:** done
+
 ## Task 3: feat(core): delete one connector or a list of connectors
 - **Criteria:** COE-06, COE-09. This task writes the tests of COE-09 for the 2 deletes.
 - **Read:** plan: decisions 1, 2, Interfaces and contracts, Risks; architecture: 3.4, decisions 41, 45

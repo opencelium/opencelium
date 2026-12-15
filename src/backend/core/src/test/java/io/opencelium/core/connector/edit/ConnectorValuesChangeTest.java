@@ -72,9 +72,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * gives the default {@code true}, and a body without it keeps the stored value. A change that turns the check off
  * writes 1 warning with the connector key and the usernames of the owner and of the sender.
  * <p>
- * The tenant admin is not the owner: a change of a public value, also to a default of the invoker or a removal, and a
- * change that turns the TLS certificate check off must give each kept credential again, as a text or as {@code null}.
- * The owner gives no kept credential again.
+ * The tenant admin is not the owner: a change of a value must give each kept credential again, as a text or as
+ * {@code null}. A public value counts when its text changes, also to a default of the invoker or by a removal. Core
+ * reads no secret, so a text or {@code null} of a protected item counts without a comparison. A change that turns the
+ * TLS certificate check off also counts. The owner gives no kept credential again.
  * <p>
  * Core refuses a change and keeps nothing, so that a read after it and the secrets of the tenant are the same as
  * before it:
@@ -337,6 +338,22 @@ class ConnectorValuesChangeTest {
 				arguments("the default of the invoker for label", valuesBody("label", null).toString()),
 				arguments("a public value only in the case", valuesBody("label", "desk prod").toString()),
 				arguments("the removal of team, without a default", valuesBody("team", null).toString()));
+	}
+
+	/** Core reads no secret, so a new text of 1 kept credential is a change that must give the other one. */
+	@Test
+	void changeValuesGivesInvalidConnectorNamingTheOtherKeptCredentialAndKeepsNothingWhenTheTenantAdminGivesOnlyOneProtectedValue()
+			throws JSONException {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String key = make(owner, Map.of("apiKey", secretValue(), "$secret", secretValue(), "team", "blue"));
+		Read before = read(owner.sessionJwt(), key);
+		Set<String> secretsBefore = secretIds();
+
+		MvcTestResult change = ConnectorRequests.changeValues(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), key,
+				FIRST_ETAG, valuesBody("$secret", secretValue()).toString());
+
+		assertItemErrors(change, "[{\"item\": \"apiKey\", \"problem\": \"" + KEPT_CREDENTIAL + "\"}]");
+		assertKeptNothing(owner, key, before, secretsBefore);
 	}
 
 	@Test

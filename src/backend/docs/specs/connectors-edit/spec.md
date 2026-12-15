@@ -27,7 +27,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 
 **A kept credential.** A kept credential is a value in the secret storage, or a value of an item that the invoker marks as `protected`. These rules apply to a change by an OpenCelium user who is not the owner, for example the tenant admin:
 
-1. The `public` values are the values of the items that the invoker marks as `public`, without the kept credentials. When a change changes them, the body must give each kept credential again, as a text or `null`. Core compares the values exactly.
+1. A change of a value must give each kept credential again, as a text or `null`. For an item that the invoker marks as `public`, core compares the values exactly. Core does not read a secret, so each other value of the body counts as a change.
 2. A default value that the change takes from the invoker also counts.
 3. A change of `tlsCertificateCheck` to `false` must also give each kept credential again.
 4. A change that gives a new accepted address (connectors-test spec) must also give each kept credential again.
@@ -73,7 +73,7 @@ The response to a change has the status code 200, the form of a read and the hea
   1. Core deletes each replaced or removed secret.
   2. A broken value rule gives 400, and core keeps nothing.
   3. Without `view` on the invoker, it gives 404.
-- **COE-04** Given a kept credential, when the tenant admin changes a `public` value, then the change must give each kept credential.
+- **COE-04** Given a kept credential, when the tenant admin changes a value, then the change must give each kept credential.
   1. Without it, core keeps nothing and gives 400.
   2. An invoker default, new accepted addresses and `tlsCertificateCheck` as `false` also count.
   3. The owner gives no kept credential again.
