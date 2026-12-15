@@ -1,0 +1,235 @@
+package io.opencelium.core.connector.store;
+
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+
+import io.opencelium.common.secret.SecretProvider;
+import io.opencelium.common.secret.SecretReference;
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.TerminalText;
+import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
+import io.opencelium.core.connector.values.ConnectorValues;
+import io.opencelium.core.connector.values.ValueCheck;
+import io.opencelium.core.connector.values.ValueError;
+import io.opencelium.core.invoker.items.InvokerItem;
+import io.opencelium.core.invoker.items.InvokerItems;
+import io.opencelium.core.user.UsernameLookup;
+
+/**
+ * The connectors of an OpenCelium user: the make of a connector from an invoker.
+ * <p>
+ * A make examines the body against the body table, reads the items of the invoker for the OpenCelium user, and
+ * examines the values against the value rules. Only a body without an error reaches the writes. The writes go in 1
+ * order: each protected value becomes 1 secret of the tenant of the owner, and then the connector document is
+ * inserted. A read thus never finds a connector without its credentials. The bytes of each value are zeroed after its
+ * write, also after a write that fails. A make that stops after a secret write deletes the secrets that it wrote: when a
+ * secret write fails, it deletes the earlier secrets and inserts nothing, and when the insert meets a connector name of
+ * the owner, which the unique index of the database refuses also for 2 makes at the same time, it deletes all new
+ * secrets. A make that core stops between the last secret write and the insert, for example by a crash, leaves
+ * ciphertexts that no connector refers to. They give no access, and no operation reads them.
+ * <p>
+ * A make with {@code tlsCertificateCheck} set to {@code false} writes 1 warning after the insert. A refused make
+ * writes none. The warning has the connector key, the connector name in quotes and the username of the owner. The
+ * name and the username go through {@link TerminalText#printable}, so that a control character in either, for
+ * example a line feed or a bidi control, cannot fake a log line or change the order of its text. The name also shows
+ * {@code ?} in place of each quote, so that it cannot close its own quotes and fake another part of the line.
+ */
+@Service
+final class ConnectorService {
+
+	private static final Log log = LogFactory.getLog(ConnectorService.class);
+
+	private static final long FIRST_REVISION = 1;
+
+	/** The number of random bytes of a connector key: 128 bits. */
+	private static final int KEY_BYTES = 16;
+
+	/**
+	 * The source of the connector keys. The key gives no access and holds no secret, but the next key must not be
+	 * guessable from the last one, so that a connector key shows nothing about another make.
+	 */
+	private static final SecureRandom RANDOM = new SecureRandom();
+
+	private static final Base64.Encoder KEY_FORM = Base64.getUrlEncoder().withoutPadding();
+
+	private final InvokerItems invokerItems;
+
+	private final ConnectorValues values;
+
+	private final SecretProvider secrets;
+
+	private final ConnectorRepository connectors;
+
+	private final UsernameLookup users;
+
+	ConnectorService(InvokerItems invokerItems, ConnectorValues values, SecretProvider secrets,
+			ConnectorRepository connectors, UsernameLookup users) {
+		this.invokerItems = invokerItems;
+		this.values = values;
+		this.secrets = secrets;
+		this.connectors = connectors;
+		this.users = users;
+	}
+
+	/**
+	 * Makes a new connector of the owner. Core examines the body against the body table and the values against the
+	 * value rules, and 1 result names each field and each item that breaks a rule. When the field {@code invoker}
+	 * breaks a rule, core reads no invoker and examines no value. When the field {@code values} is neither a JSON
+	 * object nor {@code null}, core examines no value. A JSON {@code null} in an optional field means that the body
+	 * does not give the field, and in a necessary field that the field is missing. An invoker that the owner cannot
+	 * read gives the result {@link MakeResult.InvokerNotFound}, also when the body breaks another rule.
+	 *
+	 * @param owner the OpenCelium user who makes the connector; its owner
+	 * @param body  the body of the make, not examined yet
+	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
+	 * @throws IllegalStateException when the owner is no user of the current tenant, or when a secret write fails; the
+	 *                               secrets that the make wrote are deleted, and no connector is inserted. Another
+	 *                               exception of a write goes on in the same way.
+	 */
+	MakeResult make(UserPrincipal owner, MakeBody body) {
+		BodyTable.Examined table = BodyTable.examine(body);
+		ValueCheck check = null;
+		if (table.invoker() != null) {
+			Optional<List<InvokerItem>> items = invokerItems.itemsForView(owner.userId(), table.invoker());
+			if (items.isEmpty()) {
+				return new MakeResult.InvokerNotFound(table.invoker());
+			}
+			if (table.values() != null) {
+				check = values.check(items.get(), table.values());
+			}
+		}
+		if (check instanceof ValueCheck.Accepted accepted && table.errors().isEmpty()) {
+			return keep(owner, table, accepted);
+		}
+		List<ValueError> itemErrors = check instanceof ValueCheck.Refused refused ? refused.errors() : List.of();
+		return new MakeResult.Invalid(table.errors(), itemErrors);
+	}
+
+	/** Writes the secrets, then the connector, and gives the read form of the new connector. */
+	private MakeResult keep(UserPrincipal owner, BodyTable.Examined table, ValueCheck.Accepted accepted) {
+		String username = users.usernamesOf(Set.of(owner.userId())).get(owner.userId());
+		if (username == null) {
+			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
+		}
+		String key = newKey();
+		List<SecretReference> written = new ArrayList<>();
+		boolean inserted;
+		try {
+			List<StoredValue> stored = new ArrayList<>();
+			accepted.publicValues().forEach((item, text) -> stored.add(new StoredValue(item, text, null)));
+			accepted.protectedValues().forEach((item, value) -> {
+				SecretReference reference = storeSecret(owner.tenantId(), value);
+				written.add(reference);
+				stored.add(new StoredValue(item, null, reference.id()));
+			});
+			inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
+					table.name().toLowerCase(Locale.ROOT), table.description(), table.invoker(),
+					table.timeoutSeconds(), table.tlsCertificateCheck(), stored, List.of(), FIRST_REVISION));
+		}
+		catch (RuntimeException failure) {
+			try {
+				deleteSecrets(written);
+			}
+			catch (RuntimeException cleanup) {
+				failure.addSuppressed(cleanup);
+			}
+			throw failure;
+		}
+		if (!inserted) {
+			deleteSecrets(written);
+			return new MakeResult.NameInUse();
+		}
+		if (!table.tlsCertificateCheck()) {
+			log.warn("The connector " + key + " with the name \"" + quotable(table.name())
+					+ "\" of the OpenCelium user " + TerminalText.printable(username)
+					+ " does not check the TLS certificate of the external system.");
+		}
+		return new MakeResult.Made(readForm(key, username, table, accepted));
+	}
+
+	/** @return {@code false} when the owner has a connector with the name key already; nothing is inserted then */
+	private boolean insert(ConnectorDocument connector) {
+		try {
+			connectors.insert(connector);
+			return true;
+		}
+		catch (DuplicateKeyException inUse) {
+			return false;
+		}
+	}
+
+	/**
+	 * The text for a name inside the quotes of a log line: each control character and each quote is {@code ?}, the
+	 * replacement of {@link TerminalText#printable}.
+	 */
+	private static String quotable(String name) {
+		return TerminalText.printable(name).replace('"', '?');
+	}
+
+	/** The bytes of the value are zeroed after the write, whether the write succeeds or fails. */
+	private SecretReference storeSecret(TenantId tenant, String value) {
+		byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
+		try {
+			return secrets.store(tenant, bytes);
+		}
+		finally {
+			Arrays.fill(bytes, (byte) 0);
+		}
+	}
+
+	/**
+	 * Deletes each secret, also after a delete that fails, so that 1 failure leaves no other new secret behind.
+	 *
+	 * @throws RuntimeException the first failure, with the later failures as suppressed exceptions
+	 */
+	private void deleteSecrets(List<SecretReference> references) {
+		RuntimeException failure = null;
+		for (SecretReference reference : references) {
+			try {
+				secrets.delete(reference);
+			}
+			catch (RuntimeException deleteFailed) {
+				if (failure == null) {
+					failure = deleteFailed;
+				}
+				else {
+					failure.addSuppressed(deleteFailed);
+				}
+			}
+		}
+		if (failure != null) {
+			throw failure;
+		}
+	}
+
+	/** Each stored public value, and {@code ****} for each protected item: the form shows no protected value. */
+	private static ConnectorView readForm(String key, String username, BodyTable.Examined table,
+			ValueCheck.Accepted accepted) {
+		Map<String, String> shown = new LinkedHashMap<>(accepted.publicValues());
+		accepted.protectedValues().keySet().forEach(item -> shown.put(item, ConnectorValues.MASK));
+		return new ConnectorView(key, table.name(), table.description(), table.invoker(), table.timeoutSeconds(),
+				table.tlsCertificateCheck(), username, shown, List.of(), FIRST_REVISION);
+	}
+
+	private static String newKey() {
+		byte[] bytes = new byte[KEY_BYTES];
+		RANDOM.nextBytes(bytes);
+		return KEY_FORM.encodeToString(bytes);
+	}
+
+}

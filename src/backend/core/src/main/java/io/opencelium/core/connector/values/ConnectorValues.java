@@ -1,0 +1,82 @@
+package io.opencelium.core.connector.values;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Component;
+
+import io.opencelium.core.invoker.items.InvokerItem;
+import io.opencelium.core.invoker.items.ItemAccess;
+
+/**
+ * The value rules of the make of a connector, against the items of its invoker. A value is a text with 1 character or
+ * more, and the connector keeps it as it is. A private item gets no value from the body, a public item without a value
+ * gets the default of the invoker, a protected value is not the mask, and each required item has a value. Each item
+ * that breaks a rule gets 1 error, and an item that the body gives with a value that is no text is not also missing.
+ */
+@Component
+public final class ConnectorValues {
+
+	/** The text that a read shows in place of the value of a protected item. */
+	public static final String MASK = "****";
+
+	public ConnectorValues() {
+	}
+
+	/**
+	 * Examines the values of the body of a make against the items of the invoker.
+	 *
+	 * @param items  the items of the invoker
+	 * @param values the values of the body, by item name, as the JSON form gives them: a {@link String} for a JSON
+	 *               text, and each other value, also {@code null}, is no text; empty when the body has none
+	 * @return the values that core keeps, or each item that breaks a rule
+	 */
+	public ValueCheck check(List<InvokerItem> items, Map<String, ?> values) {
+		Map<String, InvokerItem> itemsByName = new LinkedHashMap<>();
+		items.forEach(item -> itemsByName.put(item.name(), item));
+		List<ValueError> errors = new ArrayList<>();
+		for (Map.Entry<String, ?> value : values.entrySet()) {
+			InvokerItem item = itemsByName.get(value.getKey());
+			ValueProblem problem = item == null ? ValueProblem.UNKNOWN_ITEM : problemOf(item, value.getValue());
+			if (problem != null) {
+				errors.add(new ValueError(value.getKey(), problem));
+			}
+		}
+		Map<String, String> publicValues = new LinkedHashMap<>();
+		Map<String, String> protectedValues = new LinkedHashMap<>();
+		for (InvokerItem item : items) {
+			if (item.access() == ItemAccess.PRIVATE) {
+				continue;
+			}
+			boolean given = values.containsKey(item.name());
+			if (given && values.get(item.name()) instanceof String text) {
+				(item.access() == ItemAccess.PUBLIC ? publicValues : protectedValues).put(item.name(), text);
+			}
+			else if (!given && item.access() == ItemAccess.PUBLIC && item.defaultValue() != null) {
+				publicValues.put(item.name(), item.defaultValue());
+			}
+			else if (!given && item.required()) {
+				errors.add(new ValueError(item.name(), ValueProblem.MISSING_VALUE));
+			}
+		}
+		return errors.isEmpty() ? new ValueCheck.Accepted(publicValues, protectedValues)
+				: new ValueCheck.Refused(errors);
+	}
+
+	/** @return the rule that the value of the item breaks; {@code null} when the value obeys the rules */
+	private static ValueProblem problemOf(InvokerItem item, Object value) {
+		if (item.access() == ItemAccess.PRIVATE) {
+			return ValueProblem.PRIVATE_ITEM;
+		}
+		if (!(value instanceof String text)) {
+			return ValueProblem.NOT_TEXT;
+		}
+		if (text.isEmpty()) {
+			return ValueProblem.EMPTY_VALUE;
+		}
+		return item.access() == ItemAccess.PROTECTED && text.equals(MASK) ? ValueProblem.MASK_VALUE : null;
+	}
+
+}

@@ -13,8 +13,9 @@ import java.util.UUID;
  * the format, a file with a given depth, a file with a document type definition and a file with a wrong end tag, and
  * the JSON form of each valid file. For the tests of the download, valid files that together have each part of the
  * invoker format that the rules of equal content name: the escaped characters, a step reference as a lifetime, a
- * pagination of each target, and default values in each form of the XML. Each file except the file of the default
- * values is ASCII, so 1 character is 1 byte.
+ * pagination of each target, and default values in each form of the XML. For the tests of the connectors, a file with
+ * public, protected and private items, required flags and a default value with escapes. Each file except the file of
+ * the default values is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -718,6 +719,40 @@ public final class InvokerFiles {
 			""";
 
 	/**
+	 * A valid file for the tests of the connectors, with an item of each access. The public items: {@code url},
+	 * required, with the default value {@code https://desk.example.com}; {@code label}, with the default value
+	 * <code>Desk \{eu\:1}</code>; {@code team}, without a default value; {@code api.version}, with the default value
+	 * {@code v2}. The protected items: {@code apiKey}, required; {@code $secret}. The private item:
+	 * {@code authorization}, computed from {@code apiKey}.
+	 */
+	private static final String CONNECTOR_EXAMPLE = """
+			<invoker formatVersion="1">
+			  <name>Connector Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true">https://desk.example.com</item>
+			    <item name="apiKey" access="protected" required="true"/>
+			    <item name="label" access="public" required="false">Desk \\{eu\\:1}</item>
+			    <item name="team" access="public"/>
+			    <item name="api.version" access="public">v2</item>
+			    <item name="$secret" access="protected"/>
+			    <item name="authorization" access="private">Bearer {apiKey}</item>
+			  </config>
+			  <operations test="getTicket">
+			    <operation id="getTicket" name="Get a ticket">
+			      <request method="GET" url="{url}/tickets">
+			        <headers>
+			          <header name="Authorization">{authorization}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
 	 * A valid file with a pagination of each paging kind and each target: {@code offset} and {@code page} with a query
 	 * parameter, {@code cursor} with a header and with a field of a GraphQL body, and {@code link} without a target.
 	 */
@@ -885,6 +920,17 @@ public final class InvokerFiles {
 	 */
 	public static String defaultValues() {
 		return DEFAULT_VALUES;
+	}
+
+	/**
+	 * The invoker file of the connector tests, with the invoker name {@code Connector Desk}: the public items
+	 * {@code url} (required, default {@code https://desk.example.com}), {@code label} (default
+	 * <code>Desk \{eu\:1}</code>, with 2 escapes), {@code team} (no default) and {@code api.version} (default
+	 * {@code v2}), the protected items {@code apiKey} (required) and {@code $secret}, and the private item
+	 * {@code authorization}. 2 item names have a {@code .} or a {@code $}.
+	 */
+	public static String connectorExample() {
+		return CONNECTOR_EXAMPLE;
 	}
 
 	/** A complete invoker file with 2 operations, safe and well-formed: the example file. */

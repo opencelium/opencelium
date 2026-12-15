@@ -1,0 +1,65 @@
+package io.opencelium.core.testsupport;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+import com.jayway.jsonpath.JsonPath;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The requests of the connectors for a test with MockMvc: the make of a connector, the body of a make, which a test
+ * changes field by field, and the connector key of a make that core kept.
+ */
+public final class ConnectorRequests {
+
+	public static final String PATH = "/api/connectors";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private ConnectorRequests() {
+	}
+
+	/**
+	 * A make of a connector: a {@code POST} request to {@value #PATH} with the text as the body, the media type
+	 * {@code application/json}, and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String body) {
+		return make(mvc, sessionJwt, body.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/** A make of a connector as {@link #make(MockMvcTester, String, String)} sends it, with the body as bytes. */
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, byte[] body) {
+		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * The body of a make with the necessary fields and the values: the connector name, the invoker key, and 1 text for
+	 * each item name. A test adds, changes or removes a field before it sends the body with {@code toString()}.
+	 */
+	public static ObjectNode body(String name, String invokerKey, Map<String, String> values) {
+		ObjectNode body = JSON.createObjectNode();
+		body.put("name", name);
+		body.put("invoker", invokerKey);
+		ObjectNode valueFields = body.putObject("values");
+		values.forEach(valueFields::put);
+		return body;
+	}
+
+	/** The connector key in the body of a make that core kept: the status code is 201. */
+	public static String keyOf(MvcTestResult make) {
+		assertThat(make).as("the make of the connector").hasStatus(HttpStatus.CREATED);
+		String key = JsonPath.read(LoginRequests.bodyOf(make), "$.key");
+		assertThat(key).as("the connector key of the make").isNotBlank();
+		return key;
+	}
+
+}

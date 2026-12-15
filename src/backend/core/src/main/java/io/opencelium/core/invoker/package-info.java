@@ -2,8 +2,10 @@
  * The invokers: the check, the upload, the make, the list, the read, the download, the change and the delete of
  * invokers, and the owner and the ACL entries of an invoker.
  * <p>
- * <b>API for other features:</b> none yet. A type in this package is for other features. Each other type is in a
- * sub-package, which other features cannot use.
+ * <b>API for other features:</b> the items of the config of an invoker for the connectors: {@code items.InvokerItems},
+ * {@code items.InvokerItem} and {@code items.ItemAccess}. The name {@code connectors} opens these 3 types to the
+ * connector feature only. This package has no type. Each other type is in a sub-package, which other features cannot
+ * use.
  * <p>
  * <b>Endpoints</b>, 1 controller for each part that has endpoints:
  * <ul>
@@ -25,6 +27,9 @@
  * <li>{@code upload}, {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
  * <li>{@code store}, {@code InvokerService}: keeps, makes, lists, reads, replaces and deletes the invokers and their
  * ACL entries, and asks the access control for the access level that each operation needs.</li>
+ * <li>{@code items}, {@code InvokerItems}: gives the items of the config of 1 invoker, with the access, the required
+ * flag and the default value of each item, to an OpenCelium user with the access level {@code view}. It uses
+ * {@code InvokerService} and reads no other part of the invoker.</li>
  * <li>{@code json}, {@code InvokerJsonForm}: writes and reads the JSON form of an invoker.</li>
  * <li>{@code xml}, {@code InvokerXmlWriter}: writes the XML file of an invoker.</li>
  * <li>{@code edit} and {@code access}: no entry class for other parts.</li>

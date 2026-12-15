@@ -197,6 +197,30 @@ class PlaceholderTextTest {
 		assertThrows(NullPointerException.class, () -> PlaceholderText.forEachName("{url}", null));
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("escapedTexts")
+	void withoutEscapesGivesTheEscapedCharacterWhenABackslashStandsBeforeABraceOrAColon(String form, String text,
+			String expected) {
+		assertEquals(expected, PlaceholderText.withoutEscapes(text));
+	}
+
+	static Stream<Arguments> escapedTexts() {
+		return Stream.of(
+				arguments("an escaped opening brace", "\\{tenant}", "{tenant}"),
+				arguments("an escaped colon", "eu\\:west", "eu:west"),
+				arguments("an escaped brace and an escaped colon", "Desk \\{eu\\:1}", "Desk {eu:1}"),
+				arguments("only escapes", "\\{\\{\\:", "{{:"),
+				arguments("2 backslashes before an opening brace", "\\\\{tenant}", "\\{tenant}"),
+				arguments("2 backslashes before a colon", "10\\\\:30", "10\\:30"));
+	}
+
+	/** Only an opening brace and a colon have an escape, so each other backslash is a character of the text. */
+	@ParameterizedTest(name = "\"{0}\"")
+	@ValueSource(strings = { "https://desk.example.com", "", "C:\\temp\\", "\\d+", "a\\}b", "DOMAIN\\desk", "end\\" })
+	void withoutEscapesGivesTheSameTextWhenTheTextHasNoEscape(String text) {
+		assertEquals(text, PlaceholderText.withoutEscapes(text));
+	}
+
 	/** A header value can hold a credential, and a log line can show the text of a record. */
 	@Test
 	void toStringShowsNoPartOfTheTextWhenTheTextHasAValue() {

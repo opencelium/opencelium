@@ -147,6 +147,33 @@ public record PlaceholderText(String text) {
 		}
 	}
 
+	/**
+	 * The text without its escapes, for example the default value of a public item as a connector keeps it. A
+	 * backslash before an opening brace or a colon gives that character. A backslash before another character, and a
+	 * backslash at the end, are plain text and stay. The reader goes from left to right, as {@link #examine} does.
+	 *
+	 * @param text a text of an invoker file
+	 * @return the text with each escaped character in place of its escape
+	 */
+	public static String withoutEscapes(String text) {
+		Objects.requireNonNull(text, "text");
+		StringBuilder plain = new StringBuilder(text.length());
+		int length = text.length();
+		int i = 0;
+		while (i < length) {
+			char character = text.charAt(i);
+			if (character == ESCAPE && i + 1 < length && isEscapable(text.charAt(i + 1))) {
+				plain.append(text.charAt(i + 1));
+				i += 2;
+			}
+			else {
+				plain.append(character);
+				i++;
+			}
+		}
+		return plain.toString();
+	}
+
 	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */
 	public List<String> names() {
 		List<String> names = new ArrayList<>();

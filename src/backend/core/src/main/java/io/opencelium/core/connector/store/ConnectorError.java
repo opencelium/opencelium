@@ -1,0 +1,148 @@
+package io.opencelium.core.connector.store;
+
+import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+
+import io.opencelium.core.connector.values.ValueError;
+
+/**
+ * The error responses of the connector endpoints. Each has the problem-details form of RFC 9457 with the extra field
+ * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response never
+ * repeats a value of the body: a value can be a credential. The error {@code invalid-connector} has the more field
+ * {@value #ERRORS_FIELD}, with 1 entry for each field or item that breaks a rule, and never a value of the body. The
+ * error {@code invoker-not-found} has the more field {@value #KEYS_FIELD} with the invoker key of the body, which the
+ * HTTP client sent.
+ */
+enum ConnectorError {
+
+	/** The body is larger than {@value ConnectorBodyLimitAdvice#MAX_BODY_BYTES} bytes. */
+	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
+			"The body of a request to a connector endpoint must have at most " + ConnectorBodyLimitAdvice.MAX_BODY_BYTES
+					+ " bytes."),
+
+	/**
+	 * The JSON parser refuses the body: it is not JSON, it is another JSON value than 1 object, or it is empty. The
+	 * text of the parser can quote a value of the body, so the response has this text only.
+	 */
+	INVALID_CONNECTOR_BODY(HttpStatus.BAD_REQUEST, "invalid-connector-body",
+			"The body of a make must be 1 JSON object."),
+
+	/** The media type of the body is not {@code application/json}. */
+	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
+			"The body must be JSON with the media type application/json."),
+
+	/**
+	 * A field of the body breaks a rule of the body table, or an item breaks a value rule. The field
+	 * {@value #ERRORS_FIELD} lists each field and each item.
+	 */
+	INVALID_CONNECTOR(HttpStatus.BAD_REQUEST, "invalid-connector",
+			"The connector breaks a rule of the body table or a value rule. The field errors lists each field and each"
+					+ " item."),
+
+	/**
+	 * No invoker of the OpenCelium user has the invoker key. An invoker key that no invoker has and the key of an
+	 * invoker without an access level for the OpenCelium user give this same response, so that the response does not
+	 * show that the invoker exists.
+	 */
+	INVOKER_NOT_FOUND(HttpStatus.NOT_FOUND, "invoker-not-found", "No invoker of the OpenCelium user has this key."),
+
+	/** The owner has a connector with the connector name. The comparison is not case-sensitive. */
+	CONNECTOR_NAME_IN_USE(HttpStatus.CONFLICT, "connector-name-in-use",
+			"The OpenCelium user has a connector with this connector name. The comparison is not case-sensitive."),
+
+	/**
+	 * A make ended with an unexpected error. The text says nothing of the cause, because the text of an exception can
+	 * hold a value of the body.
+	 */
+	MAKE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "make-failed", "The make of the connector failed.");
+
+	static final String CODE_FIELD = "code";
+
+	static final String KEYS_FIELD = "keys";
+
+	static final String ERRORS_FIELD = "errors";
+
+	private final HttpStatus status;
+
+	private final String code;
+
+	private final String detail;
+
+	ConnectorError(HttpStatus status, String code, String detail) {
+		this.status = status;
+		this.code = code;
+		this.detail = detail;
+	}
+
+	/** @return the error code of the response, for a log line */
+	String code() {
+		return code;
+	}
+
+	/** The response with a new problem detail: a problem detail is mutable, so no response shares one. */
+	ResponseEntity<ProblemDetail> response() {
+		return ResponseEntity.status(status).body(problem());
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #KEYS_FIELD}.
+	 *
+	 * @param keys the invoker keys of the request
+	 */
+	ResponseEntity<ProblemDetail> response(List<String> keys) {
+		ProblemDetail problem = problem();
+		problem.setProperty(KEYS_FIELD, keys);
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}.
+	 *
+	 * @param errors the fields and the items that break a rule: first the fields, then the items
+	 */
+	ResponseEntity<ProblemDetail> responseWithErrors(List<Entry> errors) {
+		ProblemDetail problem = problem();
+		problem.setProperty(ERRORS_FIELD, errors);
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	private ProblemDetail problem() {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+		problem.setProperty(CODE_FIELD, code);
+		return problem;
+	}
+
+	/**
+	 * 1 field or 1 item that breaks a rule, as the field {@value #ERRORS_FIELD} gives it. An entry has the name of the
+	 * field or the name of the item and a fixed problem code, never a value of the body.
+	 *
+	 * @param field   the name of the field of the body that breaks a rule of the body table; {@code null} for an item
+	 * @param item    the name of the item that breaks a value rule; {@code null} for a field
+	 * @param problem the problem code
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@Schema(name = "ConnectorErrorEntry", description = "1 field of the body or 1 item of the values that breaks a"
+			+ " rule. An entry has the name of the field or the name of the item, and never a value of the body.")
+	record Entry(@Schema(description = "Only for a field: the name of the field of the body that breaks a rule of the"
+			+ " body table.") String field,
+			@Schema(description = "Only for an item: the name of the item in the field values that breaks a value"
+					+ " rule.") String item,
+			@Schema(description = "The problem code, for example wrong-type, outside-limits or missing-value. The"
+					+ " description of the status code 400 names each code.") String problem) {
+
+		static Entry of(FieldError error) {
+			return new Entry(error.field(), null, error.problem().code());
+		}
+
+		static Entry of(ValueError error) {
+			return new Entry(null, error.item(), error.problem().code());
+		}
+
+	}
+
+}

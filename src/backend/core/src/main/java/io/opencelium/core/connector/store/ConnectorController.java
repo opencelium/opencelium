@@ -1,0 +1,157 @@
+package io.opencelium.core.connector.store;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.config.ApiDocs;
+import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.ApiProblem;
+
+/**
+ * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
+ * holds the rules, and changes the result into a response. A session JWT is sufficient.
+ * <p>
+ * The make takes the JSON body of the body table and gives the status code 201, the read form of the new connector,
+ * and the revision number 1 in the header {@code ETag}. A body that core cannot read, a body above 256 KB and a body
+ * with another media type get their response from {@link ConnectorBodyRefusalAdvice}. An unexpected error, also of the
+ * form of the response after core kept the connector, gets the error response {@code make-failed}. The log line and the
+ * response name no value of the body, because the text of an exception can hold one: the log line holds only the class
+ * of the exception.
+ */
+@RestController
+@Tag(name = "Connectors", description = "The connectors that an OpenCelium user makes from an invoker with the values"
+		+ " of its items. A protected value goes to the secret storage, and no response shows it.")
+class ConnectorController {
+
+	static final String PATH = ApiPath.PREFIX + "/connectors";
+
+	private static final Log log = LogFactory.getLog(ConnectorController.class);
+
+	private final ConnectorService connectors;
+
+	ConnectorController(ConnectorService connectors) {
+		this.connectors = connectors;
+	}
+
+	@PostMapping(PATH)
+	@Operation(summary = "Make a connector",
+			description = "Makes a connector from an invoker with the values of its items. The OpenCelium user needs"
+					+ " the access level view on the invoker, and is the owner of the connector. Core keeps the value"
+					+ " of each protected item in the secret storage and the value of each public item in the"
+					+ " connector. A public item without a value gets the default value of the invoker. The response is"
+					+ " the read form of the new connector, with the revision number 1 in the header ETag. A request"
+					+ " that breaks a rule keeps nothing.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The connector: the name, the invoker key and the values of the items. The body has"
+							+ " no other field.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = MakeForm.class))))
+	@ApiResponse(responseCode = "201", description = "The read form of the new connector. The header ETag is its"
+			+ " revision number \"1\".",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = ConnectorResponse.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-connector: a field of the body breaks a rule of the body"
+			+ " table, or an item breaks a value rule. The field errors names each field or item with a problem code."
+			+ " A field has one of unknown-field, missing-field, wrong-type, outside-limits and control-character."
+			+ " An item has one of unknown-item, private-item, not-text, empty-value, mask-value and missing-value."
+			+ " invalid-connector-body: the body is not 1 JSON object.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
+	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the invoker key, or the"
+			+ " OpenCelium user has no access level on it. The field keys has the invoker key.")
+	@ApiResponse(responseCode = "409", description = "connector-name-in-use: the OpenCelium user has a connector with"
+			+ " the connector name. The comparison is not case-sensitive. Core keeps no new secret.")
+	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than "
+			+ ConnectorBodyLimitAdvice.MAX_BODY_BYTES + " bytes.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the body does not have the media type"
+			+ " application/json.")
+	@ApiResponse(responseCode = "500", description = "make-failed: the make ended with an unexpected error. Core can"
+			+ " have kept the connector, or not.")
+	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(hidden = true) @RequestBody MakeBody body) {
+		try {
+			return switch (connectors.make(principal, body)) {
+				case MakeResult.Made made -> ResponseEntity.status(HttpStatus.CREATED)
+					.eTag("\"" + made.connector().revision() + "\"")
+					.body(ConnectorResponse.of(made.connector()));
+				case MakeResult.Invalid invalid -> ConnectorError.INVALID_CONNECTOR
+					.responseWithErrors(entriesOf(invalid));
+				case MakeResult.InvokerNotFound notFound -> ConnectorError.INVOKER_NOT_FOUND
+					.response(List.of(notFound.invokerKey()));
+				case MakeResult.NameInUse inUse -> ConnectorError.CONNECTOR_NAME_IN_USE.response();
+			};
+		}
+		catch (RuntimeException failure) {
+			log.error("The make of a connector failed with an exception of the class " + failure.getClass().getName()
+					+ ".");
+			return ConnectorError.MAKE_FAILED.response();
+		}
+	}
+
+	/** The errors of the body table first, then the errors of the items. */
+	private static List<ConnectorError.Entry> entriesOf(MakeResult.Invalid invalid) {
+		List<ConnectorError.Entry> entries = new ArrayList<>();
+		invalid.fields().forEach(error -> entries.add(ConnectorError.Entry.of(error)));
+		invalid.items().forEach(error -> entries.add(ConnectorError.Entry.of(error)));
+		return entries;
+	}
+
+	/**
+	 * The form of the body of a make in the OpenAPI document; the endpoint reads the body as a {@link MakeBody}.
+	 *
+	 * @param name                the connector name
+	 * @param description         the description
+	 * @param invoker             the invoker key
+	 * @param timeoutSeconds      the time limit of 1 request
+	 * @param tlsCertificateCheck {@code false} stops the check of the TLS certificate
+	 * @param values              1 text for each item name
+	 */
+	@Schema(name = "ConnectorMake", description = "The body of the make of a connector. The body has no other field.")
+	record MakeForm(@Schema(description = "The connector name: " + BodyTable.NAME_MAX_LENGTH + " characters or less,"
+			+ " without a control character. It is unique for each owner, and the comparison is not case-sensitive.",
+			requiredMode = Schema.RequiredMode.REQUIRED) String name,
+			@Schema(description = "A text of " + BodyTable.DESCRIPTION_MAX_LENGTH + " characters or less.")
+			String description,
+			@Schema(description = "The invoker key. The OpenCelium user needs the access level view on the invoker.",
+					requiredMode = Schema.RequiredMode.REQUIRED) String invoker,
+			@Schema(description = "The time limit of 1 request to the external system, in seconds.",
+					minimum = "" + BodyTable.TIMEOUT_MIN_SECONDS, maximum = "" + BodyTable.TIMEOUT_MAX_SECONDS,
+					defaultValue = "" + BodyTable.DEFAULT_TIMEOUT_SECONDS) Integer timeoutSeconds,
+			@Schema(description = "False stops the check of the TLS certificate of the external system.",
+					defaultValue = "true") Boolean tlsCertificateCheck,
+			@Schema(description = "1 text with 1 character or more for each public or protected item of the invoker, by"
+					+ " item name. A private item gets no value. A public item without a value gets the default value"
+					+ " of the invoker. A protected value is not ****.") Map<String, String> values) {
+
+	}
+
+	/**
+	 * The more field of the error {@code invalid-connector} in the OpenAPI document.
+	 *
+	 * @param errors each field and each item that breaks a rule
+	 */
+	@Schema(name = "ConnectorErrors", description = "The more field of the error invalid-connector.")
+	record ConnectorErrors(@Schema(description = "Only in the error invalid-connector: each field of the body and each"
+			+ " item of the values that breaks a rule, the fields first.") List<ConnectorError.Entry> errors) {
+
+	}
+
+}
