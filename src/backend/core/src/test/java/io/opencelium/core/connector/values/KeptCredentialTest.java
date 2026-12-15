@@ -25,9 +25,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * or a stored text of an item that the invoker marks as protected now. The public values are the stored texts of the
  * items that are public now, without the kept credentials. A change by an OpenCelium user who is not the owner, for
  * example the tenant admin, must give each kept credential again, as a text or as {@code null}, when it changes a
- * public value or turns the TLS certificate check off. Core compares the public values exactly, and a default value
- * that the change takes from the invoker also counts. The rule names each kept credential that the body does not give
- * again, in the order of the invoker. The owner gives no kept credential again.
+ * value or turns the TLS certificate check off. Core compares the public values exactly, and a default value that the
+ * change takes from the invoker also counts. Core reads no secret, so each other value of the body, a text or
+ * {@code null} of an item that is protected now or of a kept credential, counts as a change without a comparison. The
+ * rule names each kept credential that the body does not give again, in the order of the invoker. The owner gives no
+ * kept credential again.
  * <p>
  * A stored value of an item that the invoker no longer has, or that is private now, is no kept credential: the body
  * cannot name it.
@@ -98,18 +100,70 @@ class KeptCredentialTest {
 		assertThat(missing).as("the kept credentials that the body does not give").isEmpty();
 	}
 
-	/** A change of a credential only, or a public text that the body gives again as it is, changes no public value. */
+	/** An empty body, or a public text that the body gives again as it is, changes no value. */
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("bodiesWithTheSamePublicValues")
-	void missingIsEmptyWhenThePublicValuesAfterTheChangeAreTheSameTexts(String form, Map<String, Object> body) {
+	@MethodSource("bodiesThatChangeNoValue")
+	void missingIsEmptyWhenTheBodyChangesNoValue(String form, Map<String, Object> body) {
 		List<ValueError> missing = KeptCredential.missing(ITEMS, STORED, body, TEXTS, NOT_OWNER, TLS_UNCHANGED);
 
 		assertThat(missing).as("the kept credentials that the body does not give").isEmpty();
 	}
 
-	static Stream<Arguments> bodiesWithTheSamePublicValues() {
-		return Stream.of(arguments("an empty body", body()), arguments("the same text", body("team", "blue")),
-				arguments("a new credential", body("apiKey", secretValue())));
+	static Stream<Arguments> bodiesThatChangeNoValue() {
+		return Stream.of(arguments("an empty body", body()), arguments("the same text", body("team", "blue")));
+	}
+
+	/** Core reads no secret, so a new text of a kept credential is a change, and the public values stay the same. */
+	@Test
+	void missingNamesTheOtherKeptCredentialWhenTheTenantAdminGivesOnlyANewTextOfARequiredProtectedItem() {
+		List<ValueError> missing = KeptCredential.missing(ITEMS, STORED, body("apiKey", secretValue()), TEXTS,
+				NOT_OWNER, TLS_UNCHANGED);
+
+		assertThat(missing).as("the kept credentials that the body does not give")
+			.containsExactly(new ValueError("$secret", ValueProblem.KEPT_CREDENTIAL));
+	}
+
+	@Test
+	void missingNamesTheOtherKeptCredentialWhenTheTenantAdminGivesOnlyANewTextOfAnOptionalProtectedItem() {
+		List<ValueError> missing = KeptCredential.missing(ITEMS, STORED, body("$secret", secretValue()), TEXTS,
+				NOT_OWNER, TLS_UNCHANGED);
+
+		assertThat(missing).as("the kept credentials that the body does not give")
+			.containsExactly(new ValueError("apiKey", ValueProblem.KEPT_CREDENTIAL));
+	}
+
+	/** The removal of a kept credential is a change too. */
+	@Test
+	void missingNamesTheOtherKeptCredentialWhenTheTenantAdminGivesOnlyNullForAProtectedItem() {
+		List<ValueError> missing = KeptCredential.missing(ITEMS, STORED, body("$secret", null), TEXTS, NOT_OWNER,
+				TLS_UNCHANGED);
+
+		assertThat(missing).as("the kept credentials that the body does not give")
+			.containsExactly(new ValueError("apiKey", ValueProblem.KEPT_CREDENTIAL));
+	}
+
+	/**
+	 * The connector has no value of {@code $secret}, so {@code $secret} is no kept credential. Its new text is a change
+	 * all the same: core does not compare a protected value.
+	 */
+	@Test
+	void missingNamesEachKeptCredentialWhenTheTenantAdminGivesATextForAProtectedItemWithoutAStoredValue() {
+		StoredValues stored = new StoredValues(TEXTS, Set.of("apiKey"));
+
+		List<ValueError> missing = KeptCredential.missing(ITEMS, stored, body("$secret", secretValue()), TEXTS,
+				NOT_OWNER, TLS_UNCHANGED);
+
+		assertThat(missing).as("the kept credentials that the body does not give")
+			.containsExactly(new ValueError("apiKey", ValueProblem.KEPT_CREDENTIAL));
+	}
+
+	/** A change of the values by another OpenCelium user stays possible: the body gives each kept credential. */
+	@Test
+	void missingIsEmptyWhenTheTenantAdminGivesOnlyEachKeptCredentialAsATextOrAsNull() {
+		List<ValueError> missing = KeptCredential.missing(ITEMS, STORED, body("apiKey", secretValue(), "$secret", null),
+				TEXTS, NOT_OWNER, TLS_UNCHANGED);
+
+		assertThat(missing).as("the kept credentials that the body does not give").isEmpty();
 	}
 
 	/** The item {@code team} has no default, so the change removes its public value. */
@@ -186,7 +240,8 @@ class KeptCredentialTest {
 				arguments("a default of the invoker", body("label", null), with(TEXTS, "label", "Desk {eu:1}"),
 						TLS_UNCHANGED),
 				arguments("the TLS certificate check off", body(), TEXTS, TLS_TURNED_OFF),
-				arguments("all 3", body("team", "red", "label", null),
+				arguments("1 protected value only", body("apiKey", secretValue()), TEXTS, TLS_UNCHANGED),
+				arguments("a public text, a default and the TLS check off", body("team", "red", "label", null),
 						with(with(TEXTS, "team", "red"), "label", "Desk {eu:1}"), TLS_TURNED_OFF));
 	}
 
@@ -244,6 +299,21 @@ class KeptCredentialTest {
 		List<ValueError> missing = KeptCredential.missing(items, STORED, body(), TEXTS, NOT_OWNER, TLS_UNCHANGED);
 
 		assertThat(missing).as("the kept credentials that the body does not give").isEmpty();
+	}
+
+	/**
+	 * The item {@code $secret} is public now and has no default, so {@code null} gives it no public value, and the
+	 * public values stay the same. Its value in the secret storage is a kept credential, so its removal is a change.
+	 */
+	@Test
+	void missingNamesTheOtherKeptCredentialWhenTheBodyGivesOnlyNullForAnItemThatIsPublicNowAndHasASecret() {
+		List<InvokerItem> items = List.of(URL, API_KEY, LABEL, TEAM, VERSION, publicNow(SECRET), AUTHORIZATION);
+
+		List<ValueError> missing = KeptCredential.missing(items, STORED, body("$secret", null), TEXTS, NOT_OWNER,
+				TLS_UNCHANGED);
+
+		assertThat(missing).as("the kept credentials that the body does not give")
+			.containsExactly(new ValueError("apiKey", ValueProblem.KEPT_CREDENTIAL));
 	}
 
 	/** The new text of {@code $secret} is a new public value, and the body gives that kept credential. */
