@@ -30,15 +30,25 @@ final class AcceptedAddresses {
 	 *         request: the authentication steps first and then the operations, each in the order of the invoker
 	 */
 	static List<String> of(InvokerParts invoker, Map<String, String> publicValues, Set<String> secretItems) {
-		List<ConfigItem> config = invoker.config()
-			.stream()
-			.map(item -> secretItems.contains(item.name()) ? asSecret(item) : item)
-			.toList();
+		List<ConfigItem> config = configOf(invoker.config(), secretItems);
 		Set<String> addresses = new LinkedHashSet<>();
 		for (String url : invoker.requestUrls()) {
 			RequestAddress.of(url, config, publicValues).map(RequestAddress::text).ifPresent(addresses::add);
 		}
 		return List.copyOf(addresses);
+	}
+
+	/**
+	 * The config as the address rule must see it: an item whose value is in the secret storage is protected, also when
+	 * the invoker marks it as public now. The make and the test of a connector both use this config, so that they see the
+	 * same public items.
+	 *
+	 * @param config      the items of the config of the invoker
+	 * @param secretItems the name of each item whose value is in the secret storage
+	 * @return the items in the order of the config, with the access of each item in the secret storage as protected
+	 */
+	static List<ConfigItem> configOf(List<ConfigItem> config, Set<String> secretItems) {
+		return config.stream().map(item -> secretItems.contains(item.name()) ? asSecret(item) : item).toList();
 	}
 
 	/** The item as the address rule must see it when its value is in the secret storage: not public. */

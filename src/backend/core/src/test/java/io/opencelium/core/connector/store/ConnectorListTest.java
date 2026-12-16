@@ -53,13 +53,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * OpenCelium user without a connector gets an empty array.
  * <p>
  * Each entry has exactly the connector key in {@code key}, the connector name in {@code name}, the description or
- * {@code null} in {@code description}, the invoker key in {@code invoker}, the username of the owner in {@code owner}
- * and the access level of the OpenCelium user who lists in {@code access}: no values, no missing items, no time limit
- * and no TLS certificate check, and thus no protected value. The owner has {@code admin}. An OpenCelium user with an
- * ACL entry has the access level of the entry, also {@code execute}, and with an ACL entry for the user and an ACL
- * entry for all OpenCelium users, the higher of the 2 access levels. The entries are in the order of the connector
- * names, not case-sensitive, and 2 entries with connector names that differ only in upper case and lower case are in
- * the order of the usernames of their owners.
+ * {@code null} in {@code description}, the invoker key in {@code invoker}, the username of the owner in {@code owner},
+ * the access level of the OpenCelium user who lists in {@code access}, and the result of the last connector test in
+ * {@code test}, which is {@code not-tested} with {@code null} in the other 3 fields for a connector without a test: no
+ * values, no missing items, no time limit and no TLS certificate check, and thus no protected value. The owner has
+ * {@code admin}. An OpenCelium user with an ACL entry has the access level of the entry, also {@code execute}, and
+ * with an ACL entry for the user and an ACL entry for all OpenCelium users, the higher of the 2 access levels. The
+ * entries are in the order of the connector names, not case-sensitive, and 2 entries with connector names that differ
+ * only in upper case and lower case are in the order of the usernames of their owners.
  * <p>
  * A test gives each ACL entry through the share endpoint of the connector. The default admin of the setup has the role
  * {@code ADMIN} and is the tenant admin; the other OpenCelium users of the tests have no role.
@@ -339,9 +340,19 @@ class ConnectorListTest {
 			item.put("invoker", entry.invoker());
 			item.put("owner", entry.owner());
 			item.put("access", entry.access());
+			putNotTested(item);
 		}
 		JSONAssert.assertEquals(description, expected.toString(), LoginRequests.bodyOf(list),
 				JSONCompareMode.STRICT);
+	}
+
+	/** Adds the field {@code test} of a connector without a test: {@code not-tested} and 3 times {@code null}. */
+	private static void putNotTested(ObjectNode entry) {
+		ObjectNode test = entry.putObject("test");
+		test.put("status", "not-tested");
+		test.putNull("testedAt");
+		test.putNull("reason");
+		test.putNull("statusCode");
 	}
 
 	/**

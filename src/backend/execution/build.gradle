@@ -10,5 +10,7 @@ dependencies {
 	implementation 'com.jayway.jsonpath:json-path'
 
 	testImplementation 'org.junit.jupiter:junit-jupiter'
+	// The external system of the tests of the request client; the BOM of Spring Boot does not set its version.
+	testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

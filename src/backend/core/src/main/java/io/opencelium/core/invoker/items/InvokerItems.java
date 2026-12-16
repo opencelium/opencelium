@@ -15,14 +15,16 @@ import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.invoker.store.InvokerService;
+import io.opencelium.core.invoker.store.InvokerTestSource;
 
 /**
  * The items of the config of an invoker for the connectors, which give each item a value. The make of a connector
  * gets the items for a user with the access level {@code view} on the invoker, with the default values. The make and
  * the change of the values get them together with the URL of each request, from 1 read of the invoker. The read of a
- * connector gets the items without an access level on the invoker, and without default values. The name
- * {@code invoker::connectors} opens only this class, {@link InvokerItem}, {@link InvokerParts} and
- * {@link ItemAccess} to the connector feature.
+ * connector gets the items without an access level on the invoker, and without default values. A connector test gets
+ * the test operation, the authentication steps, the items and the revision number of the invoker, also without an
+ * access level on the invoker. The name {@code invoker::connectors} opens only this class, {@link InvokerItem},
+ * {@link InvokerParts}, {@link InvokerTestParts} and {@link ItemAccess} to the connector feature.
  */
 @NamedInterface(name = "connectors", propagate = false)
 @Service
@@ -74,6 +76,25 @@ public final class InvokerItems {
 	 */
 	public List<InvokerItem> itemsForConnectorRead(String invokerKey) {
 		return invokers.readConfigWithoutAccessLevel(invokerKey).stream().map(InvokerItems::withoutDefault).toList();
+	}
+
+	/**
+	 * The parts of the invoker for a connector test, without an access level on the invoker: the sender of a test has
+	 * the access level {@code execute} on the connector and can have none on its invoker. The result holds the test
+	 * operation with its request and its responses, the authentication steps, the items without default values, and the
+	 * revision number of the invoker, and no other operation. Only the connector test may use it.
+	 *
+	 * @param invokerKey the invoker key of the connector
+	 * @return the parts of the invoker; nothing when no invoker of the current tenant has the key
+	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has
+	 */
+	public Optional<InvokerTestParts> testPartsWithoutAccessLevel(String invokerKey) {
+		return invokers.readTestSourceWithoutAccessLevel(invokerKey).map(InvokerItems::testPartsOf);
+	}
+
+	private static InvokerTestParts testPartsOf(InvokerTestSource source) {
+		return new InvokerTestParts(source.config().stream().map(InvokerItems::withoutDefault).toList(),
+				source.authentication(), source.test(), source.revision());
 	}
 
 	private static InvokerParts partsOf(Invoker invoker) {

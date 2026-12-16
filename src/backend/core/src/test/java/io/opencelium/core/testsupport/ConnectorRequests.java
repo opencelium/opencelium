@@ -19,8 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The requests of the connectors for a test with MockMvc: the make, the read, the change of the fields and the change
  * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, also with a query
- * such as {@value #ALL_QUERY}, the read and the change of the ACL entries of a connector, the body of a make, which a
- * test changes field by field, and the connector key of a make that core kept.
+ * such as {@value #ALL_QUERY}, the read and the change of the ACL entries of a connector, the test of a connector, the
+ * body of a make, which a test changes field by field, and the connector key of a make that core kept.
  */
 public final class ConnectorRequests {
 
@@ -179,6 +179,15 @@ public final class ConnectorRequests {
 	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String body) {
 		return mvc.put().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * A test of the connector with the connector key: a {@code POST} request to its path {@code /test} without a body
+	 * and without the header {@code If-Match}, with the session JWT as the bearer token.
+	 */
+	public static MvcTestResult test(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.post().uri(PATH + "/{key}/test", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
 	}
 
 	/**

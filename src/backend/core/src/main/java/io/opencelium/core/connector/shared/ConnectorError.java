@@ -19,7 +19,11 @@ import io.opencelium.core.connector.values.ValueError;
  * HTTP client sent. The error {@code connector-not-found} of 1 connector has no more field, so that it is the same for a
  * connector key that no connector has and for a connector without an access level for the OpenCelium user. For a
  * delete of a list it has the more field {@value #KEYS_FIELD} with each connector key of the body that no connector
- * has for the OpenCelium user, which the HTTP client sent.
+ * has for the OpenCelium user, which the HTTP client sent. The error {@code values-missing} of a connector test has
+ * the more field {@value #MISSING_FIELD} with the name of each required item without a value, and the error
+ * {@code new-address} has the more field {@value #ADDRESS_FIELD} with the address of the request of the test as
+ * {@code scheme://host:port}. Both come from the items of the invoker and from the URL of its test operation, and an
+ * address holds no secret.
  */
 public enum ConnectorError {
 
@@ -79,6 +83,30 @@ public enum ConnectorError {
 	CONNECTOR_NAME_IN_USE(HttpStatus.CONFLICT, "connector-name-in-use",
 			"The OpenCelium user has a connector with this connector name. The comparison is not case-sensitive."),
 
+	/** The invoker of the connector has no test operation, so a test has no request to send. */
+	NO_TEST_OPERATION(HttpStatus.CONFLICT, "no-test-operation",
+			"The invoker of the connector has no test operation, so core sends no request."),
+
+	/**
+	 * A required item of the invoker has no value, so a test has no value for its placeholders. The field
+	 * {@value #MISSING_FIELD} names each such item.
+	 */
+	VALUES_MISSING(HttpStatus.CONFLICT, "values-missing",
+			"A required item of the invoker has no value, so core sends no request. The field missing names each such"
+					+ " item."),
+
+	/** The URL of the request of the test has no address, so core sends no request. */
+	NO_ADDRESS(HttpStatus.CONFLICT, "no-address",
+			"The URL of the request of the test has no address, so core sends no request."),
+
+	/**
+	 * The address of the request of the test is not an accepted address of the connector, so core sends no request.
+	 * The field {@value #ADDRESS_FIELD} gives the address.
+	 */
+	NEW_ADDRESS(HttpStatus.CONFLICT, "new-address",
+			"The address of the request of the test is not an accepted address of the connector, so core sends no"
+					+ " request. The field address gives it."),
+
 	/** A change has no header {@code If-Match}, or the header is {@code *}. */
 	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
 			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
@@ -103,6 +131,10 @@ public enum ConnectorError {
 	static final String KEYS_FIELD = "keys";
 
 	static final String ERRORS_FIELD = "errors";
+
+	static final String MISSING_FIELD = "missing";
+
+	static final String ADDRESS_FIELD = "address";
 
 	private final HttpStatus status;
 
@@ -145,6 +177,28 @@ public enum ConnectorError {
 	public ResponseEntity<ProblemDetail> responseWithErrors(List<Entry> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, errors);
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #MISSING_FIELD}.
+	 *
+	 * @param items the name of each required item of the invoker without a value
+	 */
+	public ResponseEntity<ProblemDetail> responseWithMissing(List<String> items) {
+		ProblemDetail problem = problem();
+		problem.setProperty(MISSING_FIELD, items);
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #ADDRESS_FIELD}.
+	 *
+	 * @param address the address of the request of the test as {@code scheme://host:port}; it holds no secret
+	 */
+	public ResponseEntity<ProblemDetail> responseWithAddress(String address) {
+		ProblemDetail problem = problem();
+		problem.setProperty(ADDRESS_FIELD, address);
 		return ResponseEntity.status(status).body(problem);
 	}
 

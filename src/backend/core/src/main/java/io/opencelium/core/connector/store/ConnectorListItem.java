@@ -3,6 +3,7 @@ package io.opencelium.core.connector.store;
 import java.util.Locale;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.core.connector.shared.TestResult;
 
 /**
  * A connector of the list for the OpenCelium user who lists. The list shows no value of the connector. The text of the
@@ -15,8 +16,11 @@ import io.opencelium.common.acl.AccessLevel;
  * @param owner       the current username of the owner of the connector
  * @param access      the access level of the OpenCelium user who lists, as a text in lower case, for example
  *                    {@code view}; the owner has {@code admin}
+ * @param test        the result of the last test of the connector; {@link TestResult#NOT_TESTED} for a connector
+ *                    without a test result
  */
-record ConnectorListItem(String key, String name, String description, String invoker, String owner, String access) {
+record ConnectorListItem(String key, String name, String description, String invoker, String owner, String access,
+		TestResult test) {
 
 	/**
 	 * @param summary  the connector in the list
@@ -25,7 +29,7 @@ record ConnectorListItem(String key, String name, String description, String inv
 	 */
 	static ConnectorListItem of(ConnectorSummary summary, String username, AccessLevel level) {
 		return new ConnectorListItem(summary.key(), summary.name(), summary.description(), summary.invoker(), username,
-				level.name().toLowerCase(Locale.ROOT));
+				level.name().toLowerCase(Locale.ROOT), summary.test());
 	}
 
 	@Override

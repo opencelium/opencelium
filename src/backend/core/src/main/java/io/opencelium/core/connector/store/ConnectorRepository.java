@@ -39,7 +39,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * entries has no access condition, and it gives only the owner and the ACL entries, because the service examines the
  * access level first. The write of the ACL entries replaces the whole list with the access condition for the access
  * level {@code admin}, only when the stored list is still the list that the caller read, and it never changes the
- * revision number.
+ * revision number. The write of the result of a test is 1 conditional update with the access condition for the access
+ * level {@code execute} and the revision number that the test read, and it keeps the revision number.
  */
 @Repository
 class ConnectorRepository {
@@ -128,6 +129,28 @@ class ConnectorRepository {
 						access.accessCondition(userId, AccessLevel.EDIT),
 						where(ConnectorDocument.REVISION).is(revision)),
 				change) > 0;
+	}
+
+	/**
+	 * Replaces the result of the last test, in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#EXECUTE} on the connector and its stored revision number is the given one. The update keeps the
+	 * revision number, because the result is no change of the connector. A change of the connector adds 1 to the
+	 * revision number, so a change during the test makes this update match nothing.
+	 *
+	 * @param userId   the ID of the OpenCelium user who tested the connector
+	 * @param key      the connector key
+	 * @param revision the revision number of the connector when the test read it
+	 * @param test     the result of the test with the revision number of the invoker at its start
+	 * @return {@code true} when a connector matched the condition and now has the result; {@code false} when no
+	 *         connector of the current tenant has the key, the user has no access level of at least {@code execute} on
+	 *         it, or its stored revision number is not the given one
+	 */
+	boolean updateTest(String userId, String key, long revision, ConnectorDocument.StoredTest test) {
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EXECUTE),
+						where(ConnectorDocument.REVISION).is(revision)),
+				new Update().set(ConnectorDocument.TEST, test)) > 0;
 	}
 
 	/**

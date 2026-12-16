@@ -39,13 +39,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * level of each item. The read and the write of the ACL entries also reach an invoker of any owner, because the
  * service examines the access level first, with the owner and the ACL entries that it reads. The read of the config
  * by invoker key has no condition either: it serves the read of a connector, whose reader has an access level on the
- * connector and can have none on its invoker, and it gives only the config. A read of the invoker
- * keys and the invoker names gives only these 2 fields, a read of the revision number gives only the access rule and
- * the revision number, and a read of the summaries gives only the fields of the list, so that the parts of the
- * invokers stay in the database. A list is in the order of the name keys, and the invoker key breaks a tie, so that
- * the list and the download of all invokers have 1 order. The write of the ACL entries replaces the whole list, only
- * when the stored list is still the list that the caller read, and it never changes the revision number. A change of
- * the parts keeps the owner and the ACL entries.
+ * connector and can have none on its invoker, and it gives only the config. The read of the parts for a connector test
+ * has no condition for the same reason, and it gives only the config, the authentication steps, the test operation and
+ * the revision number. A read of the invoker keys and the invoker names gives only these 2 fields, a read of the
+ * revision number gives only the access rule and the revision number, and a read of the summaries gives only the
+ * fields of the list, so that the parts of the invokers stay in the database. A list is in the order of the name keys,
+ * and the invoker key breaks a tie, so that the list and the download of all invokers have 1 order. The write of the
+ * ACL entries replaces the whole list, only when the stored list is still the list that the caller read, and it never
+ * changes the revision number. A change of the parts keeps the owner and the ACL entries.
  */
 @Repository
 class InvokerRepository {
@@ -285,6 +286,24 @@ class InvokerRepository {
 			.findFirst()
 			.map(InvokerStorageMapping::toConfig)
 			.orElse(List.of());
+	}
+
+	/**
+	 * Reads only the parts of the invoker that a connector test needs, without a condition of the access control, so
+	 * that the other fields of the invoker document stay in the database: the config, the authentication steps, the
+	 * test operation and the revision number. The caller must be sure that its request needs no access level on the
+	 * invoker, and must not give the other operations of the invoker to anybody.
+	 *
+	 * @param key the invoker key
+	 * @return the parts for a connector test; nothing for a key that no invoker of the current tenant has
+	 */
+	Optional<InvokerTestSource> findTestSourceByKey(String key) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.ID).is(key), Sort.unsorted(),
+					InvokerTestSource.fields())
+			.stream()
+			.findFirst()
+			.map(InvokerTestSource::of);
 	}
 
 	/**

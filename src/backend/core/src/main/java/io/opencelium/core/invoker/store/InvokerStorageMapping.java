@@ -226,6 +226,37 @@ final class InvokerStorageMapping {
 		return config == null ? List.of() : config;
 	}
 
+	/**
+	 * The paths of the stored fields that {@link #toTestSource} reads: the revision number of the invoker document, and
+	 * the config, the authentication steps, the ID of the test operation and the operations of the parts of the
+	 * invoker. The operations are read to find the test operation, and {@link #toTestSource} keeps only that one.
+	 *
+	 * @return the paths, for a read of a few fields of an invoker document
+	 */
+	static String[] testSourceFields() {
+		String parts = InvokerDocument.INVOKER + ".";
+		return new String[] { InvokerDocument.REVISION, parts + CONFIG, parts + AUTHENTICATION, parts + TEST,
+				parts + OPERATIONS };
+	}
+
+	/**
+	 * @param fields a document with the fields of {@link #testSourceFields()} as the database gives them back
+	 * @return the config, the authentication steps, the test operation and the revision number; the test operation is
+	 *         {@code null} when the parts name no test operation or name an operation that the parts do not have
+	 */
+	static InvokerTestSource toTestSource(Document fields) {
+		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());
+		List<ConfigItem> config = parts.list(CONFIG, InvokerStorageMapping::configItem);
+		List<Operation> authentication = parts.list(AUTHENTICATION, InvokerStorageMapping::operation);
+		List<Operation> operations = parts.list(OPERATIONS, InvokerStorageMapping::operation);
+		String testId = parts.text(TEST);
+		Operation test = testId == null || operations == null ? null
+				: operations.stream().filter(operation -> testId.equals(operation.id())).findFirst().orElse(null);
+		return new InvokerTestSource(config == null ? List.of() : config,
+				authentication == null ? List.of() : authentication, test,
+				fields.get(InvokerDocument.REVISION, Number.class).longValue());
+	}
+
 	private static Document configItem(ConfigItem item) {
 		return new Fields().put(NAME, item.name())
 			.put(ACCESS, item.access())

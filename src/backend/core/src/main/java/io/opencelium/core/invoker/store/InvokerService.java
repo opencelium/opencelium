@@ -136,11 +136,12 @@ import io.opencelium.core.user.UsernameLookup;
  * The operations {@link #readForEdit}, {@link #revisionForEdit}, {@link #replace}, {@link #delete} and
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #existsForView} and
  * {@link #existsForEdit} are public, because the part {@code icon} uses them. The operations {@link #readForView} and
- * {@link #readConfigForView} are public, because the part {@code items} uses them, and so is
- * {@link #readConfigWithoutAccessLevel}. That one examines no access level on the invoker, because the read of a
- * connector needs the items of its invoker for a reader who can have none. The operations of {@link SharedResource}
- * are public, because the part {@code access} gives this service to the share service. The other operations are for
- * the endpoints of this part.
+ * {@link #readConfigForView} are public, because the part {@code items} uses them, and so are
+ * {@link #readConfigWithoutAccessLevel} and {@link #readTestSourceWithoutAccessLevel}. These 2 examine no access level
+ * on the invoker, because the read of a connector needs the items of its invoker for a reader who can have none, and a
+ * connector test needs the test operation of the invoker for a sender who can have none. The operations of
+ * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
+ * other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService implements SharedResource {
@@ -329,6 +330,20 @@ public final class InvokerService implements SharedResource {
 	 */
 	public List<ConfigItem> readConfigWithoutAccessLevel(String key) {
 		return invokers.findConfigByKey(key);
+	}
+
+	/**
+	 * Reads the parts of 1 invoker of the current tenant that a connector test needs, without an access level on the
+	 * invoker: the sender of a test has the access level {@code execute} on the connector and can have none on its
+	 * invoker. The read gives the config, the authentication steps, the test operation and the revision number, and no
+	 * other operation, no owner and no ACL entry. The caller must not give the result to a request that needs an access
+	 * level on the invoker.
+	 *
+	 * @param key the invoker key of the connector
+	 * @return the parts for a connector test; nothing when no invoker of the current tenant has the key
+	 */
+	public Optional<InvokerTestSource> readTestSourceWithoutAccessLevel(String key) {
+		return invokers.findTestSourceByKey(key);
 	}
 
 	/**
