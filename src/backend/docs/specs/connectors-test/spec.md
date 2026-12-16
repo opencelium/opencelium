@@ -42,6 +42,8 @@ The result is `ok` when the status code is in `2XX` and no error condition appli
 | `too-large` | `down` | The response body is larger than 10 MB. |
 | `error-condition` | `down` | An error condition of the test operation applies. |
 
+When the response gives a status code, the result holds it, also with the reason `timeout` or `too-large`.
+
 A `body.$` path of an error condition reads only a JSON body. For another body, a `contains` without a path examines the full body.
 
 No response and no application log line holds a value of a `protected` item, a header or a body.

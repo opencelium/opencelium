@@ -11,15 +11,8 @@ When a task is done, its PR replaces the task with its done stub.
 ## Task 2: feat(connectors): test a connector with its status code
 - **Criteria:** COT-01, COT-02, COT-03 (the tests of sub-item 1), COT-06, COT-07 (the tests of sub-items 1 to 3), COT-09. **Status:** done
 
-## Task 3: feat(connectors): apply the time limit and the TLS switch in a connector test
-- **Criteria:** COT-04, COT-05
-- **Read:** plan: Interfaces and contracts, Test strategy, Risks, decision 2; architecture: decisions 13, 39
-- **Function:** A connector test applies the time limit and the size limit, and gives the reasons of COT-04 and COT-05. With `tlsCertificateCheck` as `false`, a self-signed TLS certificate gives `ok`.
-- **Tests:** RequestClientLimitsTest (unit, WireMock), ConnectorTestLimitsTest (full application)
-- **Hand test:** 1. Let WireMock answer `GET /status` after a delay of 5 s. 2. Set `timeoutSeconds` of the connector to 2. 3. Test the connector: the result is `down` with `timeout`. 4. Change the connector host to `unknown.invalid` and test again. 5. The result is `down` with `no-connection`.
-- **Size:** approximately 200 lines
-- **Depends on:** task 2
-- **Status:** open
+## Task 3: feat(connectors): apply the time limit and the TLS switch in a test
+- **Criteria:** COT-04, COT-05. **Status:** done
 
 ## Task 4: feat(connectors): read the error conditions and each body kind in a test
 - **Criteria:** COT-01 (the test of each body kind), COT-03 (the tests of sub-item 2)

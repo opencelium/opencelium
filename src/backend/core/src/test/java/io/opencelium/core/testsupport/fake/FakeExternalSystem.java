@@ -16,7 +16,9 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
  * The external system of a connector test: a WireMock server on a free port of 127.0.0.1, with its record of each
  * request. The server writes nothing to the output, so the output that a test captures holds only the lines of the
  * application. The same server has 2 addresses: {@code http://127.0.0.1:<port>} and {@code http://localhost:<port>}, so
- * a test can give a connector a new address of the same server.
+ * a test can give a connector a new address of the same server. The server also has a free HTTPS port with the same
+ * answers. Its TLS certificate is the self-signed certificate that WireMock has, so the test resources hold no key
+ * store.
  * <p>
  * A test can hold the answers of the server until it releases them, so that it can act while core waits for an
  * answer. The record of a request is complete before the hold. A hold ends after {@value #HOLD_LIMIT_SECONDS} seconds
@@ -31,10 +33,10 @@ public final class FakeExternalSystem implements AutoCloseable {
 
 	private final WireMockServer server;
 
-	/** Starts the server on a free port of the loopback address, without a hold. */
+	/** Starts the server on a free HTTP port and a free HTTPS port of the loopback address, without a hold. */
 	public FakeExternalSystem() {
-		server = new WireMockServer(
-				options().bindAddress("127.0.0.1").dynamicPort().notifier(new Silent()).extensions(hold));
+		server = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().dynamicHttpsPort()
+			.notifier(new Silent()).extensions(hold));
 		server.start();
 	}
 
@@ -64,6 +66,15 @@ public final class FakeExternalSystem implements AutoCloseable {
 	 */
 	public String localhostUrl() {
 		return "http://localhost:" + server.port();
+	}
+
+	/**
+	 * @return the URL of the HTTPS port of the server without a path, {@code https://127.0.0.1:<port>}, which is also
+	 *         its address. The TLS certificate of the port is self-signed for the name {@code Tom Akehurst}: no trust
+	 *         store accepts it, and it does not name the host {@code 127.0.0.1}.
+	 */
+	public String httpsUrl() {
+		return "https://127.0.0.1:" + server.httpsPort();
 	}
 
 	/** Releases a hold and stops the server. */

@@ -3,8 +3,11 @@ package io.opencelium.execution.request;
 /**
  * The outcome of 1 request.
  *
- * @param reason     the reason of a failed request; {@code null} when the response has a {@code 2XX} status code
- * @param statusCode the status code of the response; {@code null} when no response came
+ * @param reason     the reason of a failed request; {@code null} when the response has a {@code 2XX} status code and
+ *                   its body comes in full in the time limit and is not larger than the size limit
+ * @param statusCode the status code of the response; it is there each time the status line came, also with the reason
+ *                   {@link Reason#TIMEOUT} for a body that does not come in full and with {@link Reason#TOO_LARGE};
+ *                   {@code null} when the status line did not come
  */
 public record RequestOutcome(Reason reason, Integer statusCode) {
 
