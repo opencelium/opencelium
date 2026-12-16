@@ -129,7 +129,7 @@ The fakes and fixtures:
 |---|---|
 | A test holds 1 of the 200 threads of Tomcat for up to 300 s. | The design accepts this risk. A limit of the tests is out of scope. |
 | A `protected` value is a Java text, and core cannot zero a text (design guide rule 8). | Core zeroes the secret bytes after the decode. The prepared request shows no content in its text form. The reviewer accepts the text as an exception. |
-| An exception can show the URL with a value. | The request client changes each exception into a reason. No log line and no response holds its text (COT-02). |
+| An exception can show the URL with a value. | The request client changes each failure of the connection into a reason. Another failure gives the status code 500. No log line and no response holds the text of the exception (COT-02). |
 | The TLS switch changes the check of other clients. | The TLS context belongs to 1 client. |
 | The time limit of the JDK client can stop at the response headers. | The request client applies its own limit to the full response (COT-04 unit test). |
 | The JDK client refuses some headers, for example `host`. | The Request Builder leaves them out, because the client sets them (assumption). |

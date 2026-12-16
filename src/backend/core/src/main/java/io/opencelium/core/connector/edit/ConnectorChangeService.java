@@ -137,7 +137,7 @@ final class ConnectorChangeService {
 	private static ConnectorView changedForm(ConnectorView current, ConnectorFields fields, long revision) {
 		return new ConnectorView(current.key(), fields.name(), fields.description(), current.invoker(),
 				fields.timeoutSeconds(), current.tlsCertificateCheck(), current.owner(), current.values(),
-				current.missing(), current.addresses(), revision);
+				current.missing(), current.addresses(), current.test(), revision);
 	}
 
 }

@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** COT-07 (the tests of sub-items 2 and 4). **Status:** done
 
 ## Task 2: feat(connectors): test a connector with its status code
-- **Criteria:** COT-01, COT-02, COT-03 (the tests of sub-item 1), COT-06, COT-07 (the tests of sub-items 1 and 3), COT-09
-- **Read:** plan: Approach, Interfaces and contracts, Test strategy, Risks, decisions 2, 3, 5; architecture: 6.4, 6.8, decisions 13, 23, 40, 41, 43, 48
-- **Function:** `POST /api/connectors/{key}/test` sends the test operation with its parameters, headers and a JSON body. The read and the list show the result, and the 4 cases of COT-06 give 409. The PR adds record 49, the exception of section 6.8 and the 2 new terms.
-- **Tests:** RequestBuilderTest (unit), RequestClientTest (unit, WireMock), ConnectorTestEndpointTest (full application), ConnectorTestAccessTest (full application)
-- **Hand test:** 1. Let WireMock on port 8080 answer `GET /status` with 200. 2. Make a connector for it, then send `POST /api/connectors/{key}/test`. 3. The response and the read show `ok` with `statusCode` 200. 4. Let WireMock answer 401 and test again. 5. The result is `auth-failed` with the reason `status-code`.
-- **Size:** approximately 550 lines. Above 400: the Request Builder, the request client and the endpoint are 1 vertical slice, and no seam of the plan gives a smaller part that a person can hand-test.
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** COT-01, COT-02, COT-03 (the tests of sub-item 1), COT-06, COT-07 (the tests of sub-items 1 to 3), COT-09. **Status:** done
 
 ## Task 3: feat(connectors): apply the time limit and the TLS switch in a connector test
 - **Criteria:** COT-04, COT-05

@@ -46,7 +46,7 @@ A `body.$` path of an error condition reads only a JSON body. For another body, 
 
 No response and no application log line holds a value of a `protected` item, a header or a body.
 
-A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test.
+A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test. The response still gives the result of that test.
 
 **A test without a request.** In these cases, core sends no request and keeps the stored result. The status code is 409, and the first row that applies gives the error code:
 
@@ -60,7 +60,7 @@ A test result is not a change of the connector, so it keeps the revision number.
 **The accepted addresses.** These rules give a kept credential no new address without an explicit acceptance:
 
 1. An address is the scheme, the host and the port of a request URL. Without a port, the default port of the scheme applies. The text of an address is `scheme://host:port`, with the scheme and the host in lower case and always with the port. An example is `https://api.example.com:443`.
-2. A URL has an address only with the scheme `http` or `https` and a host. A `protected` or `private` item in its scheme, host or port gives no address. Thus an address holds no secret.
+2. A URL has an address only with the scheme `http` or `https` and a host. A `protected` or `private` item in its scheme, host or port gives no address. A URL also has no address when a `protected` value changes its scheme, host or port, or makes the URL incorrect. Thus an address holds no secret.
 3. The accepted addresses of a connector are the addresses of each operation and each authentication step of its invoker.
 4. Core sets them at the make. The change of the values (connectors-edit spec) sets them when its body has `"acceptAddresses": true`.
 5. The read also shows them in the field `addresses`.
@@ -135,3 +135,4 @@ The feature closes a part of the open decision on the ACL detailed design. It gi
 
 ## Open questions
 1. Must core refuse a test request without TLS when it carries a kept credential? Assumption until the answer comes: no. The scheme is a part of the address, so each `http` address is an accepted address (assumption).
+2. Must a change of the invoker stop the test until the owner accepts again? An OpenCelium user with Edit on the invoker can change the path, the headers or the body of the test operation. The next test then sends the kept credential to another place on an accepted address. Assumption until the answer comes: no. The accepted addresses limit only the scheme, the host and the port (assumption).

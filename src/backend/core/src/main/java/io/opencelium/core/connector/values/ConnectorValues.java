@@ -9,6 +9,7 @@ import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
@@ -30,10 +31,11 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * keep a credential for a new address. The result says where core keeps each value, and it gives no secret ID.
  * <p>
  * The same class gives the accepted addresses of a connector, from the requests of its invoker and the public values
- * that core keeps. The make sets them. A change of the values keeps the stored ones, or sets them again from the
- * invoker as it is now and the public values after the change when the change accepts them. For an OpenCelium user who
- * is not the owner, an address that the stored ones lack counts for the rule of a kept credential as a change of the
- * values does.
+ * that core keeps. The make sets the accepted addresses. A change of the values keeps the stored ones, or sets them
+ * again from the invoker as it is now and the public values after the change when the change accepts them. For an
+ * OpenCelium user who is not the owner, an address that the stored ones lack counts for the rule of a kept credential
+ * as a change of the values does. The class also gives the config that a request of the connector uses, so that the
+ * request sees the same public items as the accepted addresses.
  */
 @Component
 public final class ConnectorValues {
@@ -95,6 +97,20 @@ public final class ConnectorValues {
 	 */
 	public List<String> addresses(InvokerParts invoker, Map<String, String> publicValues) {
 		return AcceptedAddresses.of(invoker, publicValues, Set.of());
+	}
+
+	/**
+	 * The config of the invoker as the rule of the accepted addresses sees it: an item whose value is in the secret
+	 * storage is protected, also when the invoker marks it as public now, because the request puts that secret into the
+	 * request. A request of the connector uses this config, so that it sees the same public items as the make of the
+	 * accepted addresses.
+	 *
+	 * @param config      the items of the config of the invoker, with their access
+	 * @param secretItems the name of each item whose value of the connector the secret storage holds
+	 * @return the items in the order of the config
+	 */
+	public List<ConfigItem> addressConfig(List<ConfigItem> config, Set<String> secretItems) {
+		return AcceptedAddresses.configOf(config, secretItems);
 	}
 
 	/**

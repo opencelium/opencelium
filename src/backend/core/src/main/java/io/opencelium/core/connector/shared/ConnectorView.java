@@ -19,11 +19,13 @@ import java.util.Map;
  * @param missing             the name of each required item without a value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port} and each 1
  *                            time
+ * @param test                the result of the last test of the connector; {@link TestResult#NOT_TESTED} for a
+ *                            connector without a test result
  * @param revision            the revision number
  */
 public record ConnectorView(String key, String name, String description, String invoker, int timeoutSeconds,
 		boolean tlsCertificateCheck, String owner, Map<String, String> values, List<String> missing,
-		List<String> addresses, long revision) {
+		List<String> addresses, TestResult test, long revision) {
 
 	public ConnectorView {
 		values = Collections.unmodifiableMap(new LinkedHashMap<>(values));

@@ -1,12 +1,18 @@
 package io.opencelium.core.connector.store;
 
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.authz.StoredAclForm;
+import io.opencelium.core.connector.shared.TestReason;
+import io.opencelium.core.connector.shared.TestResult;
+import io.opencelium.core.connector.shared.TestStatus;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
@@ -28,13 +34,15 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param values              1 entry for each value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}, each 1 time;
  *                            empty for a connector that was made before the connector had them
+ * @param test                the result of the last test with the revision number of the invoker at its start;
+ *                            {@code null} for a connector without a test result
  * @param acl                 the ACL entries of the connector; none while only the owner has access
  * @param revision            the revision number: 1 at the make
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
 		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, List<StoredValue> values,
-		List<String> addresses, List<org.bson.Document> acl, long revision) implements TenantDocument {
+		List<String> addresses, StoredTest test, List<org.bson.Document> acl, long revision) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
 
@@ -60,6 +68,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String ADDRESSES = "addresses";
 
+	static final String TEST = "test";
+
 	static final String REVISION = "revision";
 
 	ConnectorDocument {
@@ -84,6 +94,62 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	public String toString() {
 		return "ConnectorDocument[id=" + id + ", tenantId=" + tenantId + ", owner=" + owner + ", revision=" + revision
 				+ "]";
+	}
+
+	/**
+	 * The result of the last test of the connector. It holds no value, no header and no body of the external system.
+	 * The components have the names of the stored fields.
+	 *
+	 * @param status          the text of the status: {@code ok}, {@code auth-failed} or {@code down}
+	 * @param testedAt        the time of the test, to the millisecond
+	 * @param reason          the text of the reason; {@code null} for the status {@code ok}
+	 * @param statusCode      the status code of the response; {@code null} when no response came
+	 * @param invokerRevision the revision number of the invoker at the start of the test
+	 */
+	record StoredTest(String status, Instant testedAt, String reason, Integer statusCode, long invokerRevision) {
+
+		private static final String STATUS = "status";
+
+		private static final String TESTED_AT = "testedAt";
+
+		private static final String REASON = "reason";
+
+		private static final String STATUS_CODE = "statusCode";
+
+		/**
+		 * @param result          the result of a test
+		 * @param invokerRevision the revision number of the invoker at the start of the test
+		 */
+		static StoredTest of(TestResult result, long invokerRevision) {
+			return new StoredTest(result.status().text(), result.testedAt(),
+					result.reason() == null ? null : result.reason().text(), result.statusCode(), invokerRevision);
+		}
+
+		/**
+		 * @param stored the field {@code test} as a read of a few fields gives it back: a document with the stored
+		 *               fields; {@code null} for a connector without a test result
+		 * @return the result of the last test; {@link TestResult#NOT_TESTED} for a connector without a test result
+		 * @throws IllegalStateException when the status or the reason is none that core knows, as
+		 *                               {@link TestStatus#of} and {@link TestReason#of} say
+		 */
+		static TestResult resultOf(Object stored) {
+			if (!(stored instanceof Map<?, ?> fields)) {
+				return TestResult.NOT_TESTED;
+			}
+			Instant testedAt = ((Date) fields.get(TESTED_AT)).toInstant();
+			String reason = (String) fields.get(REASON);
+			Integer statusCode = fields.get(STATUS_CODE) instanceof Number code ? Integer.valueOf(code.intValue())
+					: null;
+			return new TestResult(TestStatus.of((String) fields.get(STATUS)), testedAt,
+					reason == null ? null : TestReason.of(reason), statusCode);
+		}
+
+		/** @return the result of the last test */
+		TestResult toResult() {
+			return new TestResult(TestStatus.of(status), testedAt, reason == null ? null : TestReason.of(reason),
+					statusCode);
+		}
+
 	}
 
 	/**

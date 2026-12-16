@@ -21,6 +21,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}
+ * @param test                the result of the last test of the connector
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Connector", description = "The read form of a connector. Each field is in the body, also a field"
@@ -41,7 +42,9 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 				+ " each request of the invoker, as scheme://host:port with the port also when it is the default port,"
 				+ " for example https://api.example.com:443. Each address is there 1 time. The make sets them, and a"
 				+ " change of the values with acceptAddresses true sets them again. A URL with a protected or private"
-				+ " item in its scheme, host or port gives no address.") List<String> addresses) {
+				+ " item in its scheme, host or port gives no address.") List<String> addresses,
+		@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
+				+ " fields for a connector without a test result.") TestResultResponse test) {
 
 	public ConnectorResponse {
 		missing = List.copyOf(missing);
@@ -51,7 +54,7 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 	public static ConnectorResponse of(ConnectorView view) {
 		return new ConnectorResponse(view.key(), view.name(), view.description(), view.invoker(),
 				view.timeoutSeconds(), view.tlsCertificateCheck(), view.owner(), view.values(), view.missing(),
-				view.addresses());
+				view.addresses(), TestResultResponse.of(view.test()));
 	}
 
 	/**

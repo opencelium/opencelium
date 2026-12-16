@@ -36,6 +36,7 @@ import io.opencelium.core.connector.shared.ConnectorError;
 import io.opencelium.core.connector.shared.ConnectorErrors;
 import io.opencelium.core.connector.shared.ConnectorResponse;
 import io.opencelium.core.connector.shared.FieldRules;
+import io.opencelium.core.connector.shared.TestResultResponse;
 
 /**
  * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
@@ -55,9 +56,10 @@ import io.opencelium.core.connector.shared.FieldRules;
  * <p>
  * The list gives the status code 200 and a JSON array without pages, with 1 entry for each connector that the
  * OpenCelium user owns or that is shared with the user. An entry has the connector key, the connector name, the
- * description, the invoker key, the username of the owner and the access level of the OpenCelium user who lists, and
- * no value of the connector. The query parameter {@code all} with the only value {@code true} gives the tenant admin
- * the same list for each connector of the tenant, and another OpenCelium user gets the status code 403.
+ * description, the invoker key, the username of the owner, the access level of the OpenCelium user who lists and the
+ * result of the last test of the connector, and no value of the connector. The query parameter {@code all} with the
+ * only value {@code true} gives the tenant admin the same list for each connector of the tenant, and another
+ * OpenCelium user gets the status code 403.
  */
 @RestController
 @Tag(name = "Connectors", description = "The connectors that an OpenCelium user makes from an invoker with the values"
@@ -170,7 +172,8 @@ class ConnectorController {
 					+ " case and lower case are in the order of the usernames of their owners. The tenant admin gets"
 					+ " only the connectors that it owns or that are shared with it, and the query parameter all=true"
 					+ " gives it each connector of the tenant. An entry has the access level of the OpenCelium user in"
-					+ " the field access, and no value of the connector.")
+					+ " the field access and the result of the last test in the field test, and no value of the"
+					+ " connector.")
 	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
 			description = "With the value true: the list of each connector of the tenant, in the same form. Only for"
 					+ " the permission rule tenant admin, and another OpenCelium user gets 403 with the error"
@@ -220,6 +223,7 @@ class ConnectorController {
 	 * @param invoker     the invoker key
 	 * @param owner       the username of the owner
 	 * @param access      the access level of the OpenCelium user who lists
+	 * @param test        the result of the last test of the connector
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "ConnectorListItem", description = "A connector of the list. Each field is in the entry, also a"
@@ -230,11 +234,13 @@ class ConnectorController {
 			@Schema(description = "The invoker key.") String invoker,
 			@Schema(description = "The username of the owner.") String owner,
 			@Schema(description = "The access level of the OpenCelium user who lists: view, execute, edit, delete or"
-					+ " admin.") String access) {
+					+ " admin.") String access,
+			@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
+					+ " fields for a connector without a test result.") TestResultResponse test) {
 
 		static ListItem of(ConnectorListItem item) {
 			return new ListItem(item.key(), item.name(), item.description(), item.invoker(), item.owner(),
-					item.access());
+					item.access(), TestResultResponse.of(item.test()));
 		}
 
 		/** Without the name, the description and the owner: Spring writes the body of a response to the log. */

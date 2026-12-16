@@ -35,6 +35,7 @@ import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.connector.shared.ConnectorView;
+import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ShownValues;
@@ -110,6 +111,14 @@ import io.opencelium.core.user.UsernameLookup;
  * between the last secret write and the update, for example by a crash, leaves ciphertexts that no connector refers
  * to, as a make does. The change decrypts no secret.
  * <p>
+ * The read for a connector test finds the connector with the access condition and the access level {@code execute}. It
+ * gives the stored values, the accepted addresses and the revision number, and no secret ID. It also gives a supplier
+ * that decrypts each secret of the connector when it is called, so that the caller decrypts only after it examined the
+ * request, and zeroes the bytes of each secret after it made the text. The write of the result of a test is 1
+ * conditional update on the connector key, the access condition with the access level {@code execute} and the revision
+ * number that the test read. It keeps the revision number, and a change that the connector got in the meantime makes it
+ * match nothing, so that core keeps no result of that test.
+ * <p>
  * The delete of 1 connector reads and deletes the connector document in 1 operation of the database, with the access
  * condition and the access level {@code delete}, and then deletes each secret that the deleted document names. So no
  * connector document names a deleted secret, also when a change of the same connector runs at the same time: the delete
@@ -130,7 +139,8 @@ import io.opencelium.core.user.UsernameLookup;
  * {@code admin}. A connector accepts each access level in an ACL entry, also {@code execute}.
  * <p>
  * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues}, {@link #delete},
- * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them. The operations of
+ * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them, and so are
+ * {@link #readForTest} and {@link #keepTestResult}, because the part {@code test} uses them. The operations of
  * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
  * other operations are for the endpoints of this part.
  */
@@ -415,6 +425,43 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	/**
+	 * Reads 1 connector of the current tenant for an OpenCelium user who tests it, with the access level
+	 * {@link AccessLevel#EXECUTE}. The read decrypts no secret: the result gives a supplier that does it when called.
+	 *
+	 * @param sender the OpenCelium user who tests the connector
+	 * @param key    the connector key
+	 * @return the connector as a test needs it; nothing when no connector of the current tenant has the key and when
+	 *         the sender has no access level on it, so that the caller cannot tell the 2 cases apart
+	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
+	 *                                       {@link AccessLevel#EXECUTE}
+	 * @throws IllegalStateException         when a stored ACL entry of the connector is unreadable
+	 */
+	public Optional<ConnectorForTest> readForTest(UserPrincipal sender, String key) {
+		return findWithLevel(sender.userId(), key, AccessLevel.EXECUTE)
+			.map(stored -> forTest(stored, sender.tenantId()));
+	}
+
+	/**
+	 * Keeps the result of a test of the connector, in 1 conditional update: only when the access level of the sender on
+	 * the connector contains {@link AccessLevel#EXECUTE} and the stored revision number is still the one that the test
+	 * read. The update keeps the revision number, because the result is no change of the connector. So a change that
+	 * the connector got during the test makes the update match nothing, and core keeps no result of that test.
+	 *
+	 * @param sender          the OpenCelium user who tested the connector
+	 * @param tested          the connector as {@link #readForTest} gave it to the test
+	 * @param result          the result of the test
+	 * @param invokerRevision the revision number of the invoker when the test started
+	 * @return {@code true} when the connector kept the result; {@code false} when no connector of the current tenant has
+	 *         the key, the sender has no access level of at least {@code execute} on it now, or its revision number is
+	 *         no longer the one that the test read
+	 */
+	public boolean keepTestResult(UserPrincipal sender, ConnectorForTest tested, TestResult result,
+			long invokerRevision) {
+		return connectors.updateTest(sender.userId(), tested.key(), tested.revision(),
+				ConnectorDocument.StoredTest.of(result, invokerRevision));
+	}
+
+	/**
 	 * The stored connector, only when the OpenCelium user has an access level on it that contains the needed one.
 	 *
 	 * @throws ResourceAccessDeniedException when the access level of the user on the connector is below the needed one
@@ -565,7 +612,7 @@ public final class ConnectorService implements SharedResource {
 				storedValues.secretItems());
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), stored.tlsCertificateCheck(), username, shown.values(), shown.missing(),
-				stored.addresses(), stored.revision());
+				stored.addresses(), testOf(stored), stored.revision());
 	}
 
 	/** The stored values of the connector: the text of each public value and the item of each secret. */
@@ -581,6 +628,44 @@ public final class ConnectorService implements SharedResource {
 			}
 		}
 		return new StoredValues(texts, secretItems);
+	}
+
+	/** The connector as a test needs it. The supplier of the secrets reads them at each call, and zeroes the bytes. */
+	private ConnectorForTest forTest(ConnectorDocument stored, TenantId tenant) {
+		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
+		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
+				stored.tlsCertificateCheck(), storedValuesOf(stored), Set.copyOf(stored.addresses()),
+				stored.revision(), () -> readSecrets(tenant, secretIdsByItem));
+	}
+
+	/** Each secret of the connector as a text, by item name. The bytes of each secret are zeroed after the text. */
+	private Map<String, String> readSecrets(TenantId tenant, Map<String, String> secretIdsByItem) {
+		Map<String, String> texts = new LinkedHashMap<>();
+		secretIdsByItem.forEach((item, secretId) -> {
+			byte[] bytes = secrets.read(new SecretReference(tenant, secretId));
+			try {
+				texts.put(item, new String(bytes, StandardCharsets.UTF_8));
+			}
+			finally {
+				Arrays.fill(bytes, (byte) 0);
+			}
+		});
+		return texts;
+	}
+
+	/** The secret ID of each value in the secret storage, by item name. */
+	private static Map<String, String> secretIdsByItem(ConnectorDocument stored) {
+		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
+		stored.values()
+			.stream()
+			.filter(value -> value.secretId() != null)
+			.forEach(value -> secretIdsByItem.put(value.item(), value.secretId()));
+		return secretIdsByItem;
+	}
+
+	/** The result of the last test of the stored connector. */
+	private static TestResult testOf(ConnectorDocument stored) {
+		return stored.test() == null ? TestResult.NOT_TESTED : stored.test().toResult();
 	}
 
 	/**
@@ -608,11 +693,7 @@ public final class ConnectorService implements SharedResource {
 		if (tlsTurnedOff && senderUsername == null) {
 			throw new IllegalStateException("The sender of the change is no user of the current tenant.");
 		}
-		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
-		stored.values()
-			.stream()
-			.filter(value -> value.secretId() != null)
-			.forEach(value -> secretIdsByItem.put(value.item(), value.secretId()));
+		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
 		List<SecretReference> written = new ArrayList<>();
 		boolean updated;
 		try {
@@ -683,7 +764,7 @@ public final class ConnectorService implements SharedResource {
 		ShownValues shown = values.show(invoker.items(), accepted.publicValues(), secretItems);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), tlsCertificateCheck, username, shown.values(), shown.missing(),
-				accepted.addresses(), stored.revision() + 1);
+				accepted.addresses(), testOf(stored), stored.revision() + 1);
 	}
 
 	/**
@@ -708,7 +789,8 @@ public final class ConnectorService implements SharedResource {
 			});
 			inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
 					ConnectorDocument.nameKeyOf(table.name()), table.description(), table.invoker(),
-					table.timeoutSeconds(), table.tlsCertificateCheck(), stored, addresses, List.of(), FIRST_REVISION));
+					table.timeoutSeconds(), table.tlsCertificateCheck(), stored, addresses, null, List.of(),
+					FIRST_REVISION));
 		}
 		catch (RuntimeException failure) {
 			try {
@@ -792,7 +874,8 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> shown = new LinkedHashMap<>(accepted.publicValues());
 		accepted.protectedValues().keySet().forEach(item -> shown.put(item, ConnectorValues.MASK));
 		return new ConnectorView(key, table.name(), table.description(), table.invoker(), table.timeoutSeconds(),
-				table.tlsCertificateCheck(), username, shown, List.of(), addresses, FIRST_REVISION);
+				table.tlsCertificateCheck(), username, shown, List.of(), addresses, TestResult.NOT_TESTED,
+				FIRST_REVISION);
 	}
 
 	private static String newKey() {

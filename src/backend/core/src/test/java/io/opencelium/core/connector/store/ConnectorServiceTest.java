@@ -35,6 +35,7 @@ import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
+import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ValueError;
@@ -423,7 +424,7 @@ class ConnectorServiceTest {
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.Changed(new ConnectorView(CONNECTOR_KEY, "Desk Prod", null,
 				INVOKER_KEY, 30, true, OWNER_USERNAME, Map.of("url", NEW_URL, "apiKey", MASK, "webhookSecret", MASK),
-				List.of(), List.of(), REVISION + 1)));
+				List.of(), List.of(), TestResult.NOT_TESTED, REVISION + 1)));
 	}
 
 	@Test
@@ -753,7 +754,7 @@ class ConnectorServiceTest {
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.Changed(new ConnectorView(CONNECTOR_KEY, "Desk Prod", null,
 				INVOKER_KEY, 30, true, OWNER_USERNAME, Map.of("url", NEW_URL, "apiKey", MASK), List.of(),
-				List.of(), REVISION + 1)));
+				List.of(), TestResult.NOT_TESTED, REVISION + 1)));
 		assertThat(secrets.kept).as("the secrets that the storage keeps")
 			.isEqualTo(Map.of(reference(secretId(1)), newApiKey));
 		assertThat(updates).as("the updates").singleElement()
@@ -1026,7 +1027,7 @@ class ConnectorServiceTest {
 				"desk test", null, INVOKER_KEY, 30, true,
 				List.of(new StoredValue("apiKey", null, SECOND_API_KEY_ID),
 						new StoredValue("webhookSecret", null, SECOND_WEBHOOK_ID)),
-				List.of(), List.of(), REVISION);
+				List.of(), null, List.of(), REVISION);
 		secrets.keep(reference(STORED_API_KEY_ID), oldApiKey);
 		secrets.keep(reference(STORED_WEBHOOK_ID), oldWebhookSecret);
 		secrets.keep(reference(SECOND_API_KEY_ID), secretValue());
@@ -1065,7 +1066,7 @@ class ConnectorServiceTest {
 	/** The summary of a stored connector without ACL entries, as the read of the connectors of a list gives it. */
 	private static ConnectorSummary summaryOf(ConnectorDocument stored) {
 		return new ConnectorSummary(stored.id(), stored.name(), stored.nameKey(), stored.description(),
-				stored.invoker(), new AccessRule(stored.owner(), List.of()));
+				stored.invoker(), new AccessRule(stored.owner(), List.of()), TestResult.NOT_TESTED);
 	}
 
 	/** Each later write is in the recorded writes after the first one. */
@@ -1143,7 +1144,7 @@ class ConnectorServiceTest {
 	private static ConnectorDocument connectorWith(String name, boolean tlsCertificateCheck, List<StoredValue> values,
 			long revision) {
 		return new ConnectorDocument(CONNECTOR_KEY, TENANT.value(), OWNER.userId(), name,
-				ConnectorDocument.nameKeyOf(name), null, INVOKER_KEY, 30, tlsCertificateCheck, values, List.of(),
+				ConnectorDocument.nameKeyOf(name), null, INVOKER_KEY, 30, tlsCertificateCheck, values, List.of(), null,
 				List.of(), revision);
 	}
 
@@ -1210,7 +1211,7 @@ class ConnectorServiceTest {
 	/** A stored connector of the owner without values and without ACL entries. */
 	private static ConnectorDocument storedConnector(long revision) {
 		return new ConnectorDocument(CONNECTOR_KEY, TENANT.value(), OWNER.userId(), "Desk Prod", "desk prod", null,
-				INVOKER_KEY, 30, true, List.of(), List.of(), List.of(), revision);
+				INVOKER_KEY, 30, true, List.of(), List.of(), null, List.of(), revision);
 	}
 
 	private MakeBody twoProtectedValues() {

@@ -1,6 +1,7 @@
 package io.opencelium.core.connector.edit;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -42,6 +43,8 @@ import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.execution.request.RequestBuilder;
+import io.opencelium.execution.request.RequestClient;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -97,6 +100,15 @@ class ConnectorEditControllerTest {
 
 	@MockitoBean
 	TenantDocuments tenantDocuments;
+
+	@MockitoBean
+	RequestBuilder requestBuilder;
+
+	@MockitoBean
+	RequestClient requestClient;
+
+	@MockitoBean
+	Clock clock;
 
 	/** The slice loads each bean of the connectors, also a bean that creates an index at the start. */
 	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)
