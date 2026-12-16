@@ -1,0 +1,67 @@
+{
+  "list": {
+    "title": "Modelli di workflow",
+    "subTitle": "La sezione Modelli contiene configurazioni di workflow predefinite che puoi riutilizzare per creare rapidamente nuovi workflow.",
+    "upload": {
+      "button": "Carica",
+      "confirmReplace": {
+        "title": "Sostituire il modello esistente?",
+        "message": "Esiste già un modello con questo nome file. Vuoi sostituirlo?"
+      },
+      "success": "Modello caricato correttamente: {{name}}",
+      "successArchive": "Modelli caricati da {{name}}: {{count}}",
+      "emptyArchive": "L'archivio non contiene modelli di workflow.",
+      "error": "Impossibile caricare il file del modello.",
+      "invalidType": "I file dei modelli di workflow devono essere in formato .json o .zip.",
+      "tooLarge": "Il file del modello di workflow non deve superare 1 GB.",
+      "archiveTooLarge": "L'archivio dei modelli di workflow non deve superare 1 GB."
+    },
+    "edit": {
+      "tooltip": "Modifica come JSON",
+      "title": "Modifica il modello di workflow come JSON",
+      "success": "Modello salvato: {{name}}",
+      "error": "Impossibile salvare il modello.",
+      "loadError": "Impossibile caricare il modello.",
+      "applyConfirm": {
+        "title": "Salvare il modello?",
+        "message": "Il salvataggio sostituirà il modello di workflow memorizzato con questo JSON."
+      },
+      "forceApplyConfirm": {
+        "title": "Forzare il salvataggio del JSON del modello non valido?",
+        "message": "Gli errori di convalida verranno ignorati. Il modello potrebbe rimanere in uno stato non valido. Continuare?"
+      },
+      "errors": {
+        "schema": "{{path}}: {{reason}}",
+        "idChanged": "{{path}}: l'ID del modello non può essere modificato."
+      }
+    },
+    "download": {
+      "tooltip": "Scarica",
+      "success": "Modello scaricato: {{name}}",
+      "error": "Impossibile scaricare il modello."
+    },
+    "confirmDelete": {
+      "message": "Eliminare il modello di workflow \"{{name}}\"? L'operazione non può essere annullata."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nome"
+    },
+    "description": {
+      "label": "Descrizione"
+    },
+    "fromInvoker": {
+      "label": "API di origine"
+    },
+    "toInvoker": {
+      "label": "API di destinazione"
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byId": "Eliminare il modello di workflow con ID \"{{templateId}}\"?",
+      "byName": "Eliminare il modello di workflow \"{{name}}\"?"
+    }
+  }
+}

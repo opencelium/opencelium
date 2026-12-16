@@ -2,6 +2,9 @@ import type { EntityDefinition } from '@/engine/entity/EntityDefinition'
 import {createEntityCommands} from "@/engine/entity/command/createEntityCommands.tsx";
 import en from "@entities/role/i18n/en.json";
 import de from "@entities/role/i18n/de.json";
+import es from "@entities/role/i18n/es.json";
+import fr from "@entities/role/i18n/fr.json";
+import it from "@entities/role/i18n/it.json";
 import {resolveRoleNames} from "@entities/role/command/resolvers/resolveRoleNames.ts";
 import type {Component, Role, RoleUpdateDTO} from "@entities/role/model/types.ts";
 import {store} from "@app/store/store.ts";
@@ -70,6 +73,9 @@ export const roleDefinition: EntityDefinition = {
     i18n: {
         en,
         de,
+        es,
+        fr,
+        it,
     },
     api: {
         baseUrl: '/role',

@@ -1,0 +1,27 @@
+{
+  "title": "Journal des modifications",
+  "subtitle": "Nouveautés d'OpenCelium : fonctionnalités et correctifs de chaque version.",
+  "previous": "Versions précédentes",
+  "empty": "Aucune entrée dans le journal des modifications pour l'instant",
+  "badges": {
+    "installed": "Version installée",
+    "latest": "Dernière version",
+    "major": "Version majeure"
+  },
+  "sections": {
+    "features": "Nouvelles fonctionnalités",
+    "fixes": "Correctifs"
+  },
+  "summary": {
+    "features_one": "{{count}} fonctionnalité",
+    "features_many": "{{count}} fonctionnalités",
+    "features_other": "{{count}} fonctionnalités",
+    "fixes_one": "{{count}} correctif",
+    "fixes_many": "{{count}} correctifs",
+    "fixes_other": "{{count}} correctifs"
+  },
+  "docs": {
+    "whatsNew": "Nouveautés de la version {{version}}",
+    "upgrade": "À vérifier avant la mise à niveau"
+  }
+}

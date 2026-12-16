@@ -1,0 +1,108 @@
+{
+  "list": {
+    "title": "Roles",
+    "subTitle": "Los roles definen qué pueden crear, ver, actualizar o eliminar los usuarios.",
+    "confirmDelete": {
+      "message": "¿Eliminar el rol \"{{name}}\"? Esta acción no se puede deshacer."
+    }
+  },
+  "actions": {
+    "delete": {
+      "cannotDeleteOwnRole": "No puedes eliminar el rol asignado al usuario actual."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nombre",
+      "errors": {
+        "name_already_exists": "Ya existe un rol con este nombre."
+      }
+    },
+    "description": {
+      "label": "Descripción"
+    },
+    "icon": {
+      "label": "Icono",
+      "uploadButton": "Subir icono",
+      "hint": "PNG o JPG, hasta 10 MB",
+      "replace": "Sustituir icono",
+      "delete": "Eliminar icono",
+      "crop": {
+        "title": "Recortar icono del rol",
+        "zoom": "Zoom",
+        "cancel": "Cancelar",
+        "apply": "Aplicar recorte",
+        "instruction": "Mueve el cuadrado para seleccionar el área del icono"
+      },
+      "confirmDelete": {
+        "title": "¿Quitar el icono?",
+        "message": "Esta acción no se puede deshacer."
+      },
+      "invalidType": "El icono debe ser un archivo PNG o JPG (.png, .jpg, .jpeg)",
+      "tooLarge": "El icono debe ocupar menos de 10 MB"
+    },
+    "components": {
+      "label": "Componentes"
+    },
+    "permissions": {
+      "label": "Permisos",
+      "errors": {
+        "required": "Cada componente debe tener al menos un permiso"
+      }
+    }
+  },
+  "sections": {
+    "group-details": {
+      "title": "Detalles del rol"
+    },
+    "components": {
+      "title": "Componentes"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crear rol",
+        "subheader": "Los roles definen qué pueden crear, ver, actualizar o eliminar los usuarios.",
+        "successMessage": "El rol \"{{name}}\" se ha creado correctamente"
+      },
+      "update": {
+        "header": "Editar rol",
+        "subheader": "Modifica la información del rol y guarda los cambios.",
+        "successMessage": "El rol \"{{name}}\" se ha actualizado correctamente"
+      },
+      "view": {
+        "header": "Detalles del rol",
+        "subheader": "Consulta la información del rol."
+      }
+    },
+    "recommendations": {
+      "1": "Crear conector",
+      "2": "Crear workflow"
+    },
+    "steps": {
+      "group-details": {
+        "header": "Detalles del rol",
+        "subheader": "Información básica que define la identidad del rol."
+      },
+      "permissions": {
+        "header": "Permisos",
+        "subheader": "Selecciona los módulos del sistema a los que tendrá acceso este rol."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "¿Eliminar el rol \"{{name}}\"?",
+      "byId": "¿Eliminar el rol #{{id}}?"
+    }
+  },
+  "lifecycle": {
+    "uploadIcon": {
+      "failed": "El rol se ha guardado, pero no se ha podido subir el icono. Puedes volver a intentarlo desde la edición."
+    },
+    "deleteIcon": {
+      "failed": "El rol se ha guardado, pero no se ha podido quitar el icono. Puedes volver a intentarlo desde la edición."
+    }
+  }
+}

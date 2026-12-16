@@ -1,6 +1,9 @@
 import type { EntityDefinition } from '@/engine/entity/EntityDefinition'
 import en from '@entities/connection/i18n/en.json'
 import de from '@entities/connection/i18n/de.json'
+import es from '@entities/connection/i18n/es.json'
+import fr from '@entities/connection/i18n/fr.json'
+import it from '@entities/connection/i18n/it.json'
 import type { Connection } from '@entities/connection/model/types'
 import { DownloadAsTemplateAction } from '@entities/connection/ui/DownloadAsTemplateAction'
 import { DuplicateConnectionAction } from '@entities/connection/ui/DuplicateConnectionAction'
@@ -93,7 +96,7 @@ export const connectionDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     fields: [
         {

@@ -1,0 +1,67 @@
+{
+  "list": {
+    "title": "Modèles de workflow",
+    "subTitle": "La section Modèles contient des configurations de workflow prédéfinies, réutilisables pour créer rapidement de nouveaux workflows.",
+    "upload": {
+      "button": "Téléverser",
+      "confirmReplace": {
+        "title": "Remplacer le modèle existant ?",
+        "message": "Un modèle portant ce nom de fichier existe déjà. Le remplacer ?"
+      },
+      "success": "Modèle téléversé avec succès : {{name}}",
+      "successArchive": "Modèles téléversés depuis {{name}} : {{count}}",
+      "emptyArchive": "L'archive ne contient aucun modèle de workflow.",
+      "error": "Impossible de téléverser le fichier de modèle.",
+      "invalidType": "Les fichiers de modèle de workflow doivent être au format .json ou .zip.",
+      "tooLarge": "Le fichier de modèle de workflow ne doit pas dépasser 1 Go.",
+      "archiveTooLarge": "L'archive de modèles de workflow ne doit pas dépasser 1 Go."
+    },
+    "edit": {
+      "tooltip": "Modifier en JSON",
+      "title": "Modifier le modèle de workflow en JSON",
+      "success": "Modèle enregistré : {{name}}",
+      "error": "Impossible d'enregistrer le modèle.",
+      "loadError": "Impossible de charger le modèle.",
+      "applyConfirm": {
+        "title": "Enregistrer le modèle ?",
+        "message": "L'enregistrement remplacera le modèle de workflow stocké par ce JSON."
+      },
+      "forceApplyConfirm": {
+        "title": "Forcer l'enregistrement d'un JSON de modèle non valide ?",
+        "message": "Les erreurs de validation seront ignorées. Le modèle risque de se retrouver dans un état non valide. Continuer ?"
+      },
+      "errors": {
+        "schema": "{{path}} : {{reason}}",
+        "idChanged": "{{path}} : l'ID du modèle ne peut pas être modifié."
+      }
+    },
+    "download": {
+      "tooltip": "Télécharger",
+      "success": "Modèle téléchargé : {{name}}",
+      "error": "Impossible de télécharger le modèle."
+    },
+    "confirmDelete": {
+      "message": "Supprimer le modèle de workflow « {{name}} » ? Cette action est irréversible."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nom"
+    },
+    "description": {
+      "label": "Description"
+    },
+    "fromInvoker": {
+      "label": "API source"
+    },
+    "toInvoker": {
+      "label": "API cible"
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byId": "Supprimer le modèle de workflow d'ID « {{templateId}} » ?",
+      "byName": "Supprimer le modèle de workflow « {{name}} » ?"
+    }
+  }
+}

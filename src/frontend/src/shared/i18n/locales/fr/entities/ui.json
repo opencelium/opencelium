@@ -1,0 +1,83 @@
+{
+  "fields": {
+    "theme": {
+      "label": "Thème"
+    },
+    "commandNode": {
+      "label": "Affichage de la palette de commandes"
+    }
+  },
+  "wizard": {
+    "steps": {
+      "theme": {
+        "header": "Thème",
+        "subheader": "Choisissez entre l'apparence claire et sombre pour toute l'application."
+      },
+      "commander": {
+        "header": "Palette de commandes",
+        "subheader": "Recherchez, naviguez et lancez des actions au clavier — ouvrez-la avec Ctrl + K."
+      }
+    },
+    "modes": {
+      "update": {
+        "header": "Paramètres de l'interface",
+        "subheader": "Modifiez ici la configuration de l'interface utilisateur, comme le menu, la palette de commandes et l'éditeur de workflow.",
+        "successMessage": "Paramètres de l'interface mis à jour"
+      }
+    }
+  },
+  "messages": {
+    "themeUpdated": "Thème mis à jour",
+    "commandModeUpdated": "Affichage de la palette de commandes mis à jour"
+  },
+  "customTheme": {
+    "title": "Thème personnalisé",
+    "description": "Choisissez vos quatre couleurs principales : primaire, accent, ton neutre et barre latérale. Un thème clair et un thème sombre complets en sont générés et appliqués à tous les utilisateurs ; ceux qui ont choisi leur propre thème le conservent.",
+    "primary": "Couleur primaire",
+    "accent": "Couleur d'accent",
+    "neutral": "Ton neutre",
+    "sidebar": "Couleur de la barre latérale",
+    "remove": "Supprimer le thème personnalisé",
+    "removed": "Thème personnalisé supprimé"
+  },
+  "systemTheme": {
+    "save": "Appliquer à tous les utilisateurs",
+    "reset": "Réinitialiser le thème système",
+    "use": "Utiliser le thème système",
+    "saved": "Thème système enregistré pour tous les utilisateurs",
+    "saveFailed": "Le thème système n'a pas pu être enregistré",
+    "removed": "Thème système réinitialisé",
+    "resetFailed": "Le thème système n'a pas pu être réinitialisé",
+    "personalOverride": "Vous affichez votre propre thème, qui masque le thème système sur cet écran. Les autres utilisateurs voient toujours le thème système.",
+    "confirmReset": {
+      "title": "Réinitialiser le thème système ?",
+      "message": "Les couleurs enregistrées sont supprimées et tous les utilisateurs reviennent au thème par défaut. Les utilisateurs ayant leur propre thème ne sont pas concernés."
+    }
+  },
+  "systemLogo": {
+    "title": "Logo de l'application",
+    "description": "Remplacez le logo OpenCelium par le vôtre pour tous les utilisateurs. Il s'affiche dans le menu de navigation et sur l'écran de connexion : les utilisateurs le voient donc avant même de se connecter.",
+    "hint": "PNG ou JPG, 10 Mo maximum. Un logo large sur fond transparent donne le meilleur résultat — le même fichier est affiché avec le thème clair et le thème sombre.",
+    "usingDefault": "Aucun logo téléversé — tous les utilisateurs voient le logo OpenCelium par défaut.",
+    "upload": "Téléverser un logo",
+    "replace": "Remplacer le logo",
+    "remove": "Rétablir le logo par défaut",
+    "saved": "Logo enregistré pour tous les utilisateurs",
+    "saveFailed": "Le logo n'a pas pu être téléversé",
+    "removed": "Logo par défaut rétabli",
+    "removeFailed": "Le logo n'a pas pu être réinitialisé",
+    "invalidType": "Le logo doit être un fichier PNG ou JPG (.png, .jpg, .jpeg)",
+    "tooLarge": "Le logo doit faire moins de 10 Mo",
+    "confirmRemove": {
+      "title": "Rétablir le logo par défaut ?",
+      "message": "Le logo téléversé est supprimé et tous les utilisateurs voient de nouveau le logo OpenCelium."
+    },
+    "crop": {
+      "title": "Recadrer le logo",
+      "zoom": "Zoom",
+      "cancel": "Annuler",
+      "apply": "Appliquer le recadrage",
+      "instruction": "Déplacez le cadre pour rogner la zone autour de votre logo"
+    }
+  }
+}

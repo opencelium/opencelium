@@ -1,0 +1,108 @@
+{
+  "list": {
+    "title": "Ruoli",
+    "subTitle": "I ruoli definiscono cosa gli utenti possono creare, visualizzare, aggiornare o eliminare.",
+    "confirmDelete": {
+      "message": "Eliminare il ruolo \"{{name}}\"? L'operazione non può essere annullata."
+    }
+  },
+  "actions": {
+    "delete": {
+      "cannotDeleteOwnRole": "Non puoi eliminare il ruolo assegnato all'utente corrente."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nome",
+      "errors": {
+        "name_already_exists": "Esiste già un ruolo con questo nome."
+      }
+    },
+    "description": {
+      "label": "Descrizione"
+    },
+    "icon": {
+      "label": "Icona",
+      "uploadButton": "Carica icona",
+      "hint": "PNG o JPG, fino a 10 MB",
+      "replace": "Sostituisci icona",
+      "delete": "Elimina icona",
+      "crop": {
+        "title": "Ritaglia l'icona del ruolo",
+        "zoom": "Zoom",
+        "cancel": "Annulla",
+        "apply": "Applica ritaglio",
+        "instruction": "Sposta il quadrato per selezionare l'area dell'icona"
+      },
+      "confirmDelete": {
+        "title": "Rimuovere l'icona?",
+        "message": "L'operazione non può essere annullata."
+      },
+      "invalidType": "L'icona deve essere un file PNG o JPG (.png, .jpg, .jpeg)",
+      "tooLarge": "L'icona deve essere inferiore a 10 MB"
+    },
+    "components": {
+      "label": "Componenti"
+    },
+    "permissions": {
+      "label": "Autorizzazioni",
+      "errors": {
+        "required": "Ogni componente deve avere almeno un'autorizzazione"
+      }
+    }
+  },
+  "sections": {
+    "group-details": {
+      "title": "Dettagli del ruolo"
+    },
+    "components": {
+      "title": "Componenti"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crea ruolo",
+        "subheader": "I ruoli definiscono cosa gli utenti possono creare, visualizzare, aggiornare o eliminare.",
+        "successMessage": "Ruolo \"{{name}}\" creato correttamente"
+      },
+      "update": {
+        "header": "Aggiorna ruolo",
+        "subheader": "Modifica le informazioni del ruolo e salva le modifiche.",
+        "successMessage": "Ruolo \"{{name}}\" aggiornato correttamente"
+      },
+      "view": {
+        "header": "Dettagli del ruolo",
+        "subheader": "Visualizza le informazioni del ruolo."
+      }
+    },
+    "recommendations": {
+      "1": "Crea connettore",
+      "2": "Crea workflow"
+    },
+    "steps": {
+      "group-details": {
+        "header": "Dettagli del ruolo",
+        "subheader": "Informazioni di base che definiscono l'identità del ruolo."
+      },
+      "permissions": {
+        "header": "Autorizzazioni",
+        "subheader": "Seleziona i moduli di sistema a cui questo ruolo avrà accesso."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Eliminare il ruolo \"{{name}}\"?",
+      "byId": "Eliminare il ruolo #{{id}}?"
+    }
+  },
+  "lifecycle": {
+    "uploadIcon": {
+      "failed": "Ruolo salvato, ma il caricamento dell'icona non è riuscito. Puoi riprovare dalla modifica."
+    },
+    "deleteIcon": {
+      "failed": "Ruolo salvato, ma la rimozione dell'icona non è riuscita. Puoi riprovare dalla modifica."
+    }
+  }
+}

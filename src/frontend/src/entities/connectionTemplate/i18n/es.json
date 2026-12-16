@@ -1,0 +1,67 @@
+{
+  "list": {
+    "title": "Plantillas de workflow",
+    "subTitle": "La sección Plantillas contiene configuraciones de workflow predefinidas que se pueden reutilizar para crear nuevos workflows rápidamente.",
+    "upload": {
+      "button": "Subir",
+      "confirmReplace": {
+        "title": "¿Sustituir la plantilla existente?",
+        "message": "Ya existe una plantilla con este nombre de archivo. ¿Quieres sustituirla?"
+      },
+      "success": "Plantilla subida correctamente: {{name}}",
+      "successArchive": "Plantillas subidas desde {{name}}: {{count}}",
+      "emptyArchive": "El archivo comprimido no contiene ninguna plantilla de workflow.",
+      "error": "No se ha podido subir el archivo de plantilla.",
+      "invalidType": "Los archivos de plantilla de workflow deben tener formato .json o .zip.",
+      "tooLarge": "El archivo de plantilla de workflow no puede superar 1 GB.",
+      "archiveTooLarge": "El archivo comprimido de plantillas de workflow no puede superar 1 GB."
+    },
+    "edit": {
+      "tooltip": "Editar como JSON",
+      "title": "Editar plantilla de workflow como JSON",
+      "success": "Plantilla guardada: {{name}}",
+      "error": "No se ha podido guardar la plantilla.",
+      "loadError": "No se ha podido cargar la plantilla.",
+      "applyConfirm": {
+        "title": "¿Guardar la plantilla?",
+        "message": "Al guardar, la plantilla de workflow almacenada se sustituirá por este JSON."
+      },
+      "forceApplyConfirm": {
+        "title": "¿Forzar el guardado de un JSON de plantilla no válido?",
+        "message": "Se ignorarán los errores de validación. Esto puede dejar la plantilla en un estado no válido. ¿Continuar?"
+      },
+      "errors": {
+        "schema": "{{path}}: {{reason}}",
+        "idChanged": "{{path}}: no se puede cambiar el ID de la plantilla."
+      }
+    },
+    "download": {
+      "tooltip": "Descargar",
+      "success": "Plantilla descargada: {{name}}",
+      "error": "No se ha podido descargar la plantilla."
+    },
+    "confirmDelete": {
+      "message": "¿Eliminar la plantilla de workflow \"{{name}}\"? Esta acción no se puede deshacer."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nombre"
+    },
+    "description": {
+      "label": "Descripción"
+    },
+    "fromInvoker": {
+      "label": "API de origen"
+    },
+    "toInvoker": {
+      "label": "API de destino"
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byId": "¿Eliminar la plantilla de workflow con el ID \"{{templateId}}\"?",
+      "byName": "¿Eliminar la plantilla de workflow \"{{name}}\"?"
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "list": {
+    "title": "Categorías",
+    "subTitle": "Las categorías sirven para organizar y agrupar workflows y programaciones, con una estructura y navegación más claras.",
+    "confirmDelete": {
+      "message": "¿Eliminar la categoría \"{{name}}\"? Esta acción no se puede deshacer."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nombre",
+      "errors": {
+        "name_already_exists": "Ya existe una categoría con este nombre"
+      }
+    },
+    "parentCategory": {
+      "label": "Categoría principal",
+      "placeholder": "Selecciona la categoría principal"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Datos generales"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crear categoría",
+        "subheader": "Crea una categoría para agrupar workflows y programaciones.",
+        "successMessage": "La categoría \"{{name}}\" se ha creado correctamente"
+      },
+      "update": {
+        "header": "Editar categoría",
+        "subheader": "Edita la categoría.",
+        "successMessage": "La categoría \"{{name}}\" se ha actualizado correctamente"
+      },
+      "view": {
+        "header": "Detalles de la categoría",
+        "subheader": "Consulta la categoría."
+      }
+    },
+    "recommendations": {
+      "1": "Crear otra categoría",
+      "2": "Crear workflow"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Datos generales",
+        "subheader": "Define la información básica de la nueva categoría. Selecciona una categoría principal para crear una estructura anidada (jerárquica)."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "¿Eliminar la categoría \"{{name}}\"?",
+      "byId": "¿Eliminar la categoría #{{id}}?"
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "page": {
+    "title": "Configurazione di sistema",
+    "subtitle": "Modifica da questa interfaccia il file application.yml salvato su disco. Le modifiche vengono salvate, ma per avere effetto richiedono il riavvio dell'applicazione. I segreti (password, token) sono mascherati: digita un nuovo valore per sostituirli."
+  },
+  "comments": {
+    "label": "Commenti",
+    "hint": "I campi contrassegnati dall'icona informazioni hanno un commento: passa il mouse sull'icona per leggerlo."
+  },
+  "search": {
+    "placeholder": "Cerca per campo…",
+    "empty": "Nessun campo corrisponde alla ricerca."
+  },
+  "status": {
+    "enable": "Attiva (rimuove il commento al salvataggio). Attivando una sezione si attiva anche il suo contenuto.",
+    "disable": "Disattiva (commenta al salvataggio). Disattivando una sezione si disattiva anche il suo contenuto."
+  },
+  "actions": {
+    "save": "Salva",
+    "reset": "Annulla modifiche",
+    "expandAll": "Espandi tutto",
+    "collapseAll": "Comprimi tutto"
+  },
+  "messages": {
+    "saved": "Configurazione salvata.",
+    "noChanges": "Nessuna modifica da salvare.",
+    "saveFailed": "Impossibile salvare la configurazione.",
+    "loadFailed": "Impossibile caricare la configurazione.",
+    "reset": "Configurazione ricaricata dal server."
+  },
+  "restart": {
+    "title": "Riavvio necessario",
+    "message": "Configurazione salvata. Riavvia il server per rendere effettive le modifiche."
+  },
+  "masterPassword": {
+    "title": "Inserisci la password principale per visualizzare e modificare la configurazione di sistema.",
+    "info": {
+      "title": "Password principale",
+      "content": "La configurazione di sistema è protetta. Inserisci la password principale per sbloccarla."
+    },
+    "notConfigured": {
+      "message": "Nessuna password principale configurata",
+      "description": "Chiedi a un amministratore di impostare opencelium.connector.master-password in /backend/src/main/resources/application.yml e di riavviare il backend per poter consultare e modificare la configurazione di sistema."
+    }
+  },
+  "commandPalette": {
+    "provideMasterPassword": "Inserisci la password principale per cercare nella configurazione",
+    "masterPasswordNotConfigured": "Nessuna password principale configurata in application.yml",
+    "editTitle": "Modifica valore di configurazione",
+    "valueLabel": "Valore",
+    "statusLabel": "Attivato"
+  }
+}

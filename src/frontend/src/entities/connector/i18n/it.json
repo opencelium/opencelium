@@ -1,0 +1,152 @@
+{
+  "list": {
+    "title": "Connettori",
+    "subTitle": "I connettori sono componenti fondamentali di OpenCelium. Rappresentano sistemi esterni o interni usati per inviare richieste e ricevere risposte.",
+    "searchPlaceholder": "Cerca",
+    "duplicate": {
+      "tooltip": "Duplica connettore",
+      "header": "Duplica connettore",
+      "subheader": "Crea una copia del connettore e modificane le impostazioni prima di salvare.",
+      "success": "Connettore \"{{title}}\" duplicato correttamente"
+    }
+  },
+  "fields": {
+    "title": {
+      "label": "Titolo",
+      "errors": {
+        "title_already_exists": "Esiste già un connettore con questo titolo.",
+        "markup_not_allowed": "Il titolo non deve contenere HTML o markup."
+      }
+    },
+    "description": {
+      "label": "Descrizione"
+    },
+    "invoker": {
+      "label": "Definizione API"
+    },
+    "timeout": {
+      "label": "Timeout (ms)",
+      "errors": {
+        "invalid": "Inserisci un numero intero di millisecondi (0 = nessun timeout)."
+      }
+    },
+    "modifiedAt": {
+      "label": "Modificato il"
+    },
+    "modifiedBy": {
+      "label": "Modificato da"
+    },
+    "requestData": {
+      "error": {
+        "required": "Campo obbligatorio"
+      }
+    },
+    "sslCert": {
+      "label": "Considera attendibile qualsiasi certificato",
+      "text": {
+        "on": "Tutti i certificati vengono accettati (non sicuro: usare solo per i test)",
+        "off": "Vengono accettati solo certificati validi"
+      }
+    },
+    "icon": {
+      "label": "Icona",
+      "uploadButton": "Carica logo",
+      "hint": "PNG o JPG, fino a 10 MB",
+      "replace": "Sostituisci icona",
+      "delete": "Elimina icona",
+      "crop": {
+        "title": "Ritaglia l'icona del connettore",
+        "zoom": "Zoom",
+        "cancel": "Annulla",
+        "apply": "Applica ritaglio",
+        "instruction": "Sposta il quadrato per selezionare l'area dell'icona"
+      },
+      "confirmDelete": {
+        "title": "Rimuovere il logo?",
+        "message": "L'operazione non può essere annullata."
+      },
+      "invalidType": "Il logo deve essere un file PNG o JPG (.png, .jpg, .jpeg)",
+      "tooLarge": "Il logo deve essere inferiore a 10 MB"
+    },
+    "url": {
+      "label": "URL"
+    },
+    "password": {
+      "label": "Password"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Dati generali"
+    },
+    "credentials": {
+      "title": "Credenziali"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crea connettore",
+        "subheader": "Il connettore è un componente fondamentale di OpenCelium. Rappresenta un sistema esterno o interno usato per inviare richieste e ricevere risposte.",
+        "successMessage": "Connettore \"{{title}}\" creato correttamente"
+      },
+      "update": {
+        "header": "Aggiorna connettore",
+        "subheader": "Modifica le informazioni del connettore e salva le modifiche.",
+        "successMessage": "Connettore \"{{title}}\" aggiornato correttamente"
+      },
+      "view": {
+        "header": "Dettagli del connettore",
+        "subheader": "Visualizza le informazioni del connettore."
+      }
+    },
+    "recommendations": {
+      "1": "Crea un altro connettore",
+      "2": "Crea workflow",
+      "3": "Crea definizione API",
+      "4": "Elenco delle definizioni API"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Dati generali",
+        "subheader": "Questa sezione definisce la configurazione di base del connettore, inclusi nome, descrizione, impostazioni di esecuzione e la definizione API selezionata."
+      },
+      "credentials": {
+        "header": "Credenziali",
+        "subheader": "Campi definiti dalla definizione API selezionata, usati per l'autenticazione presso il sistema di destinazione.",
+        "test": {
+          "button": "Testa connettore",
+          "success": "Test del connettore riuscito",
+          "needsMasterPassword": "Inserisci la password principale per eseguire il test del connettore con le credenziali memorizzate.",
+          "confirm": {
+            "title": "Test del connettore non riuscito",
+            "message": "Il test del connettore non è riuscito. Vuoi comunque salvare questo connettore?"
+          }
+        },
+        "remote": {
+          "error": {
+            "default": "Errore sconosciuto durante il test del connettore",
+            "COMMUNICATION_FAILED": "Impossibile raggiungere il sistema. Controlla l'URL e la connessione di rete."
+          }
+        }
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byTitle": "Attenzione: il connettore \"{{title}}\" potrebbe essere usato da uno o più workflow. Eliminarlo può comprometterne il funzionamento.\n\nVuoi davvero continuare?",
+      "byId": "Attenzione: il connettore #{{id}} potrebbe essere usato da uno o più workflow. Eliminarlo può comprometterne il funzionamento.\n\nVuoi davvero continuare?",
+      "bulkMessage": "Attenzione: i {{count}} connettori selezionati potrebbero essere usati da uno o più workflow. Eliminarli può compromettere il funzionamento di tali workflow.\n\nVuoi davvero continuare?",
+      "bulkMessage_one": "Attenzione: il connettore selezionato potrebbe essere usato da uno o più workflow. Eliminarlo può comprometterne il funzionamento.\n\nVuoi davvero continuare?",
+      "bulkMessage_many": "Attenzione: i {{count}} connettori selezionati potrebbero essere usati da uno o più workflow. Eliminarli può compromettere il funzionamento di tali workflow.\n\nVuoi davvero continuare?"
+    }
+  },
+  "lifecycle": {
+    "uploadIcon": {
+      "failed": "Connettore salvato, ma il caricamento dell'icona non è riuscito. Puoi riprovare dalla modifica."
+    },
+    "deleteIcon": {
+      "failed": "Connettore salvato, ma la rimozione dell'icona non è riuscita. Puoi riprovare dalla modifica."
+    }
+  }
+}

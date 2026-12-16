@@ -7,6 +7,9 @@ import {SystemConfigPage} from '@pages/SystemConfigPage/SystemConfigPage'
 import {buildSystemConfigCommand} from '@entities/systemConfig/command/systemConfigCommand'
 import en from '@entities/systemConfig/i18n/en.json'
 import de from '@entities/systemConfig/i18n/de.json'
+import es from '@entities/systemConfig/i18n/es.json'
+import fr from '@entities/systemConfig/i18n/fr.json'
+import it from '@entities/systemConfig/i18n/it.json'
 
 const baseKey = 'system-config'
 const route = '/system-config'
@@ -23,7 +26,7 @@ export const systemConfigDefinition: EntityDefinition = {
         },
     ],
 
-    i18n: {en, de},
+    i18n: { en, de, es, fr, it },
 
     fields: [],
     sections: [],

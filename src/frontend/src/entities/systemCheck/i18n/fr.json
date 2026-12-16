@@ -1,0 +1,26 @@
+{
+  "list": {
+    "title": "Vérification du système",
+    "subTitle": "Cette section affiche l'état et la santé des services externes intégrés à OpenCelium.",
+    "empty": "Aucun service à afficher",
+    "columns": {
+      "component": "Service",
+      "status": "Statut",
+      "info": "Infos",
+      "error": "Erreur"
+    },
+    "status": {
+      "UP": "Opérationnel",
+      "DOWN": "Hors service",
+      "UNKNOWN": "Inconnu"
+    },
+    "components": {
+      "email": "E-mail",
+      "mariaDB": "MariaDB",
+      "mongoDB": "MongoDB",
+      "opencelium": "OpenCelium",
+      "os": "Système d'exploitation",
+      "polyglot": "Moteur de scripts (Polyglot)"
+    }
+  }
+}

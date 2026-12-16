@@ -1,0 +1,72 @@
+{
+  "list": {
+    "title": "Aggregatori di dati",
+    "subTitle": "Un aggregatore di dati è una funzionalità che consente una gestione strutturata delle notifiche dopo che un workflow è stato avviato in una pianificazione. Quando una pianificazione esegue un workflow, l'aggregatore di dati elabora i dati dell'esecuzione e li prepara per l'invio delle notifiche (ad es. tramite <ntLink>modelli di notifica</ntLink>).",
+    "filters": {
+      "showArchived": "Mostra archiviati"
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nome",
+      "errors": {
+        "name_already_exists": "Esiste già un aggregatore di dati con questo nome"
+      }
+    },
+    "args": { "label": "Argomenti", "name": "Nome dell'argomento", "description": "Descrizione" },
+    "script": { "label": "Script" },
+    "archived": { "label": "Archiviato" }
+  },
+  "sections": {
+    "general-data": { "title": "Dati generali" },
+    "code": { "title": "Codice" }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crea aggregatore di dati",
+        "subheader": "Gli aggregatori di dati definiscono script che raccolgono e trasformano dati da usare nei modelli di notifica.",
+        "successMessage": "Aggregatore di dati \"{{name}}\" creato correttamente"
+      },
+      "update": {
+        "header": "Aggiorna aggregatore di dati",
+        "subheader": "Gli aggregatori di dati definiscono script che raccolgono e trasformano dati da usare nei modelli di notifica.",
+        "successMessage": "Aggregatore di dati \"{{name}}\" aggiornato correttamente"
+      },
+      "view": {
+        "header": "Dettagli dell'aggregatore di dati",
+        "subheader": "Gli aggregatori di dati definiscono script che raccolgono e trasformano dati da usare nei modelli di notifica."
+      }
+    },
+    "recommendations": {
+      "1": "Crea un altro aggregatore di dati",
+      "2": "Crea modello di notifica"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Dati generali",
+        "subheader": "Definisci il nome e gli argomenti dell'aggregatore di dati."
+      },
+      "code": {
+        "header": "Script",
+        "subheader": "Definisci la logica dello script di aggregazione."
+      }
+    }
+  },
+  "scriptEditor": {
+    "maximize": "Ingrandisci script",
+    "minimize": "Riduci script",
+    "yourScript": "Il tuo script"
+  },
+  "validation": {
+    "scriptContainsNotExistedArgs": "Lo script usa argomenti non definiti.",
+    "argNameInvalid": "Deve iniziare con una lettera, _ o $ e contenere solo lettere, cifre, _ o $.",
+    "nameMeaningful": "Il nome deve contenere almeno una lettera o un numero."
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Eliminare l'aggregatore di dati \"{{name}}\"?",
+      "byId": "Eliminare l'aggregatore di dati #{{id}}?"
+    }
+  }
+}

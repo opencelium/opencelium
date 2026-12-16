@@ -1,0 +1,27 @@
+{
+  "title": "Registro delle modifiche",
+  "subtitle": "Novità di OpenCelium: funzionalità e correzioni di ogni versione.",
+  "previous": "Versioni precedenti",
+  "empty": "Ancora nessuna voce nel registro delle modifiche",
+  "badges": {
+    "installed": "Versione installata",
+    "latest": "Ultima versione",
+    "major": "Versione principale"
+  },
+  "sections": {
+    "features": "Nuove funzionalità",
+    "fixes": "Correzioni"
+  },
+  "summary": {
+    "features_one": "{{count}} funzionalità",
+    "features_many": "{{count}} funzionalità",
+    "features_other": "{{count}} funzionalità",
+    "fixes_one": "{{count}} correzione",
+    "fixes_many": "{{count}} correzioni",
+    "fixes_other": "{{count}} correzioni"
+  },
+  "docs": {
+    "whatsNew": "Novità della versione {{version}}",
+    "upgrade": "Da verificare prima dell'aggiornamento"
+  }
+}

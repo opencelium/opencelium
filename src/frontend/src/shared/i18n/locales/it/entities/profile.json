@@ -1,0 +1,76 @@
+{
+  "sections": {
+    "userDetails": "Dettagli utente",
+    "updatePassword": "Aggiorna password",
+    "permissions": "Autorizzazioni"
+  },
+  "fields": {
+    "userTitle": {
+      "label": "Titolo",
+      "options": {
+        "mr": "Sig.",
+        "mrs": "Sig.ra"
+      }
+    },
+    "name": {
+      "label": "Nome"
+    },
+    "surname": {
+      "label": "Cognome"
+    },
+    "department": {
+      "label": "Reparto"
+    },
+    "organization": {
+      "label": "Organizzazione"
+    },
+    "phoneNumber": {
+      "label": "Numero di telefono",
+      "validation1": "Formato del numero di telefono non valido"
+    },
+    "email": {
+      "label": "Email",
+      "invalid": "Formato email non valido"
+    },
+    "username": {
+      "label": "Nome utente"
+    },
+    "currentPassword": {
+      "label": "Password attuale",
+      "wrong": "La password attuale è errata"
+    },
+    "newPassword": {
+      "label": "Nuova password",
+      "minLength": "Minimo 8 caratteri",
+      "validation1": "Deve contenere una lettera maiuscola",
+      "validation2": "Deve contenere una lettera minuscola",
+      "validation3": "Deve contenere un numero",
+      "validation4": "Deve contenere un carattere speciale"
+    },
+    "repeatNewPassword": {
+      "label": "Conferma la nuova password",
+      "mismatch": "Le password non coincidono"
+    }
+  },
+  "actions": {
+    "update": "Aggiorna",
+    "save": "Salva"
+  },
+  "hints": {
+    "sessionWillExpire": "Verrai disconnesso non appena salvi."
+  },
+  "messages": {
+    "detailsUpdated": "Dettagli del profilo aggiornati",
+    "detailsUpdateFailed": "Impossibile salvare i dettagli del profilo.",
+    "passwordUpdated": "Password aggiornata. Verrai disconnesso.",
+    "pictureUpdated": "Immagine del profilo aggiornata",
+    "pictureUpdateFailed": "Impossibile caricare l'immagine del profilo.",
+    "pictureDeleted": "Immagine del profilo rimossa",
+    "pictureDeleteFailed": "Impossibile rimuovere l'immagine del profilo."
+  },
+  "validation": {
+    "required": "Campo obbligatorio",
+    "emailOrUsername": "Indica un'email o un nome utente"
+  },
+  "title": "Profilo"
+}

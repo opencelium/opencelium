@@ -1,0 +1,286 @@
+{
+  "list": {
+    "title": "Programaciones",
+    "subTitle": "Las programaciones determinan cuándo se ejecutan determinados workflows, ya sea según un horario definido o mediante disparadores. El número bajo un círculo de estado es la cuenta atrás hasta su siguiente disparo cron.<legend>Leyenda de estados: <legendRunning>En ejecución</legendRunning><legendSucceeded>Última ejecución correcta</legendSucceeded><legendFailed>Última ejecución fallida</legendFailed><legendNone>Sin cron ni historial de ejecuciones</legendNone></legend>",
+    "searchPlaceholder": "Buscar por nombre de workflow",
+    "columns": {
+      "executions": "Ejecuciones",
+      "status": "Estado",
+      "connection": "Workflow",
+      "cronExp": "Programación",
+      "lastSuccessExecution": "Último éxito",
+      "lastFailExecution": "Último fallo",
+      "lastDuration": "Duración media",
+      "debugMode": "Modo de depuración",
+      "webhook": "Webhook"
+    },
+    "noExecutions": "No hay ejecuciones en curso",
+    "confirmDelete": {
+      "message": "¿Seguro que quieres eliminar esta programación?"
+    }
+  },
+  "webhook": {
+    "copied": "URL del webhook copiada al portapapeles",
+    "copyTooltip": "Copiar URL del webhook",
+    "createTooltip": "Generar URL del webhook",
+    "created": "URL del webhook generada",
+    "deleteTooltip": "Quitar webhook",
+    "deleted": "Webhook quitado",
+    "confirmDelete": {
+      "title": "¿Quitar el webhook?",
+      "message": "La URL del webhook dejará de funcionar inmediatamente. Esta acción no se puede deshacer."
+    }
+  },
+  "start": {
+    "tooltip": "Iniciar ejecución",
+    "success": "Ejecución de la programación iniciada",
+    "error": {
+      "concurrentForbidden": "Ya se está ejecutando otra programación de este workflow. Espera a que termine antes de iniciar esta.",
+      "failed": "No se ha podido iniciar la ejecución de la programación",
+      "busy": "El workflow todavía se está ejecutando y no se vuelve a iniciar ahora. {{detail}}"
+    }
+  },
+  "terminate": {
+    "tooltip": "Detener ejecución",
+    "success": "Ejecución de la programación detenida"
+  },
+  "notifications": {
+    "tooltip": "Notificaciones",
+    "dialogTitle": "Notificaciones",
+    "subtitle": "Configura a quién se notifica cuando se ejecuta esta programación.",
+    "addButton": "Añadir notificación",
+    "empty": "Todavía no hay notificaciones.",
+    "close": "Cerrar",
+    "cancel": "Cancelar",
+    "unnamedItem": "Notificación sin título",
+    "deleteTooltip": "Eliminar notificación",
+    "aggregatorHint": "Los agregadores de datos solo se pueden usar con notificaciones «Tras una ejecución correcta».",
+    "created": "Notificación creada",
+    "updated": "Notificación actualizada",
+    "deleted": "Notificación eliminada",
+    "fields": {
+      "name": "Nombre",
+      "eventType": "Tipo de evento",
+      "notificationType": "Tipo de notificación",
+      "template": "Plantilla",
+      "recipients": "Destinatarios",
+      "webhookUrl": "URL del webhook"
+    },
+    "eventTypeOptions": {
+      "pre": "Antes de la ejecución",
+      "post": "Tras una ejecución correcta",
+      "alert": "Si falla"
+    },
+    "actions": {
+      "create": "Crear",
+      "update": "Actualizar",
+      "delete": "Eliminar"
+    },
+    "errors": {
+      "nameRequired": "El nombre es obligatorio",
+      "notificationTypeRequired": "El tipo de notificación es obligatorio",
+      "templateRequired": "La plantilla es obligatoria",
+      "recipientsEmailsRequired": "Selecciona al menos un destinatario",
+      "webhookUrlRequired": "La URL del webhook es obligatoria",
+      "eventTypeInvalid": "Tipo de evento no válido"
+    },
+    "confirmDelete": {
+      "title": "¿Eliminar la notificación?",
+      "message": "Esta notificación se quitará de forma permanente."
+    },
+    "bulk": {
+      "button": "Notificaciones",
+      "title": "Añadir notificación a las programaciones seleccionadas",
+      "subtitle_one": "Esta notificación se creará para {{count}} programación seleccionada.",
+      "subtitle_many": "Esta notificación se creará para {{count}} programaciones seleccionadas.",
+      "subtitle_other": "Esta notificación se creará para {{count}} programaciones seleccionadas.",
+      "create_one": "Crear para {{count}} programación",
+      "create_many": "Crear para {{count}} programaciones",
+      "create_other": "Crear para {{count}} programaciones",
+      "success_one": "Notificación creada para {{count}} programación",
+      "success_many": "Notificación creada para {{count}} programaciones",
+      "success_other": "Notificación creada para {{count}} programaciones",
+      "partialError_one": "No se ha podido crear la notificación para {{count}} programación",
+      "partialError_many": "No se ha podido crear la notificación para {{count}} programaciones",
+      "partialError_other": "No se ha podido crear la notificación para {{count}} programaciones"
+    }
+  },
+  "supportLogs": {
+    "tooltip": "Registros de soporte",
+    "title": "Registros de soporte",
+    "titleHint": "Genera un archivo de registro de soporte enmascarado para este workflow. Usa los interruptores con forma de ojo para elegir qué partes se enmascaran antes de descargarlo.",
+    "levelLabel": "Nivel de enmascaramiento",
+    "levels": {
+      "custom": "Personalizado",
+      "light": "Bajo",
+      "medium": "Medio",
+      "strict": "Estricto"
+    },
+    "sections": {
+      "url": "URL",
+      "headers": "Headers",
+      "request": "Solicitud",
+      "response": "Respuesta"
+    },
+    "mask": "Enmascarar esta sección",
+    "unmask": "Dejar de enmascarar esta sección",
+    "submit": "Crear registros de soporte",
+    "cancel": "Cancelar",
+    "started": "Se ha empezado a recopilar los registros de soporte de «{{connectionTitle}}». Recibirás una notificación cuando el archivo esté listo.",
+    "error": "No se ha podido empezar a recopilar los registros de soporte"
+  },
+  "executionLogs": {
+    "seeLogs": "Ver registros"
+  },
+  "debugMode": {
+    "enableSuccess": "Modo de depuración activado",
+    "disableSuccess": "Modo de depuración desactivado"
+  },
+  "cronEdit": {
+    "tooltip": "Editar expresión cron",
+    "title": "Editar expresión cron",
+    "subtitle": "Cambia cuándo se ejecuta esta programación. Al guardar, la programación se actualiza con la nueva expresión cron.",
+    "submit": "Guardar",
+    "cancel": "Cancelar",
+    "success": "La expresión cron del workflow «{{connectionTitle}}» se ha actualizado correctamente a «{{cronExp}}»"
+  },
+  "fields": {
+    "title": {
+      "label": "Título"
+    },
+    "connection": {
+      "label": "Workflow"
+    },
+    "debugMode": {
+      "label": "Modo de depuración",
+      "text": {
+        "on": "Se registran las solicitudes y respuestas completas",
+        "off": "Solo se conservan los registros básicos de ejecución"
+      }
+    },
+    "cronExp": {
+      "label": "Expresión cron",
+      "error": {
+        "invalid": "Expresión cron no válida"
+      }
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Datos generales"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crear programación",
+        "subheader": "Configura una programación para ejecutar un workflow automáticamente según una expresión cron.",
+        "successMessage": "Se ha creado correctamente la programación del workflow «{{connectionTitle}}»",
+        "successMessageWithCron": "Se ha creado correctamente la programación del workflow «{{connectionTitle}}» con cron «{{cronExp}}»"
+      },
+      "update": {
+        "header": "Actualizar programación",
+        "subheader": "Modifica la información de la programación y guarda los cambios.",
+        "successMessage": "Se ha actualizado correctamente la programación del workflow «{{connectionTitle}}»",
+        "successMessageWithCron": "Se ha actualizado correctamente la programación del workflow «{{connectionTitle}}» con cron «{{cronExp}}»"
+      },
+      "view": {
+        "header": "Detalles de la programación",
+        "subheader": "Ver la información de la programación."
+      }
+    },
+    "recommendations": {
+      "1": "Crear programación",
+      "2": "Crear workflow",
+      "3": "Crear conector"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Datos generales",
+        "subheader": "Información general sobre la programación"
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byConnectionTitle": "¿Eliminar la programación del workflow «{{connectionTitle}}»?",
+      "byId": "¿Eliminar la programación n.º {{id}}?"
+    }
+  },
+  "preview": {
+    "title": "Vista previa de la programación",
+    "zone": "Horas en {{zone}}",
+    "previousMonth": "Mes anterior",
+    "nextMonth": "Mes siguiente",
+    "nextRuns": "Próximas 5 ejecuciones",
+    "alsoRuns": "También se ejecuta",
+    "invalid": "Expresión cron no válida o no admitida",
+    "empty": "No hay ejecuciones próximas"
+  },
+  "calendar": {
+    "list": "Lista",
+    "day": "Día",
+    "week": "Semana",
+    "month": "Mes",
+    "agenda": "Agenda",
+    "title": "Calendario",
+    "views": "Vista",
+    "today": "Hoy",
+    "prev": "Semana anterior",
+    "next": "Semana siguiente",
+    "prev_day": "Día anterior",
+    "next_day": "Día siguiente",
+    "prev_month": "Mes anterior",
+    "next_month": "Mes siguiente",
+    "prev_agenda": "7 días anteriores",
+    "next_agenda": "7 días siguientes",
+    "every": "Cada {{count}} min",
+    "quietHours_one": "{{count}} hora sin actividad · sin programaciones",
+    "quietHours_many": "{{count}} horas sin actividad · sin programaciones",
+    "quietHours_other": "{{count}} horas sin actividad · sin programaciones",
+    "runsOnDay_one": "{{count}} ejecución este día",
+    "runsOnDay_many": "{{count}} ejecuciones este día",
+    "runsOnDay_other": "{{count}} ejecuciones este día",
+    "moreRuns": "+{{count}} más",
+    "moreFailed": "Incluye una programación cuya última ejecución ha fallado",
+    "clash": "Inicios con menos de 5 minutos de diferencia",
+    "noRuns": "No hay ejecuciones en este periodo",
+    "card": {
+      "title": "Programación",
+      "window": "24 h",
+      "hourRuns_one": "{{time}} · {{count}} ejecución",
+      "hourRuns_many": "{{time}} · {{count}} ejecuciones",
+      "hourRuns_other": "{{time}} · {{count}} ejecuciones",
+      "all": "Todas las programaciones →",
+      "count_one": "{{count}} programación",
+      "count_many": "{{count}} programaciones",
+      "count_other": "{{count}} programaciones",
+      "failed": "{{count}} con fallos",
+      "inDuration": "en {{duration}}",
+      "avgDuration": "Ø {{duration}}"
+    }
+  },
+  "cronText": {
+    "everyMinutes_one": "Cada minuto",
+    "everyMinutes_many": "Cada {{count}} minutos",
+    "everyMinutes_other": "Cada {{count}} minutos",
+    "daily": "Todos los días a las {{times}}",
+    "weekdays": "De lunes a viernes a las {{times}}",
+    "weekly": "Cada {{days}} a las {{times}}",
+    "monthly": "El día {{day}} de cada mes a las {{times}}"
+  },
+  "run": {
+    "nextIn": "Próxima ejecución en {{duration}}",
+    "noNext": "No hay ejecuciones próximas",
+    "lastRun": "Última ejecución",
+    "lastFailure": "Último fallo",
+    "duration": "Duración",
+    "debug": "Modo de depuración activo",
+    "cron": "Expresión cron",
+    "cronHint": "Solo se muestra aquí, por si quieres copiarla.",
+    "runNow": "Ejecutar ahora",
+    "lastOk": "última ejecución correcta",
+    "lastFailed": "última ejecución fallida",
+    "statusFailed": "No se ha podido cambiar el estado de la programación"
+  }
+}

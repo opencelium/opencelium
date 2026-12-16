@@ -5,6 +5,9 @@ import ChangelogPage from '@pages/ChangelogPage/ChangelogPage'
 import { CHANGELOG_ROUTE } from '@features/changelog/model/changelog.route'
 import en from '@entities/changelog/i18n/en.json'
 import de from '@entities/changelog/i18n/de.json'
+import es from '@entities/changelog/i18n/es.json'
+import fr from '@entities/changelog/i18n/fr.json'
+import it from '@entities/changelog/i18n/it.json'
 
 const baseKey = 'changelog'
 
@@ -15,7 +18,7 @@ export const changelogDefinition: EntityDefinition = {
         { type: 'view', path: CHANGELOG_ROUTE, element: <ChangelogPage /> },
     ],
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     fields: [],
     sections: [],

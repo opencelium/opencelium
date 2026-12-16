@@ -104,8 +104,7 @@
     "servicePortalLink": "Service Portal"
   },
   "topbar": {
-    "switchToGerman": "Switch to German",
-    "switchToEnglish": "Switch to English",
+    "changeLanguage": "Change language",
     "notifications": "Notifications",
     "switchToAdminMenu": "Switch to admin menu (Alt+M)",
     "switchToMainMenu": "Switch to main menu (Alt+M)",

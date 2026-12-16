@@ -5,6 +5,9 @@ import { createEntityCommands } from '@/engine/entity/command/createEntityComman
 import { i18n } from '@shared/i18n/config/i18n.ts'
 import en from '@entities/invoker/i18n/en.json'
 import de from '@entities/invoker/i18n/de.json'
+import es from '@entities/invoker/i18n/es.json'
+import fr from '@entities/invoker/i18n/fr.json'
+import it from '@entities/invoker/i18n/it.json'
 import { resolveInvokerNames } from '@entities/invoker/command/resolvers/resolveInvokerNames'
 import {
     isInvokerNameCharacterSetValid,
@@ -80,7 +83,7 @@ export const invokerDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     api: {
         baseUrl: '/invoker',

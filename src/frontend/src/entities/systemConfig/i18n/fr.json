@@ -1,0 +1,53 @@
+{
+  "page": {
+    "title": "Configuration système",
+    "subtitle": "Modifiez depuis cette interface le fichier application.yml stocké sur le disque. Les modifications sont enregistrées, mais nécessitent un redémarrage de l'application pour prendre effet. Les secrets (mots de passe, jetons) sont masqués — saisissez une nouvelle valeur pour les remplacer."
+  },
+  "comments": {
+    "label": "Commentaires",
+    "hint": "Les champs marqués de l'icône d'information ont un commentaire — survolez l'icône pour le lire."
+  },
+  "search": {
+    "placeholder": "Rechercher un champ…",
+    "empty": "Aucun champ ne correspond à votre recherche."
+  },
+  "status": {
+    "enable": "Activer (décommenter à l'enregistrement). Activer une section active aussi son contenu.",
+    "disable": "Désactiver (commenter à l'enregistrement). Désactiver une section désactive aussi son contenu."
+  },
+  "actions": {
+    "save": "Enregistrer",
+    "reset": "Annuler les modifications",
+    "expandAll": "Tout déplier",
+    "collapseAll": "Tout replier"
+  },
+  "messages": {
+    "saved": "Configuration enregistrée.",
+    "noChanges": "Aucune modification à enregistrer.",
+    "saveFailed": "Impossible d'enregistrer la configuration.",
+    "loadFailed": "Impossible de charger la configuration.",
+    "reset": "Configuration rechargée depuis le serveur."
+  },
+  "restart": {
+    "title": "Redémarrage requis",
+    "message": "Configuration enregistrée. Redémarrez le serveur pour que les modifications prennent effet."
+  },
+  "masterPassword": {
+    "title": "Saisissez le mot de passe maître pour consulter et modifier la configuration système.",
+    "info": {
+      "title": "Mot de passe maître",
+      "content": "La configuration système est protégée. Saisissez le mot de passe maître pour la déverrouiller."
+    },
+    "notConfigured": {
+      "message": "Aucun mot de passe maître n'est configuré",
+      "description": "Demandez à un administrateur de définir opencelium.connector.master-password dans /backend/src/main/resources/application.yml et de redémarrer le backend pour pouvoir consulter et modifier la configuration système."
+    }
+  },
+  "commandPalette": {
+    "provideMasterPassword": "Indiquez le mot de passe maître pour rechercher dans la configuration",
+    "masterPasswordNotConfigured": "Aucun mot de passe maître n'est configuré dans application.yml",
+    "editTitle": "Modifier une valeur de configuration",
+    "valueLabel": "Valeur",
+    "statusLabel": "Activé"
+  }
+}

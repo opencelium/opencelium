@@ -202,7 +202,7 @@
         "body": "Every action in the app is reachable from here — press {{key}} + K from anywhere to focus it. Commands read verb first (create connector, list schedules), and typing help lists the whole tree."
       },
       "language": {
-        "title": "English or German",
+        "title": "Interface language",
         "body": "Switches the interface language straight away. The choice is saved onto your account as well as this browser, so it follows you to another machine."
       },
       "help": {

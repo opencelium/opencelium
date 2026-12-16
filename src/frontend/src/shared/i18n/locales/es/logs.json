@@ -1,0 +1,63 @@
+{
+  "openInPlayground": "Abrir en el playground",
+  "title": "Registros de ejecución",
+  "subtitle": "Elige una ejecución para revisar los registros de sus conectores, métodos y bloques lógicos.",
+  "selectLabel": "Ejecución",
+  "selectPlaceholder": "Selecciona una ejecución",
+  "selectHint": "Selecciona una ejecución para ver sus registros.",
+  "empty": "No hay registros que mostrar.",
+  "childrenError": "No se han podido cargar los elementos del registro.",
+  "detailsError": "No se han podido cargar los detalles del método.",
+  "download": {
+    "tooltip": "Descargar registros",
+    "error": "No se han podido descargar los registros",
+    "tooBig": "El registro es demasiado grande para descargarlo. Puedes encontrarlo en el servidor en {{path}}."
+  },
+  "tabs": {
+    "requestBody": "Body de la solicitud",
+    "responseBody": "Body de la respuesta",
+    "sentReceived": "Enviado / Recibido",
+    "headers": "Headers",
+    "request": "Solicitud",
+    "response": "Respuesta"
+  },
+  "methodView": {
+    "tooltip": "Alternar URL / nombre"
+  },
+  "testRunDetails": "DETALLES DE LA EJECUCIÓN DE PRUEBA",
+  "logsLabel": "REGISTROS",
+  "live": {
+    "title": "Registros de ejecución",
+    "empty": "Aún no hay registros. Ejecuta una prueba para ver los registros de ejecución.",
+    "running": "En ejecución…",
+    "stopping": "Deteniendo la prueba…",
+    "paused": "En pausa",
+    "speedLabel": "Velocidad",
+    "speedTooltip": "Ajusta la velocidad de la animación de la ejecución de prueba. No afecta a la velocidad real de ejecución.",
+    "pauseTooltip": "Pausar",
+    "resumeTooltip": "Reanudar",
+    "stepForwardTooltip": "Avanzar un paso",
+    "liveToggleLabel": "En directo",
+    "liveToggleTooltip": "Activado: muestra los registros en directo, a medida que se producen, sin animación.\nDesactivado: ralentiza la animación del lienzo y los registros para mayor claridad.",
+    "finished": "PRUEBA FINALIZADA en {{time}}",
+    "stopped": "PRUEBA DETENIDA",
+    "failed": "PRUEBA FALLIDA",
+    "expand": "Expandir el panel de registros",
+    "collapse": "Contraer el panel de registros",
+    "clear": "Borrar registros",
+    "orphaned": "Esta prueba se inició antes de volver a abrir la página, por lo que sus registros en directo ya no están disponibles. Detén la prueba y vuelve a ejecutarla para ver los registros."
+  },
+  "globals": {
+    "title": "Variables globales",
+    "lockWait": "Se ha esperado {{ms}} ms al bloqueo de ejecución",
+    "callSummary": "{{variable}}: {{total}} llamadas, {{failed}} fallidas",
+    "duration": "{{ms}} ms · versión {{version}}",
+    "result": {
+      "SAVED": "Guardado",
+      "REJECTED": "Rechazado"
+    },
+    "writeCount": "{{count}} escrituras combinadas",
+    "snapshot": "Valores leídos al inicio ({{count}})",
+    "valueOmitted": "valor no registrado ({{bytes}} bytes)"
+  }
+}

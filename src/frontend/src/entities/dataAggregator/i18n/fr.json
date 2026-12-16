@@ -1,0 +1,72 @@
+{
+  "list": {
+    "title": "Agrégateurs de données",
+    "subTitle": "Un agrégateur de données est une fonctionnalité qui permet de traiter les notifications de manière structurée après le déclenchement d'un workflow dans une planification. Lorsqu'une planification exécute un workflow, l'agrégateur de données traite les données d'exécution et les prépare pour l'envoi des notifications (par ex. via des <ntLink>modèles de notification</ntLink>).",
+    "filters": {
+      "showArchived": "Afficher les archivés"
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nom",
+      "errors": {
+        "name_already_exists": "Un agrégateur de données portant ce nom existe déjà"
+      }
+    },
+    "args": { "label": "Arguments", "name": "Nom de l'argument", "description": "Description" },
+    "script": { "label": "Script" },
+    "archived": { "label": "Archivé" }
+  },
+  "sections": {
+    "general-data": { "title": "Informations générales" },
+    "code": { "title": "Code" }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer un agrégateur de données",
+        "subheader": "Les agrégateurs de données définissent des scripts qui collectent et transforment des données destinées aux modèles de notification.",
+        "successMessage": "L'agrégateur de données « {{name}} » a bien été créé"
+      },
+      "update": {
+        "header": "Modifier l'agrégateur de données",
+        "subheader": "Les agrégateurs de données définissent des scripts qui collectent et transforment des données destinées aux modèles de notification.",
+        "successMessage": "L'agrégateur de données « {{name}} » a bien été mis à jour"
+      },
+      "view": {
+        "header": "Détails de l'agrégateur de données",
+        "subheader": "Les agrégateurs de données définissent des scripts qui collectent et transforment des données destinées aux modèles de notification."
+      }
+    },
+    "recommendations": {
+      "1": "Créer un autre agrégateur de données",
+      "2": "Créer un modèle de notification"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Informations générales",
+        "subheader": "Définissez le nom et les arguments de l'agrégateur de données."
+      },
+      "code": {
+        "header": "Script",
+        "subheader": "Définissez la logique du script d'agrégation."
+      }
+    }
+  },
+  "scriptEditor": {
+    "maximize": "Agrandir le script",
+    "minimize": "Réduire le script",
+    "yourScript": "Votre script"
+  },
+  "validation": {
+    "scriptContainsNotExistedArgs": "Le script utilise des arguments qui ne sont pas définis.",
+    "argNameInvalid": "Doit commencer par une lettre, _ ou $ et ne contenir que des lettres, des chiffres, _ ou $.",
+    "nameMeaningful": "Le nom doit contenir au moins une lettre ou un chiffre."
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Supprimer l'agrégateur de données « {{name}} » ?",
+      "byId": "Supprimer l'agrégateur de données n° {{id}} ?"
+    }
+  }
+}

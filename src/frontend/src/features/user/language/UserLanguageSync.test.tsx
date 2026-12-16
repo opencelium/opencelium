@@ -53,7 +53,7 @@ describe('UserLanguageSync', () => {
     })
 
     it('leaves the current language alone when the account holds no usable value', () => {
-        auth = authenticatedWith('fr')
+        auth = authenticatedWith('pt')
         render(<UserLanguageSync />)
         expect(setLang).not.toHaveBeenCalled()
 

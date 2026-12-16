@@ -1,0 +1,62 @@
+{
+  "fields": {
+    "urls": {
+      "label": "URL"
+    },
+    "userDN": {
+      "label": "DN des utilisateurs"
+    },
+    "groupDN": {
+      "label": "DN des groupes"
+    },
+    "username": {
+      "label": "DN du compte de lecture"
+    },
+    "password": {
+      "label": "Mot de passe du compte de lecture"
+    },
+    "userSearchFilter": {
+      "label": "Filtre de recherche des utilisateurs"
+    },
+    "groupSearchFilter": {
+      "label": "Filtre de recherche des groupes"
+    },
+    "logs": {
+      "label": "Journaux",
+      "empty": "Aucun journal"
+    }
+  },
+  "sections": {
+    "configurations": {
+      "title": "Configuration"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "view": {
+        "header": "Tester la configuration LDAP",
+        "subheader": "La configuration est lue depuis application.yml — cette page la teste uniquement, elle ne la modifie pas."
+      }
+    },
+    "recommendations": {
+      "1": "Créer un utilisateur",
+      "2": "Créer un rôle"
+    },
+    "steps": {
+      "configurations": {
+        "header": "Configuration",
+        "subheader": "Chargée depuis application.yml sous la clé security:. Lecture seule — modifiez le fichier et redémarrez pour changer ces valeurs.",
+        "actions": {
+          "nextLabel": "Tester"
+        },
+        "remote": {
+          "error": "Impossible de tester la connexion LDAP"
+        }
+      },
+      "logs": {
+        "header": "Journaux",
+        "subheader": "Journaux du résultat du test"
+      }
+    }
+  }
+}

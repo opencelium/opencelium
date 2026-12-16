@@ -1,0 +1,21 @@
+{
+  "step": {
+    "field": {
+      "general_section": {
+        "label": "General"
+      },
+      "ui_section": {
+        "label": "Interfaz"
+      },
+      "table_section": {
+        "label": "Tabla"
+      },
+      "validation_section": {
+        "label": "Validación"
+      },
+      "policy_section": {
+        "label": "Política de acceso"
+      }
+    }
+  }
+}

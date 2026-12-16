@@ -4,6 +4,9 @@ import { createEntityCommands } from '@/engine/entity/command/createEntityComman
 import { i18n } from '@shared/i18n/config/i18n.ts'
 import en from '@entities/category/i18n/en.json'
 import de from '@entities/category/i18n/de.json'
+import es from '@entities/category/i18n/es.json'
+import fr from '@entities/category/i18n/fr.json'
+import it from '@entities/category/i18n/it.json'
 import { resolveCategoryNames } from '@entities/category/command/resolvers/resolveCategoryNames'
 import { resolveCategoryIds } from '@entities/category/command/resolvers/resolveCategoryIds'
 import { findCategoryIdByName } from '@entities/category/command/categoryCache'
@@ -55,7 +58,7 @@ export const categoryDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     api: {
         baseUrl: '/category',

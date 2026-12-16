@@ -4,6 +4,9 @@ import { createEntityCommands } from '@/engine/entity/command/createEntityComman
 import { i18n } from '@shared/i18n/config/i18n.ts'
 import en from '@entities/notificationTemplate/i18n/en.json'
 import de from '@entities/notificationTemplate/i18n/de.json'
+import es from '@entities/notificationTemplate/i18n/es.json'
+import fr from '@entities/notificationTemplate/i18n/fr.json'
+import it from '@entities/notificationTemplate/i18n/it.json'
 import { resolveNotificationTemplateNames } from '@entities/notificationTemplate/command/resolvers/resolveNotificationTemplateNames'
 import { resolveNotificationTemplateIds } from '@entities/notificationTemplate/command/resolvers/resolveNotificationTemplateIds'
 import { findNotificationTemplateIdByName } from '@entities/notificationTemplate/command/notificationTemplateCache'
@@ -60,7 +63,7 @@ export const notificationTemplateDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     api: {
         baseUrl: '/message',

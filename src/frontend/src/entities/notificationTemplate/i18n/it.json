@@ -1,0 +1,75 @@
+{
+  "list": {
+    "title": "Modelli di notifica",
+    "subTitle": "Gestisci i modelli riutilizzabili usati per le notifiche nelle pianificazioni.",
+    "confirmDelete": {
+      "message": "Eliminare il modello di notifica \"{{name}}\"? L'operazione non può essere annullata."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nome"
+    },
+    "type": {
+      "label": "Tipo"
+    },
+    "aggregator": {
+      "label": "Aggregatore di dati"
+    },
+    "subject": {
+      "label": "Oggetto"
+    },
+    "body": {
+      "label": "Testo"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Dati generali"
+    },
+    "template-content": {
+      "title": "Contenuto del modello"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crea modello di notifica",
+        "subheader": "I modelli di notifica definiscono il contenuto e il formato dei messaggi inviati dal sistema. Gestisci i modelli riutilizzabili usati per le notifiche nelle pianificazioni.",
+        "successMessage": "Modello di notifica \"{{name}}\" creato correttamente"
+      },
+      "update": {
+        "header": "Aggiorna modello di notifica",
+        "subheader": "I modelli di notifica definiscono il contenuto e il formato dei messaggi inviati dal sistema. Gestisci i modelli riutilizzabili usati per le notifiche nelle pianificazioni.",
+        "successMessage": "Modello di notifica \"{{name}}\" aggiornato correttamente"
+      },
+      "view": {
+        "header": "Dettagli del modello di notifica",
+        "subheader": "I modelli di notifica definiscono il contenuto e il formato dei messaggi inviati dal sistema. Gestisci i modelli riutilizzabili usati per le notifiche nelle pianificazioni."
+      }
+    },
+    "recommendations": {
+      "1": "Crea un altro modello di notifica",
+      "2": "Crea pianificazione"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Dati generali",
+        "subheader": "Definisci le informazioni di base del modello di notifica."
+      },
+      "template-content": {
+        "header": "Contenuto del modello",
+        "subheader": "Definisci l'aggregatore di dati, l'oggetto e il testo del modello di notifica. Usa gli argomenti dell'aggregatore di dati per inserire valori dinamici."
+      }
+    }
+  },
+  "validation": {
+    "meaningfulText": "Inserisci almeno una lettera o un numero."
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Eliminare il modello di notifica \"{{name}}\"?",
+      "byId": "Eliminare il modello di notifica #{{id}}?"
+    }
+  }
+}

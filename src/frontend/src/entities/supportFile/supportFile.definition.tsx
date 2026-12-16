@@ -2,6 +2,9 @@ import type { EntityDefinition } from '@/engine/entity/EntityDefinition'
 import { i18n } from '@shared/i18n/config/i18n'
 import en from '@entities/supportFile/i18n/en.json'
 import de from '@entities/supportFile/i18n/de.json'
+import es from '@entities/supportFile/i18n/es.json'
+import fr from '@entities/supportFile/i18n/fr.json'
+import it from '@entities/supportFile/i18n/it.json'
 import { StatusCell } from '@entities/supportFile/ui/StatusCell'
 import { ConnectionCell } from '@entities/supportFile/ui/ConnectionCell'
 import { DownloadAction } from '@entities/supportFile/ui/DownloadAction'
@@ -61,7 +64,7 @@ export const supportFileDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     fields: [
         {

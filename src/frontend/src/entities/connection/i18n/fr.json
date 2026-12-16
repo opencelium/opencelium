@@ -1,0 +1,87 @@
+{
+  "messages": {
+    "saved": {
+      "create": "Workflow « {{title}} » créé",
+      "update": "Workflow « {{title}} » mis à jour"
+    },
+    "saveFailed": {
+      "create": "Impossible de créer le workflow « {{title}} »",
+      "update": "Impossible de mettre à jour le workflow « {{title}} »",
+      "connectorNotFound": "L'un des connecteurs utilisés dans ce workflow est introuvable. Il a peut-être été supprimé — veuillez mettre à jour ou remplacer le nœud du connecteur avant d'enregistrer à nouveau.",
+      "operatorExpressionEmpty": "Le bloc « {{type}} » mis en évidence n'a aucune condition définie. Définissez son expression avant d'enregistrer.",
+      "titleTaken": "Un workflow portant ce titre existe déjà",
+      "categoryNotFound": "La catégorie attribuée à ce workflow n'existe plus. Elle a peut-être été supprimée — attribuez une autre catégorie avant d'enregistrer à nouveau.",
+      "connectionNotFound": "Ce workflow n'existe plus. Il a peut-être été supprimé dans une autre session — rechargez la page pour voir son état actuel.",
+      "notOwner": "Seul le propriétaire de ce workflow ou un administrateur peut l'enregistrer."
+    },
+    "history": {
+      "activeDeleteBlocked": "La version sélectionnée est active et ne peut donc pas être supprimée.",
+      "unsavedVersionSwitch": "Vous avez des modifications non enregistrées. Si vous ouvrez une autre version sans enregistrer, ces modifications seront perdues."
+    }
+  },
+  "list": {
+    "title": "Workflows",
+    "subTitle": "Les workflows définissent la manière dont les connecteurs interagissent entre eux, y compris l'enchaînement des requêtes, le mappage des données et la logique de communication.",
+    "searchPlaceholder": "Rechercher",
+    "columns": {
+      "title": "Titre",
+      "description": "Description",
+      "category": "Catégorie",
+      "modifiedAt": "Dernière modification",
+      "modifiedBy": "Modifié par",
+      "currentVersion": "Version actuelle"
+    },
+    "downloadTemplate": {
+      "tooltip": "Télécharger comme modèle",
+      "success": "Modèle « {{name}} » téléchargé",
+      "error": "Impossible de télécharger le modèle"
+    },
+    "duplicate": {
+      "tooltip": "Dupliquer",
+      "defaultTitle": "{{title}} (copie)",
+      "numberedTitle": "{{title}} (copie {{number}})",
+      "error": "Impossible de dupliquer le workflow"
+    },
+    "confirmDelete": {
+      "message": "Supprimer le workflow « {{title}} » ? Cette action est irréversible."
+    }
+  },
+  "fields": {
+    "title": {
+      "label": "Titre"
+    },
+    "description": {
+      "label": "Description"
+    }
+  },
+  "test": {
+    "start": "Lancer un test",
+    "stop": "Arrêter le test",
+    "skipAnimation": "Passer l'animation",
+    "socketConnecting": "Connexion du WebSocket…",
+    "socketDisconnected": "Le WebSocket n'est pas connecté",
+    "noMethods": "Ajoutez au moins une méthode avant de lancer un test",
+    "startFailed": "Impossible de lancer le test",
+    "stopFailed": "Impossible d'arrêter le test",
+    "terminated": "Test interrompu",
+    "finished": "Test terminé avec succès",
+    "failed": "Échec du test",
+    "locatingError": "Collecte des données d'erreur…",
+    "skipToLive": "Passer au direct",
+    "otherTestRunning": "Un test de ce workflow est déjà en cours. Attendez qu'il se termine ou arrêtez-le d'abord.",
+    "modeDialog": {
+      "title": "Test en mode débogage",
+      "intro": "Le workflow va être lancé en mode débogage. Son exécution est ralentie dans l'interface afin que vous puissiez suivre plus facilement les différentes étapes et les appels d'interface.",
+      "backendSpeed": "L'exécution réelle dans le backend reste aussi rapide que d'habitude.",
+      "speedAdjustable": "La vitesse peut être réglée pendant le test.",
+      "switchToLive": "Vous pouvez passer à tout moment en mode direct pour exécuter le workflow sans aucun ralentissement.",
+      "dontShowAgain": "Ne plus afficher ce message",
+      "startDebug": "Lancer en mode débogage",
+      "startLive": "Lancer en mode direct"
+    },
+    "leaveConfirm": {
+      "title": "Arrêter le test en cours ?",
+      "message": "Votre test est en cours. Si vous quittez cette page, le test sera interrompu. Voulez-vous continuer ?"
+    }
+  }
+}

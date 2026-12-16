@@ -3,6 +3,9 @@ import type { EntityDefinition } from '@/engine/entity/EntityDefinition'
 import assistantWizardImage from '@assets/images/wizard/update-assistant.svg'
 import en from '@entities/updateAssistant/i18n/en.json'
 import de from '@entities/updateAssistant/i18n/de.json'
+import es from '@entities/updateAssistant/i18n/es.json'
+import fr from '@entities/updateAssistant/i18n/fr.json'
+import it from '@entities/updateAssistant/i18n/it.json'
 import { resolveUpdateAssistantNames } from '@entities/updateAssistant/command/resolvers/resolveUpdateAssistantNames'
 import { UpdateAssistantPage } from '@pages/UpdateAssistantPage/UpdateAssistantPage'
 import {
@@ -19,7 +22,7 @@ export const updateAssistantDefinition: EntityDefinition = {
         { type: 'view', path: `/${baseKey}`, element: <UpdateAssistantPage /> },
     ],
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     api: {
         baseUrl: '/assistant/oc',

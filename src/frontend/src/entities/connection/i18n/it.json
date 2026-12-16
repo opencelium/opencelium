@@ -1,0 +1,87 @@
+{
+  "messages": {
+    "saved": {
+      "create": "Workflow \"{{title}}\" creato",
+      "update": "Workflow \"{{title}}\" aggiornato"
+    },
+    "saveFailed": {
+      "create": "Impossibile creare il workflow \"{{title}}\"",
+      "update": "Impossibile aggiornare il workflow \"{{title}}\"",
+      "connectorNotFound": "Uno dei connettori usati in questo workflow non è stato trovato. Potrebbe essere stato eliminato: aggiorna o sostituisci il nodo del connettore prima di salvare di nuovo.",
+      "operatorExpressionEmpty": "Il blocco \"{{type}}\" evidenziato non ha una condizione. Definisci la sua espressione prima di salvare.",
+      "titleTaken": "Esiste già un workflow con questo titolo",
+      "categoryNotFound": "La categoria assegnata a questo workflow non esiste più. Potrebbe essere stata eliminata: assegna un'altra categoria prima di salvare di nuovo.",
+      "connectionNotFound": "Questo workflow non esiste più. Potrebbe essere stato eliminato in un'altra sessione: ricarica la pagina per vederne lo stato attuale.",
+      "notOwner": "Solo il proprietario di questo workflow o un amministratore può salvarlo."
+    },
+    "history": {
+      "activeDeleteBlocked": "La versione selezionata è attiva e quindi non può essere eliminata.",
+      "unsavedVersionSwitch": "Hai modifiche non salvate. Se apri un'altra versione senza salvare, queste modifiche andranno perse."
+    }
+  },
+  "list": {
+    "title": "Workflow",
+    "subTitle": "I workflow definiscono come i connettori interagiscono tra loro, inclusi il flusso delle richieste, la mappatura dei dati e la logica di comunicazione.",
+    "searchPlaceholder": "Cerca",
+    "columns": {
+      "title": "Titolo",
+      "description": "Descrizione",
+      "category": "Categoria",
+      "modifiedAt": "Ultima modifica",
+      "modifiedBy": "Modificato da",
+      "currentVersion": "Versione attuale"
+    },
+    "downloadTemplate": {
+      "tooltip": "Scarica come modello",
+      "success": "Modello \"{{name}}\" scaricato",
+      "error": "Impossibile scaricare il modello"
+    },
+    "duplicate": {
+      "tooltip": "Duplica",
+      "defaultTitle": "{{title}} (copia)",
+      "numberedTitle": "{{title}} (copia {{number}})",
+      "error": "Impossibile duplicare il workflow"
+    },
+    "confirmDelete": {
+      "message": "Eliminare il workflow \"{{title}}\"? L'operazione non può essere annullata."
+    }
+  },
+  "fields": {
+    "title": {
+      "label": "Titolo"
+    },
+    "description": {
+      "label": "Descrizione"
+    }
+  },
+  "test": {
+    "start": "Esegui test",
+    "stop": "Interrompi test",
+    "skipAnimation": "Salta animazione",
+    "socketConnecting": "Connessione al WebSocket…",
+    "socketDisconnected": "WebSocket non connesso",
+    "noMethods": "Aggiungi almeno un metodo prima di eseguire un test",
+    "startFailed": "Impossibile avviare il test",
+    "stopFailed": "Impossibile interrompere il test",
+    "terminated": "Test terminato",
+    "finished": "Test completato correttamente",
+    "failed": "Test non riuscito",
+    "locatingError": "Raccolta dei dati sull'errore…",
+    "skipToLive": "Vai al live",
+    "otherTestRunning": "È già in corso un test per questo workflow. Attendi che finisca o interrompilo prima.",
+    "modeDialog": {
+      "title": "Esecuzione del test in modalità debug",
+      "intro": "Il workflow verrà avviato in modalità debug. La sua esecuzione viene rallentata nell'interfaccia, così puoi seguire più facilmente i singoli passi e le chiamate alle interfacce.",
+      "backendSpeed": "L'esecuzione effettiva nel backend resta veloce come sempre.",
+      "speedAdjustable": "La velocità può essere regolata mentre il test è in esecuzione.",
+      "switchToLive": "Puoi passare in qualsiasi momento alla modalità live per eseguire il workflow senza alcun ritardo.",
+      "dontShowAgain": "Non mostrare più questo messaggio",
+      "startDebug": "Avvia modalità debug",
+      "startLive": "Avvia modalità live"
+    },
+    "leaveConfirm": {
+      "title": "Interrompere il test in corso?",
+      "message": "Il test è in esecuzione. Se lasci questa pagina, il test verrà terminato. Vuoi continuare?"
+    }
+  }
+}

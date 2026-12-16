@@ -1,0 +1,60 @@
+{
+  "list": {
+    "title": "Catégories",
+    "subTitle": "Les catégories servent à organiser et regrouper les workflows et les planifications pour une meilleure structure et une navigation plus simple.",
+    "confirmDelete": {
+      "message": "Supprimer la catégorie « {{name}} » ? Cette action est irréversible."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nom",
+      "errors": {
+        "name_already_exists": "Une catégorie portant ce nom existe déjà"
+      }
+    },
+    "parentCategory": {
+      "label": "Catégorie parente",
+      "placeholder": "Sélectionner la catégorie parente"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Informations générales"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer une catégorie",
+        "subheader": "Créez une catégorie pour regrouper des workflows et des planifications.",
+        "successMessage": "La catégorie « {{name}} » a bien été créée"
+      },
+      "update": {
+        "header": "Modifier la catégorie",
+        "subheader": "Modifiez la catégorie.",
+        "successMessage": "La catégorie « {{name}} » a bien été mise à jour"
+      },
+      "view": {
+        "header": "Détails de la catégorie",
+        "subheader": "Consultez la catégorie."
+      }
+    },
+    "recommendations": {
+      "1": "Créer une autre catégorie",
+      "2": "Créer un workflow"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Informations générales",
+        "subheader": "Définissez les informations de base de la nouvelle catégorie. Sélectionnez une catégorie parente pour créer une structure imbriquée (hiérarchique)."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Supprimer la catégorie « {{name}} » ?",
+      "byId": "Supprimer la catégorie n° {{id}} ?"
+    }
+  }
+}

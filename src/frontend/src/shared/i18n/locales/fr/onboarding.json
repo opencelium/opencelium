@@ -1,0 +1,395 @@
+{
+  "progress": {
+    "counter": "{{current}} sur {{total}}"
+  },
+  "actions": {
+    "back": "Retour",
+    "next": "Suivant",
+    "finish": "Terminer",
+    "createWorkflow": "Créer un workflow",
+    "close": "Fermer la visite",
+    "resume": "Reprendre",
+    "restart": "Recommencer",
+    "dismiss": "Masquer",
+    "keep": "Conserver",
+    "hide": "Masquer",
+    "skipForNow": "Ignorer pour l'instant",
+    "addAnotherInvoker": "Ajouter une autre définition d'API",
+    "later": "Je le ferai plus tard",
+    "retrySave": "Réessayer l'enregistrement",
+    "buildWorkflow": "Construire le workflow",
+    "showAround": "Faire la visite"
+  },
+  "notes": {
+    "commandLabel": "Commande",
+    "ctrlKey": "Ctrl"
+  },
+  "steps": {
+    "welcome": {
+      "kicker": "Bienvenue dans OpenCelium",
+      "title": "Bienvenue, {{name}}. Configurons votre première intégration.",
+      "titleAnonymous": "Bienvenue ! Configurons votre première intégration."
+    },
+    "theme": {
+      "kicker": "Choisissez votre thème",
+      "title": "Choisissez l'apparence d'OpenCelium",
+      "note": "Vous pourrez le modifier plus tard dans les paramètres de l'interface, ou en appuyant sur Ctrl + K puis en saisissant \"ui theme\"."
+    },
+    "palette": {
+      "kicker": "La palette de commandes",
+      "title": "Ce champ dans la barre supérieure vous mène partout"
+    },
+    "layers": {
+      "kicker": "Comment se construit une intégration",
+      "title": "Trois éléments, dans cet ordre",
+      "note": "Rien ne s'exécute sans au moins une définition d'API"
+    },
+    "invoker": {
+      "kicker": "Votre première définition d'API",
+      "existingKicker": "Vos définitions d'API",
+      "emptyTitle": "Vous n'avez encore aucune définition d'API",
+      "anotherTitle": "Ajouter une autre définition d'API",
+      "existingTitle_one": "Vous avez déjà {{count}} définition d'API",
+      "existingTitle_many": "Vous avez déjà {{count}} définitions d'API",
+      "existingTitle_other": "Vous avez déjà {{count}} définitions d'API"
+    },
+    "connector": {
+      "kicker": "Connecteurs",
+      "title": "Reliez maintenant une définition d'API à un système réel"
+    },
+    "license": {
+      "kicker": "Votre licence",
+      "title": "Vous disposez de l'offre gratuite : 25 000 opérations d'API par mois"
+    }
+  },
+  "content": {
+    "welcome": {
+      "lead": "OpenCelium relie les systèmes que vous utilisez déjà — Jira, Zendesk, SAP et HubSpot — et maintient leurs données synchronisées.",
+      "body": "Décrivez une API une seule fois, puis reliez ses méthodes sur un canevas. Cette visite montre le chemin le plus court entre la configuration et un workflow opérationnel.",
+      "duration": "~2 minutes, {{phases}} phases",
+      "phasesLabel": "Phases de prise en main",
+      "theme": "Thème",
+      "license": "Licence",
+      "palette": "Palette",
+      "invoker": "Définition d'API",
+      "connector": "Connecteur",
+      "hiddenAnonymous": "Bienvenue",
+      "hidden": "Bienvenue, {{name}}"
+    },
+    "theme": {
+      "body": "Votre choix s'applique immédiatement.",
+      "groupLabel": "Thème",
+      "lightDescription": "Idéal dans les pièces lumineuses et sur les projecteurs.",
+      "darkDescription": "Plus reposant pour les yeux lors de longues sessions.",
+      "deviceDescription": "Suit le thème défini dans votre système."
+    },
+    "palette": {
+      "body": "Elle est mise en évidence derrière cette boîte de dialogue. Appuyez sur <strong>{{key}} + K</strong> depuis n'importe quel écran pour l'ouvrir — vous n'avez jamais besoin de la souris.",
+      "tokens": "Des mots-clés, pas des phrases",
+      "tokensBody": "Saisissez une action, puis ce à quoi elle s'applique. Commencez par taper ce que vous voulez faire.",
+      "help": "Un seul mot-clé affiche tout",
+      "helpBody": "Si vous oubliez une commande, c'est la seule dont vous devez vous souvenir."
+    },
+    "layers": {
+      "body": "OpenCelium construit une intégration en trois couches, chacune reposant sur la précédente. Les deux étapes suivantes configurent la première couche.",
+      "step": "Étape {{count}}",
+      "invoker": "Décrit une API : ses points de terminaison, son authentification et la forme de ses requêtes. Un seul fichier, réutilisable.",
+      "connector": "Un système réel : cette définition d'API, plus une URL de base et des identifiants.",
+      "workflow": "L'intégration elle-même : les méthodes d'autant de connecteurs que nécessaire, reliées sur un canevas."
+    },
+    "invoker": {
+      "body": "Une définition d'API décrit une API. Choisissez la voie la plus rapide, sauf si votre système exige une configuration personnalisée.",
+      "recommended": "Recommandé",
+      "uploadTitle": "Importer un fichier de définition d'API",
+      "uploadBody": "Importez un fichier .xml existant ou une archive .zip de fichiers .xml. Taille maximale : 1 Go.",
+      "gitTitle": "Installer des définitions d'API",
+      "gitBody": "Installez la bibliothèque communautaire actuelle depuis le dépôt en ligne OpenCelium.",
+      "gitAction": "Installer depuis le dépôt en ligne",
+      "gitSuccess_one": "{{count}} définition d'API installée depuis le dépôt en ligne",
+      "gitSuccess_many": "{{count}} définitions d'API installées depuis le dépôt en ligne",
+      "gitSuccess_other": "{{count}} définitions d'API installées depuis le dépôt en ligne",
+      "gitEmpty": "Le dépôt ne contenait aucune définition d'API à installer.",
+      "gitFailed_one": "{{count}} fichier n'a pas pu être installé",
+      "gitFailed_many": "{{count}} fichiers n'ont pas pu être installés",
+      "gitFailed_other": "{{count}} fichiers n'ont pas pu être installés",
+      "gitError": "Le dépôt en ligne des définitions d'API est injoignable. Veuillez réessayer dans quelques minutes.",
+      "portalTitle": "Synchroniser les définitions d'API depuis le Service Portal",
+      "portalBody": "Votre OpenCelium est connecté au Service Portal. Synchronisez-en la bibliothèque complète des définitions d'API. Cela peut prendre un moment.",
+      "portalAction": "Synchroniser depuis le Service Portal",
+      "portalSuccess": "Définitions d'API synchronisées depuis le Service Portal",
+      "portalDisabled": "Les services en ligne sont désactivés sur le serveur ; le Service Portal ne peut donc pas être synchronisé.",
+      "portalError": "La synchronisation avec le Service Portal a échoué. Certaines définitions d'API ont peut-être déjà été mises à jour. Veuillez réessayer dans quelques minutes.",
+      "manualTitle": "En créer une manuellement",
+      "manualBody": "Pour une API que nous ne prenons pas encore en charge, définissez manuellement ses points de terminaison, son authentification et ses formats de réponse.",
+      "manualAction": "Ouvrir l'éditeur",
+      "existingBody": "Vos descriptions d'API sont déjà disponibles ; vous pouvez donc ignorer l'import.",
+      "existingList": "Elles sont configurées et prêtes ; l'étape d'import sera donc ignorée. Vous pouvez en ajouter d'autres à tout moment.",
+      "showMore": "Afficher plus…",
+      "fileAdded": "{{name}} ajouté",
+      "ready": "Prêt à être utilisé dans un connecteur.",
+      "fileError": "Impossible de lire {{name}}",
+      "invalidType": "Les fichiers de définition d'API doivent être au format .xml ou .zip.",
+      "tooLarge": "Le fichier dépasse la limite de 1 Go.",
+      "chooseAnother": "Choisir un autre fichier",
+      "parsing": "Analyse des points de terminaison…",
+      "drop": "Déposez un fichier xml ou zip ici",
+      "methods_one": "{{count}} méthode",
+      "methods_many": "{{count}} méthodes",
+      "methods_other": "{{count}} méthodes",
+      "archiveTooLarge": "L'archive dépasse la limite de 1 Go.",
+      "emptyArchive": "L'archive ne contient aucune définition d'API.",
+      "invokers_one": "{{count}} définition d'API",
+      "invokers_many": "{{count}} définitions d'API",
+      "invokers_other": "{{count}} définitions d'API"
+    },
+    "connector": {
+      "body": "Un connecteur, c'est une définition d'API plus l'URL de base et les identifiants d'un système que vous utilisez réellement. L'assistant vous guide et teste la connexion avant l'enregistrement.",
+      "pickInvoker": "Choisissez la définition d'API sur laquelle le baser",
+      "panelEyebrow": "Nouveau connecteur",
+      "panelTitle": "Connecteur basé sur {{name}}",
+      "noInvokers": "Ajoutez d'abord une définition d'API — chaque connecteur est basé sur l'une d'elles.",
+      "tableTitle": "Titre",
+      "tableDescription": "Description",
+      "tableConnectors": "Connecteurs",
+      "tableActionTooltip": "Créer un connecteur basé sur {{name}}"
+    },
+    "license": {
+      "body": "Chaque appel d'un workflow vers un système connecté compte comme une opération d'API. Activez une licence lorsque vous avez besoin de plus.",
+      "information": "Informations sur la licence",
+      "status": "Statut",
+      "valid": "Valide",
+      "free": "Gratuite",
+      "type": "Type",
+      "operations": "Opérations d'API par mois",
+      "expiration": "Date d'expiration",
+      "more": "Besoin de plus d'opérations d'API ?",
+      "actionsBody": "L'activation, les opérations supplémentaires et les demandes hors ligne se trouvent toutes sur la page de licence. Les options applicables à cette installation y sont proposées.",
+      "openPage": "Aller à la page de licence",
+      "servicePortalHint": "Besoin d'acheter des opérations supplémentaires ou de gérer votre licence en ligne ? Rendez-vous sur le <1>Service Portal OpenCelium</1>.",
+      "thisMonth": "Ce mois-ci",
+      "usage": "{{used}} sur {{total}} opérations d'API"
+    }
+  },
+  "dashboard": {
+    "kicker": "Tableau de bord",
+    "steps": {
+      "header": {
+        "title": "Ce que montre cette page",
+        "body": "Une vue opérationnelle en direct de cette instance OpenCelium : ce qui s'exécute, la part qui échoue, ce que cela coûte à la machine et quels workflows font le travail. La période à côté du titre s'applique aux widgets chronologiques ; les compteurs en direct sont des totaux cumulés."
+      },
+      "tiles": {
+        "title": "Compteurs en direct",
+        "body": "Ces cinq valeurs arrivent par websocket plutôt que par un appel REST ; elles évoluent donc sous vos yeux : nombre total d'exécutions, part des échecs, durée d'exécution moyenne et totale, et taille des journaux d'exécution sur le disque. Le point dans chaque coin indique l'état de cette connexion en direct — un indicateur de chargement signifie qu'elle est encore en cours d'établissement."
+      },
+      "executions": {
+        "title": "Exécutions et échecs",
+        "body": "Deux séries sur les sept mêmes jours : toutes les exécutions, et les échecs parmi elles. Survolez un jour pour lire les chiffres exacts et le taux d'échec de ce jour.",
+        "note": "Actualiser recharge uniquement ce widget."
+      },
+      "resources": {
+        "title": "Ce que cela coûte à la machine",
+        "body": "Charge CPU et mémoire utilisée, en proportion de ce dont dispose cette instance. Les deux jauges passent du turquoise au rouge au-delà de 60 % : un système sous pression se repère sans lire les chiffres."
+      },
+      "connectors": {
+        "title": "Les workflows les plus actifs",
+        "body": "Les cinq workflows comptant le plus d'exécutions sur la période, chacun avec son propre taux d'échec. Le moyen le plus rapide de trouver celui à ouvrir après une mauvaise nuit."
+      },
+      "comingSoon": {
+        "title": "Pas encore raccordés",
+        "body": "Ces trois éléments sont grisés volontairement : la mise en page est arrêtée, mais les points de terminaison correspondants sont encore en cours de développement. Rien n'est cassé — les cartes se rempliront dès que l'API sera disponible."
+      },
+      "createWorkflow": {
+        "title": "Démarrer un nouveau workflow",
+        "body": "Ouvre l'éditeur visuel sur un canevas vide, où les méthodes de connecteur et les blocs logiques IF/LOOP sont assemblés en une intégration. Ce bouton est masqué sur les écrans étroits et pour les rôles qui ne peuvent pas créer de workflows."
+      },
+      "palette": {
+        "title": "La palette de commandes",
+        "body": "Chaque action de l'application est accessible d'ici — appuyez sur {{key}} + K de n'importe où pour y placer le focus. Les commandes commencent par le verbe (create connector, list schedules), et taper help affiche toute l'arborescence."
+      },
+      "language": {
+        "title": "Langue de l’interface",
+        "body": "Change immédiatement la langue de l'interface. Le choix est enregistré dans votre compte ainsi que dans ce navigateur ; il vous suit donc sur une autre machine."
+      },
+      "help": {
+        "title": "L'aide, et cette visite",
+        "body": "Deux entrées derrière cette icône : la documentation OpenCelium sur docs.opencelium.io, qui s'ouvre dans un nouvel onglet, et Lancer la visite — qui vous permet de revenir plus tard à cette présentation."
+      },
+      "menuSwitch": {
+        "title": "Menu principal et menu d'administration",
+        "body": "La barre latérale en propose deux : le menu principal pour le travail quotidien, et le menu d'administration pour les utilisateurs, les rôles et les paramètres système. En changeant de menu, vous arrivez sur la dernière page que vous y aviez ouverte."
+      },
+      "profile": {
+        "title": "Votre compte",
+        "body": "Vos informations personnelles, les autorisations accordées par vos rôles et le changement de mot de passe."
+      }
+    }
+  },
+  "workflow": {
+    "kicker": "Workflow",
+    "dragHint": "Faites glisser pour déplacer",
+    "actions": {
+      "done": "Quitter"
+    },
+    "cues": {
+      "reference": "Référence",
+      "doubleClick": "Double-clic",
+      "rightClick": "Clic droit"
+    },
+    "steps": {
+      "intro": {
+        "title": "Construisez un workflow fonctionnel, étape par étape",
+        "body": "Ce court tutoriel pratique parcourt tout l'éditeur — méthodes, une boucle, une condition, des références et une exécution de test en direct — avec deux systèmes fictifs, si bien que rien de ce que vous faites ici n'est enregistré. Chaque étape indique exactement quoi faire ensuite ; suivez l'indication mise en évidence.",
+        "note": "Quand vous êtes prêt"
+      },
+      "customers": {
+        "title": "Lister les clients",
+        "body": "Ajoutez getCustomers de Tutorial CRM. Elle renvoie tous les clients avec leur e-mail, prénom et nom. Les deux systèmes sont fictifs — rien de ce que vous construisez n'est enregistré.",
+        "note": "Ajoutez la méthode pour continuer"
+      },
+      "loop": {
+        "title": "Répéter pour chaque client",
+        "body": "getCustomers renvoie une liste ; le reste du workflow doit donc s'exécuter une fois par entrée. Utilisez le + qui la suit pour ajouter un bloc LOOP.",
+        "note": "Ajoutez un bloc LOOP pour continuer"
+      },
+      "iterate": {
+        "title": "Indiquer à la boucle ce qu'elle parcourt",
+        "body": "Seule, une boucle ne sait pas ce qu'elle parcourt. Faites un clic droit dessus et choisissez Ouvrir la configuration. Le type de boucle détermine sa façon de parcourir — Parcourir une liste parcourt un tableau — et son argument est une référence au tableau à parcourir. Enregistrez, et la variable de boucle i devient le client de l'itération en cours. Choisissez, dans cet ordre :",
+        "note": "Enregistrez la configuration pour continuer"
+      },
+      "lookup": {
+        "title": "Rechercher chaque client, dans la boucle",
+        "body": "Utilisez le + sous la boucle, pas celui qui la suit — en dessous, l'étape se place dans la boucle, où chaque itération dispose d'un client. Après la boucle, ce serait l'étape 2, exécutée une seule fois. Ajoutez getClientByEmail de Tutorial Support Desk.",
+        "note": "Ajoutez la méthode sous la boucle pour continuer"
+      },
+      "endpoint": {
+        "title": "Une référence dans le point de terminaison",
+        "body": "Faites un clic droit sur getClientByEmail, choisissez URL, puis Insérer une référence. La méthode vient d'abord, puis le chemin du champ, un segment à la fois. Choisir (boucle i) plutôt qu'un élément fixe lie la référence à la boucle, si bien qu'elle désigne un client différent à chaque itération. Choisissez, dans cet ordre :",
+        "note": "Insérez la référence, puis fermez la boîte de dialogue"
+      },
+      "branch": {
+        "title": "Seulement s'il manque",
+        "body": "Utilisez le + après getClientByEmail pour ajouter un bloc IF — toujours dans la boucle — et définissez sa condition sur la réponse de la recherche : found vaut false.",
+        "note": "Ajoutez un bloc IF pour continuer"
+      },
+      "condition": {
+        "title": "Comparer les deux e-mails",
+        "body": "Double-cliquez sur le IF pour ouvrir sa condition, puis Ajouter une condition. Les deux côtés sont des références : à gauche, client.email de getClientByEmail ; à droite, customers[i].email de getCustomers — le même chemin lié à la boucle que dans le point de terminaison. Réglez l'opérateur sur Différent de, pour que la branche true signifie que ce client n'a pas encore de compte. Enregistrez.",
+        "note": "Enregistrez la condition pour continuer"
+      },
+      "create": {
+        "title": "Créer le client manquant",
+        "body": "Utilisez le + sous le IF : c'est sa branche true. Ajoutez createClient de Tutorial Support Desk, pour qu'elle s'exécute une fois pour chaque client non trouvé — et jamais pour un client trouvé.",
+        "note": "Ajoutez la méthode sous le IF pour continuer"
+      },
+      "username": {
+        "title": "Deux références, un champ",
+        "body": "Ouvrez le body de createClient et trouvez username. Survolez sa ligne et cliquez sur l'icône de référence, puis choisissez getCustomers, customers, (boucle i), firstName. Recommencez pour lastName. Deux références dans un même champ sont automatiquement placées dans une transformation — dépliez Informations sur les variables pour les voir listées en tant que VAR_0 et VAR_1, dans cet ordre. Joignez-les avec un espace dans le script, puis fermez la boîte de dialogue.",
+        "note": "Ajoutez les deux références, dépliez les variables, modifiez le script, puis fermez"
+      },
+      "changeHistory": {
+        "title": "Chaque modification, dans l'ordre",
+        "body": "Ouvrez ⋯ dans l'en-tête, puis Historique des modifications : chaque modification de cette session, la plus récente en premier. Cliquez sur une ligne et le canevas revient à ce moment ; les lignes plus récentes restent grisées jusqu'à votre prochaine modification, ce qui vous permet de revenir en avant. Le clavier fait de même, une étape à la fois. La liste n'est pas enregistrée avec le workflow. Contentez-vous de regarder pour l'instant — revenir en arrière ici annulerait les étapes du tutoriel lui-même.",
+        "note": "Ouvrez l'historique des modifications, puis continuez"
+      },
+      "versionHistory": {
+        "title": "Chaque enregistrement, conservé",
+        "body": "L'historique des modifications prend fin quand vous quittez l'éditeur ; l'historique des versions, non. Ouvrez ⋯, puis Historique des versions. Chaque enregistrement stocke une version sur le serveur — quand, par qui, et le commentaire saisi dans la boîte de dialogue d'enregistrement. Les versions listées ici sont des exemples de la façon dont ce workflow aurait pu évoluer ; le tutoriel lui-même n'enregistre jamais. Sur un vrai workflow, cliquer sur une version la charge sur le canevas sans toucher au serveur jusqu'à votre prochain enregistrement — ici, cela marque seulement la ligne. Le commentaire se modifie directement dans la ligne, et son menu ⋯ copie l'ID de l'instantané, télécharge la version comme modèle ou la supprime.",
+        "note": "Ouvrez l'historique des versions, puis continuez"
+      },
+      "testrun": {
+        "title": "L'exécuter, sans l'exécuter",
+        "body": "Appuyez sur lecture sur le nœud de départ et choisissez le mode débogage. L'exécution transmet ses lignes de journal aussi vite que le moteur les produit, et le canevas les rejoue à un rythme que vous pouvez suivre — un point parcourt le lien, puis l'étape qu'il alimente s'allume. Rien ne quitte le navigateur : les deux systèmes fictifs répondent à partir de données de test.",
+        "note": "Lancez l'exécution pour continuer"
+      },
+      "pause": {
+        "title": "Figer la relecture",
+        "body": "Les commandes de débogage se trouvent en haut à gauche, à côté des boutons de zoom. Pause arrête la relecture exactement là où elle en est — l'exécution elle-même continue en arrière-plan, ses lignes s'accumulent simplement derrière la pause. Le panneau des journaux déplie l'arbre jusqu'à l'élément où vous vous êtes arrêté, pour que vous voyiez où en était l'exécution.",
+        "note": "Mettez la relecture en pause pour continuer"
+      },
+      "step": {
+        "title": "Une ligne à la fois",
+        "body": "Le pas à pas applique exactement la ligne suivante en attente et reste en pause. Parcourez l'entrée dans la boucle, la recherche, le verdict du IF et la création, une pression à la fois : chaque pas déplace le jeton sur un seul élément, pour que vous voyiez l'ordre réellement suivi par le moteur plutôt que l'ordre dans lequel le graphe est dessiné.",
+        "note": "Avancez d'un pas pour continuer"
+      },
+      "iteration": {
+        "title": "Passer à une autre itération",
+        "body": "En pause dans une boucle, le nœud de boucle indique l'itération en cours. L'icône de saut fait défiler le reste de l'itération actuelle et se remet en pause au début de la suivante ; saisir un nombre dans le compteur vise plutôt cette itération. Observez le IF changer de verdict — l'un de ces clients a déjà un compte.",
+        "note": "Passez à l'itération suivante pour continuer"
+      },
+      "speed": {
+        "title": "Régler le rythme",
+        "body": "Le curseur ajuste chaque temps d'attente de la relecture, y compris celui déjà en cours. Le bouton Direct dans l'en-tête du panneau des journaux supprime complètement le rythme et affiche chaque ligne dès son arrivée — idéal pour une longue exécution dont seul le résultat vous intéresse, et la raison pour laquelle les commandes de débogage disparaissent tant qu'il est activé.",
+        "note": "Essayez le curseur, puis continuez"
+      },
+      "logs": {
+        "title": "Lire l'exécution",
+        "body": "C'est le même arbre que celui qui affiche les exécutions enregistrées. Une ligne de méthode s'ouvre sur sa requête et sa réponse, une ligne de boucle permet de parcourir ses itérations, une ligne IF indique la branche prise. Tout cela provient du graphe que vous avez construit — comparez la charge utile de createClient avec le script que vous avez écrit pour elle.",
+        "note": "Ouvrez une ligne, puis continuez"
+      },
+      "schedules": {
+        "title": "D'où un workflow tient son déclencheur",
+        "body": "Le graphe a fait ses preuves ; il lui faut maintenant une raison de s'exécuter. Cette raison, c'est une planification, et l'icône de calendrier dans l'en-tête est la liste des planifications de ce workflow — sans quitter l'éditeur. Le nombre à côté les compte, et le point indique leur état combiné : une exécution en cours, la dernière exécution a échoué, tout va bien, ou jamais exécuté. Ouvrez-la — elle est vide, car ce workflow n'en a encore aucune.",
+        "note": "Ouvrez le panneau des planifications pour continuer"
+      },
+      "schedule": {
+        "title": "Ajouter une planification",
+        "body": "Cliquez sur Créer une planification et renseignez trois éléments. Le titre nomme l'exécution partout où elle apparaît ensuite — la liste des planifications, les e-mails de notification, les journaux. Le mode débogage conserve la requête et la réponse complètes de chaque méthode, ce qui rend utile l'arbre des journaux que vous venez de lire ; laissez-le désactivé pour une tâche qui se déclenche chaque minute. L'expression cron définit quand elle s'exécute : saisissez-la, ou construisez-la avec les sélecteurs sous le champ et regardez l'expression suivre. Laissée vide, la planification est uniquement manuelle — elle s'exécute quand vous appuyez sur lecture, et jamais d'elle-même.",
+        "note": "Créez la planification pour continuer"
+      },
+      "scheduleCard": {
+        "title": "La planification, désormais",
+        "body": "Une carte par planification, avec tout ce qui la concerne sans quitter le canevas. L'anneau à gauche indique le résultat de la dernière exécution et sert aussi de démarrage manuel ; à côté figure le compte à rebours jusqu'au prochain déclenchement. Dépliez-la pour voir l'expression cron, le dernier succès et le dernier échec avec un lien vers leurs journaux, la durée habituelle d'une exécution, et l'URL de webhook qui la déclenche depuis l'extérieur. Derrière le menu ⋯ se trouvent les destinataires des notifications, les journaux de support et la suppression.",
+        "note": "Dépliez la carte, puis continuez"
+      },
+      "scheduleList": {
+        "title": "La même liste, pour chaque workflow",
+        "body": "Planifications, dans la barre latérale, donne la vue d'ensemble : toutes les planifications de cette instance, pas seulement celles de ce workflow. Les mêmes cartes, plus ce qui n'a de sens qu'entre workflows — recherche et tri, suppression groupée, destinataires de notification définis pour plusieurs à la fois, et les exécutions en cours de chacune en temps réel. Le panneau que vous venez d'utiliser est cette même page restreinte à un seul workflow ; rien de ce qui est défini dans l'un n'est à redéfinir dans l'autre. Ne suivez pas ce lien maintenant : cela quitterait l'éditeur, et le tutoriel avec.",
+        "note": "Rien à cliquer ici — continuez"
+      },
+      "summary": {
+        "title": "Voilà un workflow fonctionnel",
+        "body": "getCustomers liste tout le monde, la boucle les parcourt un par un, getClientByEmail interroge le second système sur le client en cours par référence, le IF ne laisse passer que les inconnus, et createClient remplit ses champs à partir du client parcouru. Méthodes, portée, références, transformations — toute intégration réelle repose sur ces quatre idées ; l'exécution de test sert à les vérifier, et la planification les exécute quand personne ne regarde. Rien n'a été enregistré ici, ni le graphe ni la planification ; construisez la même structure avec vos propres connecteurs.",
+        "note": "Connecteurs fictifs, donc rien à conserver"
+      }
+    },
+    "versionHistory": {
+      "samples": {
+        "username": "Joindre prénom et nom pour former le nom d'utilisateur du nouveau client",
+        "condition": "Ne créer que les clients qui n'existent pas encore",
+        "lookup": "Rechercher chaque client dans le système de support",
+        "customers": "Lire tous les clients depuis le CRM"
+      }
+    },
+    "sandbox": {
+      "unavailable": "Non disponible dans le tutoriel — cela nécessite une vraie planification. Essayez une fois votre workflow enregistré."
+    }
+  },
+  "checklist": {
+    "title": "Configuration",
+    "done": "{{count}} sur {{total}} terminées",
+    "pill": "Configuration {{count}}/{{total}}",
+    "paused": "Visite en pause · reprendre",
+    "dismissTitle": "Masquer la liste de configuration ?",
+    "dismissBody": "Elle ne réapparaîtra pas. Vous pourrez toujours relancer la visite depuis le menu Aide, ou appuyer sur Ctrl + K et saisir \"help onboarding\".",
+    "theme": {
+      "title": "Choisir un thème",
+      "detail": "Clair, sombre ou selon l'appareil."
+    },
+    "palette": {
+      "title": "Découvrir la palette de commandes",
+      "detail": "Ctrl + K mène à chaque écran."
+    },
+    "invoker": {
+      "title": "Ajouter votre première définition d'API",
+      "detail": "Importez une description ou rédigez-en une."
+    },
+    "connector": {
+      "title": "Créer un connecteur",
+      "detail": "Définition d'API, URL et identifiants."
+    },
+    "license": {
+      "title": "Activer une licence",
+      "detail": "Facultatif — augmente votre limite mensuelle."
+    }
+  }
+}

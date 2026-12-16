@@ -1,0 +1,271 @@
+{
+  "question": {
+    "confirmation": {
+      "delete": "Vuoi davvero eliminare «{{value}}»?"
+    }
+  },
+  "menu": {
+    "dashboard": "Dashboard",
+    "connectors": "Connettori",
+    "connections": "Workflow",
+    "schedules": "Pianificazioni",
+    "usersAccess": "Utenti e accessi",
+    "users": "Utenti",
+    "groups": "Ruoli",
+    "ldapCheck": "Verifica LDAP",
+    "configurations": "Configurazioni",
+    "invokers": "Definizioni API",
+    "connectionTemplates": "Modelli di workflow",
+    "dataAggregator": "Aggregatori di dati",
+    "globalVariables": "Variabili globali",
+    "notificationTemplates": "Modelli di notifica",
+    "categories": "Categorie",
+    "supportFiles": "File di supporto",
+    "licenseSystem": "Licenza e sistema",
+    "licenseManagement": "Gestione licenza",
+    "updateAssistant": "Assistente di aggiornamento",
+    "systemCheck": "Verifica di sistema",
+    "config": "Configurazione di sistema",
+    "ui": "UI",
+    "backToMain": "Indietro"
+  },
+  "commandPalette": {
+    "placeholder": "Digita un comando...",
+    "placeholderShort": "Comando...",
+    "noResults": "Nessun risultato trovato",
+    "groups": {
+      "workflow": "Workflow",
+      "recent": "Recenti",
+      "navigate": "Naviga",
+      "create": "Crea",
+      "manage": "Gestisci",
+      "system": "Sistema",
+      "general": "Generale"
+    },
+    "descriptions": {
+      "create": "Crea una nuova voce",
+      "update": "Aggiorna una voce esistente",
+      "delete": "Elimina una voce",
+      "find": "Apri o visualizza una voce",
+      "list": "Apri l'elenco delle voci",
+      "login": "Cambia il ruolo attuale",
+      "system": "Azioni di sistema",
+      "checkLicense": "Controlla la licenza e l'uso delle operazioni API",
+      "updateSystemConfig": "Aggiorna la configurazione dell'applicazione su disco",
+      "changeTheme": "Cambia il tema dell'applicazione",
+      "uploadTemplate": "Carica un file di modello di workflow",
+      "downloadTemplate": "Scarica un file di modello di workflow",
+      "uploadInvoker": "Carica un file di definizione API",
+      "installOnlineInvokers": "Installa definizioni API dal repository online di OpenCelium",
+      "downloadInvoker": "Scarica un file di definizione API",
+      "systemCheck": "Apri la pagina di verifica del sistema",
+      "ldapCheck": "Apri la pagina di verifica della connessione LDAP",
+      "workflow": "Cerca nel workflow attuale",
+      "help": "Visualizza tutti i comandi",
+      "onboarding": "Riavvia il tour di configurazione",
+      "workflowTutorial": "Rivedi il tutorial del workflow",
+      "dashboardTour": "Rivedi il tour della dashboard",
+      "changelog": "Apri il registro delle modifiche"
+    },
+    "footer": {
+      "select": "Seleziona",
+      "autocomplete": "Completa",
+      "navigate": "Naviga",
+      "close": "Chiudi"
+    },
+    "help": {
+      "title": "Riferimento comandi",
+      "subtitle": "Tutto ciò che puoi fare dalla palette dei comandi.",
+      "keyboardTitle": "Tastiera",
+      "empty": "Nessun comando disponibile",
+      "searchPlaceholder": "Cerca comandi...",
+      "noResults": "Nessun comando corrisponde a «{{query}}»",
+      "shortcuts": {
+        "open": "Apri la palette dei comandi",
+        "clearScope": "Esci da un ambito bloccato (input vuoto)"
+      }
+    }
+  },
+  "sidebar": {
+    "expand": "Espandi barra laterale",
+    "collapse": "Comprimi barra laterale",
+    "logout": "Esci",
+    "confirmLogout": {
+      "title": "Esci",
+      "message": "Vuoi davvero uscire?"
+    }
+  },
+  "footer": {
+    "copyright": "© Copyright {{year}} <1>OpenCelium GmbH</1> | versione {{version}}",
+    "copyrightMobile": "© {{year}} | versione {{version}}",
+    "docsLink": "Documentazione",
+    "gitLink": "GitHub",
+    "landingPageLink": "Sito web di OpenCelium",
+    "servicePortalLink": "Service Portal"
+  },
+  "topbar": {
+    "changeLanguage": "Cambia lingua",
+    "notifications": "Notifiche",
+    "switchToAdminMenu": "Passa al menu di amministrazione (Alt+M)",
+    "switchToMainMenu": "Passa al menu principale (Alt+M)",
+    "profile": "Profilo",
+    "createWorkflow": "Crea workflow",
+    "createWorkflowHint": "Crea workflow (Alt+W)",
+    "docs": "Documentazione",
+    "help": "Aiuto",
+    "startOnboardingTour": "Avvia il tour di onboarding",
+    "startDashboardTour": "Avvia il tour della dashboard",
+    "servicePortal": "Service Portal",
+    "account": "Account e impostazioni",
+    "adminMenu": "Passa al menu di amministrazione",
+    "mainMenu": "Passa al menu principale",
+    "startWorkflowTutorial": "Avvia il tutorial del workflow",
+    "changelog": "Registro delle modifiche"
+  },
+  "newFeature": {
+    "label": "Novità",
+    "gotIt": "Ho capito",
+    "workflowTemplateJsonEdit": {
+      "description": "Ora i modelli di workflow si possono modificare direttamente come JSON dall'elenco dei modelli."
+    },
+    "enhancementScriptSandbox": {
+      "description": "Esegui uno script di trasformazione nel browser su un input di esempio prima di salvarlo."
+    },
+    "workflowReferenceOperations": {
+      "description": "Ora i riferimenti possono applicare operazioni alla risposta: qualsiasi proprietà (*), tutti i nomi delle chiavi, l'ultimo elemento dell'array e il numero di elementi. Digita la sintassi di un'operazione per passare direttamente a essa."
+    },
+    "workflowConnectorHttpMethod": {
+      "title": "Cambia metodo HTTP",
+      "description": "Ora il metodo HTTP si può cambiare anche per i metodi dei connettori, non solo per i passi di richiesta HTTP e webhook."
+    },
+    "workflowHeaderUserActions": {
+      "description": "Lingua, aiuto con il tutorial del workflow, cambio di menu e il tuo profilo sono ora disponibili direttamente nell'intestazione dell'editor."
+    },
+    "workflowTestMethod": {
+      "title": "Prova richiesta",
+      "description": "Invia questo metodo da solo, con i valori per i suoi riferimenti ai metodi precedenti, senza eseguire l'intero workflow. Chiama l'API reale con le credenziali del connettore; non viene salvato nulla."
+    },
+    "workflowProblems": {
+      "title": "Verifica automatica del workflow",
+      "description": "Ora il workflow viene verificato mentre lo modifichi. Errori e avvisi vengono contati qui; fai clic per vedere tutti i problemi e passare al passo in cui si trovano."
+    },
+    "sidebarBackToMainMenu": {
+      "title": "Torna al menu principale",
+      "description": "Indietro ti riporta al menu principale, sulla pagina che vi avevi aperto per ultima. Anche Alt+M passa da un menu all'altro."
+    },
+    "changelog": {
+      "title": "Registro delle modifiche",
+      "description": "Scopri cosa è cambiato in ogni versione di OpenCelium: prima la versione attuale, sotto quelle precedenti. Lo trovi nel menu Aiuto."
+    },
+    "globalVariables": {
+      "title": "Variabili globali",
+      "description": "Definisci un valore una sola volta e fai riferimento a esso in qualsiasi workflow, connettore o notifica: costanti, valori aggiornati dai workflow e script riutilizzabili."
+    }
+  },
+  "user": {
+    "unknown": "Utente sconosciuto"
+  },
+  "actions": {
+    "prev": "Indietro",
+    "submit": "Invia",
+    "next": "Avanti",
+    "ctrlEnterHint": "Scorciatoia: Ctrl+Invio",
+    "cmdEnterHint": "Scorciatoia: ⌘+Invio",
+    "create": "Crea",
+    "view": "Visualizza",
+    "download": "Scarica",
+    "edit": "Modifica",
+    "delete": "Elimina"
+  },
+  "docs": {
+    "tooltip": "Apri la documentazione"
+  },
+  "copy": {
+    "tooltip": "Copia negli appunti",
+    "empty": "Niente da copiare",
+    "success": "Copiato negli appunti",
+    "failed": "Impossibile copiare negli appunti"
+  },
+  "field": {
+    "required": "Campo obbligatorio"
+  },
+  "credentialEditor": {
+    "updateWithoutMasterPassword": "Puoi salvare senza inserire la password principale: verranno aggiornati solo i dati generali. Per modificare le credenziali richieste, inserisci prima la password principale.",
+    "masterPasswordNotConfigured": "Puoi salvare senza password principale: verranno aggiornati solo i dati generali. Per modificare le credenziali richieste, chiedi a un amministratore di impostare opencelium.connector.master-password in /backend/src/main/resources/application.yml e di riavviare il backend."
+  },
+  "hintLabel": "Suggerimento",
+  "importantLabel": "Importante",
+  "errorBoundary": {
+    "retry": "Riprova",
+    "reload": "Ricarica la pagina",
+    "app": {
+      "title": "Si è verificato un problema",
+      "subtitle": "Si è verificato un errore imprevisto nell'applicazione. Puoi riprovare o ricaricare la pagina."
+    },
+    "page": {
+      "title": "Si è verificato un problema in questa pagina",
+      "subtitle": "Si è verificato un errore imprevisto durante la visualizzazione di questa pagina. Il resto dell'app è ancora disponibile."
+    },
+    "widget": {
+      "title": "Impossibile caricare questa sezione",
+      "subtitle": "Qui si è verificato un errore imprevisto. Il resto della pagina funziona ancora."
+    }
+  },
+  "notFound": {
+    "code": "404",
+    "title": "Pagina non trovata",
+    "subtitle": "La pagina che cerchi non esiste o potrebbe essere stata spostata.",
+    "goBack": "Torna indietro",
+    "goHome": "Vai alla dashboard",
+    "entity": "Questo elemento non è stato trovato. Potrebbe essere stato eliminato."
+  },
+  "accessDenied": {
+    "title": "Accesso negato",
+    "subtitle": "Non hai l'autorizzazione per eseguire questa azione."
+  },
+  "dialog": {
+    "maximize": "Ingrandisci",
+    "restore": "Ripristina"
+  },
+  "list": {
+    "backToList": "Torna all'elenco",
+    "searchPlaceholder": "Cerca...",
+    "empty": "Nessun dato",
+    "actions": "Azioni",
+    "manage": "Gestisci i tuoi elementi: {{name}}",
+    "deleteSelected": "Elimina selezionati ({{count}})",
+    "deleteSelectedSuccess": "{{count}} voci eliminate correttamente",
+    "deleteSelectedSuccess_one": "{{count}} voce eliminata correttamente",
+    "deleteSelectedSuccess_many": "{{count}} voci eliminate correttamente",
+    "filtersTooltip": "Filtri",
+    "expandRow": "Mostra esecuzioni",
+    "collapseRow": "Nascondi esecuzioni",
+    "confirmDelete": {
+      "title": "Elimina",
+      "message": "Vuoi davvero eliminare questo elemento ({{name}})?",
+      "bulkMessage": "Eliminare {{count}} voci selezionate?",
+      "bulkMessage_one": "Eliminare {{count}} voce selezionata?",
+      "bulkMessage_many": "Eliminare {{count}} voci selezionate?"
+    }
+  },
+  "onlineFeature": {
+    "offline": "Nessuna connessione a Internet. Riconnettiti per usare i servizi online.",
+    "syncDisabled": "I servizi online sono disattivati nella configurazione di sistema.",
+    "portalUnreachable": "Il Service Portal non è raggiungibile da questo server. Controlla le impostazioni del portale e il relativo token di accesso."
+  },
+  "jsonEditor": {
+    "reset": "Reimposta",
+    "cancel": "Annulla",
+    "apply": "Applica",
+    "forceApply": "Forza applicazione",
+    "syntaxError": "JSON non valido: {{reason}}",
+    "discard": {
+      "title": "Annullare le modifiche JSON?",
+      "message": "Le modifiche JSON non salvate andranno perse."
+    },
+    "mode": {
+      "tree": "Albero",
+      "raw": "Testo"
+    }
+  }
+}

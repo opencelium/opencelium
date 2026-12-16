@@ -1,0 +1,56 @@
+{
+  "title": "Errore",
+  "api": {
+    "unauthorized": "La tua sessione è scaduta. Accedi di nuovo.",
+    "forbidden": "Non hai l'autorizzazione per eseguire questa azione.",
+    "unknown": "Si è verificato un errore imprevisto. Riprova.",
+    "validation": "La richiesta è stata rifiutata perché non valida. Controlla i dati inseriti.",
+    "notFound": "La risorsa richiesta non è stata trovata.",
+    "default": "Si è verificato un errore imprevisto. Riprova.",
+    "unknownError": "Si è verificato un errore imprevisto. Riprova.",
+    "CATEGORY_NOT_FOUND": "Questa categoria non è stata trovata. Potrebbe essere già stata eliminata.",
+    "socketDisconnected": "Connessione live persa. Le metriche non vengono più aggiornate.",
+    "login": {
+      "network": "Impossibile raggiungere il server. Riprova.",
+      "invalidCredentials": "Email/nome utente o password non validi",
+      "failed": "Accesso non riuscito",
+      "sessionLoadFailed": "Hai effettuato l'accesso, ma non è stato possibile caricare il tuo account. Riprova."
+    },
+    "forgotPassword": {
+      "emailNotExists": "Nessun account è registrato con questo indirizzo email.",
+      "tooManyAttempts": "Troppi tentativi. Riprova più tardi.",
+      "emailRecoveryFailed": "C'è un problema con la configurazione email. Per motivi di sicurezza, il messaggio di errore dettagliato è stato scritto nei log di OpenCelium. Consulta i log per maggiori informazioni.",
+      "network": "Impossibile raggiungere il server. Riprova.",
+      "failed": "Impossibile inviare l'email di recupero. Riprova."
+    },
+    "setPassword": {
+      "network": "Impossibile raggiungere il server. Riprova.",
+      "failed": "Impossibile reimpostare la password. Riprova."
+    },
+    "operation": {
+      "load": "Impossibile caricare: {{resource}}",
+      "create": "Impossibile creare: {{resource}}",
+      "update": "Impossibile aggiornare: {{resource}}",
+      "delete": "Impossibile eliminare: {{resource}}",
+      "request": "Richiesta a {{resource}} non riuscita"
+    },
+    "invokerRepository": {
+      "offline": "Nessuna connessione a Internet. Riconnettiti per installare le definizioni API dal repository online.",
+      "syncDisabled": "I servizi online sono disattivati nella configurazione di sistema, quindi non è possibile installare definizioni API dal repository online.",
+      "unavailable": "Il server OpenCelium non è riuscito a raggiungere il repository online delle definizioni API. Controlla la connessione a Internet del server e riprova.",
+      "serverUnreachable": "Impossibile raggiungere il server OpenCelium. Riprova."
+    }
+  },
+  "field": {
+    "required": "Campo obbligatorio",
+    "minLength": "Minimo {{min}} caratteri",
+    "maxLength": "Massimo {{max}} caratteri",
+    "invalidEmail": "Email non valida",
+    "mustNumber": "Deve essere un numero",
+    "mustFile": "Deve essere un file",
+    "fileTooLarge": "Il file è troppo grande (max {{max}} byte)",
+    "failedAsyncOptions": "Impossibile caricare le opzioni"
+  },
+  "showMore": "Mostra di più",
+  "showLess": "Mostra meno"
+}

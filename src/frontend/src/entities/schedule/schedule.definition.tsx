@@ -4,6 +4,9 @@ import scheduleWizardImage from '@/assets/images/wizard/schedule.svg'
 import {createEntityCommands} from "@/engine/entity/command/createEntityCommands.tsx";
 import en from "@entities/schedule/i18n/en.json";
 import de from "@entities/schedule/i18n/de.json";
+import es from "@entities/schedule/i18n/es.json";
+import fr from "@entities/schedule/i18n/fr.json";
+import it from "@entities/schedule/i18n/it.json";
 import {resolveScheduleConnectionTitles} from "@entities/schedule/command/resolvers/resolveScheduleNames.ts";
 import {store} from "@app/store/store.ts";
 import {i18n} from "@shared/i18n/config/i18n.ts";
@@ -218,6 +221,9 @@ export const scheduleDefinition: EntityDefinition = {
     i18n: {
         en,
         de,
+        es,
+        fr,
+        it,
     },
 
     /* ===============================

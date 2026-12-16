@@ -1,0 +1,19 @@
+{
+  "masterPassword": {
+    "input": {
+      "label": "Password principale",
+      "info": {
+        "title": "Password principale",
+        "content": "La password principale decifra le credenziali memorizzate di questo connettore. Viene impostata da un amministratore in application.yml (opencelium.connector.master-password)."
+      }
+    },
+    "button": {
+      "label": "invia"
+    },
+    "error": {
+      "MASTER_PASSWORD_WRONG": "Password principale non valida",
+      "default": "Errore sconosciuto",
+      "nonAsciiError": "La password contiene caratteri <1>non ASCII</1>!"
+    }
+  }
+}

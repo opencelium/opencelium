@@ -3,6 +3,9 @@ import {ConnectorWizardImage} from "@entities/connector/ui/ConnectorWizardImage"
 import {createEntityCommands} from "@/engine/entity/command/createEntityCommands.tsx";
 import en from "@entities/connector/i18n/en.json";
 import de from "@entities/connector/i18n/de.json";
+import es from "@entities/connector/i18n/es.json";
+import fr from "@entities/connector/i18n/fr.json";
+import it from "@entities/connector/i18n/it.json";
 import {resolveConnectorTitles} from "@entities/connector/command/resolvers/resolveConnectorTitles.ts";
 import type {Connector, ConnectorUpdateDto} from "@entities/connector/model/types.ts";
 import {store} from "@app/store/store.ts";
@@ -160,6 +163,9 @@ export const connectorDefinition: EntityDefinition = {
     i18n: {
         en,
         de,
+        es,
+        fr,
+        it,
     },
     api: {
         baseUrl: '/connector',

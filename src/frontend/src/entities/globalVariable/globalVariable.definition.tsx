@@ -5,6 +5,9 @@ import { i18n } from '@shared/i18n/config/i18n.ts'
 import { TruncatedTextCell } from '@shared/table/TruncatedTextCell'
 import en from '@entities/globalVariable/i18n/en.json'
 import de from '@entities/globalVariable/i18n/de.json'
+import es from '@entities/globalVariable/i18n/es.json'
+import fr from '@entities/globalVariable/i18n/fr.json'
+import it from '@entities/globalVariable/i18n/it.json'
 import { GLOBAL_VARIABLE_ENTITY as baseKey, GLOBAL_VARIABLE_PATH } from './globalVariable.constants'
 import {
     DEFAULT_BUSY_POLICY,
@@ -89,7 +92,7 @@ export const globalVariableDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     // Field validators don't see sibling values, and whether a blank value is allowed depends on `secret`.
     crossValidations: [

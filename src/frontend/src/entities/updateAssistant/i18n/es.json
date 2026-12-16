@@ -1,0 +1,185 @@
+{
+  "installationCheck": {
+    "unavailable": "El asistente de actualización no está disponible para el tipo de instalación \"{{type}}\". Revisa el archivo application.yml en el servidor."
+  },
+  "fields": {
+    "systemHealth": {
+      "label": "Estado del sistema"
+    },
+    "updateMode": {
+      "label": "Modo de actualización",
+      "options": {
+        "online": "En línea",
+        "offline": "Sin conexión"
+      }
+    },
+    "versionsDisplay": {
+      "label": "Versiones"
+    },
+    "file": {
+      "label": "Paquete de actualización",
+      "hint": "Sube un paquete de actualización sin conexión (.zip)"
+    },
+    "runUpdateAction": {
+      "label": "Ejecutar actualización"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "view": {
+        "header": "Asistente de actualización",
+        "subheader": "Gestiona el estado del sistema y aplica actualizaciones"
+      }
+    },
+    "steps": {
+      "system-check": {
+        "header": "Comprobación del sistema",
+        "subheader": "Revisa el estado actual de todos los componentes del sistema"
+      },
+      "available-updates": {
+        "header": "Actualizaciones disponibles",
+        "subheader": "Explora paquetes de actualización en línea o sin conexión"
+      },
+      "update-process": {
+        "header": "Aplicar actualización",
+        "subheader": "Ejecuta la actualización del sistema",
+        "actions": {
+          "runUpdate": "Actualizar OpenCelium"
+        }
+      }
+    },
+    "recommendations": {
+      "1": "Comprueba el estado del sistema antes de aplicar actualizaciones",
+      "2": "Haz una copia de seguridad de los datos antes de iniciar una actualización"
+    }
+  },
+  "health": {
+    "groups": {
+      "required": "Obligatorios",
+      "optional": "Opcionales"
+    },
+    "columns": {
+      "component": "Servicio",
+      "status": "Estado"
+    },
+    "status": {
+      "UP": "Operativo",
+      "DOWN": "Caído",
+      "UNKNOWN": "Desconocido"
+    },
+    "components": {
+      "email": "Correo electrónico",
+      "mariaDB": "MariaDB",
+      "mongoDB": "MongoDB",
+      "opencelium": "OpenCelium",
+      "os": "Sistema operativo",
+      "polyglot": "Motor de scripts (Polyglot)"
+    },
+    "hint": "No olvides <1>crear una copia de seguridad del sistema</1> antes de iniciar la actualización."
+  },
+  "validation": {
+    "requiredComponentsDown": "Uno o varios componentes obligatorios no están operativos. Todos los servicios obligatorios deben estar en ejecución para poder continuar con la actualización.",
+    "versionNotSelected": "Selecciona una versión para continuar con la actualización."
+  },
+  "availableUpdates": {
+    "title": "Actualizaciones disponibles",
+    "installed": "Instalada:",
+    "guideLink": "Cómo realizar una actualización",
+    "onlineVersionsTitle": "Versiones disponibles",
+    "selectableHint": "Solo se pueden seleccionar versiones posteriores a la {{version}}",
+    "modes": {
+      "online": {
+        "title": "En línea",
+        "description": "Obtén las versiones del servidor de actualizaciones. Requiere acceso a internet."
+      },
+      "offline": {
+        "title": "Sin conexión",
+        "description": "Sube un paquete (.zip) para sistemas aislados o con acceso restringido."
+      }
+    },
+    "offline": {
+      "download": {
+        "title": "Descarga el paquete sin conexión",
+        "description": "Obtén el .zip de tu versión de destino en packagecloud.",
+        "action": "Abrir packagecloud"
+      },
+      "upload": {
+        "title": "Súbelo aquí",
+        "description": "Cada paquete se valida antes de que se pueda seleccionar su versión.",
+        "dropLabel": "Arrastra y suelta tu paquete aquí",
+        "or": "o",
+        "browse": "Examinar archivos",
+        "accepted": "Formato admitido: .zip · un paquete cada vez",
+        "more": "Subir más paquetes",
+        "moreDrop": "— o suelta aquí un archivo .zip"
+      },
+      "packages": {
+        "title": "Paquetes subidos"
+      }
+    },
+    "status": {
+      "selectVersion": "Selecciona una versión para continuar.",
+      "uploadPackage": "Sube un paquete para continuar.",
+      "selectPackage": "Selecciona un paquete para continuar.",
+      "ready": "Listo para instalar la versión {{version}}.",
+      "switchToOffline": "Cambia al modo sin conexión para continuar."
+    }
+  },
+  "versions": {
+    "columns": {
+      "select": "Seleccionar",
+      "name": "Versión",
+      "status": "Estado",
+      "changelog": "Registro de cambios",
+      "action": "Acción"
+    },
+    "status": {
+      "old": "Obsoleta",
+      "current": "Actual",
+      "available": "Disponible"
+    },
+    "empty": "No hay versiones disponibles",
+    "actions": {
+      "delete": "Eliminar versión",
+      "deleteConfirm": {
+        "title": "Eliminar la versión {{version}}",
+        "message": "¿Seguro que quieres eliminar la versión {{version}}? Esta acción no se puede deshacer.",
+        "confirm": "Eliminar",
+        "cancel": "Cancelar"
+      },
+      "deleteSuccess": "La versión {{version}} se ha eliminado correctamente"
+    },
+    "upload": {
+      "button": "Subir paquete",
+      "success": "Paquete subido correctamente",
+      "error": "No se ha podido subir el paquete",
+      "uploading": "Subiendo {{fileName}}: {{progress}} %",
+      "cancel": "Cancelar",
+      "invalidType": "El paquete sin conexión debe ser un archivo .zip.",
+      "tooLarge": "El paquete sin conexión no puede superar 1 GB."
+    },
+    "onlineUnavailable": {
+      "title": "Las actualizaciones en línea no están disponibles",
+      "switchToOffline": "Usar un paquete sin conexión"
+    }
+  },
+  "update": {
+    "confirmRun": {
+      "title": "Ejecutar actualización",
+      "message": "¿Seguro que quieres actualizar OpenCelium a la versión {{version}}? La aplicación se reiniciará y se cerrará tu sesión automáticamente en cuanto empiece la actualización.",
+      "confirm": "Ejecutar actualización",
+      "cancel": "Cancelar"
+    },
+    "successTitle": "Actualización iniciada",
+    "success": "La actualización de OpenCelium a la versión {{version}} se ha iniciado correctamente.",
+    "successLogoutNotice": "Para que la actualización surta efecto, se cerrará tu sesión automáticamente en {{count}} segundos.",
+    "successLogoutNotice_one": "Para que la actualización surta efecto, se cerrará tu sesión automáticamente en {{count}} segundo.",
+    "successLogoutNotice_many": "Para que la actualización surta efecto, se cerrará tu sesión automáticamente en {{count}} segundos.",
+    "hint": "Borra la caché del navegador después de la actualización."
+  },
+  "changelog": {
+    "title": "Registro de cambios de la {{version}}",
+    "close": "Cerrar",
+    "error": "No se ha podido cargar el registro de cambios"
+  }
+}

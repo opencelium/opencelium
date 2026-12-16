@@ -6,6 +6,9 @@ import { useCommandPaletteUIStore } from '@widgets/CommandPalette/command-palett
 import { i18n } from '@shared/i18n/config/i18n'
 import en from '@entities/systemCheck/i18n/en.json'
 import de from '@entities/systemCheck/i18n/de.json'
+import es from '@entities/systemCheck/i18n/es.json'
+import fr from '@entities/systemCheck/i18n/fr.json'
+import it from '@entities/systemCheck/i18n/it.json'
 import type { HealthStatus, SystemHealth } from '@entities/updateAssistant/model/types'
 import { TruncatedTextCell } from '@shared/table/TruncatedTextCell'
 
@@ -124,7 +127,7 @@ export const systemCheckDefinition: EntityDefinition = {
         searchable: false,
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     api: { baseUrl: '/actuator', identifierField: 'key' },
 

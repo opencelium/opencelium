@@ -9,6 +9,9 @@ import type {User, UserUpdateDto} from "@entities/user/model/types.ts";
 import {i18n} from "@shared/i18n/config/i18n.ts";
 import en from './i18n/en.json';
 import de from './i18n/de.json';
+import es from './i18n/es.json';
+import fr from './i18n/fr.json';
+import it from './i18n/it.json';
 import {USER_TAG} from "@entities/user/api/user.tags.ts";
 import {TotpToggle} from "@entities/user/ui/TotpToggle.tsx";
 import {PasswordResetLinkAction} from "@entities/user/ui/PasswordResetLinkAction";
@@ -110,6 +113,9 @@ export const userDefinition: EntityDefinition = {
     i18n: {
         en,
         de,
+        es,
+        fr,
+        it,
     },
     crossValidations: [
         {

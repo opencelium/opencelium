@@ -1,0 +1,19 @@
+{
+  "masterPassword": {
+    "input": {
+      "label": "Contraseña maestra",
+      "info": {
+        "title": "Contraseña maestra",
+        "content": "La contraseña maestra descifra las credenciales almacenadas de este conector. La establece un administrador en application.yml (opencelium.connector.master-password)."
+      }
+    },
+    "button": {
+      "label": "Enviar"
+    },
+    "error": {
+      "MASTER_PASSWORD_WRONG": "Contraseña maestra no válida",
+      "default": "Error desconocido",
+      "nonAsciiError": "¡La contraseña contiene caracteres <1>no ASCII</1>!"
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "fields": {
+    "theme": {
+      "label": "Tema"
+    },
+    "commandNode": {
+      "label": "Visualizzazione della palette dei comandi"
+    }
+  },
+  "wizard": {
+    "steps": {
+      "theme": {
+        "header": "Tema",
+        "subheader": "Scegli tra l'aspetto chiaro e quello scuro per l'intera applicazione."
+      },
+      "commander": {
+        "header": "Palette dei comandi",
+        "subheader": "Cerca, naviga ed esegui azioni con la tastiera — aprila con Ctrl + K."
+      }
+    },
+    "modes": {
+      "update": {
+        "header": "Impostazioni dell'interfaccia",
+        "subheader": "Qui puoi aggiornare le configurazioni dell'interfaccia utente, come menu, palette dei comandi ed editor dei workflow.",
+        "successMessage": "Impostazioni dell'interfaccia aggiornate"
+      }
+    }
+  },
+  "messages": {
+    "themeUpdated": "Tema aggiornato",
+    "commandModeUpdated": "Visualizzazione della palette dei comandi aggiornata"
+  },
+  "customTheme": {
+    "title": "Tema personalizzato",
+    "description": "Scegli i tuoi quattro colori principali: primario, accento, tono neutro e barra laterale. Da questi viene generato un tema completo chiaro e scuro, applicato a tutti gli utenti; chi ha scelto un proprio tema lo mantiene.",
+    "primary": "Colore primario",
+    "accent": "Colore d'accento",
+    "neutral": "Tono neutro",
+    "sidebar": "Colore della barra laterale",
+    "remove": "Rimuovi tema personalizzato",
+    "removed": "Tema personalizzato rimosso"
+  },
+  "systemTheme": {
+    "save": "Applica a tutti gli utenti",
+    "reset": "Ripristina tema di sistema",
+    "use": "Usa tema di sistema",
+    "saved": "Tema di sistema salvato per tutti gli utenti",
+    "saveFailed": "Impossibile salvare il tema di sistema",
+    "removed": "Tema di sistema ripristinato",
+    "resetFailed": "Impossibile ripristinare il tema di sistema",
+    "personalOverride": "Stai visualizzando un tuo tema personale, che nasconde il tema di sistema in questa schermata. Gli altri utenti continuano a vedere il tema di sistema.",
+    "confirmReset": {
+      "title": "Ripristinare il tema di sistema?",
+      "message": "I colori salvati vengono eliminati e tutti gli utenti tornano al tema predefinito. Gli utenti con un tema personale non sono interessati."
+    }
+  },
+  "systemLogo": {
+    "title": "Logo dell'applicazione",
+    "description": "Sostituisci il logo di OpenCelium con il tuo per tutti gli utenti. Viene mostrato nel menu di navigazione e nella schermata di accesso, quindi gli utenti lo vedono prima di accedere.",
+    "hint": "PNG o JPG, fino a 10 MB. Un logo largo su sfondo trasparente è l'ideale: lo stesso file viene mostrato sia nel tema chiaro sia in quello scuro.",
+    "usingDefault": "Nessun logo caricato: tutti gli utenti vedono il logo predefinito di OpenCelium.",
+    "upload": "Carica logo",
+    "replace": "Sostituisci logo",
+    "remove": "Ripristina logo predefinito",
+    "saved": "Logo salvato per tutti gli utenti",
+    "saveFailed": "Impossibile caricare il logo",
+    "removed": "Logo predefinito ripristinato",
+    "removeFailed": "Impossibile ripristinare il logo",
+    "invalidType": "Il logo deve essere un file PNG o JPG (.png, .jpg, .jpeg)",
+    "tooLarge": "Il logo deve essere inferiore a 10 MB",
+    "confirmRemove": {
+      "title": "Ripristinare il logo predefinito?",
+      "message": "Il logo caricato viene eliminato e tutti gli utenti vedono di nuovo il logo di OpenCelium."
+    },
+    "crop": {
+      "title": "Ritaglia logo",
+      "zoom": "Zoom",
+      "cancel": "Annulla",
+      "apply": "Applica ritaglio",
+      "instruction": "Sposta la cornice per ritagliare l'area intorno al logo"
+    }
+  }
+}

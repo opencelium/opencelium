@@ -1,0 +1,286 @@
+{
+  "list": {
+    "title": "Planifications",
+    "subTitle": "Les planifications déterminent quand certains workflows sont exécutés, selon un calendrier défini ou à partir de déclencheurs. Le nombre sous un cercle d'état est un compte à rebours jusqu'à son prochain déclenchement cron.<legend>Légende des états : <legendRunning>En cours</legendRunning><legendSucceeded>Dernière exécution réussie</legendSucceeded><legendFailed>Dernière exécution échouée</legendFailed><legendNone>Ni cron ni historique d'exécution</legendNone></legend>",
+    "searchPlaceholder": "Rechercher par nom de workflow",
+    "columns": {
+      "executions": "Exécutions",
+      "status": "Statut",
+      "connection": "Workflow",
+      "cronExp": "Planification",
+      "lastSuccessExecution": "Dernier succès",
+      "lastFailExecution": "Dernier échec",
+      "lastDuration": "Durée moy.",
+      "debugMode": "Mode débogage",
+      "webhook": "Webhook"
+    },
+    "noExecutions": "Aucune exécution en cours",
+    "confirmDelete": {
+      "message": "Voulez-vous vraiment supprimer cette planification ?"
+    }
+  },
+  "webhook": {
+    "copied": "URL du webhook copiée dans le presse-papiers",
+    "copyTooltip": "Copier l'URL du webhook",
+    "createTooltip": "Générer l'URL du webhook",
+    "created": "URL du webhook générée",
+    "deleteTooltip": "Supprimer le webhook",
+    "deleted": "Webhook supprimé",
+    "confirmDelete": {
+      "title": "Supprimer le webhook ?",
+      "message": "L'URL du webhook cessera immédiatement de fonctionner. Cette action est irréversible."
+    }
+  },
+  "start": {
+    "tooltip": "Lancer l'exécution",
+    "success": "Exécution de la planification lancée",
+    "error": {
+      "concurrentForbidden": "Une autre planification de ce workflow est déjà en cours d'exécution. Attendez qu'elle se termine avant de lancer celle-ci.",
+      "failed": "Impossible de lancer l'exécution de la planification",
+      "busy": "Le workflow est encore en cours d'exécution et ne redémarre pas maintenant. {{detail}}"
+    }
+  },
+  "terminate": {
+    "tooltip": "Arrêter l'exécution",
+    "success": "Exécution de la planification arrêtée"
+  },
+  "notifications": {
+    "tooltip": "Notifications",
+    "dialogTitle": "Notifications",
+    "subtitle": "Définissez qui est notifié lorsque cette planification s'exécute.",
+    "addButton": "Ajouter une notification",
+    "empty": "Aucune notification pour l'instant.",
+    "close": "Fermer",
+    "cancel": "Annuler",
+    "unnamedItem": "Notification sans titre",
+    "deleteTooltip": "Supprimer la notification",
+    "aggregatorHint": "Les agrégateurs de données ne peuvent être utilisés qu'avec les notifications « Après une exécution réussie ».",
+    "created": "Notification créée",
+    "updated": "Notification mise à jour",
+    "deleted": "Notification supprimée",
+    "fields": {
+      "name": "Nom",
+      "eventType": "Type d'événement",
+      "notificationType": "Type de notification",
+      "template": "Modèle",
+      "recipients": "Destinataires",
+      "webhookUrl": "URL du webhook"
+    },
+    "eventTypeOptions": {
+      "pre": "Avant l'exécution",
+      "post": "Après une exécution réussie",
+      "alert": "En cas d'échec"
+    },
+    "actions": {
+      "create": "Créer",
+      "update": "Mettre à jour",
+      "delete": "Supprimer"
+    },
+    "errors": {
+      "nameRequired": "Le nom est obligatoire",
+      "notificationTypeRequired": "Le type de notification est obligatoire",
+      "templateRequired": "Le modèle est obligatoire",
+      "recipientsEmailsRequired": "Sélectionnez au moins un destinataire",
+      "webhookUrlRequired": "L'URL du webhook est obligatoire",
+      "eventTypeInvalid": "Type d'événement non valide"
+    },
+    "confirmDelete": {
+      "title": "Supprimer la notification ?",
+      "message": "Cette notification sera définitivement supprimée."
+    },
+    "bulk": {
+      "button": "Notifications",
+      "title": "Ajouter une notification aux planifications sélectionnées",
+      "subtitle_one": "Cette notification sera créée pour {{count}} planification sélectionnée.",
+      "subtitle_many": "Cette notification sera créée pour {{count}} planifications sélectionnées.",
+      "subtitle_other": "Cette notification sera créée pour {{count}} planifications sélectionnées.",
+      "create_one": "Créer pour {{count}} planification",
+      "create_many": "Créer pour {{count}} planifications",
+      "create_other": "Créer pour {{count}} planifications",
+      "success_one": "Notification créée pour {{count}} planification",
+      "success_many": "Notification créée pour {{count}} planifications",
+      "success_other": "Notification créée pour {{count}} planifications",
+      "partialError_one": "Échec de la création de la notification pour {{count}} planification",
+      "partialError_many": "Échec de la création de la notification pour {{count}} planifications",
+      "partialError_other": "Échec de la création de la notification pour {{count}} planifications"
+    }
+  },
+  "supportLogs": {
+    "tooltip": "Journaux de support",
+    "title": "Journaux de support",
+    "titleHint": "Générez un fichier de journaux de support masqué pour ce workflow. Utilisez les boutons en forme d'œil pour choisir les parties à masquer avant le téléchargement.",
+    "levelLabel": "Niveau de masquage",
+    "levels": {
+      "custom": "Personnalisé",
+      "light": "Léger",
+      "medium": "Moyen",
+      "strict": "Strict"
+    },
+    "sections": {
+      "url": "URL",
+      "headers": "Headers",
+      "request": "Requête",
+      "response": "Réponse"
+    },
+    "mask": "Masquer cette section",
+    "unmask": "Démasquer cette section",
+    "submit": "Créer les journaux de support",
+    "cancel": "Annuler",
+    "started": "La collecte des journaux de support pour « {{connectionTitle}} » a démarré. Vous serez notifié lorsque le fichier sera prêt.",
+    "error": "Impossible de démarrer la collecte des journaux de support"
+  },
+  "executionLogs": {
+    "seeLogs": "Afficher les journaux"
+  },
+  "debugMode": {
+    "enableSuccess": "Mode débogage activé",
+    "disableSuccess": "Mode débogage désactivé"
+  },
+  "cronEdit": {
+    "tooltip": "Modifier l'expression cron",
+    "title": "Modifier l'expression cron",
+    "subtitle": "Modifiez le moment où cette planification s'exécute. L'enregistrement met à jour la planification avec la nouvelle expression cron.",
+    "submit": "Enregistrer",
+    "cancel": "Annuler",
+    "success": "L'expression cron du workflow « {{connectionTitle}} » a bien été mise à jour en « {{cronExp}} »"
+  },
+  "fields": {
+    "title": {
+      "label": "Titre"
+    },
+    "connection": {
+      "label": "Workflow"
+    },
+    "debugMode": {
+      "label": "Mode débogage",
+      "text": {
+        "on": "Les requêtes et réponses complètes sont journalisées",
+        "off": "Seuls les journaux d'exécution de base sont conservés"
+      }
+    },
+    "cronExp": {
+      "label": "Expression cron",
+      "error": {
+        "invalid": "Expression cron non valide"
+      }
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Données générales"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer une planification",
+        "subheader": "Configurez une planification pour exécuter un workflow automatiquement selon une expression cron.",
+        "successMessage": "La planification du workflow « {{connectionTitle}} » a bien été créée",
+        "successMessageWithCron": "La planification du workflow « {{connectionTitle}} » avec le cron « {{cronExp}} » a bien été créée"
+      },
+      "update": {
+        "header": "Modifier la planification",
+        "subheader": "Modifiez les informations de la planification et enregistrez les modifications.",
+        "successMessage": "La planification du workflow « {{connectionTitle}} » a bien été mise à jour",
+        "successMessageWithCron": "La planification du workflow « {{connectionTitle}} » avec le cron « {{cronExp}} » a bien été mise à jour"
+      },
+      "view": {
+        "header": "Détails de la planification",
+        "subheader": "Afficher les informations de la planification."
+      }
+    },
+    "recommendations": {
+      "1": "Créer une planification",
+      "2": "Créer un workflow",
+      "3": "Créer un connecteur"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Données générales",
+        "subheader": "Informations générales sur la planification"
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byConnectionTitle": "Supprimer la planification du workflow « {{connectionTitle}} » ?",
+      "byId": "Supprimer la planification n° {{id}} ?"
+    }
+  },
+  "preview": {
+    "title": "Aperçu de la planification",
+    "zone": "Heures (fuseau {{zone}})",
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant",
+    "nextRuns": "5 prochaines exécutions",
+    "alsoRuns": "S'exécute aussi",
+    "invalid": "Expression cron non valide ou non prise en charge",
+    "empty": "Aucune exécution à venir"
+  },
+  "calendar": {
+    "list": "Liste",
+    "day": "Jour",
+    "week": "Semaine",
+    "month": "Mois",
+    "agenda": "Agenda",
+    "title": "Calendrier",
+    "views": "Vue",
+    "today": "Aujourd'hui",
+    "prev": "Semaine précédente",
+    "next": "Semaine suivante",
+    "prev_day": "Jour précédent",
+    "next_day": "Jour suivant",
+    "prev_month": "Mois précédent",
+    "next_month": "Mois suivant",
+    "prev_agenda": "7 jours précédents",
+    "next_agenda": "7 jours suivants",
+    "every": "Toutes les {{count}} min",
+    "quietHours_one": "{{count}} heure creuse · aucune planification",
+    "quietHours_many": "{{count}} heures creuses · aucune planification",
+    "quietHours_other": "{{count}} heures creuses · aucune planification",
+    "runsOnDay_one": "{{count}} exécution ce jour-là",
+    "runsOnDay_many": "{{count}} exécutions ce jour-là",
+    "runsOnDay_other": "{{count}} exécutions ce jour-là",
+    "moreRuns": "+{{count}} de plus",
+    "moreFailed": "Inclut une planification dont la dernière exécution a échoué",
+    "clash": "Démarrages espacés de moins de 5 minutes",
+    "noRuns": "Aucune exécution sur cette période",
+    "card": {
+      "title": "Planification",
+      "window": "24 h",
+      "hourRuns_one": "{{time}} · {{count}} exécution",
+      "hourRuns_many": "{{time}} · {{count}} exécutions",
+      "hourRuns_other": "{{time}} · {{count}} exécutions",
+      "all": "Toutes les planifications →",
+      "count_one": "{{count}} planification",
+      "count_many": "{{count}} planifications",
+      "count_other": "{{count}} planifications",
+      "failed": "{{count}} en échec",
+      "inDuration": "dans {{duration}}",
+      "avgDuration": "Ø {{duration}}"
+    }
+  },
+  "cronText": {
+    "everyMinutes_one": "Toutes les minutes",
+    "everyMinutes_many": "Toutes les {{count}} minutes",
+    "everyMinutes_other": "Toutes les {{count}} minutes",
+    "daily": "Tous les jours à {{times}}",
+    "weekdays": "En semaine à {{times}}",
+    "weekly": "Chaque {{days}} à {{times}}",
+    "monthly": "Tous les mois, le {{day}} à {{times}}"
+  },
+  "run": {
+    "nextIn": "Prochaine exécution dans {{duration}}",
+    "noNext": "Aucune exécution à venir",
+    "lastRun": "Dernière exécution",
+    "lastFailure": "Dernier échec",
+    "duration": "Durée",
+    "debug": "Mode débogage actif",
+    "cron": "Expression cron",
+    "cronHint": "Affichée uniquement ici, au cas où vous voudriez la copier.",
+    "runNow": "Exécuter maintenant",
+    "lastOk": "dernière exécution OK",
+    "lastFailed": "dernière exécution échouée",
+    "statusFailed": "Impossible de modifier l'état de la planification"
+  }
+}

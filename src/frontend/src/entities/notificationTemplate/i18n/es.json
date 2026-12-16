@@ -1,0 +1,75 @@
+{
+  "list": {
+    "title": "Plantillas de notificación",
+    "subTitle": "Gestiona las plantillas reutilizables que se usan para las notificaciones de las programaciones.",
+    "confirmDelete": {
+      "message": "¿Eliminar la plantilla de notificación \"{{name}}\"? Esta acción no se puede deshacer."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nombre"
+    },
+    "type": {
+      "label": "Tipo"
+    },
+    "aggregator": {
+      "label": "Agregador de datos"
+    },
+    "subject": {
+      "label": "Asunto"
+    },
+    "body": {
+      "label": "Cuerpo"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Datos generales"
+    },
+    "template-content": {
+      "title": "Contenido de la plantilla"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crear plantilla de notificación",
+        "subheader": "Las plantillas de notificación definen el contenido y el formato de los mensajes que envía el sistema. Gestiona las plantillas reutilizables que se usan para las notificaciones de las programaciones.",
+        "successMessage": "La plantilla de notificación \"{{name}}\" se ha creado correctamente"
+      },
+      "update": {
+        "header": "Editar plantilla de notificación",
+        "subheader": "Las plantillas de notificación definen el contenido y el formato de los mensajes que envía el sistema. Gestiona las plantillas reutilizables que se usan para las notificaciones de las programaciones.",
+        "successMessage": "La plantilla de notificación \"{{name}}\" se ha actualizado correctamente"
+      },
+      "view": {
+        "header": "Detalles de la plantilla de notificación",
+        "subheader": "Las plantillas de notificación definen el contenido y el formato de los mensajes que envía el sistema. Gestiona las plantillas reutilizables que se usan para las notificaciones de las programaciones."
+      }
+    },
+    "recommendations": {
+      "1": "Crear otra plantilla de notificación",
+      "2": "Crear programación"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Datos generales",
+        "subheader": "Define la información básica de la plantilla de notificación."
+      },
+      "template-content": {
+        "header": "Contenido de la plantilla",
+        "subheader": "Define el agregador de datos, el asunto y el cuerpo de la plantilla de notificación. Usa los argumentos del agregador de datos para insertar valores dinámicos."
+      }
+    }
+  },
+  "validation": {
+    "meaningfulText": "Introduce al menos una letra o un número."
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "¿Eliminar la plantilla de notificación \"{{name}}\"?",
+      "byId": "¿Eliminar la plantilla de notificación #{{id}}?"
+    }
+  }
+}

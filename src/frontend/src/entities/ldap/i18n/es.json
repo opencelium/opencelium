@@ -1,0 +1,62 @@
+{
+  "fields": {
+    "urls": {
+      "label": "URL"
+    },
+    "userDN": {
+      "label": "DN de usuarios"
+    },
+    "groupDN": {
+      "label": "DN de grupos"
+    },
+    "username": {
+      "label": "DN de la cuenta de lectura"
+    },
+    "password": {
+      "label": "Contraseña de la cuenta de lectura"
+    },
+    "userSearchFilter": {
+      "label": "Filtro de búsqueda de usuarios"
+    },
+    "groupSearchFilter": {
+      "label": "Filtro de búsqueda de grupos"
+    },
+    "logs": {
+      "label": "Registros",
+      "empty": "No hay registros"
+    }
+  },
+  "sections": {
+    "configurations": {
+      "title": "Configuración"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "view": {
+        "header": "Probar configuración LDAP",
+        "subheader": "La configuración se lee de application.yml: aquí solo se prueba, no se modifica."
+      }
+    },
+    "recommendations": {
+      "1": "Crear usuario",
+      "2": "Crear rol"
+    },
+    "steps": {
+      "configurations": {
+        "header": "Configuración",
+        "subheader": "Se carga de application.yml bajo la clave security:. Solo lectura: para cambiar estos valores, edita el archivo y reinicia.",
+        "actions": {
+          "nextLabel": "Probar"
+        },
+        "remote": {
+          "error": "No se ha podido probar la conexión LDAP"
+        }
+      },
+      "logs": {
+        "header": "Registros",
+        "subheader": "Registros del resultado de la prueba"
+      }
+    }
+  }
+}

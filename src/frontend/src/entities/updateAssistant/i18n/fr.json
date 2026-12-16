@@ -1,0 +1,185 @@
+{
+  "installationCheck": {
+    "unavailable": "L'assistant de mise à jour n'est pas disponible pour le type d'installation « {{type}} ». Veuillez vérifier le fichier application.yml sur le serveur."
+  },
+  "fields": {
+    "systemHealth": {
+      "label": "Santé du système"
+    },
+    "updateMode": {
+      "label": "Mode de mise à jour",
+      "options": {
+        "online": "En ligne",
+        "offline": "Hors ligne"
+      }
+    },
+    "versionsDisplay": {
+      "label": "Versions"
+    },
+    "file": {
+      "label": "Paquet de mise à jour",
+      "hint": "Téléversez un paquet de mise à jour hors ligne (.zip)"
+    },
+    "runUpdateAction": {
+      "label": "Lancer la mise à jour"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "view": {
+        "header": "Assistant de mise à jour",
+        "subheader": "Gérez la santé du système et appliquez les mises à jour"
+      }
+    },
+    "steps": {
+      "system-check": {
+        "header": "Vérification du système",
+        "subheader": "Vérifiez l'état de santé actuel de tous les composants du système"
+      },
+      "available-updates": {
+        "header": "Mises à jour disponibles",
+        "subheader": "Parcourez les paquets de mise à jour en ligne ou hors ligne"
+      },
+      "update-process": {
+        "header": "Appliquer la mise à jour",
+        "subheader": "Exécutez la mise à jour du système",
+        "actions": {
+          "runUpdate": "Mettre à jour OpenCelium"
+        }
+      }
+    },
+    "recommendations": {
+      "1": "Vérifiez la santé du système avant d'appliquer des mises à jour",
+      "2": "Sauvegardez les données avant de lancer une mise à jour"
+    }
+  },
+  "health": {
+    "groups": {
+      "required": "Requis",
+      "optional": "Facultatif"
+    },
+    "columns": {
+      "component": "Service",
+      "status": "Statut"
+    },
+    "status": {
+      "UP": "Opérationnel",
+      "DOWN": "Hors service",
+      "UNKNOWN": "Inconnu"
+    },
+    "components": {
+      "email": "E-mail",
+      "mariaDB": "MariaDB",
+      "mongoDB": "MongoDB",
+      "opencelium": "OpenCelium",
+      "os": "Système d'exploitation",
+      "polyglot": "Moteur de scripts (Polyglot)"
+    },
+    "hint": "N'oubliez pas de <1>créer une sauvegarde du système</1> avant de lancer la mise à jour."
+  },
+  "validation": {
+    "requiredComponentsDown": "Un ou plusieurs composants requis ne sont pas opérationnels. Tous les services requis doivent fonctionner avant de pouvoir procéder à la mise à jour.",
+    "versionNotSelected": "Veuillez sélectionner une version pour procéder à la mise à jour."
+  },
+  "availableUpdates": {
+    "title": "Mises à jour disponibles",
+    "installed": "Installée :",
+    "guideLink": "Comment effectuer une mise à jour",
+    "onlineVersionsTitle": "Versions disponibles",
+    "selectableHint": "Seules les versions plus récentes que {{version}} peuvent être sélectionnées",
+    "modes": {
+      "online": {
+        "title": "En ligne",
+        "description": "Récupérer les versions depuis le serveur de mise à jour. Nécessite un accès à Internet."
+      },
+      "offline": {
+        "title": "Hors ligne",
+        "description": "Téléverser un paquet (.zip) pour les systèmes isolés ou à accès restreint."
+      }
+    },
+    "offline": {
+      "download": {
+        "title": "Télécharger le paquet hors ligne",
+        "description": "Récupérez le .zip de la version cible sur packagecloud.",
+        "action": "Ouvrir packagecloud"
+      },
+      "upload": {
+        "title": "Téléverser ici",
+        "description": "Chaque paquet est validé avant que sa version puisse être sélectionnée.",
+        "dropLabel": "Glissez-déposez votre paquet ici",
+        "or": "ou",
+        "browse": "Parcourir les fichiers",
+        "accepted": "Format accepté : .zip · un paquet à la fois",
+        "more": "Téléverser d'autres paquets",
+        "moreDrop": "— ou déposez un fichier .zip ici"
+      },
+      "packages": {
+        "title": "Paquets téléversés"
+      }
+    },
+    "status": {
+      "selectVersion": "Sélectionnez une version pour continuer.",
+      "uploadPackage": "Téléversez un paquet pour continuer.",
+      "selectPackage": "Sélectionnez un paquet pour continuer.",
+      "ready": "Prêt à installer la version {{version}}.",
+      "switchToOffline": "Passez en mode hors ligne pour continuer."
+    }
+  },
+  "versions": {
+    "columns": {
+      "select": "Sélection",
+      "name": "Version",
+      "status": "Statut",
+      "changelog": "Journal des modifications",
+      "action": "Action"
+    },
+    "status": {
+      "old": "Obsolète",
+      "current": "Actuelle",
+      "available": "Disponible"
+    },
+    "empty": "Aucune version disponible",
+    "actions": {
+      "delete": "Supprimer la version",
+      "deleteConfirm": {
+        "title": "Supprimer la version {{version}}",
+        "message": "Voulez-vous vraiment supprimer la version {{version}} ? Cette action est irréversible.",
+        "confirm": "Supprimer",
+        "cancel": "Annuler"
+      },
+      "deleteSuccess": "Version {{version}} supprimée avec succès"
+    },
+    "upload": {
+      "button": "Téléverser un paquet",
+      "success": "Paquet téléversé avec succès",
+      "error": "Impossible de téléverser le paquet",
+      "uploading": "Téléversement de {{fileName}} — {{progress}} %",
+      "cancel": "Annuler",
+      "invalidType": "Le paquet hors ligne doit être un fichier .zip.",
+      "tooLarge": "Le paquet hors ligne ne doit pas dépasser 1 Go."
+    },
+    "onlineUnavailable": {
+      "title": "Les mises à jour en ligne ne sont pas disponibles",
+      "switchToOffline": "Utiliser un paquet hors ligne"
+    }
+  },
+  "update": {
+    "confirmRun": {
+      "title": "Lancer la mise à jour",
+      "message": "Voulez-vous vraiment mettre à jour OpenCelium vers la version {{version}} ? L'application sera redémarrée et vous serez déconnecté automatiquement dès le début de la mise à jour.",
+      "confirm": "Lancer la mise à jour",
+      "cancel": "Annuler"
+    },
+    "successTitle": "Mise à jour lancée",
+    "success": "La mise à jour d'OpenCelium vers la version {{version}} a bien été lancée.",
+    "successLogoutNotice": "Pour que la mise à jour prenne effet, vous serez déconnecté automatiquement dans {{count}} secondes.",
+    "successLogoutNotice_one": "Pour que la mise à jour prenne effet, vous serez déconnecté automatiquement dans {{count}} seconde.",
+    "successLogoutNotice_many": "Pour que la mise à jour prenne effet, vous serez déconnecté automatiquement dans {{count}} secondes.",
+    "hint": "Videz le cache de votre navigateur après la mise à jour."
+  },
+  "changelog": {
+    "title": "Journal des modifications de la version {{version}}",
+    "close": "Fermer",
+    "error": "Impossible de charger le journal des modifications"
+  }
+}

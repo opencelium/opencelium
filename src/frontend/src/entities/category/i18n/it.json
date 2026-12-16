@@ -1,0 +1,60 @@
+{
+  "list": {
+    "title": "Categorie",
+    "subTitle": "Le categorie servono a organizzare e raggruppare workflow e pianificazioni per una struttura e una navigazione migliori.",
+    "confirmDelete": {
+      "message": "Eliminare la categoria \"{{name}}\"? L'operazione non può essere annullata."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nome",
+      "errors": {
+        "name_already_exists": "Esiste già una categoria con questo nome"
+      }
+    },
+    "parentCategory": {
+      "label": "Categoria principale",
+      "placeholder": "Seleziona la categoria principale"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Dati generali"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crea categoria",
+        "subheader": "Crea una categoria per raggruppare workflow e pianificazioni.",
+        "successMessage": "Categoria \"{{name}}\" creata correttamente"
+      },
+      "update": {
+        "header": "Aggiorna categoria",
+        "subheader": "Modifica la categoria.",
+        "successMessage": "Categoria \"{{name}}\" aggiornata correttamente"
+      },
+      "view": {
+        "header": "Dettagli della categoria",
+        "subheader": "Visualizza la categoria."
+      }
+    },
+    "recommendations": {
+      "1": "Crea un'altra categoria",
+      "2": "Crea workflow"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Dati generali",
+        "subheader": "Definisci le informazioni di base della nuova categoria. Seleziona una categoria principale per creare una struttura nidificata (gerarchica)."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Eliminare la categoria \"{{name}}\"?",
+      "byId": "Eliminare la categoria #{{id}}?"
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "list": {
+    "title": "Rôles",
+    "subTitle": "Les rôles définissent ce que les utilisateurs sont autorisés à créer, consulter, modifier ou supprimer.",
+    "confirmDelete": {
+      "message": "Supprimer le rôle « {{name}} » ? Cette action est irréversible."
+    }
+  },
+  "actions": {
+    "delete": {
+      "cannotDeleteOwnRole": "Vous ne pouvez pas supprimer le rôle attribué à l'utilisateur actuel."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nom",
+      "errors": {
+        "name_already_exists": "Un rôle portant ce nom existe déjà."
+      }
+    },
+    "description": {
+      "label": "Description"
+    },
+    "icon": {
+      "label": "Icône",
+      "uploadButton": "Téléverser une icône",
+      "hint": "PNG ou JPG, 10 Mo maximum",
+      "replace": "Remplacer l'icône",
+      "delete": "Supprimer l'icône",
+      "crop": {
+        "title": "Recadrer l'icône du rôle",
+        "zoom": "Zoom",
+        "cancel": "Annuler",
+        "apply": "Appliquer le recadrage",
+        "instruction": "Déplacez le carré pour sélectionner la zone de l'icône"
+      },
+      "confirmDelete": {
+        "title": "Supprimer l'icône ?",
+        "message": "Cette action est irréversible."
+      },
+      "invalidType": "L'icône doit être un fichier PNG ou JPG (.png, .jpg, .jpeg)",
+      "tooLarge": "L'icône doit faire moins de 10 Mo"
+    },
+    "components": {
+      "label": "Composants"
+    },
+    "permissions": {
+      "label": "Autorisations",
+      "errors": {
+        "required": "Chaque composant doit avoir au moins une autorisation"
+      }
+    }
+  },
+  "sections": {
+    "group-details": {
+      "title": "Détails du rôle"
+    },
+    "components": {
+      "title": "Composants"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer un rôle",
+        "subheader": "Les rôles définissent ce que les utilisateurs sont autorisés à créer, consulter, modifier ou supprimer.",
+        "successMessage": "Le rôle « {{name}} » a bien été créé"
+      },
+      "update": {
+        "header": "Modifier le rôle",
+        "subheader": "Modifiez les informations du rôle et enregistrez les modifications.",
+        "successMessage": "Le rôle « {{name}} » a bien été mis à jour"
+      },
+      "view": {
+        "header": "Détails du rôle",
+        "subheader": "Consultez les informations du rôle."
+      }
+    },
+    "recommendations": {
+      "1": "Créer un connecteur",
+      "2": "Créer un workflow"
+    },
+    "steps": {
+      "group-details": {
+        "header": "Détails du rôle",
+        "subheader": "Informations de base qui définissent l'identité du rôle."
+      },
+      "permissions": {
+        "header": "Autorisations",
+        "subheader": "Sélectionnez les modules du système auxquels ce rôle aura accès."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Supprimer le rôle « {{name}} » ?",
+      "byId": "Supprimer le rôle n° {{id}} ?"
+    }
+  },
+  "lifecycle": {
+    "uploadIcon": {
+      "failed": "Rôle enregistré, mais le téléversement de l'icône a échoué. Vous pouvez réessayer depuis la modification."
+    },
+    "deleteIcon": {
+      "failed": "Rôle enregistré, mais la suppression de l'icône a échoué. Vous pouvez réessayer depuis la modification."
+    }
+  }
+}

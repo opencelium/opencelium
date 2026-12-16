@@ -1,0 +1,93 @@
+{
+  "wizard": {
+    "header": "Gestión de licencias",
+    "subheader": "Revisa tu licencia, el uso mensual de operaciones de API y el historial de ejecuciones por workflow. Las ampliaciones, las operaciones adicionales y las incidencias de soporte se gestionan en el OpenCelium Service Portal."
+  },
+  "steps": {
+    "license": {
+      "header": "Información de la licencia",
+      "subheader": "Plan actual, límites y uso mensual."
+    },
+    "operationUsage": {
+      "header": "Uso por workflow",
+      "subheader": "Operaciones de API sumadas por workflow.",
+      "rowHint": "Haz clic en una fila para revisar sus ejecuciones."
+    },
+    "operationDetails": {
+      "header": "Ejecuciones del workflow",
+      "subheader": "Uso por ejecución del workflow seleccionado."
+    }
+  },
+  "license": {
+    "status": "Estado",
+    "type": "Tipo",
+    "totalOperations": "Operaciones de API al mes",
+    "expirationDate": "Fecha de caducidad",
+    "monthlyPeriod": "Periodo mensual",
+    "extraOps": "Operaciones adicionales",
+    "valid": "Válida",
+    "invalid": "No válida",
+    "infinite": "∞",
+    "usageOf": "{{used}} / {{total}}"
+  },
+  "banner": {
+    "noSubscription": "No hay ninguna licencia activa. Activa una.",
+    "expired": "Tu licencia ha caducado. Renuévala.",
+    "opsLimit": "Has alcanzado el límite de operaciones de API. Amplía tu licencia.",
+    "link": "Ir a la página de licencias"
+  },
+  "manage": {
+    "noSubscription": "No hay ninguna licencia activa.",
+    "error": "La operación ha fallado. Inténtalo de nuevo.",
+    "generateRequest": {
+      "button": "Generar solicitud de activación",
+      "success": "Solicitud de activación descargada."
+    },
+    "importLicense": {
+      "button": "Importar licencia",
+      "success": "Licencia importada.",
+      "invalidType": "Selecciona un archivo de licencia en formato .txt.",
+      "tooLarge": "El archivo de licencia no puede superar los 10 MB."
+    },
+    "activate": {
+      "button": "Activar",
+      "dialogTitle": "Activar licencia",
+      "placeholder": "Selecciona una licencia…",
+      "cancel": "Cancelar",
+      "submit": "Activar licencia",
+      "success": "Licencia activada."
+    },
+    "extraOps": {
+      "button": "Añadir operaciones adicionales",
+      "success": "Operaciones adicionales importadas.",
+      "invalidType": "Selecciona un archivo de operaciones adicionales en formato .txt.",
+      "tooLarge": "El archivo de operaciones adicionales no puede superar los 10 MB."
+    },
+    "deleteLicense": {
+      "button": "Eliminar licencia",
+      "confirmTitle": "Eliminar licencia",
+      "confirmMessage": "¿Seguro que quieres eliminar la licencia actual?",
+      "success": "Licencia eliminada."
+    },
+    "activateFree": {
+      "button": "Activar licencia gratuita",
+      "success": "Licencia gratuita activada."
+    },
+    "servicePortal": {
+      "button": "Service Portal"
+    }
+  },
+  "columns": {
+    "connection": "Workflow",
+    "apiOperations": "Operaciones de API",
+    "startDate": "Fecha de inicio"
+  },
+  "actions": {
+    "back": "Atrás",
+    "details": "Ver detalles"
+  },
+  "empty": {
+    "operations": "No hay operaciones de API registradas en este periodo.",
+    "details": "No se han encontrado ejecuciones."
+  }
+}

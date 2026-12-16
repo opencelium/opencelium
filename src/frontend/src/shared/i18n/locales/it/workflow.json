@@ -1,0 +1,2052 @@
+{
+  "pasteCheck": {
+    "referencesIntro": "Questi passi copiati fanno riferimento a metodi esterni al gruppo copiato. Scegli i metodi di destinazione o cancella i riferimenti.",
+    "title": "Controlla i passi incollati",
+    "intro": "Controlla connettori e riferimenti prima di inserire i passi copiati. I riferimenti non assegnati verranno cancellati.",
+    "unavailable": "Impossibile incollare {{name}}: il suo connettore {{connector}} non esiste più.",
+    "connector": "Scegli un connettore per {{name}}",
+    "pasteRest": "Incolla i restanti",
+    "confirm": "Incolla",
+    "copyFailed": "Impossibile memorizzare i passi copiati in questo browser.",
+    "nothingToPaste": "Nessuno dei passi copiati può essere incollato in questo workflow.",
+    "docs": "Come funziona la copia tra workflow"
+  },
+  "loadError": {
+    "title": "Impossibile caricare il workflow",
+    "description": "Impossibile caricare il workflow o l’elenco dei connettori. Riprova o torna all’elenco dei workflow.",
+    "retry": "Riprova"
+  },
+  "deletedConnectorMapping": {
+    "title": "Sostituisci i connettori eliminati",
+    "intro": "Questo workflow usa connettori eliminati. Scegli un sostituto per ciascun connettore per aprire il workflow riparato. Le modifiche vengono salvate solo quando salvi il workflow."
+  },
+  "actions": {
+    "save": "Salva",
+    "cancel": "Annulla",
+    "confirm": "Conferma",
+    "apply": "Applica",
+    "close": "Chiudi",
+    "ok": "OK",
+    "delete": "Elimina",
+    "remove": "Rimuovi",
+    "addJoint": "Aggiungi salto",
+    "removeJoint": "Rimuovi salto",
+    "duplicate": "Duplica",
+    "edit": "Modifica",
+    "select": "Seleziona",
+    "createNew": "Crea nuovo",
+    "insertReference": "Inserisci riferimento",
+    "addAttribute": "Aggiungi attributo",
+    "addWebhook": "Aggiungi webhook",
+    "openScriptNewWindow": "Apri lo script in una nuova finestra",
+    "maximizeEnhancement": "Ingrandisci la trasformazione",
+    "minimizeEnhancement": "Riduci la trasformazione",
+    "maximizeRequestData": "Ingrandisci i dati della richiesta",
+    "minimizeRequestData": "Riduci i dati della richiesta",
+    "load": "Carica",
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "createEnhancement": "Crea trasformazione",
+    "deleteEnhancement": "Elimina trasformazione",
+    "deleteReference": "Elimina riferimento"
+  },
+  "referenceRemap": {
+    "details": "Dettagli",
+    "query": "Parametri di query",
+    "intro": "Alcuni passi leggono il passo che stai eliminando. Scegli un metodo sostitutivo per ciascuno o cancella il riferimento, poi, se serve, regola i singoli campi qui sotto:",
+    "replaceWith": "Sostituisci con:",
+    "perFieldHint": "Facoltativo: modifica solo i campi che devono leggere da un’altra parte. I campi che lasci invariati seguono il metodo scelto sopra, oppure vengono cancellati se non ne hai scelto nessuno:",
+    "resetField": "Annulla per questo campo",
+    "editCondition": "Riscrivi la condizione",
+    "columnCurrent": "Riferimento attuale",
+    "columnHeld": "Usato in",
+    "columnNew": "Nuovo riferimento",
+    "readBy": "letto da {{count}} passi",
+    "readBy_one": "letto da {{count}} passo",
+    "readBy_many": "letto da {{count}} passi",
+    "clear": "Cancella questi riferimenti",
+    "noCandidates": "Da qui non si può leggere nient’altro nel workflow: questi riferimenti verranno cancellati."
+  },
+  "confirmDelete": {
+    "title": "Elimina passo",
+    "message": "Vuoi davvero eliminare questo passo? Verranno rimossi anche tutti i passi annidati al suo interno.",
+    "titleSeveral": "Elimina {{count}} passi",
+    "messageSeveral": "Vuoi davvero eliminare questi {{count}} passi? Verranno rimossi anche tutti i passi annidati al loro interno.",
+    "referencesClearedTitle": "Riferimenti cancellati",
+    "referencesCleared": "{{count}} altri passi leggevano “{{name}}”. Quei riferimenti sono stati rimossi.",
+    "referencesCleared_one": "{{count}} altro passo leggeva “{{name}}”. Quei riferimenti sono stati rimossi.",
+    "referencesCleared_many": "{{count}} altri passi leggevano “{{name}}”. Quei riferimenti sono stati rimossi.",
+    "referencesClearedUnnamed": "{{count}} altri passi leggevano il passo eliminato. Quei riferimenti sono stati rimossi.",
+    "referencesClearedUnnamed_one": "{{count}} altro passo leggeva il passo eliminato. Quei riferimenti sono stati rimossi.",
+    "referencesClearedUnnamed_many": "{{count}} altri passi leggevano il passo eliminato. Quei riferimenti sono stati rimossi.",
+    "referencesClearedSeveral": "{{count}} altri passi leggevano i passi eliminati. Quei riferimenti sono stati rimossi.",
+    "referencesClearedSeveral_one": "{{count}} altro passo leggeva i passi eliminati. Quei riferimenti sono stati rimossi.",
+    "referencesClearedSeveral_many": "{{count}} altri passi leggevano i passi eliminati. Quei riferimenti sono stati rimossi."
+  },
+  "confirmRemoveJoint": {
+    "title": "Rimuovere il salto?",
+    "message": "Senza questo salto, {{count}} passi non possono più leggere i riferimenti che usano, e quei riferimenti verranno cancellati.",
+    "message_one": "Senza questo salto, {{count}} passo non può più leggere i riferimenti che usa, e quei riferimenti verranno cancellati.",
+    "message_many": "Senza questo salto, {{count}} passi non possono più leggere i riferimenti che usano, e quei riferimenti verranno cancellati."
+  },
+  "confirmDependencyDrop": {
+    "title": "Conflitto di dipendenze",
+    "message": "Spostare il passo qui interrompe i riferimenti usati da {{count}} passi. Se continui, verranno cancellati.",
+    "message_one": "Spostare il passo qui interrompe i riferimenti usati da {{count}} passo. Se continui, verranno cancellati.",
+    "message_many": "Spostare il passo qui interrompe i riferimenti usati da {{count}} passi. Se continui, verranno cancellati."
+  },
+  "template": {
+    "addTitle": "Aggiungi modello",
+    "loadTitle": "Carica modello",
+    "nameLabel": "Nome",
+    "selectPlaceholder": "Seleziona modello",
+    "loadWarning": "Se carichi un modello, tutte le modifiche attuali al workflow verranno sostituite.",
+    "replaceConfirm": {
+      "title": "Sostituire nome e descrizione?",
+      "message": "Vuoi sostituire anche il nome e la descrizione?",
+      "replace": "Sì",
+      "keep": "No"
+    }
+  },
+  "schedules": {
+    "title": "Pianificazioni",
+    "add": "Crea pianificazione",
+    "nextRun": "Prossima esecuzione tra {{duration}}",
+    "manual": "Solo manuale",
+    "expand": "Mostra dettagli",
+    "collapse": "Nascondi dettagli",
+    "empty": "Ancora nessuna pianificazione per questo workflow.",
+    "saveFirst": "Salva il workflow per associare delle pianificazioni.",
+    "pill": {
+      "tooltip": "Pianificazioni di questo workflow"
+    },
+    "aggregate": {
+      "running": "Una pianificazione è in esecuzione",
+      "error": "Ultima esecuzione non riuscita",
+      "ok": "Tutte le pianificazioni funzionano",
+      "idle": "Nessuna esecuzione recente"
+    },
+    "actions": {
+      "delete": "Elimina pianificazione"
+    },
+    "create": {
+      "title": "Nuova pianificazione",
+      "subtitle": "Crea una pianificazione per \"{{title}}\".",
+      "submit": "Crea",
+      "cancel": "Annulla",
+      "success": "Pianificazione per \"{{title}}\" creata.",
+      "error": "Impossibile creare la pianificazione."
+    },
+    "delete": {
+      "title": "Elimina pianificazione",
+      "message": "Vuoi davvero eliminare la pianificazione \"{{title}}\"?",
+      "success": "Pianificazione \"{{title}}\" eliminata."
+    }
+  },
+  "history": {
+    "title": "Cronologia versioni",
+    "author": "Autore: {{name}}",
+    "copySnapshotId": "Copia ID snapshot",
+    "downloadAsTemplate": "Scarica come modello",
+    "commentSaved": "Commento salvato.",
+    "commentSaveFailed": "Impossibile salvare il commento.",
+    "commentPlaceholder": "Commento",
+    "empty": "Ancora nessuna cronologia delle versioni",
+    "deleteVersion": {
+      "title": "Eliminare la versione?",
+      "message": "Questa azione rimuove la versione selezionata dalla cronologia.",
+      "confirm": "Elimina"
+    },
+    "unsavedChanges": {
+      "title": "Modifiche non salvate",
+      "confirm": "Apri versione"
+    }
+  },
+  "messages": {
+    "focusElementNotFound": "Il passo collegato non esiste più in questo workflow.",
+    "enterWorkflowName": "Inserisci un nome per il workflow",
+    "workflowNameExists": "Esiste già un workflow con questo titolo",
+    "saveTemplateFailed": "Impossibile salvare il modello",
+    "loadTemplatesFailed": "Impossibile caricare i modelli",
+    "selectTemplate": "Seleziona un modello",
+    "loadTemplateFailed": "Impossibile caricare il modello",
+    "downloadTemplateFailed": "Impossibile scaricare il modello.",
+    "copySnapshotIdSuccess": "ID snapshot copiato negli appunti",
+    "nodeCopied": "{{count}} passi copiati",
+    "nodeCopied_one": "{{count}} passo copiato",
+    "nodeCopied_many": "{{count}} passi copiati",
+    "nodePasted": "Nodo incollato",
+    "nodeDuplicated": "Nodo duplicato",
+    "deleteVersionSuccess": "Versione eliminata",
+    "duplicatedTitleHint": "Workflow \"{{name}}\" duplicato. Ti consigliamo di cambiarne il titolo.",
+    "unsavedLeaveConfirm": "Hai modifiche non salvate che andranno perse. Vuoi davvero lasciare questa pagina senza salvare?",
+    "enhancementScriptBrokenIn": "“{{method}}” ha una trasformazione il cui script usa ancora {{marker}}: il riferimento che leggeva è stato rimosso insieme al passo a cui puntava. Correggi lo script prima di salvare.",
+    "enhancementScriptBroken": "{{count}} passi hanno una trasformazione il cui script usa ancora {{marker}}: i riferimenti che leggevano sono stati rimossi insieme ai passi a cui puntavano. Correggi gli script prima di salvare.",
+    "enhancementScriptBroken_one": "{{count}} passo ha una trasformazione il cui script usa ancora {{marker}}: il riferimento che leggeva è stato rimosso insieme al passo a cui puntava. Correggi lo script prima di salvare.",
+    "enhancementScriptBroken_many": "{{count}} passi hanno una trasformazione il cui script usa ancora {{marker}}: i riferimenti che leggevano sono stati rimossi insieme ai passi a cui puntavano. Correggi gli script prima di salvare.",
+    "saveBlockedIn": "Impossibile salvare: “{{step}}” — {{problem}}",
+    "saveBlocked": "Impossibile salvare: {{count}} passi hanno problemi da correggere prima. Sono evidenziati nell’area di lavoro.",
+    "saveBlocked_one": "Impossibile salvare: {{count}} passo ha un problema da correggere prima. È evidenziato nell’area di lavoro.",
+    "saveBlocked_many": "Impossibile salvare: {{count}} passi hanno problemi da correggere prima. Sono evidenziati nell’area di lavoro.",
+    "testRunBlockedIn": "Impossibile avviare l’esecuzione di test: “{{step}}” — {{problem}}",
+    "testRunBlocked": "Impossibile avviare l’esecuzione di test: {{count}} passi hanno problemi da correggere prima. Sono evidenziati nell’area di lavoro.",
+    "testRunBlocked_one": "Impossibile avviare l’esecuzione di test: {{count}} passo ha un problema da correggere prima. È evidenziato nell’area di lavoro.",
+    "testRunBlocked_many": "Impossibile avviare l’esecuzione di test: {{count}} passi hanno problemi da correggere prima. Sono evidenziati nell’area di lavoro."
+  },
+  "joint": {
+    "noTargets": "Nessun metodo può essere la destinazione di un salto da questo: la destinazione deve essere eseguita dopo, nello stesso ambito di ciclo.",
+    "picking": {
+      "hint": "Fai clic su un metodo evidenziato per renderlo la destinazione del salto. Premi Esc per annullare."
+    },
+    "invalid": {
+      "notAMethod": "Solo un metodo può essere la destinazione di un salto.",
+      "differentLoopScope": "La destinazione deve essere un metodo nello stesso ambito di ciclo di quello selezionato: entrambi fuori da qualsiasi ciclo, oppure entrambi nello stesso ciclo.",
+      "entersIfScope": "Un salto non può entrare in una condizione in cui il metodo selezionato non si trova già. Può uscire dalle condizioni che lo circondano, ma non entrare in un’altra.",
+      "backwards": "Un salto può puntare solo in avanti, verso un metodo eseguito dopo quello selezionato.",
+      "skipsReferencedMethod": "Questo salto salterebbe {{method}}, la cui risposta è usata da questo metodo.",
+      "skipsReferencedMethodUnnamed": "Questo salto salterebbe un metodo la cui risposta è usata da questo metodo."
+    },
+    "removedAfterMove": "{{count}} salti sono stati rimossi: dopo questo spostamento non sono più validi",
+    "removedAfterMove_one": "Il salto è stato rimosso: dopo questo spostamento non è più valido",
+    "removedAfterMove_many": "{{count}} salti sono stati rimossi: dopo questo spostamento non sono più validi"
+  },
+  "sidebar": {
+    "useConnector": {
+      "title": "Usa connettore",
+      "description": "Sfoglia le chiamate API disponibili per questo connettore."
+    },
+    "addOperator": {
+      "title": "Aggiungi blocco logico",
+      "description": "Aggiungi un blocco IF o LOOP."
+    },
+    "addHttpRequest": {
+      "title": "Aggiungi richiesta HTTP",
+      "description": "Aggiungi una semplice richiesta HTTP verso qualsiasi URL."
+    },
+    "addNotification": {
+      "title": "Invia notifica",
+      "description": "Pubblica un messaggio su Slack, Microsoft Teams o qualsiasi altro webhook in entrata."
+    },
+    "operatorOption": {
+      "if": {
+        "title": "If",
+        "description": "Dirama il workflow in un percorso true e uno false."
+      },
+      "loop": {
+        "title": "Loop",
+        "description": "Ripete la sequenza di passi del workflow."
+      }
+    },
+    "operatorStep": {
+      "header": "Scegli il tipo di blocco",
+      "subtitle": "Seleziona un blocco",
+      "searchPlaceholder": "Cerca blocchi…"
+    },
+    "connectorStep": {
+      "header": "Scegli il connettore",
+      "subtitle": "Seleziona prima un connettore",
+      "searchPlaceholder": "Cerca connettori…",
+      "fixConnector": "Aggiorna il connettore per correggere la connessione",
+      "createConnector": "Crea connettore"
+    },
+    "methodStep": {
+      "header": "Scegli il metodo",
+      "subtitle": "Seleziona un metodo per {{connector}}",
+      "searchPlaceholder": "Cerca metodi…",
+      "connectorFallback": "Connettore"
+    },
+    "chooseNextStep": "Scegli il passo successivo",
+    "willBeAddedAfter": "Verrà aggiunto dopo: {{name}}",
+    "searchPlaceholder": "Cerca…",
+    "triggerConnection": {
+      "title": "Avvia workflow",
+      "description": "Avvia la pianificazione di un altro workflow tramite il suo webhook quando questo passo riesce, senza attenderne il completamento."
+    },
+    "triggerConnectionStep": {
+      "header": "Scegli il workflow",
+      "subtitle": "Seleziona il workflow da avviare",
+      "searchPlaceholder": "Cerca workflow…",
+      "noSchedule": "Questo workflow non ha ancora una pianificazione.",
+      "scheduleCount": "{{count}} pianificazioni",
+      "scheduleCount_one": "{{count}} pianificazione",
+      "scheduleCount_many": "{{count}} pianificazioni",
+      "loadError": {
+        "title": "Impossibile caricare i workflow",
+        "description": "Controlla la connessione al backend e riprova."
+      },
+      "empty": {
+        "title": "Nessun workflow trovato",
+        "description": "Non ci sono altri workflow disponibili da avviare."
+      },
+      "confirmCreateWebhook": {
+        "title": "Ancora nessun webhook",
+        "message": "\"{{connection}}\" non ha ancora un webhook. Vuoi crearne uno ora?"
+      },
+      "selectScheduleDialog": {
+        "title": "Seleziona una pianificazione",
+        "description": "\"{{connection}}\" ha più pianificazioni. Scegli quale deve avviare questo passo.",
+        "placeholder": "Cerca pianificazioni…",
+        "submit": "Continua",
+        "cancel": "Annulla",
+        "hasWebhookTooltip": "Questa pianificazione ha già un webhook"
+      }
+    },
+    "connectorsError": {
+      "title": "Impossibile caricare i connettori",
+      "description": "Controlla la connessione al backend e riprova."
+    },
+    "connectorsEmpty": {
+      "title": "Nessun connettore trovato",
+      "description": "Nessun connettore corrisponde a questa ricerca."
+    },
+    "connectorStatus": {
+      "up": "Test del connettore superato: il connettore è pronto all’uso.",
+      "authFailed": "Test del connettore non riuscito: le credenziali del connettore sono state rifiutate.",
+      "down": "Test del connettore non riuscito: il connettore non è raggiungibile.",
+      "unknown": "Questo connettore non è ancora stato testato.",
+      "failedWithReason": "Test del connettore non riuscito. Errore: \"{{reason}}\".",
+      "checkedAt": "{{message}} Controllato {{time}}."
+    },
+    "methodsEmpty": {
+      "title": "Nessun metodo trovato",
+      "description": "Nessun metodo corrisponde a questa ricerca."
+    },
+    "searchEmpty": {
+      "title": "Nessun risultato",
+      "description": "Nessun connettore, blocco logico o metodo corrisponde alla ricerca."
+    },
+    "methodInfo": {
+      "formFormat": "Modulo",
+      "bodyFormatHint": "Formato del body della richiesta"
+    },
+    "connectorMethodsFallback": "Metodi di {{invoker}}."
+  },
+  "headerMenu": {
+    "assignCategory": "Assegna categoria",
+    "assignCategoryDisabledHint": "Salva prima il workflow per assegnargli una categoria",
+    "downloadAsTemplate": "Scarica come modello",
+    "downloadAsTemplateDisabledHint": "Salva prima il workflow per scaricarlo come modello",
+    "saveAsTemplate": "Salva come modello",
+    "loadTemplate": "Carica modello",
+    "editJson": "Modifica come JSON",
+    "versionHistory": "Cronologia versioni",
+    "changeHistory": "Cronologia modifiche",
+    "testRunLockedHint": "Non disponibile durante un’esecuzione di test",
+    "shortcuts": "Scorciatoie",
+    "schedules": "Pianificazioni",
+    "exit": "Esci"
+  },
+  "json": {
+    "title": "Modifica il workflow come JSON",
+    "applied": "JSON del workflow applicato.",
+    "applyConfirm": {
+      "title": "Sostituire il workflow?",
+      "message": "Applicando, l’intero workflow verrà sostituito e la cronologia degli annullamenti di questa sessione verrà cancellata."
+    },
+    "forceApplyConfirm": {
+      "title": "Forzare l’applicazione del JSON non valido?",
+      "message": "Gli errori di convalida verranno ignorati. Il workflow potrebbe restare in uno stato non valido. Continuare?"
+    },
+    "errors": {
+      "schema": "{{path}}: {{reason}}",
+      "indexShape": "{{path}}: l’indice deve contenere numeri separati da trattini bassi.",
+      "duplicateIndex": "{{path}}: questo indice del workflow è duplicato.",
+      "missingParent": "{{path}}: il blocco logico padre non esiste.",
+      "duplicateNode": "{{path}}: questo ID di nodo è duplicato.",
+      "startCount": "Il workflow deve contenere esattamente un nodo di avvio (trovati: {{reason}}).",
+      "edgeSource": "{{path}}: il nodo di origine non esiste.",
+      "edgeTarget": "{{path}}: il nodo di destinazione non esiste.",
+      "unknownConnector": "{{path}}: il connettore non esiste.",
+      "invalidInvoker": "{{path}}: la definizione API deve corrispondere al connettore selezionato (previsto: {{reason}}).",
+      "titleTaken": "{{path}}: esiste già un workflow con questo titolo.",
+      "connectionNamesUnavailable": "{{path}}: i nomi dei workflow sono ancora in caricamento o non disponibili.",
+      "unknownCategory": "{{path}}: questa categoria non esiste.",
+      "unknownAggregator": "{{path}}: questo aggregatore di dati non esiste.",
+      "duplicateBinding": "{{path}}: questo ID di collegamento di campo è duplicato.",
+      "emptyBinding": "{{path}}: un collegamento di campo deve contenere riferimenti o una trasformazione.",
+      "emptyEnhancementScript": "{{path}}: lo script di una trasformazione non può essere vuoto.",
+      "missingEnhancementResult": "{{path}}: una trasformazione richiede RESULT_VAR.",
+      "duplicateEntryId": "{{path}}: questo ID di metodo o blocco logico è duplicato.",
+      "duplicateColor": "{{path}}: i colori dei metodi devono essere univoci.",
+      "connectorRequired": "{{path}}: un metodo CONNECTOR richiede un connettore.",
+      "connectorForbidden": "{{path}}: questo tipo di metodo non può avere un connettore.",
+      "iteratorRequired": "{{path}}: un blocco LOOP richiede un iteratore.",
+      "iteratorForbidden": "{{path}}: l’iteratore è consentito solo nei blocchi LOOP.",
+      "commentRequired": "{{path}}: un nodo commento richiede i dati del commento.",
+      "commentForbidden": "{{path}}: i dati del commento sono consentiti solo nei nodi commento.",
+      "commentAnchor": "{{path}}: l’ancora del commento deve fare riferimento a un nodo esistente.",
+      "invalidExpression": "{{path}}: l’espressione della condizione non è valida.",
+      "entryNodeMissing": "{{path}}: non esiste alcun nodo UI per questo metodo o blocco logico.",
+      "orphanEntryNode": "{{path}}: questo nodo UI eseguibile non ha alcun metodo o blocco logico.",
+      "duplicateEdge": "{{path}}: questo ID di arco è duplicato.",
+      "duplicateFlowchart": "{{path}}: questo ID di diagramma di flusso legacy è duplicato.",
+      "flowchartNode": "{{path}}: il diagramma di flusso legacy fa riferimento a un nodo mancante.",
+      "duplicateFlowchartEdge": "{{path}}: questo ID di arco legacy è duplicato.",
+      "flowchartEdgeMismatch": "{{path}}: l’arco legacy non corrisponde all’arco del workflow.",
+      "flowchartEdgeCount": "{{path}}: il numero di archi legacy e del workflow non corrisponde.",
+      "mapperFailed": "Impossibile ricostruire il workflow: {{reason}}",
+      "mapperDroppedMethods": "Il mapper del workflow ha scartato tutti i metodi dichiarati.",
+      "brokenReference": "{{path}} contiene un riferimento non risolto a {{reason}}.",
+      "brokenScript": "{{path}} contiene uno script di trasformazione non funzionante.",
+      "illegalJoint": {
+        "self": "{{path}} contiene un salto verso se stesso.",
+        "not-a-method": "{{path}} contiene un salto verso un nodo che non è un metodo.",
+        "different-loop-scope": "{{path}} contiene un salto che attraversa ambiti di ciclo diversi.",
+        "enters-if-scope": "{{path}} contiene un salto che entra in un ambito IF.",
+        "backwards": "{{path}} contiene un salto all’indietro.",
+        "skips-referenced-method": "{{path}} contiene un salto che salta un metodo referenziato.",
+        "missingTarget": "{{path}} contiene un salto senza destinazione."
+      }
+    }
+  },
+  "assignCategoryDialog": {
+    "title": "Assegna categoria",
+    "description": "Scegli una categoria in cui organizzare questo workflow.",
+    "selectPlaceholder": "Seleziona categoria...",
+    "confirmUnassign": {
+      "title": "Rimuovi l’assegnazione della categoria",
+      "message": "Vuoi davvero rimuovere l’assegnazione della categoria di questo workflow?"
+    }
+  },
+  "undoHistory": {
+    "title": "Cronologia modifiche",
+    "current": "Attuale",
+    "empty": "Ancora nessuna modifica in questa sessione",
+    "operator": {
+      "if": "IF",
+      "loop": "LOOP"
+    },
+    "nodeKind": {
+      "httpRequest": "Richiesta HTTP",
+      "webhook": "Webhook",
+      "if": "IF",
+      "loop": "LOOP",
+      "notification": "Notifica"
+    },
+    "section": {
+      "header": "Header",
+      "body": "Body"
+    },
+    "change": {
+      "initial": "Inizio sessione",
+      "nodeAdded": "Aggiunto {{name}}",
+      "nodesAdded": "Aggiunti {{count}} nodi",
+      "nodeRemoved": "Eliminato {{name}}",
+      "nodesRemoved": "Eliminati {{count}} nodi",
+      "nodeMoved": "Spostato {{name}}",
+      "nodesMoved": "Spostati {{count}} nodi",
+      "changedLabel": "Etichetta cambiata in {{label}}",
+      "methodConfig": "Modificata la richiesta di {{name}}",
+      "methodUrl": "Modificato l’URL di {{name}}",
+      "methodHeader": "Modificato l’header di {{name}}",
+      "methodBody": "Modificato il body di {{name}}",
+      "referenceAdded": "Aggiunto riferimento {{section}} in {{name}}",
+      "referenceRemoved": "Eliminato riferimento {{section}} in {{name}}",
+      "referenceEdited": "Modificato riferimento {{section}} in {{name}}",
+      "enhancement": "Modificata trasformazione {{section}} di {{name}}",
+      "enhancementLanguage": "Aggiornato il linguaggio della trasformazione di {{name}}",
+      "enhancementDescription": "Aggiornata la descrizione della trasformazione di {{name}}",
+      "enhancementRemoved": "Eliminata la trasformazione di {{name}}",
+      "conditionConfig": "Modificata la condizione di {{name}}",
+      "aggregatorConfigured": "Assegnato un aggregatore di dati a {{name}}",
+      "aggregatorRemoved": "Rimosso l’aggregatore di dati da {{name}}",
+      "connectorConfig": "Cambiato il connettore di {{name}}",
+      "edgesChanged": "Collegamenti modificati",
+      "references": "Riferimenti modificati",
+      "conditionAdded": "Aggiunta condizione in {{operator}}",
+      "conditionRemoved": "Eliminata condizione in {{operator}}",
+      "conditionEdited": "Modificata condizione in {{operator}}",
+      "groupAdded": "Aggiunto gruppo in {{operator}}",
+      "groupRemoved": "Eliminato gruppo in {{operator}}",
+      "groupEdited": "Modificato gruppo in {{operator}}",
+      "operatorEdited": "Modificato {{operator}}",
+      "multiple": "Più modifiche"
+    }
+  },
+  "shortcutsDialog": {
+    "title": "Scorciatoie da tastiera e mouse",
+    "groups": {
+      "canvas": "Area di lavoro",
+      "nodes": "Nodi",
+      "general": "Generali"
+    },
+    "keys": {
+      "drag": "Trascina",
+      "scroll": "Scorri",
+      "click": "Clic",
+      "doubleClick": "Doppio clic",
+      "ctrl": "Ctrl",
+      "c": "C",
+      "d": "D",
+      "f": "F",
+      "v": "V",
+      "esc": "Esc",
+      "s": "S",
+      "z": "Z",
+      "redo": "(Maiusc + Z / Y)",
+      "shift": "Maiusc",
+      "delete": "Canc / Backspace"
+    },
+    "items": {
+      "pan": "Sposta l’area di lavoro",
+      "zoom": "Aumenta e riduci lo zoom",
+      "boxSelect": "Seleziona tutti i nodi nel riquadro disegnato",
+      "openConfig": "Apri la configurazione del nodo",
+      "moveNode": "Sposta un nodo o tutti i nodi selezionati",
+      "duplicate": "Copia il nodo trascinato, o tutti i nodi selezionati, invece di spostarlo",
+      "multiSelect": "Aggiungi un nodo alla selezione o rimuovilo",
+      "selectScope": "Su un IF o un ciclo: selezionalo insieme a tutto ciò che è nel suo ambito",
+      "copyNode": "Copia i nodi selezionati",
+      "pasteNode": "Incolla i nodi copiati dopo il nodo selezionato (su un IF o un ciclo scegli tu: dentro il suo ambito o dopo di esso)",
+      "duplicateNode": "Duplica il nodo selezionato",
+      "searchNode": "Cerca i nodi del workflow",
+      "deleteNode": "Elimina i nodi selezionati",
+      "save": "Salva il workflow",
+      "undo": "Annulla l’ultima modifica nell’area di lavoro",
+      "redo": "Ripeti la modifica annullata",
+      "close": "Chiudi il menu, la finestra di dialogo o il pannello aperto",
+      "dismissError": "Rimuovi l’evidenziazione di errore su un nodo",
+      "cancelJoint": "Annulla la creazione di un salto"
+    }
+  },
+  "pasteOperator": {
+    "title": "Dove incollare il nodo?",
+    "message": "Scegli se incollare il nodo copiato dentro l’ambito del blocco selezionato o dopo il blocco e il suo ambito.",
+    "inScope": "Nell’ambito",
+    "after": "Dopo il blocco"
+  },
+  "contextMenu": {
+    "changeLabel": "Cambia etichetta",
+    "connector": "Connettore",
+    "url": "URL",
+    "header": "Header",
+    "body": "Body",
+    "changeConnector": "Usa un altro connettore",
+    "changeConnectorImage": "Cambia immagine del connettore",
+    "openConfiguration": "Apri configurazione",
+    "configureAggregator": "Assegna aggregatore di dati…",
+    "request": "Richiesta",
+    "showResponse": "Mostra risposta",
+    "tryRequest": "Prova richiesta…",
+    "newLabelPlaceholder": "Nuova etichetta",
+    "writeGlobals": "Scrivi nelle variabili globali",
+    "copy": "Copia",
+    "paste": "Incolla",
+    "duplicate": "Duplica",
+    "delete": "Elimina"
+  },
+  "comment": {
+    "badge": "Commento",
+    "add": "Aggiungi commento",
+    "placeholder": "Scrivi una nota per il tuo team…",
+    "toggle": {
+      "show": "Mostra commento",
+      "hide": "Nascondi commento",
+      "minimize": "Riduci commento"
+    },
+    "delete": "Elimina commento"
+  },
+  "connectorImageDialog": {
+    "title": "Immagine del connettore",
+    "intro": "Questa immagine appartiene al connettore \"{{connector}}\". Modificarla aggiorna tutti i passi e i workflow che usano questo connettore.",
+    "updated": "Immagine del connettore aggiornata",
+    "updateFailed": "Impossibile aggiornare l’immagine del connettore",
+    "removed": "Immagine del connettore rimossa",
+    "removeFailed": "Impossibile rimuovere l’immagine del connettore",
+    "confirmRemoveMessage": "L’immagine viene rimossa ovunque sia usato questo connettore. L’operazione non può essere annullata."
+  },
+  "changeConnectorDialog": {
+    "title": "Usa un altro connettore",
+    "intro": "Seleziona un altro connettore della definizione API \"{{invoker}}\" per questo passo.",
+    "selectPlaceholder": "Seleziona un connettore",
+    "change": "Cambia"
+  },
+  "aggregatorDialog": {
+    "title": "Assegna aggregatore di dati",
+    "selectPlaceholder": "Seleziona un aggregatore di dati",
+    "createNewTooltip": "Crea un nuovo aggregatore di dati",
+    "emptyState": "Seleziona un aggregatore di dati esistente o creane uno nuovo.",
+    "confirmUnassign": {
+      "title": "Rimuovere l’aggregatore di dati da questo passo?",
+      "message": "L’aggregatore di dati viene rimosso da questo passo. L’aggregatore di dati in sé non viene eliminato e resta disponibile per altri passi."
+    }
+  },
+  "templateConnectorMapping": {
+    "title": "Associa i connettori del modello",
+    "intro": "Questo modello è stato creato con connettori di un altro ambiente. Prima di caricare il workflow, scegli quale connettore di questo ambiente deve usare ciascuno di essi.",
+    "noInvokerHint": "Nessuna indicazione sulla definizione API disponibile",
+    "usedBy": "Usato da: {{methods}}",
+    "unknownConnector": "Connettore n. {{id}}",
+    "selectPlaceholder": "Seleziona un connettore",
+    "createNewTooltip": "Crea un nuovo connettore"
+  },
+  "node": {
+    "if": "If",
+    "loop": "Loop",
+    "branchTrue": "true",
+    "branchContinue": "continua",
+    "asyncBadge": "Richiesta senza attesa: avvia l’altro workflow e non ne attende la risposta.",
+    "aggregatorBadge": "Risultati combinati dall’aggregatore di dati \"{{name}}\".",
+    "methodColorBadge": "I nodi con lo stesso colore e numero chiamano lo stesso metodo sullo stesso connettore.",
+    "testRunIteration": "{{iterator}} = {{count}}",
+    "testRunIterator": "{{iterator}} =",
+    "skipToNextIteration": "Salta all’iterazione successiva",
+    "jumpToIteration": "Salta in avanti a un’iterazione"
+  },
+  "saveDialog": {
+    "title": "Salva versione",
+    "commentPlaceholder": "Commento",
+    "autoNameChangeComment": "Modifica del nome del workflow in {{name}}",
+    "autoDescriptionChangeComment": "Modifica della descrizione del workflow in {{description}}",
+    "autoCategoryAssignedComment": "Assegnazione della categoria \"{{category}}\"",
+    "autoCategoryClearedComment": "Rimozione dell’assegnazione della categoria"
+  },
+  "saveProblems": {
+    "confirmTitle": "Salvare con avvisi?",
+    "confirmMessage": "Questi passi potrebbero non funzionare come previsto:",
+    "saveAnyway": "Salva comunque",
+    "saveDocs": "Cosa significa salvare con avvisi"
+  },
+  "problems": {
+    "title": "Problemi",
+    "close": "Chiudi problemi",
+    "empty": "Nessun problema trovato in questo workflow.",
+    "badgeTooltip": "{{count}} passi hanno problemi: mostrali",
+    "badgeTooltip_one": "{{count}} passo ha un problema: mostralo",
+    "badgeTooltip_many": "{{count}} passi hanno problemi: mostrali",
+    "badgeTooltipClean": "Nessun errore o avviso: mostra l’elenco dei problemi",
+    "groups": {
+      "error": "Da correggere prima di salvare ({{count}})",
+      "warning": "Richiesta di conferma al salvataggio ({{count}})",
+      "notice": "Per informazione ({{count}})"
+    }
+  },
+  "placeholders": {
+    "selectMethod": "Seleziona metodo...",
+    "selectField": "Seleziona campo...",
+    "selectOperator": "Seleziona operatore...",
+    "selectWebhook": "Seleziona webhook...",
+    "constant": "Costante",
+    "selectMethodFirst": "Seleziona prima un metodo",
+    "selectConnector": "Seleziona connettore...",
+    "noPreviousMethods": "Nessun metodo precedente"
+  },
+  "conditionBuilder": {
+    "dialogTitleIf": "Condizione IF",
+    "dialogTitleLoop": "Condizione LOOP",
+    "addCondition": "Aggiungi condizione",
+    "addGroup": "Aggiungi gruppo",
+    "dragToReorder": "Trascina per riordinare",
+    "comparisonUnknown": "Non ancora disponibile",
+    "comparisonError": "Non confrontabile",
+    "comparisonTrue": "Vero",
+    "comparisonFalse": "Falso",
+    "loopInfo": {
+      "iteratorLabel": "Variabile del ciclo",
+      "iteratorHelp": "Usa questa variabile nei passi del ciclo per leggere l’elemento corrente:",
+      "descriptionLabel": "Descrizione",
+      "argumentsLabel": "Argomenti",
+      "examplesLabel": "Esempi",
+      "operators": {
+        "for": {
+          "description": "Itera su un array.",
+          "args": [
+            {
+              "code": "list",
+              "text": "Un array su cui iterare."
+            }
+          ],
+          "examples": [
+            {
+              "code": "list = [\"a\", \"b\", \"c\"]",
+              "result": "Itera su \"a\", \"b\", \"c\""
+            },
+            {
+              "code": "list = [1, 2, 3]",
+              "result": "Itera su 1, 2, 3"
+            },
+            {
+              "code": "list = []",
+              "result": "Non esegue alcuna iterazione"
+            }
+          ]
+        },
+        "forin": {
+          "description": "Itera sulle proprietà di un oggetto.",
+          "args": [
+            {
+              "code": "object",
+              "text": "Un oggetto le cui proprietà vanno iterate."
+            }
+          ],
+          "examples": [
+            {
+              "code": "object = {\"name\":\"Hob\",\"age\":123}",
+              "result": "Itera sulle proprietà \"name\", \"age\""
+            },
+            {
+              "code": "object = {\"a\":1,\"b\":2}",
+              "result": "Itera sulle proprietà \"a\", \"b\""
+            },
+            {
+              "code": "object = {}",
+              "result": "Non esegue alcuna iterazione"
+            }
+          ]
+        },
+        "SplitString": {
+          "description": "Divide una stringa con un delimitatore e itera sull’array risultante.",
+          "args": [
+            {
+              "code": "text",
+              "text": "Una stringa da dividere."
+            },
+            {
+              "code": "delimiter",
+              "text": "Una stringa delimitatrice."
+            }
+          ],
+          "examples": [
+            {
+              "code": "text = \"a,b,c\", delimiter = \",\"",
+              "result": "Itera su \"a\", \"b\", \"c\""
+            },
+            {
+              "code": "text = \"one|two|three\", delimiter = \"|\"",
+              "result": "Itera su \"one\", \"two\", \"three\""
+            },
+            {
+              "code": "text = \"abc\", delimiter = \",\"",
+              "result": "Itera una sola volta su \"abc\""
+            }
+          ]
+        }
+      }
+    },
+    "source": {
+      "constant": "Costante",
+      "method": "Metodo",
+      "webhook": "Webhook",
+      "global": "Variabile globale"
+    },
+    "sourceHint": {
+      "constant": "Un valore fisso che digiti tu",
+      "method": "Un campo della risposta di un metodo",
+      "webhook": "Un parametro con cui è stato chiamato il webhook",
+      "global": "Il valore di una variabile globale"
+    },
+    "responseType": {
+      "body": "Body",
+      "header": "Header",
+      "status": "Stato"
+    },
+    "operators": {
+      "if": {
+        "equal": "Uguale a",
+        "notEqual": "Diverso da",
+        "like": "Simile a",
+        "notLike": "Non simile a",
+        "greaterThan": "Maggiore di",
+        "greaterOrEqual": "Maggiore o uguale a",
+        "lessThan": "Minore di",
+        "lessOrEqual": "Minore o uguale a",
+        "contains": "Contiene",
+        "notContains": "Non contiene",
+        "containsSubStr": "Contiene parte del testo",
+        "notContainsSubStr": "Non contiene parte del testo",
+        "allowList": "Il valore è uno tra…",
+        "denyList": "Il valore non è uno tra…",
+        "isTypeOf": "Il tipo di dati è",
+        "propertyExists": "Il campo esiste",
+        "propertyNotExists": "Il campo manca",
+        "regEx": "Corrisponde al modello (regex)",
+        "isEmpty": "È vuoto",
+        "isNotEmpty": "Non è vuoto",
+        "isNull": "È null",
+        "isNotNull": "Non è null"
+      },
+      "loop": {
+        "for": "Ripeti su un elenco",
+        "forIn": "Ripeti sui campi di un oggetto",
+        "splitString": "Dividi il testo e ripeti"
+      }
+    },
+    "reading": {
+      "label": "Si legge:",
+      "if": "Se {{condition}}, {{onTrue}}; {{otherwise}}.",
+      "onTrue": "se vero prosegue con {{step}}",
+      "onTrueEmpty": "se vero non viene ancora eseguito nulla",
+      "otherwise": "altrimenti con {{step}}",
+      "otherwiseSkip": "altrimenti i passi interni vengono saltati",
+      "and": "e",
+      "or": "o",
+      "not": "non ({{condition}})",
+      "ifStep": "l’If successivo",
+      "loopStep": "il ciclo",
+      "rules": {
+        "equal": "{{left}} è uguale a {{right}}",
+        "notEqual": "{{left}} è diverso da {{right}}",
+        "like": "{{left}} è simile a {{right}}",
+        "notLike": "{{left}} non è simile a {{right}}",
+        "greaterThan": "{{left}} è maggiore di {{right}}",
+        "greaterOrEqual": "{{left}} è almeno {{right}}",
+        "lessThan": "{{left}} è minore di {{right}}",
+        "lessOrEqual": "{{left}} è al massimo {{right}}",
+        "contains": "{{left}} contiene {{right}}",
+        "notContains": "{{left}} non contiene {{right}}",
+        "containsSubStr": "{{left}} contiene il testo {{right}}",
+        "notContainsSubStr": "{{left}} non contiene il testo {{right}}",
+        "allowList": "{{left}} è uno tra {{right}}",
+        "denyList": "{{left}} non è uno tra {{right}}",
+        "isTypeOf": "{{left}} è di tipo {{right}}",
+        "propertyExists": "{{left}} ha il campo {{right}}",
+        "propertyNotExists": "{{left}} non ha il campo {{right}}",
+        "regEx": "{{left}} corrisponde al modello {{right}}",
+        "isEmpty": "{{left}} è vuoto",
+        "isNotEmpty": "{{left}} non è vuoto",
+        "isNull": "{{left}} è null",
+        "isNotNull": "{{left}} non è null"
+      }
+    }
+  },
+  "methodConfig": {
+    "insertReference": "Inserisci riferimento",
+    "replaceReference": "Sostituisci riferimento",
+    "body": "Body",
+    "header": "Header",
+    "requestUrl": "URL della richiesta",
+    "response": "Risposta",
+    "liveBadge": "Risultato dell’esecuzione in tempo reale",
+    "queryParams": {
+      "delete": "Elimina parametro",
+      "encode": "Codifica prima dell’invio",
+      "raw": "Invia così come inserito"
+    }
+  },
+  "response": {
+    "success": "Successo",
+    "fail": "Errore",
+    "status": "Stato"
+  },
+  "xmlBody": {
+    "tree": "Albero",
+    "rawData": "Dati grezzi",
+    "rawXml": "XML grezzo",
+    "xmlBody": "Body XML",
+    "errors": {
+      "empty": "L’XML deve contenere un elemento radice.",
+      "invalid": "L’XML non è valido.",
+      "multipleRoots": "L’XML deve contenere esattamente un elemento radice.",
+      "mixedContent": "Il testo accanto a elementi figli (contenuto misto) non è supportato.",
+      "interleaved": "Gli elementi con lo stesso nome devono essere consecutivi; alternarli ad altri elementi non è supportato.",
+      "reservedName": "“{{name}}” è riservato e non può essere usato come nome di elemento.",
+      "tooDeep": "L’XML è annidato su più di {{max}} livelli."
+    },
+    "limits": {
+      "title": "Alcune parti di questo XML non vengono inviate come mostrato",
+      "attributes": "Gli attributi vengono inviati solo come singola dichiarazione xmlns:prefix per elemento; gli altri vanno persi o cambiano il nome dell’elemento: {{elements}}",
+      "prefixes": "Questi elementi perdono o cambiano il prefisso del namespace, perché non lo dichiarano essi stessi: {{elements}}"
+    }
+  },
+  "xmlDialog": {
+    "editTag": "Modifica tag",
+    "tagName": "Nome del tag",
+    "editText": "Modifica testo",
+    "textValue": "Valore del testo",
+    "editAttribute": "Modifica attributo",
+    "attributeName": "Nome dell’attributo",
+    "attributeValue": "Valore dell’attributo",
+    "tagInvalid": "Questo non è un nome di elemento XML valido.",
+    "tagReserved": "“{{name}}” è riservato e non può essere usato come nome di elemento."
+  },
+  "xmlNode": {
+    "level": "livello {{depth}}",
+    "text": "Testo",
+    "textValue": "Valore del testo",
+    "textPlaceholder": "Nessun contenuto testuale",
+    "addChild": "Figlio",
+    "attributePlaceholder": "Attributo {{name}}",
+    "empty": "Vuoto",
+    "mixedText": "Il testo accanto a elementi figli non può essere inviato. Cancella il testo o rimuovi gli elementi figli."
+  },
+  "enhancement": {
+    "title": "Trasformazione",
+    "language": "Linguaggio",
+    "script": "Script",
+    "emptyState": "Fai clic sul riferimento per vederne la trasformazione.",
+    "deleteDisabledMultipleReferences": "Questo campo ha più di un riferimento, quindi deve restare racchiuso in una trasformazione.",
+    "confirmDelete": {
+      "title": "Eliminare la trasformazione?",
+      "message": "La trasformazione e il relativo script verranno rimossi definitivamente. L’operazione non può essere annullata."
+    },
+    "directReference": {
+      "title": "Riferimento diretto",
+      "description": "Questo campo non ha una trasformazione: è un riferimento diretto, uno a uno, tra i due campi qui sotto, senza alcuno script eseguito nel mezzo. I riferimenti diretti vengono eseguiti più velocemente di una trasformazione con script.",
+      "descriptionMany": "Questo campo non ha una trasformazione: è un riferimento diretto tra i campi qui sotto, senza alcuno script eseguito nel mezzo. I riferimenti diretti vengono eseguiti più velocemente di una trasformazione con script."
+    },
+    "optimizeDirectReferences": {
+      "title": "Ottimizzazione disponibile",
+      "message": "Ci sono {{count}} riferimenti che possono essere ottimizzati per prestazioni migliori. Vuoi applicare questa ottimizzazione prima di salvare?",
+      "message_one": "C’è un riferimento che può essere ottimizzato per prestazioni migliori. Vuoi applicare questa ottimizzazione prima di salvare?",
+      "message_many": "Ci sono {{count}} riferimenti che possono essere ottimizzati per prestazioni migliori. Vuoi applicare questa ottimizzazione prima di salvare?"
+    },
+    "debugValue": {
+      "show": "Mostra valore",
+      "hide": "Nascondi valore",
+      "title": "Valore",
+      "idleHint": "Non ancora mostrato. Fai clic sull’icona a forma di occhio per risolvere questo valore dall’esecuzione di test corrente.",
+      "loadingHint": "Risoluzione in corso…",
+      "noReferences": "Nessun riferimento",
+      "references": "Riferimenti",
+      "resultLabel": "Risultato ({{type}})",
+      "errorTitle": "Errore",
+      "errorNotPaused": "Avvia un’esecuzione di test in pausa per risolvere questo valore dai dati dell’esecuzione reale.",
+      "errorMethodFailed": "L’esecuzione di questo metodo non è riuscita in questa esecuzione: la sua richiesta potrebbe essere incompleta.",
+      "errorFieldNotFound": "Impossibile trovare un valore per questo campo nella richiesta effettivamente inviata.",
+      "errorNotRun": "Questo metodo non è ancora stato eseguito nella sessione di test corrente. Esegui o riprendi il test in pausa, poi controlla di nuovo.",
+      "status": {
+        "idle": "inattivo",
+        "loading": "in esecuzione",
+        "error": "errore",
+        "stale": "non aggiornato: script modificato"
+      }
+    }
+  },
+  "description": {
+    "label": "Descrizione",
+    "placeholder": "Aggiungi una descrizione per questa trasformazione…"
+  },
+  "args": {
+    "sectionTitle": "Informazioni sulle variabili",
+    "fromResponseStatus": "è preso da <ref/>.",
+    "usedAsField": "è usato come valore di <ref/> ({{location}}).",
+    "takenFromField": "è preso da <ref/> ({{location}}).",
+    "locations": {
+      "requestBody": "body della richiesta",
+      "requestHeader": "header della richiesta",
+      "requestUrl": "URL della richiesta",
+      "responseStatus": "stato della risposta",
+      "responseBody": "body della risposta",
+      "responseHeader": "header della risposta"
+    },
+    "takenFromGlobal": "è preso dalla variabile globale <global>{{name}}</global>.",
+    "callsGlobalScript": "è la variabile di script <global>{{name}}</global>: chiamala come {{key}}(…)."
+  },
+  "references": {
+    "responseStatus": "Stato della risposta",
+    "rootObject": "Intera risposta",
+    "rootObjectHint": "L’intero body della risposta, invariato.",
+    "firstArrayElement": "Primo elemento dell’array",
+    "firstArrayElementHint": "Il primo elemento dell’array, come valore singolo. Prosegui con un nome di campo per prenderne un campo.",
+    "lastArrayElement": "Ultimo elemento dell’array",
+    "lastArrayElementHint": "L’ultimo elemento dell’array, come valore singolo. Prosegui con un nome di campo per prenderne un campo.",
+    "wholeArray": "L’intero array",
+    "wholeArrayHint": "Tutti gli elementi dell’array, come elenco. Prosegui con un nome di campo per prendere quel campo da ogni elemento.",
+    "arrayLength": "Numero di elementi",
+    "arrayLengthHint": "Quanti elementi ha l’array, come numero. Utile nelle condizioni, ad es. per proseguire solo se l’elenco non è vuoto.",
+    "anyProperty": "Qualsiasi proprietà",
+    "anyPropertyHint": "Corrisponde a ogni proprietà di questo oggetto. Prosegui con un nome di campo per prendere quel campo da tutte. Il risultato è un elenco.",
+    "allKeyNames": "Tutti i nomi delle chiavi",
+    "allKeyNamesHint": "I nomi di tutte le proprietà di questo oggetto, come elenco, non i loro valori.",
+    "iteratorLoop": "(ciclo {{iterator}})",
+    "iteratorLoopHint": "L’elemento dell’iterazione corrente del ciclo {{iterator}}. Usalo all’interno di un ciclo che scorre questo array.",
+    "listResult": "elenco",
+    "listResultHint": "Restituisce un elenco di tutte le corrispondenze, anche quando ce n’è una sola.",
+    "operationsGroup": "Operazioni",
+    "fieldsGroup": "Campi",
+    "noVariableReferences": "Nessun riferimento a variabili",
+    "more": "altro",
+    "pausedHint": "Passa il mouse su un riferimento evidenziato per vedere il valore risolto.",
+    "confirmDelete": {
+      "title": "Elimina riferimento",
+      "message": "Vuoi davvero eliminare questo riferimento?"
+    },
+    "valueDialog": {
+      "copyTooltip": "Copia valore",
+      "copySuccess": "Valore copiato negli appunti"
+    },
+    "clearField": "Svuota campo",
+    "addReference": "Aggiungi riferimento",
+    "globalVariable": "Variabile globale",
+    "issueHint": "Suggerimento:",
+    "issues": {
+      "REFERENCE_REQUIRED": "Il riferimento è vuoto.",
+      "SURROUNDING_WHITESPACE": "Il riferimento inizia o finisce con uno spazio.",
+      "UNKNOWN_REFERENCE": "Questo non è un riferimento.",
+      "INVALID_REFERENCE": "Il riferimento non può essere letto.",
+      "UNCLOSED_WRAPPER": "Il riferimento non è chiuso.",
+      "INVALID_COLOR": "Il colore del metodo nel riferimento non è valido.",
+      "INVALID_EXCHANGE_TYPE": "Il riferimento deve leggere la risposta o la richiesta.",
+      "PART_REQUIRED": "Il riferimento non indica quale parte leggere: status, header o body.",
+      "INVALID_PART": "Il riferimento legge una parte sconosciuta. Usa status, header o body.",
+      "STATUS_HAS_PATH": "Lo stato non ha campi da leggere.",
+      "MISSING_ROOT": "Il percorso deve iniziare con $.",
+      "MISSING_DOT_AFTER_ROOT": "Manca un punto dopo $.",
+      "PATH_REQUIRED": "Il percorso è vuoto.",
+      "TRAILING_DOT": "Il percorso termina con un punto.",
+      "UNCLOSED_BRACKET": "Una parentesi quadra non è chiusa.",
+      "UNEXPECTED_CLOSING_BRACKET": "C’è una parentesi quadra di chiusura senza quella di apertura.",
+      "UNCLOSED_QUOTE": "Una virgoletta non è chiusa.",
+      "QUOTE_OUTSIDE_BRACKETS": "Un nome di campo tra virgolette deve stare tra parentesi quadre.",
+      "EMPTY_FIELD_NAME": "Un nome di campo tra virgolette è vuoto.",
+      "INVALID_BRACKET_CONTENT": "Le parentesi quadre contengono qualcosa che non è un indice, [*], un iteratore di ciclo o un nome tra virgolette.",
+      "INVALID_FILTER": "Il filtro non è valido.",
+      "UNKNOWN_ITERATOR": "Questo iteratore di ciclo non è disponibile qui: il riferimento non si trova all’interno di quel ciclo.",
+      "MISSING_DOT": "Manca un punto tra ] e il campo successivo.",
+      "INVALID_TILDE": "~ può seguire solo una chiave for-in o un iteratore split-string.",
+      "TILDE_NOT_LAST": "~ deve essere l’ultima parte del percorso.",
+      "INVALID_JSON_PATH": "Il percorso non è un JsonPath valido.",
+      "HEADER_NAME_REQUIRED": "Manca il nome dell’header.",
+      "INVALID_HEADER_NAME": "Il nome dell’header contiene caratteri non consentiti.",
+      "INVALID_HEADER_SELECTOR": "Questo selettore di header non è valido.",
+      "UNKNOWN_DATA_TYPE": "Il tipo di dati non è noto.",
+      "DEEP_SCAN": "“..” cerca in tutta la risposta: di solito è un errore di battitura per un punto singolo.",
+      "DUPLICATE_ROOT": "$ a metà del percorso viene letto come un campo chiamato $.",
+      "EMPTY_BRACKETS": "Le parentesi quadre vuote vengono lette come [*], tutti gli elementi.",
+      "FIELD_WHITESPACE": "Un nome di campo contiene uno spazio, che fa parte del nome.",
+      "UNEXPECTED_PATH_AFTER_ALL": "Dopo [*] possono seguire solo status, header o body.",
+      "PATH_NOT_IN_SAMPLE": "Questo campo non è presente nella risposta di esempio del metodo. L’esecuzione non riesce se manca nella risposta reale.",
+      "FIELD_ON_ARRAY": "Qui si legge un campo direttamente da un elenco. Seleziona prima gli elementi.",
+      "NOT_AN_ARRAY": "Nella risposta di esempio del metodo questo valore non è un elenco, quindi non ha indici.",
+      "INDEX_OUT_OF_RANGE": "La risposta di esempio del metodo ha meno elementi di questo indice.",
+      "EMPTY_ARRAY_IN_SAMPLE": "Il resto del percorso non è stato verificato: l’elenco è vuoto nella risposta di esempio del metodo.",
+      "NO_MATCH_IN_SAMPLE": "Il filtro non trova corrispondenze nella risposta di esempio del metodo.",
+      "INVALID_SAMPLE": "Impossibile leggere la risposta di esempio del metodo, quindi il percorso non è stato verificato."
+    },
+    "chipSource": {
+      "webhook": "Webhook",
+      "global": "Globale"
+    },
+    "validationDocs": "Come vengono controllati i riferimenti"
+  },
+  "refGenerator": {
+    "connector": "Connettore",
+    "method": "Metodo",
+    "field": "Campo",
+    "webhookTriggerHint": "Trigger webhook: questa risposta è solo la conferma di avvio, non il risultato del workflow avviato."
+  },
+  "webhook": {
+    "noWebhooks": "Ancora nessun webhook",
+    "namePlaceholder": "Nome",
+    "typePlaceholder": "Tipo"
+  },
+  "inspector": {
+    "empty": "Vuoto",
+    "selectField": "Seleziona un campo",
+    "clear": "Svuota",
+    "selectedValue": "Valore selezionato",
+    "mixedValueTitle": "Valore misto",
+    "mixedValueDescription": "Questo campo deve contenere solo testo semplice oppure solo riferimenti. I valori misti non sono consentiti.",
+    "help": "Seleziona un valore semplice nell’albero della richiesta per esaminarlo e associarvi riferimenti.",
+    "scriptNeedsMethodReference": "Una variabile di script è una funzione: tienila in un campo accanto a un riferimento a un metodo e chiamala nella trasformazione di quel campo, ad es. VAR_1(VAR_0)."
+  },
+  "referenceInfo": {
+    "title": "Informazioni sul riferimento",
+    "legacyTitle": "Informazioni sul riferimento",
+    "empty": "(ora è vuoto)",
+    "confirmDelete": {
+      "title": "Eliminare il riferimento?",
+      "message": "Questo riferimento verrà rimosso definitivamente. L’operazione non può essere annullata."
+    }
+  },
+  "bindingLens": {
+    "show": "Mostra collegamenti di campo",
+    "hide": "Nascondi collegamenti di campo",
+    "unknownMethod": "Metodo sconosciuto",
+    "pairTooltip": "{{provider}} → {{consumer}}",
+    "bindingCount": "{{count}} collegamenti",
+    "bindingCount_one": "{{count}} collegamento",
+    "bindingCount_many": "{{count}} collegamenti",
+    "fieldCount": "{{count}} campi",
+    "fieldCount_one": "{{count}} campo",
+    "fieldCount_many": "{{count}} campi",
+    "referenceCount": "{{count}} riferimenti",
+    "referenceCount_one": "{{count}} riferimento",
+    "referenceCount_many": "{{count}} riferimenti",
+    "brokenCount": "{{count}} interrotti",
+    "brokenCount_one": "{{count}} interrotto",
+    "brokenCount_many": "{{count}} interrotti",
+    "expandHint": "clic per espandere",
+    "editHint": "clic per modificare",
+    "drawerTitle": "Collegamento di campo",
+    "drawerGone": "Questo collegamento di campo non esiste più.",
+    "drawerValueReference": "Questo riferimento si trova nel valore stesso del campo, quindi non c’è ancora una trasformazione da modificare. Creane una per trasformare il valore con uno script, oppure apri l’editor del metodo per modificarlo o rimuoverlo.",
+    "drawerSimpleCode": "Questa trasformazione è stata creata con la vecchia modalità semplice, quindi la sua logica non è uno script e non può essere mostrata qui. Qualsiasi cosa digiti qui sotto la sostituisce.",
+    "openInBodyEditor": "Apri nell’editor del body",
+    "collapseCard": "Comprimi",
+    "cardEmpty": "Nessun collegamento di campo su questo metodo.",
+    "rowEditHint": "Fai clic per modificare questo collegamento di campo",
+    "rowAmbiguous": "{{count}} collegamenti su questo campo: fai clic su uno dei suoi archi per modificarlo",
+    "rowAmbiguous_one": "{{count}} collegamento su questo campo",
+    "rowAmbiguous_many": "{{count}} collegamenti su questo campo: fai clic su uno dei suoi archi per modificarlo",
+    "cardReceives": "Riceve",
+    "cardProvides": "Fornisce",
+    "badgeReceives": "Riceve {{count}} campi da altri metodi",
+    "badgeReceives_one": "Riceve {{count}} campo da un altro metodo",
+    "badgeReceives_many": "Riceve {{count}} campi da altri metodi",
+    "badgeProvides": "{{count}} campi della risposta sono letti da altri metodi",
+    "badgeProvides_one": "{{count}} campo della risposta è letto da un altro metodo",
+    "badgeProvides_many": "{{count}} campi della risposta sono letti da altri metodi",
+    "badgeBroken": "{{count}} riferimenti interrotti",
+    "badgeBroken_one": "{{count}} riferimento interrotto",
+    "badgeBroken_many": "{{count}} riferimenti interrotti",
+    "badgePinHint": "clic per tenere questi collegamenti sullo schermo",
+    "badgeUnpinHint": "clic per rilasciare",
+    "focusHint": "Passa il mouse su un metodo per vederne i collegamenti di campo, fai clic sul suo badge per tenerli visibili.",
+    "tableShow": "Mostra l’elenco dei collegamenti di campo",
+    "tableHide": "Nascondi l’elenco dei collegamenti di campo",
+    "tableSearch": "Filtra per metodo o campo",
+    "tableColumnTarget": "Riceve",
+    "tableColumnSource": "Da",
+    "sourceCount": "{{count}} origini",
+    "sourceCount_one": "{{count}} origine",
+    "sourceCount_many": "{{count}} origini",
+    "tableExpandAll": "Espandi tutto",
+    "tableCollapseAll": "Comprimi tutto",
+    "tableExpandRow": "Mostra origini",
+    "tableCollapseRow": "Nascondi origini",
+    "reasonOutOfScope": "Non leggibile qui",
+    "reasonMissingMethod": "Metodo mancante",
+    "reasonMissingVariable": "Variabile di script mancante",
+    "tableNoMatch": "Nessun collegamento di campo corrisponde a questo filtro.",
+    "legendTitle": "Collegamenti di campo",
+    "legendEmpty": "Nessun collegamento di campo di body o header in questo workflow.",
+    "legendDirect": "{{count}} riferimenti diretti",
+    "legendDirect_one": "{{count}} riferimento diretto",
+    "legendDirect_many": "{{count}} riferimenti diretti",
+    "legendEnhancement": "{{count}} con trasformazione",
+    "legendEnhancement_one": "{{count}} con trasformazione",
+    "legendEnhancement_many": "{{count}} con trasformazione",
+    "legendBroken": "{{count}} interrotti",
+    "legendBroken_one": "{{count}} interrotto",
+    "legendBroken_many": "{{count}} interrotti",
+    "legendNotShown": "{{count}} non mostrati",
+    "legendNotShown_one": "{{count}} non mostrato",
+    "legendNotShown_many": "{{count}} non mostrati"
+  },
+  "requestData": "Dati della richiesta",
+  "graphqlBody": {
+    "editorHint": "Ctrl + Spazio per il completamento automatico. Quando questo metodo viene eseguito, viene eseguita solo la query della scheda attiva; le schede prendono il nome dall’operation name della query (ad es. \"query MyQuery {...}\"), quindi le query anonime restano \"<untitled>\".",
+    "confirmMutation": {
+      "title": "Eseguire questa mutation?",
+      "message": "Una mutation modifica i dati nel sistema collegato. Viene inviata all’API reale con le credenziali del connettore."
+    },
+    "mutationCancelled": "Mutation non inviata.",
+    "requestFailed": "Impossibile inviare la richiesta."
+  },
+  "minimap": {
+    "title": "Minimappa",
+    "ariaLabel": "Minimappa del workflow",
+    "stepCount": "{{count}} passi",
+    "stepCount_one": "{{count}} passo",
+    "stepCount_many": "{{count}} passi",
+    "collapse": "Comprimi la minimappa",
+    "expand": "Espandi la minimappa",
+    "attention": "{{count}} passi richiedono attenzione",
+    "attention_one": "{{count}} passo richiede attenzione",
+    "attention_many": "{{count}} passi richiedono attenzione",
+    "issueCounter": "{{current}} / {{total}}",
+    "previousIssue": "Passo precedente con un problema",
+    "nextIssue": "Passo successivo con un problema",
+    "zoomIn": "Aumenta zoom",
+    "zoomOut": "Riduci zoom",
+    "fitView": "Adatta il workflow allo schermo",
+    "legend": {
+      "system": "Richiesta HTTP",
+      "notification": "Notifica",
+      "trigger": "Workflow avviato",
+      "operator": "Blocco logico",
+      "otherConnectors": "Altri connettori"
+    },
+    "problems": {
+      "testRunFailed": "L’esecuzione di test non è riuscita a questo passo.",
+      "binding": "{{count}} collegamenti di campo interrotti: {{reason}}",
+      "binding_one": "{{count}} collegamento di campo interrotto: {{reason}}",
+      "binding_many": "{{count}} collegamenti di campo interrotti: {{reason}}",
+      "ifUnconfigured": "La condizione IF non è configurata.",
+      "loopUnconfigured": "Il ciclo non è configurato.",
+      "unknownPath": "{{count}} collegamenti di campo leggono un campo che la risposta del metodo non dichiara",
+      "unknownPath_one": "{{count}} collegamento di campo legge un campo che la risposta del metodo non dichiara",
+      "unknownPath_many": "{{count}} collegamenti di campo leggono un campo che la risposta del metodo non dichiara",
+      "invalidPath": "{{count}} riferimenti hanno un percorso che non è un JsonPath valido",
+      "invalidPath_one": "{{count}} riferimento ha un percorso che non è un JsonPath valido",
+      "invalidPath_many": "{{count}} riferimenti hanno un percorso che non è un JsonPath valido"
+    },
+    "showDetails": "Mostra i dettagli dell’errore",
+    "hideDetails": "Nascondi i dettagli dell’errore"
+  },
+  "requestPlayground": {
+    "execution": {
+      "stepMismatch": "Questo passo non corrisponde più all’esecuzione registrata",
+      "loadError": "Impossibile caricare l’esecuzione registrata",
+      "valuesUnavailable": "Prima di inviare, inserisci i valori che non è stato possibile recuperare."
+    },
+    "title": "Playground delle richieste",
+    "breadcrumb": {
+      "inside": "dentro {{path}}",
+      "loop": "Loop",
+      "loopWithIterator": "Loop ({{iterator}})",
+      "if": "If"
+    },
+    "toolbar": {
+      "prefill": "Precompila i valori da"
+    },
+    "prefill": {
+      "execution": "Esecuzione n. {{id}}",
+      "testRun": "Esecuzione di test in pausa",
+      "lastTest": "Il tuo ultimo test di questo metodo",
+      "sample": "Risposte di esempio",
+      "manual": "Solo inserimento manuale",
+      "testRunUnavailable": "Metti in pausa un’esecuzione di test su questo passo per usarne i valori."
+    },
+    "url": {
+      "method": "Metodo HTTP",
+      "curl": "cURL",
+      "curlHint": "Mostra la richiesta come comando cURL",
+      "send": "Invia"
+    },
+    "curl": {
+      "title": "cURL (generato dal server)",
+      "generating": "Generazione di cURL…",
+      "regenerate": "Rigenera",
+      "outdated": "Richiesta modificata – rigenera",
+      "failed": "Impossibile generare il comando cURL",
+      "connectorError": "Impossibile leggere i dati del connettore {{connector}}",
+      "invalidJson_one": "Un valore non è un JSON valido. Correggilo per generare cURL.",
+      "invalidJson_many": "{{count}} valori non sono JSON validi. Correggili per generare cURL.",
+      "invalidJson_other": "{{count}} valori non sono JSON validi. Correggili per generare cURL.",
+      "masterPasswordTitle": "Il comando cURL contiene credenziali reali. Inserisci la password principale per generarlo.",
+      "credentialsNote": "Contiene credenziali e token reali. Per una shell POSIX (bash, zsh, Git Bash), non per cmd di Windows o PowerShell.",
+      "generate": "Genera",
+      "idle": "Genera il comando una volta compilati i valori di test."
+    },
+    "tabs": {
+      "values": "Valori di test",
+      "params": "Parametri",
+      "headers": "Header",
+      "body": "Body"
+    },
+    "table": {
+      "on": "Attivo",
+      "key": "Chiave",
+      "value": "Valore",
+      "origin": "Provenienza",
+      "field": "Campo",
+      "source": "Origine",
+      "enable": "Abilita"
+    },
+    "values": {
+      "hint": "Valori inviati da questa richiesta. Modificane uno per sovrascriverlo in questo test.",
+      "resetAll": "Ripristina tutto",
+      "reset": "Ripristina il valore precompilato",
+      "placeholder": "Inserisci un valore di test",
+      "connectionPlaceholder": "Compilato dal connettore",
+      "empty": "Questa richiesta non ha valori dinamici. Viene inviata esattamente come configurata.",
+      "pathSegment": "percorso",
+      "fromMethod": "Da {{method}} · usato in {{target}}",
+      "fromWebhook": "Parametro del webhook ({{type}}) · usato in {{target}}",
+      "unknownMethod": "metodo sconosciuto",
+      "groups": {
+        "url": "URL",
+        "header": "Header",
+        "body": "Body"
+      },
+      "kind": {
+        "string": "Abc",
+        "json": "{ }",
+        "stringHint": "Inviato come testo. Fai clic per inviarlo come JSON.",
+        "jsonHint": "Inviato come JSON se valido, altrimenti come testo. Fai clic per inviarlo sempre come testo."
+      },
+      "invalidJson": "JSON non valido. Correggilo o imposta il valore come testo.",
+      "invalidJsonSend_one": "Un valore non è un JSON valido. Correggilo prima di inviare.",
+      "invalidJsonSend_many": "{{count}} valori non sono JSON validi. Correggili prima di inviare.",
+      "invalidJsonSend_other": "{{count}} valori non sono JSON validi. Correggili prima di inviare.",
+      "secretPlaceholder": "Compilato dal connettore (nascosto) – digita per sovrascrivere",
+      "refsFailed": "Impossibile determinare i valori necessari a questa richiesta",
+      "fromConnector": "Compilato dal connettore {{connector}}",
+      "connectorFieldMissing": "Il connettore {{connector}} non ha il campo \"{{field}}\" – inviato così com’è scritto",
+      "staticType": {
+        "DIRECT": "Risposta o richiesta di un altro passo",
+        "WRAPPED_DIRECT": "Risposta o richiesta di un altro passo, all’interno di un testo",
+        "WEBHOOK": "Variabile del webhook",
+        "ENHANCEMENT": "Risultato di uno script di collegamento di campo",
+        "PAGE": "Parametro di paginazione",
+        "REQUEST_DATA": "Segnaposto senza un connettore che lo compili",
+        "unknown": "Sembra un riferimento – inserisci il valore da inviare"
+      }
+    },
+    "source": {
+      "execution": "Esecuzione",
+      "notExecuted": "Non eseguito in questa esecuzione",
+      "testRun": "Esecuzione di test",
+      "lastTest": "Ultimo test",
+      "sample": "Esempio",
+      "edited": "Manuale",
+      "empty": "Obbligatorio",
+      "connection": "Connettore",
+      "secret": "Segreto",
+      "unavailable": "Mancante"
+    },
+    "sourceHint": {
+      "execution": "Valore registrato in questa esecuzione.",
+      "notExecuted": "Il metodo referenziato non è stato eseguito in questa iterazione.",
+      "testRun": "Letto dall’esecuzione di test in pausa: il passo di origine è già stato eseguito, quindi questo è il suo valore reale.",
+      "lastTest": "Il valore che hai usato l’ultima volta che hai testato questo passo in questa sessione del browser.",
+      "sample": "Letto dalla risposta di esempio salvata del passo di origine.",
+      "edited": "Modificato per questo test.",
+      "empty": "Ancora nessun valore – inseriscine uno prima di inviare.",
+      "connection": "Compilato dal backend a partire dal connettore. Digita un valore per sovrascriverlo solo in questo test.",
+      "secret": "Compilato dal backend a partire dal connettore e mai mostrato. Digita un valore per sovrascriverlo solo in questo test.",
+      "unavailable": "Il connettore non definisce questo campo, quindi il segnaposto viene inviato così com’è scritto. Digita un valore da usare in questo test."
+    },
+    "origin": {
+      "fixed": "Fisso",
+      "dynamic": "Dinamico",
+      "connection": "Connettore",
+      "secret": "Segreto",
+      "editable": "Modificabile"
+    },
+    "originHint": {
+      "fixed": "impostato dalla definizione API",
+      "dynamic": "modificalo in Valori di test",
+      "connection": "dal connettore",
+      "secret": "dal connettore, mascherato",
+      "editable": "modificabile liberamente per questo test"
+    },
+    "params": {
+      "hint": "Parametri di query dell’URL. Le modifiche valgono solo per questo test, finché non scegli <b>Applica al metodo</b>.",
+      "add": "+ Aggiungi parametro",
+      "keyPlaceholder": "chiave",
+      "valuePlaceholder": "valore",
+      "empty": "L’URL non ha parametri di query."
+    },
+    "headers": {
+      "add": "+ Aggiungi header",
+      "empty": "Questa richiesta non invia header."
+    },
+    "body": {
+      "type": "Tipo di body",
+      "pretty": "Formattato",
+      "raw": "Modifica grezza",
+      "hint": "Imposta i valori evidenziati in <b>Valori di test</b>",
+      "rawHint": "Le modifiche valgono solo per questo test, finché non scegli <b>Applica al metodo</b>.",
+      "setReference": "[imposta riferimento]",
+      "invalidJson": "JSON non valido – viene inviato l’ultimo body valido.",
+      "invalidXml": "XML non valido – viene inviato l’ultimo body valido.",
+      "empty": "Questa richiesta non ha un body.",
+      "format": {
+        "json": "JSON",
+        "xml": "XML",
+        "urlencoded": "x-www-form-urlencoded"
+      },
+      "lastValidSent": "Viene inviato l’ultimo body valido."
+    },
+    "response": {
+      "title": "Risposta",
+      "emptyTitle": "Ancora niente inviato",
+      "emptyHint": "Controlla i valori precompilati, modifica ciò che ti serve e premi <b>Invia</b>. La richiesta viene eseguita una sola volta: il workflow in sé non viene eseguito.",
+      "sending": "Invio della richiesta a {{connection}}…",
+      "sendingDirect": "Invio della richiesta…",
+      "duration": "{{ms}} ms",
+      "run": "Esecuzione n. {{run}}",
+      "runOn": "Esecuzione n. {{run}} · {{connection}}",
+      "rpcError": "Errore JSON-RPC {{code}}",
+      "tabs": {
+        "body": "Body",
+        "headers": "Header ({{count}})",
+        "request": "Richiesta"
+      },
+      "pretty": "Formattato",
+      "raw": "Grezzo",
+      "copy": "Copia",
+      "saveSample": "Salva come esempio per la mappatura",
+      "sampleSaved": "Salvato come esempio – i campi sono ora disponibili per la mappatura",
+      "noHeaders": "La risposta non ha header.",
+      "noBody": "La risposta non ha un body.",
+      "noResponse": "Nessuna risposta ricevuta.",
+      "failed": "Impossibile eseguire il test",
+      "connectorError": "Impossibile leggere i dati del connettore {{connector}} – non è stato inviato nulla",
+      "sentHint": "La richiesta così come è stata inviata. I valori nascosti del connettore (password, segreti, token) sono mostrati come ****.",
+      "binary": "Risposta binaria ({{type}})",
+      "download": "Scarica",
+      "downloadFailed": "Impossibile scaricare la risposta."
+    },
+    "footer": {
+      "hint": "Invia chiama l’API reale con le credenziali del connettore. Nulla viene salvato o registrato nei log; le modifiche alla richiesta restano locali finché non le applichi.",
+      "apply": "Applica al metodo",
+      "applied": "Modifiche applicate a {{name}}",
+      "close": "Chiudi"
+    },
+    "confirmWrite": {
+      "title": "Inviare una vera richiesta {{method}}?",
+      "message": "Viene inviata una vera richiesta {{method}} all’API con le credenziali del connettore, che può modificare i dati lì presenti. Continuare?"
+    }
+  },
+  "sandbox": {
+    "source": {
+      "response": "risposta",
+      "request": "richiesta"
+    },
+    "setValueHint": "Imposta valore",
+    "title": "Playground",
+    "banner": "Esegue lo script sul server con lo stesso motore dell’esecuzione di una connessione (Nashorn · ES5.1). Non viene salvato nulla; le classi Java e load() qui non sono disponibili.",
+    "inputs": "Valori di test",
+    "text": "Testo",
+    "missing": "Mancante",
+    "mode": "Modalità di input per {{name}}",
+    "missingHint": "\"\" (stringa vuota, come per un riferimento senza dati sul server)",
+    "missingRuntime": "{{names}} è impostato su Mancante, quindi è una stringa vuota.",
+    "jsonHint": "Incolla o digita un valore JSON",
+    "textHint": "stringa · virgolette non necessarie",
+    "invalidJson": "{{name}} non è un JSON valido",
+    "fixSyntax": "Correggi l’errore di sintassi prima di eseguire",
+    "shortcut": "Esegui: Ctrl/Cmd+Invio",
+    "run": "Esegui",
+    "running": "In esecuzione…",
+    "result": "Risultato",
+    "console": "Output",
+    "warnings": "Avvisi",
+    "empty": "Inserisci i valori di test e premi Esegui",
+    "previous": "Dall’esecuzione precedente",
+    "unreliable": "Questo script usa funzionalità non disponibili in un’esecuzione di test.",
+    "location": "Riga {{line}}, colonna {{column}}",
+    "builtin": "{{name}} non è disponibile nel motore del server (Nashorn · ES5.1).",
+    "serverOnly": "{{name}} funziona quando la connessione viene eseguita, ma non in un’esecuzione di test.",
+    "onlyJs": "Solo gli script JavaScript possono essere eseguiti in test.",
+    "serverLanguages": "Gli script Python e Ruby vengono eseguiti solo quando la connessione viene eseguita.",
+    "compatibilityOnlyJs": "Il controllo della sintassi viene eseguito solo per JavaScript",
+    "compatible": "Nessun problema · Nashorn · ES5.1",
+    "copy": "Copia risultato",
+    "nashornDocs": "Documentazione Nashorn · ES5.1",
+    "characters": "{{count}} caratteri",
+    "variables": "Variabili",
+    "issueCounts": "{{errors}} errori · {{warnings}} avvisi · Nashorn · ES5.1",
+    "show": "Mostra",
+    "hide": "Nascondi",
+    "expandRequest": "Espandi i dati della richiesta",
+    "invalidJsonLocation": "JSON non valido · Riga {{line}}:{{column}}",
+    "notRun": "Non ancora eseguito",
+    "stale": "Non eseguito dall’ultima modifica",
+    "lastRun": "Ultima esecuzione {{time}}",
+    "runtimeError": "Errore di runtime in questa riga",
+    "enhancement": "Trasformazione",
+    "descriptionPlaceholder": "Cosa fa questo script?",
+    "errors": "{{count}} errori",
+    "errors_one": "{{count}} errore",
+    "errors_many": "{{count}} errori",
+    "warningCount": "{{count}} avvisi",
+    "warningCount_one": "{{count}} avviso",
+    "warningCount_many": "{{count}} avvisi",
+    "checking": "Controllo in corso…",
+    "serverRun": "Server",
+    "serverResult": "Risultato",
+    "duration": "{{ms}} ms",
+    "line": "Riga {{line}}",
+    "rejected": {
+      "SCRIPT_IS_EMPTY": "Lo script è vuoto.",
+      "SCRIPT_TOO_LARGE": "Lo script supera i 100.000 caratteri.",
+      "UNSUPPORTED_LANGUAGE": "Solo gli script JavaScript possono essere eseguiti in test.",
+      "INVALID_VARIABLE_NAME": "Un nome di variabile non è un identificatore JavaScript valido.",
+      "VARIABLES_TOO_LARGE": "I valori di test superano 1 MB.",
+      "TOO_MANY_SCRIPT_RUNS": "Il server è occupato a eseguire altri script. Riprova tra un momento.",
+      "SCRIPT_ENGINE_UNAVAILABLE": "Il server non è riuscito a eseguire lo script. Riprova più tardi.",
+      "SCRIPT_RUN_INTERRUPTED": "L’esecuzione è stata interrotta sul server. Riprova.",
+      "unauthorized": "La sessione è scaduta. Accedi di nuovo per eseguire lo script.",
+      "failed": "Impossibile avviare l’esecuzione di test."
+    },
+    "consoleLog": "console non esiste nel motore del server (Nashorn · ES5.1). Usa print(...) invece di console.log; il testo compare nella scheda Output.",
+    "globalUnavailable": "Impossibile caricare le variabili globali {{names}}: potrebbero essere state rinominate o eliminate, oppure non essere visibili per te.",
+    "refWithoutValue": "Il playground non ha un valore di test per questo ref(): ",
+    "globalWritesTitle": "Scritture nelle variabili globali (non salvate)",
+    "globalWritesHint": "Un’esecuzione scrive questi valori al termine della trasformazione. Il playground si limita a mostrarli.",
+    "scriptArg": "{{name}} è la variabile di script {{global}}: chiamala come {{name}}(…).",
+    "setNotMutable": "set() può scrivere solo una variabile globale modificabile, indicata con il suo riferimento completo come {{example}} (senza percorso). Non scrivibili: "
+  },
+  "globalWrites": {
+    "dialogTitle": "Scrivi nelle variabili globali: {{method}}",
+    "hint": "Dopo la risposta di questo metodo, ogni riga scrive il suo valore in una variabile globale modificabile. Solo il workflow proprietario della variabile può scriverla; il salvataggio rifiuta gli altri. Scegli un campo di questo metodo o di uno precedente, un parametro del webhook, oppure digita una costante (JSON o testo). All’interno di un ciclo, ogni passaggio scrive di nuovo.",
+    "variable": "Variabile",
+    "value": "Valore",
+    "add": "Aggiungi scrittura",
+    "remove": "Rimuovi scrittura",
+    "save": "Salva",
+    "empty": "Questo metodo non scrive ancora alcuna variabile globale."
+  },
+  "notification": {
+    "node": {
+      "chooseTool": "Scegli lo strumento",
+      "ariaLabel": "Notifica {{label}}",
+      "ready": "Pronta: strumento e URL del webhook impostati",
+      "incomplete": "Incompleta: scegli uno strumento e imposta l’URL del webhook"
+    },
+    "toolbar": {
+      "open": "Apri notifica"
+    },
+    "contextMenu": {
+      "open": "Apri notifica",
+      "tool": "Cambia strumento di messaggistica",
+      "webhook": "Webhook in entrata",
+      "message": "Modifica messaggio"
+    },
+    "dialog": {
+      "kind": "Notifica",
+      "labelPlaceholder": "Etichetta del passo",
+      "back": "Indietro",
+      "next": "Avanti"
+    },
+    "steps": {
+      "ariaLabel": "Passaggi di configurazione della notifica",
+      "tool": "Strumento di messaggistica",
+      "toolMissing": "non selezionato",
+      "webhook": "Webhook in entrata",
+      "webhookSet": "impostato",
+      "webhookMissing": "mancante",
+      "message": "Messaggio",
+      "messageEditor": "Editor",
+      "messageJson": "JSON",
+      "messageOverridden": "JSON modificato",
+      "request": "Richiesta e risposta"
+    },
+    "tool": {
+      "title": "Quale strumento deve recapitare il messaggio?",
+      "lead": "Ogni strumento ha il proprio editor di messaggi. Puoi cambiarlo in seguito: ciò che hai inserito viene conservato per ciascuno strumento."
+    },
+    "howItWorks": {
+      "eyebrow": "Come funziona",
+      "title": "Webhook in entrata",
+      "text": "Un webhook in entrata è un URL segreto che lo strumento di chat crea per un canale. OpenCelium vi invia un body JSON con <code>POST</code> e lo strumento pubblica il messaggio.",
+      "facts": {
+        "request": {
+          "label": "Richiesta",
+          "value": "POST, <code>Content-Type: application/json</code>"
+        },
+        "references": {
+          "label": "Riferimenti",
+          "value": "nell’URL del webhook e in ogni campo di testo del messaggio"
+        },
+        "response": {
+          "label": "Risposta",
+          "value": "disponibile per i passi successivi, proprio come un passo HTTP"
+        }
+      },
+      "secretWarning": "L’URL del webhook è un segreto. Chiunque lo conosca può pubblicare nel canale."
+    },
+    "webhook": {
+      "title": "Webhook in entrata per {{tool}}",
+      "lead": "Incolla l’URL del webhook oppure costruiscilo con riferimenti a passi precedenti, ad esempio per pubblicare in un canale diverso per ogni team.",
+      "urlLabel": "URL del webhook",
+      "guideEyebrow": "Guida · {{tool}}",
+      "docsLink": "Apri la documentazione ufficiale",
+      "validation": {
+        "empty": "Ancora nessun URL. La guida a destra mostra dove trovarlo.",
+        "reference": "Costruito da riferimenti in fase di esecuzione",
+        "match": "Il formato corrisponde a {{tool}}",
+        "mismatch": "Non sembra un URL di webhook di {{tool}}. Formato previsto: {{example}}"
+      }
+    },
+    "guideFacts": {
+      "urlFormat": "Formato URL",
+      "response": "Risposta",
+      "errors": "Errori",
+      "limit": "Limite",
+      "payload": "Payload",
+      "method": "Metodo"
+    },
+    "message": {
+      "modeLabel": "Modalità di modifica",
+      "modeEditor": "Editor",
+      "modeJson": "JSON",
+      "jsonOnlyHint": "Un webhook generico si configura solo in JSON.",
+      "editorHint": "Campi per {{tool}}. Il JSON viene generato automaticamente.",
+      "jsonHint": "Viene inviato esattamente questo body. I riferimenti sono consentiti in ogni stringa.",
+      "jsonReferenceHint": "Inserisci un riferimento nella posizione del cursore.",
+      "jsonTransformHint": "Inserisci un riferimento nella posizione del cursore. Le righe contrassegnate con </> contengono un riferimento a un passo: fai clic sul simbolo per calcolare il valore con uno script.",
+      "validJson_one": "JSON valido · {{count}} riferimento",
+      "validJson_many": "JSON valido · {{count}} riferimenti",
+      "validJson_other": "JSON valido · {{count}} riferimenti",
+      "brokenReferences_one": "JSON valido · {{count}} riferimento interrotto",
+      "brokenReferences_many": "JSON valido · {{count}} riferimenti interrotti",
+      "brokenReferences_other": "JSON valido · {{count}} riferimenti interrotti",
+      "brokenReference": {
+        "malformed": "Non è un riferimento a un passo valido. Formato previsto: {%#color.(response).body.$.path%}.",
+        "direction": "Dopo il colore del passo scrivi (request) o (response), non ({{direction}}).",
+        "unknownStep": "Nessun passo di questo workflow ha il colore {{color}}.",
+        "pathSyntax": "Il percorso JSON di questo riferimento contiene un errore di sintassi.",
+        "pathSyntaxAt": "Il percorso JSON di questo riferimento contiene un errore di sintassi in \"{{character}}\"."
+      },
+      "invalidJson": "JSON non valido: {{error}}",
+      "invalidJsonOnApply": "Il body del messaggio non è un JSON valido. Correggilo prima di applicare.",
+      "lockedBanner": "Il JSON è stato modificato a mano e ha la precedenza. L’editor è bloccato.",
+      "discardOverride": "Scarta il JSON e usa l’editor",
+      "overriddenBanner": "Modificato a mano. Le modifiche nell’editor hanno effetto solo dopo un ripristino.",
+      "regenerate": "Rigenera dall’editor"
+    },
+    "facts": {
+      "labelPlaceholder": "Etichetta",
+      "valuePlaceholder": "Valore",
+      "valueAria": "Valore {{index}}",
+      "remove": "Rimuovi riga",
+      "add": "Aggiungi riga"
+    },
+    "fields": {
+      "title": "Titolo",
+      "buttonText": "Testo del pulsante",
+      "buttonUrl": "Link del pulsante"
+    },
+    "preview": {
+      "eyebrow": "Anteprima · {{tool}}",
+      "invalid": "Nessuna anteprima finché il JSON non è valido.",
+      "empty": "Ancora nessun contenuto.",
+      "disclaimer": "Resa semplificata. L’aspetto effettivo dipende da {{tool}}."
+    },
+    "request": {
+      "tab": "Richiesta",
+      "url": "URL",
+      "noUrl": "Nessun URL del webhook impostato",
+      "headers": "Header",
+      "headerName": "Nome",
+      "headerValue": "Valore",
+      "headerActions": "Azioni",
+      "fixed": "fisso",
+      "addHeader": "Aggiungi header",
+      "removeHeader": "Rimuovi header",
+      "body": "Body",
+      "bodyGenerated": "generato dall’editor",
+      "bodyOverridden": "modificato a mano",
+      "editBody": "Modifica in \"Messaggio\""
+    },
+    "response": {
+      "tab": "Risposta",
+      "expectedStatus": "Stato previsto",
+      "sampleBody": "Body di esempio",
+      "emptyBody": "(vuoto)",
+      "parameters": "Parametri di risposta per i passi successivi",
+      "parametersHint": "Questi riferimenti sono disponibili per i passi successivi, proprio come per un metodo HTTP.",
+      "parameter": "Parametro",
+      "reference": "Riferimento",
+      "example": "Esempio",
+      "copy": "Copia",
+      "copied": "Riferimento copiato",
+      "copyFailed": "Impossibile copiare il riferimento",
+      "sentJson": "JSON inviato",
+      "params": {
+        "status": "Stato HTTP",
+        "text": "Testo della risposta",
+        "body": "Body (grezzo/JSON)",
+        "requestBody": "Body della richiesta"
+      }
+    },
+    "tools": {
+      "slack": {
+        "description": "Block Kit; il canale è legato al webhook",
+        "tag": "Block Kit",
+        "fields": {
+          "text": "Testo della notifica",
+          "textHelp": "Mostrato nelle notifiche push e come alternativa.",
+          "header": "Intestazione (blocco header)",
+          "body": "Sezione (mrkdwn)",
+          "bodyHelp": "*grassetto*, _corsivo_, <URL|testo del link>, :emoji:",
+          "facts": "Campi (due colonne)",
+          "unfurl": "Abilita le anteprime dei link (unfurl_links)"
+        },
+        "guide": {
+          "title": "Crea un webhook in entrata in Slack",
+          "steps": {
+            "1": "Apri <code>api.slack.com/apps</code> e scegli <b>Create New App → From scratch</b>. Seleziona il workspace.",
+            "2": "Nel menu <b>Incoming Webhooks</b>, attiva <b>Activate Incoming Webhooks</b>.",
+            "3": "Fai clic su <b>Add New Webhook to Workspace</b>, scegli il canale di destinazione e conferma con <b>Allow</b>.",
+            "4": "Copia l’URL del webhook mostrato e incollalo qui."
+          },
+          "facts": {
+            "urlFormat": "<code>https://hooks.slack.com/services/T…/B…/…</code>",
+            "response": "<code>200</code> con il testo <code>ok</code>",
+            "errors": "<code>400 invalid_payload</code>, <code>403 action_prohibited</code>, <code>404 channel_not_found</code>, <code>410 channel_is_archived</code>",
+            "limit": "circa 1 messaggio al secondo per webhook"
+          },
+          "notes": {
+            "1": "Il canale è fissato nel webhook. Per un altro canale serve un altro webhook, oppure prendi l’URL da un passo precedente con un riferimento."
+          }
+        }
+      },
+      "teams": {
+        "description": "Adaptive Card tramite l’app Workflows",
+        "tag": "Adaptive Card",
+        "fields": {
+          "style": "Colore del titolo",
+          "text": "Testo (Markdown)",
+          "textHelp": "**grassetto**, _corsivo_, [link](url), elenchi con \"- \"",
+          "facts": "Dati (FactSet)",
+          "buttonText": "Testo del pulsante (Action.OpenUrl)",
+          "mention": "Menzione (UPN/e-mail, facoltativa)",
+          "mentionPlaceholder": "ad es. jane.doe@example.com",
+          "fullWidth": "Mostra la card a larghezza piena"
+        },
+        "styles": {
+          "default": "Predefinito",
+          "accent": "Accento",
+          "good": "Successo (verde)",
+          "warning": "Avviso (giallo)",
+          "attention": "Critico (rosso)"
+        },
+        "guide": {
+          "title": "Crea un webhook in Teams con Workflows",
+          "steps": {
+            "1": "Nel canale di destinazione, fai clic su <b>⋯ → Workflows</b>.",
+            "2": "Scegli il modello <b>\"Post to a channel when a webhook request is received\"</b>.",
+            "3": "Assegna un nome al workflow, conferma team e canale e fai clic su <b>Add workflow</b>.",
+            "4": "Copia l’URL HTTP POST mostrato e incollalo qui."
+          },
+          "facts": {
+            "urlFormat": "<code>https://…logic.azure.com:443/workflows/…/triggers/manual/paths/invoke?…&sig=…</code>",
+            "response": "<code>202 Accepted</code>, body vuoto",
+            "payload": "Messaggio con una Adaptive Card in <code>attachments</code>"
+          },
+          "notes": {
+            "1": "Microsoft sta dismettendo i classici connettori di Office 365 (connettore \"Incoming Webhook\"). Crea i nuovi webhook con l’app Workflows.",
+            "2": "202 significa solo \"accettato\". Se la card è stata pubblicata lo indica la cronologia delle esecuzioni del workflow."
+          }
+        }
+      },
+      "generic": {
+        "name": "Webhook generico",
+        "description": "Qualsiasi servizio, JSON definito liberamente",
+        "tag": "Solo JSON",
+        "guide": {
+          "title": "Usa un webhook qualsiasi",
+          "steps": {
+            "1": "Copia l’URL del webhook dal sistema di destinazione (ad es. Zammad, Jira Automation, PagerDuty Events, Zapier, n8n).",
+            "2": "Nel passaggio \"Messaggio\", costruisci il JSON come descritto nella documentazione del sistema di destinazione. I riferimenti sono consentiti in ogni stringa.",
+            "3": "Aggiungi header aggiuntivi come <code>Authorization</code> nel passaggio \"Richiesta e risposta\"."
+          },
+          "facts": {
+            "method": "POST",
+            "response": "dipende dal sistema di destinazione"
+          },
+          "notes": {
+            "1": "Per i sistemi con un proprio schema (ad es. PagerDuty), in futuro potrebbe valere la pena avere un preset dedicato."
+          }
+        }
+      }
+    },
+    "test": {
+      "button": "Invia messaggio di prova",
+      "hint": "Invia una volta il messaggio corrente. I riferimenti a passi precedenti vengono riempiti con segnaposto come [customer.name].",
+      "noUrl": "Imposta prima l’URL del webhook.",
+      "invalidJson": "Correggi prima il JSON del messaggio.",
+      "sent": "Messaggio di prova inviato ({{status}})",
+      "failed": "Impossibile inviare il messaggio di prova.",
+      "result": "HTTP {{status}} · {{duration}} ms"
+    },
+    "references": {
+      "webhook": "Webhook",
+      "global": "Globale"
+    },
+    "transformation": {
+      "label": "Trasformazione",
+      "add": "Calcola questo valore con uno script (trasformazione)",
+      "editScript": "Modifica script",
+      "remove": "Rimuovi trasformazione",
+      "dialogTitle": "Trasformazione · {{field}}",
+      "done": "Fatto",
+      "needsStepReference": "Una trasformazione richiede almeno un riferimento a un passo come input. Senza, non viene salvata.",
+      "unavailable": {
+        "noStepReference": "Inserisci prima un riferimento a un passo. Lo script riceve ogni riferimento come VAR_0, VAR_1, …",
+        "webhookParameter": "I parametri del webhook non possono essere passati a uno script. Rimuovili per usare una trasformazione.",
+        "combined": "Questo campo è combinato con altro testo nel messaggio, quindi uno script non può compilarlo.",
+        "unused": "Questo campo non fa ancora parte del messaggio."
+      },
+      "json": {
+        "edit": "Trasformazione: modifica lo script o rimuovilo"
+      }
+    }
+  },
+  "runPolicy": {
+    "queue": "Una esecuzione alla volta: un secondo avvio attende la fine di quella in corso (a causa di {{names}}).",
+    "refuse": "Una esecuzione alla volta: un secondo avvio viene rifiutato (a causa di {{names}}).",
+    "hint": "Stabilito dalla regola di occupato di queste variabili globali modificabili, non dal workflow."
+  },
+  "views": {
+    "startLane": "Avvio",
+    "modes": {
+      "flow": "Flusso",
+      "detail": "Dettaglio",
+      "data": "Flusso dati",
+      "list": "Elenco",
+      "swimlanes": "Corsie",
+      "versions": "Versioni",
+      "custom": "Personalizzata"
+    },
+    "card": {
+      "url": "URL",
+      "links": "Collegamenti di campo",
+      "linksIn": "{{count}} in entrata",
+      "linksOut": "{{count}} in uscita",
+      "over": "su",
+      "condition": "Condizione",
+      "loop": "Ciclo",
+      "noCondition": "Ancora nessuna condizione",
+      "iteratorIn": "{{iterator}} in",
+      "conditionCount_one": "{{count}} condizione",
+      "conditionCount_many": "{{count}} condizioni",
+      "conditionCount": "{{count}} condizioni",
+      "groupCount_one": "{{count}} gruppo",
+      "groupCount_many": "{{count}} gruppi",
+      "groupCount": "{{count}} gruppi",
+      "joinAnd": "devono corrispondere tutte",
+      "joinOr": "ne basta una",
+      "not": "NOT",
+      "operators": {
+        "like": "simile a",
+        "notLike": "non simile a",
+        "contains": "contiene",
+        "notContains": "non contiene",
+        "in": "in",
+        "notIn": "non in",
+        "isType": "è di tipo",
+        "exists": "esiste",
+        "missing": "manca",
+        "matches": "corrisponde a",
+        "empty": "vuoto",
+        "notEmpty": "non vuoto",
+        "null": "null",
+        "notNull": "non null"
+      }
+    },
+    "diff": {
+      "added": "nuovo",
+      "changed": "modificato",
+      "removed": "rimosso"
+    },
+    "list": {
+      "empty": "Questo workflow non ha ancora passi.",
+      "columns": {
+        "index": "#",
+        "step": "Passo",
+        "system": "Sistema",
+        "request": "Richiesta",
+        "links": "Collegamenti di campo",
+        "open": "Apri"
+      },
+      "search": "Cerca passi, sistemi, URL…",
+      "linkedOnly": "Solo con collegamenti di campo",
+      "count_one": "{{count}} passo",
+      "count_many": "{{count}} passi",
+      "count": "{{count}} passi",
+      "filteredCount": "{{shown}} di {{total}} passi",
+      "keyboardHint": "↑ ↓ seleziona · Invio apri · Shift+F10 menu",
+      "noMatch": "Nessun passo corrisponde al filtro.",
+      "dragToMove": "Trascina per spostare il passo",
+      "moveUnavailable": "Rimuovi l’ordinamento e la ricerca per spostare i passi"
+    },
+    "custom": {
+      "title": "Vista personalizzata",
+      "open": "Personalizza vista",
+      "close": "Nascondi impostazioni",
+      "presets": "Preset",
+      "layout": "Densità e direzione",
+      "preset": {
+        "standard": "Standard",
+        "review": "Revisione",
+        "operations": "Operazioni",
+        "compact": "Compatta"
+      },
+      "shape": {
+        "label": "Forma del nodo",
+        "circle": "Cerchio",
+        "pill": "Compatta",
+        "card": "Scheda"
+      },
+      "content": {
+        "label": "Contenuto",
+        "logo": "Logo del sistema",
+        "verb": "Metodo HTTP",
+        "url": "URL",
+        "links": "Collegamenti di campo",
+        "comments": "Commenti"
+      },
+      "coloring": {
+        "label": "Colorazione",
+        "system": "Sistema",
+        "status": "Stato del connettore",
+        "none": "Nessuna"
+      },
+      "density": {
+        "compact": "Compatta",
+        "normal": "Normale"
+      },
+      "direction": {
+        "horizontal": "→",
+        "vertical": "↓"
+      },
+      "edges": {
+        "label": "Archi",
+        "flow": "Flusso",
+        "flow-and-links": "+ Collegamenti di campo",
+        "links": "Solo collegamenti di campo"
+      },
+      "savedViews": "Le mie viste",
+      "saveAs": "Salva come vista…",
+      "namePlaceholder": "Nome, ad es. Revisione",
+      "removeSaved": "Rimuovi la vista \"{{name}}\""
+    },
+    "versions": {
+      "title": "Confronta versioni",
+      "compareWith": "Confronta con",
+      "noVersions": "Non esiste ancora una versione salvata precedente con cui confrontare.",
+      "loadFailed": "Impossibile caricare la versione.",
+      "noChanges": "Nessun passo differisce da questa versione.",
+      "changeCount_one": "{{count}} modifica",
+      "changeCount_many": "{{count}} modifiche",
+      "changeCount": "{{count}} modifiche",
+      "range": "v{{from}} → v{{to}}",
+      "versionLabel": "v{{number}}"
+    },
+    "toolbar": {
+      "more": "Altre azioni"
+    },
+    "switcher": {
+      "menuLabel": "Opzioni di visualizzazione",
+      "layout": "Layout",
+      "highlights": "Evidenzia sopra",
+      "openStepsAs": "Apri i passi come",
+      "openAs": "Apri come:",
+      "showing": "Visualizzazione:",
+      "custom": "Personalizzata…",
+      "customHint": "forma dei nodi, contenuto, colori",
+      "layouts": {
+        "flow": "Flusso",
+        "detail": "Dettagli",
+        "swimlanes": "Corsie",
+        "list": "Elenco",
+        "custom": "Personalizzata"
+      },
+      "layoutDescriptions": {
+        "flow": "Nodi rotondi, il flusso semplice",
+        "detail": "I nodi mostrano URL e collegamenti dei campi",
+        "swimlanes": "Passi raggruppati per sistema",
+        "list": "Tabella dei passi con ricerca"
+      },
+      "highlightNames": {
+        "data": "Flusso dati",
+        "versions": "Versioni"
+      },
+      "highlightDescriptions": {
+        "data": "Disegna i riferimenti ai dati tra i passi",
+        "versions": "Confronta con una versione precedente"
+      },
+      "unavailable": {
+        "notInList": "Non disponibile in Elenco",
+        "onlyInFlow": "Disponibile solo in Flusso"
+      },
+      "styleDescriptions": {
+        "modal": "Grande finestra centrata sopra l’editor.",
+        "inspector": "Ancorato a destra. Il canvas resta visibile.",
+        "drawer": "Sale dal basso. Richiesta e risposta affiancate.",
+        "popover": "Scheda mobile accanto al passo. Può essere ancorata.",
+        "focus": "Occupa tutto l’editor. Campi di origine, corpo e trasformazione."
+      }
+    }
+  },
+  "editorWindow": {
+    "resize": "Trascina per ridimensionare",
+    "openInInspector": "Apri nell’ispettore",
+    "enterFocus": "Modalità focus",
+    "leaveFocus": "Esci dalla modalità focus",
+    "styles": {
+      "modal": "Finestra di dialogo",
+      "inspector": "Ispettore",
+      "drawer": "Pannello inferiore",
+      "popover": "Popover",
+      "focus": "Focus"
+    },
+    "backTo": "Torna a {{name}} · Risposta"
+  },
+  "bodyFields": {
+    "modeFields": "Campi",
+    "linkCount_one": "{{count}} collegamento di campo",
+    "linkCount_many": "{{count}} collegamenti di campo",
+    "linkCount": "{{count}} collegamenti di campo",
+    "objectCount_one": "{ {{count}} campo }",
+    "objectCount_many": "{ {{count}} campi }",
+    "objectCount": "{ {{count}} campi }",
+    "arrayCount_one": "[ {{count}} elemento ]",
+    "arrayCount_many": "[ {{count}} elementi ]",
+    "arrayCount": "[ {{count}} elementi ]",
+    "emptyArray": "[ vuoto ]",
+    "empty": "vuoto",
+    "variableHint": "Compilato dal connettore quando il workflow viene eseguito.",
+    "addTransformation": "Aggiungi una trasformazione",
+    "editTransformation": "Modifica la trasformazione",
+    "noFields": "Questo body non ha ancora campi. Aggiungili nella vista JSON.",
+    "noFieldsOpenEditor": "Questo body non ha ancora campi. Fai doppio clic sul passo per aggiungerli nell’editor del body.",
+    "linkedOnly": "Solo collegati",
+    "useFieldLink": "Usa collegamento di campo",
+    "focus": {
+      "sources": "Campi dei passi precedenti",
+      "search": "Cerca campi",
+      "noSources": "Nessun passo precedente ha ancora una risposta di esempio. Salvane una nel playground delle richieste di un passo precedente (\"Salva come esempio per la mappatura\") per vederne qui i campi.",
+      "noMatch": "Nessun campo corrisponde.",
+      "sourceHint": "Trascina su un campo, oppure fai clic per collegare quello selezionato",
+      "transformation": "Trasformazione",
+      "selectLinked": "Seleziona un campo del body collegato per vederne la trasformazione.",
+      "notLinked": "Questo campo non ha ancora un collegamento di campo. Collegane uno per trasformarne il valore.",
+      "guide": {
+        "drag": "Trascina un campo da \"Campi dei passi precedenti\" su un campo del body per collegarlo.",
+        "click": "Oppure seleziona un campo del body al centro, poi fai clic su un campo a sinistra.",
+        "transform": "Seleziona un campo collegato per modificarne il valore con una trasformazione a destra.",
+        "loop": "[i] legge l’elemento corrente del ciclo che contiene questo passo; [*] prende tutti gli elementi dell’array come elenco."
+      }
+    }
+  },
+  "headerFields": {
+    "title": "Header",
+    "addLink": "+ Header",
+    "add": "Aggiungi",
+    "remove": "Rimuovi header",
+    "namePlaceholder": "Nome, ad es. Content-Type",
+    "valuePlaceholder": "Valore",
+    "none": "Ancora nessun header.",
+    "hint": "I valori grigi tra {…} provengono dal connettore; i chip colorati provengono da passi precedenti o da variabili globali.",
+    "focus": {
+      "guide": {
+        "drag": "Trascina un campo da \"Campi dei passi precedenti\" su un header per collegarlo.",
+        "click": "Oppure seleziona un header al centro, poi fai clic su un campo a sinistra.",
+        "transform": "Seleziona un header collegato per modificarne il valore con una trasformazione a destra."
+      },
+      "selectLinked": "Seleziona un header collegato per vederne la trasformazione.",
+      "notLinked": "Questo header non ha ancora un collegamento di campo. Collegane uno per trasformarne il valore."
+    }
+  },
+  "responseFields": {
+    "guide": "Trascina un campo della risposta su un campo di un passo successivo per collegarlo, oppure seleziona un campo della risposta e fai clic sul campo. La colonna di destra mostra dove il campo selezionato è già usato. La risposta in sé non viene modificata; il collegamento viene scritto nel passo successivo.",
+    "fields": "Campi della risposta",
+    "usedBy": "Usato da",
+    "usedByCount_one": "usato da {{count}}",
+    "usedByCount_many": "usato da {{count}}",
+    "usedByCount": "usato da {{count}}",
+    "notInSample": "non nell’esempio",
+    "selectField": "Seleziona un campo per vedere quali passi successivi lo usano.",
+    "noUsages": "Nessun passo successivo usa ancora questo campo.",
+    "noFields": "La risposta di esempio non ha campi.",
+    "noSample": "Questo passo non ha ancora una risposta di esempio. Salvane una con \"Salva come esempio per la mappatura\" nel suo playground delle richieste.",
+    "open": "Apri",
+    "target": {
+      "body": "Body",
+      "header": "Header",
+      "url": "URL",
+      "condition": "Condizione"
+    },
+    "guideReadOnly": "Ogni campo della risposta di esempio di questo passo mostra quanti passi successivi lo leggono. Seleziona un campo per vedere dove è usato.",
+    "targets": "Collega a un passo successivo",
+    "searchTargets": "Cerca passi e campi",
+    "selectToLink": "Seleziona prima un campo della risposta, poi fai clic su un campo qui sotto per collegarlo.",
+    "noTargets": "Nessun passo successivo può leggere questa risposta.",
+    "linkHere": "Collega qui il campo della risposta selezionato",
+    "linked": "Collegato a {{target}}",
+    "linkFailed": "Impossibile scrivere il collegamento.",
+    "replaceValue": {
+      "title": "Sostituire il valore?",
+      "message": "{{target}} ha già un valore. Il collegamento lo sostituirà."
+    }
+  }
+}

@@ -197,8 +197,7 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             servicePortalLink: string
         }
         topbar: {
-            switchToGerman: string
-            switchToEnglish: string
+            changeLanguage: string
             notifications: string
             switchToAdminMenu: string
             switchToMainMenu: string

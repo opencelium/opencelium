@@ -1,0 +1,56 @@
+{
+  "title": "Error",
+  "api": {
+    "unauthorized": "Tu sesión ha caducado. Vuelve a iniciar sesión.",
+    "forbidden": "No tienes permiso para realizar esta acción.",
+    "unknown": "Se ha producido un error inesperado. Inténtalo de nuevo.",
+    "validation": "La solicitud se ha rechazado por no ser válida. Revisa los datos introducidos.",
+    "notFound": "No se ha encontrado el recurso solicitado.",
+    "default": "Se ha producido un error inesperado. Inténtalo de nuevo.",
+    "unknownError": "Se ha producido un error inesperado. Inténtalo de nuevo.",
+    "CATEGORY_NOT_FOUND": "No se ha encontrado esta categoría. Es posible que ya se haya eliminado.",
+    "socketDisconnected": "Se ha perdido la conexión en directo. Las métricas ya no se actualizan.",
+    "login": {
+      "network": "No se ha podido conectar con el servidor. Inténtalo de nuevo.",
+      "invalidCredentials": "Correo electrónico/usuario o contraseña no válidos",
+      "failed": "Error al iniciar sesión",
+      "sessionLoadFailed": "Has iniciado sesión, pero no hemos podido cargar tu cuenta. Inténtalo de nuevo."
+    },
+    "forgotPassword": {
+      "emailNotExists": "No hay ninguna cuenta registrada con esta dirección de correo electrónico.",
+      "tooManyAttempts": "Demasiados intentos. Inténtalo de nuevo más tarde.",
+      "emailRecoveryFailed": "Hay un problema con la configuración de correo electrónico. Por motivos de seguridad, el mensaje de error detallado se ha escrito en los registros de OpenCelium. Revisa los registros para obtener más información.",
+      "network": "No se ha podido conectar con el servidor. Inténtalo de nuevo.",
+      "failed": "No se ha podido enviar el correo de recuperación. Inténtalo de nuevo."
+    },
+    "setPassword": {
+      "network": "No se ha podido conectar con el servidor. Inténtalo de nuevo.",
+      "failed": "No se ha podido restablecer la contraseña. Inténtalo de nuevo."
+    },
+    "operation": {
+      "load": "No se ha podido cargar: {{resource}}",
+      "create": "No se ha podido crear: {{resource}}",
+      "update": "No se ha podido actualizar: {{resource}}",
+      "delete": "No se ha podido eliminar: {{resource}}",
+      "request": "Error en la solicitud a {{resource}}"
+    },
+    "invokerRepository": {
+      "offline": "No hay conexión a internet. Vuelve a conectarte para instalar definiciones de API desde el repositorio en línea.",
+      "syncDisabled": "Los servicios en línea están desactivados en la configuración del sistema, por lo que no se pueden instalar definiciones de API desde el repositorio en línea.",
+      "unavailable": "El servidor de OpenCelium no ha podido conectar con el repositorio en línea de definiciones de API. Comprueba la conexión a internet del servidor e inténtalo de nuevo.",
+      "serverUnreachable": "No se ha podido conectar con el servidor de OpenCelium. Inténtalo de nuevo."
+    }
+  },
+  "field": {
+    "required": "Campo obligatorio",
+    "minLength": "Mínimo {{min}} caracteres",
+    "maxLength": "Máximo {{max}} caracteres",
+    "invalidEmail": "Correo electrónico no válido",
+    "mustNumber": "Debe ser un número",
+    "mustFile": "Debe ser un archivo",
+    "fileTooLarge": "El archivo es demasiado grande (máx. {{max}} bytes)",
+    "failedAsyncOptions": "No se han podido obtener las opciones"
+  },
+  "showMore": "Mostrar más",
+  "showLess": "Mostrar menos"
+}

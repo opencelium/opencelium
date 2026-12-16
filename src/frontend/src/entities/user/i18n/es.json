@@ -1,0 +1,207 @@
+{
+  "list": {
+    "title": "Usuarios",
+    "subTitle": "En esta sección los administradores pueden gestionar los usuarios del sistema, asignar roles, activar la autenticación en dos pasos (2FA) y controlar los permisos de acceso.",
+    "confirmDelete": {
+      "message": "¿Seguro que quieres eliminar al usuario «{{user}}»?"
+    }
+  },
+  "crossValidations": {
+    "repeatPassword": {
+      "message": "Las contraseñas no coinciden"
+    },
+    "emailOrUsername": {
+      "message": "Indica un correo electrónico o un nombre de usuario"
+    }
+  },
+  "fields": {
+    "userDetail": {
+      "name": {
+        "label": "Nombre",
+        "info": "La sección Detalles del usuario contiene la información personal y organizativa asociada a la cuenta, incluidos los datos de contacto y los metadatos relacionados con el rol."
+      },
+      "surname": {
+        "label": "Apellidos"
+      },
+      "department": {
+        "label": "Departamento"
+      },
+      "organization": {
+        "label": "Organización"
+      },
+      "phoneNumber": {
+        "label": "Número de teléfono",
+        "validation1": "Formato de número de teléfono no válido"
+      },
+      "documents": {
+        "label": "Documentos"
+      }
+    },
+    "email": {
+      "label": "Correo electrónico",
+      "errors": {
+        "email_already_exists": "Ya existe un usuario con este correo electrónico."
+      }
+    },
+    "username": {
+      "label": "Nombre de usuario"
+    },
+    "password": {
+      "label": "Contraseña",
+      "info": "Al menos 8 caracteres, con una letra mayúscula, una letra minúscula, un número y un carácter especial.",
+      "validation1": "Debe contener una letra mayúscula",
+      "validation2": "Debe contener una letra minúscula",
+      "validation3": "Debe contener un número",
+      "validation4": "Debe contener un carácter especial"
+    },
+    "repeatPassword": {
+      "label": "Confirmar contraseña"
+    },
+    "userGroup": {
+      "label": "Rol"
+    },
+    "totpEnabled": {
+      "label": "2FA"
+    },
+    "profilePicture": {
+      "label": "Foto de perfil",
+      "uploadButton": "Subir foto",
+      "hint": "PNG o JPG, hasta 10 MB",
+      "replace": "Sustituir foto",
+      "delete": "Eliminar foto",
+      "confirmDelete": {
+        "title": "¿Quitar la foto de perfil?",
+        "message": "Esta acción no se puede deshacer."
+      },
+      "crop": {
+        "title": "Recortar foto de perfil",
+        "zoom": "Zoom",
+        "cancel": "Cancelar",
+        "apply": "Aplicar recorte",
+        "instruction": "Mueve el cuadrado para seleccionar el área de la foto"
+      },
+      "invalidType": "La foto debe ser un archivo PNG o JPG (.png, .jpg, .jpeg)",
+      "tooLarge": "La foto debe ocupar menos de 10 MB",
+      "gravatar": {
+        "title": "¿Usar la foto de Gravatar?",
+        "message": "Hay una foto de Gravatar vinculada a este correo electrónico. ¿Quieres usarla como foto de perfil?",
+        "messageReplace": "Hay una foto de Gravatar vinculada a este correo electrónico. ¿Quieres usarla en lugar de la foto de perfil actual? La foto actual se eliminará al guardar.",
+        "refresh": "Actualizar desde Gravatar",
+        "notFound": "No se ha podido cargar una foto de Gravatar para este correo electrónico.",
+        "staged": "Foto cargada desde Gravatar. Guarda el usuario para aplicarla."
+      }
+    }
+  },
+  "sections": {
+    "details": {
+      "title": "Detalles del usuario"
+    },
+    "credentials": {
+      "title": "Credenciales"
+    },
+    "role": {
+      "title": "Rol"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crear usuario",
+        "subheader": "Crea un usuario y asígnale un rol.",
+        "successMessage": "El usuario «{{name}}» se ha creado correctamente",
+        "info": "Sigue estos 3 sencillos pasos para completar la creación del usuario."
+      },
+      "update": {
+        "header": "Actualizar usuario",
+        "subheader": "Modifica la información del usuario y guarda los cambios.",
+        "successMessage": "El usuario «{{name}}» se ha actualizado correctamente"
+      },
+      "view": {
+        "header": "Detalles del usuario",
+        "subheader": "Ver la información del usuario."
+      }
+    },
+    "recommendations": {
+      "1": "Crear conector",
+      "2": "Crear rol"
+    },
+    "steps": {
+      "details": {
+        "header": "Detalles del usuario",
+        "subheader": "Información personal básica del usuario. Estos campos definen el perfil del usuario en el sistema.",
+        "info": "La sección Detalles del usuario contiene la información personal y organizativa asociada a la cuenta, incluidos los datos de contacto y los metadatos relacionados con el rol."
+      },
+      "credentials": {
+        "header": "Credenciales",
+        "subheader": "Credenciales de inicio de sesión para acceder al sistema. Se puede definir un correo electrónico, un nombre de usuario o ambos; para iniciar sesión se necesita al menos uno.",
+        "subheaderUpdate": "Actualiza el correo electrónico de inicio de sesión, el nombre de usuario y el rol asignado a este usuario."
+      },
+      "role": {
+        "header": "Rol",
+        "subheader": "Define el nivel de permisos y los derechos de acceso del usuario en el sistema."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byEmail": "¿Eliminar al usuario «{{email}}»?",
+      "byId": "¿Eliminar al usuario n.º {{id}}?"
+    }
+  },
+  "actions": {
+    "delete": {
+      "cannotDeleteSelf": "No puedes eliminar tu propia cuenta."
+    }
+  },
+  "totp": {
+    "confirmDisable": {
+      "title": "Desactivar 2FA",
+      "message": "¿Seguro que quieres desactivar la autenticación en dos pasos para este usuario?"
+    },
+    "enableSuccess": "Autenticación en dos pasos activada",
+    "disableSuccess": "Autenticación en dos pasos desactivada",
+    "bulkEnable": {
+      "label": "Activar 2FA",
+      "success_one": "Autenticación en dos pasos activada para {{count}} usuario",
+      "success_many": "Autenticación en dos pasos activada para {{count}} usuarios",
+      "success_other": "Autenticación en dos pasos activada para {{count}} usuarios"
+    }
+  },
+  "lifecycle": {
+    "uploadProfilePicture": {
+      "failed": "Usuario guardado, pero no se ha podido subir la foto de perfil. Puedes volver a intentarlo desde la edición."
+    },
+    "deleteProfilePicture": {
+      "failed": "Usuario guardado, pero no se ha podido quitar la foto de perfil. Puedes volver a intentarlo desde la edición."
+    }
+  },
+  "resetLink": {
+    "tooltip": "Crear enlace de un solo uso para restablecer la contraseña",
+    "confirm": {
+      "title": "Crear enlace para restablecer la contraseña",
+      "message": "¿Crear un enlace de un solo uso con el que «{{user}}» podrá definir una contraseña nueva? Cualquier enlace anterior de este usuario, incluido un enlace pendiente de «He olvidado mi contraseña», dejará de funcionar. La contraseña actual sigue siendo válida hasta que se use el enlace.",
+      "sendEmail": "Enviar también el enlace al usuario por correo electrónico",
+      "emailUnavailable": "El correo electrónico no está disponible: faltan los ajustes de correo del servidor o no funcionan. Copia el enlace y envíalo tú mismo."
+    },
+    "dialog": {
+      "title": "Enlace para restablecer la contraseña",
+      "description": "Envía este enlace a «{{user}}». Abre una página en la que podrá definir una contraseña nueva.",
+      "descriptionEmailSent": "El enlace también se ha enviado por correo electrónico a «{{user}}». También puedes copiarlo aquí. Abre una página en la que podrá definir una contraseña nueva.",
+      "expiresAt": "Válido hasta {{expiry}}. El enlace solo funciona una vez.",
+      "securityHint": "Cualquier persona con este enlace puede definir la contraseña de esta cuenta. Compártelo solo por un canal de confianza. Solo se muestra ahora y no se puede volver a mostrar."
+    },
+    "error": {
+      "ldapAccount": "Este usuario inicia sesión mediante LDAP. Su contraseña se gestiona en el directorio y no se puede restablecer aquí.",
+      "userNotFound": "Este usuario ya no existe.",
+      "emailNotFound": "Este usuario no tiene dirección de correo electrónico. Crea el enlace sin correo y envíalo tú mismo.",
+      "emailFailed": "No se ha podido enviar el correo electrónico, así que no se ha creado ningún enlace. Crea el enlace sin correo o revisa los ajustes de correo.",
+      "notAvailable": "Esta versión del servidor todavía no admite enlaces para restablecer la contraseña.",
+      "baseUrlMissing": "El servidor ha devuelto un enlace inservible porque su dirección para definir contraseñas no está configurada. Pide a un administrador que configure opencelium.forgot-psw.base-url con la página /set-password de esta aplicación y vuelve a crear el enlace.",
+      "failed": "No se ha podido crear el enlace para restablecer la contraseña. Vuelve a intentarlo."
+    }
+  },
+  "docs": {
+    "signIn": "Correo electrónico, nombre de usuario o ambos: cómo funciona el inicio de sesión",
+    "resetLink": "Acerca de los enlaces para restablecer la contraseña"
+  }
+}

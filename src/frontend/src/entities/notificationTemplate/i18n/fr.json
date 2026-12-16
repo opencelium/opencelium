@@ -1,0 +1,75 @@
+{
+  "list": {
+    "title": "Modèles de notification",
+    "subTitle": "Gérez les modèles réutilisables utilisés pour les notifications des planifications.",
+    "confirmDelete": {
+      "message": "Supprimer le modèle de notification « {{name}} » ? Cette action est irréversible."
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nom"
+    },
+    "type": {
+      "label": "Type"
+    },
+    "aggregator": {
+      "label": "Agrégateur de données"
+    },
+    "subject": {
+      "label": "Objet"
+    },
+    "body": {
+      "label": "Corps"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Informations générales"
+    },
+    "template-content": {
+      "title": "Contenu du modèle"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer un modèle de notification",
+        "subheader": "Les modèles de notification définissent le contenu et le format des messages envoyés par le système. Gérez les modèles réutilisables utilisés pour les notifications des planifications.",
+        "successMessage": "Le modèle de notification « {{name}} » a bien été créé"
+      },
+      "update": {
+        "header": "Modifier le modèle de notification",
+        "subheader": "Les modèles de notification définissent le contenu et le format des messages envoyés par le système. Gérez les modèles réutilisables utilisés pour les notifications des planifications.",
+        "successMessage": "Le modèle de notification « {{name}} » a bien été mis à jour"
+      },
+      "view": {
+        "header": "Détails du modèle de notification",
+        "subheader": "Les modèles de notification définissent le contenu et le format des messages envoyés par le système. Gérez les modèles réutilisables utilisés pour les notifications des planifications."
+      }
+    },
+    "recommendations": {
+      "1": "Créer un autre modèle de notification",
+      "2": "Créer une planification"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Informations générales",
+        "subheader": "Définissez les informations de base du modèle de notification."
+      },
+      "template-content": {
+        "header": "Contenu du modèle",
+        "subheader": "Définissez l'agrégateur de données, l'objet et le corps du modèle de notification. Utilisez les arguments de l'agrégateur de données pour insérer des valeurs dynamiques."
+      }
+    }
+  },
+  "validation": {
+    "meaningfulText": "Saisissez au moins une lettre ou un chiffre."
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Supprimer le modèle de notification « {{name}} » ?",
+      "byId": "Supprimer le modèle de notification n° {{id}} ?"
+    }
+  }
+}

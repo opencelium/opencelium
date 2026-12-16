@@ -1,0 +1,25 @@
+{
+  "list": {
+    "title": "Fichiers de support",
+    "subTitle": "Paquets de diagnostic produits par les exécutions de workflows. Téléchargez un paquet pour le transmettre au support, ou supprimez ceux dont vous n'avez plus besoin.",
+    "searchPlaceholder": "Rechercher par workflow",
+    "deletedConnection": "WORKFLOW SUPPRIMÉ",
+    "columns": {
+      "status": "Statut",
+      "connection": "Workflow",
+      "filePath": "Chemin du fichier",
+      "timestamp": "Horodatage"
+    },
+    "download": {
+      "tooltip": "Télécharger le fichier de support",
+      "success": "Fichier de support téléchargé",
+      "error": "Impossible de télécharger le fichier de support"
+    },
+    "confirmDelete": {
+      "message": "Supprimer le fichier de support « {{filePath}} » ? Cette action est irréversible."
+    }
+  },
+  "events": {
+    "created": "Le fichier de support est prêt"
+  }
+}

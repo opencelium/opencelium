@@ -5,6 +5,9 @@ import { createEntityCommands } from '@/engine/entity/command/createEntityComman
 import { i18n } from '@shared/i18n/config/i18n.ts'
 import en from '@entities/dataAggregator/i18n/en.json'
 import de from '@entities/dataAggregator/i18n/de.json'
+import es from '@entities/dataAggregator/i18n/es.json'
+import fr from '@entities/dataAggregator/i18n/fr.json'
+import it from '@entities/dataAggregator/i18n/it.json'
 import { resolveDataAggregatorNames } from '@entities/dataAggregator/command/resolvers/resolveDataAggregatorNames'
 import { resolveDataAggregatorIds } from '@entities/dataAggregator/command/resolvers/resolveDataAggregatorIds'
 import { findDataAggregatorIdByName } from '@entities/dataAggregator/command/dataAggregatorCache'
@@ -66,7 +69,7 @@ export const dataAggregatorDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     api: {
         baseUrl: '/aggregator',

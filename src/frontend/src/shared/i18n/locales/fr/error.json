@@ -1,0 +1,56 @@
+{
+  "title": "Erreur",
+  "api": {
+    "unauthorized": "Votre session a expiré. Veuillez vous reconnecter.",
+    "forbidden": "Vous n'avez pas l'autorisation d'effectuer cette action.",
+    "unknown": "Une erreur inattendue s'est produite. Veuillez réessayer.",
+    "validation": "La requête a été rejetée car non valide. Veuillez vérifier votre saisie.",
+    "notFound": "La ressource demandée est introuvable.",
+    "default": "Une erreur inattendue s'est produite. Veuillez réessayer.",
+    "unknownError": "Une erreur inattendue s'est produite. Veuillez réessayer.",
+    "CATEGORY_NOT_FOUND": "Cette catégorie est introuvable. Elle a peut-être déjà été supprimée.",
+    "socketDisconnected": "Connexion en direct perdue. Les métriques ne sont plus mises à jour.",
+    "login": {
+      "network": "Impossible de joindre le serveur. Veuillez réessayer.",
+      "invalidCredentials": "E-mail/nom d'utilisateur ou mot de passe incorrect",
+      "failed": "Échec de la connexion",
+      "sessionLoadFailed": "Vous êtes connecté, mais votre compte n'a pas pu être chargé. Veuillez réessayer."
+    },
+    "forgotPassword": {
+      "emailNotExists": "Aucun compte n'est enregistré avec cette adresse e-mail.",
+      "tooManyAttempts": "Trop de tentatives. Veuillez réessayer plus tard.",
+      "emailRecoveryFailed": "Votre configuration e-mail présente un problème. Pour des raisons de sécurité, le message d'erreur détaillé a été écrit dans les journaux OpenCelium. Veuillez consulter les journaux pour plus d'informations.",
+      "network": "Impossible de joindre le serveur. Veuillez réessayer.",
+      "failed": "Impossible d'envoyer l'e-mail de récupération. Veuillez réessayer."
+    },
+    "setPassword": {
+      "network": "Impossible de joindre le serveur. Veuillez réessayer.",
+      "failed": "Impossible de réinitialiser le mot de passe. Veuillez réessayer."
+    },
+    "operation": {
+      "load": "Impossible de charger : {{resource}}",
+      "create": "Impossible de créer : {{resource}}",
+      "update": "Impossible de mettre à jour : {{resource}}",
+      "delete": "Impossible de supprimer : {{resource}}",
+      "request": "La requête vers {{resource}} a échoué"
+    },
+    "invokerRepository": {
+      "offline": "Aucune connexion Internet. Reconnectez-vous pour installer des définitions d'API depuis le dépôt en ligne.",
+      "syncDisabled": "Les services en ligne sont désactivés dans la configuration système : les définitions d'API ne peuvent donc pas être installées depuis le dépôt en ligne.",
+      "unavailable": "Le serveur OpenCelium n'a pas pu joindre le dépôt en ligne des définitions d'API. Vérifiez la connexion Internet du serveur et réessayez.",
+      "serverUnreachable": "Impossible de joindre le serveur OpenCelium. Veuillez réessayer."
+    }
+  },
+  "field": {
+    "required": "Champ obligatoire",
+    "minLength": "{{min}} caractères minimum",
+    "maxLength": "{{max}} caractères maximum",
+    "invalidEmail": "E-mail non valide",
+    "mustNumber": "Doit être un nombre",
+    "mustFile": "Doit être un fichier",
+    "fileTooLarge": "Le fichier est trop volumineux (max. {{max}} octets)",
+    "failedAsyncOptions": "Impossible de récupérer les options"
+  },
+  "showMore": "Afficher plus",
+  "showLess": "Afficher moins"
+}

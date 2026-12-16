@@ -1,0 +1,19 @@
+{
+  "masterPassword": {
+    "input": {
+      "label": "Mot de passe maître",
+      "info": {
+        "title": "Mot de passe maître",
+        "content": "Le mot de passe maître déchiffre les identifiants enregistrés de ce connecteur. Il est défini par un administrateur dans application.yml (opencelium.connector.master-password)."
+      }
+    },
+    "button": {
+      "label": "envoyer"
+    },
+    "error": {
+      "MASTER_PASSWORD_WRONG": "Mot de passe maître incorrect",
+      "default": "Erreur inconnue",
+      "nonAsciiError": "Le mot de passe contient des caractères <1>non ASCII</1> !"
+    }
+  }
+}

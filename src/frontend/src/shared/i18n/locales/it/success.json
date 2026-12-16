@@ -1,0 +1,8 @@
+{
+  "api": {
+    "deleted": "Eliminato correttamente"
+  },
+  "connection": {
+    "reconnected": "Connessione live ripristinata. Le metriche vengono di nuovo aggiornate."
+  }
+}

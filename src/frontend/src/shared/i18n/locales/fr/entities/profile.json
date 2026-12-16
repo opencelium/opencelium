@@ -1,0 +1,76 @@
+{
+  "sections": {
+    "userDetails": "Informations utilisateur",
+    "updatePassword": "Modifier le mot de passe",
+    "permissions": "Autorisations"
+  },
+  "fields": {
+    "userTitle": {
+      "label": "Civilité",
+      "options": {
+        "mr": "M.",
+        "mrs": "Mme"
+      }
+    },
+    "name": {
+      "label": "Prénom"
+    },
+    "surname": {
+      "label": "Nom"
+    },
+    "department": {
+      "label": "Service"
+    },
+    "organization": {
+      "label": "Organisation"
+    },
+    "phoneNumber": {
+      "label": "Numéro de téléphone",
+      "validation1": "Format de numéro de téléphone non valide"
+    },
+    "email": {
+      "label": "E-mail",
+      "invalid": "Format d'e-mail non valide"
+    },
+    "username": {
+      "label": "Nom d'utilisateur"
+    },
+    "currentPassword": {
+      "label": "Mot de passe actuel",
+      "wrong": "Mot de passe actuel incorrect"
+    },
+    "newPassword": {
+      "label": "Nouveau mot de passe",
+      "minLength": "8 caractères minimum",
+      "validation1": "Doit contenir une majuscule",
+      "validation2": "Doit contenir une minuscule",
+      "validation3": "Doit contenir un chiffre",
+      "validation4": "Doit contenir un caractère spécial"
+    },
+    "repeatNewPassword": {
+      "label": "Confirmer le nouveau mot de passe",
+      "mismatch": "Les mots de passe ne correspondent pas"
+    }
+  },
+  "actions": {
+    "update": "Mettre à jour",
+    "save": "Enregistrer"
+  },
+  "hints": {
+    "sessionWillExpire": "Vous serez déconnecté dès l'enregistrement."
+  },
+  "messages": {
+    "detailsUpdated": "Informations du profil mises à jour",
+    "detailsUpdateFailed": "Les informations du profil n'ont pas pu être enregistrées.",
+    "passwordUpdated": "Mot de passe mis à jour. Vous allez être déconnecté.",
+    "pictureUpdated": "Photo de profil mise à jour",
+    "pictureUpdateFailed": "La photo de profil n'a pas pu être téléversée.",
+    "pictureDeleted": "Photo de profil supprimée",
+    "pictureDeleteFailed": "La photo de profil n'a pas pu être supprimée."
+  },
+  "validation": {
+    "required": "Champ obligatoire",
+    "emailOrUsername": "Indiquez un e-mail ou un nom d'utilisateur"
+  },
+  "title": "Profil"
+}

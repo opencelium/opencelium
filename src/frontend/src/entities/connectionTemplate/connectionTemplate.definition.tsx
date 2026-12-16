@@ -7,6 +7,9 @@ import { useCommandPaletteUIStore } from '@widgets/CommandPalette/command-palett
 import { GenericEntityList } from '@/engine/entity/runtime/genererics/GenericEntityList'
 import en from '@entities/connectionTemplate/i18n/en.json'
 import de from '@entities/connectionTemplate/i18n/de.json'
+import es from '@entities/connectionTemplate/i18n/es.json'
+import fr from '@entities/connectionTemplate/i18n/fr.json'
+import it from '@entities/connectionTemplate/i18n/it.json'
 import type { ConnectionTemplate } from '@entities/connectionTemplate/model/types'
 import { ConnectionTemplateUploadButton } from '@entities/connectionTemplate/components/ConnectionTemplateUploadButton'
 import { ConnectionTemplateDownloadAction } from '@entities/connectionTemplate/components/ConnectionTemplateDownloadAction'
@@ -63,7 +66,7 @@ export const connectionTemplateDefinition: EntityDefinition = {
         ],
     },
 
-    i18n: { en, de },
+    i18n: { en, de, es, fr, it },
 
     api: {
         baseUrl: '/template',

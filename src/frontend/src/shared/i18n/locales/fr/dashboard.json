@@ -1,0 +1,49 @@
+{
+  "header": {
+    "title": "Tableau de bord",
+    "subtitle": "Vue d'ensemble opérationnelle de votre environnement OpenCelium",
+    "dateRangeLabel": "7 derniers jours"
+  },
+  "comingSoon": "Bientôt disponible",
+  "waitingApi": "Pas encore disponible",
+  "refresh": "Actualiser",
+  "connection": {
+    "statusConnected": "En direct — synchronisé en temps réel",
+    "statusConnecting": "Connexion aux mises à jour en direct…",
+    "statusDisconnected": "Connexion perdue — les données peuvent être obsolètes"
+  },
+  "metrics": {
+    "executions": "Exécutions",
+    "failureRate": "Taux d'échec",
+    "avgRuntime": "Durée moy.",
+    "runtime": "Durée d'exécution",
+    "logs": "Journaux",
+    "noData": "—"
+  },
+  "attention": {
+    "title": "Attention requise",
+    "viewAll": "Tout afficher",
+    "empty": "Rien ne requiert votre attention pour le moment"
+  },
+  "recentActivity": {
+    "title": "Activité récente",
+    "viewAll": "Tout afficher",
+    "empty": "Aucune activité récente"
+  },
+  "executionsChart": {
+    "title": "Exécutions et échecs",
+    "executions": "Exécutions",
+    "failures": "Échecs"
+  },
+  "resourceUsage": {
+    "title": "Utilisation des ressources",
+    "cpu": "CPU",
+    "memory": "Mémoire"
+  },
+  "topConnectors": {
+    "title": "Top workflows",
+    "name": "Workflow",
+    "executions": "Exécutions",
+    "failureRate": "Taux d'échec"
+  }
+}

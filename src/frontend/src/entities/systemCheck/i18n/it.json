@@ -1,0 +1,26 @@
+{
+  "list": {
+    "title": "Controllo di sistema",
+    "subTitle": "Questa sezione mostra lo stato e l'integrità dei servizi esterni integrati con OpenCelium.",
+    "empty": "Nessun servizio da visualizzare",
+    "columns": {
+      "component": "Servizio",
+      "status": "Stato",
+      "info": "Info",
+      "error": "Errore"
+    },
+    "status": {
+      "UP": "Operativo",
+      "DOWN": "Non disponibile",
+      "UNKNOWN": "Sconosciuto"
+    },
+    "components": {
+      "email": "Email",
+      "mariaDB": "MariaDB",
+      "mongoDB": "MongoDB",
+      "opencelium": "OpenCelium",
+      "os": "Sistema operativo",
+      "polyglot": "Motore di script (Polyglot)"
+    }
+  }
+}

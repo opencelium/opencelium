@@ -1,0 +1,87 @@
+{
+  "messages": {
+    "saved": {
+      "create": "Workflow \"{{title}}\" creado",
+      "update": "Workflow \"{{title}}\" actualizado"
+    },
+    "saveFailed": {
+      "create": "No se ha podido crear el workflow \"{{title}}\"",
+      "update": "No se ha podido actualizar el workflow \"{{title}}\"",
+      "connectorNotFound": "No se ha encontrado uno de los conectores usados en este workflow. Es posible que se haya eliminado: actualiza o sustituye el nodo del conector antes de volver a guardar.",
+      "operatorExpressionEmpty": "El bloque \"{{type}}\" resaltado no tiene ninguna condición. Define su expresión antes de guardar.",
+      "titleTaken": "Ya existe un workflow con este título",
+      "categoryNotFound": "La categoría asignada a este workflow ya no existe. Es posible que se haya eliminado: asigna otra categoría antes de volver a guardar.",
+      "connectionNotFound": "Este workflow ya no existe. Es posible que se haya eliminado en otra sesión: vuelve a cargar la página para ver su estado actual.",
+      "notOwner": "Solo el propietario de este workflow o un administrador pueden guardarlo."
+    },
+    "history": {
+      "activeDeleteBlocked": "La versión seleccionada está activa y, por tanto, no se puede eliminar.",
+      "unsavedVersionSwitch": "Tienes cambios sin guardar. Si abres otra versión sin guardar, se perderán estos cambios."
+    }
+  },
+  "list": {
+    "title": "Workflows",
+    "subTitle": "Los workflows definen cómo interactúan los conectores entre sí, incluido el flujo de solicitudes, la asignación de datos y la lógica de comunicación.",
+    "searchPlaceholder": "Buscar",
+    "columns": {
+      "title": "Título",
+      "description": "Descripción",
+      "category": "Categoría",
+      "modifiedAt": "Última modificación",
+      "modifiedBy": "Modificado por",
+      "currentVersion": "Versión actual"
+    },
+    "downloadTemplate": {
+      "tooltip": "Descargar como plantilla",
+      "success": "Plantilla \"{{name}}\" descargada",
+      "error": "No se ha podido descargar la plantilla"
+    },
+    "duplicate": {
+      "tooltip": "Duplicar",
+      "defaultTitle": "{{title}} (copia)",
+      "numberedTitle": "{{title}} (copia {{number}})",
+      "error": "No se ha podido duplicar el workflow"
+    },
+    "confirmDelete": {
+      "message": "¿Eliminar el workflow \"{{title}}\"? Esta acción no se puede deshacer."
+    }
+  },
+  "fields": {
+    "title": {
+      "label": "Título"
+    },
+    "description": {
+      "label": "Descripción"
+    }
+  },
+  "test": {
+    "start": "Ejecución de prueba",
+    "stop": "Detener prueba",
+    "skipAnimation": "Omitir animación",
+    "socketConnecting": "Conectando el WebSocket…",
+    "socketDisconnected": "El WebSocket no está conectado",
+    "noMethods": "Añade al menos un método antes de ejecutar una prueba",
+    "startFailed": "No se ha podido iniciar la prueba",
+    "stopFailed": "No se ha podido detener la prueba",
+    "terminated": "Prueba interrumpida",
+    "finished": "La prueba ha finalizado correctamente",
+    "failed": "La prueba ha fallado",
+    "locatingError": "Recopilando datos del error…",
+    "skipToLive": "Saltar al directo",
+    "otherTestRunning": "Ya hay una prueba en curso para este workflow. Espera a que termine o detenla primero.",
+    "modeDialog": {
+      "title": "Ejecución de prueba en modo de depuración",
+      "intro": "El workflow se iniciará en modo de depuración. Su ejecución se ralentiza en la interfaz para que puedas seguir con más facilidad cada paso y cada llamada a las interfaces.",
+      "backendSpeed": "La ejecución real en el backend sigue siendo tan rápida como siempre.",
+      "speedAdjustable": "Puedes ajustar la velocidad mientras se ejecuta la prueba.",
+      "switchToLive": "Puedes cambiar al modo en directo en cualquier momento para ejecutar el workflow sin ningún retraso.",
+      "dontShowAgain": "No volver a mostrar este mensaje",
+      "startDebug": "Iniciar modo de depuración",
+      "startLive": "Iniciar modo en directo"
+    },
+    "leaveConfirm": {
+      "title": "¿Detener la prueba en curso?",
+      "message": "Tu prueba se está ejecutando. Si sales de esta página, la prueba se interrumpirá. ¿Quieres continuar?"
+    }
+  }
+}

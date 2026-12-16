@@ -1,0 +1,49 @@
+{
+  "header": {
+    "title": "Dashboard",
+    "subtitle": "Panoramica operativa del tuo ambiente OpenCelium",
+    "dateRangeLabel": "Ultimi 7 giorni"
+  },
+  "comingSoon": "Prossimamente",
+  "waitingApi": "Non ancora disponibile",
+  "refresh": "Aggiorna",
+  "connection": {
+    "statusConnected": "Live — sincronizzato in tempo reale",
+    "statusConnecting": "Connessione agli aggiornamenti live…",
+    "statusDisconnected": "Connessione persa — i dati potrebbero non essere aggiornati"
+  },
+  "metrics": {
+    "executions": "Esecuzioni",
+    "failureRate": "Tasso di errore",
+    "avgRuntime": "Durata media",
+    "runtime": "Durata",
+    "logs": "Log",
+    "noData": "—"
+  },
+  "attention": {
+    "title": "Richiede attenzione",
+    "viewAll": "Mostra tutto",
+    "empty": "Al momento non c'è nulla che richieda attenzione"
+  },
+  "recentActivity": {
+    "title": "Attività recenti",
+    "viewAll": "Mostra tutto",
+    "empty": "Nessuna attività recente"
+  },
+  "executionsChart": {
+    "title": "Esecuzioni ed errori",
+    "executions": "Esecuzioni",
+    "failures": "Errori"
+  },
+  "resourceUsage": {
+    "title": "Utilizzo delle risorse",
+    "cpu": "CPU",
+    "memory": "Memoria"
+  },
+  "topConnectors": {
+    "title": "Workflow principali",
+    "name": "Workflow",
+    "executions": "Esecuzioni",
+    "failureRate": "Tasso di errore"
+  }
+}

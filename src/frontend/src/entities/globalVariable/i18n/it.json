@@ -1,0 +1,387 @@
+{
+  "notFound": "Questa variabile globale non esiste oppure non hai i permessi per visualizzarla.",
+  "kind": {
+    "CONSTANT": {
+      "label": "Costante",
+      "hint": "Solo gli utenti la modificano. I workflow la leggono."
+    },
+    "MUTABLE": {
+      "label": "Modificabile",
+      "hint": "I workflow proprietari la modificano durante le esecuzioni. Gli altri workflow la leggono."
+    },
+    "SCRIPT": {
+      "label": "Script",
+      "hint": "Una funzione condivisa che restituisce un valore a ogni chiamata."
+    }
+  },
+  "scope": {
+    "ALL": "Tutti i workflow",
+    "CATEGORIES": "Categorie scelte",
+    "WORKFLOWS": "Workflow scelti"
+  },
+  "permission": {
+    "VIEW_USE": "Usa",
+    "EDIT": "Modifica",
+    "DELETE": "Elimina"
+  },
+  "busyPolicy": {
+    "QUEUE": "Accoda",
+    "REFUSE": "Rifiuta"
+  },
+  "jsonType": {
+    "string": "testo",
+    "number": "numero",
+    "boolean": "vero / falso",
+    "null": "null",
+    "array": "elenco",
+    "object": "mappa"
+  },
+  "list": {
+    "title": "Variabili globali",
+    "subTitle": "Valori definiti una sola volta e richiamati per nome in workflow, connettori e notifiche.",
+    "scriptSummary": "{{language}} · {{count}} parametri",
+    "columns": {
+      "usageCount": "Usata da",
+      "updated": "Ultima modifica"
+    }
+  },
+  "live": {
+    "beingUpdated": "In aggiornamento dall'esecuzione #{{executionId}}",
+    "beingUpdatedHint": "Un workflow proprietario sta scrivendo questa variabile (avviato {{startedAt}}). Il valore mostrato è l'ultimo salvato.",
+    "beingUpdatedStarting": "In aggiornamento da un'esecuzione in avvio"
+  },
+  "fields": {
+    "kind": {
+      "label": "Tipo",
+      "hint": "Il tipo non può essere cambiato dopo la creazione della variabile.",
+      "lockedHint": "Il tipo è stato scelto alla creazione della variabile e non può cambiare."
+    },
+    "name": {
+      "label": "Nome",
+      "errors": {
+        "pattern": "Usa da 1 a 64 lettere, cifre o _, iniziando con una lettera.",
+        "taken": "Esiste già una variabile globale con questo nome."
+      }
+    },
+    "description": {
+      "label": "Descrizione"
+    },
+    "secret": {
+      "label": "Segreta",
+      "hint": "Un valore segreto non viene più mostrato dopo il salvataggio e viene mascherato nei log."
+    },
+    "value": {
+      "label": "Valore",
+      "hint": "Testo, un numero, true o false, un elenco JSON o una mappa JSON.",
+      "savedAs": "Salvato come {{type}}. Racchiudi numeri o true/false tra virgolette per mantenerli come testo.",
+      "secretHint": "Inserisci il valore segreto. Non potrà più essere mostrato dopo il salvataggio.",
+      "secretKeptHint": "Lascia vuoto per mantenere il valore memorizzato, oppure inseriscine uno nuovo per sostituirlo.",
+      "secretKeptPlaceholder": "Valore memorizzato mantenuto",
+      "errors": {
+        "required": "Inserisci un valore.",
+        "tooLarge": "Il valore supera i 64 KB."
+      }
+    },
+    "scope": {
+      "label": "Visibilità",
+      "hint": "Quali workflow possono usare questa variabile. I connettori possono usare solo variabili visibili a tutti i workflow.",
+      "categoriesPlaceholder": "Scegli le categorie (sottocategorie incluse)",
+      "workflowsPlaceholder": "Scegli i workflow",
+      "errors": {
+        "noTarget": "Scegli almeno una categoria o un workflow."
+      }
+    }
+  },
+  "sections": {
+    "general": {
+      "title": "Generale"
+    },
+    "value": {
+      "title": "Valore"
+    },
+    "visibility": {
+      "title": "Visibilità"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crea variabile globale",
+        "subheader": "Definisci un valore una sola volta e usalo in qualsiasi workflow, connettore o notifica.",
+        "successMessage": "La variabile globale «{{name}}» è stata creata"
+      },
+      "update": {
+        "header": "Aggiorna variabile globale",
+        "subheader": "Le modifiche valgono per le esecuzioni avviate dopo il salvataggio. Le esecuzioni già in corso mantengono il valore precedente.",
+        "successMessage": "La variabile globale «{{name}}» è stata aggiornata"
+      }
+    },
+    "recommendations": {
+      "list": "Torna alle variabili globali",
+      "create": "Crea un'altra variabile globale"
+    },
+    "steps": {
+      "general": {
+        "header": "Generale",
+        "subheader": "Scegli il tipo e assegna un nome alla variabile."
+      },
+      "value": {
+        "header": "Valore o codice",
+        "subheader": "Imposta il valore letto dai workflow o il codice eseguito da uno script."
+      },
+      "visibility": {
+        "header": "Visibilità",
+        "subheader": "Scegli quali workflow possono usare la variabile."
+      }
+    }
+  },
+  "save": {
+    "saveAnyway": "Salva comunque",
+    "close": "Chiudi",
+    "failed": "Impossibile salvare la variabile globale.",
+    "kindNotEditableYet": "Le variabili di questo tipo non si possono ancora modificare qui.",
+    "noEditPermission": "Non hai i permessi per modificare questa variabile globale.",
+    "warnings": {
+      "title": "Questa modifica potrebbe influire su questi punti"
+    },
+    "blocked": {
+      "title": "Questa modifica comprometterebbe questi punti",
+      "IN_USE": "La variabile è ancora in uso",
+      "SCOPE_NARROWING": "La nuova visibilità esclude workflow che usano la variabile",
+      "PARAMETER_BREAKING": "La modifica dei parametri rende non validi questi chiamanti",
+      "VERSION_CONFLICT": "Qualcun altro ha salvato prima di te",
+      "BUSY": "Un workflow che usa la variabile è in esecuzione; riprova quando sarà terminato"
+    },
+    "versionConflict": {
+      "title": "Qualcun altro ha salvato prima di te",
+      "message": "{{detail}}. Ricarica per vedere il valore attuale, poi ripeti la modifica.",
+      "reload": "Ricarica"
+    }
+  },
+  "impact": {
+    "reason": {
+      "OUT_OF_SCOPE": "Non potrebbe più usare la variabile",
+      "IN_USE": "Usa la variabile",
+      "PARAMETER_BREAKING": "Chiama lo script con parametri che non sarebbero più compatibili",
+      "CALLS_IN_CODE_NOT_CHECKED": "Le chiamate nel suo codice non possono essere verificate automaticamente"
+    }
+  },
+  "delete": {
+    "tooltip": "Elimina",
+    "noPermission": "Non hai i permessi per eliminare questa variabile globale",
+    "failed": "Impossibile eliminare la variabile globale.",
+    "confirm": {
+      "title": "Eliminare «{{name}}»?",
+      "message": "La variabile globale «{{name}}» verrà eliminata. L'operazione non può essere annullata.",
+      "messageWithWarnings": "La variabile non è più usata da nessuno, ma controlla prima questi punti:"
+    },
+    "blocked": {
+      "title": "Impossibile eliminare «{{name}}»",
+      "message": "È ancora usata qui. Rimuovi prima questi riferimenti:",
+      "close": "Chiudi"
+    }
+  },
+  "usage": {
+    "empty": "Questa variabile non è ancora usata da nessuno.",
+    "columns": {
+      "source": "Usata in",
+      "element": "Elemento",
+      "access": "Accesso"
+    },
+    "sourceType": {
+      "WORKFLOW": "Workflow",
+      "CONNECTOR": "Connettore",
+      "NOTIFICATION": "Notifica"
+    },
+    "access": {
+      "READ": "Legge",
+      "WRITE": "Scrive",
+      "IMPORT": "Importa"
+    }
+  },
+  "detail": {
+    "value": "Valore attuale",
+    "noSecretValue": "Nessun valore impostato",
+    "ownerUser": "Proprietario",
+    "version": "Versione",
+    "updated": "Ultima modifica",
+    "created": "Creata",
+    "updatedBy": "{{time}} da {{name}}",
+    "initialValue": "Valore iniziale (dopo una reimpostazione)",
+    "setBy": "Impostato {{time}} da {{name}}",
+    "setByRun": "Impostato {{time}} da un'esecuzione"
+  },
+  "changes": {
+    "empty": "Ancora nessuna modifica.",
+    "restore": "Ripristina",
+    "restored": "La versione precedente è stata ripristinata",
+    "restoreFailed": "Impossibile ripristinare la versione precedente.",
+    "restoreConfirm": {
+      "title": "Ripristinare questa versione?",
+      "message": "Il valore della versione {{version}} diventa il valore attuale. L'operazione viene registrata come nuova modifica.",
+      "messageMutable": "Il valore della versione {{version}} diventa il valore iniziale. Reimposta poi la variabile per renderlo il valore attuale. L'operazione viene registrata come nuova modifica."
+    },
+    "changedFields": "Modificati: {{fields}}",
+    "writeCount": "{{count}} scritture in questa esecuzione",
+    "columns": {
+      "changedAt": "Quando",
+      "changeType": "Modifica",
+      "actor": "Da",
+      "what": "Da → a",
+      "result": "Risultato"
+    },
+    "type": {
+      "CREATE": "Creata",
+      "VALUE": "Valore",
+      "CONFIG": "Impostazioni",
+      "PERMISSIONS": "Condivisione",
+      "RESTORE": "Ripristinata",
+      "DELETE": "Eliminata",
+      "RESET": "Reimpostata",
+      "RUN_WRITE": "Scritta da un'esecuzione"
+    },
+    "actor": {
+      "user": "{{name}}",
+      "execution": "esecuzione #{{id}}",
+      "deletedWorkflow": "Workflow eliminato"
+    },
+    "result": {
+      "SAVED": "Salvata",
+      "REJECTED": "Rifiutata"
+    }
+  },
+  "sharing": {
+    "empty": "Non ancora condivisa con nessuno.",
+    "owner": "Proprietario: {{name}}. Il proprietario e gli amministratori possono sempre usarla, modificarla ed eliminarla.",
+    "user": "Utente",
+    "addUser": "Aggiungi un utente",
+    "remove": "Rimuovi accesso",
+    "save": "Salva condivisione",
+    "saved": "La condivisione è stata salvata"
+  },
+  "picker": {
+    "placeholder": "Scegli una variabile globale",
+    "empty": "Nessuna variabile globale che puoi usare qui",
+    "unknown": "Variabile globale sconosciuta o che non puoi usare",
+    "insert": "Inserisci una variabile globale",
+    "chipSource": "Globale"
+  },
+  "referenceErrors": {
+    "UNKNOWN_VARIABLE": "La variabile globale «{{variable}}» non esiste.",
+    "OUT_OF_SCOPE": "La variabile globale «{{variable}}» non è visibile a questo workflow.",
+    "SCOPE_NOT_ALL": "I connettori possono usare solo variabili globali visibili a tutti i workflow («{{variable}}»).",
+    "NO_USE_PERMISSION": "Non hai i permessi per usare la variabile globale «{{variable}}».",
+    "INVALID_WRITE_TARGET": "Una destinazione di scrittura deve essere esattamente global.<name> («{{field}}»).",
+    "NOT_MUTABLE": "«{{variable}}» non è una variabile modificabile, quindi non può essere scritta.",
+    "NOT_OWNER": "La variabile globale «{{variable}}» non appartiene a questo workflow; solo i suoi workflow proprietari possono scriverla.",
+    "SCRIPT_NOT_CALLABLE": "«{{variable}}» è uno script: importalo in una trasformazione nello stesso linguaggio e chiamalo lì.",
+    "IMPORT_LANGUAGE_MISMATCH": "«{{variable}}» è scritto in un linguaggio diverso da quello di questa trasformazione.",
+    "more": "(+{{count}} altri)"
+  },
+  "script": {
+    "language": "Linguaggio",
+    "languageLocked": "Il linguaggio non può cambiare dopo la creazione dello script.",
+    "languages": {
+      "js": "JavaScript",
+      "python3": "Python 3",
+      "ruby": "Ruby"
+    },
+    "code": "Codice",
+    "codeHint": "Deve restituire un valore. Uno script usa solo i suoi parametri: non può leggere né scrivere dati del workflow con ref() o set().",
+    "parameters": {
+      "label": "Parametri",
+      "hint": "Ogni chiamata compila esattamente questi parametri. Un parametro facoltativo lasciato vuoto usa il suo valore predefinito.",
+      "name": "Nome del parametro",
+      "description": "Descrizione",
+      "descriptionPlaceholder": "Facoltativo: cosa passare",
+      "required": "Obbligatorio",
+      "default": "Predefinito",
+      "defaultPlaceholder": "Nessun valore predefinito (null)",
+      "add": "Aggiungi parametro",
+      "remove": "Rimuovi parametro"
+    },
+    "errors": {
+      "codeRequired": "Inserisci il codice dello script.",
+      "tooLarge": "Lo script supera i 256 KB.",
+      "parameters": "I nomi dei parametri devono essere identificatori univoci (lettere, cifre, _ o $, senza iniziare con una cifra).",
+      "SCRIPT_SYNTAX": "Errore di sintassi",
+      "SCRIPT_RUNTIME": "Errore di runtime",
+      "SCRIPT_TIMEOUT": "Lo script ha impiegato troppo tempo",
+      "NO_RETURN_VALUE": "Lo script non ha restituito alcun valore",
+      "SCRIPT_NOT_PURE": "Uno script usa solo i suoi parametri, quindi non può chiamare ref() o set()",
+      "PARAMETER_INVALID": "Parametro non valido",
+      "LANGUAGE_NOT_SUPPORTED": "Gli script si scrivono in JavaScript, Python 3 o Ruby",
+      "MISSING_ARGUMENT": "Un parametro obbligatorio non ha un argomento di test",
+      "SCRIPT_ENGINE_UNAVAILABLE": "Il motore di script per questo linguaggio non è raggiungibile",
+      "VALIDATION_UNAVAILABLE": "La verifica degli script in questo linguaggio non è ancora disponibile"
+    },
+    "test": {
+      "arguments": "Argomenti",
+      "requiredPlaceholder": "Obbligatorio",
+      "argumentMissing": "Non passato: un parametro facoltativo usa il suo valore predefinito, uno obbligatorio fa fallire l'esecuzione."
+    },
+    "tabs": {
+      "define": "Definisci",
+      "test": "Prova"
+    }
+  },
+  "mutable": {
+    "busyPolicy": {
+      "label": "Quando un'esecuzione di un workflow che la usa è ancora in corso",
+      "scope": "Vale per ogni workflow che usa questa variabile: i suoi workflow proprietari e ogni workflow che vi fa riferimento. Un workflow di questo tipo esegue una sola esecuzione alla volta, e se una qualsiasi delle sue variabili modificabili è impostata su Rifiuta, un secondo avvio viene rifiutato per l'intero workflow.",
+      "queueLimits": "I limiti della coda si impostano in application.yml: <code>opencelium.global-variable.queue.max-waiting</code> (avvii che possono restare in attesa per workflow, predefinito 100) e <code>opencelium.global-variable.queue.max-wait-minutes</code> (per quanto tempo un avvio può attendere, predefinito 60). Un avvio che supera uno dei due limiti viene rifiutato. Modificali in <page>Configurazione di sistema</page> e riavvia il backend.",
+      "hints": {
+        "QUEUE": "L'esecuzione successiva attende e parte quando quella in corso termina.",
+        "REFUSE": "L'esecuzione successiva non parte e viene registrata come non riuscita."
+      }
+    },
+    "owner": {
+      "label": "Workflow proprietari",
+      "hint": "I workflow le cui esecuzioni possono scrivere questa variabile, ciascuno all'interno dell'ambito. Le esecuzioni di proprietari diversi non si attendono a vicenda, quindi vince l'ultima scrittura. Un'esecuzione scrive la variabile quando il metodo che la imposta riceve la risposta API, quindi fino ad allora gli altri workflow leggono il valore precedente.",
+      "placeholder": "Scegli uno o più workflow"
+    },
+    "errors": {
+      "ownerRequired": "Scegli almeno un workflow le cui esecuzioni possano scrivere questa variabile."
+    }
+  },
+  "details": {
+    "tooltip": "Dettagli",
+    "steps": {
+      "general": {
+        "header": "Generale",
+        "subheader": "Proprietario, versione e ultima modifica",
+        "description": "Chi è il proprietario della variabile, la sua versione attuale e quando è stata creata e modificata l'ultima volta. Per le variabili modificabili e segrete, anche il valore memorizzato."
+      },
+      "usage": {
+        "header": "Usata da",
+        "subheader": "Workflow, connettori e notifiche che la usano",
+        "description": "Ogni punto che fa riferimento a questa variabile: passi di workflow, connettori e notifiche. La colonna Accesso indica se la variabile viene letta o scritta, o se uno script viene importato in una trasformazione."
+      },
+      "changes": {
+        "header": "Registro modifiche",
+        "subheader": "Chi ha cambiato cosa, e quando",
+        "description": "Ogni modifica salvata o rifiutata a valore, impostazioni o condivisione, con chi l'ha effettuata. Ripristina un valore precedente dalla sua riga."
+      },
+      "sharing": {
+        "header": "Condivisione",
+        "subheader": "Utenti che possono usarla, modificarla o eliminarla",
+        "description": "Concedi ad altri utenti l'accesso a questa variabile. Usa consente di farvi riferimento nei propri workflow; Modifica ed Elimina aggiungono i diritti corrispondenti. Le modifiche si applicano dopo il salvataggio."
+      }
+    }
+  },
+  "reset": {
+    "action": "Reimposta al valore iniziale",
+    "confirm": {
+      "title": "Reimpostare il valore attuale?",
+      "message": "Il valore attuale viene sostituito dal valore iniziale {{value}}. Le esecuzioni avviate dopo lo leggono. L'operazione viene registrata come reimpostazione."
+    },
+    "done": "Il valore attuale è stato reimpostato",
+    "failed": "Impossibile reimpostare il valore attuale."
+  },
+  "docs": {
+    "busyPolicy": "Come funziona la regola di occupato",
+    "script": "Come funzionano le variabili script",
+    "constant": "Come vengono tipizzati i valori",
+    "mutable": "Come funzionano le variabili modificabili"
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "openInPlayground": "Ouvrir dans le playground",
+  "title": "Journaux d'exécution",
+  "subtitle": "Choisissez une exécution pour consulter les journaux de ses connecteurs, méthodes et blocs logiques.",
+  "selectLabel": "Exécution",
+  "selectPlaceholder": "Sélectionner une exécution",
+  "selectHint": "Sélectionnez une exécution pour afficher ses journaux.",
+  "empty": "Aucun journal à afficher.",
+  "childrenError": "Impossible de charger les éléments du journal.",
+  "detailsError": "Impossible de charger les détails de la méthode.",
+  "download": {
+    "tooltip": "Télécharger les journaux",
+    "error": "Impossible de télécharger les journaux",
+    "tooBig": "Le journal est trop volumineux pour être téléchargé. Vous le trouverez sur le serveur dans {{path}}."
+  },
+  "tabs": {
+    "requestBody": "Body de la requête",
+    "responseBody": "Body de la réponse",
+    "sentReceived": "Envoyé / reçu",
+    "headers": "Headers",
+    "request": "Requête",
+    "response": "Réponse"
+  },
+  "methodView": {
+    "tooltip": "Basculer URL / nom"
+  },
+  "testRunDetails": "DÉTAILS DU TEST",
+  "logsLabel": "JOURNAUX",
+  "live": {
+    "title": "Journaux d'exécution",
+    "empty": "Aucun journal pour l'instant. Lancez un test pour voir les journaux d'exécution.",
+    "running": "En cours…",
+    "stopping": "Arrêt du test…",
+    "paused": "En pause",
+    "speedLabel": "Vitesse",
+    "speedTooltip": "Règle la vitesse de l'animation du test. N'a aucun effet sur la vitesse d'exécution réelle.",
+    "pauseTooltip": "Pause",
+    "resumeTooltip": "Reprendre",
+    "stepForwardTooltip": "Pas à pas",
+    "liveToggleLabel": "Direct",
+    "liveToggleTooltip": "Activé : afficher les journaux en direct, au fil de l'exécution, sans animation.\nDésactivé : ralentir l'animation du canevas et les journaux pour plus de lisibilité.",
+    "finished": "TEST TERMINÉ en {{time}}",
+    "stopped": "TEST ARRÊTÉ",
+    "failed": "ÉCHEC DU TEST",
+    "expand": "Déplier le panneau des journaux",
+    "collapse": "Replier le panneau des journaux",
+    "clear": "Effacer les journaux",
+    "orphaned": "Ce test a été lancé avant la réouverture de la page : ses journaux en direct ne sont donc plus disponibles. Veuillez arrêter le test et le relancer pour voir les journaux."
+  },
+  "globals": {
+    "title": "Variables globales",
+    "lockWait": "Attente de {{ms}} ms pour le verrou d'exécution",
+    "callSummary": "{{variable}} : {{total}} appels, {{failed}} en échec",
+    "duration": "{{ms}} ms · version {{version}}",
+    "result": {
+      "SAVED": "Enregistré",
+      "REJECTED": "Rejeté"
+    },
+    "writeCount": "{{count}} écritures regroupées",
+    "snapshot": "Valeurs lues au démarrage ({{count}})",
+    "valueOmitted": "valeur non journalisée ({{bytes}} octets)"
+  }
+}

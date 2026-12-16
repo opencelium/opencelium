@@ -6,6 +6,9 @@ import React from "react";
 import {EntityWizard} from "@/engine/entity/runtime/EntityWizard.tsx";
 import en from "@entities/ldap/i18n/en.json";
 import de from "@entities/ldap/i18n/de.json";
+import es from "@entities/ldap/i18n/es.json";
+import fr from "@entities/ldap/i18n/fr.json";
+import it from "@entities/ldap/i18n/it.json";
 import {useLdapStore} from "@entities/ldap/ldap.store.ts";
 import type {CommandNode} from "@shared/command/types.ts";
 
@@ -16,6 +19,9 @@ export const ldapDefinition: EntityDefinition = {
     i18n: {
         en,
         de,
+        es,
+        fr,
+        it,
     },
     /* ===============================
        FIELDS

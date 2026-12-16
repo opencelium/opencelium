@@ -1,0 +1,63 @@
+{
+  "openInPlayground": "Apri nel playground",
+  "title": "Log di esecuzione",
+  "subtitle": "Scegli un'esecuzione per esaminare i log di connettori, metodi e blocchi logici.",
+  "selectLabel": "Esecuzione",
+  "selectPlaceholder": "Seleziona un'esecuzione",
+  "selectHint": "Seleziona un'esecuzione per visualizzarne i log.",
+  "empty": "Nessun log da visualizzare.",
+  "childrenError": "Impossibile caricare gli elementi del log.",
+  "detailsError": "Impossibile caricare i dettagli del metodo.",
+  "download": {
+    "tooltip": "Scarica log",
+    "error": "Impossibile scaricare i log",
+    "tooBig": "Il log è troppo grande per essere scaricato. Lo trovi sul server in {{path}}."
+  },
+  "tabs": {
+    "requestBody": "Body richiesta",
+    "responseBody": "Body risposta",
+    "sentReceived": "Inviato / Ricevuto",
+    "headers": "Header",
+    "request": "Richiesta",
+    "response": "Risposta"
+  },
+  "methodView": {
+    "tooltip": "Alterna URL / nome"
+  },
+  "testRunDetails": "DETTAGLI DEL TEST",
+  "logsLabel": "LOG",
+  "live": {
+    "title": "Log di esecuzione",
+    "empty": "Ancora nessun log. Esegui un test per vedere i log di esecuzione.",
+    "running": "In esecuzione…",
+    "stopping": "Arresto del test…",
+    "paused": "In pausa",
+    "speedLabel": "Velocità",
+    "speedTooltip": "Regola la velocità dell'animazione del test. Non influisce sulla velocità effettiva di esecuzione.",
+    "pauseTooltip": "Pausa",
+    "resumeTooltip": "Riprendi",
+    "stepForwardTooltip": "Passo avanti",
+    "liveToggleLabel": "Live",
+    "liveToggleTooltip": "Attivo: mostra i log in tempo reale, man mano che avvengono, senza animazione.\nDisattivo: rallenta l'animazione del canvas e i log per maggiore chiarezza.",
+    "finished": "TEST COMPLETATO in {{time}}",
+    "stopped": "TEST INTERROTTO",
+    "failed": "TEST NON RIUSCITO",
+    "expand": "Espandi il pannello dei log",
+    "collapse": "Comprimi il pannello dei log",
+    "clear": "Cancella log",
+    "orphaned": "Questo test è stato avviato prima che la pagina venisse riaperta, quindi i suoi log live non sono più disponibili. Interrompi il test ed eseguilo di nuovo per vedere i log."
+  },
+  "globals": {
+    "title": "Variabili globali",
+    "lockWait": "Attesi {{ms}} ms per il blocco di esecuzione",
+    "callSummary": "{{variable}}: {{total}} chiamate, {{failed}} non riuscite",
+    "duration": "{{ms}} ms · versione {{version}}",
+    "result": {
+      "SAVED": "Salvato",
+      "REJECTED": "Rifiutato"
+    },
+    "writeCount": "{{count}} scritture combinate",
+    "snapshot": "Valori letti all'avvio ({{count}})",
+    "valueOmitted": "valore non registrato ({{bytes}} byte)"
+  }
+}

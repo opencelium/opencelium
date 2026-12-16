@@ -1,0 +1,76 @@
+{
+  "sections": {
+    "userDetails": "Datos del usuario",
+    "updatePassword": "Cambiar contraseña",
+    "permissions": "Permisos"
+  },
+  "fields": {
+    "userTitle": {
+      "label": "Tratamiento",
+      "options": {
+        "mr": "Sr.",
+        "mrs": "Sra."
+      }
+    },
+    "name": {
+      "label": "Nombre"
+    },
+    "surname": {
+      "label": "Apellidos"
+    },
+    "department": {
+      "label": "Departamento"
+    },
+    "organization": {
+      "label": "Organización"
+    },
+    "phoneNumber": {
+      "label": "Número de teléfono",
+      "validation1": "Formato de número de teléfono no válido"
+    },
+    "email": {
+      "label": "Correo electrónico",
+      "invalid": "Formato de correo electrónico no válido"
+    },
+    "username": {
+      "label": "Nombre de usuario"
+    },
+    "currentPassword": {
+      "label": "Contraseña actual",
+      "wrong": "La contraseña actual es incorrecta"
+    },
+    "newPassword": {
+      "label": "Nueva contraseña",
+      "minLength": "Mínimo 8 caracteres",
+      "validation1": "Debe contener una letra mayúscula",
+      "validation2": "Debe contener una letra minúscula",
+      "validation3": "Debe contener un número",
+      "validation4": "Debe contener un carácter especial"
+    },
+    "repeatNewPassword": {
+      "label": "Confirma la nueva contraseña",
+      "mismatch": "Las contraseñas no coinciden"
+    }
+  },
+  "actions": {
+    "update": "Actualizar",
+    "save": "Guardar"
+  },
+  "hints": {
+    "sessionWillExpire": "Se cerrará tu sesión en cuanto guardes."
+  },
+  "messages": {
+    "detailsUpdated": "Datos del perfil actualizados",
+    "detailsUpdateFailed": "No se han podido guardar los datos del perfil.",
+    "passwordUpdated": "Contraseña actualizada. Se cerrará tu sesión.",
+    "pictureUpdated": "Foto de perfil actualizada",
+    "pictureUpdateFailed": "No se ha podido subir la foto de perfil.",
+    "pictureDeleted": "Foto de perfil eliminada",
+    "pictureDeleteFailed": "No se ha podido eliminar la foto de perfil."
+  },
+  "validation": {
+    "required": "Campo obligatorio",
+    "emailOrUsername": "Indica un correo electrónico o un nombre de usuario"
+  },
+  "title": "Perfil"
+}

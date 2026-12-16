@@ -1,0 +1,395 @@
+{
+  "progress": {
+    "counter": "{{current}} di {{total}}"
+  },
+  "actions": {
+    "back": "Indietro",
+    "next": "Avanti",
+    "finish": "Fine",
+    "createWorkflow": "Crea workflow",
+    "close": "Chiudi tour",
+    "resume": "Riprendi",
+    "restart": "Ricomincia",
+    "dismiss": "Nascondi",
+    "keep": "Mantieni",
+    "hide": "Nascondi",
+    "skipForNow": "Salta per ora",
+    "addAnotherInvoker": "Aggiungi un'altra definizione API",
+    "later": "Lo farò più tardi",
+    "retrySave": "Riprova a salvare",
+    "buildWorkflow": "Costruisci il workflow",
+    "showAround": "Fammi vedere"
+  },
+  "notes": {
+    "commandLabel": "Comando",
+    "ctrlKey": "Ctrl"
+  },
+  "steps": {
+    "welcome": {
+      "kicker": "Benvenuto in OpenCelium",
+      "title": "Benvenuto, {{name}}. Configuriamo la tua prima integrazione.",
+      "titleAnonymous": "Benvenuto! Configuriamo la tua prima integrazione."
+    },
+    "theme": {
+      "kicker": "Scegli il tema",
+      "title": "Scegli l'aspetto di OpenCelium",
+      "note": "Puoi cambiarlo più tardi nelle impostazioni UI, oppure premi Ctrl + K e digita \"ui theme\"."
+    },
+    "palette": {
+      "kicker": "La palette dei comandi",
+      "title": "Quel campo nella barra superiore ti porta ovunque"
+    },
+    "layers": {
+      "kicker": "Come si costruisce un'integrazione",
+      "title": "Tre elementi, in questo ordine",
+      "note": "Senza almeno una definizione API non viene eseguito nulla"
+    },
+    "invoker": {
+      "kicker": "La tua prima definizione API",
+      "existingKicker": "Le tue definizioni API",
+      "emptyTitle": "Non hai ancora definizioni API",
+      "anotherTitle": "Aggiungi un'altra definizione API",
+      "existingTitle_one": "Hai già {{count}} definizione API",
+      "existingTitle_many": "Hai già {{count}} definizioni API",
+      "existingTitle_other": "Hai già {{count}} definizioni API"
+    },
+    "connector": {
+      "kicker": "Connettori",
+      "title": "Ora collega una definizione API a un sistema reale"
+    },
+    "license": {
+      "kicker": "La tua licenza",
+      "title": "Usi il piano gratuito: 25.000 operazioni API al mese"
+    }
+  },
+  "content": {
+    "welcome": {
+      "lead": "OpenCelium collega i sistemi che già usi — Jira, Zendesk, SAP e HubSpot — e mantiene sincronizzati i loro dati.",
+      "body": "Descrivi un'API una sola volta, poi collega i suoi metodi su un'area di lavoro. Questo tour mostra il percorso più breve dalla configurazione a un workflow in esecuzione.",
+      "duration": "~2 minuti, {{phases}} fasi",
+      "phasesLabel": "Fasi dell'onboarding",
+      "theme": "Tema",
+      "license": "Licenza",
+      "palette": "Palette",
+      "invoker": "Definizione API",
+      "connector": "Connettore",
+      "hiddenAnonymous": "Benvenuto",
+      "hidden": "Benvenuto, {{name}}"
+    },
+    "theme": {
+      "body": "La tua scelta si applica subito.",
+      "groupLabel": "Tema",
+      "lightDescription": "Ideale in ambienti luminosi e con i proiettori.",
+      "darkDescription": "Più riposante per gli occhi nelle sessioni lunghe.",
+      "deviceDescription": "Segue l'impostazione del tema di sistema."
+    },
+    "palette": {
+      "body": "È evidenziata dietro questa finestra. Premi <strong>{{key}} + K</strong> da qualsiasi schermata per aprirla: non devi mai prendere il mouse.",
+      "tokens": "Accetta parole chiave, non frasi",
+      "tokensBody": "Inserisci un'azione, poi l'oggetto a cui si applica. Inizia digitando cosa vuoi fare.",
+      "help": "Una parola chiave elenca tutto",
+      "helpBody": "Se dimentichi un comando, questo è l'unico che devi ricordare."
+    },
+    "layers": {
+      "body": "OpenCelium costruisce un'integrazione in tre livelli, e ognuno richiede quello precedente. I prossimi due passi configurano il primo livello.",
+      "step": "Passo {{count}}",
+      "invoker": "Descrive un'API: endpoint, autenticazione e formato delle richieste. Un solo file, riutilizzabile.",
+      "connector": "Un sistema reale: quella definizione API più un URL di base e le credenziali.",
+      "workflow": "L'integrazione vera e propria: metodi di tutti i connettori che ti servono, collegati su un'area di lavoro."
+    },
+    "invoker": {
+      "body": "Una definizione API descrive una sola API. Scegli la via più rapida, a meno che il tuo sistema non richieda una configurazione personalizzata.",
+      "recommended": "Consigliato",
+      "uploadTitle": "Carica un file di definizione API",
+      "uploadBody": "Carica un file .xml esistente o un archivio .zip di file .xml. Dimensione massima: 1 GB.",
+      "gitTitle": "Installa definizioni API",
+      "gitBody": "Installa la libreria attuale della community dal repository online di OpenCelium.",
+      "gitAction": "Installa dal repository online",
+      "gitSuccess_one": "{{count}} definizione API installata dal repository online",
+      "gitSuccess_many": "{{count}} definizioni API installate dal repository online",
+      "gitSuccess_other": "{{count}} definizioni API installate dal repository online",
+      "gitEmpty": "Il repository non conteneva definizioni API da installare.",
+      "gitFailed_one": "Impossibile installare {{count}} file",
+      "gitFailed_many": "Impossibile installare {{count}} file",
+      "gitFailed_other": "Impossibile installare {{count}} file",
+      "gitError": "Impossibile raggiungere il repository online delle definizioni API. Riprova tra qualche minuto.",
+      "portalTitle": "Sincronizza le definizioni API dal Service Portal",
+      "portalBody": "Il tuo OpenCelium è collegato al Service Portal. Sincronizza da lì l'intera libreria di definizioni API. Potrebbe richiedere qualche istante.",
+      "portalAction": "Sincronizza dal Service Portal",
+      "portalSuccess": "Definizioni API sincronizzate dal Service Portal",
+      "portalDisabled": "I servizi online sono disattivati sul server, quindi non è possibile sincronizzare il Service Portal.",
+      "portalError": "Sincronizzazione con il Service Portal non riuscita. Alcune definizioni API potrebbero essere già state aggiornate. Riprova tra qualche minuto.",
+      "manualTitle": "Creane una manualmente",
+      "manualBody": "Per un'API non ancora supportata, definisci manualmente endpoint, autenticazione e formati di risposta.",
+      "manualAction": "Apri l'editor",
+      "existingBody": "Le tue descrizioni API sono già disponibili, quindi puoi saltare il caricamento.",
+      "existingList": "Sono configurate e pronte, quindi il passo di caricamento verrà saltato. Puoi aggiungerne altre in qualsiasi momento.",
+      "showMore": "Mostra altro…",
+      "fileAdded": "{{name}} aggiunto",
+      "ready": "Pronta per l'uso in un connettore.",
+      "fileError": "Impossibile leggere {{name}}",
+      "invalidType": "I file di definizione API devono essere in formato .xml o .zip.",
+      "tooLarge": "Il file supera il limite di 1 GB.",
+      "chooseAnother": "Scegli un altro file",
+      "parsing": "Analisi degli endpoint…",
+      "drop": "Trascina qui un file xml o zip",
+      "methods_one": "{{count}} metodo",
+      "methods_many": "{{count}} metodi",
+      "methods_other": "{{count}} metodi",
+      "archiveTooLarge": "L'archivio supera il limite di 1 GB.",
+      "emptyArchive": "L'archivio non contiene definizioni API.",
+      "invokers_one": "{{count}} definizione API",
+      "invokers_many": "{{count}} definizioni API",
+      "invokers_other": "{{count}} definizioni API"
+    },
+    "connector": {
+      "body": "Un connettore è una definizione API più l'URL di base e le credenziali di un sistema che usi davvero. La procedura guidata ti accompagna passo per passo e verifica la connessione prima di salvare.",
+      "pickInvoker": "Scegli la definizione API da cui crearlo",
+      "panelEyebrow": "Nuovo connettore",
+      "panelTitle": "Connettore da {{name}}",
+      "noInvokers": "Aggiungi prima una definizione API: ogni connettore si basa su una di esse.",
+      "tableTitle": "Titolo",
+      "tableDescription": "Descrizione",
+      "tableConnectors": "Connettori",
+      "tableActionTooltip": "Crea un connettore da {{name}}"
+    },
+    "license": {
+      "body": "Ogni chiamata che un workflow fa a un sistema collegato conta come un'operazione API. Attiva una licenza quando te ne servono di più.",
+      "information": "Informazioni sulla licenza",
+      "status": "Stato",
+      "valid": "Valida",
+      "free": "Gratuita",
+      "type": "Tipo",
+      "operations": "Operazioni API al mese",
+      "expiration": "Data di scadenza",
+      "more": "Ti servono più operazioni API?",
+      "actionsBody": "Attivazione, operazioni aggiuntive e richieste offline si trovano tutte nella pagina della licenza. Lì ti viene proposto ciò che vale per questa installazione.",
+      "openPage": "Vai alla pagina della licenza",
+      "servicePortalHint": "Devi acquistare operazioni aggiuntive o gestire la licenza online? Visita il <1>Service Portal di OpenCelium</1>.",
+      "thisMonth": "Questo mese",
+      "usage": "{{used}} di {{total}} operazioni API"
+    }
+  },
+  "dashboard": {
+    "kicker": "Dashboard",
+    "steps": {
+      "header": {
+        "title": "Cosa ti dice questa pagina",
+        "body": "Una vista operativa in tempo reale di questa istanza di OpenCelium: quanto è in esecuzione, quanto di questo non riesce, quanto costa alla macchina e quali workflow svolgono il lavoro. L'intervallo accanto al titolo vale per i widget con l'andamento nel tempo; i contatori in tempo reale sono totali progressivi."
+      },
+      "tiles": {
+        "title": "Contatori in tempo reale",
+        "body": "Questi cinque valori arrivano tramite websocket anziché con una chiamata REST, quindi cambiano sotto i tuoi occhi: esecuzioni totali, quota di quelle non riuscite, durata media e totale e dimensione dei log di esecuzione su disco. Il punto in ogni angolo indica lo stato di quella connessione in tempo reale: un indicatore di caricamento significa che si sta ancora connettendo."
+      },
+      "executions": {
+        "title": "Esecuzioni ed errori",
+        "body": "Due serie sugli stessi sette giorni: tutte le esecuzioni e, tra queste, quelle non riuscite. Passa il mouse su un giorno per leggere i numeri esatti e il tasso di errore di quel giorno.",
+        "note": "Aggiorna ricarica solo questo widget."
+      },
+      "resources": {
+        "title": "Quanto costa alla macchina",
+        "body": "Carico della CPU e memoria in uso, come quota di quanto disponibile in questa istanza. Entrambi gli indicatori passano dal verde acqua al rosso oltre il 60%, così un sistema sotto pressione si vede senza leggere i numeri."
+      },
+      "connectors": {
+        "title": "Quali workflow sono più attivi",
+        "body": "I cinque workflow con più esecuzioni nell'intervallo, ognuno con il proprio tasso di errore. Il modo più rapido per trovare quello da aprire dopo una brutta nottata."
+      },
+      "comingSoon": {
+        "title": "Non ancora collegati",
+        "body": "Questi tre sono disattivati di proposito: il layout è definito, ma gli endpoint dietro di essi sono ancora in sviluppo. Qui non c'è nulla di guasto: le schede si riempiranno quando l'API sarà disponibile."
+      },
+      "createWorkflow": {
+        "title": "Inizia un nuovo workflow",
+        "body": "Apre l'editor visuale su un'area di lavoro vuota, dove i metodi dei connettori e i blocchi logici IF/LOOP vengono composti in un'integrazione. È nascosto sugli schermi stretti e per i ruoli che non possono creare workflow."
+      },
+      "palette": {
+        "title": "La palette dei comandi",
+        "body": "Ogni azione dell'app è raggiungibile da qui: premi {{key}} + K da qualsiasi punto per attivarla. I comandi iniziano con il verbo (create connector, list schedules) e digitando help ottieni l'intero albero."
+      },
+      "language": {
+        "title": "Lingua dell’interfaccia",
+        "body": "Cambia subito la lingua dell'interfaccia. La scelta viene salvata nel tuo account oltre che in questo browser, quindi ti segue anche su un altro computer."
+      },
+      "help": {
+        "title": "Aiuto e questo tour",
+        "body": "Dietro questa icona ci sono due voci: la documentazione di OpenCelium su docs.opencelium.io, che si apre in una nuova scheda, e Avvia tour, con cui potrai tornare più tardi a questa presentazione."
+      },
+      "menuSwitch": {
+        "title": "Menu principale e di amministrazione",
+        "body": "La barra laterale ne ha due: il menu principale per il lavoro quotidiano e il menu di amministrazione per utenti, ruoli e impostazioni di sistema. Passando dall'uno all'altro arrivi sulla pagina che avevi aperto per ultima in quel menu."
+      },
+      "profile": {
+        "title": "Il tuo account",
+        "body": "I tuoi dati, le autorizzazioni concesse dai tuoi ruoli e la modifica della password."
+      }
+    }
+  },
+  "workflow": {
+    "kicker": "Workflow",
+    "dragHint": "Trascina per spostare",
+    "actions": {
+      "done": "Esci"
+    },
+    "cues": {
+      "reference": "Riferimento",
+      "doubleClick": "Doppio clic",
+      "rightClick": "Clic destro"
+    },
+    "steps": {
+      "intro": {
+        "title": "Costruisci un workflow funzionante, passo dopo passo",
+        "body": "Questo breve tutorial pratico percorre tutto l'editor — metodi, un ciclo, una condizione, riferimenti e un'esecuzione di prova dal vivo — su due sistemi inventati, quindi nulla di ciò che fai qui viene salvato. Ogni passo ti dice esattamente cosa fare dopo; segui il suggerimento evidenziato.",
+        "note": "Quando vuoi, si parte"
+      },
+      "customers": {
+        "title": "Elenca i clienti",
+        "body": "Aggiungi getCustomers da Tutorial CRM. Restituisce tutti i clienti con email, nome e cognome. Entrambi i sistemi qui sono inventati: nulla di ciò che costruisci viene salvato.",
+        "note": "Aggiungi il metodo per continuare"
+      },
+      "loop": {
+        "title": "Ripeti per ogni cliente",
+        "body": "getCustomers restituisce un elenco, quindi il resto del workflow deve essere eseguito una volta per ogni voce. Usa il + dopo il metodo per aggiungere un blocco LOOP.",
+        "note": "Aggiungi un blocco LOOP per continuare"
+      },
+      "iterate": {
+        "title": "Indica al ciclo cosa scorrere",
+        "body": "Da solo un ciclo non sa cosa deve scorrere. Fai clic destro su di esso e apri Configurazione. Il tipo di ciclo decide come lo scorre — Ripeti su un elenco scorre un array — e il suo argomento è un riferimento all'array da scorrere. Salva, e la variabile di ciclo i diventa il cliente dell'iterazione corrente. Scegli, in questo ordine:",
+        "note": "Salva la configurazione per continuare"
+      },
+      "lookup": {
+        "title": "Cerca ciascuno, dentro il ciclo",
+        "body": "Usa il + sotto il ciclo, non quello dopo: sotto mette il passo dentro il ciclo, dove ogni iterazione ha un cliente su cui lavorare. Dopo il ciclo sarebbe il passo 2 e verrebbe eseguito una volta sola. Aggiungi getClientByEmail da Tutorial Support Desk.",
+        "note": "Aggiungi il metodo sotto il ciclo per continuare"
+      },
+      "endpoint": {
+        "title": "Un riferimento nell'endpoint",
+        "body": "Fai clic destro su getClientByEmail, scegli URL, poi Inserisci riferimento. Prima viene il metodo, poi il percorso del campo, un segmento alla volta. Scegliere (ciclo i) invece di un elemento fisso è ciò che lega il riferimento al ciclo, così a ogni iterazione si risolve in un cliente diverso. Scegli, in questo ordine:",
+        "note": "Inserisci il riferimento, poi chiudi la finestra"
+      },
+      "branch": {
+        "title": "Solo se manca",
+        "body": "Usa il + dopo getClientByEmail per aggiungere un blocco IF — sempre dentro il ciclo — e imposta la sua condizione sulla risposta della ricerca: found è false.",
+        "note": "Aggiungi un blocco IF per continuare"
+      },
+      "condition": {
+        "title": "Confronta le due email",
+        "body": "Fai doppio clic sull'IF per aprirne la condizione, poi Aggiungi condizione. Entrambi i lati sono riferimenti: a sinistra prendi client.email di getClientByEmail, a destra customers[i].email di getCustomers, lo stesso percorso legato al ciclo usato nell'endpoint. Imposta l'operatore su Diverso da, così il ramo true significa che questo cliente non ha ancora un account. Salva.",
+        "note": "Salva la condizione per continuare"
+      },
+      "create": {
+        "title": "Crea il client mancante",
+        "body": "Usa il + sotto l'IF: è il suo ramo true. Aggiungi createClient da Tutorial Support Desk, così viene eseguito una volta per ogni cliente non trovato, e mai per uno trovato.",
+        "note": "Aggiungi il metodo sotto l'IF per continuare"
+      },
+      "username": {
+        "title": "Due riferimenti, un campo",
+        "body": "Apri il body di createClient e trova username. Passa il mouse sulla riga e premi l'icona del riferimento, poi scegli getCustomers, customers, (ciclo i), firstName. Ripeti per lastName. Due riferimenti in un campo vengono racchiusi automaticamente in una trasformazione: espandi Informazioni sulle variabili per vederli elencati come VAR_0 e VAR_1, in quest'ordine. Uniscili con uno spazio nello script, poi chiudi la finestra.",
+        "note": "Aggiungi entrambi i riferimenti, espandi le variabili, modifica lo script, poi chiudi"
+      },
+      "changeHistory": {
+        "title": "Ogni modifica, in ordine",
+        "body": "Apri ⋯ nell'intestazione, poi Cronologia modifiche: ogni modifica di questa sessione, dalla più recente. Fai clic su una riga e l'area di lavoro torna a quel momento; le righe più recenti restano in grigio fino alla modifica successiva, così puoi tornare avanti. La tastiera fa lo stesso un passo alla volta. L'elenco non viene salvato con il workflow. Per ora guarda soltanto: tornare indietro qui annullerebbe i passi del tutorial stesso.",
+        "note": "Apri la cronologia modifiche, poi continua"
+      },
+      "versionHistory": {
+        "title": "Ogni salvataggio, conservato",
+        "body": "La cronologia modifiche termina quando esci dall'editor; la cronologia versioni no. Apri ⋯, poi Cronologia versioni. Ogni salvataggio memorizza una versione sul server: quando, da chi e il commento scritto nella finestra di salvataggio. Le versioni elencate qui sono esempi di come questo workflow potrebbe essere cresciuto; il tutorial in sé non salva mai. In un workflow reale, facendo clic su una versione la carichi nell'area di lavoro senza toccare il server finché non salvi di nuovo; qui evidenzia solo la riga. Il commento si modifica direttamente nella riga, e il suo menu ⋯ copia l'ID dello snapshot, scarica la versione come modello o la elimina.",
+        "note": "Apri la cronologia versioni, poi continua"
+      },
+      "testrun": {
+        "title": "Eseguilo, senza eseguirlo",
+        "body": "Premi play sul nodo iniziale e scegli la modalità debug. L'esecuzione trasmette le righe di log alla velocità con cui il motore le produce, e l'area di lavoro le riproduce a un ritmo che puoi seguire: un punto percorre il collegamento, poi si illumina il passo a cui porta. Nulla esce dal browser: i due sistemi inventati rispondono con dati di prova.",
+        "note": "Avvia l'esecuzione per continuare"
+      },
+      "pause": {
+        "title": "Blocca la riproduzione",
+        "body": "I controlli di debug si trovano in alto a sinistra, accanto ai pulsanti dello zoom. Pausa ferma la riproduzione esattamente dov'è: l'esecuzione vera e propria continua in background, le sue righe si accodano dietro la pausa. Il pannello dei log espande l'albero fino all'elemento su cui ti sei fermato, così puoi vedere fin dove era arrivata l'esecuzione.",
+        "note": "Metti in pausa la riproduzione per continuare"
+      },
+      "step": {
+        "title": "Una riga alla volta",
+        "body": "Avanzare di un passo applica esattamente la riga successiva in coda e resta in pausa. Percorri l'ingresso nel ciclo, la ricerca, il verdetto dell'IF e la creazione una pressione alla volta: ogni passo sposta il token su un solo elemento, così vedi l'ordine che il motore ha davvero seguito anziché quello in cui è disegnato il grafo.",
+        "note": "Avanza di un passo per continuare"
+      },
+      "iteration": {
+        "title": "Passa a un'altra iterazione",
+        "body": "In pausa dentro un ciclo, il nodo del ciclo mostra a quale iterazione si trova. L'icona di salto fa avanzare rapidamente il resto dell'iterazione corrente e rimette in pausa all'inizio della successiva; digitando un numero nel contatore punti invece a quell'iterazione. Osserva l'IF cambiare verdetto: uno di questi clienti ha già un account.",
+        "note": "Passa all'iterazione successiva per continuare"
+      },
+      "speed": {
+        "title": "Imposta il ritmo",
+        "body": "Il cursore scala ogni attesa della riproduzione, anche una già in corso. L'interruttore Live nell'intestazione del pannello dei log elimina del tutto il ritmo e mostra ogni riga nell'istante in cui arriva: adatto a un'esecuzione lunga di cui ti interessa solo il risultato, ed è il motivo per cui i controlli di debug spariscono quando è attivo.",
+        "note": "Prova il cursore, poi continua"
+      },
+      "logs": {
+        "title": "Leggi l'esecuzione",
+        "body": "È lo stesso albero in cui vengono mostrate le esecuzioni memorizzate. Una riga di metodo si apre su richiesta e risposta, una riga di ciclo scorre le sue iterazioni, una riga IF indica il ramo seguito. Tutto proviene dal grafo che hai costruito: confronta il payload di createClient con lo script che hai scritto per esso.",
+        "note": "Apri una riga, poi continua"
+      },
+      "schedules": {
+        "title": "Da dove un workflow riceve il suo trigger",
+        "body": "Il grafo è verificato; ora gli serve un motivo per essere eseguito. Quel motivo è una pianificazione, e l'icona del calendario nell'intestazione è l'elenco delle pianificazioni di questo workflow, senza dover lasciare l'editor. Il numero accanto le conta, e il punto ne indica lo stato complessivo: un'esecuzione in corso, l'ultima esecuzione non riuscita, tutto a posto o mai eseguito. Aprilo: è vuoto, perché questo workflow non ne ha ancora.",
+        "note": "Apri il pannello delle pianificazioni per continuare"
+      },
+      "schedule": {
+        "title": "Aggiungi una pianificazione",
+        "body": "Premi Crea pianificazione e compila tre cose. Il titolo dà un nome all'esecuzione ovunque compaia in seguito: l'elenco delle pianificazioni, le email di notifica, i log. La modalità debug conserva la richiesta e la risposta complete di ogni metodo, ed è ciò che rende utile aprire l'albero dei log che hai appena letto; lasciala disattivata per qualcosa che parte ogni minuto. L'espressione cron indica quando viene eseguita: digitala, oppure costruiscila con i selettori sotto il campo e guarda l'espressione aggiornarsi. Se la lasci vuota, la pianificazione è solo manuale: viene eseguita quando premi play su di essa, e mai da sola.",
+        "note": "Crea la pianificazione per continuare"
+      },
+      "scheduleCard": {
+        "title": "La pianificazione, d'ora in poi",
+        "body": "Una scheda per pianificazione, con tutto ciò che la riguarda senza lasciare l'area di lavoro. L'anello a sinistra è l'esito dell'ultima esecuzione e funge anche da avvio manuale; accanto c'è il conto alla rovescia fino al prossimo avvio. Espandila per vedere l'espressione cron, l'ultimo successo e l'ultimo errore, ciascuno con il link ai relativi log, la durata abituale di un'esecuzione e l'URL del webhook che la avvia dall'esterno. Dietro il menu ⋯ ci sono destinatari delle notifiche, log di supporto ed eliminazione.",
+        "note": "Espandi la scheda, poi continua"
+      },
+      "scheduleList": {
+        "title": "Lo stesso elenco, per ogni workflow",
+        "body": "Pianificazioni nella barra laterale offre il quadro completo: ogni pianificazione di questa istanza, non solo quelle di questo workflow. Le stesse schede, più ciò che ha senso solo tra più workflow: ricerca e ordinamento, eliminazione multipla, destinatari delle notifiche impostati su più pianificazioni insieme e le esecuzioni in corso di ciascuna man mano che avvengono. Il pannello che hai appena usato è quella pagina ristretta a un solo workflow, quindi nulla di ciò che imposti in uno va reimpostato nell'altro. Non aprirla ora: lasceresti l'editor, e con esso il tutorial.",
+        "note": "Niente da cliccare qui: continua"
+      },
+      "summary": {
+        "title": "Ecco un workflow funzionante",
+        "body": "getCustomers elenca tutti, il ciclo li scorre uno alla volta, getClientByEmail interroga il secondo sistema sul cliente corrente tramite riferimento, l'IF lascia passare solo quelli sconosciuti e createClient compila i suoi campi dal cliente corrente. Metodi, ambito, riferimenti, trasformazioni: ogni integrazione reale si basa su queste quattro idee; l'esecuzione di prova è il modo per verificarle e la pianificazione è ciò che le esegue quando nessuno guarda. Qui non è stato salvato nulla, né il grafo né la pianificazione; costruisci la stessa struttura con i tuoi connettori.",
+        "note": "Connettori inventati, quindi non c'è nulla da conservare"
+      }
+    },
+    "versionHistory": {
+      "samples": {
+        "username": "Unisci nome e cognome nello username del nuovo client",
+        "condition": "Crea solo i client che non esistono ancora",
+        "lookup": "Cerca ogni cliente nel sistema di supporto",
+        "customers": "Leggi tutti i clienti dal CRM"
+      }
+    },
+    "sandbox": {
+      "unavailable": "Non disponibile nel tutorial: serve una pianificazione reale. Provalo quando il tuo workflow sarà salvato."
+    }
+  },
+  "checklist": {
+    "title": "Configurazione",
+    "done": "{{count}} di {{total}} completati",
+    "pill": "Configurazione {{count}}/{{total}}",
+    "paused": "Tour in pausa · riprendi",
+    "dismissTitle": "Nascondere la checklist di configurazione?",
+    "dismissBody": "Non verrà più mostrata. Puoi comunque riavviare il tour dal menu Aiuto, oppure premere Ctrl + K e digitare \"help onboarding\".",
+    "theme": {
+      "title": "Scegli un tema",
+      "detail": "Chiaro, scuro o come il dispositivo."
+    },
+    "palette": {
+      "title": "Scopri la palette dei comandi",
+      "detail": "Ctrl + K raggiunge ogni schermata."
+    },
+    "invoker": {
+      "title": "Aggiungi la tua prima definizione API",
+      "detail": "Carica una descrizione o scrivine una."
+    },
+    "connector": {
+      "title": "Crea un connettore",
+      "detail": "Definizione API, URL e credenziali."
+    },
+    "license": {
+      "title": "Attiva una licenza",
+      "detail": "Facoltativo: aumenta il tuo limite mensile."
+    }
+  }
+}

@@ -104,8 +104,7 @@
     "servicePortalLink": "Service-Portal"
   },
   "topbar": {
-    "switchToGerman": "Auf Deutsch umschalten",
-    "switchToEnglish": "Auf Englisch umschalten",
+    "changeLanguage": "Sprache ändern",
     "notifications": "Benachrichtigungen",
     "switchToAdminMenu": "Zum Admin-Menü wechseln (Alt+M)",
     "switchToMainMenu": "Zum Hauptmenü wechseln (Alt+M)",

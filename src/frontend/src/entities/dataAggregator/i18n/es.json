@@ -1,0 +1,72 @@
+{
+  "list": {
+    "title": "Agregadores de datos",
+    "subTitle": "Un agregador de datos es una función que permite gestionar las notificaciones de forma estructurada después de que una programación active un workflow. Cuando una programación ejecuta un workflow, el agregador de datos procesa los datos de la ejecución y los prepara para enviar notificaciones (p. ej., mediante <ntLink>plantillas de notificación</ntLink>).",
+    "filters": {
+      "showArchived": "Mostrar archivados"
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nombre",
+      "errors": {
+        "name_already_exists": "Ya existe un agregador de datos con este nombre"
+      }
+    },
+    "args": { "label": "Argumentos", "name": "Nombre del argumento", "description": "Descripción" },
+    "script": { "label": "Script" },
+    "archived": { "label": "Archivado" }
+  },
+  "sections": {
+    "general-data": { "title": "Datos generales" },
+    "code": { "title": "Código" }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Crear agregador de datos",
+        "subheader": "Los agregadores de datos definen scripts que recopilan y transforman datos para usarlos en plantillas de notificación.",
+        "successMessage": "El agregador de datos \"{{name}}\" se ha creado correctamente"
+      },
+      "update": {
+        "header": "Editar agregador de datos",
+        "subheader": "Los agregadores de datos definen scripts que recopilan y transforman datos para usarlos en plantillas de notificación.",
+        "successMessage": "El agregador de datos \"{{name}}\" se ha actualizado correctamente"
+      },
+      "view": {
+        "header": "Detalles del agregador de datos",
+        "subheader": "Los agregadores de datos definen scripts que recopilan y transforman datos para usarlos en plantillas de notificación."
+      }
+    },
+    "recommendations": {
+      "1": "Crear otro agregador de datos",
+      "2": "Crear plantilla de notificación"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Datos generales",
+        "subheader": "Define el nombre y los argumentos del agregador de datos."
+      },
+      "code": {
+        "header": "Script",
+        "subheader": "Define la lógica del script de agregación."
+      }
+    }
+  },
+  "scriptEditor": {
+    "maximize": "Maximizar script",
+    "minimize": "Minimizar script",
+    "yourScript": "Tu script"
+  },
+  "validation": {
+    "scriptContainsNotExistedArgs": "El script usa argumentos que no están definidos.",
+    "argNameInvalid": "Debe empezar por una letra, _ o $ y contener solo letras, dígitos, _ o $.",
+    "nameMeaningful": "El nombre debe contener al menos una letra o un número."
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "¿Eliminar el agregador de datos \"{{name}}\"?",
+      "byId": "¿Eliminar el agregador de datos #{{id}}?"
+    }
+  }
+}

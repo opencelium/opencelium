@@ -1,0 +1,207 @@
+{
+  "list": {
+    "title": "Utilisateurs",
+    "subTitle": "Cette section permet aux administrateurs de gérer les utilisateurs du système, d'attribuer des rôles, d'activer l'authentification à deux facteurs (2FA) et de contrôler les autorisations d'accès.",
+    "confirmDelete": {
+      "message": "Voulez-vous vraiment supprimer l'utilisateur « {{user}} » ?"
+    }
+  },
+  "crossValidations": {
+    "repeatPassword": {
+      "message": "Les mots de passe ne correspondent pas"
+    },
+    "emailOrUsername": {
+      "message": "Indiquez une adresse e-mail ou un nom d'utilisateur"
+    }
+  },
+  "fields": {
+    "userDetail": {
+      "name": {
+        "label": "Prénom",
+        "info": "La section Détails de l'utilisateur contient les informations personnelles et organisationnelles associées au compte, notamment les coordonnées et les métadonnées liées au rôle."
+      },
+      "surname": {
+        "label": "Nom"
+      },
+      "department": {
+        "label": "Service"
+      },
+      "organization": {
+        "label": "Organisation"
+      },
+      "phoneNumber": {
+        "label": "Numéro de téléphone",
+        "validation1": "Format de numéro de téléphone non valide"
+      },
+      "documents": {
+        "label": "Documents"
+      }
+    },
+    "email": {
+      "label": "E-mail",
+      "errors": {
+        "email_already_exists": "Un utilisateur avec cette adresse e-mail existe déjà."
+      }
+    },
+    "username": {
+      "label": "Nom d'utilisateur"
+    },
+    "password": {
+      "label": "Mot de passe",
+      "info": "Au moins 8 caractères, dont une majuscule, une minuscule, un chiffre et un caractère spécial.",
+      "validation1": "Doit contenir une majuscule",
+      "validation2": "Doit contenir une minuscule",
+      "validation3": "Doit contenir un chiffre",
+      "validation4": "Doit contenir un caractère spécial"
+    },
+    "repeatPassword": {
+      "label": "Confirmer le mot de passe"
+    },
+    "userGroup": {
+      "label": "Rôle"
+    },
+    "totpEnabled": {
+      "label": "2FA"
+    },
+    "profilePicture": {
+      "label": "Photo de profil",
+      "uploadButton": "Importer une photo",
+      "hint": "PNG ou JPG, 10 Mo maximum",
+      "replace": "Remplacer la photo",
+      "delete": "Supprimer la photo",
+      "confirmDelete": {
+        "title": "Supprimer la photo de profil ?",
+        "message": "Cette action est irréversible."
+      },
+      "crop": {
+        "title": "Recadrer la photo de profil",
+        "zoom": "Zoom",
+        "cancel": "Annuler",
+        "apply": "Appliquer le recadrage",
+        "instruction": "Déplacez le carré pour sélectionner la zone de la photo"
+      },
+      "invalidType": "La photo doit être un fichier PNG ou JPG (.png, .jpg, .jpeg)",
+      "tooLarge": "La photo doit faire moins de 10 Mo",
+      "gravatar": {
+        "title": "Utiliser la photo Gravatar ?",
+        "message": "Une photo Gravatar est associée à cette adresse e-mail. Voulez-vous l'utiliser comme photo de profil ?",
+        "messageReplace": "Une photo Gravatar est associée à cette adresse e-mail. Voulez-vous l'utiliser à la place de la photo de profil actuelle ? La photo actuelle sera supprimée lors de l'enregistrement.",
+        "refresh": "Actualiser depuis Gravatar",
+        "notFound": "Impossible de charger une photo Gravatar pour cette adresse e-mail.",
+        "staged": "Photo chargée depuis Gravatar. Enregistrez l'utilisateur pour l'appliquer."
+      }
+    }
+  },
+  "sections": {
+    "details": {
+      "title": "Détails de l'utilisateur"
+    },
+    "credentials": {
+      "title": "Identifiants"
+    },
+    "role": {
+      "title": "Rôle"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer un utilisateur",
+        "subheader": "Créez un utilisateur et attribuez-lui un rôle.",
+        "successMessage": "L'utilisateur « {{name}} » a bien été créé",
+        "info": "Suivez ces 3 étapes simples pour terminer la création de l'utilisateur."
+      },
+      "update": {
+        "header": "Modifier l'utilisateur",
+        "subheader": "Modifiez les informations de l'utilisateur et enregistrez les modifications.",
+        "successMessage": "L'utilisateur « {{name}} » a bien été mis à jour"
+      },
+      "view": {
+        "header": "Détails de l'utilisateur",
+        "subheader": "Afficher les informations de l'utilisateur."
+      }
+    },
+    "recommendations": {
+      "1": "Créer un connecteur",
+      "2": "Créer un rôle"
+    },
+    "steps": {
+      "details": {
+        "header": "Détails de l'utilisateur",
+        "subheader": "Informations personnelles de base de l'utilisateur. Ces champs définissent son profil dans le système.",
+        "info": "La section Détails de l'utilisateur contient les informations personnelles et organisationnelles associées au compte, notamment les coordonnées et les métadonnées liées au rôle."
+      },
+      "credentials": {
+        "header": "Identifiants",
+        "subheader": "Identifiants de connexion utilisés pour accéder au système. Vous pouvez définir une adresse e-mail, un nom d'utilisateur ou les deux — au moins l'un des deux est nécessaire pour se connecter.",
+        "subheaderUpdate": "Modifiez l'adresse e-mail de connexion, le nom d'utilisateur et le rôle attribué à cet utilisateur."
+      },
+      "role": {
+        "header": "Rôle",
+        "subheader": "Définit le niveau d'autorisation et les droits d'accès de l'utilisateur dans le système."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byEmail": "Supprimer l'utilisateur « {{email}} » ?",
+      "byId": "Supprimer l'utilisateur n° {{id}} ?"
+    }
+  },
+  "actions": {
+    "delete": {
+      "cannotDeleteSelf": "Vous ne pouvez pas supprimer votre propre compte."
+    }
+  },
+  "totp": {
+    "confirmDisable": {
+      "title": "Désactiver la 2FA",
+      "message": "Voulez-vous vraiment désactiver l'authentification à deux facteurs pour cet utilisateur ?"
+    },
+    "enableSuccess": "Authentification à deux facteurs activée",
+    "disableSuccess": "Authentification à deux facteurs désactivée",
+    "bulkEnable": {
+      "label": "Activer la 2FA",
+      "success_one": "Authentification à deux facteurs activée pour {{count}} utilisateur",
+      "success_many": "Authentification à deux facteurs activée pour {{count}} utilisateurs",
+      "success_other": "Authentification à deux facteurs activée pour {{count}} utilisateurs"
+    }
+  },
+  "lifecycle": {
+    "uploadProfilePicture": {
+      "failed": "Utilisateur enregistré, mais l'import de la photo de profil a échoué. Vous pouvez réessayer depuis la modification."
+    },
+    "deleteProfilePicture": {
+      "failed": "Utilisateur enregistré, mais la suppression de la photo de profil a échoué. Vous pouvez réessayer depuis la modification."
+    }
+  },
+  "resetLink": {
+    "tooltip": "Créer un lien de réinitialisation du mot de passe à usage unique",
+    "confirm": {
+      "title": "Créer un lien de réinitialisation du mot de passe",
+      "message": "Créer un lien à usage unique permettant à « {{user}} » de définir un nouveau mot de passe ? Tout lien antérieur pour cet utilisateur, y compris un lien « mot de passe oublié » en attente, cessera de fonctionner. Le mot de passe actuel reste valide jusqu'à l'utilisation du lien.",
+      "sendEmail": "Envoyer aussi le lien à l'utilisateur par e-mail",
+      "emailUnavailable": "L'e-mail n'est pas disponible : les paramètres de messagerie du serveur sont absents ou ne fonctionnent pas. Copiez le lien et transmettez-le vous-même."
+    },
+    "dialog": {
+      "title": "Lien de réinitialisation du mot de passe",
+      "description": "Envoyez ce lien à « {{user}} ». Il ouvre une page permettant de définir un nouveau mot de passe.",
+      "descriptionEmailSent": "Le lien a aussi été envoyé par e-mail à « {{user}} ». Vous pouvez également le copier ici. Il ouvre une page permettant de définir un nouveau mot de passe.",
+      "expiresAt": "Valide jusqu'au {{expiry}}. Le lien ne fonctionne qu'une seule fois.",
+      "securityHint": "Toute personne disposant de ce lien peut définir le mot de passe de ce compte. Ne le partagez que par un canal de confiance. Il n'est affiché que maintenant et ne pourra plus être affiché."
+    },
+    "error": {
+      "ldapAccount": "Cet utilisateur se connecte via LDAP. Son mot de passe est géré dans l'annuaire et ne peut pas être réinitialisé ici.",
+      "userNotFound": "Cet utilisateur n'existe plus.",
+      "emailNotFound": "Cet utilisateur n'a pas d'adresse e-mail. Créez le lien sans e-mail et transmettez-le vous-même.",
+      "emailFailed": "L'e-mail n'a pas pu être envoyé ; aucun lien n'a donc été créé. Créez le lien sans e-mail, ou vérifiez les paramètres de messagerie.",
+      "notAvailable": "Les liens de réinitialisation du mot de passe ne sont pas encore pris en charge par cette version du serveur.",
+      "baseUrlMissing": "Le serveur a renvoyé un lien inutilisable, car son adresse de définition du mot de passe n'est pas configurée. Demandez à un administrateur de définir opencelium.forgot-psw.base-url sur la page /set-password de cette application, puis recréez le lien.",
+      "failed": "Impossible de créer le lien de réinitialisation du mot de passe. Veuillez réessayer."
+    }
+  },
+  "docs": {
+    "signIn": "E-mail, nom d'utilisateur ou les deux : fonctionnement de la connexion",
+    "resetLink": "À propos des liens de réinitialisation du mot de passe"
+  }
+}

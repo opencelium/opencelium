@@ -1,0 +1,164 @@
+{
+  "list": {
+    "title": "Définitions d'API",
+    "subTitle": "La section Définitions d'API contient toutes les intégrations de systèmes externes configurées et disponibles dans OpenCelium. Une définition d'API représente une interface de connexion à une API ou à un service externe. Elle définit la manière dont OpenCelium communique avec les systèmes externes.\n\nConsultez la documentation pour plus d'informations.",
+    "upload": {
+      "button": "Téléverser",
+      "confirmReplace": {
+        "title": "Remplacer la définition d'API existante ?",
+        "message": "Une définition d'API portant ce nom de fichier existe déjà. La remplacer ?"
+      },
+      "success": "Définition d'API téléversée avec succès : {{name}}",
+      "successArchive": "Définitions d'API téléversées depuis {{name}} : {{count}}",
+      "emptyArchive": "L'archive ne contient aucune définition d'API.",
+      "error": "Impossible de téléverser le fichier de définition d'API.",
+      "invalidType": "Les fichiers de définition d'API doivent être au format .xml ou .zip.",
+      "tooLarge": "Le fichier de définition d'API ne doit pas dépasser 1 Go.",
+      "archiveTooLarge": "L'archive de définitions d'API ne doit pas dépasser 1 Go."
+    },
+    "download": {
+      "success": "Définition d'API téléchargée : {{name}}",
+      "error": "Impossible de télécharger le fichier de définition d'API."
+    },
+    "repository": {
+      "success_one": "{{count}} définition d'API installée depuis le dépôt en ligne",
+      "success_many": "{{count}} définitions d'API installées depuis le dépôt en ligne",
+      "success_other": "{{count}} définitions d'API installées depuis le dépôt en ligne",
+      "empty": "Le dépôt en ligne ne contenait aucune définition d'API à installer.",
+      "failed_one": "{{count}} fichier n'a pas pu être installé",
+      "failed_many": "{{count}} fichiers n'ont pas pu être installés",
+      "failed_other": "{{count}} fichiers n'ont pas pu être installés"
+    }
+  },
+  "fields": {
+    "name": {
+      "label": "Nom",
+      "errors": {
+        "name_already_exists": "Une définition d'API portant ce nom existe déjà",
+        "invalid_characters": "Utilisez uniquement des lettres, des chiffres, des espaces, des tirets, des traits de soulignement, des parenthèses et des points",
+        "invalid_period": "Un point ne peut pas figurer en première ou en dernière position, et les points consécutifs ne sont pas autorisés",
+        "max_length": "Le nom ne doit pas dépasser 200 caractères",
+        "meaningful": "Le nom doit contenir au moins une lettre ou un chiffre"
+      }
+    },
+    "description": {
+      "label": "Description"
+    },
+    "hint": {
+      "label": "Indication"
+    },
+    "authType": {
+      "label": "Type d'authentification",
+      "options": {
+        "apikey": "Clé API",
+        "basic": "Basic",
+        "endpointAuth": "Auth. par endpoint",
+        "token": "Jeton"
+      }
+    },
+    "requiredData": {
+      "label": "Données requises",
+      "item": {
+        "name": "Nom",
+        "visibility": "Visibilité",
+        "value": "Valeur par défaut"
+      },
+      "visibility": {
+        "public": "Public",
+        "protected": "Protégé",
+        "private": "Privé"
+      },
+      "add": "Ajouter un champ",
+      "empty": "Aucun champ de données requises.",
+      "errors": {
+        "required": "Au moins un champ de données requises doit être défini",
+        "meaningfulName": "Le nom de chaque champ de données requises doit contenir au moins une lettre ou un chiffre"
+      }
+    },
+    "operations": {
+      "label": "Opérations",
+      "item": {
+        "name": "Nom",
+        "endpoint": "Endpoint",
+        "method": "Méthode",
+        "testConnection": "Utiliser pour le test de connexion",
+        "request": "Requête",
+        "responseSuccess": "Réponse (succès)",
+        "responseFail": "Réponse (erreur)",
+        "status": "Statut",
+        "headers": "Headers",
+        "data": "Données",
+        "format": "Format",
+        "type": "Type",
+        "body": "Body"
+      },
+      "add": "Ajouter une opération",
+      "empty": "Aucune opération définie.",
+      "errors": {
+        "required": "Au moins une opération doit être définie",
+        "nameRequired": "Le nom est obligatoire",
+        "endpointRequired": "L'endpoint est obligatoire",
+        "incompleteOperations": "Toutes les opérations doivent avoir un nom et un endpoint",
+        "meaningfulValues": "Les noms et endpoints des opérations doivent contenir au moins une lettre ou un chiffre",
+        "bodyTypeMismatch": "Le body JSON doit correspondre au type sélectionné (objet ou tableau)",
+        "noTestOperation": "Cochez « Utiliser pour le test de connexion » pour au moins une opération.",
+        "invalidJson": "JSON non valide"
+      }
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Informations générales"
+    },
+    "authentication": {
+      "title": "Authentification"
+    },
+    "operations": {
+      "title": "Opérations"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer une définition d'API",
+        "subheader": "Une définition d'API définit les opérations HTTP et la configuration d'authentification permettant de communiquer avec un système externe.",
+        "successMessage": "La définition d'API « {{name}} » a bien été créée"
+      },
+      "view": {
+        "header": "Détails de la définition d'API",
+        "subheader": "Consultez la configuration de la définition d'API."
+      },
+      "update": {
+        "header": "Modifier la définition d'API",
+        "subheader": "Mettez à jour la configuration de la définition d'API.",
+        "successMessage": "Définition d'API mise à jour avec succès."
+      }
+    },
+    "recommendations": {
+      "1": "Créer une autre définition d'API",
+      "2": "Créer un connecteur"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Informations générales",
+        "subheader": "Définissez les informations de base de cette définition d'API."
+      },
+      "authentication": {
+        "header": "Authentification",
+        "subheader": "Configurez le type d'authentification et les champs de données requises pour la connexion au système cible."
+      },
+      "operations": {
+        "header": "Opérations",
+        "subheader": "Définissez les opérations HTTP exposées par cette définition d'API."
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byName": "Attention : la définition d'API « {{name}} » est peut-être utilisée par un ou plusieurs connecteurs. La supprimer peut rendre ces connecteurs inutilisables.\n\nVoulez-vous vraiment continuer ?",
+      "bulkMessage": "Attention : les {{count}} définitions d'API sélectionnées sont peut-être utilisées par un ou plusieurs connecteurs. Les supprimer peut rendre ces connecteurs inutilisables.\n\nVoulez-vous vraiment continuer ?",
+      "bulkMessage_one": "Attention : la définition d'API sélectionnée est peut-être utilisée par un ou plusieurs connecteurs. La supprimer peut rendre ces connecteurs inutilisables.\n\nVoulez-vous vraiment continuer ?",
+      "bulkMessage_many": "Attention : les {{count}} définitions d'API sélectionnées sont peut-être utilisées par un ou plusieurs connecteurs. Les supprimer peut rendre ces connecteurs inutilisables.\n\nVoulez-vous vraiment continuer ?"
+    }
+  }
+}

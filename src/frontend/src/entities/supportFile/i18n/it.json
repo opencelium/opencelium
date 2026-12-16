@@ -1,0 +1,25 @@
+{
+  "list": {
+    "title": "File di supporto",
+    "subTitle": "Pacchetti diagnostici generati dalle esecuzioni dei workflow. Scarica un pacchetto per condividerlo con il supporto oppure rimuovi quelli che non ti servono più.",
+    "searchPlaceholder": "Cerca per workflow",
+    "deletedConnection": "WORKFLOW ELIMINATO",
+    "columns": {
+      "status": "Stato",
+      "connection": "Workflow",
+      "filePath": "Percorso del file",
+      "timestamp": "Data e ora"
+    },
+    "download": {
+      "tooltip": "Scarica file di supporto",
+      "success": "File di supporto scaricato",
+      "error": "Impossibile scaricare il file di supporto"
+    },
+    "confirmDelete": {
+      "message": "Eliminare il file di supporto \"{{filePath}}\"? L'operazione non può essere annullata."
+    }
+  },
+  "events": {
+    "created": "Il file di supporto è pronto"
+  }
+}

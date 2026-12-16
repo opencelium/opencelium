@@ -1,0 +1,26 @@
+{
+  "list": {
+    "title": "Comprobación del sistema",
+    "subTitle": "Esta sección muestra el estado y la salud de los servicios externos integrados con OpenCelium.",
+    "empty": "No hay servicios que mostrar",
+    "columns": {
+      "component": "Servicio",
+      "status": "Estado",
+      "info": "Información",
+      "error": "Error"
+    },
+    "status": {
+      "UP": "Operativo",
+      "DOWN": "Caído",
+      "UNKNOWN": "Desconocido"
+    },
+    "components": {
+      "email": "Correo electrónico",
+      "mariaDB": "MariaDB",
+      "mongoDB": "MongoDB",
+      "opencelium": "OpenCelium",
+      "os": "Sistema operativo",
+      "polyglot": "Motor de scripts (Polyglot)"
+    }
+  }
+}

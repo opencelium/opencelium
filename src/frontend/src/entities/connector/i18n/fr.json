@@ -1,0 +1,152 @@
+{
+  "list": {
+    "title": "Connecteurs",
+    "subTitle": "Les connecteurs sont des composants essentiels d'OpenCelium. Ils représentent des systèmes externes ou internes utilisés pour envoyer des requêtes et recevoir des réponses.",
+    "searchPlaceholder": "Rechercher",
+    "duplicate": {
+      "tooltip": "Dupliquer le connecteur",
+      "header": "Dupliquer le connecteur",
+      "subheader": "Créez une copie du connecteur et ajustez ses paramètres avant d'enregistrer.",
+      "success": "Le connecteur « {{title}} » a bien été dupliqué"
+    }
+  },
+  "fields": {
+    "title": {
+      "label": "Titre",
+      "errors": {
+        "title_already_exists": "Un connecteur portant ce titre existe déjà.",
+        "markup_not_allowed": "Le titre ne doit pas contenir de HTML ni de balisage."
+      }
+    },
+    "description": {
+      "label": "Description"
+    },
+    "invoker": {
+      "label": "Définition d'API"
+    },
+    "timeout": {
+      "label": "Délai d'expiration (ms)",
+      "errors": {
+        "invalid": "Saisissez un nombre entier de millisecondes (0 = aucun délai d'expiration)."
+      }
+    },
+    "modifiedAt": {
+      "label": "Modifié le"
+    },
+    "modifiedBy": {
+      "label": "Modifié par"
+    },
+    "requestData": {
+      "error": {
+        "required": "Champ obligatoire"
+      }
+    },
+    "sslCert": {
+      "label": "Faire confiance à tout certificat",
+      "text": {
+        "on": "Tous les certificats sont acceptés (non sécurisé — à utiliser uniquement pour les tests)",
+        "off": "Seuls les certificats valides sont acceptés"
+      }
+    },
+    "icon": {
+      "label": "Icône",
+      "uploadButton": "Téléverser un logo",
+      "hint": "PNG ou JPG, 10 Mo maximum",
+      "replace": "Remplacer l'icône",
+      "delete": "Supprimer l'icône",
+      "crop": {
+        "title": "Recadrer l'icône du connecteur",
+        "zoom": "Zoom",
+        "cancel": "Annuler",
+        "apply": "Appliquer le recadrage",
+        "instruction": "Déplacez le carré pour sélectionner la zone de l'icône"
+      },
+      "confirmDelete": {
+        "title": "Supprimer le logo ?",
+        "message": "Cette action est irréversible."
+      },
+      "invalidType": "Le logo doit être un fichier PNG ou JPG (.png, .jpg, .jpeg)",
+      "tooLarge": "Le logo doit faire moins de 10 Mo"
+    },
+    "url": {
+      "label": "URL"
+    },
+    "password": {
+      "label": "Mot de passe"
+    }
+  },
+  "sections": {
+    "general-data": {
+      "title": "Informations générales"
+    },
+    "credentials": {
+      "title": "Identifiants"
+    }
+  },
+  "wizard": {
+    "modes": {
+      "create": {
+        "header": "Créer un connecteur",
+        "subheader": "Le connecteur est un composant essentiel d'OpenCelium. Il représente un système externe ou interne utilisé pour envoyer des requêtes et recevoir des réponses.",
+        "successMessage": "Le connecteur « {{title}} » a bien été créé"
+      },
+      "update": {
+        "header": "Modifier le connecteur",
+        "subheader": "Modifiez les informations du connecteur et enregistrez les modifications.",
+        "successMessage": "Le connecteur « {{title}} » a bien été mis à jour"
+      },
+      "view": {
+        "header": "Détails du connecteur",
+        "subheader": "Consultez les informations du connecteur."
+      }
+    },
+    "recommendations": {
+      "1": "Créer un autre connecteur",
+      "2": "Créer un workflow",
+      "3": "Créer une définition d'API",
+      "4": "Liste des définitions d'API"
+    },
+    "steps": {
+      "general-data": {
+        "header": "Informations générales",
+        "subheader": "Cette section définit la configuration de base du connecteur : son nom, sa description, ses paramètres d'exécution et la définition d'API sélectionnée."
+      },
+      "credentials": {
+        "header": "Identifiants",
+        "subheader": "Champs définis par la définition d'API sélectionnée, utilisés pour s'authentifier auprès du système cible.",
+        "test": {
+          "button": "Tester le connecteur",
+          "success": "Test du connecteur réussi",
+          "needsMasterPassword": "Saisissez le mot de passe maître pour tester le connecteur avec les identifiants enregistrés.",
+          "confirm": {
+            "title": "Échec du test du connecteur",
+            "message": "Le test du connecteur a échoué. Voulez-vous quand même enregistrer ce connecteur ?"
+          }
+        },
+        "remote": {
+          "error": {
+            "default": "Erreur inconnue lors du test du connecteur",
+            "COMMUNICATION_FAILED": "Impossible de joindre le système. Vérifiez l'URL et la connexion réseau."
+          }
+        }
+      }
+    }
+  },
+  "confirmation": {
+    "delete": {
+      "byTitle": "Attention : le connecteur « {{title}} » est peut-être utilisé par un ou plusieurs workflows. Le supprimer peut les rendre inutilisables.\n\nVoulez-vous vraiment continuer ?",
+      "byId": "Attention : le connecteur n° {{id}} est peut-être utilisé par un ou plusieurs workflows. Le supprimer peut les rendre inutilisables.\n\nVoulez-vous vraiment continuer ?",
+      "bulkMessage": "Attention : les {{count}} connecteurs sélectionnés sont peut-être utilisés par un ou plusieurs workflows. Les supprimer peut rendre ces workflows inutilisables.\n\nVoulez-vous vraiment continuer ?",
+      "bulkMessage_one": "Attention : le connecteur sélectionné est peut-être utilisé par un ou plusieurs workflows. Le supprimer peut les rendre inutilisables.\n\nVoulez-vous vraiment continuer ?",
+      "bulkMessage_many": "Attention : les {{count}} connecteurs sélectionnés sont peut-être utilisés par un ou plusieurs workflows. Les supprimer peut rendre ces workflows inutilisables.\n\nVoulez-vous vraiment continuer ?"
+    }
+  },
+  "lifecycle": {
+    "uploadIcon": {
+      "failed": "Connecteur enregistré, mais le téléversement de l'icône a échoué. Vous pouvez réessayer depuis la modification."
+    },
+    "deleteIcon": {
+      "failed": "Connecteur enregistré, mais la suppression de l'icône a échoué. Vous pouvez réessayer depuis la modification."
+    }
+  }
+}

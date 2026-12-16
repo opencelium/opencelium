@@ -1,0 +1,53 @@
+{
+  "page": {
+    "title": "Configuración del sistema",
+    "subtitle": "Edita desde esta interfaz el archivo application.yml del disco. Los cambios se guardan, pero solo surten efecto tras reiniciar la aplicación. Los secretos (contraseñas, tokens) están enmascarados: escribe un valor nuevo para sustituirlos."
+  },
+  "comments": {
+    "label": "Comentarios",
+    "hint": "Los campos marcados con el icono de información tienen un comentario: pasa el cursor sobre el icono para leerlo."
+  },
+  "search": {
+    "placeholder": "Buscar por campo…",
+    "empty": "Ningún campo coincide con tu búsqueda."
+  },
+  "status": {
+    "enable": "Activar (quitar el comentario al guardar). Al activar una sección también se activa su contenido.",
+    "disable": "Desactivar (comentar al guardar). Al desactivar una sección también se desactiva su contenido."
+  },
+  "actions": {
+    "save": "Guardar",
+    "reset": "Descartar cambios",
+    "expandAll": "Expandir todo",
+    "collapseAll": "Contraer todo"
+  },
+  "messages": {
+    "saved": "Configuración guardada.",
+    "noChanges": "No hay cambios que guardar.",
+    "saveFailed": "No se ha podido guardar la configuración.",
+    "loadFailed": "No se ha podido cargar la configuración.",
+    "reset": "Configuración recargada desde el servidor."
+  },
+  "restart": {
+    "title": "Es necesario reiniciar",
+    "message": "Configuración guardada. Reinicia el servidor para que los cambios surtan efecto."
+  },
+  "masterPassword": {
+    "title": "Introduce la contraseña maestra para ver y editar la configuración del sistema.",
+    "info": {
+      "title": "Contraseña maestra",
+      "content": "La configuración del sistema está protegida. Introduce la contraseña maestra para desbloquearla."
+    },
+    "notConfigured": {
+      "message": "No hay ninguna contraseña maestra configurada",
+      "description": "Pide a un administrador que establezca opencelium.connector.master-password en /backend/src/main/resources/application.yml y reinicie el backend para poder consultar y editar la configuración del sistema."
+    }
+  },
+  "commandPalette": {
+    "provideMasterPassword": "Introduce la contraseña maestra para buscar en la configuración",
+    "masterPasswordNotConfigured": "No hay ninguna contraseña maestra configurada en application.yml",
+    "editTitle": "Editar valor de configuración",
+    "valueLabel": "Valor",
+    "statusLabel": "Activado"
+  }
+}
