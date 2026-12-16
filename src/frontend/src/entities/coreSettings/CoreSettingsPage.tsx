@@ -7,10 +7,9 @@ import { ApiFetchError } from '@shared/api/apiFetch'
 import { notifyError } from '@shared/ui/feedback/notifyError'
 
 import { LdapDirectoriesSection } from './LdapDirectoriesSection'
-import { groupSettings, normalizeSettings, prepareLdap } from './ldapSettings'
-import type { LdapDirectory, SettingValues, SettingsResponse, SettingsTemplates } from './ldapSettings'
+import { exampleText, groupSettings, newOidcProvider, normalizeSettings, prepareLdap } from './ldapSettings'
+import type { LdapDirectory, OidcProvider as Provider, SettingValues, SettingsResponse, SettingsTemplates } from './ldapSettings'
 
-type Provider = { id: string; 'display-name': string; 'issuer-url': string; 'client-id': string; 'client-secret'?: string; 'email-link': boolean }
 type Settings = SettingValues
 const brokerKeys = ['broker.host', 'broker.port', 'broker.virtual-host', 'broker.username', 'broker.password']
 export default function CoreSettingsPage() {
@@ -54,13 +53,15 @@ export default function CoreSettingsPage() {
     }, [])
     const fetchSettings = useCallback(async () => {
         const response = await coreRequest<SettingsResponse>('/settings')
-        if (Object.hasOwn(response, 'ldap') || Object.hasOwn(response, 'ldap.directories')) {
+        const hasLdap = Object.hasOwn(response, 'ldap') || Object.hasOwn(response, 'ldap.directories')
+        if (hasLdap || Object.hasOwn(response, 'oidc') || Object.hasOwn(response, 'oidc.providers')) {
             try {
                 const templateData = await coreRequest<SettingsTemplates>('/settings/templates')
                 return { response, templateData, templateLoadFailed: false }
             } catch (error) {
                 if (error instanceof ApiFetchError && error.status === 401) throw error
-                return { response, templateData: {}, templateLoadFailed: true }
+                // OIDC providers stay editable without templates (only their placeholders and defaults are missing), so only LDAP reports the failure.
+                return { response, templateData: {}, templateLoadFailed: hasLdap }
             }
         }
         return { response, templateData: {}, templateLoadFailed: false }
@@ -138,16 +139,17 @@ export default function CoreSettingsPage() {
                 {(['id', 'display-name', 'issuer-url', 'client-id', 'client-secret'] as const).map(key => {
                     const path = `oidc.providers[${index}].${key}`
                     const error = errors[path] ?? errors[`oidc.providers.${index}.${key}`]
+                    const placeholder = exampleText(templates.oidc?.providers?.fields[key])
                     return <Form.Item key={key} label={t(`settings.fields.${key}`)} help={error} validateStatus={error ? 'error' : undefined}>
-                        {key === 'client-secret' ? <Input.Password name={`oidc-secret-${index}`} autoComplete="new-password" data-testid={path} value={provider[key] ?? ''} onChange={e => changeProvider(index, key, e.target.value)} /> :
-                            <Input data-testid={path} value={provider[key]} onChange={e => changeProvider(index, key, e.target.value)} />}
+                        {key === 'client-secret' ? <Input.Password name={`oidc-secret-${index}`} autoComplete="new-password" data-testid={path} placeholder={placeholder} value={provider[key] ?? ''} onChange={e => changeProvider(index, key, e.target.value)} /> :
+                            <Input data-testid={path} placeholder={placeholder} value={provider[key]} onChange={e => changeProvider(index, key, e.target.value)} />}
                     </Form.Item>
                 })}
                 <Checkbox data-testid={`provider-${index}-email-link`} checked={provider['email-link']} onChange={e => changeProvider(index, 'email-link', e.target.checked)}>{t('settings.fields.email-link')}</Checkbox>
                 <Button data-testid={`provider-${index}-remove`} onClick={() => { const next = providers.filter((_, i) => i !== index); setProviders(next); setChanges(previous => ({ ...previous, 'oidc.providers': next })) }}>{t('settings.remove')}</Button>
             </Card>)}
             <Space wrap>
-                <Button data-testid="provider-add" onClick={() => { const next = [...providers, { id: '', 'display-name': '', 'issuer-url': '', 'client-id': '', 'email-link': false }]; setProviders(next); setChanges(previous => ({ ...previous, 'oidc.providers': next })) }}>{t('settings.add')}</Button>
+                <Button data-testid="provider-add" onClick={() => { const next = [...providers, newOidcProvider(templates.oidc?.providers)]; setProviders(next); setChanges(previous => ({ ...previous, 'oidc.providers': next })) }}>{t('settings.add')}</Button>
                 <Button data-testid="providers-reset" onClick={() => { setProviders([]); setChanges(previous => ({ ...previous, 'oidc.providers': null })) }}>{t('settings.reset')}</Button>
             </Space>
             {templatesFailed && <Alert data-testid="ldap-templates-error" type="warning" title={t('settings.ldap.templatesFailed')} />}

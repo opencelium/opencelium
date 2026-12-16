@@ -12,11 +12,22 @@ export type LdapDirectory = {
 }
 export const ldapTextFields = ['id', 'bind-dn', 'user-search-base', 'user-search-filter', 'username-attribute', 'email-attribute'] as const
 export type LdapField = keyof LdapDirectory
-export type LdapFieldTemplates = Partial<Record<LdapField, { default: unknown; example: unknown }>>
+export type FieldTemplate = { default: unknown; example: unknown }
+export type LdapFieldTemplates = Partial<Record<LdapField, FieldTemplate>>
 /** The template of a list setting: its maximum number of items (null = no maximum) and the fields of 1 item. */
 export type ListTemplate<F> = { 'max-items': number | null; fields: F }
 export type LdapTemplate = ListTemplate<LdapFieldTemplates>
-export type SettingsTemplates = { ldap?: { directories?: LdapTemplate } }
+export type OidcProvider = { id: string; 'display-name': string; 'issuer-url': string; 'client-id': string; 'client-secret'?: string; 'email-link': boolean }
+export type OidcProviderTemplate = ListTemplate<Partial<Record<keyof OidcProvider, FieldTemplate>>>
+export type SettingsTemplates = { ldap?: { directories?: LdapTemplate }; oidc?: { providers?: OidcProviderTemplate } }
+/** The example of a template field as placeholder text: list examples are shown 1 item per line. */
+export function exampleText(field: FieldTemplate | undefined) {
+    const example = field?.example
+    return example == null ? undefined : Array.isArray(example) ? example.join('\n') : String(example)
+}
+function templateDefaults(fields: Partial<Record<string, FieldTemplate>>, secret: string) {
+    return Object.fromEntries(Object.entries(fields).filter(([key, field]) => key !== secret && field && field.default !== null).map(([key, field]) => [key, field?.default]))
+}
 export type SettingValues = Record<string, { value: unknown; default?: boolean }>
 export type SettingsResponse = Record<string, Record<string, unknown>>
 export function normalizeSettings(data: SettingsResponse): SettingValues {
@@ -41,8 +52,10 @@ export function groupSettings(patch: Record<string, unknown>) {
     return grouped
 }
 export function newLdapDirectory(template: LdapTemplate): LdapDirectory {
-    const defaults = Object.fromEntries(Object.entries(template.fields).filter(([key, field]) => key !== 'bind-password' && field.default !== null).map(([key, field]) => [key, field.default]))
-    return { id: '', 'server-urls': [''], 'bind-dn': '', 'user-search-base': '', 'user-search-filter': '', 'username-attribute': '', 'email-attribute': '', 'plain-ldap': false, 'timeout-seconds': null, ...defaults }
+    return { id: '', 'server-urls': [''], 'bind-dn': '', 'user-search-base': '', 'user-search-filter': '', 'username-attribute': '', 'email-attribute': '', 'plain-ldap': false, 'timeout-seconds': null, ...templateDefaults(template.fields, 'bind-password') }
+}
+export function newOidcProvider(template: OidcProviderTemplate | undefined): OidcProvider {
+    return { id: '', 'display-name': '', 'issuer-url': '', 'client-id': '', 'email-link': false, ...templateDefaults(template?.fields ?? {}, 'client-secret') }
 }
 export function ldapLimitReached(count: number, maxItems: number | null) {
     return maxItems !== null && count >= maxItems
