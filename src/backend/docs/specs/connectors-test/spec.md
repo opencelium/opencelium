@@ -4,7 +4,7 @@
 As an OpenCelium user, I want to test a connector, so that I know if its external system answers and accepts its credentials.
 
 ## Context
-A wrong address or credential of a connector shows only when a workflow fails. Thus an OpenCelium user must test a connector before its use. The connector test is the first request that core sends with the values of a connector. Sections 3.3, 3.4, 6.4, 6.5 and 6.7 of the architecture document apply.
+A wrong address or credential of a connector shows only when a workflow fails. Thus an OpenCelium user must test a connector before its use. Sections 3.3, 3.4, 6.4, 6.5 and 6.7 of the architecture document apply.
 
 ## Scope
 Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient, without an RBAC role. The test needs the access level `execute` on the connector and no access level on the invoker (connectors-access spec). Core examines the access first, so 404 and 403 come before 409.
@@ -41,6 +41,8 @@ The result is `ok` when the status code is in `2XX` and no error condition appli
 | `timeout` | `down` | The full response does not come in `timeoutSeconds`. |
 | `too-large` | `down` | The response body is larger than 10 MB. |
 | `error-condition` | `down` | An error condition of the test operation applies. |
+
+A `body.$` path of an error condition reads only a JSON body. For another body, a `contains` without a path examines the full body.
 
 No response and no application log line holds a value of a `protected` item, a header or a body.
 
@@ -127,7 +129,7 @@ A change of the connector name, of the description, of an ACL entry or of an ico
 ## Decisions that apply
 Decisions 3, 7, 13, 14, 15, 16, 19, 22, 23, 24, 30, 31, 33, 36, 37, 38, 39, 40, 41 and 43.
 
-A new decision is necessary for the stored result of a connector test, because it changes a clause of decision 40. The architect agent drafts it. The accepted addresses need clauses in the new decision on the kept credential of a connector (connectors-edit spec).
+A new decision is necessary for the stored result, because it changes a clause of decision 40. The accepted addresses need clauses in the new decision on the kept credential of a connector (connectors-edit spec).
 
 The feature closes a part of the open decision on the ACL detailed design. It gives the use of a connector with `execute`, without an access level on the invoker. It depends on the open decision on the encryption of a connection that carries a secret. No decision limits the addresses that a request of a connector can reach. The architect agent drafts the entry for the open decisions.
 
