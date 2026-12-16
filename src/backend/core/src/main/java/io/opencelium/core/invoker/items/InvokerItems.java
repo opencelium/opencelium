@@ -1,6 +1,8 @@
 package io.opencelium.core.invoker.items;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -18,13 +20,15 @@ import io.opencelium.core.invoker.store.InvokerService;
 import io.opencelium.core.invoker.store.InvokerTestSource;
 
 /**
- * The items of the config of an invoker for the connectors, which give each item a value. The make of a connector
- * gets the items for a user with the access level {@code view} on the invoker, with the default values. The make and
- * the change of the values get them together with the URL of each request, from 1 read of the invoker. The read of a
+ * The items of the config of an invoker for the connectors, which give each item a value. The make of a connector gets
+ * the items for a user with the access level {@code view} on the invoker, with the default values. The make and the
+ * change of the values get them together with the URL of each request, from 1 read of the invoker. The read of a
  * connector gets the items without an access level on the invoker, and without default values. A connector test gets
  * the test operation, the authentication steps, the items and the revision number of the invoker, also without an
- * access level on the invoker. The name {@code invoker::connectors} opens only this class, {@link InvokerItem},
- * {@link InvokerParts}, {@link InvokerTestParts} and {@link ItemAccess} to the connector feature.
+ * access level on the invoker. The read and the list of connectors get the revision numbers of a list of invokers, also
+ * without an access level on the invoker, to show the result of a test only while its invoker has not changed. The name
+ * {@code invoker::connectors} opens only this class, {@link InvokerItem}, {@link InvokerParts},
+ * {@link InvokerTestParts} and {@link ItemAccess} to the connector feature.
  */
 @NamedInterface(name = "connectors", propagate = false)
 @Service
@@ -90,6 +94,21 @@ public final class InvokerItems {
 	 */
 	public Optional<InvokerTestParts> testPartsWithoutAccessLevel(String invokerKey) {
 		return invokers.readTestSourceWithoutAccessLevel(invokerKey).map(InvokerItems::testPartsOf);
+	}
+
+	/**
+	 * The revision numbers of the invokers with these invoker keys, without an access level on the invoker: the reader
+	 * of a connector has an access level on the connector and can have none on its invoker. Each change of the content
+	 * of an invoker adds 1 to its revision number, and a change of an ACL entry does not. The result holds the revision
+	 * number and no other part of the invoker, so that the connector feature can only compare it with the revision
+	 * number of a test. The read is 1 query for all keys.
+	 *
+	 * @param invokerKeys the invoker keys of the connectors
+	 * @return the revision number of each invoker among the keys, by invoker key; a key that no invoker of the current
+	 *         tenant has is not in the map
+	 */
+	public Map<String, Long> revisionsWithoutAccessLevel(Collection<String> invokerKeys) {
+		return invokers.readRevisionsWithoutAccessLevel(invokerKeys);
 	}
 
 	private static InvokerTestParts testPartsOf(InvokerTestSource source) {

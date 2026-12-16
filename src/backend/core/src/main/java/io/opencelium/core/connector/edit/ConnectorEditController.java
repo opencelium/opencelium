@@ -85,7 +85,9 @@ class ConnectorEditController {
 			description = "A JSON merge patch of the connector name, the description and the time limit. A field that"
 					+ " the body does not have stays as it is. A field with null removes the description and gives the"
 					+ " time limit its default, and the name cannot be null. The invoker, the values and the TLS"
-					+ " certificate check do not change here. The response is the read form of the changed connector.",
+					+ " certificate check do not change here. A new time limit removes the result of the last test of"
+					+ " the connector, and a new name or description keeps it. The response is the read form of the"
+					+ " changed connector.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,
@@ -154,8 +156,8 @@ class ConnectorEditController {
 					+ " turns the TLS certificate check off, or accepts an address that the connector lacks. A public"
 					+ " value counts when its text changes; a protected value, or a value in the secret storage,"
 					+ " counts each time the body gives it. The owner gives none again. A change that turns the TLS"
-					+ " certificate check off writes 1 line to the application log. The response is the read form of"
-					+ " the changed connector.",
+					+ " certificate check off writes 1 line to the application log. Each change removes the result of"
+					+ " the last test of the connector. The response is the read form of the changed connector.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,

@@ -18,11 +18,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** COT-01 (the test of each body kind), COT-03 (the tests of sub-item 2). **Status:** done
 
 ## Task 5: feat(connectors): reset the test result after a change
-- **Criteria:** COT-08
-- **Read:** plan: Interfaces and contracts, decision 1; architecture: decisions 40, 41, 42, 44
-- **Function:** After a change of the values, `timeoutSeconds`, `tlsCertificateCheck` or the invoker, the read and the list show `not-tested`. A change of the name or of the description keeps the result.
-- **Tests:** ConnectorTestResetTest (full application, core.connector)
-- **Hand test:** 1. Test a connector: the read shows `ok`. 2. Change its description: the read still shows `ok`. 3. Change its `timeoutSeconds`: the read shows `not-tested`. 4. Test again, then change the invoker. 5. The read and the list show `not-tested`.
-- **Size:** approximately 180 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** COT-08. **Status:** done

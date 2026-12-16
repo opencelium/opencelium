@@ -9,6 +9,7 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.connector.shared.ConnectorView;
+import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.store.FieldsChangeResult;
 import io.opencelium.core.connector.store.ValuesChangeResult;
@@ -28,10 +29,12 @@ import io.opencelium.core.connector.store.ValuesChangeResult;
  * <li>The body against the rules of the fields of a change.</li>
  * <li>For the fields, the conditional update of {@link ConnectorService}, which keeps the change only when the stored
  * revision number is still the one of the read and the sender still has the access level, and when the connector name
- * is free among the connector names of the owner. For the values, the change of {@link ConnectorService}, which
+ * is free among the connector names of the owner. It gets the time limit of the read, because a new time limit removes
+ * the result of the last test of the connector. For the values, the change of {@link ConnectorService}, which
  * examines the value rules and the rule of a kept credential against the items of the invoker, and then writes the
- * secrets and the connector in its own order.</li>
+ * secrets and the connector in its own order, and removes the result of the last test.</li>
  * </ol>
+ * The read form in the result of a change shows the result of the last test as the read after the change shows it.
  * The result and the log hold no value of the body.
  */
 @Service
@@ -112,9 +115,9 @@ final class ConnectorChangeService {
 			FieldsChangeBody.Examined.Accepted accepted) {
 		ConnectorFields fields = new ConnectorFields(accepted.name(), accepted.description(),
 				accepted.timeoutSeconds());
-		return switch (connectors.changeFields(sender, current.key(), current.revision(), fields)) {
-			case FieldsChangeResult.Changed changed -> new ChangeResult.Changed(changedForm(current, fields,
-					changed.revision()));
+		return switch (connectors.changeFields(sender, current.key(), current.revision(), fields,
+				current.timeoutSeconds())) {
+			case FieldsChangeResult.Changed changed -> new ChangeResult.Changed(changedForm(current, fields, changed));
 			case FieldsChangeResult.NameInUse _ -> new ChangeResult.NameInUse();
 			case FieldsChangeResult.NotFound _ -> new ChangeResult.NotFound();
 			case FieldsChangeResult.RevisionMismatch _ -> new ChangeResult.RevisionMismatch();
@@ -133,11 +136,16 @@ final class ConnectorChangeService {
 		};
 	}
 
-	/** The read form of the connector with the new fields; each other part is that of the read before the change. */
-	private static ConnectorView changedForm(ConnectorView current, ConnectorFields fields, long revision) {
+	/**
+	 * The read form of the connector with the new fields; each other part is that of the read before the change. The
+	 * result of the last test is that of the read, unless the change removed it.
+	 */
+	private static ConnectorView changedForm(ConnectorView current, ConnectorFields fields,
+			FieldsChangeResult.Changed changed) {
 		return new ConnectorView(current.key(), fields.name(), fields.description(), current.invoker(),
 				fields.timeoutSeconds(), current.tlsCertificateCheck(), current.owner(), current.values(),
-				current.missing(), current.addresses(), current.test(), revision);
+				current.missing(), current.addresses(), changed.testReset() ? TestResult.NOT_TESTED : current.test(),
+				changed.revision());
 	}
 
 }
