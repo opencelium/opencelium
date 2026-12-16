@@ -22,7 +22,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload an invoker whose test operation has an error condition `exists` on `body.$.error`. 2. Let WireMock answer 200 with the body `{"error": "locked"}`. 3. Make a connector for the invoker and test it. 4. The result is `down` with the reason `error-condition`.
 - **Size:** approximately 400 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(connectors): reset the test result after a change
 - **Criteria:** COT-08

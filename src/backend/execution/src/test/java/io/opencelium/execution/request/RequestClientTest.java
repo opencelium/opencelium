@@ -1,9 +1,13 @@
 package io.opencelium.execution.request;
 
 import java.net.URI;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.common.Notifier;
@@ -12,7 +16,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.Response;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -25,12 +34,20 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The request client sends 1 prepared request with its method, its URL, its headers and its body, and gives the
  * outcome: a response with a {@code 2XX} status code has no reason, and each other status code gives the reason
  * {@code STATUS_CODE}, with the status code in both cases. The client follows no redirect, so a redirect gives its own
  * status code, and the external system gets no request for its target.
+ * <p>
+ * With the responses of the operation, a {@code 2XX} response whose body comes in full and is not larger than the size
+ * limit gives the reason {@code ERROR_CONDITION} with the status code when an error condition applies. The client reads
+ * the body as text with the charset of the header {@code Content-Type}, else with UTF-8. A body that does not come in
+ * full in the time limit gives {@code TIMEOUT} first, and a body larger than the size limit gives {@code TOO_LARGE}
+ * first.
  * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request.
  */
@@ -41,6 +58,10 @@ class RequestClientTest {
 	private static final String STATUS_PATH = "/status";
 
 	private static final String TARGET_PATH = "/elsewhere";
+
+	/** The response {@code 200} of the operation, which is an error when its body has the field {@code error}. */
+	private static final List<Response> ERROR_EXISTS = List
+		.of(new Response("200", null, null, List.of(new ErrorCondition("body.$.error", true, null, null))));
 
 	private static WireMockServer externalSystem;
 
@@ -136,6 +157,76 @@ class RequestClientTest {
 
 		externalSystem.verify(1, anyRequestedFor(urlPathEqualTo(STATUS_PATH)));
 		externalSystem.verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH)).withHeader("X-Api-Key", equalTo(apiKey)));
+	}
+
+	@Test
+	void sendGivesTheReasonErrorConditionWithTheStatusCodeWhenAnErrorConditionOfTheResponseApplies() {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody("{\"error\": \"locked\"}")));
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, ERROR_EXISTS);
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
+	}
+
+	/** The body of 1 KB is larger than the size limit of 64 bytes, and its start has the field of the condition. */
+	@Test
+	void sendGivesTooLargeWithTheStatusCodeWhenTheBodyIsLargerThanTheSizeLimitAndAnErrorConditionWouldApply() {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody("{\"error\": \"locked\", \"padding\": \"" + "a".repeat(1024) + "\"}")));
+		RequestLimits smallLimit = new RequestLimits(LIMITS.timeout(), true, 64);
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), smallLimit, ERROR_EXISTS);
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.TOO_LARGE, 200), outcome);
+	}
+
+	/**
+	 * The status and the header with the text of the condition come in time, but the slow body of 100 chunks of 1 byte
+	 * ends 10 seconds after the request, after the time limit of 2 seconds.
+	 */
+	@Test
+	void sendGivesTimeoutWithTheStatusCodeWhenTheBodyDoesNotComeInFullInTheTimeLimitAndAnErrorConditionWouldApply() {
+		int slowChunks = 100;
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)
+			.withHeader("X-Desk-State", "locked")
+			.withBody("a".repeat(slowChunks))
+			.withChunkedDribbleDelay(slowChunks, 10_000)));
+		RequestLimits shortTimeLimit = new RequestLimits(Duration.ofSeconds(2), true, LIMITS.maxResponseBodyBytes());
+		List<Response> responses = List.of(new Response("200", null, null,
+				List.of(new ErrorCondition("header.$['X-Desk-State']", null, "locked", null))));
+
+		RequestOutcome outcome = assertTimeout(Duration.ofSeconds(5),
+				() -> client.send(get(STATUS_PATH), shortTimeLimit, responses),
+				"the send must end at the time limit, before the full body");
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
+	}
+
+	/**
+	 * The text of the condition has an umlaut, so the condition applies only when the client decodes the body with the
+	 * charset of the header {@code Content-Type}, and with UTF-8 when the header names no charset.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("charsets")
+	void sendGivesTheReasonErrorConditionWhenTheBodyDecodedWithItsCharsetHoldsTheTextOfAContainsWithoutAPath(
+			String contentType, Charset charset) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", contentType)
+			.withBody("Die Störung in Zürich dauert an.".getBytes(charset))));
+		List<Response> responses = List.of(
+				new Response("200", null, null, List.of(new ErrorCondition(null, null, null, "Störung in Zürich"))));
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, responses);
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
+	}
+
+	static Stream<Arguments> charsets() {
+		return Stream.of(arguments("text/plain; charset=ISO-8859-1", StandardCharsets.ISO_8859_1),
+				arguments("text/plain", StandardCharsets.UTF_8));
 	}
 
 	/** The external system answers each request with the status code and a short JSON body. */

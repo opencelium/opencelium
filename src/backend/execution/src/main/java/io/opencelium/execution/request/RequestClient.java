@@ -8,6 +8,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
+import java.util.List;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
@@ -19,6 +20,8 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+
+import io.opencelium.common.invoker.Response;
 
 /**
  * Sends 1 prepared request with the limits of 1 request, follows no redirect, and gives the outcome. It uses Spring
@@ -92,6 +95,23 @@ public final class RequestClient {
 		finally {
 			httpClient.shutdownNow();
 		}
+	}
+
+	/**
+	 * Sends the request as {@link #send(PreparedRequest, RequestLimits)} does, and examines the error conditions of the
+	 * responses of the operation for a {@code 2XX} response whose body comes in full in the time limit and is not larger
+	 * than the size limit.
+	 *
+	 * @param request   the prepared request
+	 * @param limits    the limits of the request
+	 * @param responses the responses of the operation, each with its error conditions
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits)}; for a response without a reason, the reason
+	 *         {@link RequestOutcome.Reason#ERROR_CONDITION} with the status code when an error condition applies
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**
