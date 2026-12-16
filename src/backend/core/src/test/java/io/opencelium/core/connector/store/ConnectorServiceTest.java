@@ -361,13 +361,13 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsGivesRevisionMismatchWhenTheUpdateMatchesNothingAndTheConnectorIsStillThere() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
-		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields)).willReturn(false);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(false);
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(2)));
 		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
 			.willReturn(Optional.of(AccessLevel.ADMIN));
 
-		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields);
+		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30);
 
 		assertThat(result).isEqualTo(new FieldsChangeResult.RevisionMismatch());
 	}
@@ -376,10 +376,10 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsGivesNotFoundWhenTheUpdateMatchesNothingAndTheReadAgainFindsNoConnector() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
-		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields)).willReturn(false);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(false);
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
 
-		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields);
+		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30);
 
 		assertThat(result).isEqualTo(new FieldsChangeResult.NotFound());
 	}
@@ -388,13 +388,13 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsThrowsResourceAccessDeniedWhenTheUpdateMatchesNothingAndTheAccessLevelIsBelowEditNow() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
-		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields)).willReturn(false);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(false);
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(1)));
 		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
 			.willThrow(new ResourceAccessDeniedException());
 
-		assertThatThrownBy(() -> service.changeFields(OWNER, CONNECTOR_KEY, 1, fields))
+		assertThatThrownBy(() -> service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30))
 			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
 	}
 
@@ -1066,7 +1066,7 @@ class ConnectorServiceTest {
 	/** The summary of a stored connector without ACL entries, as the read of the connectors of a list gives it. */
 	private static ConnectorSummary summaryOf(ConnectorDocument stored) {
 		return new ConnectorSummary(stored.id(), stored.name(), stored.nameKey(), stored.description(),
-				stored.invoker(), new AccessRule(stored.owner(), List.of()), TestResult.NOT_TESTED);
+				stored.invoker(), new AccessRule(stored.owner(), List.of()), TestResult.NOT_TESTED, null);
 	}
 
 	/** Each later write is in the recorded writes after the first one. */

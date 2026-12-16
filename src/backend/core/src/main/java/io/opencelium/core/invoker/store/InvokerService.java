@@ -137,9 +137,11 @@ import io.opencelium.core.user.UsernameLookup;
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #existsForView} and
  * {@link #existsForEdit} are public, because the part {@code icon} uses them. The operations {@link #readForView} and
  * {@link #readConfigForView} are public, because the part {@code items} uses them, and so are
- * {@link #readConfigWithoutAccessLevel} and {@link #readTestSourceWithoutAccessLevel}. These 2 examine no access level
- * on the invoker, because the read of a connector needs the items of its invoker for a reader who can have none, and a
- * connector test needs the test operation of the invoker for a sender who can have none. The operations of
+ * {@link #readConfigWithoutAccessLevel}, {@link #readTestSourceWithoutAccessLevel} and
+ * {@link #readRevisionsWithoutAccessLevel}. These 3 examine no access level on the invoker, because the read of a
+ * connector needs the items of its invoker for a reader who can have none, a connector test needs the test operation
+ * of the invoker for a sender who can have none, and the read and the list of connectors compare the revision number
+ * of each invoker with the one of the last test for readers who can have none. The operations of
  * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
  * other operations are for the endpoints of this part.
  */
@@ -344,6 +346,21 @@ public final class InvokerService implements SharedResource {
 	 */
 	public Optional<InvokerTestSource> readTestSourceWithoutAccessLevel(String key) {
 		return invokers.findTestSourceByKey(key);
+	}
+
+	/**
+	 * Reads the revision numbers of the invokers of the current tenant with these invoker keys, without an access level
+	 * on the invoker, so that the read and the list of connectors can compare them with the revision number of the last
+	 * test: their reader has an access level on the connector and can have none on the invoker. The read gives the
+	 * revision number of each invoker and no other part of it, with 1 query for all keys, and it reads no owner and no
+	 * ACL entry. The caller must not give the result to a request that needs an access level on the invoker.
+	 *
+	 * @param keys the invoker keys
+	 * @return the revision number of each invoker among the keys, by invoker key; a key that no invoker of the current
+	 *         tenant has is not in the map
+	 */
+	public Map<String, Long> readRevisionsWithoutAccessLevel(Collection<String> keys) {
+		return invokers.findRevisionsByKeys(keys);
 	}
 
 	/**

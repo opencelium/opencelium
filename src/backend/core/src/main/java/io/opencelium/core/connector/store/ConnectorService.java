@@ -80,12 +80,20 @@ import io.opencelium.core.user.UsernameLookup;
  * storage as the mask. It decrypts no secret and gives no secret ID to its caller. An invoker that is gone gives no
  * item, so the read shows no value and names no missing item.
  * <p>
+ * The read shows the stored result of the last test only while the invoker has the revision number that it had at the
+ * start of that test. The revision number of the invoker at the time of the read comes without an access level on the
+ * invoker, and an invoker that changed since the test, or that is gone, gives the result {@code not-tested}. A change
+ * of the values and of the time limit removes the stored result in the write itself, so that the read after it shows
+ * {@code not-tested}, and a change of the name or of the description keeps the result.
+ * <p>
  * The list finds the connectors with the list condition of the access control: the connectors that the OpenCelium user
  * owns and the connectors with an ACL entry for the user or for each OpenCelium user. The tenant admin gets this list
  * too, and the list of each connector of the tenant is {@link #listAll}. Both lists ask the access control for the
  * access level of the reader on each connector and show it in each entry, and a connector without an access level is
  * no entry, so that a list never shows a connector that a read refuses. They read only the fields of a list entry, and
- * the usernames of the owners with 1 query. They decrypt no secret and show no value.
+ * the usernames of the owners with 1 query. They decrypt no secret and show no value. Each entry shows the result of
+ * the last test by the rule of the read, and the list reads the revision numbers of all invokers of the entries that
+ * have a stored result with 1 query.
  * <p>
  * The change of the fields takes the fields as {@link ConnectorFields}, which examines its own rules, so no caller can
  * store a connector name that breaks them. It is 1 conditional update that carries the access condition with the access
@@ -93,23 +101,26 @@ import io.opencelium.core.user.UsernameLookup;
  * description, the time limit and the revision number only. The unique index of the owner refuses the connector name of
  * another connector of the owner, also for 2 changes at the same time. An update that matches nothing reads the
  * connector again with the same access condition, to tell a connector that is gone or no longer open to the sender
- * from another revision number.
+ * from another revision number. The same update removes the stored result of the last test when the new time limit
+ * differs from the time limit that the caller read with the revision number. The revision number in the condition
+ * makes that comparison sure: each change of the time limit adds 1 to it, so the stored time limit is the one that the
+ * caller read. A change that keeps the time limit keeps the result.
  * <p>
  * The change of the values, of the TLS certificate check and of the accepted addresses is complete in 1 call. It reads
  * the connector with the access level {@code edit}, compares the revision number, reads the items and the request URLs
  * of the invoker for the sender, and examines the values and the rule of a kept credential before it writes anything.
  * The accepted addresses stay as they are, unless the change accepts the addresses: then they are the ones that the
  * invoker and the public values after the change give. The writes go in 1 order: each new secret, then 1 conditional
- * update with the access condition and the revision number, then the delete of each secret that the stored values name
- * and the new values do not keep. So a connector never names a secret that core deleted, and a refused or overtaken
- * change keeps no new secret. A secret write that fails, or an update that matches nothing, deletes the new secrets of
- * the change and no old secret. A delete of an old secret that fails after the update leaves the change kept: the
- * connector no longer names that secret, so core only writes 1 warning with the connector key and the number of
- * secrets that it could not delete, never a secret ID or the text of the failure. A change that turns the TLS
- * certificate check off writes 1 warning after the update, with the connector key, the connector name and the
- * usernames of the owner and of the sender, in the same form as the warning of a make. A change that core stops
- * between the last secret write and the update, for example by a crash, leaves ciphertexts that no connector refers
- * to, as a make does. The change decrypts no secret.
+ * update with the access condition and the revision number, which also removes the stored result of the last test, then
+ * the delete of each secret that the stored values name and the new values do not keep. So a connector never names a
+ * secret that core deleted, and a refused or overtaken change keeps no new secret. A secret write that fails, or an
+ * update that matches nothing, deletes the new secrets of the change and no old secret. A delete of an old secret that
+ * fails after the update leaves the change kept: the connector no longer names that secret, so core only writes 1
+ * warning with the connector key and the number of secrets that it could not delete, never a secret ID or the text of
+ * the failure. A change that turns the TLS certificate check off writes 1 warning after the update, with the connector
+ * key, the connector name and the usernames of the owner and of the sender, in the same form as the warning of a make.
+ * A change that core stops between the last secret write and the update, for example by a crash, leaves ciphertexts
+ * that no connector refers to, as a make does. The change decrypts no secret.
  * <p>
  * The read for a connector test finds the connector with the access condition and the access level {@code execute}. It
  * gives the stored values, the accepted addresses and the revision number, and no secret ID. It also gives a supplier
@@ -258,22 +269,27 @@ public final class ConnectorService implements SharedResource {
 	/**
 	 * Changes the name, the description and the time limit of the connector, and nothing else of it, in 1 conditional
 	 * update: only when the access level of the sender on the connector contains {@link AccessLevel#EDIT} and the stored
-	 * revision number is the given one. The connector gets the next revision number. An update that matches nothing
-	 * reads the connector again, so that the result tells whether the connector is gone or no longer open to the
-	 * sender, or has another revision number.
+	 * revision number is the given one. The connector gets the next revision number. A new time limit also removes the
+	 * result of the last test in that update, and a change that gives the stored time limit keeps it. An update that
+	 * matches nothing reads the connector again, so that the result tells whether the connector is gone or no longer
+	 * open to the sender, or has another revision number.
 	 *
-	 * @param sender   the OpenCelium user who changes the connector
-	 * @param key      the connector key
-	 * @param revision the revision number that the caller read
-	 * @param fields   the fields after the change
-	 * @return what the change did; core keeps nothing for each result other than {@link FieldsChangeResult.Changed}
+	 * @param sender               the OpenCelium user who changes the connector
+	 * @param key                  the connector key
+	 * @param revision             the revision number that the caller read
+	 * @param fields               the fields after the change
+	 * @param storedTimeoutSeconds the time limit that the connector had when the caller read the revision number
+	 * @return what the change did; core keeps nothing for each result other than {@link FieldsChangeResult.Changed},
+	 *         which tells whether the change removed the result of the last test
 	 * @throws ResourceAccessDeniedException when the update matched nothing and the access level of the sender on the
 	 *                                       connector is below {@link AccessLevel#EDIT} now
 	 */
-	public FieldsChangeResult changeFields(UserPrincipal sender, String key, long revision, ConnectorFields fields) {
+	public FieldsChangeResult changeFields(UserPrincipal sender, String key, long revision, ConnectorFields fields,
+			int storedTimeoutSeconds) {
+		boolean testReset = fields.timeoutSeconds() != storedTimeoutSeconds;
 		try {
-			if (connectors.updateFields(sender.userId(), key, revision, fields)) {
-				return new FieldsChangeResult.Changed(revision + 1);
+			if (connectors.updateFields(sender.userId(), key, revision, fields, testReset)) {
+				return new FieldsChangeResult.Changed(revision + 1, testReset);
 			}
 		}
 		catch (DuplicateKeyException inUse) {
@@ -288,7 +304,8 @@ public final class ConnectorService implements SharedResource {
 	 * Changes the values and the TLS certificate check of the connector, and with {@code acceptAddresses} its accepted
 	 * addresses, and nothing else of it. The sender needs the access level {@link AccessLevel#EDIT} on the connector
 	 * and the access level {@code view} on its invoker. The change keeps each new secret first, then writes the
-	 * connector in 1 conditional update, and then deletes each replaced or removed secret.
+	 * connector in 1 conditional update, which also removes the result of the last test, and then deletes each replaced
+	 * or removed secret. The read form of the changed connector shows {@code not-tested}.
 	 *
 	 * @param sender              the OpenCelium user who changes the connector
 	 * @param key                 the connector key
@@ -585,20 +602,35 @@ public final class ConnectorService implements SharedResource {
 		}
 		Map<String, String> usernames = users
 			.usernamesOf(summaries.stream().map(summary -> summary.rule().owner()).collect(Collectors.toSet()));
+		Map<String, Long> invokerRevisions = currentInvokerRevisions(summaries);
 		// The database orders by name key, so the connectors with 1 name key are next to each other; the map keeps
 		// the order of the first connector of each name key.
 		Map<String, List<ConnectorListItem>> byNameKey = new LinkedHashMap<>();
 		for (ConnectorSummary summary : summaries) {
 			access.levelOf(reader.userId(), summary.rule()).ifPresent(level -> {
 				String username = ownerUsername(usernames, summary.rule().owner());
+				TestResult shown = shownTest(summary.test(), summary.testedInvokerRevision(),
+						invokerRevisions.get(summary.invoker()));
 				byNameKey.computeIfAbsent(summary.nameKey(), nameKey -> new ArrayList<>())
-					.add(ConnectorListItem.of(summary, username, level));
+					.add(ConnectorListItem.of(summary, username, level, shown));
 			});
 		}
 		return byNameKey.values()
 			.stream()
 			.flatMap(sameNameKey -> sameNameKey.stream().sorted(Comparator.comparing(ConnectorListItem::owner)))
 			.toList();
+	}
+
+	/**
+	 * The revision number now of each invoker of the summaries that have a stored result of a test, with 1 query for
+	 * all of them, and no query when no summary has one.
+	 */
+	private Map<String, Long> currentInvokerRevisions(List<ConnectorSummary> summaries) {
+		Set<String> invokerKeys = summaries.stream()
+			.filter(summary -> summary.testedInvokerRevision() != null)
+			.map(ConnectorSummary::invoker)
+			.collect(Collectors.toSet());
+		return invokerKeys.isEmpty() ? Map.of() : invokerItems.revisionsWithoutAccessLevel(invokerKeys);
 	}
 
 	/**
@@ -663,9 +695,33 @@ public final class ConnectorService implements SharedResource {
 		return secretIdsByItem;
 	}
 
-	/** The result of the last test of the stored connector. */
-	private static TestResult testOf(ConnectorDocument stored) {
-		return stored.test() == null ? TestResult.NOT_TESTED : stored.test().toResult();
+	/**
+	 * The result of the last test of the stored connector as the read shows it: the stored result while the invoker has
+	 * the revision number that it had at the start of that test, and else {@link TestResult#NOT_TESTED}. A connector
+	 * without a stored result needs no read of the invoker.
+	 */
+	private TestResult testOf(ConnectorDocument stored) {
+		ConnectorDocument.StoredTest test = stored.test();
+		if (test == null) {
+			return TestResult.NOT_TESTED;
+		}
+		Long invokerRevision = invokerItems.revisionsWithoutAccessLevel(Set.of(stored.invoker())).get(stored.invoker());
+		return shownTest(test.toResult(), test.invokerRevision(), invokerRevision);
+	}
+
+	/**
+	 * The stored result of a test, only while the invoker is as it was at the start of that test.
+	 *
+	 * @param stored                the stored result of the last test
+	 * @param testedInvokerRevision the revision number of the invoker at the start of that test; {@code null} for no
+	 *                              stored result
+	 * @param invokerRevision       the revision number of the invoker now; {@code null} when no invoker of the current
+	 *                              tenant has the invoker key of the connector
+	 * @return the stored result when both revision numbers are the same; else {@link TestResult#NOT_TESTED}
+	 */
+	private static TestResult shownTest(TestResult stored, Long testedInvokerRevision, Long invokerRevision) {
+		return testedInvokerRevision != null && testedInvokerRevision.equals(invokerRevision) ? stored
+				: TestResult.NOT_TESTED;
 	}
 
 	/**
@@ -755,7 +811,8 @@ public final class ConnectorService implements SharedResource {
 
 	/**
 	 * The read form of the connector after the change: the public values as they are and {@code ****} for each value in
-	 * the secret storage, with the next revision number. A change that obeys the value rules leaves no item missing.
+	 * the secret storage, with the next revision number and no result of a test, as the update removed it. A change
+	 * that obeys the value rules leaves no item missing.
 	 */
 	private ConnectorView changedForm(ConnectorDocument stored, String username, InvokerParts invoker,
 			ValueChange.Accepted accepted, boolean tlsCertificateCheck) {
@@ -764,7 +821,7 @@ public final class ConnectorService implements SharedResource {
 		ShownValues shown = values.show(invoker.items(), accepted.publicValues(), secretItems);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), tlsCertificateCheck, username, shown.values(), shown.missing(),
-				accepted.addresses(), testOf(stored), stored.revision() + 1);
+				accepted.addresses(), TestResult.NOT_TESTED, stored.revision() + 1);
 	}
 
 	/**

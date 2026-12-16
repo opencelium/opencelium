@@ -19,8 +19,9 @@ import java.util.Map;
  * @param missing             the name of each required item without a value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port} and each 1
  *                            time
- * @param test                the result of the last test of the connector; {@link TestResult#NOT_TESTED} for a
- *                            connector without a test result
+ * @param test                the result of the last test of the connector, while the connector and its invoker are
+ *                            as they were at that test; {@link TestResult#NOT_TESTED} for a connector without a test
+ *                            result and after a change that resets it
  * @param revision            the revision number
  */
 public record ConnectorView(String key, String name, String description, String invoker, int timeoutSeconds,

@@ -16,8 +16,9 @@ import io.opencelium.core.connector.shared.TestResult;
  * @param owner       the current username of the owner of the connector
  * @param access      the access level of the OpenCelium user who lists, as a text in lower case, for example
  *                    {@code view}; the owner has {@code admin}
- * @param test        the result of the last test of the connector; {@link TestResult#NOT_TESTED} for a connector
- *                    without a test result
+ * @param test        the result of the last test of the connector, while the connector and its invoker are as they
+ *                    were at that test; {@link TestResult#NOT_TESTED} for a connector without a test result and after
+ *                    a change that resets it
  */
 record ConnectorListItem(String key, String name, String description, String invoker, String owner, String access,
 		TestResult test) {
@@ -26,10 +27,11 @@ record ConnectorListItem(String key, String name, String description, String inv
 	 * @param summary  the connector in the list
 	 * @param username the current username of the owner of the connector
 	 * @param level    the access level of the OpenCelium user who lists on the connector
+	 * @param test     the result of the last test that the list shows
 	 */
-	static ConnectorListItem of(ConnectorSummary summary, String username, AccessLevel level) {
+	static ConnectorListItem of(ConnectorSummary summary, String username, AccessLevel level, TestResult test) {
 		return new ConnectorListItem(summary.key(), summary.name(), summary.description(), summary.invoker(), username,
-				level.name().toLowerCase(Locale.ROOT), summary.test());
+				level.name().toLowerCase(Locale.ROOT), test);
 	}
 
 	@Override

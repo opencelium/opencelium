@@ -13,10 +13,12 @@
  * <li>{@code store}: the make, the read, the list, the change of the fields, the change of the values with the writes
  * of the secrets, the delete of 1 connector or of a list with the delete of its secrets, the stored connectors and the
  * endpoints of the make, the read and the list. It also gives the connector for a test with a supplier of its secrets,
- * and keeps the result of a test with the revision number of the connector that the test read. It also gives the
- * invoker feature the invoker keys that the connectors use, through the contract of the name {@code invoker::in-use}.
- * It also gives the share service the owner and the ACL entries of a connector, and replaces them, through the
- * contract of the feature {@code share}.</li>
+ * and keeps the result of a test with the revision number of the connector that the test read. The read and the list
+ * show that result only while the invoker has the revision number that it had at the start of the test, which they get
+ * through the name {@code invoker::connectors} without an access level on the invoker, and a change of the values or
+ * of the time limit removes it. It also gives the invoker feature the invoker keys that the connectors use, through the
+ * contract of the name {@code invoker::in-use}. It also gives the share service the owner and the ACL entries of a
+ * connector, and replaces them, through the contract of the feature {@code share}.</li>
  * <li>{@code edit}: the endpoints of the change of the fields and of the values, the body of each change and the order
  * of its checks: the connector and the access level, the invoker for the values, the revision number, and the body.
  * It also has the endpoints of the delete of 1 connector and of a list, and the body of the delete of a list.</li>

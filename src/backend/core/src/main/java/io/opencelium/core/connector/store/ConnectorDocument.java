@@ -35,7 +35,8 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}, each 1 time;
  *                            empty for a connector that was made before the connector had them
  * @param test                the result of the last test with the revision number of the invoker at its start;
- *                            {@code null} for a connector without a test result
+ *                            {@code null} for a connector without a test result, and after a change of the values or
+ *                            of the time limit, which removes it
  * @param acl                 the ACL entries of the connector; none while only the owner has access
  * @param revision            the revision number: 1 at the make
  */
@@ -116,6 +117,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String STATUS_CODE = "statusCode";
 
+		private static final String INVOKER_REVISION = "invokerRevision";
+
 		/**
 		 * @param result          the result of a test
 		 * @param invokerRevision the revision number of the invoker at the start of the test
@@ -142,6 +145,17 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 					: null;
 			return new TestResult(TestStatus.of((String) fields.get(STATUS)), testedAt,
 					reason == null ? null : TestReason.of(reason), statusCode);
+		}
+
+		/**
+		 * @param stored the field {@code test} as a read of a few fields gives it back: a document with the stored
+		 *               fields; {@code null} for a connector without a test result
+		 * @return the revision number of the invoker at the start of the last test; {@code null} for a connector
+		 *         without a test result
+		 */
+		static Long invokerRevisionOf(Object stored) {
+			return stored instanceof Map<?, ?> fields && fields.get(INVOKER_REVISION) instanceof Number revision
+					? Long.valueOf(revision.longValue()) : null;
 		}
 
 		/** @return the result of the last test */

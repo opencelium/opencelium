@@ -6,9 +6,11 @@ public sealed interface FieldsChangeResult {
 	/**
 	 * Core kept the change.
 	 *
-	 * @param revision the revision number of the changed connector: 1 more than the revision number of the read
+	 * @param revision  the revision number of the changed connector: 1 more than the revision number of the read
+	 * @param testReset {@code true} when the change also removed the result of the last test of the connector, because
+	 *                  the time limit changed
 	 */
-	record Changed(long revision) implements FieldsChangeResult {
+	record Changed(long revision, boolean testReset) implements FieldsChangeResult {
 
 	}
 

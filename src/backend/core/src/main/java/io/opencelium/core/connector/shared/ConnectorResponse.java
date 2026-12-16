@@ -44,7 +44,9 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 				+ " change of the values with acceptAddresses true sets them again. A URL with a protected or private"
 				+ " item in its scheme, host or port gives no address.") List<String> addresses,
 		@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
-				+ " fields for a connector without a test result.") TestResultResponse test) {
+				+ " fields for a connector without a test result, and after a change of the values, of the time"
+				+ " limit, of the TLS certificate check or of the invoker. A change of the name or of the"
+				+ " description keeps the result.") TestResultResponse test) {
 
 	public ConnectorResponse {
 		missing = List.copyOf(missing);

@@ -3,6 +3,7 @@ package io.opencelium.core.invoker.store;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,12 +42,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * by invoker key has no condition either: it serves the read of a connector, whose reader has an access level on the
  * connector and can have none on its invoker, and it gives only the config. The read of the parts for a connector test
  * has no condition for the same reason, and it gives only the config, the authentication steps, the test operation and
- * the revision number. A read of the invoker keys and the invoker names gives only these 2 fields, a read of the
- * revision number gives only the access rule and the revision number, and a read of the summaries gives only the
- * fields of the list, so that the parts of the invokers stay in the database. A list is in the order of the name keys,
- * and the invoker key breaks a tie, so that the list and the download of all invokers have 1 order. The write of the
- * ACL entries replaces the whole list, only when the stored list is still the list that the caller read, and it never
- * changes the revision number. A change of the parts keeps the owner and the ACL entries.
+ * the revision number. The read of the revision numbers by invoker keys has no condition either, because the read and
+ * the list of connectors compare them for a reader who can have no access level on the invoker, and it gives only the
+ * invoker key and the revision number of each invoker. A read of the invoker keys and the invoker names gives only
+ * these 2 fields, a read of the revision number gives only the access rule and the revision number, and a read of the
+ * summaries gives only the fields of the list, so that the parts of the invokers stay in the database. A list is in
+ * the order of the name keys, and the invoker key breaks a tie, so that the list and the download of all invokers have
+ * 1 order. The write of the ACL entries replaces the whole list, only when the stored list is still the list that the
+ * caller read, and it never changes the revision number. A change of the parts keeps the owner and the ACL entries.
  */
 @Repository
 class InvokerRepository {
@@ -304,6 +307,28 @@ class InvokerRepository {
 			.stream()
 			.findFirst()
 			.map(InvokerTestSource::of);
+	}
+
+	/**
+	 * Reads only the invoker key and the revision number of each invoker with one of these invoker keys, without a
+	 * condition of the access control, so that no other field of an invoker is read. The caller must be sure that its
+	 * request needs no access level on the invoker, and that it gives no more than a comparison of the revision numbers
+	 * to anybody.
+	 *
+	 * @param keys the invoker keys
+	 * @return the revision number of each invoker of the current tenant among the keys, by invoker key; a key that no
+	 *         invoker has is not in the map, and the map is empty for no key
+	 */
+	Map<String, Long> findRevisionsByKeys(Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Map.of();
+		}
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.ID).in(keys), Sort.unsorted(),
+					InvokerDocument.REVISION)
+			.stream()
+			.collect(Collectors.toUnmodifiableMap(found -> found.getString(InvokerDocument.ID),
+					found -> found.get(InvokerDocument.REVISION, Number.class).longValue()));
 	}
 
 	/**

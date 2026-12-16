@@ -17,8 +17,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 @Schema(name = "ConnectorTestResult", description = "The result of the last test of a connector. Each field is in the"
 		+ " body, also a field with null. The result holds no value, no header and no body of the external system.")
 public record TestResultResponse(
-		@Schema(description = "The status of the connector: not-tested (no test result), ok (a 2XX status code and no"
-				+ " error condition), auth-failed (the status code 401 or 403) or down (each other case).")
+		@Schema(description = "The status of the connector: not-tested (no test result, or the values, the time limit,"
+				+ " the TLS certificate check or the invoker changed after the last test), ok (a 2XX status code and"
+				+ " no error condition), auth-failed (the status code 401 or 403) or down (each other case).")
 		String status,
 		@Schema(description = "The time of the test in ISO 8601 and in UTC, for example 2026-12-16T08:30:00Z; null for"
 				+ " not-tested.") String testedAt,
