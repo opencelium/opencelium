@@ -14,8 +14,9 @@ import java.util.UUID;
  * the JSON form of each valid file. For the tests of the download, valid files that together have each part of the
  * invoker format that the rules of equal content name: the escaped characters, a step reference as a lifetime, a
  * pagination of each target, and default values in each form of the XML. For the tests of the connectors, a file with
- * public, protected and private items, required flags and a default value with escapes. Each file except the file of
- * the default values is ASCII, so 1 character is 1 byte.
+ * public, protected and private items, required flags and a default value with escapes, and the file of the connector
+ * test with the URL of its operation as a parameter. Each file except the file of the default values is ASCII, so 1
+ * character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -753,6 +754,32 @@ public final class InvokerFiles {
 			""";
 
 	/**
+	 * The invoker file of the connector test, with the URL of the operation in {@code %1$s}, the attribute {@code test}
+	 * of the element {@code operations} in {@code %2$s}, and more items of the config in {@code %3$s}.
+	 */
+	private static final String STATUS_DESK = """
+			<invoker formatVersion="1">
+			  <name>Status Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			    <item name="apiKey" access="protected" required="true"/>%3$s
+			  </config>
+			  <operations%2$s>
+			    <operation id="getStatus" name="Get the status">
+			      <request method="GET" url="%1$s">
+			        <headers>
+			          <header name="X-Api-Key">{apiKey}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
 	 * A valid file with a pagination of each paging kind and each target: {@code offset} and {@code page} with a query
 	 * parameter, {@code cursor} with a header and with a field of a GraphQL body, and {@code link} without a target.
 	 */
@@ -931,6 +958,21 @@ public final class InvokerFiles {
 	 */
 	public static String connectorExample() {
 		return CONNECTOR_EXAMPLE;
+	}
+
+	/**
+	 * The invoker file of the connector test, with the invoker name {@code Status Desk}: the public item {@code url},
+	 * required, the protected item {@code apiKey}, required, and the operation {@code getStatus}, a {@code GET} request
+	 * with the URL and the header <code>X-Api-Key: {apiKey}</code>.
+	 *
+	 * @param url           the URL of {@code getStatus}, for example <code>{url}/status</code>
+	 * @param testOperation {@code true} when {@code getStatus} is the test operation; {@code false} for an invoker
+	 *                      without a test operation
+	 * @param moreItems     more elements {@code item} of the config after {@code apiKey}, each on a new line, or an
+	 *                      empty text
+	 */
+	public static String statusDesk(String url, boolean testOperation, String moreItems) {
+		return STATUS_DESK.formatted(url, testOperation ? " test=\"getStatus\"" : "", moreItems);
 	}
 
 	/** A complete invoker file with 2 operations, safe and well-formed: the example file. */

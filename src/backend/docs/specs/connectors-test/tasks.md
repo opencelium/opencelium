@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Let WireMock on port 8080 answer `GET /status` with 200. 2. Make a connector for it, then send `POST /api/connectors/{key}/test`. 3. The response and the read show `ok` with `statusCode` 200. 4. Let WireMock answer 401 and test again. 5. The result is `auth-failed` with the reason `status-code`.
 - **Size:** approximately 550 lines. Above 400: the Request Builder, the request client and the endpoint are 1 vertical slice, and no seam of the plan gives a smaller part that a person can hand-test.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(connectors): apply the time limit and the TLS switch in a connector test
 - **Criteria:** COT-04, COT-05

@@ -56,5 +56,7 @@ dependencies {
 	testImplementation 'org.springframework.boot:spring-boot-starter-restclient-test'
 	testImplementation 'com.unboundid:unboundid-ldapsdk'
 	testImplementation "org.springframework.modulith:spring-modulith-core:${springModulithVersion}"
+	// The external system of the connector tests; the BOM of Spring Boot does not set its version.
+	testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

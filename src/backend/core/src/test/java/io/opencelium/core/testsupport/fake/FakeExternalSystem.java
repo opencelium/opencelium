@@ -1,0 +1,130 @@
+package io.opencelium.core.testsupport.fake;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.common.Notifier;
+import com.github.tomakehurst.wiremock.extension.Parameters;
+import com.github.tomakehurst.wiremock.extension.ServeEventListener;
+import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
+
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+
+/**
+ * The external system of a connector test: a WireMock server on a free port of 127.0.0.1, with its record of each
+ * request. The server writes nothing to the output, so the output that a test captures holds only the lines of the
+ * application. The same server has 2 addresses: {@code http://127.0.0.1:<port>} and {@code http://localhost:<port>}, so
+ * a test can give a connector a new address of the same server.
+ * <p>
+ * A test can hold the answers of the server until it releases them, so that it can act while core waits for an
+ * answer. The record of a request is complete before the hold. A hold ends after {@value #HOLD_LIMIT_SECONDS} seconds
+ * at the latest, so a test that does not release it cannot stop the build.
+ */
+public final class FakeExternalSystem implements AutoCloseable {
+
+	/** The longest hold of an answer. */
+	private static final long HOLD_LIMIT_SECONDS = 30;
+
+	private final Hold hold = new Hold();
+
+	private final WireMockServer server;
+
+	/** Starts the server on a free port of the loopback address, without a hold. */
+	public FakeExternalSystem() {
+		server = new WireMockServer(
+				options().bindAddress("127.0.0.1").dynamicPort().notifier(new Silent()).extensions(hold));
+		server.start();
+	}
+
+	/** Holds each answer of the server from now until {@link #release()}. */
+	public void holdAnswers() {
+		hold.arm();
+	}
+
+	/** Sends each held answer and holds no answer after it. Without a hold, nothing changes. */
+	public void release() {
+		hold.release();
+	}
+
+	/** @return the server, to give its answers and to read its record of the requests */
+	public WireMockServer server() {
+		return server;
+	}
+
+	/** @return the URL of the server without a path, {@code http://127.0.0.1:<port>}, which is also its address */
+	public String url() {
+		return "http://127.0.0.1:" + server.port();
+	}
+
+	/**
+	 * @return the URL of the same server with the host name {@code localhost}, {@code http://localhost:<port>}: another
+	 *         address than {@link #url()}
+	 */
+	public String localhostUrl() {
+		return "http://localhost:" + server.port();
+	}
+
+	/** Releases a hold and stops the server. */
+	@Override
+	public void close() {
+		hold.release();
+		server.stop();
+	}
+
+	/** Waits before each answer while a test holds the answers, at most {@value #HOLD_LIMIT_SECONDS} seconds. */
+	private static final class Hold implements ServeEventListener {
+
+		private final AtomicReference<CountDownLatch> latch = new AtomicReference<>();
+
+		void arm() {
+			latch.set(new CountDownLatch(1));
+		}
+
+		void release() {
+			CountDownLatch held = latch.getAndSet(null);
+			if (held != null) {
+				held.countDown();
+			}
+		}
+
+		@Override
+		public void beforeResponseSent(ServeEvent serveEvent, Parameters parameters) {
+			CountDownLatch held = latch.get();
+			if (held == null) {
+				return;
+			}
+			try {
+				held.await(HOLD_LIMIT_SECONDS, TimeUnit.SECONDS);
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+		}
+
+		@Override
+		public String getName() {
+			return "hold";
+		}
+
+	}
+
+	/** A notifier without output: the server can write the headers of a request in a message. */
+	private static final class Silent implements Notifier {
+
+		@Override
+		public void info(String message) {
+		}
+
+		@Override
+		public void error(String message) {
+		}
+
+		@Override
+		public void error(String message, Throwable cause) {
+		}
+
+	}
+
+}

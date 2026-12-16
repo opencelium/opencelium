@@ -46,10 +46,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * The list {@code GET /api/connectors?all=true} gives the tenant admin each connector of the tenant, of each owner and
  * also without an ACL entry, each entry with exactly the fields of a list entry: the username of its owner in
- * {@code owner} and {@code admin} in {@code access}. Another OpenCelium user gets the status code 403 with
- * {@code access-denied}, also with its own connectors and with an ACL entry {@code admin} on a connector of another
- * owner. Without {@code all=true}, the list of the tenant admin has its own connectors and the connectors that are
- * shared with it, each with {@code admin}, also a connector with an ACL entry {@code view} for it.
+ * {@code owner}, {@code admin} in {@code access}, and {@code not-tested} in {@code test} for a connector without a
+ * test. Another OpenCelium user gets the status code 403 with {@code access-denied}, also with its own connectors and
+ * with an ACL entry {@code admin} on a connector of another owner. Without {@code all=true}, the list of the tenant
+ * admin has its own connectors and the connectors that are shared with it, each with {@code admin}, also a connector
+ * with an ACL entry {@code view} for it.
  * <p>
  * A test gives each ACL entry through the share endpoint of the connector. Each test starts without a connector and
  * without an invoker, because the default admin is the same OpenCelium user in each test of the class: the list with
@@ -186,6 +187,11 @@ class ConnectorListAllIntegrationTest {
 			item.put("invoker", entry.invoker());
 			item.put("owner", entry.owner());
 			item.put("access", ADMIN);
+			ObjectNode test = item.putObject("test");
+			test.put("status", "not-tested");
+			test.putNull("testedAt");
+			test.putNull("reason");
+			test.putNull("statusCode");
 		}
 		JSONAssert.assertEquals(description, expected.toString(), LoginRequests.bodyOf(list),
 				JSONCompareMode.STRICT);

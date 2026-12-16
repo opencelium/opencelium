@@ -69,7 +69,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * revision number 1 in the header {@code ETag}. The read form has the fields of the body, the defaults 30 seconds and
  * {@code true} for the fields that the body does not give or gives as {@code null}, {@code null} for no description,
  * the username of the owner, each value by item name with {@code ****} for a protected item, an empty list
- * {@code missing}, and the address of the operation of the invoker in {@code addresses}. A public item without a value
+ * {@code missing}, the address of the operation of the invoker in {@code addresses}, and {@code test} with
+ * {@code not-tested} and {@code null} in the other 3 fields. A public item without a value
  * has the default value of the invoker without its escapes, and core keeps each value as it is.
  * <p>
  * Core keeps a protected value only in the secret storage: 1 secret of the tenant for each value, and the connector
@@ -153,7 +154,8 @@ class ConnectorMakeTest {
 				    "api.version": "v2"
 				  },
 				  "missing": [],
-				  "addresses": ["https://desk.example.org:443"]
+				  "addresses": ["https://desk.example.org:443"],
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(make),
 				JSONCompareMode.STRICT);
