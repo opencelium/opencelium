@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.core.invoker.items.InvokerItem;
+import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -374,6 +375,52 @@ class ConnectorValuesTest {
 
 		assertThat(shown.values()).as("the values").isEmpty();
 		assertThat(shown.missing()).as("the missing items").isEmpty();
+	}
+
+	/**
+	 * A change with {@code acceptAddresses} sets the accepted addresses from the request URLs of the invoker. The item
+	 * {@code tok} is public now, and the secret storage keeps its value, which the request puts into the host. The
+	 * secret takes no part in an address, so the URL has none, and the URL without the item keeps its address.
+	 */
+	@Test
+	void changeGivesNoAddressForAUrlWhenAnItemThatIsPublicNowHasItsValueInTheSecretStorageAndIsInTheHost() {
+		InvokerParts invoker = new InvokerParts(List.of(new InvokerItem("tok", ItemAccess.PUBLIC, false, null)),
+				List.of("https://api.example.net{tok}/users", "https://api.example.com/status"));
+
+		ValueChange change = values.change(invoker, new StoredValues(Map.of(), Set.of("tok")), List.of(), Map.of(),
+				true, false, true);
+
+		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
+				accepted -> assertThat(accepted.addresses()).as("the accepted addresses")
+					.containsExactly("https://api.example.com:443"));
+	}
+
+	/** The new text of the body replaces the secret, so the item is a public value, and it is part of the address. */
+	@Test
+	void changeGivesTheAddressWithTheNewTextWhenABodyTextReplacesTheSecretOfAnItemThatIsPublicNow() {
+		InvokerParts invoker = new InvokerParts(List.of(new InvokerItem("tok", ItemAccess.PUBLIC, false, null)),
+				List.of("https://api.example.net{tok}/users"));
+
+		ValueChange change = values.change(invoker, new StoredValues(Map.of(), Set.of("tok")), List.of(),
+				Map.of("tok", ":8443"), true, false, true);
+
+		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
+				accepted -> assertThat(accepted.addresses()).as("the accepted addresses")
+					.containsExactly("https://api.example.net:8443"));
+	}
+
+	/** Without {@code acceptAddresses} the change keeps the stored addresses, whatever the invoker gives now. */
+	@Test
+	void changeKeepsTheStoredAddressesWhenTheChangeDoesNotAcceptTheAddresses() {
+		InvokerParts invoker = new InvokerParts(List.of(new InvokerItem("tok", ItemAccess.PUBLIC, false, null)),
+				List.of("https://api.example.net/users"));
+
+		ValueChange change = values.change(invoker, new StoredValues(Map.of(), Set.of()), List.of("https://old:443"),
+				Map.of("tok", "x"), true, false, false);
+
+		assertThat(change).isInstanceOfSatisfying(ValueChange.Accepted.class,
+				accepted -> assertThat(accepted.addresses()).as("the accepted addresses")
+					.containsExactly("https://old:443"));
 	}
 
 	/** The item as the read of a connector gets it: the name, the access and the required flag, no default value. */

@@ -42,6 +42,7 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
+import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.share.ShareService;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -126,7 +127,8 @@ class ConnectorControllerTest {
 	@BeforeEach
 	void logInTheOwnerOfAnInvoker() {
 		SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(OWNER, null, List.of()));
-		given(invokerItems.itemsForView(any(), eq(INVOKER_KEY))).willReturn(Optional.of(ITEMS));
+		given(invokerItems.partsForView(any(), eq(INVOKER_KEY)))
+			.willReturn(Optional.of(new InvokerParts(ITEMS, List.of())));
 		given(users.usernamesOf(any())).willReturn(Map.of(OWNER.userId(), "alice"));
 	}
 

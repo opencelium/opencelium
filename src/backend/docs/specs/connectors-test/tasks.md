@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(connectors): set and show the accepted addresses of a connector
-- **Criteria:** COT-07 (the tests of sub-items 2 and 4)
-- **Read:** plan: Modules and packages, Interfaces and contracts, decisions 3, 5; architecture: 3.3, 3.4, decisions 13, 38, 44, 46
-- **Function:** A make sets the accepted addresses, and the read shows them. A change of the values with `acceptAddresses` sets them again, with the kept-credential rule for an OpenCelium user who is not the owner. The PR adds record 50 to the architecture document.
-- **Tests:** RequestAddressTest (unit, execution.request), ConnectorAddressesTest (full application, core.connector)
-- **Hand test:** 1. Upload an invoker with the URL `http://{host}/status`. 2. Make a connector with `host` set to `localhost:8080`. 3. Read the connector: `addresses` shows `http://localhost:8080`. 4. Change the invoker URL to another host, then send `acceptAddresses` as the owner. 5. Read the connector again: `addresses` shows the new address.
-- **Size:** approximately 380 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** COT-07 (the tests of sub-items 2 and 4). **Status:** done
 
 ## Task 2: feat(connectors): test a connector with its status code
 - **Criteria:** COT-01, COT-02, COT-03 (the tests of sub-item 1), COT-06, COT-07 (the tests of sub-items 1 and 3), COT-09

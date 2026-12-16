@@ -10,6 +10,8 @@ import com.jayway.jsonpath.JsonPath;
 import org.json.JSONException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -284,6 +286,22 @@ class ConnectorAddressesTest {
 
 		MvcTestResult change = ConnectorRequests.changeValues(mvc, owner.user().sessionJwt(), key, FIRST_ETAG,
 				"{\"values\": {\"team\": \"red\"}}");
+
+		assertThat(change).as("the change of the owner").hasStatusOk();
+		assertAddresses("the change", change, MADE_ADDRESS);
+		assertAddresses("the read after the change", read(owner, key), MADE_ADDRESS);
+	}
+
+	/** Only {@code true} accepts the addresses: {@code false} and {@code null} keep the stored ones. */
+	@ParameterizedTest(name = "acceptAddresses {0}")
+	@ValueSource(strings = { "false", "null" })
+	void changeValuesKeepsTheAcceptedAddressWhenTheOwnerSendsAcceptAddressesThatIsNotTrue(String acceptAddresses) {
+		Owner owner = anOwnerWithTheStatusInvoker();
+		String key = make(owner);
+		changeTheUrlOfTheInvoker(owner, CHANGED_URL);
+
+		MvcTestResult change = ConnectorRequests.changeValues(mvc, owner.user().sessionJwt(), key, FIRST_ETAG,
+				"{\"acceptAddresses\": " + acceptAddresses + "}");
 
 		assertThat(change).as("the change of the owner").hasStatusOk();
 		assertAddresses("the change", change, MADE_ADDRESS);

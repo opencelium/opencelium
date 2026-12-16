@@ -124,7 +124,7 @@ final class ConnectorChangeService {
 	private ChangeResult keep(UserPrincipal sender, ConnectorView current,
 			ValuesChangeBody.Examined.Accepted accepted) {
 		return switch (connectors.changeValues(sender, current.key(), current.revision(), accepted.values(),
-				accepted.tlsCertificateCheck())) {
+				accepted.tlsCertificateCheck(), accepted.acceptAddresses())) {
 			case ValuesChangeResult.Changed changed -> new ChangeResult.Changed(changed.connector());
 			case ValuesChangeResult.Invalid invalid -> new ChangeResult.InvalidValues(invalid.errors());
 			case ValuesChangeResult.InvokerNotFound notFound -> new ChangeResult.InvokerNotFound(notFound.invokerKey());
@@ -137,7 +137,7 @@ final class ConnectorChangeService {
 	private static ConnectorView changedForm(ConnectorView current, ConnectorFields fields, long revision) {
 		return new ConnectorView(current.key(), fields.name(), fields.description(), current.invoker(),
 				fields.timeoutSeconds(), current.tlsCertificateCheck(), current.owner(), current.values(),
-				current.missing(), revision);
+				current.missing(), current.addresses(), revision);
 	}
 
 }

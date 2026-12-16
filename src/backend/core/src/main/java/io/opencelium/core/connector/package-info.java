@@ -20,8 +20,9 @@
  * <li>{@code access}: the endpoints of the read of the owner and the ACL entries of a connector and of the change of 1
  * ACL entry. Each endpoint makes 1 call of the share service, which holds the rules of a share.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
- * with the rule of a kept credential, and the values and the missing items of a read, from the items of the
- * invoker.</li>
+ * with the rule of a kept credential, the values and the missing items of a read, from the items of the invoker, and
+ * the accepted addresses of a connector, from the request URLs of the invoker and the public values: the make sets
+ * them, and a change of the values sets them again only when it accepts them.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the error responses, the field errors of a body with their problem
  * codes, the rules of the name, the description and the time limit of a connector with the value type of these 3

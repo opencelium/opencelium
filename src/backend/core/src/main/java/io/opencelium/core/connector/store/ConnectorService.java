@@ -42,8 +42,8 @@ import io.opencelium.core.connector.values.StoredValues;
 import io.opencelium.core.connector.values.ValueChange;
 import io.opencelium.core.connector.values.ValueCheck;
 import io.opencelium.core.connector.values.ValueError;
-import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
+import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.share.SharedResource;
 import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
@@ -53,15 +53,17 @@ import io.opencelium.core.user.UsernameLookup;
  * the connectors, the change of the fields and of the values of a connector, and the delete of 1 connector or of a list
  * of connectors.
  * <p>
- * A make examines the body against the body table, reads the items of the invoker for the OpenCelium user, and
- * examines the values against the value rules. Only a body without an error reaches the writes. The writes go in 1
- * order: each protected value becomes 1 secret of the tenant of the owner, and then the connector document is
- * inserted. A read thus never finds a connector without its credentials. The bytes of each value are zeroed after its
- * write, also after a write that fails. A make that stops after a secret write deletes the secrets that it wrote: when a
- * secret write fails, it deletes the earlier secrets and inserts nothing, and when the insert meets a connector name of
- * the owner, which the unique index of the database refuses also for 2 makes at the same time, it deletes all new
- * secrets. A make that core stops between the last secret write and the insert, for example by a crash, leaves
- * ciphertexts that no connector refers to. They give no access, and no operation reads them.
+ * A make examines the body against the body table, reads the items and the request URLs of the invoker for the
+ * OpenCelium user, and examines the values against the value rules. Only a body without an error reaches the writes.
+ * The connector document gets the accepted addresses of the connector from the requests of the invoker and the public
+ * values, which the read and the responses show. The writes go in 1 order: each protected value becomes 1 secret of
+ * the tenant of the owner, and then the connector document is inserted. A read thus never finds a connector without
+ * its credentials. The bytes of each value are zeroed after its write, also after a write that fails. A make that
+ * stops after a secret write deletes the secrets that it wrote: when a secret write fails, it deletes the earlier
+ * secrets and inserts nothing, and when the insert meets a connector name of the owner, which the unique index of the
+ * database refuses also for 2 makes at the same time, it deletes all new secrets. A make that core stops between the
+ * last secret write and the insert, for example by a crash, leaves ciphertexts that no connector refers to. They give
+ * no access, and no operation reads them.
  * <p>
  * A make with {@code tlsCertificateCheck} set to {@code false} writes 1 warning after the insert. A refused make
  * writes none. The warning has the connector key, the connector name in quotes and the username of the owner. The
@@ -92,19 +94,21 @@ import io.opencelium.core.user.UsernameLookup;
  * connector again with the same access condition, to tell a connector that is gone or no longer open to the sender
  * from another revision number.
  * <p>
- * The change of the values and of the TLS certificate check is complete in 1 call. It reads the connector with the
- * access level {@code edit}, compares the revision number, reads the items of the invoker for the sender, and examines
- * the values and the rule of a kept credential before it writes anything. The writes go in 1 order: each new secret,
- * then 1 conditional update with the access condition and the revision number, then the delete of each secret that the
- * stored values name and the new values do not keep. So a connector never names a secret that core deleted, and a
- * refused or overtaken change keeps no new secret. A secret write that fails, or an update that matches nothing,
- * deletes the new secrets of the change and no old secret. A delete of an old secret that fails after the update
- * leaves the change kept: the connector no longer names that secret, so core only writes 1 warning with the connector
- * key and the number of secrets that it could not delete, never a secret ID or the text of the failure. A change that
- * turns the TLS certificate check off writes 1 warning after the update, with the connector key, the connector name
- * and the usernames of the owner and of the sender, in the same form as the warning of a make. A change that core
- * stops between the last secret write and the update, for example by a crash, leaves ciphertexts that no connector
- * refers to, as a make does. The change decrypts no secret.
+ * The change of the values, of the TLS certificate check and of the accepted addresses is complete in 1 call. It reads
+ * the connector with the access level {@code edit}, compares the revision number, reads the items and the request URLs
+ * of the invoker for the sender, and examines the values and the rule of a kept credential before it writes anything.
+ * The accepted addresses stay as they are, unless the change accepts the addresses: then they are the ones that the
+ * invoker and the public values after the change give. The writes go in 1 order: each new secret, then 1 conditional
+ * update with the access condition and the revision number, then the delete of each secret that the stored values name
+ * and the new values do not keep. So a connector never names a secret that core deleted, and a refused or overtaken
+ * change keeps no new secret. A secret write that fails, or an update that matches nothing, deletes the new secrets of
+ * the change and no old secret. A delete of an old secret that fails after the update leaves the change kept: the
+ * connector no longer names that secret, so core only writes 1 warning with the connector key and the number of
+ * secrets that it could not delete, never a secret ID or the text of the failure. A change that turns the TLS
+ * certificate check off writes 1 warning after the update, with the connector key, the connector name and the
+ * usernames of the owner and of the sender, in the same form as the warning of a make. A change that core stops
+ * between the last secret write and the update, for example by a crash, leaves ciphertexts that no connector refers
+ * to, as a make does. The change decrypts no secret.
  * <p>
  * The delete of 1 connector reads and deletes the connector document in 1 operation of the database, with the access
  * condition and the access level {@code delete}, and then deletes each secret that the deleted document names. So no
@@ -171,12 +175,13 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	/**
-	 * Makes a new connector of the owner. Core examines the body against the body table and the values against the
-	 * value rules, and 1 result names each field and each item that breaks a rule. When the field {@code invoker}
-	 * breaks a rule, core reads no invoker and examines no value. When the field {@code values} is neither a JSON
-	 * object nor {@code null}, core examines no value. A JSON {@code null} in an optional field means that the body
-	 * does not give the field, and in a necessary field that the field is missing. An invoker that the owner cannot
-	 * read gives the result {@link MakeResult.InvokerNotFound}, also when the body breaks another rule.
+	 * Makes a new connector of the owner, with the accepted addresses of its invoker and its public values. Core
+	 * examines the body against the body table and the values against the value rules, and 1 result names each field
+	 * and each item that breaks a rule. When the field {@code invoker} breaks a rule, core reads no invoker and
+	 * examines no value. When the field {@code values} is neither a JSON object nor {@code null}, core examines no
+	 * value. A JSON {@code null} in an optional field means that the body does not give the field, and in a necessary
+	 * field that the field is missing. An invoker that the owner cannot read gives the result
+	 * {@link MakeResult.InvokerNotFound}, also when the body breaks another rule.
 	 *
 	 * @param owner the OpenCelium user who makes the connector; its owner
 	 * @param body  the body of the make, not examined yet
@@ -188,17 +193,19 @@ public final class ConnectorService implements SharedResource {
 	MakeResult make(UserPrincipal owner, MakeBody body) {
 		BodyTable.Examined table = BodyTable.examine(body);
 		ValueCheck check = null;
+		InvokerParts invoker = null;
 		if (table.invoker() != null) {
-			Optional<List<InvokerItem>> items = invokerItems.itemsForView(owner.userId(), table.invoker());
-			if (items.isEmpty()) {
+			Optional<InvokerParts> found = invokerItems.partsForView(owner, table.invoker());
+			if (found.isEmpty()) {
 				return new MakeResult.InvokerNotFound(table.invoker());
 			}
+			invoker = found.get();
 			if (table.values() != null) {
-				check = values.check(items.get(), table.values());
+				check = values.check(invoker.items(), table.values());
 			}
 		}
 		if (check instanceof ValueCheck.Accepted accepted && table.errors().isEmpty()) {
-			return keep(owner, table, accepted);
+			return keep(owner, table, accepted, values.addresses(invoker, accepted.publicValues()));
 		}
 		List<ValueError> itemErrors = check instanceof ValueCheck.Refused refused ? refused.errors() : List.of();
 		return new MakeResult.Invalid(table.errors(), itemErrors);
@@ -268,10 +275,10 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	/**
-	 * Changes the values and the TLS certificate check of the connector, and nothing else of it. The sender needs the
-	 * access level {@link AccessLevel#EDIT} on the connector and the access level {@code view} on its invoker. The
-	 * change keeps each new secret first, then writes the connector in 1 conditional update, and then deletes each
-	 * replaced or removed secret.
+	 * Changes the values and the TLS certificate check of the connector, and with {@code acceptAddresses} its accepted
+	 * addresses, and nothing else of it. The sender needs the access level {@link AccessLevel#EDIT} on the connector
+	 * and the access level {@code view} on its invoker. The change keeps each new secret first, then writes the
+	 * connector in 1 conditional update, and then deletes each replaced or removed secret.
 	 *
 	 * @param sender              the OpenCelium user who changes the connector
 	 * @param key                 the connector key
@@ -280,12 +287,16 @@ public final class ConnectorService implements SharedResource {
 	 *                            {@link String} for a text, {@code null} to remove the value, and each other value
 	 *                            breaks a rule
 	 * @param tlsCertificateCheck the TLS certificate check after the change
+	 * @param acceptAddresses     {@code true} sets the accepted addresses again from the invoker as it is now and the
+	 *                            public values after the change; {@code false} keeps the stored ones. An address that
+	 *                            the connector lacks counts for the rule of a kept credential, when the sender is not
+	 *                            the owner.
 	 * @return what the change did; core keeps nothing for each result other than {@link ValuesChangeResult.Changed}
 	 * @throws ResourceAccessDeniedException when the access level of the sender on the connector is below
 	 *                                       {@link AccessLevel#EDIT}
 	 */
 	public ValuesChangeResult changeValues(UserPrincipal sender, String key, long revision, Map<String, ?> body,
-			boolean tlsCertificateCheck) {
+			boolean tlsCertificateCheck, boolean acceptAddresses) {
 		Optional<ConnectorDocument> found = findWithLevel(sender.userId(), key, AccessLevel.EDIT);
 		if (found.isEmpty()) {
 			return new ValuesChangeResult.NotFound();
@@ -294,15 +305,16 @@ public final class ConnectorService implements SharedResource {
 		if (stored.revision() != revision) {
 			return new ValuesChangeResult.RevisionMismatch();
 		}
-		Optional<List<InvokerItem>> items = invokerItems.itemsForView(sender.userId(), stored.invoker());
-		if (items.isEmpty()) {
+		Optional<InvokerParts> invoker = invokerItems.partsForView(sender, stored.invoker());
+		if (invoker.isEmpty()) {
 			return new ValuesChangeResult.InvokerNotFound(stored.invoker());
 		}
 		boolean owner = sender.userId().equals(stored.owner());
 		boolean tlsTurnedOff = stored.tlsCertificateCheck() && !tlsCertificateCheck;
-		return switch (values.change(items.get(), storedValuesOf(stored), body, owner, tlsTurnedOff)) {
+		return switch (values.change(invoker.get(), storedValuesOf(stored), stored.addresses(), body, owner,
+				tlsTurnedOff, acceptAddresses)) {
 			case ValueChange.Refused refused -> new ValuesChangeResult.Invalid(refused.errors());
-			case ValueChange.Accepted accepted -> writeChange(sender, stored, items.get(), accepted,
+			case ValueChange.Accepted accepted -> writeChange(sender, stored, invoker.get(), accepted,
 					tlsCertificateCheck, tlsTurnedOff);
 		};
 	}
@@ -553,7 +565,7 @@ public final class ConnectorService implements SharedResource {
 				storedValues.secretItems());
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), stored.tlsCertificateCheck(), username, shown.values(), shown.missing(),
-				stored.revision());
+				stored.addresses(), stored.revision());
 	}
 
 	/** The stored values of the connector: the text of each public value and the item of each secret. */
@@ -588,7 +600,7 @@ public final class ConnectorService implements SharedResource {
 	 * Writes the new secrets, then the connector, and then deletes the old secrets that the connector no longer names.
 	 * The usernames are read before the first write, so a failure of the lookup leaves nothing behind.
 	 */
-	private ValuesChangeResult writeChange(UserPrincipal sender, ConnectorDocument stored, List<InvokerItem> items,
+	private ValuesChangeResult writeChange(UserPrincipal sender, ConnectorDocument stored, InvokerParts invoker,
 			ValueChange.Accepted accepted, boolean tlsCertificateCheck, boolean tlsTurnedOff) {
 		Map<String, String> usernames = users.usernamesOf(Set.copyOf(List.of(stored.owner(), sender.userId())));
 		String ownerUsername = ownerUsername(usernames, stored.owner());
@@ -613,7 +625,7 @@ public final class ConnectorService implements SharedResource {
 				changed.add(new StoredValue(item, null, reference.id()));
 			});
 			updated = connectors.updateValues(sender.userId(), stored.id(), stored.revision(), changed,
-					tlsCertificateCheck);
+					tlsCertificateCheck, accepted.addresses());
 		}
 		catch (RuntimeException failure) {
 			try {
@@ -637,7 +649,8 @@ public final class ConnectorService implements SharedResource {
 					+ ": it does not check the TLS certificate of the external system now.");
 		}
 		deleteReplacedSecrets(stored, secretIdsByItem, accepted.keptSecrets(), sender.tenantId());
-		return new ValuesChangeResult.Changed(changedForm(stored, ownerUsername, items, accepted, tlsCertificateCheck));
+		return new ValuesChangeResult.Changed(
+				changedForm(stored, ownerUsername, invoker, accepted, tlsCertificateCheck));
 	}
 
 	/**
@@ -663,18 +676,21 @@ public final class ConnectorService implements SharedResource {
 	 * The read form of the connector after the change: the public values as they are and {@code ****} for each value in
 	 * the secret storage, with the next revision number. A change that obeys the value rules leaves no item missing.
 	 */
-	private ConnectorView changedForm(ConnectorDocument stored, String username, List<InvokerItem> items,
+	private ConnectorView changedForm(ConnectorDocument stored, String username, InvokerParts invoker,
 			ValueChange.Accepted accepted, boolean tlsCertificateCheck) {
 		Set<String> secretItems = new LinkedHashSet<>(accepted.keptSecrets());
 		secretItems.addAll(accepted.newSecrets().keySet());
-		ShownValues shown = values.show(items, accepted.publicValues(), secretItems);
+		ShownValues shown = values.show(invoker.items(), accepted.publicValues(), secretItems);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), tlsCertificateCheck, username, shown.values(), shown.missing(),
-				stored.revision() + 1);
+				accepted.addresses(), stored.revision() + 1);
 	}
 
-	/** Writes the secrets, then the connector, and gives the read form of the new connector. */
-	private MakeResult keep(UserPrincipal owner, BodyTable.Examined table, ValueCheck.Accepted accepted) {
+	/**
+	 * Writes the secrets, then the connector with its accepted addresses, and gives the read form of the new connector.
+	 */
+	private MakeResult keep(UserPrincipal owner, BodyTable.Examined table, ValueCheck.Accepted accepted,
+			List<String> addresses) {
 		String username = users.usernamesOf(Set.of(owner.userId())).get(owner.userId());
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
@@ -692,7 +708,7 @@ public final class ConnectorService implements SharedResource {
 			});
 			inserted = insert(new ConnectorDocument(key, owner.tenantId().value(), owner.userId(), table.name(),
 					ConnectorDocument.nameKeyOf(table.name()), table.description(), table.invoker(),
-					table.timeoutSeconds(), table.tlsCertificateCheck(), stored, List.of(), FIRST_REVISION));
+					table.timeoutSeconds(), table.tlsCertificateCheck(), stored, addresses, List.of(), FIRST_REVISION));
 		}
 		catch (RuntimeException failure) {
 			try {
@@ -712,7 +728,7 @@ public final class ConnectorService implements SharedResource {
 					+ "\" of the OpenCelium user " + TerminalText.printable(username)
 					+ " does not check the TLS certificate of the external system.");
 		}
-		return new MakeResult.Made(readForm(key, username, table, accepted));
+		return new MakeResult.Made(readForm(key, username, table, accepted, addresses));
 	}
 
 	/** @return {@code false} when the owner has a connector with the name key already; nothing is inserted then */
@@ -772,11 +788,11 @@ public final class ConnectorService implements SharedResource {
 
 	/** Each stored public value, and {@code ****} for each protected item: the form shows no protected value. */
 	private static ConnectorView readForm(String key, String username, BodyTable.Examined table,
-			ValueCheck.Accepted accepted) {
+			ValueCheck.Accepted accepted, List<String> addresses) {
 		Map<String, String> shown = new LinkedHashMap<>(accepted.publicValues());
 		accepted.protectedValues().keySet().forEach(item -> shown.put(item, ConnectorValues.MASK));
 		return new ConnectorView(key, table.name(), table.description(), table.invoker(), table.timeoutSeconds(),
-				table.tlsCertificateCheck(), username, shown, List.of(), FIRST_REVISION);
+				table.tlsCertificateCheck(), username, shown, List.of(), addresses, FIRST_REVISION);
 	}
 
 	private static String newKey() {

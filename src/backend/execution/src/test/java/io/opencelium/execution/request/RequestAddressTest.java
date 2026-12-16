@@ -97,7 +97,9 @@ class RequestAddressTest {
 				arguments("user information in the URL", "https://user@files.example.com/x", Map.of(),
 						"https://files.example.com:443"),
 				arguments("user information in the text of the host item", "http://{host}/status",
-						Map.of("host", "api.example.com@attacker.example"), "http://attacker.example:80"));
+						Map.of("host", "api.example.com@attacker.example"), "http://attacker.example:80"),
+				arguments("a protected item in the user information", "https://{apiKey}@api.example.com/x",
+						Map.of("apiKey", API_KEY_TEXT), "https://api.example.com:443"));
 	}
 
 	@Test
@@ -156,7 +158,8 @@ class RequestAddressTest {
 				arguments("a protected item in the host", "https://{apiKey}.example.com/users"),
 				arguments("a private item as the host", "http://{session}/status"),
 				arguments("a private item in the port", "https://api.example.com:{session}/status"),
-				arguments("a protected item as the scheme", "{apiKey}://api.example.com/status"));
+				arguments("a protected item as the scheme", "{apiKey}://api.example.com/status"),
+				arguments("a protected item in the zone of an IPv6 host", "https://[fe80::1{apiKey}]/users"));
 	}
 
 	@ParameterizedTest(name = "{0}")

@@ -26,13 +26,15 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param timeoutSeconds      the time limit of 1 request to the external system
  * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate of the external system
  * @param values              1 entry for each value
+ * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}, each 1 time;
+ *                            empty for a connector that was made before the connector had them
  * @param acl                 the ACL entries of the connector; none while only the owner has access
  * @param revision            the revision number: 1 at the make
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
 		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, List<StoredValue> values,
-		List<org.bson.Document> acl, long revision) implements TenantDocument {
+		List<String> addresses, List<org.bson.Document> acl, long revision) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
 
@@ -56,10 +58,13 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String VALUES = "values";
 
+	static final String ADDRESSES = "addresses";
+
 	static final String REVISION = "revision";
 
 	ConnectorDocument {
 		values = values == null ? List.of() : List.copyOf(values);
+		addresses = addresses == null ? List.of() : List.copyOf(addresses);
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
@@ -72,8 +77,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	}
 
 	/**
-	 * Without the name, the description, the values and the ACL entries: a log line can show the text of a record, and
-	 * the values are the credentials and the addresses of an external system.
+	 * Without the name, the description, the values, the addresses and the ACL entries: a log line can show the text of
+	 * a record, and the values are the credentials and the addresses of an external system.
 	 */
 	@Override
 	public String toString() {
