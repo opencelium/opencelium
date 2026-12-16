@@ -54,11 +54,24 @@ final class SettingsService implements SettingReader {
 
 	private final SettingsRepository repository;
 
+	private final TenantSettingsRepository tenantRepository;
+
 	private final SecretProvider secrets;
 
+	/** A service of the installation settings only, without the tenant settings. */
 	SettingsService(SettingRegistry registry, SettingsRepository repository, SecretProvider secrets) {
+		this(registry, repository, null, secrets);
+	}
+
+	/**
+	 * @param repository       the database values of the installation settings
+	 * @param tenantRepository the database values of the tenant settings of the current tenant
+	 */
+	SettingsService(SettingRegistry registry, SettingsRepository repository, TenantSettingsRepository tenantRepository,
+			SecretProvider secrets) {
 		this.registry = registry;
 		this.repository = repository;
+		this.tenantRepository = tenantRepository;
 		this.secrets = secrets;
 	}
 

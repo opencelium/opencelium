@@ -56,6 +56,20 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	}
 
 	/**
+	 * The same list, in which the secret of an item needs a field of the item, for example a password that belongs to
+	 * a username. An item that gives a secret without that field is not valid. An item without that field has no
+	 * secret: a change of such an item keeps no stored secret, and core deletes the secret that the stored item had.
+	 *
+	 * @param field the name of a field of the list other than the ID field and the secret field
+	 * @return a copy of this list with the rule
+	 * @throws IllegalArgumentException when the list has no secret field, or the name is not a field of the list, or
+	 *                                  it is the ID field or the secret field
+	 */
+	public SettingList withSecretNeeding(String field) {
+		throw new UnsupportedOperationException("Not implemented yet: the field that the secret of an item needs.");
+	}
+
+	/**
 	 * Examines the form of the value of a change, without the stored items:
 	 * <ul>
 	 * <li>The value is a JSON array of JSON objects, and each object has only the fields of the list.</li>
@@ -311,6 +325,21 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 */
 		public static ItemField textList(String name, int min, int max, int minCount, int maxCount) {
 			return new ItemField(name, SettingType.TEXT, null, min, max, new TextCount(minCount, maxCount), null);
+		}
+
+		/**
+		 * A field that an item can leave out, and that has no default, for example a username that a proxy without
+		 * authentication does not need. An item without the field has no value for it, and core keeps no value.
+		 *
+		 * @param name the name of the field in the JSON form of an item
+		 * @param type the type of the value; neither {@link SettingType#LIST} nor {@link SettingType#SECRET}
+		 * @param min  the lower bound of a valid value, as in a setting definition
+		 * @param max  the upper bound of a valid value, as in a setting definition
+		 * @return the field
+		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST} or {@link SettingType#SECRET}
+		 */
+		public static ItemField optional(String name, SettingType type, int min, int max) {
+			throw new UnsupportedOperationException("Not implemented yet: a field that an item can leave out.");
 		}
 
 		/**

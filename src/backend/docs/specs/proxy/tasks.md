@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Log in as the admin. 2. Send `PATCH /api/settings` with a proxy URL, a proxy username and a proxy password. 3. Send `GET /api/settings`: `proxy.servers` shows the proxy password as `****`. 4. Send a new proxy URL without the proxy password. 5. The response is 400, and a read shows the old proxy URL.
 - **Size:** approximately 450 lines. Above 400: the tenant settings have no user without `proxy.servers`, so no seam of the plan gives a part that a person can hand-test.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(connectors): set an own proxy or no proxy on a connector
 - **Criteria:** PRX-02 (the test of sub-item 2), PRX-03, PRX-04, PRX-05

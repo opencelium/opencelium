@@ -155,7 +155,7 @@ class SettingsServiceRuleTest {
 		};
 		var definition = new SettingDefinition(KEY, SettingType.TEXT, null, 1, 200, null, rule);
 		return new SettingsService(new SettingRegistry(List.of(definition, PORT)), repository,
-				mock(SecretProvider.class));
+				mock(TenantSettingsRepository.class), mock(SecretProvider.class));
 	}
 
 	/**
@@ -171,7 +171,8 @@ class SettingsServiceRuleTest {
 						new ItemField("timeout", SettingType.INTEGER, 5, 1, 30),
 						new ItemField("active", SettingType.BOOLEAN, false, 0, 0)), "id", "password", "address"),
 				rule);
-		return new SettingsService(new SettingRegistry(List.of(accounts)), repository, mock(SecretProvider.class));
+		return new SettingsService(new SettingRegistry(List.of(accounts)), repository,
+				mock(TenantSettingsRepository.class), mock(SecretProvider.class));
 	}
 
 	/** An account of a change, as the JSON parser gives it; without a password when it is null. */

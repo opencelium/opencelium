@@ -498,9 +498,10 @@ class SettingsEndpointTest {
 
 		assertThat(templates).hasStatusOk();
 		Map<String, Map<String, Template>> groups = templatesOf(templates);
-		assertThat(groups).as("the groups with a list setting").containsOnlyKeys("ldap", "oidc");
+		assertThat(groups).as("the groups with a list setting").containsOnlyKeys("ldap", "oidc", "proxy");
 		assertThat(groups.get("ldap")).containsOnlyKeys("directories");
 		assertThat(groups.get("oidc")).containsOnlyKeys("providers");
+		assertThat(groups.get("proxy")).containsOnlyKeys("servers");
 		assertThat(templates).bodyJson().extractingPath("$.ldap.directories").asMap()
 			.containsOnlyKeys("max-items", "fields");
 		assertThat(templates).bodyJson().extractingPath("$.oidc.providers").asMap()
