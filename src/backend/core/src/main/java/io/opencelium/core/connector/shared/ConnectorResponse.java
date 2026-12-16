@@ -8,8 +8,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * The JSON form of the read form of 1 connector, as the body of a response. Each field is in the body, also a field
- * without a value: {@code description} is {@code null} then, and {@code missing} is an empty array. The revision number
- * is not in the body: the header {@code ETag} gives it.
+ * without a value: {@code description} is {@code null} then, and {@code missing} and {@code addresses} are an empty
+ * array. The revision number is not in the body: the header {@code ETag} gives it.
  *
  * @param key                 the connector key
  * @param name                the connector name
@@ -20,6 +20,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param owner               the username of the owner
  * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
+ * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Connector", description = "The read form of a connector. Each field is in the body, also a field"
@@ -35,14 +36,28 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The stored value of each public or protected item of the invoker, by item name. The"
 				+ " value of a protected item is ****.") Map<String, String> values,
 		@Schema(description = "The name of each required item of the invoker without a value; empty when each"
-				+ " required item has a value.") List<String> missing) {
+				+ " required item has a value.") List<String> missing,
+		@Schema(description = "The accepted addresses of the connector: the scheme, the host and the port of the URL of"
+				+ " each request of the invoker, as scheme://host:port with the port also when it is the default port,"
+				+ " for example https://api.example.com:443. Each address is there 1 time. The make sets them, and a"
+				+ " change of the values with acceptAddresses true sets them again. A URL with a protected or private"
+				+ " item in its scheme, host or port gives no address.") List<String> addresses) {
+
+	public ConnectorResponse {
+		missing = List.copyOf(missing);
+		addresses = List.copyOf(addresses);
+	}
 
 	public static ConnectorResponse of(ConnectorView view) {
 		return new ConnectorResponse(view.key(), view.name(), view.description(), view.invoker(),
-				view.timeoutSeconds(), view.tlsCertificateCheck(), view.owner(), view.values(), view.missing());
+				view.timeoutSeconds(), view.tlsCertificateCheck(), view.owner(), view.values(), view.missing(),
+				view.addresses());
 	}
 
-	/** Without the name, the description, the owner and the values: Spring writes the body of a response to the log. */
+	/**
+	 * Without the name, the description, the owner, the values and the addresses: Spring writes the body of a response
+	 * to the log.
+	 */
 	@Override
 	public String toString() {
 		return "ConnectorResponse[key=" + key + ", invoker=" + invoker + "]";

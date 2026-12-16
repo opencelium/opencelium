@@ -36,7 +36,7 @@ class FieldsChangeBodyTest {
 	/** The connector before the change: each field has a value that no change of the tests gives. */
 	private static final ConnectorView CURRENT = new ConnectorView("6f1c2a", "Desk Prod",
 			"The desk of the production.", "invoker-1", 45, true, "alice",
-			Map.of("url", "https://desk.example.org", "apiKey", "****"), List.of(), 3);
+			Map.of("url", "https://desk.example.org", "apiKey", "****"), List.of(), List.of(), 3);
 
 	@Test
 	void examineGivesTheNewNameAndKeepsTheDescriptionAndTheTimeLimitWhenTheBodyHasOnlyTheName() {

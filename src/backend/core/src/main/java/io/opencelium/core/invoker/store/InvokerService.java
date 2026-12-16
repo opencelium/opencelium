@@ -135,11 +135,12 @@ import io.opencelium.core.user.UsernameLookup;
  * <p>
  * The operations {@link #readForEdit}, {@link #revisionForEdit}, {@link #replace}, {@link #delete} and
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #existsForView} and
- * {@link #existsForEdit} are public, because the part {@code icon} uses them. The operations
- * {@link #readConfigForView} and {@link #readConfigWithoutAccessLevel} are public, because the part {@code items} uses
- * them. The second one examines no access level on the invoker, because the read of a connector needs the items of
- * its invoker for a reader who can have none. The operations of {@link SharedResource} are public, because the part
- * {@code access} gives this service to the share service. The other operations are for the endpoints of this part.
+ * {@link #existsForEdit} are public, because the part {@code icon} uses them. The operations {@link #readForView} and
+ * {@link #readConfigForView} are public, because the part {@code items} uses them, and so is
+ * {@link #readConfigWithoutAccessLevel}. That one examines no access level on the invoker, because the read of a
+ * connector needs the items of its invoker for a reader who can have none. The operations of {@link SharedResource}
+ * are public, because the part {@code access} gives this service to the share service. The other operations are for
+ * the endpoints of this part.
  */
 @Service
 public final class InvokerService implements SharedResource {
@@ -294,7 +295,7 @@ public final class InvokerService implements SharedResource {
 	 *         tenant has the key and when the reader has no access level on the invoker, so that the caller cannot tell
 	 *         the 2 cases apart
 	 */
-	Optional<InvokerWithRevision> readForView(UserPrincipal reader, String key) {
+	public Optional<InvokerWithRevision> readForView(UserPrincipal reader, String key) {
 		return readWithAccess(reader, key, AccessLevel.VIEW);
 	}
 

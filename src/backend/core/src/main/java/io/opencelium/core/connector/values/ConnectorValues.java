@@ -2,6 +2,7 @@ package io.opencelium.core.connector.values;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9,6 +10,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 import io.opencelium.core.invoker.items.InvokerItem;
+import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 
 /**
@@ -26,6 +28,12 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * A change of the values merges the body into the stored values and applies the value rules to all values after the
  * merge. It then applies the rule of a kept credential, so a change by an OpenCelium user who is not the owner cannot
  * keep a credential for a new address. The result says where core keeps each value, and it gives no secret ID.
+ * <p>
+ * The same class gives the accepted addresses of a connector, from the requests of its invoker and the public values
+ * that core keeps. The make sets them. A change of the values keeps the stored ones, or sets them again from the
+ * invoker as it is now and the public values after the change when the change accepts them. For an OpenCelium user who
+ * is not the owner, an address that the stored ones lack counts for the rule of a kept credential as a change of the
+ * values does.
  */
 @Component
 public final class ConnectorValues {
@@ -77,26 +85,58 @@ public final class ConnectorValues {
 	}
 
 	/**
+	 * The accepted addresses of a new connector: the address of each request of its invoker with the public values of
+	 * the make.
+	 *
+	 * @param invoker      the items and the request URLs of the invoker
+	 * @param publicValues the text of each public item of the connector, by item name, also a default of the invoker
+	 * @return the addresses as {@code scheme://host:port}, each 1 time, in the order of the requests: the
+	 *         authentication steps first, then the operations
+	 */
+	public List<String> addresses(InvokerParts invoker, Map<String, String> publicValues) {
+		return AcceptedAddresses.of(invoker, publicValues, Set.of());
+	}
+
+	/**
 	 * Examines a change of the values of a connector against the items that its invoker has now and the values that
 	 * core keeps for it: the value rules over all values after the change, and then the rule of a kept credential.
+	 * The accepted addresses of the result are the stored ones, or with {@code acceptAddresses} the ones that the
+	 * invoker and the public values after the change give. An address that the stored ones lack counts as a change for
+	 * the rule of a kept credential, as the end of the TLS certificate check does, because a kept credential then goes
+	 * to a new address.
 	 *
-	 * @param items        the items that the invoker has now, with the default values
-	 * @param stored       the values that core keeps for the connector before the change
-	 * @param body         the values of the body by item name, as the JSON form gives them: a {@link String} for a
-	 *                     text, {@code null} to remove the value, and each other value breaks a rule
-	 * @param owner        {@code true} when the sender of the change is the owner of the connector
-	 * @param tlsTurnedOff {@code true} when the stored TLS certificate check is on and the change turns it off
-	 * @return the place of each value after the change, or each item that breaks a rule
+	 * @param invoker         the items that the invoker has now, with the default values, and its request URLs
+	 * @param stored          the values that core keeps for the connector before the change
+	 * @param storedAddresses the accepted addresses that the connector has before the change
+	 * @param body            the values of the body by item name, as the JSON form gives them: a {@link String} for a
+	 *                        text, {@code null} to remove the value, and each other value breaks a rule
+	 * @param owner           {@code true} when the sender of the change is the owner of the connector
+	 * @param tlsTurnedOff    {@code true} when the stored TLS certificate check is on and the change turns it off
+	 * @param acceptAddresses {@code true} when the change sets the accepted addresses again
+	 * @return the place of each value and the accepted addresses after the change, or each item that breaks a rule
 	 */
-	public ValueChange change(List<InvokerItem> items, StoredValues stored, Map<String, ?> body, boolean owner,
-			boolean tlsTurnedOff) {
-		ValueChange applied = ChangeRules.apply(items, stored, body);
+	public ValueChange change(InvokerParts invoker, StoredValues stored, List<String> storedAddresses,
+			Map<String, ?> body, boolean owner, boolean tlsTurnedOff, boolean acceptAddresses) {
+		ValueChange applied = ChangeRules.apply(invoker.items(), stored, body);
 		if (!(applied instanceof ValueChange.Accepted accepted)) {
 			return applied;
 		}
-		List<ValueError> missing = KeptCredential.missing(items, stored, body, accepted.publicValues(), owner,
-				tlsTurnedOff);
-		return missing.isEmpty() ? accepted : new ValueChange.Refused(missing);
+		List<String> addresses = acceptAddresses ? AcceptedAddresses.of(invoker, accepted.publicValues(),
+				secretItemsOf(accepted)) : storedAddresses;
+		boolean reachesMore = tlsTurnedOff || AcceptedAddresses.isNew(storedAddresses, addresses);
+		List<ValueError> missing = KeptCredential.missing(invoker.items(), stored, body, accepted.publicValues(), owner,
+				reachesMore);
+		return missing.isEmpty() ? accepted.withAddresses(addresses) : new ValueChange.Refused(missing);
+	}
+
+	/**
+	 * The name of each item whose value is in the secret storage after the change: the stored secrets that stay, also
+	 * of an item that is public now, and the new secrets.
+	 */
+	private static Set<String> secretItemsOf(ValueChange.Accepted accepted) {
+		Set<String> items = new LinkedHashSet<>(accepted.keptSecrets());
+		items.addAll(accepted.newSecrets().keySet());
+		return items;
 	}
 
 	/**

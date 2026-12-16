@@ -17,17 +17,24 @@ import java.util.Map;
  * @param owner               the username of the owner
  * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
+ * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port} and each 1
+ *                            time
  * @param revision            the revision number
  */
 public record ConnectorView(String key, String name, String description, String invoker, int timeoutSeconds,
-		boolean tlsCertificateCheck, String owner, Map<String, String> values, List<String> missing, long revision) {
+		boolean tlsCertificateCheck, String owner, Map<String, String> values, List<String> missing,
+		List<String> addresses, long revision) {
 
 	public ConnectorView {
 		values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
 		missing = List.copyOf(missing);
+		addresses = List.copyOf(addresses);
 	}
 
-	/** Without the name, the description, the owner and the values: a log line can show the text of a record. */
+	/**
+	 * Without the name, the description, the owner, the values and the addresses: a log line can show the text of a
+	 * record.
+	 */
 	@Override
 	public String toString() {
 		return "ConnectorView[key=" + key + ", invoker=" + invoker + ", revision=" + revision + "]";

@@ -140,18 +140,22 @@ class ConnectorEditController {
 	 */
 	@PatchMapping(KEY_PATH + "/values")
 	@Operation(summary = "Change the values of a connector",
-			description = "A JSON merge patch of the values of the items and of the TLS certificate check. A text"
-					+ " replaces the value of its item, and null removes it. An item that the body does not name keeps"
-					+ " its value, and a field that the body does not have stays as it is. A public item without a"
-					+ " value gets the default value of the invoker. A value in the secret storage stays there, and a"
-					+ " new text follows the access that its item has now. Core deletes each replaced or removed"
-					+ " secret. A change needs the access level edit on the connector and the access level view on"
-					+ " the invoker. A change by an OpenCelium user who is not the owner, for example the tenant"
-					+ " admin, must give each kept credential again, as a text or as null, when it changes a value or"
-					+ " turns the TLS certificate check off. A public value counts when its text changes; a protected"
-					+ " value, or a value in the secret storage, counts each time the body gives it. The owner gives"
-					+ " none again. A change that turns the TLS certificate check off writes 1 line to the application"
-					+ " log. The response is the read form of the changed connector.",
+			description = "A JSON merge patch of the values of the items, of the TLS certificate check and of the"
+					+ " acceptance of the addresses. A text replaces the value of its item, and null removes it. An"
+					+ " item that the body does not name keeps its value, and a field that the body does not have"
+					+ " stays as it is. A public item without a value gets the default value of the invoker. A value"
+					+ " in the secret storage stays there, and a new text follows the access that its item has now."
+					+ " Core deletes each replaced or removed secret. With acceptAddresses true, core sets the"
+					+ " accepted addresses of the connector again, from the requests of the invoker as it is now and"
+					+ " the public values after the change. Without it, the accepted addresses stay, also after a new"
+					+ " public value. A change needs the access level edit on the connector and the access level view"
+					+ " on the invoker. A change by an OpenCelium user who is not the owner, for example the tenant"
+					+ " admin, must give each kept credential again, as a text or as null, when it changes a value,"
+					+ " turns the TLS certificate check off, or accepts an address that the connector lacks. A public"
+					+ " value counts when its text changes; a protected value, or a value in the secret storage,"
+					+ " counts each time the body gives it. The owner gives none again. A change that turns the TLS"
+					+ " certificate check off writes 1 line to the application log. The response is the read form of"
+					+ " the changed connector.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,
@@ -167,8 +171,8 @@ class ConnectorEditController {
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ConnectorResponse.class)))
 	@ApiResponse(responseCode = "400", description = "invalid-connector: the body has a field outside the change, for"
-			+ " example name, invoker, acceptAddresses or proxy, a field has the wrong JSON type, an item breaks a"
-			+ " value rule, or the change does not give each kept credential again. The field errors names each field"
+			+ " example name, invoker or proxy, a field has the wrong JSON type, an item breaks a value rule, or the"
+			+ " change does not give each kept credential again. The field errors names each field"
 			+ " or item with a problem code. A field has one of unknown-field and wrong-type. An item has one of"
 			+ " unknown-item, private-item, not-text, empty-value, mask-value, missing-value and kept-credential."
 			+ " invalid-connector-body: the body is not 1 JSON object. Core keeps nothing.",
@@ -269,15 +273,20 @@ class ConnectorEditController {
 	 *
 	 * @param values              1 text or null for each item name
 	 * @param tlsCertificateCheck {@code false} stops the check of the TLS certificate
+	 * @param acceptAddresses     {@code true} sets the accepted addresses again
 	 */
-	@Schema(name = "ConnectorValuesChange", description = "The values and the TLS certificate check of a connector"
-			+ " that change. A field that is not in the body stays as it is. The body has no other field.")
+	@Schema(name = "ConnectorValuesChange", description = "The values, the TLS certificate check and the acceptance of"
+			+ " the addresses of a connector that change. A field that is not in the body stays as it is. The body has"
+			+ " no other field.")
 	record ValuesForm(@Schema(description = "1 text with 1 character or more for each public or protected item of the"
 			+ " invoker that changes, by item name, or null to remove the value of the item. A private item gets no"
 			+ " value. A public item without a value gets the default value of the invoker. A protected value is not"
 			+ " ****. An item that is not in the object keeps its value.") Map<String, String> values,
 			@Schema(description = "False stops the check of the TLS certificate of the external system. Null gives the"
-					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck) {
+					+ " default true.", defaultValue = "true") Boolean tlsCertificateCheck,
+			@Schema(description = "True sets the accepted addresses of the connector again, from the requests of the"
+					+ " invoker as it is now and the public values after the change. False, null and no field keep the"
+					+ " accepted addresses.", defaultValue = "false") Boolean acceptAddresses) {
 
 	}
 

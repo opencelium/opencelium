@@ -18,21 +18,34 @@ public sealed interface ValueChange {
 	 *                     protected item, and the stored text of an item that is protected now and that the body does
 	 *                     not name
 	 * @param keptSecrets  the name of each item whose stored secret stays
+	 * @param addresses    the accepted addresses of the connector after the change, each as
+	 *                     {@code scheme://host:port}: the stored ones, or the ones that the invoker and the public
+	 *                     values give now when the change accepts them. The merge of the body into the stored values
+	 *                     leaves the list empty, and {@link ConnectorValues#change} sets it.
 	 */
-	record Accepted(Map<String, String> publicValues, Map<String, String> newSecrets, Set<String> keptSecrets)
-			implements ValueChange {
+	record Accepted(Map<String, String> publicValues, Map<String, String> newSecrets, Set<String> keptSecrets,
+			List<String> addresses) implements ValueChange {
 
 		public Accepted {
 			publicValues = Collections.unmodifiableMap(new LinkedHashMap<>(publicValues));
 			newSecrets = Collections.unmodifiableMap(new LinkedHashMap<>(newSecrets));
 			keptSecrets = Collections.unmodifiableSet(new LinkedHashSet<>(keptSecrets));
+			addresses = List.copyOf(addresses);
+		}
+
+		/**
+		 * @param newAddresses the accepted addresses after the change
+		 * @return the same change with the accepted addresses
+		 */
+		Accepted withAddresses(List<String> newAddresses) {
+			return new Accepted(publicValues, newSecrets, keptSecrets, newAddresses);
 		}
 
 		/** Only the counts: a new secret is a credential, a public value can be an address, and a log line can show it. */
 		@Override
 		public String toString() {
 			return "Accepted[publicValues=" + publicValues.size() + ", newSecrets=" + newSecrets.size()
-					+ ", keptSecrets=" + keptSecrets.size() + "]";
+					+ ", keptSecrets=" + keptSecrets.size() + ", addresses=" + addresses.size() + "]";
 		}
 
 	}

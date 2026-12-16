@@ -78,7 +78,7 @@ final class ChangeRules {
 			}
 		}
 		errors.addAll(missing);
-		return errors.isEmpty() ? new ValueChange.Accepted(publicValues, newSecrets, keptSecrets)
+		return errors.isEmpty() ? new ValueChange.Accepted(publicValues, newSecrets, keptSecrets, List.of())
 				: new ValueChange.Refused(errors);
 	}
 

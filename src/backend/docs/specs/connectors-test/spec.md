@@ -59,7 +59,7 @@ A test result is not a change of the connector, so it keeps the revision number.
 
 **The accepted addresses.** These rules give a kept credential no new address without an explicit acceptance:
 
-1. An address is the scheme, the host and the port of a request URL. Without a port, the default port of the scheme applies.
+1. An address is the scheme, the host and the port of a request URL. Without a port, the default port of the scheme applies. The text of an address is `scheme://host:port`, with the scheme and the host in lower case and always with the port. An example is `https://api.example.com:443`.
 2. A URL has an address only with the scheme `http` or `https` and a host. A `protected` or `private` item in its scheme, host or port gives no address. Thus an address holds no secret.
 3. The accepted addresses of a connector are the addresses of each operation and each authentication step of its invoker.
 4. Core sets them at the make. The change of the values (connectors-edit spec) sets them when its body has `"acceptAddresses": true`.

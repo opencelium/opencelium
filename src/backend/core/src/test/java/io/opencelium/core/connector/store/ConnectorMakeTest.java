@@ -68,9 +68,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * user. The response has the status code 201, the read form of the new connector with its connector key, and the
  * revision number 1 in the header {@code ETag}. The read form has the fields of the body, the defaults 30 seconds and
  * {@code true} for the fields that the body does not give or gives as {@code null}, {@code null} for no description,
- * the username of the owner, each value by item name with {@code ****} for a protected item, and an empty list
- * {@code missing}. A public item without a value has the default value of the invoker without its escapes, and core
- * keeps each value as it is.
+ * the username of the owner, each value by item name with {@code ****} for a protected item, an empty list
+ * {@code missing}, and the address of the operation of the invoker in {@code addresses}. A public item without a value
+ * has the default value of the invoker without its escapes, and core keeps each value as it is.
  * <p>
  * Core keeps a protected value only in the secret storage: 1 secret of the tenant for each value, and the connector
  * document holds the secret ID and no value. No response, no error and no log line holds a protected value. A make
@@ -152,7 +152,8 @@ class ConnectorMakeTest {
 				    "label": "Desk {eu:1}",
 				    "api.version": "v2"
 				  },
-				  "missing": []
+				  "missing": [],
+				  "addresses": ["https://desk.example.org:443"]
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(make),
 				JSONCompareMode.STRICT);

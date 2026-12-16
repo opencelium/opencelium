@@ -82,9 +82,10 @@ class ConnectorController {
 			description = "Makes a connector from an invoker with the values of its items. The OpenCelium user needs"
 					+ " the access level view on the invoker, and is the owner of the connector. Core keeps the value"
 					+ " of each protected item in the secret storage and the value of each public item in the"
-					+ " connector. A public item without a value gets the default value of the invoker. The response is"
-					+ " the read form of the new connector, with the revision number 1 in the header ETag. A request"
-					+ " that breaks a rule keeps nothing.",
+					+ " connector. A public item without a value gets the default value of the invoker. Core also sets"
+					+ " the accepted addresses of the connector: the address of each request of the invoker, with the"
+					+ " public values. The response is the read form of the new connector, with the revision number 1"
+					+ " in the header ETag. A request that breaks a rule keeps nothing.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The connector: the name, the invoker key and the values of the items. The body has"
 							+ " no other field.",

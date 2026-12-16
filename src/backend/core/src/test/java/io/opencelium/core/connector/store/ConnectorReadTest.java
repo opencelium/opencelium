@@ -44,10 +44,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * An OpenCelium user reads 1 connector with {@code GET /api/connectors/{key}}. The owner and the tenant admin get the
  * status code 200 and the read form: the connector key, the connector name, the description or {@code null}, the
  * invoker key, the time limit, the TLS certificate check, the username of the owner, each stored value of a public or
- * a protected item of the invoker by item name, and the name of each required item of the invoker without a value in
- * {@code missing}. The value is {@code ****} when the secret storage holds it or when the invoker marks its item as
- * protected, and no read holds a protected value. The header {@code ETag} gives the revision number of the connector
- * as a strong entity tag.
+ * a protected item of the invoker by item name, the name of each required item of the invoker without a value in
+ * {@code missing}, and the accepted addresses of the connector in {@code addresses}, each as
+ * {@code scheme://host:port}. The value is {@code ****} when the secret storage holds it or when the invoker marks its
+ * item as protected, and no read holds a protected value. The header {@code ETag} gives the revision number of the
+ * connector as a strong entity tag.
  * <p>
  * The read follows the items that the invoker has at the time of the read, also when the owner of the connector no
  * longer has an access level on the invoker. Without an ACL entry, each other OpenCelium user gets the status code 404
@@ -125,7 +126,8 @@ class ConnectorReadTest {
 				    "api.version": "v2",
 				    "$secret": "****"
 				  },
-				  "missing": []
+				  "missing": [],
+				  "addresses": ["https://desk.example.org:443"]
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
@@ -178,7 +180,8 @@ class ConnectorReadTest {
 				    "label": "Desk {eu:1}",
 				    "api.version": "v2"
 				  },
-				  "missing": []
+				  "missing": [],
+				  "addresses": ["https://desk.example.com:443"]
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
@@ -223,7 +226,8 @@ class ConnectorReadTest {
 				    "label": "Desk {eu:1}",
 				    "$secret": "****"
 				  },
-				  "missing": ["region"]
+				  "missing": ["region"],
+				  "addresses": ["https://desk.example.org:443"]
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
@@ -267,7 +271,8 @@ class ConnectorReadTest {
 				    "label": "Desk {eu:1}",
 				    "api.version": "v2"
 				  },
-				  "missing": ["region"]
+				  "missing": ["region"],
+				  "addresses": ["https://desk.example.com:443"]
 				}
 				""".formatted(key, invokerOwner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
@@ -348,7 +353,8 @@ class ConnectorReadTest {
 				    "label": "Desk {eu:1}",
 				    "api.version": "v2"
 				  },
-				  "missing": []
+				  "missing": [],
+				  "addresses": ["https://desk.example.com:443"]
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);

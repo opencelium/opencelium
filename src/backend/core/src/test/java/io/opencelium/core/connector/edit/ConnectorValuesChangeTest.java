@@ -82,7 +82,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <ul>
  * <li>A value that breaks a value rule, or a missing kept credential, gets 400 and {@code invalid-connector}, whose
  * field {@code errors} names each item with its problem code.</li>
- * <li>A field other than {@code values} and {@code tlsCertificateCheck}, for example {@code acceptAddresses},
+ * <li>A field other than {@code values}, {@code tlsCertificateCheck} and {@code acceptAddresses}, for example
  * {@code proxy} or {@code name}, gets 400 with the problem code {@code unknown-field}, and a field of a wrong JSON type
  * gets {@code wrong-type}.</li>
  * <li>A body with a media type other than {@code application/merge-patch+json} and {@code application/json} gets 415
@@ -601,8 +601,7 @@ class ConnectorValuesChangeTest {
 	}
 
 	static Stream<Arguments> fieldsOutsideTheChange() {
-		return Stream.of(arguments("acceptAddresses", "[\"https://desk.example.net\"]"),
-				arguments("proxy", "\"inherit\""), arguments("name", "\"Desk Test\""),
+		return Stream.of(arguments("proxy", "\"inherit\""), arguments("name", "\"Desk Test\""),
 				arguments("invoker", "\"invoker-2\""));
 	}
 
@@ -626,7 +625,11 @@ class ConnectorValuesChangeTest {
 				arguments("values that are a JSON array", "values", "{\"values\": [\"red\"]}"),
 				arguments("values that are a text", "values", "{\"values\": \"red\"}"),
 				arguments("a TLS certificate check that is a text", "tlsCertificateCheck",
-						"{\"values\": {\"team\": \"red\"}, \"tlsCertificateCheck\": \"false\"}"));
+						"{\"values\": {\"team\": \"red\"}, \"tlsCertificateCheck\": \"false\"}"),
+				arguments("an acceptance of the addresses that is a text", "acceptAddresses",
+						"{\"values\": {\"team\": \"red\"}, \"acceptAddresses\": \"true\"}"),
+				arguments("an acceptance of the addresses that is a JSON array", "acceptAddresses",
+						"{\"values\": {\"team\": \"red\"}, \"acceptAddresses\": [\"https://desk.example.net\"]}"));
 	}
 
 	@ParameterizedTest(name = "{0}")

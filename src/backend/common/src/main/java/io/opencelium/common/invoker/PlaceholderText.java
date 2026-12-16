@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * A text of an invoker file that can hold placeholders: the URL of a request, the value of a header, and the default
@@ -27,7 +28,8 @@ import java.util.function.Consumer;
  * collection of the placeholders unless it must give them. The static {@link #examine(String, Set)} gives the result
  * without a list and without an exception, and the static {@link #forEachName(String, Consumer)} gives the item names
  * 1 at a time without a list: a reader of many texts, for example a check of a file, uses these 2 and not the
- * constructor and not {@link #names()}.
+ * constructor and not {@link #names()}. The static {@link #replacePlaceholders(String, Function)} builds the text with
+ * the values of the items, as a request of a connector needs it.
  *
  * @param text the text as the file gives it
  */
@@ -70,7 +72,7 @@ public record PlaceholderText(String text) {
 
 	public PlaceholderText {
 		Objects.requireNonNull(text, "text");
-		Outcome outcome = scan(text, null, null);
+		Outcome outcome = scan(text, null, null, null);
 		if (outcome == Outcome.INCORRECT_PLACEHOLDER || outcome == Outcome.STEP_REFERENCE) {
 			throw incorrectPlaceholder();
 		}
@@ -90,7 +92,7 @@ public record PlaceholderText(String text) {
 	 */
 	public static Outcome examine(String text, Set<String> itemNames) {
 		Objects.requireNonNull(itemNames, "itemNames");
-		return scan(text, itemNames, null);
+		return scan(text, itemNames, null, null);
 	}
 
 	/**
@@ -141,10 +143,36 @@ public record PlaceholderText(String text) {
 	public static void forEachName(String text, Consumer<String> action) {
 		Objects.requireNonNull(text, "text");
 		Objects.requireNonNull(action, "action");
-		Outcome outcome = scan(text, null, action);
+		Outcome outcome = scan(text, null, action, null);
 		if (outcome == Outcome.INCORRECT_PLACEHOLDER || outcome == Outcome.STEP_REFERENCE) {
 			throw incorrectPlaceholder();
 		}
+	}
+
+	/**
+	 * The text with each placeholder replaced by a value and each escape replaced by its character, for example the URL
+	 * of a request with the values of a connector. The reader is the one of {@link #examine(String, Set)}: it goes from
+	 * left to right, once, and it refuses what the constructor refuses. A backslash before an opening brace or a colon
+	 * gives that character, a backslash before another character stays, and the replacement of a placeholder is not
+	 * read again, so a brace in a value is plain text.
+	 *
+	 * @param text        a text of an invoker file
+	 * @param replacement gives the text for the item name of a placeholder; it is called once for each placeholder, in
+	 *                    the order of the text, and it must not give {@code null}
+	 * @return the text with the replacements
+	 * @throws IllegalArgumentException when the text has an incorrect placeholder or a step reference; the message
+	 *                                  holds no part of the text
+	 * @throws NullPointerException     when the replacement gives {@code null}
+	 */
+	public static String replacePlaceholders(String text, Function<String, String> replacement) {
+		Objects.requireNonNull(text, "text");
+		Objects.requireNonNull(replacement, "replacement");
+		StringBuilder replaced = new StringBuilder(text.length());
+		Outcome outcome = scan(text, null, null, new Replacing(replaced, replacement));
+		if (outcome == Outcome.INCORRECT_PLACEHOLDER || outcome == Outcome.STEP_REFERENCE) {
+			throw incorrectPlaceholder();
+		}
+		return replaced.toString();
 	}
 
 	/**
@@ -177,7 +205,7 @@ public record PlaceholderText(String text) {
 	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */
 	public List<String> names() {
 		List<String> names = new ArrayList<>();
-		scan(text, null, names::add);
+		scan(text, null, names::add, null);
 		return List.copyOf(names);
 	}
 
@@ -197,14 +225,20 @@ public record PlaceholderText(String text) {
 	 *                  does not look for it
 	 * @param names     the action that gets the item name of each placeholder, in the order of the text; {@code null}
 	 *                  when the caller needs no name
+	 * @param replacing the text that the reader builds, with each escape as its character and each placeholder as its
+	 *                  replacement; {@code null} when the caller needs no new text. After a result other than
+	 *                  {@link Outcome#CORRECT} and {@link Outcome#UNKNOWN_ITEM}, the text is incomplete.
 	 */
-	private static Outcome scan(String text, Set<String> itemNames, Consumer<String> names) {
+	private static Outcome scan(String text, Set<String> itemNames, Consumer<String> names, Replacing replacing) {
 		Outcome outcome = Outcome.CORRECT;
 		int length = text.length();
 		int i = 0;
 		while (i < length) {
 			char character = text.charAt(i);
 			if (character == ESCAPE && i + 1 < length && isEscapable(text.charAt(i + 1))) {
+				if (replacing != null) {
+					replacing.text().append(text.charAt(i + 1));
+				}
 				i += 2;
 			}
 			else if (character == OPEN) {
@@ -216,10 +250,13 @@ public record PlaceholderText(String text) {
 					return Outcome.INCORRECT_PLACEHOLDER;
 				}
 				boolean lookUp = itemNames != null && outcome == Outcome.CORRECT;
-				if (lookUp || names != null) {
+				if (lookUp || names != null || replacing != null) {
 					String name = text.substring(i + 1, close);
 					if (names != null) {
 						names.accept(name);
+					}
+					if (replacing != null) {
+						replacing.text().append(Objects.requireNonNull(replacing.values().apply(name), "replacement"));
 					}
 					if (lookUp && !itemNames.contains(name)) {
 						outcome = Outcome.UNKNOWN_ITEM;
@@ -228,10 +265,23 @@ public record PlaceholderText(String text) {
 				i = close + 1;
 			}
 			else {
+				if (replacing != null) {
+					replacing.text().append(character);
+				}
 				i++;
 			}
 		}
 		return outcome;
+	}
+
+	/**
+	 * The text that {@link #scan} builds.
+	 *
+	 * @param text   the text so far
+	 * @param values gives the replacement of a placeholder by its item name
+	 */
+	private record Replacing(StringBuilder text, Function<String, String> values) {
+
 	}
 
 	/**

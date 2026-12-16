@@ -1,31 +1,32 @@
 package io.opencelium.core.invoker.items;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.Invoker;
+import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.PlaceholderText;
+import io.opencelium.common.invoker.Request;
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.invoker.store.InvokerService;
 
 /**
  * The items of the config of an invoker for the connectors, which give each item a value. The make of a connector
- * gets the items for a user with the access level {@code view} on the invoker, with the default values. The read of a
+ * gets the items for a user with the access level {@code view} on the invoker, with the default values. The make and
+ * the change of the values get them together with the URL of each request, from 1 read of the invoker. The read of a
  * connector gets the items without an access level on the invoker, and without default values. The name
- * {@code invoker::connectors} opens only this class, {@link InvokerItem} and {@link ItemAccess} to the connector
- * feature.
+ * {@code invoker::connectors} opens only this class, {@link InvokerItem}, {@link InvokerParts} and
+ * {@link ItemAccess} to the connector feature.
  */
 @NamedInterface(name = "connectors", propagate = false)
 @Service
 public final class InvokerItems {
-
-	private static final String PUBLIC = "public";
-
-	private static final String PROTECTED = "protected";
-
-	private static final String PRIVATE = "private";
 
 	private final InvokerService invokers;
 
@@ -48,6 +49,21 @@ public final class InvokerItems {
 	}
 
 	/**
+	 * The items of the invoker and the URL of each of its requests for an OpenCelium user with the access level
+	 * {@code view} or higher on it. The items are those of {@link #itemsForView}. The read of the invoker is 1 read, so
+	 * the items and the URLs are of the same version of the invoker.
+	 *
+	 * @param reader     the OpenCelium user who sends the request
+	 * @param invokerKey the invoker key
+	 * @return the items and the request URLs of the invoker; nothing when no invoker of the current tenant has the key
+	 *         and when the user has no access level on the invoker, so that the caller cannot tell the 2 cases apart
+	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has
+	 */
+	public Optional<InvokerParts> partsForView(UserPrincipal reader, String invokerKey) {
+		return invokers.readForView(reader, invokerKey).map(found -> partsOf(found.invoker()));
+	}
+
+	/**
 	 * The items of the invoker for the read of a connector, without an access level on the invoker: the reader of a
 	 * connector can have no access level on its invoker. Each item gives only its name, its access and its required
 	 * flag, and no default value, so the result holds no value and no other part of the invoker.
@@ -58,6 +74,25 @@ public final class InvokerItems {
 	 */
 	public List<InvokerItem> itemsForConnectorRead(String invokerKey) {
 		return invokers.readConfigWithoutAccessLevel(invokerKey).stream().map(InvokerItems::withoutDefault).toList();
+	}
+
+	private static InvokerParts partsOf(Invoker invoker) {
+		List<ConfigItem> config = invoker.config() == null ? List.of() : invoker.config();
+		List<String> requestUrls = Stream.concat(urlsOf(invoker.authentication()), urlsOf(invoker.operations()))
+			.toList();
+		return new InvokerParts(config.stream().map(InvokerItems::of).toList(), requestUrls);
+	}
+
+	/** The URL of each request of the list in its order; a list or a request that the file lacks gives none. */
+	private static Stream<String> urlsOf(List<Operation> operations) {
+		if (operations == null) {
+			return Stream.empty();
+		}
+		return operations.stream()
+			.map(Operation::request)
+			.filter(Objects::nonNull)
+			.map(Request::url)
+			.filter(Objects::nonNull);
 	}
 
 	/**
@@ -80,12 +115,7 @@ public final class InvokerItems {
 	 * @throws IllegalStateException when the stored access is none of the 3 that the invoker format has
 	 */
 	private static InvokerItem withoutDefault(ConfigItem item) {
-		ItemAccess access = switch (item.access()) {
-			case PUBLIC -> ItemAccess.PUBLIC;
-			case PROTECTED -> ItemAccess.PROTECTED;
-			case PRIVATE -> ItemAccess.PRIVATE;
-			default -> throw new IllegalStateException("A stored item has no access that the invoker format has.");
-		};
+		ItemAccess access = ItemAccess.of(item.access());
 		boolean required = access != ItemAccess.PRIVATE && Boolean.TRUE.equals(item.required());
 		return new InvokerItem(item.name(), access, required, null);
 	}

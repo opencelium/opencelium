@@ -16,7 +16,8 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * the invoker marks as protected now. The public values are the stored texts of the items that are public now, without
  * the kept credentials. The rule compares the public values before and after the change exactly. It reads no secret,
  * so each text or {@code null} that the body gives for a protected item or for a kept credential counts as a change,
- * without a comparison. A change that turns the TLS certificate check off counts too.
+ * without a comparison. A change that makes a kept credential reach more than before counts too: it turns the TLS
+ * certificate check off, or it gives a new accepted address.
  */
 final class KeptCredential {
 
@@ -25,21 +26,22 @@ final class KeptCredential {
 
 	/**
 	 * Finds each kept credential that a change of a value must give again. The rule applies when the public values
-	 * change, when the change turns the TLS certificate check off, or when the body names a protected item or a kept
-	 * credential. An entry of the body for a private item or for a name that the invoker does not have is no change
-	 * here: the value rules refuse it.
+	 * change, when the change makes a kept credential reach more than before, or when the body names a protected item
+	 * or a kept credential. An entry of the body for a private item or for a name that the invoker does not have is no
+	 * change here: the value rules refuse it.
 	 *
-	 * @param items        the items that the invoker has now
-	 * @param stored       the values that core keeps for the connector before the change
-	 * @param body         the values of the body by item name; a text and {@code null} both give an item again
-	 * @param publicAfter  the text of each public item after the change, by item name
-	 * @param owner        {@code true} when the sender of the change is the owner of the connector
-	 * @param tlsTurnedOff {@code true} when the stored TLS certificate check is on and the change turns it off
+	 * @param items       the items that the invoker has now
+	 * @param stored      the values that core keeps for the connector before the change
+	 * @param body        the values of the body by item name; a text and {@code null} both give an item again
+	 * @param publicAfter the text of each public item after the change, by item name
+	 * @param owner       {@code true} when the sender of the change is the owner of the connector
+	 * @param reachesMore {@code true} when a kept credential reaches more after the change: the change turns the stored
+	 *                    TLS certificate check off, or it gives an accepted address that the connector lacks
 	 * @return 1 error for each kept credential that the body does not give again, in the order of the invoker; empty
 	 *         when the rule does not apply
 	 */
 	static List<ValueError> missing(List<InvokerItem> items, StoredValues stored, Map<String, ?> body,
-			Map<String, String> publicAfter, boolean owner, boolean tlsTurnedOff) {
+			Map<String, String> publicAfter, boolean owner, boolean reachesMore) {
 		if (owner) {
 			return List.of();
 		}
@@ -64,7 +66,7 @@ final class KeptCredential {
 				secretValueGiven = true;
 			}
 		}
-		if (publicBefore.equals(publicAfter) && !tlsTurnedOff && !secretValueGiven) {
+		if (publicBefore.equals(publicAfter) && !reachesMore && !secretValueGiven) {
 			return List.of();
 		}
 		return keptCredentials.stream()

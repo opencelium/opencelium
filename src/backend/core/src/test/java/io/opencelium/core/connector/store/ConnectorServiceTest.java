@@ -41,6 +41,7 @@ import io.opencelium.core.connector.values.ValueError;
 import io.opencelium.core.connector.values.ValueProblem;
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.InvokerItems;
+import io.opencelium.core.invoker.items.InvokerParts;
 import io.opencelium.core.invoker.items.ItemAccess;
 import io.opencelium.core.user.UsernameLookup;
 
@@ -198,7 +199,8 @@ class ConnectorServiceTest {
 
 	@BeforeEach
 	void anInvokerWithTwoProtectedItemsForTheOwner() {
-		given(invokerItems.itemsForView(OWNER.userId(), INVOKER_KEY)).willReturn(Optional.of(ITEMS));
+		given(invokerItems.partsForView(OWNER, INVOKER_KEY))
+			.willReturn(Optional.of(new InvokerParts(ITEMS, List.of())));
 		given(users.usernamesOf(any()))
 			.willReturn(Map.of(OWNER.userId(), OWNER_USERNAME, TENANT_ADMIN.userId(), ADMIN_USERNAME));
 	}
@@ -401,7 +403,7 @@ class ConnectorServiceTest {
 		String newApiKey = secretValue();
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", newApiKey), true);
+				valuesBody("apiKey", newApiKey), true, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(secrets.writes).as("the writes in their order")
@@ -417,18 +419,18 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, true);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("url", NEW_URL, "apiKey", secretValue()), true);
+				valuesBody("url", NEW_URL, "apiKey", secretValue()), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.Changed(new ConnectorView(CONNECTOR_KEY, "Desk Prod", null,
 				INVOKER_KEY, 30, true, OWNER_USERNAME, Map.of("url", NEW_URL, "apiKey", MASK, "webhookSecret", MASK),
-				List.of(), REVISION + 1)));
+				List.of(), List.of(), REVISION + 1)));
 	}
 
 	@Test
 	void changeValuesKeepsTheSecretIdOfEachSecretThatStaysInTheUpdateWhenTheBodyNamesOnlyAPublicItem() {
 		aStoredConnector(OWNER, true);
 
-		service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("url", NEW_URL), true);
+		service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("url", NEW_URL), true, false);
 
 		assertThat(updates).as("the updates").singleElement().satisfies(update -> {
 			assertThat(update.userId()).as("the sender of the update").isEqualTo(OWNER.userId());
@@ -449,7 +451,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, true);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("webhookSecret", null), true);
+				valuesBody("webhookSecret", null), true, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(updates).as("the updates").singleElement().satisfies(update -> assertThat(update.values())
@@ -471,7 +473,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, connectorWith("Desk Prod", true, stored, REVISION), items);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("url", NEW_URL),
-				true);
+				true, false);
 
 		assertThat(secrets.kept).as("the secrets that the storage keeps").containsEntry(reference(secretId(1)), "blue");
 		assertThat(updates).as("the updates").singleElement().satisfies(update -> assertThat(update.values())
@@ -500,7 +502,7 @@ class ConnectorServiceTest {
 		secrets.keep(reference(STORED_OLD_TOKEN_ID), secretValue());
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("url", NEW_URL),
-				true);
+				true, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(updates).as("the updates").singleElement().satisfies(update -> assertThat(update.values())
@@ -519,7 +521,8 @@ class ConnectorServiceTest {
 	void changeValuesGivesChangedWithoutTheKeptCredentialsWhenTheTenantAdminLeavesTheCheckOffAndChangesNoPublicValue() {
 		aStoredConnector(TENANT_ADMIN, false);
 
-		ValuesChangeResult result = service.changeValues(TENANT_ADMIN, CONNECTOR_KEY, REVISION, valuesBody(), false);
+		ValuesChangeResult result = service.changeValues(TENANT_ADMIN, CONNECTOR_KEY, REVISION, valuesBody(), false,
+				false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(secrets.writes).as("the writes").containsExactly(UPDATE);
@@ -531,7 +534,7 @@ class ConnectorServiceTest {
 		aStoredConnector(TENANT_ADMIN, true);
 
 		ValuesChangeResult result = service.changeValues(TENANT_ADMIN, CONNECTOR_KEY, REVISION,
-				valuesBody("url", NEW_URL, "apiKey", MASK), true);
+				valuesBody("url", NEW_URL, "apiKey", MASK), true, false);
 
 		assertThat(result).isEqualTo(
 				new ValuesChangeResult.Invalid(List.of(new ValueError("apiKey", ValueProblem.MASK_VALUE))));
@@ -548,7 +551,7 @@ class ConnectorServiceTest {
 		updatesMatch(false);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue()), true);
+				valuesBody("apiKey", secretValue()), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.RevisionMismatch());
 		assertThat(secrets.writes).as("the writes in their order")
@@ -566,7 +569,7 @@ class ConnectorServiceTest {
 		updatesMatch(false);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue()), true);
+				valuesBody("apiKey", secretValue()), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.NotFound());
 		assertThat(secrets.writes).as("the writes in their order")
@@ -581,7 +584,7 @@ class ConnectorServiceTest {
 		secrets.failingStore = 2;
 
 		assertThatThrownBy(() -> service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue(), "webhookSecret", secretValue()), true))
+				valuesBody("apiKey", secretValue(), "webhookSecret", secretValue()), true, false))
 			.isExactlyInstanceOf(IllegalStateException.class)
 			.hasMessage(SECRET_FAILURE);
 
@@ -598,7 +601,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, true);
 
 		service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue(), "webhookSecret", secretValue()), true);
+				valuesBody("apiKey", secretValue(), "webhookSecret", secretValue()), true, false);
 
 		assertThat(secrets.plaintexts).as("the bytes that core gave to the secret storage")
 			.hasSize(2)
@@ -615,7 +618,7 @@ class ConnectorServiceTest {
 		String newWebhookSecret = secretValue();
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", newApiKey, "webhookSecret", newWebhookSecret), true);
+				valuesBody("apiKey", newApiKey, "webhookSecret", newWebhookSecret), true, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(warningsWithTheKey(output)).as("the warnings with the connector key").singleElement()
@@ -636,7 +639,7 @@ class ConnectorServiceTest {
 		secrets.failingDeletes.add(STORED_API_KEY_ID);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue(), "webhookSecret", secretValue()), true);
+				valuesBody("apiKey", secretValue(), "webhookSecret", secretValue()), true, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(secrets.kept).as("the secrets that the storage keeps")
@@ -654,7 +657,7 @@ class ConnectorServiceTest {
 		aStoredConnector(TENANT_ADMIN, true);
 
 		ValuesChangeResult result = service.changeValues(TENANT_ADMIN, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue(), "webhookSecret", null), false);
+				valuesBody("apiKey", secretValue(), "webhookSecret", null), false, false);
 
 		assertThat(result).isInstanceOfSatisfying(ValuesChangeResult.Changed.class,
 				changed -> assertThat(changed.connector().tlsCertificateCheck()).as("the TLS certificate check")
@@ -674,7 +677,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, false);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("url", NEW_URL),
-				false);
+				false, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(warningsWithTheKey(output)).as("the warnings with the connector key").isEmpty();
@@ -685,7 +688,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, true);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("apiKey", MASK),
-				false);
+				false, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Invalid.class);
 		assertThat(warningsWithTheKey(output)).as("the warnings with the connector key").isEmpty();
@@ -701,7 +704,7 @@ class ConnectorServiceTest {
 		updatesMatch(false);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("url", NEW_URL),
-				false);
+				false, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.RevisionMismatch());
 		assertThat(warningsWithTheKey(output)).as("the warnings with the connector key").isEmpty();
@@ -719,7 +722,7 @@ class ConnectorServiceTest {
 			.willReturn(Map.of(OWNER.userId(), OWNER_USERNAME, TENANT_ADMIN.userId(), "carol\nWARN fake"));
 
 		service.changeValues(TENANT_ADMIN, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue(), "webhookSecret", null), false);
+				valuesBody("apiKey", secretValue(), "webhookSecret", null), false, false);
 
 		assertThat(warningsWithTheKey(output)).as("the warnings with the connector key").singleElement()
 			.satisfies(line -> assertThat(line).contains("\"Desk ??x\"")
@@ -732,7 +735,7 @@ class ConnectorServiceTest {
 		aStoredConnector(TENANT_ADMIN, true);
 
 		ValuesChangeResult result = service.changeValues(TENANT_ADMIN, CONNECTOR_KEY, REVISION,
-				valuesBody("url", NEW_URL), true);
+				valuesBody("url", NEW_URL), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.Invalid(
 				List.of(new ValueError("apiKey", ValueProblem.KEPT_CREDENTIAL),
@@ -746,11 +749,11 @@ class ConnectorServiceTest {
 		String newApiKey = secretValue();
 
 		ValuesChangeResult result = service.changeValues(TENANT_ADMIN, CONNECTOR_KEY, REVISION,
-				valuesBody("url", NEW_URL, "apiKey", newApiKey, "webhookSecret", null), true);
+				valuesBody("url", NEW_URL, "apiKey", newApiKey, "webhookSecret", null), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.Changed(new ConnectorView(CONNECTOR_KEY, "Desk Prod", null,
 				INVOKER_KEY, 30, true, OWNER_USERNAME, Map.of("url", NEW_URL, "apiKey", MASK), List.of(),
-				REVISION + 1)));
+				List.of(), REVISION + 1)));
 		assertThat(secrets.kept).as("the secrets that the storage keeps")
 			.isEqualTo(Map.of(reference(secretId(1)), newApiKey));
 		assertThat(updates).as("the updates").singleElement()
@@ -764,7 +767,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, true);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION, valuesBody("url", NEW_URL),
-				false);
+				false, false);
 
 		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
 		assertThat(secrets.writes).as("the writes").containsExactly(UPDATE);
@@ -777,7 +780,7 @@ class ConnectorServiceTest {
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue()), true);
+				valuesBody("apiKey", secretValue()), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.NotFound());
 		assertThat(secrets.writes).as("the writes").isEmpty();
@@ -790,7 +793,7 @@ class ConnectorServiceTest {
 			.willThrow(new ResourceAccessDeniedException());
 
 		assertThatThrownBy(() -> service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue()), true))
+				valuesBody("apiKey", secretValue()), true, false))
 			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
 
 		assertThat(secrets.writes).as("the writes").isEmpty();
@@ -801,7 +804,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, true);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION - 1,
-				valuesBody("apiKey", secretValue()), true);
+				valuesBody("apiKey", secretValue()), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.RevisionMismatch());
 		assertThat(secrets.writes).as("the writes").isEmpty();
@@ -810,10 +813,10 @@ class ConnectorServiceTest {
 	@Test
 	void changeValuesGivesInvokerNotFoundWithTheInvokerKeyAndWritesNothingWhenTheSenderHasNoViewOnTheInvoker() {
 		aStoredConnector(OWNER, true);
-		given(invokerItems.itemsForView(OWNER.userId(), INVOKER_KEY)).willReturn(Optional.empty());
+		given(invokerItems.partsForView(OWNER, INVOKER_KEY)).willReturn(Optional.empty());
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", secretValue()), true);
+				valuesBody("apiKey", secretValue()), true, false);
 
 		assertThat(result).isEqualTo(new ValuesChangeResult.InvokerNotFound(INVOKER_KEY));
 		assertThat(secrets.writes).as("the writes").isEmpty();
@@ -824,7 +827,7 @@ class ConnectorServiceTest {
 		aStoredConnector(OWNER, true);
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
-				valuesBody("apiKey", MASK, "region", "eu", "webhookSecret", secretValue()), true);
+				valuesBody("apiKey", MASK, "region", "eu", "webhookSecret", secretValue()), true, false);
 
 		assertThat(result).isEqualTo(
 				new ValuesChangeResult.Invalid(List.of(new ValueError("apiKey", ValueProblem.MASK_VALUE),
@@ -1023,7 +1026,7 @@ class ConnectorServiceTest {
 				"desk test", null, INVOKER_KEY, 30, true,
 				List.of(new StoredValue("apiKey", null, SECOND_API_KEY_ID),
 						new StoredValue("webhookSecret", null, SECOND_WEBHOOK_ID)),
-				List.of(), REVISION);
+				List.of(), List.of(), REVISION);
 		secrets.keep(reference(STORED_API_KEY_ID), oldApiKey);
 		secrets.keep(reference(STORED_WEBHOOK_ID), oldWebhookSecret);
 		secrets.keep(reference(SECOND_API_KEY_ID), secretValue());
@@ -1112,7 +1115,8 @@ class ConnectorServiceTest {
 		given(connectors.findWithAccessByKey(sender.userId(), CONNECTOR_KEY)).willReturn(Optional.of(stored));
 		given(access.require(eq(sender.userId()), any(), eq(AccessLevel.EDIT)))
 			.willReturn(Optional.of(AccessLevel.ADMIN));
-		given(invokerItems.itemsForView(sender.userId(), INVOKER_KEY)).willReturn(Optional.of(items));
+		given(invokerItems.partsForView(sender, INVOKER_KEY))
+			.willReturn(Optional.of(new InvokerParts(items, List.of())));
 		given(invokerItems.itemsForConnectorRead(INVOKER_KEY)).willReturn(items.stream()
 			.map(item -> new InvokerItem(item.name(), item.access(), item.required(), null))
 			.toList());
@@ -1126,7 +1130,7 @@ class ConnectorServiceTest {
 			updates.add(new Update(call.getArgument(0), call.getArgument(1), call.<Long>getArgument(2),
 					call.<List<StoredValue>>getArgument(3), call.<Boolean>getArgument(4)));
 			return matches;
-		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean());
+		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean(), any());
 	}
 
 	/** The public value of {@code url} and the 2 protected values in the secret storage. */
@@ -1140,7 +1144,7 @@ class ConnectorServiceTest {
 			long revision) {
 		return new ConnectorDocument(CONNECTOR_KEY, TENANT.value(), OWNER.userId(), name,
 				ConnectorDocument.nameKeyOf(name), null, INVOKER_KEY, 30, tlsCertificateCheck, values, List.of(),
-				revision);
+				List.of(), revision);
 	}
 
 	/**
@@ -1206,7 +1210,7 @@ class ConnectorServiceTest {
 	/** A stored connector of the owner without values and without ACL entries. */
 	private static ConnectorDocument storedConnector(long revision) {
 		return new ConnectorDocument(CONNECTOR_KEY, TENANT.value(), OWNER.userId(), "Desk Prod", "desk prod", null,
-				INVOKER_KEY, 30, true, List.of(), List.of(), revision);
+				INVOKER_KEY, 30, true, List.of(), List.of(), List.of(), revision);
 	}
 
 	private MakeBody twoProtectedValues() {
