@@ -1,5 +1,6 @@
 export { MasterPasswordDialog } from './ui/MasterPasswordDialog'
 export { MasterPasswordGate } from './ui/MasterPasswordGate'
+export { MasterPasswordUnlockContent, MASTER_PASSWORD_DIALOG_WIDTH } from './ui/MasterPasswordUnlockContent'
 export { useMasterPasswordStore } from './model/masterPasswordStore'
 export { useClearMasterPasswordOnSignOut } from './model/useClearMasterPasswordOnSignOut'
 export { masterPasswordApi, useCheckMasterPasswordMutation, useCheckMasterPasswordExistsQuery } from './api/masterPasswordApi'

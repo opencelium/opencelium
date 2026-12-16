@@ -1,5 +1,6 @@
 import { useGetActiveSubscriptionQuery } from '@entities/subscription/api/subscriptionApi'
 import type { ActiveSubscription } from '@entities/subscription/model/types'
+import { isUnlimitedOperations } from '@entities/subscription/model/operationLimit'
 
 export type SubscriptionIssue = 'noSubscription' | 'expired' | 'opsLimit'
 
@@ -12,7 +13,7 @@ export function resolveSubscriptionIssue(
         (subscription.endDate > 0 && subscription.endDate < Date.now())
     if (isExpired) return 'expired'
     const limit = subscription.totalOperationUsage + (subscription.extraOps ?? 0)
-    if (subscription.totalOperationUsage > 0 && subscription.currentOperationUsage >= limit) {
+    if (!isUnlimitedOperations(subscription.totalOperationUsage) && subscription.currentOperationUsage >= limit) {
         return 'opsLimit'
     }
     return null

@@ -519,6 +519,22 @@
   min-width: 476px;
 }
 
+/* The global source adds the path into the variable's value between the variable and the button. */
+.bodyLegacyGeneratorShellGlobal {
+  grid-template-columns: 64px minmax(220px, 1fr) minmax(150px, 200px) 26px;
+  min-width: 560px;
+}
+
+.bodyLegacyGeneratorShell .bodyLegacyWebhookSelect.ant-select {
+  min-width: 0;
+}
+
+.bodyLegacyGeneratorShell .bodyLegacyGlobalPath.ant-input {
+  height: 32px;
+  margin-inline-start: 8px;
+  border-radius: 8px;
+}
+
 .compactRadioGroup .ant-radio-wrapper::after {
   display: none;
 }

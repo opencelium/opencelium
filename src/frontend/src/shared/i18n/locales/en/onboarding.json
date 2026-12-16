@@ -162,7 +162,9 @@
       "openPage": "Go to license page",
       "servicePortalHint": "Need to buy extra operations or manage your license online? Visit the <1>OpenCelium Service Portal</1>.",
       "thisMonth": "This month",
-      "usage": "{{used}} of {{total}} API operations"
+      "usage": "{{used}} of {{total}} API operations",
+      "unlimited": "Unlimited",
+      "unlimitedUsage": "{{used}} API operations used this month. Your license has no monthly limit."
     }
   },
   "dashboard": {

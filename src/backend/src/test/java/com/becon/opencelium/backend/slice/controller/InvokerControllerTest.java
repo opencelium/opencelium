@@ -4,8 +4,10 @@ import static org.hamcrest.Matchers.containsString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -25,6 +27,8 @@ import com.becon.opencelium.backend.resource.connector.InvokerDTO;
 import com.becon.opencelium.backend.security.AuthenticationFilter;
 import com.becon.opencelium.backend.security.AuthorizationFilter;
 import com.becon.opencelium.backend.security.TotpAuthenticationFilter;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,7 +41,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Slice tests for the online-services gating in {@link InvokerController}.
+ * Slice tests for {@link InvokerController}: the online-services gating and the raw XML endpoint.
  *
  * When {@code opencelium.online-services.active} is false, the endpoints that
  * call remote services (invoker repository, Service Portal sync) must return
@@ -58,7 +62,7 @@ import org.springframework.test.web.servlet.MockMvc;
         )
 )
 @ActiveProfiles("test")
-@DisplayName("InvokerController — online-services gating")
+@DisplayName("InvokerController — slice")
 class InvokerControllerTest {
 
     @Autowired
@@ -159,5 +163,36 @@ class InvokerControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(invokerSyncService).forceSync("jira");
+    }
+
+    @Test
+    void getRawXmlReturnsTheStoredFileAsXmlWhenTheInvokerExists() throws Exception {
+        byte[] xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><invoker><name>jira</name></invoker>"
+                .getBytes(StandardCharsets.UTF_8);
+        when(invokerService.findRawXmlByName("jira")).thenReturn(Optional.of(xml));
+
+        mockMvc.perform(get("/invoker/{name}/xml", "jira"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_XML))
+                .andExpect(content().bytes(xml));
+    }
+
+    @Test
+    void getRawXmlReturnsTheStoredFileWhenTheClientAcceptsOnlyXml() throws Exception {
+        byte[] xml = "<invoker><name>jira</name></invoker>".getBytes(StandardCharsets.UTF_8);
+        when(invokerService.findRawXmlByName("jira")).thenReturn(Optional.of(xml));
+
+        mockMvc.perform(get("/invoker/{name}/xml", "jira").accept(MediaType.APPLICATION_XML))
+                .andExpect(status().isOk())
+                .andExpect(content().bytes(xml));
+    }
+
+    @Test
+    void getRawXmlReturnsNotFoundWhenNoInvokerDeclaresTheName() throws Exception {
+        when(invokerService.findRawXmlByName("unknown")).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/invoker/{name}/xml", "unknown"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error").value("INVOKER_NOT_FOUND"));
     }
 }

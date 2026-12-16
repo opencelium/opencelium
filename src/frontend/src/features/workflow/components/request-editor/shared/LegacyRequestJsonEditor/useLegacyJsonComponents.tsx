@@ -5,6 +5,7 @@ import { BodyWebhookReference } from '../../body-editor/BodyWebhookReference/Bod
 import { BodyGlobalReference } from '../../body-editor/BodyReferenceMenu/BodyGlobalReference';
 import { InlineBodyReferenceEditor } from '../../body-editor/InlineBodyReferenceEditor/InlineBodyReferenceEditor';
 import { extractWebhookValue, webhookSnippet } from '../../body-editor/bodyWebhook';
+import { mergeReferenceValue } from '../../body-editor/bodyValue';
 import { splitReferences } from '../../body-editor/bodyReference';
 import type { useRequestObjectEditor } from '../useRequestObjectEditor';
 import type { JsonGlobalComponent, LegacyRequestJsonEditorProps } from './LegacyRequestJsonEditor.types';
@@ -71,8 +72,10 @@ export function useLegacyJsonComponents({ messageProperty, source, readOnly,
 			onEdit={readOnly ? undefined : replaceWebhook}
 			onRemove={readOnly ? undefined : (webhook) => updateReferencedField((value) => removeWebhookSnippet(value, webhook))} /> }),
 		[editor.connection, editor.method, messageProperty, methodId, readOnly, replaceWebhook, updateReferencedField]);
+	// The vendored view asks `merge` how a picked reference joins the field's value; its own rule
+	// appended only to a value with a method reference, so a lone global was overwritten.
 	const referenceComponent = useMemo(() => ({ id: `${methodId}_${messageProperty}_reference`,
-		self: { current: {} }, getComponent: (params: Record<string, unknown>) => {
+		self: { current: {} }, merge: mergeReferenceValue, getComponent: (params: Record<string, unknown>) => {
 			if (!editor.connection) return null;
 			const meta = params.ReferenceComponent as { self?: { current?: unknown } } | undefined;
 			if (meta?.self) meta.self.current = true;

@@ -11,6 +11,7 @@ import { useI18n } from "@shared/i18n/hooks/useI18n";
 import type { DialogComponent } from "./Dialog.types";
 import { DialogFullscreenProvider } from "./DialogFullscreenContext";
 import { DialogHeaderSlotProvider } from "./DialogHeaderSlotContext";
+import { useFullscreenDialogMarker } from "./useFullscreenDialogMarker";
 
 export const MaterialDialog: DialogComponent = ({
   open,
@@ -34,6 +35,7 @@ export const MaterialDialog: DialogComponent = ({
   const [headerSlot, setHeaderSlot] = useState<HTMLSpanElement | null>(null);
   const isFullscreen = isMobile || maximized;
   const showMaximize = maximizable && !isMobile;
+  useFullscreenDialogMarker(open && isFullscreen);
   const sx = {
     ...(zIndex !== undefined ? { zIndex } : {}),
     ...(!isFullscreen && top !== undefined

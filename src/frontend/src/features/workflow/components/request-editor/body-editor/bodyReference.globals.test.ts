@@ -31,6 +31,13 @@ describe('global references next to method references in one field', () => {
 		expect(mergeReferenceValue(GLOBAL, METHOD)).toBe(`${GLOBAL};${METHOD}`);
 	});
 
+	it('appends a method reference to a lone global that has a path', () => {
+		const regional = "{{global.regions['eu-west'].url}}";
+		const all = '#C77E7E.(response).body.$.[*]';
+		expect(mergeReferenceValue(regional, all)).toBe(`${regional};${all}`);
+		expect(hasOnlyReferences(`${regional};${all}`)).toBe(true);
+	});
+
 	it('replaces a global with another global, since globals alone would be sent as text', () => {
 		expect(mergeReferenceValue(GLOBAL, '{{global.other}}')).toBe('{{global.other}}');
 	});

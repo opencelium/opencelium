@@ -11,7 +11,9 @@ const WEBHOOK_RE = /^\$\{[^}]+\}$/;
 export const describeWorkflowReference = (reference: string, labels: ReferenceSourceLabels): ReferenceChipContent => {
 	const value = reference.trim();
 	if (isGlobalReference(value)) {
-		return { color: GLOBAL_CHIP_COLOR, source: labels.global, path: parseGlobalReference(value)?.name ?? value };
+		// the path belongs on the chip: two operands of the same variable differ only by it
+		const global = parseGlobalReference(value);
+		return { color: GLOBAL_CHIP_COLOR, source: labels.global, path: global ? `${global.name}${global.path}` : value };
 	}
 	if (WEBHOOK_RE.test(value)) {
 		return { color: WEBHOOK_CHIP_COLOR, source: labels.webhook, path: extractWebhookValue(value).split(':')[0] };

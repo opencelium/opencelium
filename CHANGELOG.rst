@@ -2,6 +2,35 @@
 Changelog
 *********
 
+5.3.1
+========
+
+:Date: December 10, 2026
+
+Features
+--------
+* Paths into Global Variables — read a single field of a global variable, e.g. {{global.devices.new_devices[i].hostname}}, in conditions, loops, request bodies, headers and URLs
+* Edit API Definitions as XML — open an invoker's stored XML file from the API definition list, edit it and save it after a check
+* Master Password for Editing API Definitions — the edit wizard and Edit as XML ask for the master password first, when one is configured
+
+Fixes
+--------
+
+* Fix paged operations sending only the first request in workflows that use the default connector (OC-1703)
+* Keep paged operations, pagination, icon and category tags when an invoker is saved in the edit wizard (OC-1703)
+* Keep private and protected required data when an invoker is saved in the edit wizard, and show their real visibility (OC-1703)
+* Mark a global path that uses an iterator no surrounding loop has and block saving it (OC-1702, OC-1711)
+* Follow quoted keys and leave loop iterator references empty in the script playground (OC-1711)
+* Fix invoker XML from the edit wizard and download so saving an invoker no longer fails with 500 (OC-1713)
+* Allow saving invokers whose response is a list again, e.g. Zammad's UserList (OC-1702)
+* Allow sending a request without a body and show "No body" instead of {} in execution logs (OC-1705)
+* Keep the onboarding checklist from covering fullscreen dialogs (OC-1702)
+* Remove antd deprecation warnings logged by every input field (OC-1702)
+* Show the frontend version on the login page instead of a fixed 5.3 (OC-1502)
+* Show an XML tag icon for Edit as XML and a braces icon for Edit as JSON (OC-1715)
+* Upgrade i18next to 26.7.2 for security advisory GHSA-6jcc-5g8w-32mx (OC-1712)
+
+
 5.3
 ========
  

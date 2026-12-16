@@ -28,7 +28,9 @@
     "valid": "Valid",
     "invalid": "Invalid",
     "infinite": "∞",
-    "usageOf": "{{used}} / {{total}}"
+    "usageOf": "{{used}} / {{total}}",
+    "unlimited": "Unlimited",
+    "unlimitedUsage": "{{used}} API operations used this month. Your license has no monthly limit."
   },
   "banner": {
     "noSubscription": "No active license. Please activate one.",

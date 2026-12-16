@@ -6,7 +6,7 @@ import type { LegacyBodyReferenceGeneratorProps } from './LegacyBodyReferenceGen
 import { getReferenceMethods } from './legacyBodyReferenceGenerator.utils';
 import { parseEnhancementArg } from '../../utils/parseEnhancementArg';
 import { normalizeReferenceColor } from '../../../../utils/graph.referenceColors';
-import { buildGlobalReference, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
+import { buildGlobalReference, getStrayIterators, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
 
 export type GeneratorReferenceType = 'direct' | 'webhook' | 'global';
 
@@ -21,7 +21,8 @@ export function useLegacyBodyReferenceGenerator({
   const [methodId, setMethodId] = useState<string>();
   const [field, setField] = useState<string>();
   const [webhookValue, setWebhookValue] = useState<string>();
-  const [globalName, setGlobalName] = useState<string>();
+  const [globalReference, setGlobalReference] = useState('');
+  const [isGlobalPathPending, setIsGlobalPathPending] = useState(false);
   // Eligibility answers "what may this method read", which is a question about
   // a choice. A read-only generator is not offering one — it is displaying a
   // reference that already exists, and the method it names may well be one the
@@ -57,8 +58,10 @@ export function useLegacyBodyReferenceGenerator({
     setAppliedSeed(seed);
     const editedGlobal = value ? parseGlobalReference(value) : null;
     if (editedGlobal) {
+      // The chip being edited keeps its path: the controls start from the whole reference.
       setReferenceType('global');
-      setGlobalName(editedGlobal.name);
+      setGlobalReference(buildGlobalReference(editedGlobal.name, editedGlobal.path));
+      setIsGlobalPathPending(false);
     } else if (value && isWebhookSnippet(value)) {
       setReferenceType('webhook');
       setWebhookValue(extractWebhookValue(value));
@@ -80,6 +83,7 @@ export function useLegacyBodyReferenceGenerator({
     [connection, currentMethod]);
   const shellClassName = ['bodyLegacyGeneratorShell',
     referenceType !== 'direct' ? 'bodyLegacyGeneratorShellWebhook' : '',
+    referenceType === 'global' ? 'bodyLegacyGeneratorShellGlobal' : '',
     !showWebhookOption ? 'bodyLegacyGeneratorShellNoToggle' : '',
     !showMethod ? 'bodyLegacyGeneratorShellNoMethod' : '',
   ].filter(Boolean).join(' ');
@@ -121,10 +125,13 @@ export function useLegacyBodyReferenceGenerator({
     onApply(webhookSnippet(webhookValue));
     setWebhookValue(undefined);
   };
+  // A path through an iterator no loop around this method has would fail the run.
+  const canApplyGlobal = !!globalReference && !isGlobalPathPending
+    && getStrayIterators(globalReference, iterators).length === 0;
   const applyGlobal = () => {
-    if (!globalName) return;
-    onApply(buildGlobalReference(globalName));
-    setGlobalName(undefined);
+    if (!canApplyGlobal) return;
+    onApply(globalReference);
+    setGlobalReference('');
   };
 
   return {
@@ -132,7 +139,8 @@ export function useLegacyBodyReferenceGenerator({
      *  replaces them instead of asking them to clear themselves. */
     resetSeed: appliedSeed,
     referenceType, setReferenceType, responseType, methodId, field, setField: chooseField,
-    webhookValue, setWebhookValue, globalName, setGlobalName, applyGlobal, methods, selectedMethod,
+    webhookValue, setWebhookValue, globalReference, setGlobalReference, setIsGlobalPathPending, canApplyGlobal,
+    applyGlobal, methods, selectedMethod,
     iterators, shellClassName, selectMethod, selectResponseType, applyDirect, applyWebhook,
   };
 }

@@ -1,6 +1,7 @@
 import { ALL_COLORS } from '../constants/colors';
 import { MethodType } from '../types/connection';
 import { getMethodLabel, isHttpRequestNodeType } from '../utils/methodNodeTypes';
+import { readConfigBody } from '../utils/requestBody';
 import type { WorkflowNodeModel } from '../types/workflow.types';
 import {
 	buildPayloadData,
@@ -78,8 +79,8 @@ export const buildMethodPayload = (
 			method: config?.method ?? 'GET',
 			header: keepsWrappedReferences ? config?.headers ?? {}
 				: serializeHeaderReferences(config?.headers ?? {}, endpointArgs),
-			body: keepsWrappedReferences ? buildPayloadData(config?.body ?? {}, 'json', 'raw')
-				: serializePayloadData(config?.body, endpointArgs, config?.bodyFormat, config?.bodyData),
+			body: keepsWrappedReferences ? buildPayloadData(readConfigBody(config), 'json', 'raw')
+				: serializePayloadData(readConfigBody(config), endpointArgs, config?.bodyFormat, config?.bodyData),
 		},
 		...(response ? { response } : {}),
 	};

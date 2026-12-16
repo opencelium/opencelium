@@ -27,6 +27,9 @@ export const useWorkflowProblemText = () => {
 				return t('minimap.problems.unknownPath', { count: problem.count });
 			case 'invalid-path':
 				return t('minimap.problems.invalidPath', { count: problem.count });
+			case 'stray-iterator':
+				return t('minimap.problems.strayIterator', { count: problem.iterators.length,
+					iterators: problem.iterators.map((iterator) => `[${iterator}]`).join(', ') });
 			case 'operator-unconfigured':
 				return t(`minimap.problems.${problem.operator === 'if' ? 'ifUnconfigured' : 'loopUnconfigured'}`);
 			default: {

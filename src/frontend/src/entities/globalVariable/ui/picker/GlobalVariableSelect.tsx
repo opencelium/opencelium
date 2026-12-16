@@ -25,7 +25,8 @@ const previewOf = (item: PickerItem) => {
 
 type Props = {
     value?: string
-    onChange: (name: string) => void
+    /** `item` is the picked variable as the picker lists it, e.g. to tell a script apart. */
+    onChange: (name: string, item?: PickerItem) => void
     popupZIndex?: number
     disabled?: boolean
     className?: string
@@ -69,7 +70,7 @@ export function GlobalVariableSelect({ value, onChange, popupZIndex, disabled, c
     return (
         <Select
             value={value}
-            onChange={onChange}
+            onChange={(name: string) => onChange(name, items.find((item) => item.name === name))}
             options={options}
             loading={isLoading}
             disabled={disabled}

@@ -654,6 +654,22 @@ public class InvokerServiceImp implements InvokerService {
                 .orElseThrow(() -> new RuntimeException("Invoker '" + invokerName + "' not found."));
     }
 
+    @Override
+    public Optional<byte[]> findRawXmlByName(String invokerName) {
+        if (invokerName == null || invokerName.isBlank()) {
+            return Optional.empty();
+        }
+        return findInvokerFile(invokerName).map(InvokerServiceImp::readInvokerFile);
+    }
+
+    private static byte[] readInvokerFile(File file) {
+        try {
+            return Files.readAllBytes(file.toPath());
+        } catch (IOException e) {
+            throw new StorageException("Failed to read invoker file '" + file.getName() + "'", e);
+        }
+    }
+
     private Optional<File> findInvokerFile(String invokerName) {
         File[] files = filePath.toFile().listFiles((dir, name) -> name.endsWith(".xml"));
         if (files == null) {

@@ -57,8 +57,7 @@ import { ResponseTypeSelect } from '../reference-source/ResponseTypeSelect';
 import { useGlobalPickerScope } from '@entities/globalVariable/ui/picker/globalPicker';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import { Loading } from '@shared/ui/primitives/Loading/Loading';
-import { GlobalVariableSelect } from '@entities/globalVariable/ui/picker/GlobalVariableSelect';
-import { buildGlobalReference, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
+import { GlobalReferenceInput } from '../reference-source/GlobalReferenceInput';
 import { CopyButton } from '@shared/ui/actions/CopyButton';
 import { DeleteIconButton } from '@shared/ui/actions/DeleteIconButton';
 import { MethodColorDot } from '../MethodColorDot/MethodColorDot';
@@ -410,11 +409,15 @@ function ConditionValueInput({
 		return (
 			<div className="conditionValueInput conditionValueInputWebhook">
 				<ReferenceSourceSelect value={source} sources={sources} popupZIndex={popupZIndex ?? 13010} testId={`workflow-condition-source-${side}`} onChange={setSource} />
-				<GlobalVariableSelect
-					value={parseGlobalReference(fieldValue)?.name}
+				<GlobalReferenceInput
+					value={fieldValue}
+					iterators={iterators}
 					popupZIndex={popupZIndex}
-					testId={`workflow-condition-global-${side}`}
-					onChange={(name) => onChange({ [fieldKey]: buildGlobalReference(name) })}
+					selectTestId={`workflow-condition-global-${side}`}
+					pathTestId={`workflow-condition-global-path-${side}`}
+					selectClassName="conditionGlobalSelect"
+					pathClassName="conditionGlobalPath"
+					onChange={(reference) => onChange({ [fieldKey]: reference })}
 				/>
 			</div>
 		);
@@ -976,7 +979,7 @@ export function ConditionBuilderDialog({
 					data-testid="workflow-condition-save"
 					onClick={() => {
 						if (!node) return;
-						const result = validateConditionTreeWithErrors(tree, operatorType);
+						const result = validateConditionTreeWithErrors(tree, operatorType, iterators);
 						setTree(result.tree);
 						if (!result.isValid) return;
 						onSave(node.id, buildConditionConfig(operatorType, result.tree, loopIterator));

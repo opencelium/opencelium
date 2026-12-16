@@ -1,0 +1,30 @@
+.requestBodyFrame {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+
+.requestBodyToolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+.requestBodyToolbarHint {
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+
+.requestBodyContent {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.requestBodyContent > .ant-empty {
+  margin: auto;
+}

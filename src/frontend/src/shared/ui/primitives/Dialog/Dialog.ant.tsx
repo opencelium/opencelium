@@ -6,6 +6,7 @@ import { useI18n } from "@shared/i18n/hooks/useI18n";
 import type { DialogComponent } from "./Dialog.types";
 import { DialogFullscreenProvider } from "./DialogFullscreenContext";
 import { DialogHeaderSlotProvider } from "./DialogHeaderSlotContext";
+import { useFullscreenDialogMarker } from "./useFullscreenDialogMarker";
 import "./dialog.ant.css";
 
 export const AntDialog: DialogComponent = ({
@@ -31,6 +32,7 @@ export const AntDialog: DialogComponent = ({
   // On mobile the dialog is always fullscreen and the toggle is hidden.
   const isFullscreen = isMobile || maximized;
   const showMaximize = maximizable && !isMobile;
+  useFullscreenDialogMarker(open && isFullscreen);
   const hasViewportBoundedWizard = testId === "invoker-create-dialog";
 
   return (

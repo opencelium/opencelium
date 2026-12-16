@@ -11,10 +11,12 @@ const MIN_HEIGHT = 80;
 export function ResizableJsonView({
   storageKey,
   value,
+  emptyText,
   isFullHeight = false,
 }: {
   storageKey: string;
   value: string;
+  emptyText?: string;
   isFullHeight?: boolean;
 }) {
   const { heights, setHeight } = useMethodDetailViewState();
@@ -49,7 +51,7 @@ export function ResizableJsonView({
         borderRadius: 6,
       }}
     >
-      <JsonStringView value={value} bare />
+      <JsonStringView value={value} emptyText={emptyText} bare />
     </div>
   );
 }

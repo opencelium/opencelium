@@ -41,6 +41,11 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             updateWithoutMasterPassword: string
             masterPasswordNotConfigured: string
         }
+        masterPasswordGate: {
+            dialogTitle: string
+            editRequired: string
+            notConfigured: string
+        }
         errorBoundary: {
             retry: string
             reload: string
@@ -64,6 +69,7 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             goBack: string
             goHome: string
             entity: string
+            entityIncomplete: string
         }
         onlineFeature: {
             offline: string
@@ -220,6 +226,9 @@ export interface I18nSchema extends MetaSchema, DashboardSchema, AuthSchema {
             label: string
             gotIt: string
             workflowTemplateJsonEdit: {
+                description: string
+            }
+            invokerXmlEdit: {
                 description: string
             }
             enhancementScriptSandbox: {

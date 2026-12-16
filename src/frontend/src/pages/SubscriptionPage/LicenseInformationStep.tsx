@@ -3,9 +3,11 @@ import {Loading} from "@shared/ui/primitives/Loading/Loading.tsx";
 import { Typography } from '@shared/ui/primitives/Typography'
 import { useI18n } from '@shared/i18n/hooks/useI18n'
 import { useGetActiveSubscriptionQuery } from '@entities/subscription/api/subscriptionApi'
+import { isUnlimitedOperations } from '@entities/subscription/model/operationLimit'
 import {
     formatCompactNumber,
     formatDate,
+    formatNumber,
     formatPeriod,
 } from '@pages/SubscriptionPage/formatters'
 import { UsageBar } from '@pages/SubscriptionPage/UsageBar'
@@ -38,6 +40,8 @@ export const LicenseInformationStep: React.FC = () => {
                 <Loading />
             </div>
         )
+
+    const unlimited = !!data && isUnlimitedOperations(data.totalOperationUsage)
 
     return (
         <div>
@@ -73,7 +77,9 @@ export const LicenseInformationStep: React.FC = () => {
                         </Typography>
                         <div style={valueWrap}>
                             <Typography>
-                                {formatCompactNumber(data.totalOperationUsage, lang)}
+                                {unlimited
+                                    ? t('subscription.license.unlimited' as never)
+                                    : formatCompactNumber(data.totalOperationUsage, lang)}
                             </Typography>
                         </div>
 
@@ -115,11 +121,21 @@ export const LicenseInformationStep: React.FC = () => {
                         )}
                     </div>
 
-                    <UsageBar
-                        used={data.currentOperationUsage}
-                        total={data.totalOperationUsage}
-                        lang={lang}
-                    />
+                    {unlimited ? (
+                        <div style={{ marginTop: 32 }} data-testid="license-unlimited-usage">
+                            <Typography>
+                                {t('subscription.license.unlimitedUsage' as never, {
+                                    used: formatNumber(data.currentOperationUsage, lang),
+                                } as never)}
+                            </Typography>
+                        </div>
+                    ) : (
+                        <UsageBar
+                            used={data.currentOperationUsage}
+                            total={data.totalOperationUsage}
+                            lang={lang}
+                        />
+                    )}
                 </>
             )}
         </div>

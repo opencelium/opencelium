@@ -1,6 +1,8 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { entityRegistry } from "@/engine/entity/EntityRegistry.ts";
 import { EntityWizard } from "@/engine/entity/runtime/EntityWizard.tsx";
+import { useWizardInitialValues } from './useWizardInitialValues';
+import { WizardRecordFallback } from './WizardRecordFallback';
 
 interface Props {
     entityName: string;
@@ -16,16 +18,15 @@ export const GenericViewWizard: React.FC<Props> =
     }) => {
     const entity = entityRegistry.get(entityName);
 
-    const initialValues = useMemo(() => {
-        if (!initialRecord || !entity.api) return undefined;
-        return entity.api.mapToForm ? entity.api.mapToForm(initialRecord) : initialRecord;
-    }, [initialRecord, entity]);
+    const values = useWizardInitialValues(entity, initialRecord);
+    if (values.status !== 'ready') return <WizardRecordFallback state={values} />;
+
     return (
         <EntityWizard
             readOnly={true}
             entityName={entityName}
             mode="view"
-            initialValues={initialValues}
+            initialValues={values.initialValues}
             header={entity.wizard.modes?.view?.header || `${entity.name}: ${identifier}`}
             subheader={entity.wizard.modes?.view?.subheader}
         />

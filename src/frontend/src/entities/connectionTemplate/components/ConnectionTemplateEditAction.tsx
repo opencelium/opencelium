@@ -65,7 +65,7 @@ export const ConnectionTemplateEditAction: React.FC<Props> = ({ row, rowId, isFi
     const tooltip = tEntities('connection-template.list.edit.tooltip')
     const button = (
         <IconButton
-            iconProps={{ name: 'edit', color: 'primary', size: 15 }}
+            iconProps={{ name: 'json', color: 'primary', size: 15 }}
             type={'text'}
             size={'xs'}
             loading={isLoading}

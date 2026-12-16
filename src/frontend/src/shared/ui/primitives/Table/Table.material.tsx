@@ -152,7 +152,7 @@ export const MaterialTable = ({
                             onClick={
                                 clickable
                                     ? (e) => {
-                                          if (isRowClickIgnored(e.target)) return;
+                                          if (isRowClickIgnored(e.target, e.currentTarget)) return;
                                           onRowClick(row.original);
                                       }
                                     : undefined

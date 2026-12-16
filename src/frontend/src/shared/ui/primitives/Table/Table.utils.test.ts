@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { truncateCellText } from './Table.utils';
+import { isRowClickIgnored, truncateCellText } from './Table.utils';
 
 const MAX_WORD_LENGTH = 50;
 const MAX_TEXT_LENGTH = 150;
@@ -41,5 +41,34 @@ describe('truncateCellText', () => {
 
     it('handles empty text', () => {
         expect(truncateCellText('')).toBe('');
+    });
+});
+
+describe('isRowClickIgnored', () => {
+    const buildRow = () => {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        const button = document.createElement('button');
+        cell.append(button);
+        row.append(cell);
+        document.body.append(row);
+        return { row, cell, button };
+    };
+
+    it('lets a click on plain cell content open the row', () => {
+        const { row, cell } = buildRow();
+        expect(isRowClickIgnored(cell, row)).toBe(false);
+    });
+
+    it('ignores clicks on in-row controls', () => {
+        const { row, button } = buildRow();
+        expect(isRowClickIgnored(button, row)).toBe(true);
+    });
+
+    it('ignores a click from a dialog portal that only bubbles through the row in React', () => {
+        const { row } = buildRow();
+        const dialogLine = document.createElement('div');
+        document.body.append(dialogLine);
+        expect(isRowClickIgnored(dialogLine, row)).toBe(true);
     });
 });

@@ -1,5 +1,5 @@
 import type { GlobalVariable, JsonValue, ScriptParameter } from '@entities/globalVariable/model/types';
-import { parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
+import { globalPathIterators, parseGlobalReference } from '@entities/globalVariable/lib/globalReference';
 import { emptyInput, type InputValue } from './playgroundInputs';
 import { resolveGlobalPath } from './playgroundScriptCalls';
 
@@ -33,11 +33,12 @@ export const globalOfReference = (reference: string, globals: PlaygroundGlobal[]
 };
 
 // The prefilled input of a reference: the current value at its path for a global, nothing for a
-// secret or a method reference, which has no value outside a run.
+// secret, a method reference or a path through a loop iterator, which have no value outside a run.
 export function initialReferenceInput(reference: string, globals: PlaygroundGlobal[]): InputValue {
 	const parsed = parseGlobalReference(reference);
 	const global = globalOfReference(reference, globals);
-	if (!parsed || global?.kind !== 'value' || global.isSecret) return emptyInput;
+	if (!parsed || global?.kind !== 'value' || global.isSecret
+		|| globalPathIterators(parsed.path).length > 0) return emptyInput;
 	return { mode: 'json', text: JSON.stringify(resolveGlobalPath(global.value, parsed.path), null, 2) };
 }
 

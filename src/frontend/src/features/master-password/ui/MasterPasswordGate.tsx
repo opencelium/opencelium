@@ -12,6 +12,11 @@ type MasterPasswordGateProps = {
     info?: { title: string; content: string }
     /** Inline placement inside a panel: no reserved height, tight padding. */
     isCompact?: boolean
+    /**
+     * Shown instead of `children` when no master password is configured on the backend.
+     * Leave it out to render `children` in that case (nothing to unlock).
+     */
+    notConfigured?: React.ReactNode
 }
 
 /**
@@ -21,9 +26,10 @@ type MasterPasswordGateProps = {
  *
  * The unlock prompt itself only appears when a master password is actually
  * configured on the backend — if none exists, there is nothing to unlock, so
- * `children` render directly.
+ * `children` render directly, unless `notConfigured` is given: then that is shown
+ * instead, for views that must not open without a master password.
  */
-export const MasterPasswordGate: React.FC<MasterPasswordGateProps> = ({ children, title, label, info, isCompact }) => {
+export const MasterPasswordGate: React.FC<MasterPasswordGateProps> = ({ children, title, label, info, isCompact, notConfigured }) => {
     const { masterPassword } = useMasterPasswordStore()
     const [existsState, setExistsState] = useState<'loading' | boolean>('loading')
 
@@ -53,7 +59,7 @@ export const MasterPasswordGate: React.FC<MasterPasswordGateProps> = ({ children
     }
 
     if (existsState === false) {
-        return <>{children}</>
+        return <>{notConfigured ?? children}</>
     }
 
     return (

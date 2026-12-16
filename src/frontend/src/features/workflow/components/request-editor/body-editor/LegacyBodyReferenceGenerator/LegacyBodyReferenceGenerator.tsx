@@ -4,10 +4,10 @@ import { LegacyWebhookReferenceSelect } from '../LegacyWebhookReferenceSelect/Le
 import { DEFAULT_POPUP_Z_INDEX, LegacyResponseFieldSelect } from '../LegacyResponseFieldSelect/LegacyResponseFieldSelect';
 import { Tooltip } from '@shared/ui/primitives/Tooltip';
 import { useI18n } from '@shared/i18n/hooks/useI18n';
-import { GlobalVariableSelect } from '@entities/globalVariable/ui/picker/GlobalVariableSelect';
 import { useGlobalPickerScope } from '@entities/globalVariable/ui/picker/globalPicker';
 import type { LegacyBodyReferenceGeneratorProps } from './LegacyBodyReferenceGenerator.types';
 import { ReferenceSourceSelect } from '../../../reference-source/ReferenceSourceSelect';
+import { GlobalReferenceInput } from '../../../reference-source/GlobalReferenceInput';
 import { ResponseTypeSelect } from '../../../reference-source/ResponseTypeSelect';
 import { RESPONSE_PART_LETTER } from '../../../reference-source/referenceSource.types';
 import { ReferenceMethodSelect } from '../../../method-select/ReferenceMethodSelect';
@@ -86,15 +86,18 @@ export function LegacyBodyReferenceGenerator({ connection, currentMethod, onAppl
         </>
       ) : state.referenceType === 'global' ? (
         <>
-          <GlobalVariableSelect value={state.globalName} onChange={state.setGlobalName} canPickScripts={canPickScripts}
-            popupZIndex={popupZIndex} className='bodyLegacyWebhookSelect' size='large' testId='workflow-reference-global-select' />
+          <GlobalReferenceInput value={state.globalReference} iterators={state.iterators} canPickScripts={canPickScripts}
+            popupZIndex={popupZIndex} size='large' selectClassName='bodyLegacyWebhookSelect'
+            pathClassName='bodyLegacyGlobalPath' selectTestId='workflow-reference-global-select'
+            pathTestId='workflow-reference-global-path' onChange={state.setGlobalReference}
+            onPendingChange={state.setIsGlobalPathPending} onSubmit={state.applyGlobal} />
           <Tooltip content={t('references.addReference')} zIndex={tooltipZIndex}>
             <Button
               type='text'
               className='bodyLegacyGeneratorAction'
               data-testid='workflow-reference-apply'
               icon={<PlusOutlined />}
-              disabled={!state.globalName} onClick={state.applyGlobal}
+              disabled={!state.canApplyGlobal} onClick={state.applyGlobal}
             />
           </Tooltip>
         </>

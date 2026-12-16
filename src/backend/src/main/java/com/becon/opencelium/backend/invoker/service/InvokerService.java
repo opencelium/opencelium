@@ -28,12 +28,21 @@ import java.io.InputStream;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public interface InvokerService {
 
     FunctionInvoker getTestFunction(String invokerName);
     FunctionInvoker getAuthFunction(String invokerName);
     File findFileByInvokerName(String invokerName);
+
+    /**
+     * Reads the invoker file that declares the given name, byte for byte, as it is stored on disk.
+     * The name is matched against the file's {@code /invoker/name} node, never used as a path.
+     *
+     * @return the file content, or empty if no stored file declares that name
+     */
+    Optional<byte[]> findRawXmlByName(String invokerName);
     Invoker findByName(String name);
     boolean existsByName(String name);
     List<Invoker> findAll();

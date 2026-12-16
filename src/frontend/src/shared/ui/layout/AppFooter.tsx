@@ -16,7 +16,8 @@ const GIT_URL = 'https://github.com/opencelium';
 const SERVICE_PORTAL_URL = 'https://service.opencelium.io/login';
 // Stands in only where the running version can't be asked for: the login page,
 // which renders this footer while `/assistant/oc/version` still requires auth.
-const FALLBACK_APP_VERSION = '5.3';
+// Comes from package.json at build time (vite.config.ts `define`).
+const BUILD_APP_VERSION = __APP_VERSION__;
 // The onboarding checklist pill docks fixed at the viewport's bottom-right
 // (ONBOARDING_Z_INDEX.checklist = 20300, see @features/onboarding/model/types.ts)
 // — the same corner these tooltips pop up from. Without this, the pill's
@@ -35,7 +36,7 @@ export const AppFooter = ({ hasBorder = true, leadingSlot }: AppFooterProps) => 
     const { isMobile } = useBreakpoints();
     const { data: appVersion } = useGetAppVersionQuery(undefined, { skip: !isAuthenticated });
     const year = new Date().getFullYear();
-    const version = appVersion?.version?.trim() || FALLBACK_APP_VERSION;
+    const version = appVersion?.version?.trim() || BUILD_APP_VERSION;
 
     const links: { icon: IconName; url: string; label: string; testId: string }[] = [
         { icon: 'docs', url: docsUrl(''), label: t('footer.docsLink'), testId: 'footer-docs-link' },

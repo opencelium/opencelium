@@ -86,6 +86,31 @@
 	width: 180px;
 }
 
+/* Variable and path together take the 390px of a constant or webhook operand, whatever the
+   variable's value preview is long: the picker would otherwise grow with the selected value. */
+.conditionGlobalSelect.ant-select {
+	flex: 0 0 220px;
+	width: 220px;
+}
+
+/* The label is an inline-flex row (badge, name, preview): capped, the preview ends in an ellipsis. */
+.conditionGlobalSelect .ant-select-content > span[title] {
+	max-width: 100%;
+	overflow: hidden;
+}
+
+.conditionGlobalSelect .ant-select-content > span[title] > :not(:last-child) {
+	flex-shrink: 0;
+}
+
+.conditionGlobalPath {
+	flex: 0 1 164px;
+	width: auto;
+	min-width: 110px;
+	height: 32px;
+	border-radius: 8px;
+}
+
 .conditionFieldSelect {
 	width: 170px;
 }

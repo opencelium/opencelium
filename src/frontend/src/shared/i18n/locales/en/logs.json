@@ -59,5 +59,9 @@
     "writeCount": "{{count}} writes combined",
     "snapshot": "Values read at start ({{count}})",
     "valueOmitted": "value not logged ({{bytes}} bytes)"
+  },
+  "emptyValue": {
+    "body": "No body",
+    "headers": "No headers"
   }
 }

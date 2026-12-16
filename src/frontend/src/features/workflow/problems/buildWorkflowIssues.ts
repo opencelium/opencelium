@@ -4,6 +4,7 @@ import { buildBindingGraph } from '../lens/buildBindingGraph';
 import type { WorkflowEdgeModel, WorkflowNodeModel } from '../types/workflow.types';
 import { countInvalidReferencePaths } from './invalidReferencePaths';
 import { countUnknownReferencePaths } from './unknownReferencePaths';
+import { findStrayGlobalIterators } from '../utils/graph.iteratorScope';
 import { collectWorkflowIssues, dropEchoedValidation, type WorkflowProblem } from './workflowProblems';
 
 type Params = {
@@ -21,5 +22,6 @@ export const buildWorkflowIssues = ({ nodes, edges, fieldBindings, liveHealth, d
 	const bindingGraph = buildBindingGraph(nodes, edges, fieldBindings);
 	return dropEchoedValidation(collectWorkflowIssues({ nodes, bindingGraph, liveHealth,
 		unknownPaths: countUnknownReferencePaths(nodes, bindingGraph),
-		invalidPaths: countInvalidReferencePaths(jsonPathEnvironment, nodes, fieldBindings) }), describe);
+		invalidPaths: countInvalidReferencePaths(jsonPathEnvironment, nodes, fieldBindings),
+		strayIterators: findStrayGlobalIterators(nodes, edges, fieldBindings as unknown[] | undefined) }), describe);
 };

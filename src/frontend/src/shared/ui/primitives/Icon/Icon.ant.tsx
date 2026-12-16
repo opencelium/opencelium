@@ -1,6 +1,6 @@
 import { GlobalVariableGlyph } from './custom/GlobalVariableGlyph';
 import React from 'react';
-import { LuScan, LuFlaskConical, LuPackage } from 'react-icons/lu';
+import { LuScan, LuFlaskConical, LuPackage, LuCodeXml, LuBraces } from 'react-icons/lu';
 import {
     HolderOutlined,
     MinusOutlined,
@@ -150,6 +150,8 @@ const iconMap = {
     'check-circle': CheckCircleOutlined,
     clock: ClockCircleOutlined,
     code: CodeOutlined,
+    xml: LuCodeXml,
+    json: LuBraces,
     cloud: CloudOutlined,
     package: LuPackage,
     'external-link': ExportOutlined,

@@ -613,7 +613,10 @@
     "constant": "Constant",
     "selectMethodFirst": "Select method first",
     "selectConnector": "Select connector...",
-    "noPreviousMethods": "No previous methods"
+    "noPreviousMethods": "No previous methods",
+    "globalPath": "Path, e.g. .new_devices[i].hostname",
+    "globalPathHint": "Optional path into the value of the variable: .field, [0], ['key'], [i] for the iterator of a surrounding loop and [k]~ for the current part of a split.",
+    "globalPathStrayIterator": "{{iterators}} is not the iterator of a loop around this step, so a run cannot fill it in. A loop cannot use its own iterator in its source."
   },
   "conditionBuilder": {
     "dialogTitleIf": "IF Condition",
@@ -1098,7 +1101,9 @@
       "unknownPath": "{{count}} field links read a field the method's response does not declare",
       "unknownPath_one": "{{count}} field link reads a field the method's response does not declare",
       "invalidPath": "{{count}} references have a path that is not valid JsonPath",
-      "invalidPath_one": "{{count}} reference has a path that is not valid JsonPath"
+      "invalidPath_one": "{{count}} reference has a path that is not valid JsonPath",
+      "strayIterator": "Global references use {{iterators}}, which are not iterators of a loop around this step, so a run cannot fill them in",
+      "strayIterator_one": "Global reference uses {{iterators}}, which is not the iterator of a loop around this step, so a run cannot fill it in"
     },
     "showDetails": "Show error details",
     "hideDetails": "Hide error details"
@@ -1265,7 +1270,9 @@
         "xml": "XML",
         "urlencoded": "x-www-form-urlencoded"
       },
-      "lastValidSent": "The last valid body is sent."
+      "lastValidSent": "The last valid body is sent.",
+      "emptyObject": "Sends an empty JSON object: {}",
+      "emptyBody": "The body is empty."
     },
     "response": {
       "title": "Response",
@@ -1686,5 +1693,16 @@
     "queue": "Runs one at a time: a second start waits until the running one ends (because of {{names}}).",
     "refuse": "Runs one at a time: a second start is refused (because of {{names}}).",
     "hint": "Set by the busy policy of these mutable global variables, not by the workflow."
+  },
+  "requestBody": {
+    "label": "Request body",
+    "none": "No body",
+    "body": "Body",
+    "noneNote": "This request is sent without a body.",
+    "noneHint": "Choose Body to send fields, or an empty JSON object {} if the API expects one.",
+    "removeConfirm": {
+      "title": "Send the request without a body?",
+      "message": "The body fields, and the references in them, are removed from this step."
+    }
   }
 }

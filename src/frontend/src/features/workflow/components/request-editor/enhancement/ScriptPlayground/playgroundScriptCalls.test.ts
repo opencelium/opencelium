@@ -68,4 +68,21 @@ describe('ref() and set() in the playground', () => {
 		expect(initialReferenceInput(method.reference, globals).text).toBe('');
 		expect(resolveGlobalPath({ a: [1] }, '.a[3]')).toBeNull();
 	});
+
+	it('walks quoted keys and leaves a loop iterator to the run', () => {
+		const regions = { url: 'wrong', 'eu-west': { url: 'eu' }, list: [{ host: 'a' }] };
+		expect(resolveGlobalPath(regions, "['eu-west'].url")).toBe('eu');
+		expect(resolveGlobalPath(regions, '["eu-west"].url')).toBe('eu');
+		expect(resolveGlobalPath(regions, '.list[i].host')).toBeNull();
+		expect(resolveGlobalPath({ csv: 'a,b' }, '.csv[k]~')).toBeNull();
+
+		const globals: PlaygroundGlobal[] = [{ kind: 'value', name: 'regions', value: regions, isSecret: false }];
+		const [quoted, iterated, loopKey, splitPart] = findScriptRefs("ref(\"{{global.regions['eu-west'].url}}\"); "
+			+ "ref(\"{{global.regions.list[i].host}}\"); ref(\"{{global.regions['j'].url}}\"); ref(\"{{global.regions[k]~}}\");");
+		expect(initialReferenceInput(quoted.reference, globals)).toEqual({ mode: 'json', text: '"eu"' });
+		// a run fills these in; a quoted single letter is a for-in key wherever the loops are unknown
+		expect(initialReferenceInput(iterated.reference, globals).text).toBe('');
+		expect(initialReferenceInput(loopKey.reference, globals).text).toBe('');
+		expect(initialReferenceInput(splitPart.reference, globals).text).toBe('');
+	});
 });

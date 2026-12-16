@@ -6,6 +6,7 @@ import type { ConditionChild, ConditionGroup, ConditionGroupProperties,
 import { createConditionId } from '../components/condition-builder/conditionTreeFactory';
 import { initialNodes } from '../data/initialGraph';
 import { OFFSETS, TITLES } from '../utils/graph.constants';
+import { toConfigBody } from '../utils/requestBody';
 import type { IndexedWorkflowEntry } from './connectionMapper.types';
 
 type LegacyConditionNode = {
@@ -79,7 +80,7 @@ const methodConfig = (method: any): WorkflowMethodConfig => ({
 	headers: method?.request?.header ?? {}, queryParams: method?.request?.queryParams ?? [],
 	endpointArgs: method?.request?.endpointArgs ?? {},
 	bodyFormat: method?.request?.body?.format ?? 'json',
-	bodyData: method?.request?.body?.data ?? 'raw', body: method?.request?.body?.fields ?? {},
+	bodyData: method?.request?.body?.data ?? 'raw', body: toConfigBody(method?.request?.body),
 	response: method?.response,
 });
 

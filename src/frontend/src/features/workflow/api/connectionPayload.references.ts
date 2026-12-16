@@ -9,7 +9,8 @@ export const buildPayloadData = (body: unknown, format = 'json', data = 'raw') =
 	type: Array.isArray(body) ? 'array' : 'object',
 	format,
 	data,
-	fields: body ?? {},
+	// null stays null: it is how a request without a body is stored
+	fields: body === undefined ? {} : body,
 });
 
 const normalizePayloadData = (body: unknown, format = 'json', data = 'raw') => {
