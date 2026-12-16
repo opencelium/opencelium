@@ -1,16 +1,30 @@
 package io.opencelium.execution.request;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
+import java.net.http.HttpConnectTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.common.Notifier;
+import com.github.tomakehurst.wiremock.http.Fault;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.client.ResourceAccessException;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -120,6 +134,79 @@ class RequestClientLimitsTest {
 				"the send must end at the time limit, before the headers");
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, null), outcome);
+	}
+
+	/**
+	 * The server sends the status, the headers with {@code Content-Length: 100} and 1 byte of the body, and then keeps
+	 * the connection open without a byte more. The read of the body waits for a byte that never comes, so only the end
+	 * of the time limit can end it. The server is a plain socket, because WireMock sends no part of a body without the
+	 * rest of it.
+	 */
+	@Test
+	void sendGivesTimeoutWithTheStatusCodeAndEndsAtTheTimeLimitWhenTheBodyStopsAfterTheFirstByte() throws IOException {
+		CountDownLatch testEnded = new CountDownLatch(1);
+		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+				ExecutorService serverThread = Executors.newVirtualThreadPerTaskExecutor()) {
+			// A send that makes no connection must not leave the server in its accept, which the close waits for.
+			server.setSoTimeout(Math.toIntExact(LONGEST_SEND.toMillis()));
+			serverThread.submit(() -> answerWithTheFirstByteOnly(server, testEnded));
+			String url = "http://127.0.0.1:" + server.getLocalPort();
+			try {
+				RequestOutcome outcome = assertTimeout(LONGEST_SEND, () -> client.send(get(url), SHORT_TIME_LIMIT),
+						"the send must end at the time limit, while the body waits for its next byte");
+
+				assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
+			}
+			finally {
+				// The close of the executor waits for the server, which holds the socket until this release.
+				testEnded.countDown();
+			}
+		}
+	}
+
+	/**
+	 * A connection attempt without an answer in the time limit ends with the timeout of the connection, a sub-type of
+	 * the timeout of a request. No connection exists, so the reason is {@code NO_CONNECTION}. A test with a real
+	 * network needs an address that drops each packet, so the failure comes as the exception that RestClient gives.
+	 */
+	@Test
+	void reasonOfGivesNoConnectionWhenTheConnectionAttemptTimesOut() {
+		ResourceAccessException failure = new ResourceAccessException("The connection attempt failed.",
+				new HttpConnectTimeoutException("No answer to the connection attempt."));
+
+		assertEquals(RequestOutcome.Reason.NO_CONNECTION, RequestClient.reasonOf(failure));
+	}
+
+	/** The server sends the status, the headers and a broken chunk of the body, and closes the connection. */
+	@Test
+	void sendGivesNoConnectionWithTheStatusCodeWhenTheConnectionBreaksInTheBody() {
+		answer(aResponse().withStatus(200).withFault(Fault.MALFORMED_RESPONSE_CHUNK));
+
+		RequestOutcome outcome = client.send(get(httpUrl()), LIMITS);
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_CONNECTION, 200), outcome);
+	}
+
+	/** Reads the request headers, sends the status, the headers and 1 byte, and holds the socket to the test end. */
+	private static Void answerWithTheFirstByteOnly(ServerSocket server, CountDownLatch testEnded)
+			throws IOException, InterruptedException {
+		try (Socket socket = server.accept()) {
+			InputStream request = socket.getInputStream();
+			int matched = 0;
+			byte[] endOfHeaders = "\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+			while (matched < endOfHeaders.length) {
+				int next = request.read();
+				if (next == -1) {
+					return null;
+				}
+				matched = next == endOfHeaders[matched] ? matched + 1 : (next == endOfHeaders[0] ? 1 : 0);
+			}
+			OutputStream response = socket.getOutputStream();
+			response.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\na".getBytes(StandardCharsets.US_ASCII));
+			response.flush();
+			testEnded.await(LONGEST_SEND.toSeconds() * 2, TimeUnit.SECONDS);
+		}
+		return null;
 	}
 
 	@Test
