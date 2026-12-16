@@ -7,6 +7,10 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -22,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Response;
+import io.opencelium.execution.path.EvaluationThreads;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -35,6 +40,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -65,7 +71,10 @@ class RequestClientTest {
 
 	private static WireMockServer externalSystem;
 
-	private final RequestClient client = new RequestClient();
+	/** The default threads of the evaluations of the error conditions, as the application makes them. */
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	private final RequestClient client = new RequestClient(EVALUATION_THREADS);
 
 	@BeforeAll
 	static void startTheExternalSystem() {
@@ -76,6 +85,7 @@ class RequestClientTest {
 	@AfterAll
 	static void stopTheExternalSystem() {
 		externalSystem.stop();
+		EVALUATION_THREADS.close();
 	}
 
 	@BeforeEach
@@ -168,6 +178,56 @@ class RequestClientTest {
 		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, ERROR_EXISTS);
 
 		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
+	}
+
+	/**
+	 * The body of 999 nested arrays is small, but a path with 4 deep scans visits each 4 of its levels, which would take
+	 * hours and allocates very much memory fast. The memory limit ends it long before the time limit, so the condition
+	 * does not apply.
+	 */
+	@Test
+	void sendGivesNoReasonAndTheStatusCodeWhenTheEvaluationOfAnErrorConditionReachesTheMemoryLimit() {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody("[".repeat(999) + "]".repeat(999))));
+		List<Response> chainedScans = List.of(new Response("200", null, null,
+				List.of(new ErrorCondition("body.$..*..*..*..zz", true, null, null))));
+		RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
+				() -> client.send(get(STATUS_PATH), LIMITS, chainedScans));
+
+		assertEquals(new RequestOutcome(null, 200), outcome);
+	}
+
+	/**
+	 * The only thread of the evaluations is busy until the end of the test, so the evaluation of the error condition
+	 * waits in the queue until the time limit of 1 second ends. The time limit also bounds the evaluation.
+	 */
+	@Test
+	void sendGivesTimeoutWithTheStatusCodeWhenTheEvaluationOfAnErrorConditionDoesNotEndInTheTimeLimit() {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody("{\"error\": \"locked\"}")));
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService busy = Executors.newSingleThreadExecutor();
+		busy.execute(() -> {
+			try {
+				release.await(1, TimeUnit.MINUTES);
+			}
+			catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		});
+		RequestLimits shortTimeLimit = new RequestLimits(Duration.ofSeconds(1), true, LIMITS.maxResponseBodyBytes());
+
+		try (EvaluationThreads busyThreads = new EvaluationThreads(busy, () -> 0L)) {
+			RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
+					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), shortTimeLimit, ERROR_EXISTS));
+
+			assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
+		}
+		finally {
+			release.countDown();
+		}
 	}
 
 	/** The body of 1 KB is larger than the size limit of 64 bytes, and its start has the field of the condition. */

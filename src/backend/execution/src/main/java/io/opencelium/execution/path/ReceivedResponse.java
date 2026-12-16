@@ -1,7 +1,11 @@
 package io.opencelium.execution.path;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+
+import static java.util.Collections.unmodifiableMap;
 
 /**
  * The response that a request client received, as a path of the invoker format reads it. The header names are as the
@@ -14,5 +18,19 @@ import java.util.Map;
  * @param body       the body as text; empty for a response without a body
  */
 public record ReceivedResponse(int statusCode, Map<String, List<String>> headers, String body) {
+
+	public ReceivedResponse {
+		Objects.requireNonNull(headers, "headers");
+		Objects.requireNonNull(body, "body");
+		Map<String, List<String>> copy = new LinkedHashMap<>();
+		headers.forEach((name, values) -> copy.put(name, List.copyOf(values)));
+		headers = unmodifiableMap(copy);
+	}
+
+	/** Only the status code: a header value and the body can hold a credential, and a log line shows a record. */
+	@Override
+	public String toString() {
+		return "ReceivedResponse[statusCode=" + statusCode + "]";
+	}
 
 }

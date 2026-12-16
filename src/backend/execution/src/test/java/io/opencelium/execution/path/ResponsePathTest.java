@@ -1,10 +1,13 @@
 package io.opencelium.execution.path;
 
+import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -17,6 +20,8 @@ import io.opencelium.common.invoker.Response;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -45,8 +50,17 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code exists="false"}: a body without a JSON media type, a body that does not parse, a body deeper than 1000 levels,
  * and an empty body. A condition with a path {@code header.$} and a {@code contains} without a path still apply to such
  * a response. With {@code exists="false"}, a path {@code body.$} of a JSON body without the value applies.
+ * <p>
+ * A path {@code body.$} reads a JSON body of 1 MB or less; a larger body is not a JSON body. A function of a path gives
+ * its result as the value, and not its inputs. 1 evaluation of 1 path uses 128 MB of memory or less: at that limit it
+ * stops, the path gives no result, and no condition on it applies, also not with {@code exists="false"}, as for a path
+ * whose evaluation fails. With a deadline, an evaluation that does not end before it throws
+ * {@link PathTimeLimitException}.
  */
 class ResponsePathTest {
+
+	/** The default threads of the evaluations, as the application makes them. */
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
 	private static final String CONTENT_TYPE = "Content-Type";
 
@@ -56,6 +70,15 @@ class ResponsePathTest {
 
 	/** The largest nesting depth of a JSON body that a path reads. */
 	private static final int MAX_DEPTH = 1000;
+
+	/** The length of a long text in a body that a path still reads: 900,000 characters. */
+	private static final int LONG_TEXT_LENGTH = 900_000;
+
+	/** The largest JSON body that a path reads, in bytes: 1 MB. */
+	private static final int MAX_JSON_BYTES = 1024 * 1024;
+
+	/** The longest time of 1 evaluation on a body with a long text at each level. */
+	private static final Duration BOUNDED_EVALUATION = Duration.ofSeconds(10);
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("jsonValues")
@@ -450,6 +473,181 @@ class ResponsePathTest {
 				() -> assertFalse(text.contains(bodyValue), "the body in " + text));
 	}
 
+	/**
+	 * A deep scan on 999 nested arrays around 1 long text finds an array at each level, and the text of each array holds
+	 * the long text. The texts of all arrays together are about 1000 times as long as the body, so the evaluation
+	 * reaches the memory limit, and the condition does not apply.
+	 */
+	@Test
+	void errorConditionAppliesGivesFalseAtTheMemoryLimitWhenADeepScanFindsALongValueAtEachLevel() {
+		ReceivedResponse response = json(nestedArraysAround(LONG_TEXT_LENGTH));
+		ErrorCondition noMatch = new ErrorCondition("body.$..*", null, "No-" + UUID.randomUUID(), null);
+
+		boolean applies = assertTimeoutPreemptively(BOUNDED_EVALUATION,
+				() -> ResponsePath.errorConditionApplies(responses("200", noMatch), response));
+
+		assertFalse(applies);
+	}
+
+	@Test
+	void errorConditionAppliesGivesTrueWhenADeepScanFindsALongValueAtEachLevelAndTheConditionIsExists() {
+		ReceivedResponse response = json(nestedArraysAround(LONG_TEXT_LENGTH));
+		ErrorCondition exists = new ErrorCondition("body.$..*", true, null, null);
+
+		boolean applies = assertTimeoutPreemptively(BOUNDED_EVALUATION,
+				() -> ResponsePath.errorConditionApplies(responses("200", exists), response));
+
+		assertTrue(applies);
+	}
+
+	/** The first value of the deep scan is the outer object at {@code error}, and its text holds the marker. */
+	@Test
+	void errorConditionAppliesGivesTrueWhenTheFirstValueOfADeepScanHoldsTheTextOfAContains() {
+		String marker = "Marker-" + UUID.randomUUID();
+		int levels = 500;
+		String body = "{\"error\": ".repeat(levels) + "\"" + marker + "x".repeat(LONG_TEXT_LENGTH) + "\""
+				+ "}".repeat(levels);
+		ErrorCondition contains = new ErrorCondition("body.$..error", null, null, marker);
+
+		boolean applies = assertTimeoutPreemptively(BOUNDED_EVALUATION,
+				() -> ResponsePath.errorConditionApplies(responses("200", contains), json(body)));
+
+		assertTrue(applies);
+	}
+
+	/** The deep scan reaches the memory limit, so the path gives no result: no value, also not the values before. */
+	@Test
+	void valuesGivesNoValueWhenTheEvaluationReachesTheMemoryLimit() {
+		ReceivedResponse response = json(nestedArraysAround(LONG_TEXT_LENGTH));
+
+		List<String> values = assertTimeoutPreemptively(BOUNDED_EVALUATION,
+				() -> ResponsePath.values(InvokerPath.parse("body.$..*"), response));
+
+		assertEquals(List.of(), values);
+	}
+
+	/** The result of the function is the value: the sum 12.0, and not its inputs 5 and 7. */
+	@Test
+	void valuesGivesTheResultOfTheFunctionAndNotItsInputsWhenThePathEndsWithAFunction() {
+		ReceivedResponse response = json("{\"a\": {\"count\": 5}, \"b\": {\"count\": 7}}");
+		InvokerPath sum = InvokerPath.parse("body.$..count.sum()");
+
+		assertAll(() -> assertEquals(List.of("12.0"), ResponsePath.values(sum, response)),
+				() -> assertFalse(ResponsePath.errorConditionApplies(
+						responses("200", new ErrorCondition("body.$..count.sum()", null, "5", null)), response)));
+	}
+
+	/**
+	 * About 1 MB of small objects, and only the last one matches: the evaluation reads to the end of the list in the
+	 * memory limit.
+	 */
+	@Test
+	void errorConditionAppliesGivesTrueWhenOnlyTheLastOfManySmallObjectsMatches() {
+		String body = "{\"items\": [" + "{\"s\":1},".repeat(MAX_JSON_BYTES / 8 - 10) + "{\"s\":2}]}";
+		ErrorCondition lastMatches = new ErrorCondition("body.$.items[*].s", null, "2", null);
+
+		assertTrue(ResponsePath.errorConditionApplies(responses("200", lastMatches), json(body)));
+	}
+
+	@Test
+	void errorConditionAppliesReadsTheBodyPathOnlyWhenTheJsonBodyIsNotLargerThan1Mb() {
+		String padding = "x".repeat(MAX_JSON_BYTES);
+		ReceivedResponse large = json("{\"error\": \"locked\", \"padding\": \"" + padding + "\"}");
+		ReceivedResponse small = json("{\"error\": \"locked\", \"padding\": \"" + padding.substring(1000) + "\"}");
+
+		assertAll(() -> assertFalse(ResponsePath.errorConditionApplies(responses("200", ERROR_EXISTS), large)),
+				() -> assertTrue(ResponsePath.errorConditionApplies(
+						responses("200", new ErrorCondition(null, null, null, "locked")), large)),
+				() -> assertTrue(ResponsePath.errorConditionApplies(responses("200", ERROR_EXISTS), small)));
+	}
+
+	/**
+	 * The function {@code max()} of an empty array fails in the reader of the path. The path is in the dialect, so the
+	 * check of the invoker accepts it, and its failure gives no value, as a path outside the dialect does.
+	 */
+	@Test
+	void errorConditionAppliesGivesFalseAndValuesGivesNoValueWhenTheEvaluationOfAFunctionOfThePathFails() {
+		ReceivedResponse response = json("{\"errors\": []}");
+		InvokerPath path = InvokerPath.parse("body.$.errors.max()");
+
+		assertAll(() -> assertEquals(List.of(), ResponsePath.values(path, response)),
+				() -> assertFalse(ResponsePath.errorConditionApplies(
+						responses("200", new ErrorCondition("body.$.errors.max()", true, null, null)), response)));
+	}
+
+	/**
+	 * A deep scan inside a filter finds each value below the element, with a place of about 3000 characters each, so
+	 * the evaluation reaches the memory limit, and no condition on it applies, also not with {@code exists="false"}.
+	 * The body has 998 nested arrays around 200,000 numbers.
+	 */
+	@ParameterizedTest(name = "{0} exists={1}")
+	@MethodSource("deepScansInAFilter")
+	void errorConditionAppliesGivesFalseAtTheMemoryLimitWhenTheFilterOfThePathHasADeepScan(String path, boolean exists) {
+		String zeros = String.join(",", Collections.nCopies(200_000, "0"));
+		ReceivedResponse response = json("[".repeat(MAX_DEPTH - 2) + zeros + "]".repeat(MAX_DEPTH - 2));
+		List<Response> responses = responses("200", new ErrorCondition(path, exists, null, null));
+		long deadline = System.nanoTime() + BOUNDED_EVALUATION.toNanos();
+
+		boolean applies = assertTimeoutPreemptively(BOUNDED_EVALUATION,
+				() -> EVALUATION_THREADS.errorConditionApplies(responses, response, deadline));
+
+		assertFalse(applies);
+	}
+
+	static Stream<Arguments> deepScansInAFilter() {
+		return Stream.of(arguments("body.$[?(@..*)]", true), arguments("body.$[?(@..*)]", false),
+				arguments("body.$[ ?(@..*)]", true), arguments("body.$[?(@..* == 1)]", true));
+	}
+
+	@Test
+	void errorConditionAppliesReadsTheFilterWhenTheDeepScanIsBeforeTheFilter() {
+		ReceivedResponse response = json("{\"desk\": {\"tickets\": [{\"id\": 1}, {\"id\": 2}]}}");
+		long deadline = System.nanoTime() + BOUNDED_EVALUATION.toNanos();
+
+		assertTrue(EVALUATION_THREADS.errorConditionApplies(
+				responses("200", new ErrorCondition("body.$..[?(@.id == 2)]", true, null, null)), response, deadline));
+	}
+
+	@Test
+	void errorConditionAppliesThrowsPathTimeLimitExceptionWhenTheDeadlineHasPassed() {
+		List<Response> responses = responses("200", ERROR_EXISTS);
+		ReceivedResponse response = json("{\"error\": \"locked\"}");
+		long passed = System.nanoTime() - Duration.ofSeconds(1).toNanos();
+
+		assertThrows(PathTimeLimitException.class,
+				() -> EVALUATION_THREADS.errorConditionApplies(responses, response, passed));
+	}
+
+	/**
+	 * A path with 4 deep scans visits each 4 of the 999 levels of the body and finds nothing. Its walk would take hours
+	 * and allocates very much memory fast, so the memory limit ends it long before the deadline, and the condition does
+	 * not apply.
+	 */
+	@Test
+	void errorConditionAppliesGivesFalseAtTheMemoryLimitWhenThePathHasChainedDeepScansOnADeepBody() {
+		List<Response> responses = responses("200", new ErrorCondition("body.$..*..*..*..zz", true, null, null));
+		ReceivedResponse response = json("[".repeat(MAX_DEPTH - 1) + "]".repeat(MAX_DEPTH - 1));
+		long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+
+		boolean applies = assertTimeoutPreemptively(BOUNDED_EVALUATION,
+				() -> EVALUATION_THREADS.errorConditionApplies(responses, response, deadline));
+
+		assertFalse(applies);
+	}
+
+	@Test
+	void errorConditionAppliesGivesTheResultWhenTheEvaluationEndsBeforeTheDeadline() {
+		long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+
+		assertTrue(EVALUATION_THREADS.errorConditionApplies(responses("200", ERROR_EXISTS), json("{\"error\": \"locked\"}"),
+				deadline));
+	}
+
+	@AfterAll
+	static void closeTheThreadsOfTheEvaluations() {
+		EVALUATION_THREADS.close();
+	}
+
 	/** A response with the status code 200, the header {@code Content-Type: application/json} and the body. */
 	private static ReceivedResponse json(String body) {
 		return json(200, body);
@@ -462,6 +660,15 @@ class ResponsePathTest {
 	/** 1 response of the operation with the status and the error conditions. */
 	private static List<Response> responses(String status, ErrorCondition... conditions) {
 		return List.of(new Response(status, null, null, List.of(conditions)));
+	}
+
+	private static String nestedArraysAround(int textLength) {
+		return nestedArraysAround(textLength, MAX_DEPTH - 1);
+	}
+
+	/** The arrays, each inside the one before, around 1 text of the length. */
+	private static String nestedArraysAround(int textLength, int arrays) {
+		return "[".repeat(arrays) + "\"" + "x".repeat(textLength) + "\"" + "]".repeat(arrays);
 	}
 
 	/**

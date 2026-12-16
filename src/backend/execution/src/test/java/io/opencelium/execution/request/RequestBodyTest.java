@@ -176,6 +176,20 @@ class RequestBodyTest {
 		assertEquals(json("{\"needed\": [], \"matrix\": [[{\"x\": \"1\"}]]}"), json(of(body).text()));
 	}
 
+	/**
+	 * The indexed fields of {@code tags} give no value, so the array has no child value and is not in the body, and the
+	 * object {@code meta} around it has no child value either. In {@code codes}, the second indexed field gives a value,
+	 * so the array is in the body, and the first indexed field keeps its position as null.
+	 */
+	@Test
+	void ofGivesNoArrayAndNoObjectAroundItWhenTheArrayIsNotRequiredAndItsIndexedFieldsGiveNoValue() {
+		Body body = jsonBody(object("meta", false, array("tags", false, items("string"), indexed(0, "string", null),
+				indexedObject(1, scalar("label", "string", null)))),
+				array("codes", false, items("string"), indexed(0, "string", null), indexed(1, "string", "B")));
+
+		assertEquals(json("{\"codes\": [null, \"B\"]}"), json(of(body).text()));
+	}
+
 	@Test
 	void ofGivesAJsonArrayWithTheIndexedFieldsAndTheItemsWhenTheTypeOfTheBodyIsArray() {
 		Body body = new Body(JSON_TYPE, "array", null, List.of(indexed(0, "string", "first")),
@@ -254,6 +268,16 @@ class RequestBodyTest {
 				() -> assertEquals("first", children.get(3).getTextContent()),
 				() -> assertEquals("2", children.get(4).getAttribute("n")),
 				() -> assertEquals("second", children.get(4).getTextContent()));
+	}
+
+	@Test
+	void ofGivesAnEmptyRootElementWhenTheRootElementIsAScalarWithoutADefaultValue() {
+		Document document = xml(of(xmlBody(scalar("status", "string", null))).text());
+
+		Element root = document.getDocumentElement();
+		assertAll(() -> assertEquals("status", root.getTagName()),
+				() -> assertEquals("", root.getTextContent()),
+				() -> assertEquals(List.of(), childElementsOf(root)));
 	}
 
 	@Test
@@ -345,6 +369,20 @@ class RequestBodyTest {
 				() -> assertEquals("first line\nsecond line", parts.get(2).value()),
 				() -> assertEquals("report", parts.get(2).fileName()),
 				() -> assertEquals("application/octet-stream", parts.get(2).headers().get("Content-Type")));
+	}
+
+	/** A boundary of the file would be a second parameter {@code boundary}, and a server could read the wrong one. */
+	@Test
+	void ofGivesOneBoundaryParameterWhenTheMediaTypeOfAMultipartBodyHasABoundaryAndAnotherParameter() {
+		Body body = new Body(MULTIPART_TYPE + "; boundary=fixed; charset=utf-8", null, null,
+				List.of(scalar("comment", "string", "Status of {team}")), null);
+
+		RequestBody request = of(body);
+
+		assertAll(() -> assertTrue(request.contentType().startsWith(BOUNDARY_START), request.contentType()),
+				() -> assertEquals(1, request.contentType().split("boundary=", -1).length - 1, request.contentType()),
+				() -> assertFalse(request.contentType().contains("fixed"), request.contentType()),
+				() -> assertEquals(List.of("comment"), partsOf(request).stream().map(Part::name).toList()));
 	}
 
 	@ParameterizedTest(name = "{0}")

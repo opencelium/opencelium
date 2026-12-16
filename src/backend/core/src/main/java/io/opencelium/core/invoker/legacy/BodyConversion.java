@@ -3,9 +3,9 @@ package io.opencelium.core.invoker.legacy;
 import java.util.List;
 import java.util.Set;
 
+import io.opencelium.common.invoker.BodyKind;
 import io.opencelium.common.invoker.InvokerFormat;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.model.BodyKind;
 import io.opencelium.core.invoker.model.WarningCode;
 import io.opencelium.core.invoker.model.XmlElement;
 

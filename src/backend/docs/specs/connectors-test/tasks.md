@@ -15,14 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** COT-04, COT-05. **Status:** done
 
 ## Task 4: feat(connectors): read the error conditions and each body kind in a test
-- **Criteria:** COT-01 (the test of each body kind), COT-03 (the tests of sub-item 2)
-- **Read:** plan: Modules and packages, Risks, decision 4; architecture: decisions 37, 38
-- **Function:** An error condition of the test operation gives `down` with `error-condition`. The test operation can have each body kind of the invoker format.
-- **Tests:** ResponsePathTest (unit, execution.path), RequestBodyTest (unit, execution.request), ConnectorTestConditionTest (full application)
-- **Hand test:** 1. Upload an invoker whose test operation has an error condition `exists` on `body.$.error`. 2. Let WireMock answer 200 with the body `{"error": "locked"}`. 3. Make a connector for the invoker and test it. 4. The result is `down` with the reason `error-condition`.
-- **Size:** approximately 400 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** COT-01 (the test of each body kind), COT-03 (the tests of sub-item 2). **Status:** done
 
 ## Task 5: feat(connectors): reset the test result after a change
 - **Criteria:** COT-08

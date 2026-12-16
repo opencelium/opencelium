@@ -26,6 +26,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.ResourceAccessException;
 
+import io.opencelium.execution.path.EvaluationThreads;
+
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -96,7 +98,10 @@ class RequestClientLimitsTest {
 
 	private static WireMockServer externalSystem;
 
-	private final RequestClient client = new RequestClient();
+	/** The default threads of the evaluations of the error conditions, as the application makes them. */
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	private final RequestClient client = new RequestClient(EVALUATION_THREADS);
 
 	@BeforeAll
 	static void startTheExternalSystem() {
@@ -108,6 +113,7 @@ class RequestClientLimitsTest {
 	@AfterAll
 	static void stopTheExternalSystem() {
 		externalSystem.stop();
+		EVALUATION_THREADS.close();
 	}
 
 	@BeforeEach

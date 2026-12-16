@@ -4,12 +4,12 @@ import java.util.List;
 import java.util.Optional;
 
 import io.opencelium.common.invoker.Body;
+import io.opencelium.common.invoker.BodyKind;
 import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Invoker;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.ValueType;
-import io.opencelium.core.invoker.model.BodyKind;
 import io.opencelium.core.invoker.model.CheckErrorCode;
 
 /**

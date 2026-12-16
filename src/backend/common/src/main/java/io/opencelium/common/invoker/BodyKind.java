@@ -1,4 +1,4 @@
-package io.opencelium.core.invoker.model;
+package io.opencelium.common.invoker;
 
 import java.util.Optional;
 
