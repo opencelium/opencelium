@@ -25,4 +25,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Test a connector: the read shows `ok`. 2. Change its description: the read still shows `ok`. 3. Change its `timeoutSeconds`: the read shows `not-tested`. 4. Test again, then change the invoker. 5. The read and the list show `not-tested`.
 - **Size:** approximately 180 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
