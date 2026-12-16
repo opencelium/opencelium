@@ -488,6 +488,27 @@ class SettingListTest {
 	}
 
 	@Test
+	void maskedGivesTheDefaultListOfTextsWhenAStoredItemHasNoValueForTheField() {
+		SettingList list = new SettingList(List.of(new ItemField("id", SettingType.TEXT, null, 1, 20),
+				new ItemField("hosts", SettingType.TEXT, List.of(), 1, 40, new SettingList.TextCount(0, 3), null)),
+				"id", null, null);
+
+		assertThat(list.validate(List.of(Map.of("id", "a")))).as("an item without the field").isTrue();
+		assertThat(list.masked(List.of(Map.of("id", "a")))).singleElement()
+			.satisfies(item -> assertThat(item).containsEntry("hosts", List.of()));
+	}
+
+	@Test
+	void constructorThrowsIllegalArgumentExceptionWhenTheDefaultOfAListOfTextsIsNotValid() {
+		SettingList.TextCount upToTwo = new SettingList.TextCount(0, 2);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).as("too many texts")
+			.isThrownBy(() -> new ItemField("hosts", SettingType.TEXT, List.of("a", "b", "c"), 1, 40, upToTwo, null));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("1 text, not a list")
+			.isThrownBy(() -> new ItemField("hosts", SettingType.TEXT, "a", 1, 40, upToTwo, null));
+	}
+
+	@Test
 	void withSecretNeedingGivesAListWithTheSameFieldsWhenTheNameIsAnotherFieldOfTheList() {
 		SettingList withTheRule = ACCOUNTS.withSecretNeeding("name");
 

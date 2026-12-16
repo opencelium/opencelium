@@ -2,7 +2,7 @@ package io.opencelium.core.authz;
 
 import java.lang.annotation.Annotation;
 import java.util.List;
-import java.util.Optional;
+import java.util.stream.Collectors;
 
 import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.responses.ApiResponse;
@@ -17,7 +17,9 @@ import io.opencelium.core.config.ApiDocs;
 /**
  * Names the permission rule of an endpoint in the OpenAPI document, from the annotation that the endpoint has for it:
  * the rule is the scope of the session JWT, a line of the description, and the status code 403 with the error
- * {@code access-denied}. An endpoint without a permission rule stays as it is.
+ * {@code access-denied}. An endpoint that needs 1 of 2 rules has a security requirement for each rule, which the
+ * OpenAPI document reads as "1 of them", and a line of the description for each rule. An endpoint without a permission
+ * rule stays as it is.
  */
 final class ApiDocsPermissions implements OperationCustomizer {
 
@@ -31,24 +33,35 @@ final class ApiDocsPermissions implements OperationCustomizer {
 
 	@Override
 	public Operation customize(Operation operation, HandlerMethod handlerMethod) {
-		ruleOf(handlerMethod).ifPresent(rule -> {
-			operation.setSecurity(List.of(new SecurityRequirement().addList(ApiDocs.SESSION_JWT, rule)));
+		List<String> rules = rulesOf(handlerMethod);
+		if (!rules.isEmpty()) {
+			operation.setSecurity(
+					rules.stream().map(rule -> new SecurityRequirement().addList(ApiDocs.SESSION_JWT, rule)).toList());
 			if (ApiDocs.isWritten(operation.getDescription())) {
-				operation.setDescription(operation.getDescription() + "\n\nPermission rule: " + rule + ".");
+				operation.setDescription(operation.getDescription() + "\n\n" + describe(rules));
 			}
 			addAccessDenied(operation);
-		});
+		}
 		return operation;
 	}
 
-	private static Optional<String> ruleOf(HandlerMethod handlerMethod) {
+	/** The permission rules of the endpoint, in the order that the OpenAPI document names them. */
+	private static List<String> rulesOf(HandlerMethod handlerMethod) {
+		if (has(handlerMethod, InstallationOrTenantAdminOnly.class)) {
+			return List.of(INSTALLATION_ADMIN, TENANT_ADMIN);
+		}
 		if (has(handlerMethod, InstallationAdminOnly.class)) {
-			return Optional.of(INSTALLATION_ADMIN);
+			return List.of(INSTALLATION_ADMIN);
 		}
 		if (has(handlerMethod, TenantAdminOnly.class)) {
-			return Optional.of(TENANT_ADMIN);
+			return List.of(TENANT_ADMIN);
 		}
-		return Optional.empty();
+		return List.of();
+	}
+
+	private static String describe(List<String> rules) {
+		String lines = rules.stream().map(rule -> "Permission rule: " + rule + ".").collect(Collectors.joining("\n\n"));
+		return rules.size() == 1 ? lines : lines + "\n\nThe OpenCelium user needs 1 of these permission rules.";
 	}
 
 	/** The annotation is on the method or on the class of the controller, as the method security reads it. */

@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(settings): keep the global proxy as a tenant setting
-- **Criteria:** PRX-01, PRX-02 (the tests of sub-items 1 and 3 for the global proxy)
-- **Read:** plan: Modules and packages, Interfaces and contracts, decisions 1, 2, 3; architecture: 3.4, 6.4, 6.9, decisions 20, 22, 23, 24, 30, 31, 33, 41, 43
-- **Function:** The settings API shows and changes the global proxy of the current tenant for the tenant admin. The PR adds records 51 and 52, and it closes the open decision on the collection of the tenant settings.
-- **Tests:** SettingsServiceTest (unit), ProxySettingRuleTest (unit, core.proxy), TenantSettingsTest (full application, core.settings), GlobalProxySettingTest (full application, core.proxy)
-- **Hand test:** 1. Log in as the admin. 2. Send `PATCH /api/settings` with a proxy URL, a proxy username and a proxy password. 3. Send `GET /api/settings`: `proxy.servers` shows the proxy password as `****`. 4. Send a new proxy URL without the proxy password. 5. The response is 400, and a read shows the old proxy URL.
-- **Size:** approximately 450 lines. Above 400: the tenant settings have no user without `proxy.servers`, so no seam of the plan gives a part that a person can hand-test.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** PRX-01, PRX-02 (the tests of sub-items 1 and 3 for the global proxy). **Status:** done
 
 ## Task 2: feat(connectors): set an own proxy or no proxy on a connector
 - **Criteria:** PRX-02 (the test of sub-item 2), PRX-03, PRX-04, PRX-05

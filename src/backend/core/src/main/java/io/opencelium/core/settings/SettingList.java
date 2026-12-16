@@ -24,6 +24,10 @@ import io.opencelium.common.secret.SecretReference;
  * a secret keeps the secret of the stored item with the same ID. An item with a new address must give its secret
  * again, so core sends a kept secret only to the address that it was given for. The address can be a list of texts;
  * an item then keeps its secret only while each of its texts is a text of the stored address.
+ * <p>
+ * The secret of an item can need another field of the item, for example a password that belongs to a username. An
+ * item then has a secret only with that field, and a secret that an item does not have is not needed: an item without
+ * a stored secret is valid without one.
  *
  * @param fields       the fields of an item, in the order of a read
  * @param idField      the name of the text field that identifies an item; its value is unique in the list
@@ -32,8 +36,11 @@ import io.opencelium.common.secret.SecretReference;
  *                     its value as plaintext
  * @param addressField the name of the text field with the address that the secret of an item is sent to, or
  *                     {@code null} when an item has no secret
+ * @param secretNeeds  the name of the field that the secret of an item needs, or {@code null} when the secret needs no
+ *                     other field; it is a field of the list other than the ID field and the secret field
  */
-public record SettingList(List<ItemField> fields, String idField, String secretField, String addressField) {
+public record SettingList(List<ItemField> fields, String idField, String secretField, String addressField,
+		String secretNeeds) {
 
 	/**
 	 * @throws IllegalArgumentException when the names do not fit the fields, as described at the components; a list
@@ -53,6 +60,16 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			throw new IllegalArgumentException("The secret field of a list setting is not a secret field,"
 					+ " or its address field is not a text field.");
 		}
+		if (secretNeeds != null && (secretField == null || secretNeeds.equals(idField) || secretNeeds.equals(secretField)
+				|| fields.stream().noneMatch(field -> field.name().equals(secretNeeds)))) {
+			throw new IllegalArgumentException("The field that the secret of a list setting needs is not a field of the"
+					+ " list, or it is the ID field or the secret field, or the list has no secret field.");
+		}
+	}
+
+	/** A list whose secret needs no other field of the item. */
+	public SettingList(List<ItemField> fields, String idField, String secretField, String addressField) {
+		this(fields, idField, secretField, addressField, null);
 	}
 
 	/**
@@ -66,7 +83,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 *                                  it is the ID field or the secret field
 	 */
 	public SettingList withSecretNeeding(String field) {
-		throw new UnsupportedOperationException("Not implemented yet: the field that the secret of an item needs.");
+		return new SettingList(fields, idField, secretField, addressField, field);
 	}
 
 	/**
@@ -76,7 +93,8 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 * <li>Each field has the JSON form of its type and is inside its bounds. The mask is not a valid secret. A list of
 	 * texts is a JSON array of JSON strings, with each text and the number of texts inside their bounds.</li>
 	 * <li>Each item has each field without a default, except the secret field: an item without a secret can keep the
-	 * stored one.</li>
+	 * stored one. A field that an item can leave out is also not necessary.</li>
+	 * <li>An item that gives a secret gives the field that the secret needs.</li>
 	 * <li>No 2 items have the same ID.</li>
 	 * </ul>
 	 *
@@ -162,11 +180,15 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	/**
 	 * The secrets that the items of a change keep. An item without a secret keeps the secret reference of the stored
 	 * item with the same ID, when the 2 items have the same address.
+	 * <p>
+	 * When the secret needs a field of the item, an item without that field has no secret, so it keeps none and the
+	 * secret of the stored item is not kept. An item with that field but without a secret needs the stored secret only
+	 * when the stored item has one: an item without a stored secret has none after the change either.
 	 *
 	 * @param stored the items as the database keeps them
 	 * @param change the items of a change whose form {@link #validate} accepts
-	 * @return the ID of each item of the change without a secret, with the secret reference that it keeps; empty
-	 *         when an item without a secret has a new ID or a new address, so that the change is not valid
+	 * @return the ID of each item of the change that keeps a secret, with the secret reference that it keeps; empty
+	 *         when an item that needs a stored secret has a new ID or a new address, so that the change is not valid
 	 */
 	Optional<Map<String, SecretReference>> keptSecrets(List<? extends Map<String, ?>> stored,
 			List<? extends Map<String, ?>> change) {
@@ -177,14 +199,17 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		Map<Object, Map<String, ?>> storedById = new LinkedHashMap<>();
 		stored.forEach(item -> storedById.put(item.get(idField), item));
 		for (Map<String, ?> item : change) {
-			if (item.containsKey(secretField)) {
+			if (item.containsKey(secretField) || secretNeeds != null && !item.containsKey(secretNeeds)) {
 				continue;
 			}
-			Optional<SecretReference> reference = secretOf(storedById.get(item.get(idField)), item);
-			if (reference.isEmpty()) {
+			Map<String, ?> storedItem = storedById.get(item.get(idField));
+			Optional<SecretReference> reference = secretOf(storedItem, item);
+			if (reference.isPresent()) {
+				kept.put((String) item.get(idField), reference.get());
+			}
+			else if (secretNeeds == null || storedSecretOf(storedItem).isPresent()) {
 				return Optional.empty();
 			}
-			kept.put((String) item.get(idField), reference.get());
 		}
 		return Optional.of(kept);
 	}
@@ -212,7 +237,12 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		if (stored == null || !hasSameAddress(stored.get(addressField), item.get(addressField))) {
 			return Optional.empty();
 		}
-		return SettingsService.referenceOf(stored.get(secretField));
+		return storedSecretOf(stored);
+	}
+
+	/** The secret reference of the stored item; empty when there is no stored item or it has no secret. */
+	private Optional<SecretReference> storedSecretOf(Map<String, ?> stored) {
+		return stored == null ? Optional.empty() : SettingsService.referenceOf(stored.get(secretField));
 	}
 
 	private static boolean hasSameAddress(Object stored, Object address) {
@@ -234,6 +264,9 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		if (!item.keySet().stream().allMatch(name -> fields.stream().anyMatch(field -> field.name().equals(name)))) {
 			return false;
 		}
+		if (secretNeeds != null && item.containsKey(secretField) && !item.containsKey(secretNeeds)) {
+			return false;
+		}
 		for (ItemField field : fields) {
 			if (item.containsKey(field.name())) {
 				if (!field.validate(item.get(field.name()))) {
@@ -247,9 +280,13 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		return true;
 	}
 
-	/** An item needs its ID, and each field without a default; only the secret field can be missing without one. */
+	/**
+	 * An item needs its ID, and each field without a default; only the secret field and a field that an item can leave
+	 * out can be missing without one.
+	 */
 	private boolean isRequired(ItemField field) {
-		return field.name().equals(idField) || (!field.name().equals(secretField) && field.defaultValue() == null);
+		return field.name().equals(idField)
+				|| (!field.name().equals(secretField) && field.defaultValue() == null && !field.optional());
 	}
 
 	private static boolean hasField(List<ItemField> fields, String name, SettingType type) {
@@ -272,14 +309,17 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 *                     {@code min} and {@code max} then bound each text
 	 * @param example      a valid value that shows the form of the field to a client that makes a new item, or
 	 *                     {@code null} when the field has no example; a secret field never has one
+	 * @param optional     {@code true} when an item can leave the field out without a default: the item then has no
+	 *                     value for it
 	 */
 	public record ItemField(String name, SettingType type, Object defaultValue, int min, int max, TextCount textCount,
-			Object example) {
+			Object example, boolean optional) {
 
 		/**
 		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST}, when a list of texts is not of the
-		 *                                  type {@link SettingType#TEXT} or has a default, when a secret field has a
-		 *                                  default, or when the example is not
+		 *                                  type {@link SettingType#TEXT} or has a default that is not a valid list of
+		 *                                  texts, when a secret field has a default, when an optional field is a secret
+		 *                                  field or has a default, or when the example is not
 		 *                                  {@code null} and the field is a secret field or the example is not a valid
 		 *                                  value of the field; the message names the field and no value
 		 */
@@ -288,20 +328,37 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			if (type == SettingType.LIST) {
 				throw new IllegalArgumentException("A field of an item of a list setting cannot be a list.");
 			}
-			if (textCount != null && (type != SettingType.TEXT || defaultValue != null)) {
-				throw new IllegalArgumentException("A list of texts has the type TEXT and no default.");
+			if (textCount != null && type != SettingType.TEXT) {
+				throw new IllegalArgumentException("A list of texts has the type TEXT.");
+			}
+			if (textCount != null && defaultValue != null && !isValid(type, min, max, textCount, defaultValue)) {
+				throw new IllegalArgumentException("The default of the list of texts " + name
+						+ " is not a valid list of texts of the field.");
 			}
 			if (type == SettingType.SECRET && defaultValue != null) {
 				throw new IllegalArgumentException("The secret field " + name
 						+ " has a default: a template of the list would show it as plaintext.");
 			}
+			if (optional && (type == SettingType.SECRET || defaultValue != null)) {
+				throw new IllegalArgumentException("The optional field " + name
+						+ " is a secret field or has a default: an item without a value has no value.");
+			}
 			if (example != null && (type == SettingType.SECRET || !isValid(type, min, max, textCount, example))) {
 				throw new IllegalArgumentException("The example of the field " + name
 						+ " is not a valid value of the field, or the field is a secret field.");
 			}
+			if (defaultValue instanceof List<?> texts) {
+				defaultValue = List.copyOf(texts);
+			}
 			if (example instanceof List<?> texts) {
 				example = List.copyOf(texts);
 			}
+		}
+
+		/** A field that is not optional. */
+		public ItemField(String name, SettingType type, Object defaultValue, int min, int max, TextCount textCount,
+				Object example) {
+			this(name, type, defaultValue, min, max, textCount, example, false);
 		}
 
 		/** A field that holds 1 value of its type, without an example. */
@@ -312,9 +369,9 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		/**
 		 * A field whose value is a list of texts, for example the server URLs of a directory. Each text has the rule
 		 * of {@link SettingType#TEXT} with the bounds {@code min} and {@code max}, and the number of texts is inside
-		 * {@code minCount} and {@code maxCount}. The field has no default, so each item must give it. It is neither
-		 * the ID field nor the secret field of a list. It can be the address field: each text is then 1 address of
-		 * the secret of the item.
+		 * {@code minCount} and {@code maxCount}. The field has no default, so each item must give it; a field with a
+		 * default list of texts is made with the constructor. It is neither the ID field nor the secret field of a
+		 * list. It can be the address field: each text is then 1 address of the secret of the item.
 		 *
 		 * @param name     the name of the field in the JSON form of an item
 		 * @param min      the lower bound of the number of characters of each text
@@ -339,7 +396,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST} or {@link SettingType#SECRET}
 		 */
 		public static ItemField optional(String name, SettingType type, int min, int max) {
-			throw new UnsupportedOperationException("Not implemented yet: a field that an item can leave out.");
+			return new ItemField(name, type, null, min, max, null, null, true);
 		}
 
 		/**
@@ -351,7 +408,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 *                                  the example has not the JSON form of the field or is outside its bounds
 		 */
 		public ItemField withExample(Object example) {
-			return new ItemField(name, type, defaultValue, min, max, textCount, example);
+			return new ItemField(name, type, defaultValue, min, max, textCount, example, optional);
 		}
 
 		/** @return {@code true} when the field holds a list of texts */
