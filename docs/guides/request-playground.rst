@@ -125,6 +125,8 @@ Params, Headers and Body
 * **Body** — the body as **Pretty** or **Raw edit**, with the body type (JSON,
   XML, x-www-form-urlencoded). References are highlighted; set their values in
   **Test values**. If raw JSON becomes invalid, the last valid body is sent.
+  *(5.3.1)* The same **No body / Body** switch as in the body editor; an empty
+  **Body** sends ``{}``.
 
 These changes apply to this test only, until you choose **Apply to method**.
 
@@ -142,7 +144,8 @@ to the execution log. Reading the connector's data can itself send a request,
 for example the connector's token call.
 
 For any method other than ``GET``, ``HEAD`` and ``OPTIONS`` you are asked first:
-*Send a real <method> request?* The request is sent only if you confirm.
+*Send a real <method> request?* The request is sent only if you confirm. A
+``POST`` with a GraphQL body counts as a read when its operation is a query.
 
 Before sending, the dialog checks that every value marked as JSON is valid JSON.
 When the values were prefilled from an execution, every value that could not be

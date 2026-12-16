@@ -17,8 +17,8 @@ The generated OpenAPI reference is the authoritative, always-current source:
 A live installation also serves the interactive browser under ``/docs``.
 
 The rest of this page covers what changed with 5.0 and since, so an existing
-integration can be checked quickly. The 5.3 changes come first, in
-:ref:`ref-api-5-3`.
+integration can be checked quickly. The 5.3.1 and 5.3 changes come first, in
+:ref:`ref-api-5-3-1` and :ref:`ref-api-5-3`.
 
 
 .. note::
@@ -27,6 +27,31 @@ integration can be checked quickly. The 5.3 changes come first, in
    (``/connection``, ``connectionId``) were deliberately left unchanged so
    existing clients keep working.
 
+.. _ref-api-5-3-1:
+
+Changes in 5.3.1
+================
+
+.. versionadded:: 5.3.1
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Endpoint
+     - Description
+   * - ``GET /invoker/{name}/xml``
+     - New. Returns the stored XML file of an API definition, found by its
+       name, byte for byte. Used by **Edit as XML**, which saves through
+       ``POST /storage/invoker``.
+   * - Methods with ``body: null``
+     - A method whose body ``fields`` are ``null`` is sent **without a body**.
+       The UI now keeps such a body through load and save (**No body**);
+       before, it turned it into ``{}``.
+   * - Paged operations in workflows that use the default connector
+     - Each step takes the operation type and pagination from its own
+       connector's API definition, so all pages are fetched.
+
 .. _ref-api-5-3:
 
 Changes in 5.3
@@ -34,8 +59,9 @@ Changes in 5.3
 
 .. versionadded:: 5.3
 
-No endpoint was removed in 5.3. The additions and changed behaviour are listed
-below; the OpenAPI reference has the full request and response schemas.
+One endpoint was removed in 5.3 (see :ref:`ref-api-5-3-removed`). The additions
+and changed behaviour are listed below; the OpenAPI reference has the full
+request and response schemas.
 
 Global variables
 ----------------
@@ -136,7 +162,11 @@ Single requests, references and scripts
      - Sends one method **to the real API** with the connector's credentials.
        Body ``{ method, staticValues, confirmWrite }``. Anything other than
        ``GET``, ``HEAD`` or ``OPTIONS`` needs ``confirmWrite: true``, otherwise
-       ``400 METHOD_TEST_WRITE_NOT_CONFIRMED``. Nothing is saved or logged.
+       ``400 METHOD_TEST_WRITE_NOT_CONFIRMED``; a ``POST`` with a GraphQL body
+       counts as a read when its operation is a query. Login tokens of the
+       connector are cached between calls and fetched again once after a
+       ``401``/``403``. Nothing is saved or logged. The GraphQL body editor
+       uses this endpoint too.
    * - ``POST /connection/method/curl``
      - Builds the same request as a cURL command without sending it. The
        connector's authentication may still run. The command contains real,
@@ -212,13 +242,34 @@ Changed behaviour
      - Answer ``409`` with code ``BUSY`` when the workflow is already running,
        uses a mutable global variable and that variable's busy policy refuses a
        second start.
-   * - ``POST /connection/remoteapi``
-     - ``sslOn: true`` now means *trust any certificate*, matching the
-       connector setting; it was inverted before.
+   * - Every endpoint except the WebSocket
+     - A JWT in the URL (``?token=...``) is no longer accepted; send it in the
+       ``Authorization`` header, otherwise the answer is ``401``. Only the
+       WebSocket endpoint (``websocket.endpoint``) still takes ``?token=``,
+       because a browser cannot set headers there.
+   * - GraphQL bodies of a method
+     - The query text is sent as written; references are resolved only in the
+       ``variables``.
    * - ``POST /storage/invoker``
      - A file uploaded as ``Name.XML`` is stored as ``Name.xml``. Re-uploading
        an existing API definition under a differently cased file name now
        overwrites it.
+
+.. _ref-api-5-3-removed:
+
+Removed
+-------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Endpoint
+     - Replacement
+   * - ``POST /connection/remoteapi``
+     - Removed, because it let any signed-in user make the backend call any
+       URL. Use ``POST /connection/method/test``, which builds the request on the
+       server from a method and its connector.
 
 Text responses
 --------------

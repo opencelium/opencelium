@@ -148,6 +148,8 @@ Where you can use it
 * the request data (credential fields) of a connector,
 * notification templates and the **Send Notification** step.
 
+.. _guide-global-variables-picker:
+
 The reference picker
 --------------------
 
@@ -163,7 +165,27 @@ pick the variable from the searchable list, grouped by kind.
 The list only offers variables that are visible to this workflow and that you may
 use. If it says *No global variables you may use here*, check the variable's
 visibility and its sharing. Inserted references show as chips labelled
-**Global**.
+**Global**; the chip shows the path, if there is one.
+
+Next to the variable, an optional **path** field reads a part of its value, for
+example ``.new_devices[i].hostname`` for
+``{{global.devices.new_devices[i].hostname}}``. A path is built from:
+
+* ``.field`` — a key of a map,
+* ``[0]`` — an element of a list,
+* ``['key']`` — a key in quotes, for keys with ``-`` or spaces,
+* ``[i]`` — the iterator of a loop around the step,
+* ``[k]~`` — the current part of a split loop.
+
+**Add** stays disabled while the path is incomplete, and **Enter** applies it.
+An iterator that no loop around the step has — ``[i]`` outside the loop, or a
+loop's own iterator in its source — is refused, because a run cannot fill it in.
+The workflow check reports such references as errors too, see
+:doc:`check-a-workflow`.
+
+.. versionadded:: 5.3.1
+   The path field in the body, header and URL pickers and in ``If`` and loop
+   conditions. Before, a path had to be typed into the reference by hand.
 
 Connectors and notification templates
 -------------------------------------
@@ -355,8 +377,8 @@ of **the same language** and call it there:
 
       RESULT_VAR = VAR_1(VAR_0, "dd.MM");
 
-A run uses the script code as it was when the run started. A transformation that
-imports a script is limited to 5 seconds
+A run uses the script code as it was when the run started. Like every
+transformation, one that imports a script is limited to 5 seconds
 (``opencelium.global-variable.script-timeout-ms``, default ``5000``); the same
 limit applies to the Test tab.
 

@@ -68,7 +68,9 @@ the information steps.
      - Light, dark, or follow the device. Same as ``ui theme`` in the palette.
    * - 3
      - Your license
-     - Shows the free plan's monthly limit and links to the license page. The
+     - Shows the free plan's monthly limit and links to the license page. A
+       license without a monthly limit shows **Unlimited** and the operations
+       used this month *(5.3.1)*. The
        tour pauses there and resumes once a license is activated.
    * - 4
      - The command palette

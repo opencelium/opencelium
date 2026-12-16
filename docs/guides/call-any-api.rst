@@ -32,17 +32,37 @@ GraphQL
 =======
 
 Open a step's **Body** and choose the GraphQL editor. It is GraphiQL-based, with
-schema autocomplete on ``Ctrl+Space``, and supports static and dynamic token
-authentication.
+schema autocomplete on ``Ctrl+Space``. The **Variables** tab holds the variables
+stored with the step.
+
+The schema and every query you run in the editor go **through the backend**, the
+same way as in the :doc:`request-playground`: the backend takes the step's URL
+and headers, fills in the connector's credentials and runs the connector's login
+if it has one. Credentials never reach the browser, and no master password is
+needed. A login token is reused for later calls and fetched once more when the
+API refuses it.
+
+A **mutation** changes data in the connected system, so the editor asks first —
+*Run this mutation?* — and sends it only if you confirm. Queries and the schema
+load run without asking.
 
 .. warning::
    Only the query in the **active tab** runs when the step executes. Tabs are
    named after the query's operation name, so anonymous queries all show as
    ``<untitled>`` — name your operations if you keep several tabs.
 
-Browsing the schema requires the master password. If none is configured the editor
-says so; set ``opencelium.connector.master-password`` and restart, or use
-:doc:`configure-the-system`.
+References are resolved **only in the variables**. The query text is sent
+exactly as written, so a selection such as ``{ url token }`` is not mistaken for a
+reference. Pass dynamic values as GraphQL variables.
+
+The body and header dialogs have a **maximize** button next to the close button,
+which gives the editor the whole window.
+
+.. versionchanged:: 5.3
+   The editor no longer needs the master password and no longer logs in from the
+   browser; schema load and queries are sent by the backend with the connector's
+   credentials. Mutations need a confirmation. References inside the query text
+   are no longer resolved.
 
 XML
 ===
@@ -50,7 +70,27 @@ XML
 XML bodies have a tree view plus a raw XML view. Tags, text values and attributes
 are edited in their own dialogs.
 
+The request is sent as the body is stored: every attribute (namespace
+declarations included) on its element in the stored order, element prefixes,
+element order and empty elements. References in attributes are resolved as well.
+
+The editor checks the XML while you type and refuses what cannot be sent:
+
+* exactly one root element; the ``<?xml …?>`` declaration is not stored,
+* valid element names, and no reserved names,
+* no text next to child elements (mixed content),
+* elements with the same name must follow each other,
+* a maximum nesting depth.
+
+Element and attribute names that come from referenced data are checked too, so
+data cannot add markup to the request.
+
 For references into an XML response, type ``@`` to get the attributes of a tag.
+
+.. versionchanged:: 5.3
+   Attributes, prefixes, element order and empty elements are sent as stored;
+   before, some of them were lost. Bodies saved by older versions are read as
+   they are.
 
 Reading the response
 ====================

@@ -156,6 +156,27 @@ If you edit the JSON by hand, it takes precedence and the editor is locked. Use
 **Discard JSON and use editor** to go back, or **Regenerate from editor** to
 rebuild the JSON from the editor fields.
 
+Transformations in the JSON
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Text values of a hand-edited JSON body can be computed by a script as well.
+Lines whose value holds a step reference get a ``</>`` mark in the gutter:
+
+* click the mark to add a transformation; the script receives the value's step
+  references as ``VAR_0``, ``VAR_1`` …,
+* a value that already has one shows a filled mark — click it to **edit the
+  script or remove it**,
+* the transformations are also listed under the JSON editor, each bound to the
+  JSON path of its value (for example ``attachments[0].content.body[1].text``).
+
+The value is replaced in place, so the rest of the JSON keeps its formatting.
+
+The JSON editor also checks the step references inside it. A reference that is
+malformed, uses something other than ``(request)`` or ``(response)``, points at
+a step colour that does not exist in the workflow, or has a broken JSON path is
+marked in the gutter and underlined, and the status line shows *Valid JSON · n
+broken references*.
+
 The **preview** on the right renders the message roughly as the tool will. It is
 a simplified rendering; the actual look is decided by the tool.
 

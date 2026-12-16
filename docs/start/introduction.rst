@@ -61,6 +61,10 @@ Problems panel, a **calendar** for the schedules, and **notifications** to Slack
 Microsoft Teams or any webhook as a workflow step. Users can also sign in with a
 username. See :doc:`whats-new-5-3`.
 
+5.3.1 is a bug fix and security release with paths into global variables in every
+reference picker, **Edit as XML** for API definitions and requests without a body
+— see :ref:`whats-new-5-3-1`.
+
 What is new in 5.2
 ==================
 

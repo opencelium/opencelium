@@ -1,5 +1,5 @@
 ######################
-OpenCelium 5.3
+OpenCelium 5.3.1
 ######################
 
 OpenCelium is an integration platform: you connect APIs, move and enrich data
@@ -15,6 +15,9 @@ application, the :doc:`guided tours <start/guided-tours>` do the same hands-on.
 request and script playgrounds, the workflow check with its Problems panel, the
 schedule calendar and notifications as a workflow step — and the defaults that
 changed on upgrade.
+
+**Already on 5.3?** :ref:`whats-new-5-3-1` lists what the 5.3.1 bug fix and
+security release changes.
 
 **Coming from 5.1?** :doc:`start/whats-new-5-2` covers onboarding, field links,
 the minimap, safer deletes, multi-select and the JSON editor — and the renamed
