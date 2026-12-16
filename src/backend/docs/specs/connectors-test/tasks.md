@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Upload an invoker with the URL `http://{host}/status`. 2. Make a connector with `host` set to `localhost:8080`. 3. Read the connector: `addresses` shows `http://localhost:8080`. 4. Change the invoker URL to another host, then send `acceptAddresses` as the owner. 5. Read the connector again: `addresses` shows the new address.
 - **Size:** approximately 380 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(connectors): test a connector with its status code
 - **Criteria:** COT-01, COT-02, COT-03 (the tests of sub-item 1), COT-06, COT-07 (the tests of sub-items 1 and 3), COT-09
