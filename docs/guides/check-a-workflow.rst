@@ -103,6 +103,11 @@ What is checked
    * - Reference path that is not valid JsonPath
      - Warning
      - *1 reference has a path that is not valid JsonPath*
+   * - Global reference whose path uses an iterator of no loop around the step
+       *(5.3.1)*
+     - Error
+     - *Global reference uses [i], which is not the iterator of a loop around this
+       step, so a run cannot fill it in*
    * - The last save or test start was rejected by the server
      - Notice
      - The server's message for that step.

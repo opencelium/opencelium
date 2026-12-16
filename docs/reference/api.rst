@@ -17,8 +17,8 @@ The generated OpenAPI reference is the authoritative, always-current source:
 A live installation also serves the interactive browser under ``/docs``.
 
 The rest of this page covers what changed with 5.0 and since, so an existing
-integration can be checked quickly. The 5.3 changes come first, in
-:ref:`ref-api-5-3`.
+integration can be checked quickly. The 5.3.1 and 5.3 changes come first, in
+:ref:`ref-api-5-3-1` and :ref:`ref-api-5-3`.
 
 
 .. note::
@@ -26,6 +26,31 @@ integration can be checked quickly. The 5.3 changes come first, in
    object a *workflow*, but the endpoints, the DTOs and the fields
    (``/connection``, ``connectionId``) were deliberately left unchanged so
    existing clients keep working.
+
+.. _ref-api-5-3-1:
+
+Changes in 5.3.1
+================
+
+.. versionadded:: 5.3.1
+
+.. list-table::
+   :header-rows: 1
+   :widths: 40 60
+
+   * - Endpoint
+     - Description
+   * - ``GET /invoker/{name}/xml``
+     - New. Returns the stored XML file of an API definition, found by its
+       name, byte for byte. Used by **Edit as XML**, which saves through
+       ``POST /storage/invoker``.
+   * - Methods with ``body: null``
+     - A method whose body ``fields`` are ``null`` is sent **without a body**.
+       The UI now keeps such a body through load and save (**No body**);
+       before, it turned it into ``{}``.
+   * - Paged operations in workflows that use the default connector
+     - Each step takes the operation type and pagination from its own
+       connector's API definition, so all pages are fetched.
 
 .. _ref-api-5-3:
 

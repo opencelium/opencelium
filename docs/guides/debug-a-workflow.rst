@@ -138,6 +138,9 @@ exchanged:
 * **Sent / Received** — the request body and the response body side by side,
 * **Headers** — the request headers and the response headers side by side.
 
+A request sent without a body, or without headers, shows *No body* or *No
+headers* *(5.3.1)*; before, an empty body was shown as ``{}``.
+
 .. versionchanged:: 5.3
    Bodies and headers are grouped into the two tabs **Sent / Received** and
    **Headers**.

@@ -118,7 +118,10 @@ a loading state, so a slow delete cannot fire twice.
 
 Some lists have extra row actions. On **Users**, administrators find **Create
 one-time password reset link** *(5.3)*; see
-:doc:`../guides/users-and-permissions`.
+:doc:`../guides/users-and-permissions`. On **API Definitions**, **Edit as XML**
+*(5.3.1)* opens the stored file in an XML editor; see
+:ref:`concept-invoker-edit`. Workflow templates have **Edit as JSON**, shown with
+a ``{}`` icon.
 
 Wizards
 =======

@@ -58,6 +58,34 @@ create API definitions, internet access from the server, and online services
 switched on; the repository location is configurable — see
 :ref:`ref-config-online-services`.
 
+.. _concept-invoker-edit:
+
+Edit an API definition
+----------------------
+
+An API definition in the list can be changed in two ways:
+
+* the **Edit API Definition** wizard, with a form for the authentication, the
+  operations and the pagination. Parts the form does not show — paged operations,
+  pagination, icon, tags and root attributes — are kept from the stored file,
+* **Edit as XML** *(5.3.1)*, the ``</>`` row action. It opens the stored file
+  exactly as it is in an XML editor, so nothing in it is lost on save.
+
+**Edit as XML** checks the file before it can be saved: it must be valid XML with
+the root element ``<invoker>`` and a non-empty ``<name>``, and the name must stay
+the same — a renamed file would be stored as a second API definition, so upload
+it as a new file instead. Saving asks first (*Replace the API definition
+file?*) and replaces the stored file.
+
+When a master password is configured, both ask for it before they open. When
+none is configured, they do not open at all and show a hint to set
+``opencelium.connector.master-password``. See `Protecting credentials`_.
+
+.. versionchanged:: 5.3.1
+   **Edit as XML** is new, and editing needs the master password. The edit wizard
+   no longer drops paged operations, pagination, icon and tags, keeps private and
+   protected required data, and saves API definitions whose response is a list.
+
 .. note::
    Editing an API definition file does **not** update the connectors and workflows that
    already use it. That is deliberate — an API definition change is not always wanted
@@ -166,8 +194,11 @@ entered.
    reload and after signing in again; up to 5.2 it was kept in the browser's
    storage.
 
-The master password also gates two other things in 5.0: browsing a connector's
-GraphQL schema, and the :doc:`../guides/configure-the-system` page.
+The master password also gates the :doc:`../guides/configure-the-system` page
+and, since 5.3.1, editing API definitions (see `Edit an API definition`_). Up to
+5.2 it was also needed to browse a connector's GraphQL schema; since 5.3 the
+backend loads the schema with the connector's credentials, see
+:doc:`../guides/call-any-api`.
 
 Set it under ``opencelium.connector.master-password``. ASCII only.
 

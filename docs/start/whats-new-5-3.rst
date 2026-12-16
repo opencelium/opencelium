@@ -21,6 +21,55 @@ the new ``application.yml`` keys. Before you upgrade, read
 :ref:`whats-new-5-3-upgrade`: a few defaults and behaviours changed. Upgrading from
 4.x? Read :doc:`upgrade-to-5` first.
 
+.. _whats-new-5-3-1:
+
+5.3.1 (bug fix and security release)
+====================================
+
+5.3.1 was released on December 10, 2026. It fixes bugs of 5.3, closes a security
+advisory in a frontend library and adds three small features. Update from 5.3 the
+same way as to 5.3, see :doc:`../operations/updating`. There are no database
+changes and no new ``application.yml`` keys; the migration only sets
+``opencelium.version`` to ``5.3.1``.
+
+**New in 5.3.1**
+
+* **Paths into global variables in every reference picker.** After choosing a
+  global variable in the body, header or URL picker, or in an ``If`` or loop
+  condition, an optional **path** field reads a single field of it, for example
+  ``.new_devices[i].hostname``. See :ref:`guide-global-variables-picker`.
+* **Edit API definitions as XML.** The row action **Edit as XML** in the API
+  definition list opens the stored file as it is, checks it and saves it after a
+  confirmation. See :ref:`concept-invoker-edit`.
+* **Master password for editing API definitions.** When a master password is
+  configured, the edit wizard and **Edit as XML** ask for it first. Without a
+  configured master password, API definitions cannot be edited in the UI.
+* **Requests without a body.** The body editor of a step and the Request
+  Playground have a **No body / Body** switch; the execution log shows *No body*
+  instead of ``{}``. See :ref:`Map the data <guide-build-request-body>`.
+
+**Fixes**
+
+* Paged operations sent only the first request in workflows that use the default
+  connector.
+* Saving an API definition in the edit wizard lost paged operations,
+  pagination, icon and tags, turned protected required data public, failed with
+  ``500``, or refused a list response (for example Zammad's *UserList*).
+* A global reference whose path uses an iterator of no loop around the step
+  (``[i]`` outside the loop, or a loop's own iterator in its source) is now an
+  error that blocks saving, instead of failing at run time.
+* The Script Playground follows quoted keys (``['eu-west']``) and leaves loop
+  iterator references empty.
+* The license shows **Unlimited** instead of *0 API operations per month* for a
+  license without a monthly limit.
+* The login page shows the installed frontend version instead of a fixed
+  ``5.3``.
+* The onboarding checklist no longer covers fullscreen dialogs.
+
+**Security.** The frontend library i18next was updated to 26.7.2 for advisory
+`GHSA-6jcc-5g8w-32mx <https://github.com/advisories/GHSA-6jcc-5g8w-32mx>`_. See
+also :doc:`../about/security`.
+
 Global variables
 ================
 

@@ -162,6 +162,18 @@ step's response.
 A field must hold either plain text **or** references — mixed values are
 rejected.
 
+.. _guide-build-request-body:
+
+Some APIs expect no body at all, for example many ``GET`` and ``DELETE``
+calls. The **Request body** switch in the body editor chooses between **Body** and
+**No body**. Switching to **No body** asks first, because the fields and their
+references are removed from the step; the request is then sent without a body,
+and the execution log shows *No body*. If an API expects an empty JSON object,
+choose **Body** and leave it empty: ``{}`` is sent.
+
+.. versionadded:: 5.3.1
+   The **No body / Body** switch. Before, an empty body was always sent as ``{}``.
+
 Prefer plain references over scripts; only add a **transformation** (called
 *enhancement* up to 5.1) where the value genuinely needs computing.
 :doc:`../concepts/data-mapping` covers the rules, including arrays, loop iterators

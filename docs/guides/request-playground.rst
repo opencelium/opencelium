@@ -125,6 +125,8 @@ Params, Headers and Body
 * **Body** — the body as **Pretty** or **Raw edit**, with the body type (JSON,
   XML, x-www-form-urlencoded). References are highlighted; set their values in
   **Test values**. If raw JSON becomes invalid, the last valid body is sent.
+  *(5.3.1)* The same **No body / Body** switch as in the body editor; an empty
+  **Body** sends ``{}``.
 
 These changes apply to this test only, until you choose **Apply to method**.
 
