@@ -1,0 +1,156 @@
+package io.opencelium.execution.path;
+
+import java.util.List;
+import java.util.Optional;
+
+import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.Response;
+import io.opencelium.execution.path.ReadableResponse.Existence;
+
+/**
+ * What a received response gives for the error conditions of the responses of an operation: the values that a path of
+ * the invoker format finds in it, and the answer if an error condition applies.
+ * <p>
+ * A path {@code body.$} reads the body only when the header {@code Content-Type} names a JSON media type, the body has
+ * 1 MB or less in UTF-8, and it is JSON of a limited nesting depth; for each other body it finds no value, and no
+ * condition on it applies. A path {@code header.$} reads the headers with names that are not case-sensitive, and
+ * {@code header.$.cookies} reads the cookies of the headers {@code Set-Cookie}.
+ * <p>
+ * Each evaluation of 1 path has a memory limit of 128 MB. At that limit it stops, and the path gives no result. The
+ * public way to evaluate the conditions is {@link EvaluationThreads#errorConditionApplies}, which runs the evaluation
+ * on a platform thread of its pool, with the time limit of the request. This class holds the rules, and the methods in
+ * this package that evaluate on the thread of the caller are for a platform thread and for tests.
+ */
+public final class ResponsePath {
+
+	private static final String DEFAULT_STATUS = "default";
+
+	private ResponsePath() {
+	}
+
+	/**
+	 * Evaluates the path on the thread of the caller, with the real measure of the memory and no time limit. The JVM
+	 * measures the memory of a platform thread only, so this method is for a platform thread and for tests; the
+	 * evaluation in the engine runs through {@link EvaluationThreads}.
+	 *
+	 * @param path     the path
+	 * @param response the received response
+	 * @return the text of each value that the path finds, without the nulls, in the order that the path finds them;
+	 *         empty when it finds none, also when the path gives no result: the evaluation failed, or it reached the
+	 *         memory limit of 128 MB, or the memory cannot be measured. The value of a function is its result and not
+	 *         its inputs.
+	 */
+	static List<String> values(InvokerPath path, ReceivedResponse response) {
+		return new ReadableResponse(response, guardWithoutTimeLimit()).values(path);
+	}
+
+	/**
+	 * Evaluates the error conditions on the thread of the caller, with the real measure of the memory and no time
+	 * limit. The JVM measures the memory of a platform thread only, so this method is for a platform thread and for
+	 * tests; the evaluation in the engine runs through {@link EvaluationThreads}, with a time limit.
+	 * <p>
+	 * The response of the operation that applies is the one with the exact status code, else the one with the range of
+	 * its class, for example {@code 2XX}, else {@code default}. When the body is not a JSON body, no error condition
+	 * with a path {@code body.$} applies, also not one with {@code exists="false"}; a path {@code header.$} and a
+	 * {@code contains} without a path still apply.
+	 * <p>
+	 * A condition with a path examines the values that the path finds one by one, in the order that the path finds
+	 * them, and it stops at the first value that decides it: {@code exists="true"} applies at the first value, and
+	 * {@code exists="false"} applies when the path finds none. {@code equals} and {@code contains} apply at the first
+	 * value that matches. The value of a function is its result and not its inputs. When the evaluation of the path
+	 * fails, for example for a function that gets a value of another type, or when it reaches the memory limit of 128
+	 * MB, or when the memory cannot be measured, the path gives no result, and the condition does not apply, also not
+	 * with {@code exists="false"}.
+	 *
+	 * @param responses the responses of the operation, each with its error conditions
+	 * @param response  the received response
+	 * @return {@code true} when at least 1 error condition of the response of the operation that applies to the status
+	 *         code applies; {@code false} when no response of the operation applies
+	 */
+	static boolean errorConditionApplies(List<Response> responses, ReceivedResponse response) {
+		List<ErrorCondition> conditions = conditionsOf(responses, response.statusCode());
+		return !conditions.isEmpty() && anyApplies(conditions, response, guardWithoutTimeLimit());
+	}
+
+	/**
+	 * Evaluates the error conditions on the current thread. The thread must be the thread that the guard measures.
+	 *
+	 * @param conditions the error conditions of the response that applies to the status code
+	 * @param response   the received response
+	 * @param guard      the limits of the evaluation
+	 * @return {@code true} when at least 1 error condition applies
+	 * @throws PathTimeLimitException when the time limit of the guard ends
+	 */
+	static boolean anyApplies(List<ErrorCondition> conditions, ReceivedResponse response, EvaluationGuard guard) {
+		ReadableResponse readable = new ReadableResponse(response, guard);
+		return conditions.stream().anyMatch(condition -> applies(condition, readable));
+	}
+
+	private static EvaluationGuard guardWithoutTimeLimit() {
+		return new EvaluationGuard(TimeLimit.none(), EvaluationThreads.memoryOfCurrentThread());
+	}
+
+	/**
+	 * Tells if the evaluation of the error conditions reads the body, so that a client keeps the body only when it
+	 * must.
+	 *
+	 * @param responses  the responses of the operation, each with its error conditions
+	 * @param statusCode the status code of the response
+	 * @return {@code true} when the response of the operation that applies to the status code has an error condition
+	 *         with a path {@code body.$} or a {@code contains} without a path; {@code false} for an error condition
+	 *         with a path {@code header.$} alone, for a path outside the dialect, and when no response applies
+	 */
+	public static boolean needsBody(List<Response> responses, int statusCode) {
+		return conditionsOf(responses, statusCode).stream().anyMatch(ResponsePath::readsBody);
+	}
+
+	/** The error conditions of the response that applies to the status code; empty when none applies. */
+	static List<ErrorCondition> conditionsOf(List<Response> responses, int statusCode) {
+		Optional<Response> applying = responseWithStatus(responses, String.valueOf(statusCode))
+			.or(() -> responseWithStatus(responses, statusCode / 100 + "XX"))
+			.or(() -> responseWithStatus(responses, DEFAULT_STATUS));
+		// The list of error conditions is null for a response without one.
+		return applying.map(Response::errorIfs).orElse(List.of());
+	}
+
+	private static Optional<Response> responseWithStatus(List<Response> responses, String status) {
+		return responses.stream().filter(response -> status.equals(response.status())).findFirst();
+	}
+
+	private static boolean readsBody(ErrorCondition condition) {
+		if (condition.path() == null) {
+			return condition.contains() != null;
+		}
+		return pathOf(condition).filter(path -> path.source() == PathSource.BODY).isPresent();
+	}
+
+	private static boolean applies(ErrorCondition condition, ReadableResponse response) {
+		response.checkTimeLimit();
+		if (condition.path() == null) {
+			return condition.contains() != null && response.bodyText().contains(condition.contains());
+		}
+		Optional<InvokerPath> found = pathOf(condition);
+		if (found.isEmpty()) {
+			return false;
+		}
+		InvokerPath path = found.get();
+		if (condition.exists() != null) {
+			return response.existence(path) == (condition.exists() ? Existence.FOUND : Existence.ABSENT);
+		}
+		if (condition.equals() != null) {
+			return response.anyValue(path, condition.equals()::equals);
+		}
+		return condition.contains() != null && response.anyValue(path, value -> value.contains(condition.contains()));
+	}
+
+	/** The path of the condition; empty for a path outside the dialect. */
+	private static Optional<InvokerPath> pathOf(ErrorCondition condition) {
+		try {
+			return Optional.of(InvokerPath.parse(condition.path()));
+		}
+		catch (IllegalArgumentException outsideTheDialect) {
+			return Optional.empty();
+		}
+	}
+
+}

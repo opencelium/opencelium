@@ -1,5 +1,6 @@
 package io.opencelium.execution.request;
 
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -15,11 +16,15 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import javax.xml.parsers.DocumentBuilderFactory;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.ConfigItem;
@@ -32,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -41,6 +47,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * item without a value gives an empty text. A backslash before a colon gives the colon. A path parameter takes its
  * default value. The request has each header with a value, and each query parameter and each field with a default
  * value; a JSON body holds each such field with its value in its JSON type and sets the header {@code Content-Type}.
+ * A body of each other kind, for example XML, is part of the request too, with its media type as the header
+ * {@code Content-Type}.
  * The value of a query parameter is encoded, so a space or an {@code &} in it stays in the 1 value. The request has
  * no header {@code Host}: the client of the request sets it from the URL.
  * <p>
@@ -171,6 +179,27 @@ class RequestBuilderTest {
 				() -> assertEquals("application/json", headerOf(prepared, "Content-Type")),
 				() -> assertEquals(JSON.readTree("{\"subject\": \"blue status\", \"priority\": 3, \"notify\": true}"),
 						JSON.readTree(prepared.body())));
+	}
+
+	/** The root element {@code status} has the child element {@code team} with the value of its placeholder. */
+	@Test
+	void prepareGivesTheXmlBodyWithItsMediaTypeAsTheContentTypeWhenTheBodyIsXml() throws Exception {
+		Body body = new Body("application/xml", null, null, List.of(new Field("status", null, "object", null, true,
+				null, List.of(field("team", "string", "{team}")), null, null)), null);
+		Request request = new Request("POST", "{url}/status", List.of(), List.of(API_KEY_HEADER), body);
+
+		PreparedRequest prepared = prepared(request, PUBLIC_VALUES);
+
+		assertEquals("application/xml", headerOf(prepared, "Content-Type"));
+		assertNotNull(prepared.body(), "the body");
+		DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+		factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+		Element root = factory.newDocumentBuilder()
+			.parse(new ByteArrayInputStream(prepared.body().getBytes(StandardCharsets.UTF_8)))
+			.getDocumentElement();
+		Node team = root.getElementsByTagName("team").item(0);
+		assertAll(() -> assertEquals("status", root.getTagName()), () -> assertNotNull(team, "the element team"),
+				() -> assertEquals("blue", team == null ? null : team.getTextContent()));
 	}
 
 	@Test

@@ -13,6 +13,7 @@ The test endpoint is a new part of the connector feature. It examines the access
 | `core.connector.values` | core | The accepted addresses of a make and of a change of the values, from the Request Builder, and the kept-credential rule for `acceptAddresses`. |
 | `core.connector.edit` | core | The field `acceptAddresses`. |
 | `core.connector.store` | core | The stored result and the accepted addresses, the conditional write of the result, the reset in the writes of a change, and the field `test` of the read and the list. |
+| `common.invoker` | common | The body kind of a media type. The check of core and the Request Builder use the same rule. |
 | `core.invoker.items` | core | The published operations of `invoker::connectors` for the test and the addresses (plan decision 5). |
 
 The Request Builder is a block of `execution` (section 3.3), because the engine on a worker uses it (decisions 3, 9). It is not in `common`, because it uses Spring RestClient and the path dialect (decision 37). The comparison with the accepted addresses is in the Request Builder, so an execution on a worker can use the same rule. Core only gives the 409 response.
@@ -128,6 +129,8 @@ The fakes and fixtures:
 | Risk | How the plan handles it |
 |---|---|
 | A test holds 1 of the 200 threads of Tomcat for up to 300 s. | The design accepts this risk. A limit of the tests is out of scope. |
+| A test keeps a response body of up to 10 MB in memory for its error conditions. | The request client keeps the body only when the response for the status code has a condition that reads the body. It counts each other body and keeps no byte of it. |
+| A path of an uploaded invoker, for example with deep scans or a filter, can use much memory and CPU time on a large body. | 1 evaluation has a memory limit, and a pool of platform threads, 1 for each processor and at most half of the heap, runs the evaluations (spec "The result"). A virtual thread gives no measure of its memory. The time limit of the test also ends the evaluation. 1 user can keep the pool busy up to `timeoutSeconds`. Then other tests, also the tests of other tenants, wait or give `timeout`. |
 | A `protected` value is a Java text, and core cannot zero a text (design guide rule 8). | Core zeroes the secret bytes after the decode. The prepared request shows no content in its text form. The reviewer accepts the text as an exception. |
 | An exception can show the URL with a value. | The request client changes each failure of the connection into a reason. Another failure gives the status code 500. No log line and no response holds the text of the exception (COT-02). |
 | The TLS switch changes the check of other clients. | The TLS context belongs to 1 client. |

@@ -13,10 +13,17 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 
 1. Core replaces each placeholder with the value of its item. An item without a value gives an empty text.
 2. The request has each header with a value, and each parameter and field with a default value.
-3. `timeoutSeconds` limits the time of the request and its full response.
+3. `timeoutSeconds` limits the time of the request, its full response and the evaluation of the error conditions.
 4. With `tlsCertificateCheck` set to `false`, core accepts each TLS certificate.
 5. Core follows no redirect and sends no page request.
 6. Core reads 10 MB or less of the response body. The limit is a fixed value (assumption).
+
+The body kind of the test operation gives the body of the request:
+
+- JSON, also GraphQL: each field with a default value, at each depth. An object or an array is in the body when it is required or when it has a child value. An array has its indexed fields, then 1 element of its `items` when that element has a value. Core sends the GraphQL query as it is.
+- XML: the root element, always, with each child element, attribute and text that has a value.
+- Form and multipart: each top-level field with a default value. A field with the format `binary` is a file part. An object or an array is not in the body (assumption).
+- Text or binary: an empty body with its media type.
 
 **The result.** The response has the status code 200 and the result. Core keeps the result in the connector document. The read and each list entry of the connectors spec also show it in the field `test`:
 
@@ -38,13 +45,15 @@ The result is `ok` when the status code is in `2XX` and no error condition appli
 | `tls` | `down` | The TLS connection fails, for example the TLS certificate check refuses the certificate. |
 | `status-code` | `auth-failed` | The status code is 401 or 403. |
 | `status-code` | `down` | Another status code outside `2XX`, also a redirect. |
-| `timeout` | `down` | The full response does not come in `timeoutSeconds`. |
+| `timeout` | `down` | The full response, or the evaluation of the error conditions, does not end in `timeoutSeconds`. |
 | `too-large` | `down` | The response body is larger than 10 MB. |
 | `error-condition` | `down` | An error condition of the test operation applies. |
 
 When the response gives a status code, the result holds it, also with the reason `timeout` or `too-large`.
 
-A `body.$` path of an error condition reads only a JSON body. For another body, a `contains` without a path examines the full body.
+The error conditions come from the response of the test operation for the status code: the same status code, else its range, else `default`. A `body.$` path reads only a JSON body. That body has a JSON media type in the header `Content-Type` and correct JSON. It has 1 MB or less and 1000 levels or less (assumption). For another body, no condition with a `body.$` path applies, also not `exists="false"`. A JSON `null` is no value. A function gives its result as the value. A `contains` without a path examines the full body of each kind.
+
+1 evaluation of 1 path uses 128 MB of memory or less (assumption). Core evaluates the conditions of tests at the same time only up to the number of processors. When core has 256 MB of memory or more, these evaluations together use half of it or less. When the JVM cannot measure the memory of an evaluation, no condition with a path applies, and core writes 1 warning to the log (assumption). A path whose evaluation fails or reaches the memory limit gives no result, for example `max()` of an empty array. Then no condition on it applies, also not `exists="false"`.
 
 No response and no application log line holds a value of a `protected` item, a header or a body.
 
@@ -138,3 +147,4 @@ The feature closes a part of the open decision on the ACL detailed design. It gi
 ## Open questions
 1. Must core refuse a test request without TLS when it carries a kept credential? Assumption until the answer comes: no. The scheme is a part of the address, so each `http` address is an accepted address (assumption).
 2. Must a change of the invoker stop the test until the owner accepts again? An OpenCelium user with Edit on the invoker can change the path, the headers or the body of the test operation. The next test then sends the kept credential to another place on an accepted address. Assumption until the answer comes: no. The accepted addresses limit only the scheme, the host and the port (assumption).
+3. Must a form or multipart body of the test request have a required object or array? The invoker format gives no form for a nested value in these bodies. Assumption until the answer comes: no. Core sends only the top-level fields (assumption).

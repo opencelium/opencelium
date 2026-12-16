@@ -1,6 +1,5 @@
 package io.opencelium.execution.request;
 
-import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -36,8 +35,8 @@ import io.opencelium.common.invoker.Request;
  * and the name and the value of a query parameter are. The request has each header with a value, except a header that
  * the HTTP client of the JDK refuses to take from a caller ({@code Host}, {@code Connection}, {@code Content-Length},
  * {@code Expect} and {@code Upgrade}), because the client sets them itself. It has each path parameter and each query
- * parameter with a default value, and the JSON body of {@link JsonBody}, with the header {@code Content-Type} of the
- * body. A body of another media type is not part of the request.
+ * parameter with a default value, and the body of {@link RequestBody} of each body kind, with its media type as the
+ * header {@code Content-Type}. A body with an incorrect media type is not part of the request.
  * <p>
  * After it replaces all values, the address of the URL must still be the address that it compared. A protected value
  * can hold a slash, an at sign, a number sign or a question mark, which moves the host or the port of the URL, so a
@@ -91,11 +90,11 @@ public final class RequestBuilder {
 			return new RequestPreparation.NoAddress();
 		}
 		Map<String, String> headers = headersOf(request, itemValue);
-		Optional<String> body = request.schema() == null ? Optional.empty()
-				: JsonBody.of(request.schema(), itemValue);
-		body.ifPresent(text -> headers.put(CONTENT_TYPE, request.schema().contentType()));
+		Optional<RequestBody> body = request.schema() == null ? Optional.empty()
+				: RequestBody.of(request.schema(), itemValue);
+		body.ifPresent(present -> headers.put(CONTENT_TYPE, present.contentType()));
 		return new RequestPreparation.Prepared(
-				new PreparedRequest(request.method(), uri.get(), headers, body.orElse(null)));
+				new PreparedRequest(request.method(), uri.get(), headers, body.map(RequestBody::text).orElse(null)));
 	}
 
 	/** A public item takes its text from the public values, each other item from the protected values. */
@@ -120,8 +119,7 @@ public final class RequestBuilder {
 		Map<String, String> pathValues = new HashMap<>();
 		List<String> query = new ArrayList<>();
 		for (Parameter parameter : params) {
-			Optional<String> text = parameter.value() == null ? Optional.empty()
-					: textOf(parameter.value(), itemValue);
+			Optional<String> text = DefaultValue.text(parameter.value(), itemValue);
 			if (text.isPresent() && PATH.equals(parameter.in())) {
 				pathValues.put(parameter.name(), encoded(text.get()));
 			}
@@ -139,20 +137,6 @@ public final class RequestBuilder {
 		catch (URISyntaxException notAUri) {
 			return Optional.empty();
 		}
-	}
-
-	/** The text of a default value of a parameter; empty for a value that has no text form. */
-	private static Optional<String> textOf(Object value, Function<String, String> itemValue) {
-		if (value instanceof String text) {
-			return Optional.of(PlaceholderText.replacePlaceholders(text, itemValue));
-		}
-		if (value instanceof BigDecimal number) {
-			return Optional.of(number.toPlainString());
-		}
-		if (value instanceof Boolean flag) {
-			return Optional.of(flag.toString());
-		}
-		return Optional.empty();
 	}
 
 	/** The text with each character encoded that is not a letter, a digit, or one of {@code -._~}. */
