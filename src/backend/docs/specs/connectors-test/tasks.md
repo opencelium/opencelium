@@ -19,7 +19,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Let WireMock answer `GET /status` after a delay of 5 s. 2. Set `timeoutSeconds` of the connector to 2. 3. Test the connector: the result is `down` with `timeout`. 4. Change the connector host to `unknown.invalid` and test again. 5. The result is `down` with `no-connection`.
 - **Size:** approximately 200 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(connectors): read the error conditions and each body kind in a test
 - **Criteria:** COT-01 (the test of each body kind), COT-03 (the tests of sub-item 2)
