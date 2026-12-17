@@ -4,20 +4,19 @@ import java.util.List;
 import java.util.Map;
 
 import io.opencelium.core.settings.SettingRule;
+import io.opencelium.execution.request.ProxyAddress;
 
 /**
  * The rule of the global proxy for a change of the tenant setting {@code proxy.servers}. The proxy URL has the form of
- * {@link ProxyUrl}, the same as the proxy URL of a connector. Each no-proxy host is a host name, an IP address, or
- * {@code *.} and a host name, with the host form of {@link ProxyUrl}.
+ * {@link ProxyAddress#parse}, the same as the proxy URL of a connector. Each no-proxy host has the form of
+ * {@link ProxyAddress#isNoProxyHost}: a host name, an IP address, or {@code *.} and a host name. The request client
+ * that applies the proxy uses the same reader, so the rule accepts exactly what the request client can match.
  */
 final class ProxySettingRule implements SettingRule {
 
 	static final String URL = "url";
 
 	static final String NO_PROXY_HOSTS = "no-proxy-hosts";
-
-	/** The start of a no-proxy host that matches each host name below a domain. */
-	private static final String WILDCARD = "*.";
 
 	/**
 	 * @param value the items of a change, whose form the list of the setting accepts
@@ -37,7 +36,7 @@ final class ProxySettingRule implements SettingRule {
 	}
 
 	private static boolean hasProxyUrl(Map<?, ?> proxy) {
-		return proxy.get(URL) instanceof String url && ProxyUrl.isValid(url);
+		return proxy.get(URL) instanceof String url && ProxyAddress.parse(url).isPresent();
 	}
 
 	/** An item without the field has no no-proxy host. */
@@ -46,12 +45,8 @@ final class ProxySettingRule implements SettingRule {
 		return hosts == null || hosts instanceof List<?> list && list.stream().allMatch(ProxySettingRule::isNoProxyHost);
 	}
 
-	/** A host name, an IP address, or {@code *.} and a host name. */
 	private static boolean isNoProxyHost(Object host) {
-		if (!(host instanceof String text)) {
-			return false;
-		}
-		return ProxyUrl.isHost(text.startsWith(WILDCARD) ? text.substring(WILDCARD.length()) : text);
+		return host instanceof String text && ProxyAddress.isNoProxyHost(text);
 	}
 
 }

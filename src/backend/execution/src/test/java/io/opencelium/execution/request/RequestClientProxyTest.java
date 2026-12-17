@@ -303,6 +303,46 @@ class RequestClientProxyTest {
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
 	}
 
+	/**
+	 * The external system asks for credentials of its own. The request has no header {@code Authorization}, so a retry
+	 * with the proxy username and the proxy password would show at the external system as a second request.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "http", "https" })
+	void sendGivesTheExternalSystemNoProxyCredentialsWhenTheExternalSystemAnswers401WithABasicChallenge(String scheme) {
+		proxy.requireCredentials(USERNAME, password);
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(401).withHeader("WWW-Authenticate", "Basic realm=\"desk\"")));
+
+		RequestOutcome outcome = client.send(withoutAuthorization(urlOf(scheme)), LIMITS, List.of(),
+				proxyWithCredentials(password));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 401), outcome);
+		externalSystem.verify(1, anyRequestedFor(anyUrl()));
+		externalSystem.verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH)).withoutHeader("Authorization")
+			.withoutHeader("Proxy-Authorization"));
+	}
+
+	/**
+	 * Inside a tunnel each answer comes from the external system, also a 407 with a challenge: it keeps its status
+	 * code, and the client sends no proxy credentials to the external system.
+	 */
+	@Test
+	void sendGivesTheReasonStatusCodeWith407AndNoProxyCredentialsWhenTheExternalSystemAnswers407InATunnel() {
+		proxy.requireCredentials(USERNAME, password);
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(407).withHeader("Proxy-Authenticate", "Basic realm=\"desk\"")));
+
+		RequestOutcome outcome = client.send(withoutAuthorization(urlOf("https")), LIMITS, List.of(),
+				proxyWithCredentials(password));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 407), outcome);
+		assertEquals("CONNECT", firstRequestToTheProxy().method(), "the method of the first request to the proxy");
+		externalSystem.verify(1, anyRequestedFor(anyUrl()));
+		externalSystem.verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH)).withoutHeader("Authorization")
+			.withoutHeader("Proxy-Authorization"));
+	}
+
 	/** A 502 can come from the external system, so the status code of the response gives the reason. */
 	@Test
 	void sendGivesTheReasonStatusCodeWith502WhenTheExternalSystemAnswers502ThroughTheProxy() {
@@ -395,6 +435,11 @@ class RequestClientProxyTest {
 	/** A {@code GET} request to the status path of the URL, with the header {@code Authorization} and no body. */
 	private PreparedRequest get(String url) {
 		return new PreparedRequest("GET", URI.create(url + STATUS_PATH), Map.of("Authorization", authorization), null);
+	}
+
+	/** A {@code GET} request to the status path of the URL, without a header and without a body. */
+	private static PreparedRequest withoutAuthorization(String url) {
+		return new PreparedRequest("GET", URI.create(url + STATUS_PATH), Map.of(), null);
 	}
 
 	/** The URL of the HTTP port or of the HTTPS port of the external system, without a path. */

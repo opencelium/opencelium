@@ -39,6 +39,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.invoker.items.InvokerItems;
+import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.core.share.AccessView;
 import io.opencelium.core.share.ShareError;
 import io.opencelium.core.share.ShareResult;
@@ -131,6 +132,10 @@ class ConnectorAccessControllerTest {
 
 	@MockitoBean
 	Clock clock;
+
+	/** The slice loads the test of a connector, which asks for the effective proxy. */
+	@MockitoBean
+	EffectiveProxyService proxies;
 
 	/** The slice loads each bean of the connectors, also a bean that creates an index at the start. */
 	@MockitoBean(answers = Answers.RETURNS_DEEP_STUBS)

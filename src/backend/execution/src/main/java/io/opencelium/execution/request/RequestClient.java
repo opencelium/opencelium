@@ -3,15 +3,22 @@ package io.opencelium.execution.request;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -22,13 +29,19 @@ import javax.net.ssl.SSLException;
 import javax.net.ssl.TrustManager;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
+import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
 import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.auth.BasicAuthCache;
+import org.apache.hc.client5.http.impl.auth.BasicScheme;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.protocol.HttpClientContext;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.client5.http.ssl.HostnameVerificationPolicy;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
+import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,8 +64,9 @@ import io.opencelium.execution.path.ResponsePath;
  * Sends 1 prepared request with the limits of 1 request, follows no redirect, and gives the outcome. It uses Spring
  * RestClient on Apache HttpClient, and it makes 1 HTTP client for each request, so that the limits and the TLS context
  * of a request never reach another request. The HTTP client retries no request, keeps no cookie, asks for no
- * compression and reads no proxy from the system properties of the JVM. A status code of an error is no exception: the
- * client reads the status code of each response, and it reads the body of a {@code 2XX} response to count its bytes.
+ * compression and reads no proxy from the system properties of the JVM: a request goes through a proxy only when the
+ * caller gives a {@link RequestProxy}. A status code of an error is no exception: the client reads the status code of
+ * each response, and it reads the body of a {@code 2XX} response to count its bytes.
  * <p>
  * The time limit covers the request, the full response, also the body, and the evaluation of the error conditions. A
  * timer closes the HTTP client of the request at the time limit, so that a blocked wait for the status, the headers or
@@ -95,6 +109,24 @@ import io.opencelium.execution.path.ResponsePath;
  * failure of the connection, for example a header that the client refuses, is an {@link IllegalStateException} with the
  * name of the exception class and no cause.
  * <p>
+ * A request through a proxy has 2 more sources of the reason {@link RequestOutcome.Reason#PROXY}, and its outcome has
+ * no status code, also when the status line of the proxy came, because the status code of an outcome belongs to the
+ * external system. The client connects only to the proxy, so a failure to make the connection, which includes an
+ * unknown host name of the proxy and a connection attempt that ends at its time limit, is a failure of the proxy. An
+ * answer of the proxy that is not an answer of the external system is the second source: the status code 407 of an
+ * {@code http} request, and each answer to the {@code CONNECT} of a tunnel that does not open it. A status code that
+ * the external system gives, for example a 502 through an {@code http} proxy or a 407 inside a tunnel, keeps its
+ * reason, and so does a TLS failure with the external system inside a tunnel. A proxy that never answers ends at the
+ * time limit with {@link RequestOutcome.Reason#TIMEOUT}.
+ * <p>
+ * The proxy username and the proxy password go to the proxy only. The client puts them into the header
+ * {@code Proxy-Authorization} of the first request to the proxy, also of the first {@code CONNECT}, without a
+ * challenge of the proxy; it keeps them in the authentication cache of the context of 1 request, which no later
+ * request shares, and it gives no credentials to an authentication challenge of the external system. The client zeroes
+ * the bytes of the proxy password and the characters that it made from them before it returns, also after a failure
+ * and also for a request that goes without the proxy. The basic authentication makes a text of the credentials for the
+ * header, which the client cannot zero.
+ * <p>
  * The timer of the time limits is a collaborator that the constructor gives, so that a test controls its threads. The
  * closing of the bean stops the timer: a bean that implements {@link AutoCloseable} is closed by the container.
  */
@@ -106,6 +138,15 @@ public final class RequestClient implements AutoCloseable {
 
 	/** The longest chain of causes that the client reads for the type of a failure. */
 	private static final int MAX_CAUSES = 16;
+
+	/** The status code of a proxy that wants the proxy username and the proxy password. */
+	private static final int PROXY_AUTHENTICATION_REQUIRED = 407;
+
+	/**
+	 * The name of the attribute of the context that an HTTP client with a proxy sets when its request is past the
+	 * connection to the host, so when the proxy has opened the tunnel of an {@code https} request.
+	 */
+	private static final String REACHED_THE_HOST = "opencelium.request-reached-the-host";
 
 	/** The size of the buffer for the read of a body, in bytes. */
 	private static final int READ_BUFFER_BYTES = 8192;
@@ -192,20 +233,76 @@ public final class RequestClient implements AutoCloseable {
 	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses) {
+		return execute(request, limits, responses, null);
+	}
+
+	/**
+	 * Sends the request as {@link #send(PreparedRequest, RequestLimits, List)} does, through the proxy unless the host
+	 * of the request URL is a no-proxy host of the proxy. An {@code http} request goes to the proxy, and an
+	 * {@code https} request goes through a tunnel of the proxy, with the TLS connection to the host of the request.
+	 * With a proxy username, the first request to the proxy, also the {@code CONNECT} of a tunnel, has the proxy
+	 * username and the proxy password; the external system never gets them. The time limit also limits the connection
+	 * to the proxy. The client zeroes the bytes of the proxy password before it returns, also after a failure and also
+	 * when the request goes without the proxy.
+	 *
+	 * @param request   the prepared request
+	 * @param limits    the limits of the request
+	 * @param responses the responses of the operation, each with its error conditions
+	 * @param proxy     the proxy of the request
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)}; the reason
+	 *         {@link RequestOutcome.Reason#PROXY} without a status code when the client cannot connect to the proxy,
+	 *         when the proxy answers {@code 407} to an {@code http} request, or when the proxy does not open the tunnel
+	 *         of an {@code https} request, also when the status line of the proxy came
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			RequestProxy proxy) {
+		Objects.requireNonNull(proxy, "The request has no proxy.");
+		char[] password = null;
+		try {
+			if (ProxyAddress.bypasses(request.uri().getHost(), proxy.noProxyHosts())) {
+				return execute(request, limits, responses, null);
+			}
+			if (proxy.username() != null) {
+				password = charsOf(proxy.password());
+			}
+			HttpHost host = new HttpHost("http", proxy.address().host(), proxy.address().port());
+			return execute(request, limits, responses, new ProxyRoute(host, proxy.username(), password));
+		}
+		finally {
+			if (password != null) {
+				Arrays.fill(password, '\0');
+			}
+			if (proxy.password() != null) {
+				Arrays.fill(proxy.password(), (byte) 0);
+			}
+		}
+	}
+
+	/**
+	 * Sends the request, through the proxy of the route when it has one, and gives the outcome. The context of the
+	 * request holds the proxy credentials, so no other request gets them.
+	 */
+	private RequestOutcome execute(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			ProxyRoute proxy) {
 		long deadline = System.nanoTime() + limits.timeout().toNanos();
 		checkHeaders(request.headers());
-		CloseableHttpClient httpClient = httpClientOf(limits);
+		CloseableHttpClient httpClient = httpClientOf(limits, proxy);
 		ScheduledFuture<?> closeAtTheTimeLimit = null;
 		try {
 			closeAtTheTimeLimit = timer.schedule(() -> httpClient.close(CloseMode.IMMEDIATE),
 					deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+			HttpClientContext context = contextOf(proxy);
 			HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
 			factory.setReadTimeout(limits.timeout());
-			return exchange(RestClient.builder().requestFactory(factory).build(), request, limits, responses,
-					deadline);
+			factory.setHttpContextFactory((method, uri) -> context);
+			return exchange(RestClient.builder().requestFactory(factory).build(), request, limits, responses, deadline,
+					proxy != null, context);
 		}
 		catch (RestClientException failure) {
-			return new RequestOutcome(isPast(deadline) ? RequestOutcome.Reason.TIMEOUT : reasonOf(failure), null);
+			return new RequestOutcome(
+					isPast(deadline) ? RequestOutcome.Reason.TIMEOUT : reasonOf(failure, proxy != null), null);
 		}
 		catch (RuntimeException failure) {
 			// No cause: the text of the exception can hold the URL or a header value.
@@ -221,35 +318,51 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
-	 * Sends the request as {@link #send(PreparedRequest, RequestLimits, List)} does, through the proxy unless the host
-	 * of the request URL is a no-proxy host of the proxy. An {@code http} request goes to the proxy, and an
-	 * {@code https} request goes through a tunnel of the proxy, with the TLS connection to the host of the request.
-	 * With a proxy username, the first request to the proxy, also the {@code CONNECT} of a tunnel, has the proxy
-	 * username and the proxy password; the external system never gets them. The time limit also limits the connection
-	 * to the proxy. The client zeroes the bytes of the proxy password before it returns, also after a failure.
+	 * The characters of the proxy password, 1 for each character of its UTF-8 bytes. The intermediate buffer of the
+	 * decoder is zeroed; the caller zeroes the characters.
 	 *
-	 * @param request   the prepared request
-	 * @param limits    the limits of the request
-	 * @param responses the responses of the operation, each with its error conditions
-	 * @param proxy     the proxy of the request
-	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)}; the reason
-	 *         {@link RequestOutcome.Reason#PROXY} without a status code when the client cannot connect to the proxy,
-	 *         when the proxy answers {@code 407}, or when the proxy refuses the tunnel
-	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
-	 *                               message has no part of the request
+	 * @param password the proxy password; {@code null} for a proxy username without a proxy password
 	 */
-	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			RequestProxy proxy) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+	private static char[] charsOf(byte[] password) {
+		if (password == null) {
+			return new char[0];
+		}
+		CharBuffer decoded = StandardCharsets.UTF_8.decode(ByteBuffer.wrap(password));
+		char[] characters = new char[decoded.remaining()];
+		decoded.get(characters);
+		Arrays.fill(decoded.array(), '\0');
+		return characters;
+	}
+
+	/**
+	 * The context of 1 request. For a proxy with a proxy username, its authentication cache holds the basic
+	 * authentication of that proxy, so that the first request to the proxy, also the {@code CONNECT} of a tunnel, has
+	 * the header {@code Proxy-Authorization}. The cache is for the proxy host alone, and the context has no credentials
+	 * provider, so an authentication challenge of the external system gets no credentials.
+	 */
+	private static HttpClientContext contextOf(ProxyRoute proxy) {
+		HttpClientContext context = HttpClientContext.create();
+		if (proxy != null && proxy.authenticates()) {
+			BasicScheme basic = new BasicScheme();
+			basic.initPreemptive(new UsernamePasswordCredentials(proxy.username(), proxy.password()));
+			BasicAuthCache cache = new BasicAuthCache();
+			cache.put(proxy.host(), basic);
+			context.setAuthCache(cache);
+		}
+		return context;
 	}
 
 	/**
 	 * The HTTP client of 1 request. Its connection attempt ends a little before the time limit, so that an attempt that
 	 * gets no answer ends with the failure of the connection, and not with the end of the time limit of the request.
 	 * With the TLS certificate check, it uses the default TLS context of the JVM, which each request shares. Without the
-	 * check, its TLS context accepts each certificate, and it compares no certificate with the host name.
+	 * check, its TLS context accepts each certificate, and it compares no certificate with the host name. With a proxy
+	 * it sends each request to that proxy, it never reads a proxy from the JVM, and it marks the context when the
+	 * request is past the connection step, so that the answer of a proxy that does not open a tunnel is told from an
+	 * answer of the host. The client caches no authentication, except for a proxy with a proxy username: it must read
+	 * the authentication cache of the context to send the proxy credentials with the first request.
 	 */
-	private static CloseableHttpClient httpClientOf(RequestLimits limits) {
+	private static CloseableHttpClient httpClientOf(RequestLimits limits, ProxyRoute proxy) {
 		Duration timeLimit = limits.timeout();
 		PoolingHttpClientConnectionManagerBuilder connections = PoolingHttpClientConnectionManagerBuilder.create()
 			.setDefaultConnectionConfig(ConnectionConfig.custom()
@@ -259,14 +372,22 @@ public final class RequestClient implements AutoCloseable {
 		connections.setTlsSocketStrategy(limits.tlsCertificateCheck() ? new DefaultClientTlsStrategy(defaultContext())
 				: new DefaultClientTlsStrategy(acceptingEachCertificate(), HostnameVerificationPolicy.CLIENT,
 						NoopHostnameVerifier.INSTANCE));
-		return HttpClients.custom()
+		HttpClientBuilder client = HttpClients.custom()
 			.setConnectionManager(connections.build())
 			.disableRedirectHandling()
 			.disableAutomaticRetries()
 			.disableCookieManagement()
-			.disableContentCompression()
-			.disableAuthCaching()
-			.build();
+			.disableContentCompression();
+		if (proxy != null) {
+			client.setProxy(proxy.host()).addExecInterceptorLast(REACHED_THE_HOST, (request, scope, chain) -> {
+				scope.clientContext.setAttribute(REACHED_THE_HOST, Boolean.TRUE);
+				return chain.proceed(request, scope);
+			});
+		}
+		if (proxy == null || !proxy.authenticates()) {
+			client.disableAuthCaching();
+		}
+		return client.build();
 	}
 
 	/** The default TLS context of the JVM, with its trust store. */
@@ -337,18 +458,39 @@ public final class RequestClient implements AutoCloseable {
 	 * Sends the request and reads the response in the callback. Neither RestClient nor the callback closes the response
 	 * or its body, because that close reads the rest of the body without a size limit; the close of the HTTP client in
 	 * {@link #send(PreparedRequest, RequestLimits, List)} drops the connection.
+	 *
+	 * @param throughProxy {@code true} when the request goes to a proxy
+	 * @param context      the context of the request, which the HTTP client of the request uses
 	 */
 	private RequestOutcome exchange(RestClient client, PreparedRequest request, RequestLimits limits,
-			List<Response> responses, long deadline) {
+			List<Response> responses, long deadline, boolean throughProxy, HttpClientContext context) {
 		RestClient.RequestBodySpec spec = client.method(HttpMethod.valueOf(request.method()))
 			.uri(request.uri())
 			.headers(headers -> request.headers().forEach(headers::set));
 		if (request.body() != null) {
 			spec = spec.body(request.body().getBytes(StandardCharsets.UTF_8));
 		}
-		return spec.exchange(
-				(clientRequest, response) -> outcomeOf(response, limits.maxResponseBodyBytes(), responses, deadline),
-				false);
+		boolean tunnel = "https".equalsIgnoreCase(request.uri().getScheme());
+		return spec.exchange((clientRequest, response) -> {
+			if (throughProxy && answeredByTheProxy(response.getStatusCode().value(), tunnel, context)) {
+				return new RequestOutcome(RequestOutcome.Reason.PROXY, null);
+			}
+			return outcomeOf(response, limits.maxResponseBodyBytes(), responses, deadline);
+		}, false);
+	}
+
+	/**
+	 * Whether the response is an answer of the proxy and not of the external system. An {@code http} request has its
+	 * answer from the proxy when the status code is 407. An {@code https} request goes through a tunnel: the HTTP client
+	 * gives the answer of the proxy to the {@code CONNECT} as the response when the proxy does not open the tunnel, and
+	 * then the request never reached the host. Every response inside a tunnel is a response of the external system,
+	 * also a 407.
+	 */
+	private static boolean answeredByTheProxy(int statusCode, boolean tunnel, HttpClientContext context) {
+		if (!tunnel) {
+			return statusCode == PROXY_AUTHENTICATION_REQUIRED;
+		}
+		return context.getAttribute(REACHED_THE_HOST) == null;
 	}
 
 	/**
@@ -443,8 +585,21 @@ public final class RequestClient implements AutoCloseable {
 
 	/** The reason by the type of the first cause that has a type of its own; else the connection failed. */
 	static RequestOutcome.Reason reasonOf(Throwable failure) {
+		return reasonOf(failure, false);
+	}
+
+	/**
+	 * The reason by the type of the first cause that has a type of its own; else the connection failed. A request
+	 * through a proxy connects only to the proxy, so a failure to make the connection is the reason
+	 * {@link RequestOutcome.Reason#PROXY}: a refused connection, a connection attempt that times out, a host that has
+	 * no route, and a host name that no DNS server knows.
+	 */
+	private static RequestOutcome.Reason reasonOf(Throwable failure, boolean throughProxy) {
 		Throwable cause = failure;
 		for (int depth = 0; cause != null && depth < MAX_CAUSES; depth++) {
+			if (throughProxy && isFailureToConnect(cause)) {
+				return RequestOutcome.Reason.PROXY;
+			}
 			// Before the timeout of a socket: the timeout of a connection attempt is a sub-type of it.
 			if (cause instanceof ConnectTimeoutException) {
 				return RequestOutcome.Reason.NO_CONNECTION;
@@ -458,6 +613,33 @@ public final class RequestClient implements AutoCloseable {
 			cause = cause.getCause();
 		}
 		return RequestOutcome.Reason.NO_CONNECTION;
+	}
+
+	private static boolean isFailureToConnect(Throwable cause) {
+		return cause instanceof ConnectException || cause instanceof ConnectTimeoutException
+				|| cause instanceof NoRouteToHostException || cause instanceof UnknownHostException;
+	}
+
+	/**
+	 * The proxy that 1 request goes to, with the proxy credentials as the HTTP client needs them.
+	 *
+	 * @param host     the proxy
+	 * @param username the proxy username; {@code null} for a proxy without proxy authentication
+	 * @param password the characters of the proxy password; empty for a proxy username without a proxy password;
+	 *                 {@code null} without a proxy username. The caller zeroes them after the request
+	 */
+	private record ProxyRoute(HttpHost host, String username, char[] password) {
+
+		boolean authenticates() {
+			return username != null;
+		}
+
+		/** Without the proxy, the proxy username and the proxy password: a log line shows a record. */
+		@Override
+		public String toString() {
+			return "ProxyRoute[authenticates=" + authenticates() + "]";
+		}
+
 	}
 
 	/**

@@ -16,13 +16,13 @@
  * {@code own} the proxy URL, the proxy username and the secret ID of the proxy password, which is 1 secret of the
  * tenant. The make writes it with the secrets of the values, a change of the proxy writes the new proxy password
  * first and deletes the replaced one after the update, and the delete of the connector deletes it. It also gives the
- * connector for a test with a supplier of its secrets, and keeps the result of a test with the revision number of the
- * connector that the test read. The read and the list show that result only while the invoker has the revision number
- * that it had at the start of the test, which they get through the name {@code invoker::connectors} without an access
- * level on the invoker, and a change of the values, of the proxy or of the time limit removes it. It also gives the
- * invoker feature the invoker keys that the connectors use, through the contract of the name {@code invoker::in-use}.
- * It also gives the share service the owner and the ACL entries of a connector, and replaces them, through the
- * contract of the feature {@code share}.</li>
+ * connector for a test with its stored proxy and a supplier of its secrets and of its proxy password, and keeps the
+ * result of a test with the revision number of the connector that the test read. The read and the list show that
+ * result only while the invoker has the revision number that it had at the start of the test, which they get through
+ * the name {@code invoker::connectors} without an access level on the invoker, and a change of the values, of the
+ * proxy or of the time limit removes it. It also gives the invoker feature the invoker keys that the connectors use,
+ * through the contract of the name {@code invoker::in-use}. It also gives the share service the owner and the ACL
+ * entries of a connector, and replaces them, through the contract of the feature {@code share}.</li>
  * <li>{@code edit}: the endpoints of the change of the fields and of the values, the body of each change and the order
  * of its checks: the connector and the access level, the invoker for the values, the revision number, and the body.
  * It also has the endpoints of the delete of 1 connector and of a list, and the body of the delete of a list.</li>
@@ -31,9 +31,10 @@
  * <li>{@code test}: the endpoint of the test of a connector and the order of its checks: the connector with the
  * access level {@code execute}, the invoker with a test operation, the required items without a value, and the address
  * of the request. It sends the test operation with the Request Builder and the request client of the module
- * {@code execution}, gives the status of the result from the reason and the status code, and keeps the result through
- * {@code store}. It reads the test operation of the invoker without an access level on the invoker, through the name
- * {@code invoker::connectors}.</li>
+ * {@code execution}, through the effective proxy of the connector, which the feature {@code proxy} gives after the
+ * address is accepted. It gives the status of the result from the reason and the status code, and keeps the result
+ * through {@code store}. It reads the test operation of the invoker without an access level on the invoker, through
+ * the name {@code invoker::connectors}.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
  * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, the
  * values and the missing items of a read, from the items of the invoker, and the accepted addresses of a connector,
@@ -44,8 +45,8 @@
  * codes, the rules of the name, the description and the time limit of a connector with the value type of these 3
  * fields, the rules of the field {@code proxy} of a make and of a change with the stored connector proxy, the read
  * form of a connector with its proxy and the result of its last test, and the limit and the refusal of a request body.
- * It uses the value errors and the mask of {@code values} and no other part, and the proxy mode and the proxy URL form
- * of the feature {@code proxy}.
+ * It uses the value errors and the mask of {@code values} and no other part, the proxy mode of the feature
+ * {@code proxy}, and the reader of the proxy URL form of the module {@code execution}.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
