@@ -7,6 +7,8 @@ dependencies {
 
 	implementation 'org.springframework:spring-context'
 	implementation 'org.springframework:spring-web'
+	// The HTTP client of the request client: it applies a proxy username to 1 client, also in a tunnel.
+	implementation 'org.apache.httpcomponents.client5:httpclient5'
 	implementation 'com.jayway.jsonpath:json-path'
 
 	testImplementation 'org.junit.jupiter:junit-jupiter'

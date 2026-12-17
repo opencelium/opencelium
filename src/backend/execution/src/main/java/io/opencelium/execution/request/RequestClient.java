@@ -3,26 +3,40 @@ package io.opencelium.execution.request;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.http.HttpClient;
-import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpTimeoutException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
 import javax.net.ssl.TrustManager;
 
+import org.apache.hc.client5.http.ConnectTimeoutException;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
+import org.apache.hc.client5.http.ssl.HostnameVerificationPolicy;
+import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
+import org.apache.hc.core5.io.CloseMode;
+import org.apache.hc.core5.util.Timeout;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpResponse;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -35,17 +49,27 @@ import io.opencelium.execution.path.ResponsePath;
 
 /**
  * Sends 1 prepared request with the limits of 1 request, follows no redirect, and gives the outcome. It uses Spring
- * RestClient on the HTTP client of the JDK, and it makes 1 HTTP client for each request, so that the limits and the TLS
- * context of a request never reach another request. A status code of an error is no exception: the client reads the
- * status code of each response, and it reads the body of a {@code 2XX} response to count its bytes.
+ * RestClient on Apache HttpClient, and it makes 1 HTTP client for each request, so that the limits and the TLS context
+ * of a request never reach another request. The HTTP client retries no request, keeps no cookie, asks for no
+ * compression and reads no proxy from the system properties of the JVM. A status code of an error is no exception: the
+ * client reads the status code of each response, and it reads the body of a {@code 2XX} response to count its bytes.
  * <p>
- * The time limit covers the request, the full response, also the body, and the evaluation of the error conditions. The
- * read timeout of the request factory ends a wait for the status and the headers, and it closes a body that is still
- * open at the time limit, so that a blocked read of the body ends. The client also checks the time limit after each
- * read of the body, so that a body that comes in small parts ends at the time limit too. The size limit counts the
- * bytes of the body, with or without the header {@code Content-Length}; the client reads 1 read buffer more than the
- * limit at most. With {@link RequestLimits#tlsCertificateCheck()} {@code false}, the TLS context of the HTTP client of
- * the request accepts each certificate, and no other HTTP client of the JVM is affected.
+ * The time limit covers the request, the full response, also the body, and the evaluation of the error conditions. A
+ * timer closes the HTTP client of the request at the time limit, so that a blocked wait for the status, the headers or
+ * the next byte of the body ends; the read timeout of each read of the socket is the time limit as well. The client
+ * also checks the time limit after each read of the body, so that a body that comes in small parts ends at the time
+ * limit too. The size limit counts the bytes of the body, with or without the header {@code Content-Length}; the
+ * client reads 1 read buffer more than the limit at most. With {@link RequestLimits#tlsCertificateCheck()}
+ * {@code false}, the TLS context of the HTTP client of the request accepts each certificate and the client does not
+ * compare the certificate with the host name; no other HTTP client of the JVM is affected.
+ * <p>
+ * The client never closes the body of a response that it stops to read, because Apache HttpClient reads the rest of a
+ * body at its close, without a size limit. The close of the HTTP client at the end of the send drops the connection
+ * instead, without a read.
+ * <p>
+ * The client sends no byte of a request with a header name that is no token of HTTP or with a header value that has a
+ * control character other than a tab, because a line break in a header starts another header. Apache HttpClient writes
+ * a header name as it is.
  * <p>
  * The client keeps the body of a {@code 2XX} response, up to the size limit, only when an error condition of the
  * response of the operation that applies to the status code reads the body: it has a path {@code body.$} or a
@@ -63,14 +87,19 @@ import io.opencelium.execution.path.ResponsePath;
  * <p>
  * The text of an exception can hold the URL or a header value, which can be a credential. So the client changes each
  * failure of the send into a reason by the type of the exception, and it never logs or gives the text of the exception:
- * an {@link HttpConnectTimeoutException} is {@link RequestOutcome.Reason#NO_CONNECTION}, because the connection was not
- * made. Each other {@link HttpTimeoutException} is {@link RequestOutcome.Reason#TIMEOUT}, an {@link SSLException} is
+ * a {@link ConnectTimeoutException} is {@link RequestOutcome.Reason#NO_CONNECTION}, because the connection was not
+ * made. Each other {@link SocketTimeoutException} is {@link RequestOutcome.Reason#TIMEOUT}, an {@link SSLException} is
  * {@link RequestOutcome.Reason#TLS}, and each other failure of the connection is
- * {@link RequestOutcome.Reason#NO_CONNECTION}. A failure that is no failure of the connection, for example a header
- * that the HTTP client refuses, is an {@link IllegalStateException} with the name of the exception class and no cause.
+ * {@link RequestOutcome.Reason#NO_CONNECTION}. A failure of the connection after the time limit is
+ * {@link RequestOutcome.Reason#TIMEOUT}, because the timer closes the connection at the time limit. A failure that is no
+ * failure of the connection, for example a header that the client refuses, is an {@link IllegalStateException} with the
+ * name of the exception class and no cause.
+ * <p>
+ * The timer of the time limits is a collaborator that the constructor gives, so that a test controls its threads. The
+ * closing of the bean stops the timer: a bean that implements {@link AutoCloseable} is closed by the container.
  */
 @Component(RequestClient.BEAN_NAME)
-public final class RequestClient {
+public final class RequestClient implements AutoCloseable {
 
 	/** The name of the bean, in the form of the name of {@link RequestBuilder}. */
 	static final String BEAN_NAME = "executionRequestClient";
@@ -81,13 +110,50 @@ public final class RequestClient {
 	/** The size of the buffer for the read of a body, in bytes. */
 	private static final int READ_BUFFER_BYTES = 8192;
 
+	/** The time after which an idle thread of the timer ends; the timer starts a new one for the next request. */
+	private static final long TIMER_IDLE_SECONDS = 60;
+
+	/** The characters of a token of HTTP other than the letters and the digits. */
+	private static final String TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~";
+
 	private final EvaluationThreads evaluationThreads;
+
+	private final ScheduledExecutorService timer;
+
+	/**
+	 * The client of the application: its timer has 1 daemon platform thread {@code request-time-limit}, which ends when
+	 * it is idle, and it removes the close of a request from its queue when the request ends before its time limit.
+	 *
+	 * @param evaluationThreads evaluates the error conditions of a response, with the time limit of the request
+	 */
+	@Autowired
+	public RequestClient(EvaluationThreads evaluationThreads) {
+		this(evaluationThreads, timeLimitTimer());
+	}
 
 	/**
 	 * @param evaluationThreads evaluates the error conditions of a response, with the time limit of the request
+	 * @param timer             closes the HTTP client of a request at its time limit; a cancelled close must leave its
+	 *                          queue, so that the timer holds no HTTP client after its request
 	 */
-	public RequestClient(EvaluationThreads evaluationThreads) {
+	public RequestClient(EvaluationThreads evaluationThreads, ScheduledExecutorService timer) {
 		this.evaluationThreads = evaluationThreads;
+		this.timer = timer;
+	}
+
+	private static ScheduledExecutorService timeLimitTimer() {
+		ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1,
+				Thread.ofPlatform().name("request-time-limit").daemon().factory());
+		timer.setRemoveOnCancelPolicy(true);
+		timer.setKeepAliveTime(TIMER_IDLE_SECONDS, TimeUnit.SECONDS);
+		timer.allowCoreThreadTimeOut(true);
+		return timer;
+	}
+
+	/** Stops the timer; a request that runs then ends at its read timeout. */
+	@Override
+	public void close() {
+		timer.shutdownNow();
 	}
 
 	/**
@@ -127,16 +193,19 @@ public final class RequestClient {
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses) {
 		long deadline = System.nanoTime() + limits.timeout().toNanos();
-		HttpClient httpClient = httpClientOf(limits);
+		checkHeaders(request.headers());
+		CloseableHttpClient httpClient = httpClientOf(limits);
+		ScheduledFuture<?> closeAtTheTimeLimit = null;
 		try {
-			JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+			closeAtTheTimeLimit = timer.schedule(() -> httpClient.close(CloseMode.IMMEDIATE),
+					deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+			HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
 			factory.setReadTimeout(limits.timeout());
-			factory.enableCompression(false);
 			return exchange(RestClient.builder().requestFactory(factory).build(), request, limits, responses,
 					deadline);
 		}
 		catch (RestClientException failure) {
-			return new RequestOutcome(reasonOf(failure), null);
+			return new RequestOutcome(isPast(deadline) ? RequestOutcome.Reason.TIMEOUT : reasonOf(failure), null);
 		}
 		catch (RuntimeException failure) {
 			// No cause: the text of the exception can hold the URL or a header value.
@@ -144,24 +213,47 @@ public final class RequestClient {
 					"The request failed with an exception of the class " + failure.getClass().getName() + ".");
 		}
 		finally {
-			httpClient.shutdownNow();
+			if (closeAtTheTimeLimit != null) {
+				closeAtTheTimeLimit.cancel(false);
+			}
+			httpClient.close(CloseMode.IMMEDIATE);
 		}
 	}
 
 	/**
 	 * The HTTP client of 1 request. Its connection attempt ends a little before the time limit, so that an attempt that
 	 * gets no answer ends with the failure of the connection, and not with the end of the time limit of the request.
+	 * With the TLS certificate check, it uses the default TLS context of the JVM, which each request shares. Without the
+	 * check, its TLS context accepts each certificate, and it compares no certificate with the host name.
 	 */
-	private static HttpClient httpClientOf(RequestLimits limits) {
+	private static CloseableHttpClient httpClientOf(RequestLimits limits) {
 		Duration timeLimit = limits.timeout();
-		HttpClient.Builder builder = HttpClient.newBuilder()
-			.followRedirects(HttpClient.Redirect.NEVER)
-			.version(HttpClient.Version.HTTP_1_1)
-			.connectTimeout(timeLimit.minus(timeLimit.dividedBy(10)));
-		if (!limits.tlsCertificateCheck()) {
-			builder.sslContext(acceptingEachCertificate());
+		PoolingHttpClientConnectionManagerBuilder connections = PoolingHttpClientConnectionManagerBuilder.create()
+			.setDefaultConnectionConfig(ConnectionConfig.custom()
+				.setConnectTimeout(Timeout.of(timeLimit.minus(timeLimit.dividedBy(10))))
+				.setSocketTimeout(Timeout.of(timeLimit))
+				.build());
+		connections.setTlsSocketStrategy(limits.tlsCertificateCheck() ? new DefaultClientTlsStrategy(defaultContext())
+				: new DefaultClientTlsStrategy(acceptingEachCertificate(), HostnameVerificationPolicy.CLIENT,
+						NoopHostnameVerifier.INSTANCE));
+		return HttpClients.custom()
+			.setConnectionManager(connections.build())
+			.disableRedirectHandling()
+			.disableAutomaticRetries()
+			.disableCookieManagement()
+			.disableContentCompression()
+			.disableAuthCaching()
+			.build();
+	}
+
+	/** The default TLS context of the JVM, with its trust store. */
+	private static SSLContext defaultContext() {
+		try {
+			return SSLContext.getDefault();
 		}
-		return builder.build();
+		catch (NoSuchAlgorithmException failure) {
+			throw new IllegalStateException("The default TLS context of the JVM does not start.", failure);
+		}
 	}
 
 	/** A TLS context for 1 HTTP client; it is no default context of the JVM. */
@@ -177,8 +269,51 @@ public final class RequestClient {
 	}
 
 	/**
-	 * Sends the request and reads the response in the callback, which closes the body itself: the close of the response
-	 * by RestClient reads the rest of the body, and that read has no size limit.
+	 * Refuses a header name that is no token of HTTP, a header value with a control character other than a tab or with a
+	 * character outside ISO-8859-1, and a header without a name or a value. The exception names no header, because a
+	 * header value can be a credential.
+	 *
+	 * @throws IllegalStateException when a header is not valid
+	 */
+	private static void checkHeaders(Map<String, String> headers) {
+		headers.forEach((name, value) -> {
+			if (!isToken(name) || !isFieldValue(value)) {
+				throw new IllegalStateException("The request has a header name or a header value that is not valid.");
+			}
+		});
+	}
+
+	private static boolean isToken(String name) {
+		if (name == null || name.isEmpty()) {
+			return false;
+		}
+		for (int i = 0; i < name.length(); i++) {
+			char c = name.charAt(i);
+			boolean letterOrDigit = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+			if (!letterOrDigit && TOKEN_SYMBOLS.indexOf(c) < 0) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isFieldValue(String value) {
+		if (value == null) {
+			return false;
+		}
+		for (int i = 0; i < value.length(); i++) {
+			char c = value.charAt(i);
+			if (c != '\t' && (c < 0x20 || c == 0x7F || c > 0xFF)) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Sends the request and reads the response in the callback. Neither RestClient nor the callback closes the response
+	 * or its body, because that close reads the rest of the body without a size limit; the close of the HTTP client in
+	 * {@link #send(PreparedRequest, RequestLimits, List)} drops the connection.
 	 */
 	private RequestOutcome exchange(RestClient client, PreparedRequest request, RequestLimits limits,
 			List<Response> responses, long deadline) {
@@ -199,25 +334,23 @@ public final class RequestClient {
 	 */
 	private RequestOutcome outcomeOf(ClientHttpResponse response, long maxBodyBytes, List<Response> responses,
 			long deadline) throws IOException {
-		try (InputStream body = response.getBody()) {
-			int statusCode = response.getStatusCode().value();
-			boolean success = statusCode >= 200 && statusCode < 300;
-			if (!success) {
-				return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode);
-			}
-			Charset keptAs = ResponsePath.needsBody(responses, statusCode) ? charsetOf(response.getHeaders()) : null;
-			BodyRead read = read(body, maxBodyBytes, deadline, keptAs);
-			if (read.failure() != null) {
-				return new RequestOutcome(read.failure(), statusCode);
-			}
-			ReceivedResponse received = new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text());
-			try {
-				boolean error = evaluationThreads.errorConditionApplies(responses, received, deadline);
-				return new RequestOutcome(error ? RequestOutcome.Reason.ERROR_CONDITION : null, statusCode);
-			}
-			catch (PathTimeLimitException timeLimitEnded) {
-				return new RequestOutcome(RequestOutcome.Reason.TIMEOUT, statusCode);
-			}
+		int statusCode = response.getStatusCode().value();
+		boolean success = statusCode >= 200 && statusCode < 300;
+		if (!success) {
+			return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode);
+		}
+		Charset keptAs = ResponsePath.needsBody(responses, statusCode) ? charsetOf(response.getHeaders()) : null;
+		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, keptAs);
+		if (read.failure() != null) {
+			return new RequestOutcome(read.failure(), statusCode);
+		}
+		ReceivedResponse received = new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text());
+		try {
+			boolean error = evaluationThreads.errorConditionApplies(responses, received, deadline);
+			return new RequestOutcome(error ? RequestOutcome.Reason.ERROR_CONDITION : null, statusCode);
+		}
+		catch (PathTimeLimitException timeLimitEnded) {
+			return new RequestOutcome(RequestOutcome.Reason.TIMEOUT, statusCode);
 		}
 	}
 
@@ -289,10 +422,11 @@ public final class RequestClient {
 	static RequestOutcome.Reason reasonOf(Throwable failure) {
 		Throwable cause = failure;
 		for (int depth = 0; cause != null && depth < MAX_CAUSES; depth++) {
-			if (cause instanceof HttpConnectTimeoutException) {
+			// Before the timeout of a socket: the timeout of a connection attempt is a sub-type of it.
+			if (cause instanceof ConnectTimeoutException) {
 				return RequestOutcome.Reason.NO_CONNECTION;
 			}
-			if (cause instanceof HttpTimeoutException) {
+			if (cause instanceof SocketTimeoutException) {
 				return RequestOutcome.Reason.TIMEOUT;
 			}
 			if (cause instanceof SSLException) {
