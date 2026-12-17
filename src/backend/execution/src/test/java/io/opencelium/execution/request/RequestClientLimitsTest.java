@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpConnectTimeoutException;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +21,7 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.common.Notifier;
 import com.github.tomakehurst.wiremock.http.Fault;
+import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +76,13 @@ class RequestClientLimitsTest {
 	 */
 	private static final RequestLimits LIMITS = new RequestLimits(Duration.ofSeconds(10), true, SIZE_LIMIT);
 
+	/**
+	 * The limits of the test of a TLS handshake without an answer: the connection attempt ends at 3.6 seconds, 400 ms
+	 * before the time limit, and before {@link #LONGEST_SEND}.
+	 */
+	private static final RequestLimits HANDSHAKE_TIME_LIMIT = new RequestLimits(Duration.ofSeconds(4), true,
+			10L * 1024 * 1024);
+
 	/** {@link #LIMITS} with the TLS certificate check off. */
 	private static final RequestLimits NO_TLS_CHECK = new RequestLimits(Duration.ofSeconds(10), false, SIZE_LIMIT);
 
@@ -90,6 +99,15 @@ class RequestClientLimitsTest {
 
 	/** The longest time of a send that stops at the time limit of 2 seconds: well before the full slow body. */
 	private static final Duration LONGEST_SEND = Duration.ofSeconds(5);
+
+	/** The second byte of a body that stops: 1.5 seconds after the first byte, before the time limit of 2 seconds. */
+	private static final int SECOND_BYTE_MILLIS = 1_500;
+
+	/**
+	 * The longest time of a send that the client ends at the time limit of 2 seconds, when a byte of the body came 1.5
+	 * seconds after the request: well before the end of the read timeout of 2 seconds after that byte, at 3.5 seconds.
+	 */
+	private static final Duration AT_THE_TIME_LIMIT = Duration.ofMillis(3_000);
 
 	/** A body in the chunked transfer encoding: 4 chunks in 40 ms, so the response has no header Content-Length. */
 	private static final int CHUNKED_CHUNKS = 4;
@@ -171,6 +189,66 @@ class RequestClientLimitsTest {
 	}
 
 	/**
+	 * The server sends the status, the headers and 1 byte of the body at once, 1 more byte 1.5 seconds later, and then
+	 * nothing. A read timeout that starts again with each byte would end the send 2 seconds after the second byte; the
+	 * client ends it at the time limit of 2 seconds.
+	 */
+	@Test
+	void sendGivesTimeoutWithTheStatusCodeAndEndsAtTheTimeLimitWhenTheBodyStopsAfterAByteJustBeforeTheTimeLimit()
+			throws IOException {
+		CountDownLatch testEnded = new CountDownLatch(1);
+		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+				ExecutorService serverThread = Executors.newVirtualThreadPerTaskExecutor()) {
+			server.setSoTimeout(Math.toIntExact(LONGEST_SEND.toMillis()));
+			serverThread.submit(() -> answerWithASecondByteAfterThePause(server, testEnded));
+			String url = "http://127.0.0.1:" + server.getLocalPort();
+			try {
+				RequestOutcome outcome = assertTimeout(AT_THE_TIME_LIMIT,
+						() -> client.send(get(url), SHORT_TIME_LIMIT),
+						"the send must end at the time limit, not 1 read timeout after the last byte");
+
+				assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
+			}
+			finally {
+				testEnded.countDown();
+			}
+		}
+	}
+
+	/**
+	 * The server accepts the TCP connection and sends no byte of the TLS handshake. The connection was not made, so the
+	 * reason is {@code NO_CONNECTION}, and the send ends in the time limit. A first send with TLS loads the TLS classes
+	 * and the trust store, so that their first load does not use the time between the connection attempt and the time
+	 * limit.
+	 */
+	@Test
+	void sendGivesNoConnectionWithoutStatusCodeWhenTheServerAnswersNoTlsHandshake() throws IOException {
+		CountDownLatch testEnded = new CountDownLatch(1);
+		try (ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+				ExecutorService serverThread = Executors.newVirtualThreadPerTaskExecutor()) {
+			server.setSoTimeout(Math.toIntExact(LONGEST_SEND.toMillis()));
+			serverThread.submit(() -> {
+				try (Socket socket = server.accept()) {
+					testEnded.await(LONGEST_SEND.toSeconds() * 2, TimeUnit.SECONDS);
+				}
+				return null;
+			});
+			String url = "https://127.0.0.1:" + server.getLocalPort();
+			answer(aResponse().withStatus(200));
+			client.send(get(httpsUrl()), LIMITS);
+			try {
+				RequestOutcome outcome = assertTimeout(LONGEST_SEND, () -> client.send(get(url), HANDSHAKE_TIME_LIMIT),
+						"the send must end in the time limit");
+
+				assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_CONNECTION, null), outcome);
+			}
+			finally {
+				testEnded.countDown();
+			}
+		}
+	}
+
+	/**
 	 * A connection attempt without an answer in the time limit ends with the timeout of the connection, a sub-type of
 	 * the timeout of a request. No connection exists, so the reason is {@code NO_CONNECTION}. A test with a real
 	 * network needs an address that drops each packet, so the failure comes as the exception that RestClient gives.
@@ -181,6 +259,27 @@ class RequestClientLimitsTest {
 				new HttpConnectTimeoutException("No answer to the connection attempt."));
 
 		assertEquals(RequestOutcome.Reason.NO_CONNECTION, RequestClient.reasonOf(failure));
+	}
+
+	/**
+	 * Apache HttpClient gives a connection attempt without an answer as its own timeout of the connection, a sub-type of
+	 * the timeout of a socket. No connection exists, so the reason is {@code NO_CONNECTION} and not {@code TIMEOUT}.
+	 */
+	@Test
+	void reasonOfGivesNoConnectionWhenTheConnectionAttemptOfApacheHttpClientTimesOut() {
+		ResourceAccessException failure = new ResourceAccessException("The connection attempt failed.",
+				new ConnectTimeoutException("No answer to the connection attempt."));
+
+		assertEquals(RequestOutcome.Reason.NO_CONNECTION, RequestClient.reasonOf(failure));
+	}
+
+	/** A read of the socket without an answer in the read timeout: the connection exists, so the reason is the time. */
+	@Test
+	void reasonOfGivesTimeoutWhenAReadOfTheSocketTimesOut() {
+		ResourceAccessException failure = new ResourceAccessException("The read failed.",
+				new SocketTimeoutException("No answer to the read."));
+
+		assertEquals(RequestOutcome.Reason.TIMEOUT, RequestClient.reasonOf(failure));
 	}
 
 	/** The server sends the status, the headers and a broken chunk of the body, and closes the connection. */
@@ -197,15 +296,8 @@ class RequestClientLimitsTest {
 	private static Void answerWithTheFirstByteOnly(ServerSocket server, CountDownLatch testEnded)
 			throws IOException, InterruptedException {
 		try (Socket socket = server.accept()) {
-			InputStream request = socket.getInputStream();
-			int matched = 0;
-			byte[] endOfHeaders = "\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
-			while (matched < endOfHeaders.length) {
-				int next = request.read();
-				if (next == -1) {
-					return null;
-				}
-				matched = next == endOfHeaders[matched] ? matched + 1 : (next == endOfHeaders[0] ? 1 : 0);
+			if (!readTheRequestHeaders(socket.getInputStream())) {
+				return null;
 			}
 			OutputStream response = socket.getOutputStream();
 			response.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\na".getBytes(StandardCharsets.US_ASCII));
@@ -213,6 +305,43 @@ class RequestClientLimitsTest {
 			testEnded.await(LONGEST_SEND.toSeconds() * 2, TimeUnit.SECONDS);
 		}
 		return null;
+	}
+
+	/**
+	 * Reads the request headers, sends the status, the headers and 1 byte, 1 more byte after the pause unless the test
+	 * ended before, and holds the socket to the test end.
+	 */
+	private static Void answerWithASecondByteAfterThePause(ServerSocket server, CountDownLatch testEnded)
+			throws IOException, InterruptedException {
+		try (Socket socket = server.accept()) {
+			if (!readTheRequestHeaders(socket.getInputStream())) {
+				return null;
+			}
+			OutputStream response = socket.getOutputStream();
+			response.write("HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\na".getBytes(StandardCharsets.US_ASCII));
+			response.flush();
+			if (testEnded.await(SECOND_BYTE_MILLIS, TimeUnit.MILLISECONDS)) {
+				return null;
+			}
+			response.write('b');
+			response.flush();
+			testEnded.await(LONGEST_SEND.toSeconds() * 2, TimeUnit.SECONDS);
+		}
+		return null;
+	}
+
+	/** Reads the request to the end of its headers; {@code false} when the client closed the connection before. */
+	private static boolean readTheRequestHeaders(InputStream request) throws IOException {
+		int matched = 0;
+		byte[] endOfHeaders = "\r\n\r\n".getBytes(StandardCharsets.US_ASCII);
+		while (matched < endOfHeaders.length) {
+			int next = request.read();
+			if (next == -1) {
+				return false;
+			}
+			matched = next == endOfHeaders[matched] ? matched + 1 : (next == endOfHeaders[0] ? 1 : 0);
+		}
+		return true;
 	}
 
 	@Test

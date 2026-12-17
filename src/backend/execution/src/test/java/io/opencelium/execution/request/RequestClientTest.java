@@ -31,6 +31,7 @@ import io.opencelium.execution.path.EvaluationThreads;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
@@ -39,6 +40,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -167,6 +169,45 @@ class RequestClientTest {
 
 		externalSystem.verify(1, anyRequestedFor(urlPathEqualTo(STATUS_PATH)));
 		externalSystem.verify(1, getRequestedFor(urlPathEqualTo(STATUS_PATH)).withHeader("X-Api-Key", equalTo(apiKey)));
+	}
+
+	/**
+	 * A line break in a header name would end the header and start another one, for example a second header
+	 * {@code Host}. The client sends no byte of such a request.
+	 */
+	@Test
+	void sendThrowsIllegalStateExceptionAndSendsNoRequestWhenAHeaderNameHasALineBreak() {
+		answer(200);
+		PreparedRequest request = new PreparedRequest("GET", urlOf(STATUS_PATH),
+				Map.of("X-Team\r\nHost: other.example.net", "7"), null);
+
+		assertThrows(IllegalStateException.class, () -> client.send(request, LIMITS));
+
+		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	/** A line break in a header value would end the header and start another one. */
+	@Test
+	void sendThrowsIllegalStateExceptionAndSendsNoRequestWhenAHeaderValueHasALineBreak() {
+		answer(200);
+		PreparedRequest request = new PreparedRequest("GET", urlOf(STATUS_PATH),
+				Map.of("X-Team", "7\r\nX-Admin: true"), null);
+
+		assertThrows(IllegalStateException.class, () -> client.send(request, LIMITS));
+
+		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	/** A {@code 503} with the header {@code Retry-After} is no reason for a second request: the client retries nothing. */
+	@Test
+	void sendGivesTheReasonStatusCodeAndSendsTheRequestOnceWhenTheResponseIs503WithRetryAfter() {
+		externalSystem.stubFor(
+				any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(503).withHeader("Retry-After", "1")));
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS);
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, 503), outcome);
+		externalSystem.verify(1, anyRequestedFor(urlPathEqualTo(STATUS_PATH)));
 	}
 
 	@Test
