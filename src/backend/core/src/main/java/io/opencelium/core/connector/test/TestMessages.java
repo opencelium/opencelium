@@ -15,8 +15,9 @@ import io.opencelium.execution.authentication.SentRequest;
  * of the test operation. A reason that a value of an item can cause ends with the items that the request uses, or with
  * the advice to examine the request in the invoker when it uses none. A reason that no value can cause, for example a
  * connection that fails, names no item. A part that the facts of the request do not give is left out, so no message has
- * an empty part. A message names at most 5 items and 5 paths, and then the number of the others, so that the stored
- * result stays small also for an invoker with many items or error conditions.
+ * an empty part. A message names at most 5 items and 5 paths, and then the number of the others, and it has at most
+ * 2000 characters, cut at the end with {@code ...}, so that the stored result stays small also for an invoker with many
+ * items or error conditions, or with a long name, host or item name.
  */
 final class TestMessages {
 
@@ -26,6 +27,15 @@ final class TestMessages {
 
 	/** The largest number of items, and of paths, that a message names. */
 	private static final int MAX_NAMED_PARTS = 5;
+
+	/**
+	 * The largest length of a message: the stored result keeps it, and a name, a host or an item name of an invoker has
+	 * no length limit of its own.
+	 */
+	private static final int MAX_MESSAGE_CHARS = 2000;
+
+	/** The end of a message that was cut. */
+	private static final String CUT_MARK = "...";
 
 	private TestMessages() {
 	}
@@ -39,6 +49,11 @@ final class TestMessages {
 		if (request.kept() || request.reason() == null) {
 			return null;
 		}
+		return cut(filled(request, timeoutSeconds));
+	}
+
+	/** The template of the reason, filled with the facts of the request. */
+	private static String filled(SentRequest request, int timeoutSeconds) {
 		String name = nameOf(request);
 		RequestFacts facts = request.facts();
 		return switch (request.reason()) {
@@ -58,6 +73,22 @@ final class TestMessages {
 					+ EXAMINE_THE_REQUEST;
 			case PROXY -> "The request " + name + " cannot go through the proxy. Examine the proxy of the connector.";
 		};
+	}
+
+	/**
+	 * The message as it is when it has at most {@value #MAX_MESSAGE_CHARS} characters; else its start and {@code ...},
+	 * with {@value #MAX_MESSAGE_CHARS} characters in all. The cut never falls inside a character of 2 chars, so the
+	 * message holds no half of a character.
+	 */
+	private static String cut(String message) {
+		if (message.length() <= MAX_MESSAGE_CHARS) {
+			return message;
+		}
+		int end = MAX_MESSAGE_CHARS - CUT_MARK.length();
+		if (Character.isHighSurrogate(message.charAt(end - 1))) {
+			end--;
+		}
+		return message.substring(0, end) + CUT_MARK;
 	}
 
 	/** The name in double quotes; for a request without a name, the ID of the step or of the test operation. */

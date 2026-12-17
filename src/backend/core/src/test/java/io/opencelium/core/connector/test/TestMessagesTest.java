@@ -24,6 +24,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * invoker." in place of the sentence of the items. The paths of the step references or of the error conditions are
  * joined the same way, with "or". A message names at most 5 items and 5 paths, and then the number of the others, as
  * "a, b, c, d, e and 2 more", so an invoker with many items or error conditions cannot make a large stored message.
+ * A message has at most 2000 characters: a longer one is cut at the end, before a character and not inside it, and ends
+ * with "...". Thus a long name, host or item name of the invoker cannot make a large stored message either.
  * The message of the time limit names {@code timeoutSeconds} of the connector. A
  * successful request and a kept step have no message.
  * <p>
@@ -239,6 +241,57 @@ class TestMessagesTest {
 			.isNotNull()
 			.contains("\"Get token\"")
 			.doesNotContain("null", "{", "}");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("longParts")
+	void ofCutsTheMessageTo2000CharactersWhenAPartOfTheInvokerIsLong(String form, SentRequest request,
+			String start) {
+		String message = TestMessages.of(request, TIMEOUT_SECONDS);
+
+		assertThat(message).as("the message with %s", form).hasSize(2000).startsWith(start).endsWith("...");
+	}
+
+	/** Each argument: a description, a failed request with 1 part of 3000 characters, and the start of the message. */
+	static Stream<Arguments> longParts() {
+		String longText = "x".repeat(3000);
+		return Stream.of(
+				arguments("a long name", aFailedStep(longText, Reason.STATUS_CODE, 401, ITEMS, List.of()),
+						"The request \"xxx"),
+				arguments("a long host",
+						new SentRequest("login", "login", "Get token", false, Reason.NO_CONNECTION, null, null,
+								new RequestFacts(longText, ITEMS, List.of())),
+						"The request \"Get token\" cannot connect to the host xxx"),
+				arguments("a long item name",
+						aFailedStep("Get token", Reason.STATUS_CODE, 401, List.of("apiKey", longText), List.of()),
+						"The request \"Get token\" got the status code 401. Examine the values of apiKey and xxx"));
+	}
+
+	@Test
+	void ofKeepsTheWholeMessageWhenTheMessageHasExactly2000Characters() {
+		String fixedParts = "The request \"\" got the status code 401. Examine the values of client_id and"
+				+ " client_secret.";
+		String name = "n".repeat(2000 - fixedParts.length());
+		SentRequest request = aFailedStep(name, Reason.STATUS_CODE, 401, ITEMS, List.of());
+
+		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message of 2000 characters")
+			.hasSize(2000)
+			.isEqualTo("The request \"" + name + "\" got the status code 401. Examine the values of client_id and"
+					+ " client_secret.");
+	}
+
+	@Test
+	void ofCutsTheMessageBeforeACharacterOfTwoCharsWhenTheCutFallsInsideIt() {
+		String name = "\uD83D\uDE00".repeat(1500);
+		SentRequest request = aFailedStep(name, Reason.STATUS_CODE, 401, ITEMS, List.of());
+
+		String message = TestMessages.of(request, TIMEOUT_SECONDS);
+
+		assertThat(message).as("the message with a long name of emoji").endsWith("...");
+		assertThat(message.length()).as("the length of the message").isLessThanOrEqualTo(2000);
+		String cut = message.substring(0, message.length() - "...".length());
+		assertThat(Character.isHighSurrogate(cut.charAt(cut.length() - 1)))
+			.as("the last char before the dots is half of a character").isFalse();
 	}
 
 	/**
