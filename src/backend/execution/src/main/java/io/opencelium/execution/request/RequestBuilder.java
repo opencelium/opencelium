@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriUtils;
@@ -30,9 +29,10 @@ import io.opencelium.common.invoker.Request;
  * values only for an accepted address.
  * <p>
  * Each placeholder of the URL, of a header value and of the default value of a parameter or a field takes the value of
- * its item, and an item without a value gives an empty text. A public item takes its value from the public values,
- * and each other item from the protected values. A value in the URL text is not encoded; the value of a path parameter
- * and the name and the value of a query parameter are. The request has each header with a value, except a header that
+ * its item, and an item without a value gives an empty text. A public item takes its value from the public values, a
+ * private item makes its value from its text (see {@link ItemValues}), and each other item takes its value from the
+ * protected values. A value in the URL text is not encoded; the value of a path parameter and the name and the value
+ * of a query parameter are. The request has each header with a value, except a header that
  * the HTTP client sets itself from the URL, the body and its own rules ({@code Host}, {@code Connection},
  * {@code Content-Length}, {@code Expect} and {@code Upgrade}). It has each path parameter and each query
  * parameter with a default value, and the body of {@link RequestBody} of each body kind, with its media type as the
@@ -41,6 +41,15 @@ import io.opencelium.common.invoker.Request;
  * After it replaces all values, the address of the URL must still be the address that it compared. A protected value
  * can hold a slash, an at sign, a number sign or a question mark, which moves the host or the port of the URL, so a
  * URL with another address, or a URL that does not parse, gives no address and the request is not sent.
+ * <p>
+ * A small invoker could make a value of gigabytes with private items that each name the next item 2 times, or with a
+ * path that names 1 path parameter many times, or overflow the stack with a long sequence of private items that each
+ * name the next one. So a sequence of computed items, in which each item names the next one, has
+ * {@value ItemValues#MAX_SEQUENCE_LENGTH} computed items or less. The count of characters is the sum of each value
+ * that a placeholder gets while the request is built, and of each copy of the value of a path parameter that goes into
+ * the URL, after its encoding. It is {@value ItemValues#MAX_CHARACTERS} or less. It does not cover the comparison of the
+ * address before the build, which reads the public values alone. A request above a limit gives no prepared request but
+ * an {@link IllegalArgumentException}.
  */
 @Component(RequestBuilder.BEAN_NAME)
 public final class RequestBuilder {
@@ -55,8 +64,6 @@ public final class RequestBuilder {
 	private static final Set<String> RESTRICTED_HEADERS = Set.of("connection", "content-length", "expect", "host",
 			"upgrade");
 
-	private static final String PUBLIC = "public";
-
 	private static final String PATH = "path";
 
 	private static final String QUERY = "query";
@@ -66,14 +73,20 @@ public final class RequestBuilder {
 	/**
 	 * @param request           the request of the operation, with its placeholders and escapes
 	 * @param config            the items of the config of the invoker; the access of each item decides if its value can
-	 *                          take part in the address
+	 *                          take part in the address and where it comes from, and the text and the encode of a
+	 *                          private item give its value
 	 * @param publicValues      the text of each public item of the connector, by item name
 	 * @param acceptedAddresses the accepted addresses of the connector, each as {@code scheme://host:port}
 	 * @param protectedValues   gives the text of each protected item of the connector, by item name; called 1 time,
 	 *                          and only when the address of the request is an accepted address
 	 * @return the prepared request, no address, or the new address
 	 * @throws IllegalArgumentException when a header value or a default value has an incorrect placeholder or a step
-	 *                                  reference; the message holds no part of the text
+	 *                                  reference, when a sequence of computed items is longer than
+	 *                                  {@value ItemValues#MAX_SEQUENCE_LENGTH} items, or when the values of the
+	 *                                  placeholders and the copies of the path parameter values in the URL have more
+	 *                                  than {@value ItemValues#MAX_CHARACTERS} characters in total; the message holds
+	 *                                  no part of a value or of a text. The protected values are read only for an
+	 *                                  accepted address, so a refusal for a limit comes after that read.
 	 */
 	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
 			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues) {
@@ -84,8 +97,9 @@ public final class RequestBuilder {
 		if (!acceptedAddresses.contains(compared.get().text())) {
 			return new RequestPreparation.NewAddress(compared.get());
 		}
-		Function<String, String> itemValue = itemValueOf(config, publicValues, protectedValues.get());
-		Optional<URI> uri = uriOf(request, itemValue);
+		ItemValues values = new ItemValues(config, publicValues, protectedValues.get());
+		Function<String, String> itemValue = values::valueOf;
+		Optional<URI> uri = uriOf(request, values);
 		if (uri.isEmpty() || !compared.equals(RequestAddress.of(uri.get().toString(), List.of(), Map.of()))) {
 			return new RequestPreparation.NoAddress();
 		}
@@ -97,24 +111,13 @@ public final class RequestBuilder {
 				new PreparedRequest(request.method(), uri.get(), headers, body.map(RequestBody::text).orElse(null)));
 	}
 
-	/** A public item takes its text from the public values, each other item from the protected values. */
-	private static Function<String, String> itemValueOf(List<ConfigItem> config, Map<String, String> publicValues,
-			Map<String, String> protectedValues) {
-		Set<String> publicItems = config.stream()
-			.filter(item -> PUBLIC.equals(item.access()))
-			.map(ConfigItem::name)
-			.collect(Collectors.toSet());
-		return name -> {
-			String text = (publicItems.contains(name) ? publicValues : protectedValues).get(name);
-			return text == null ? "" : text;
-		};
-	}
-
 	/**
 	 * The URL with the values of the items, the path parameters and the query parameters; empty when it does not
-	 * parse.
+	 * parse. The path can name 1 path parameter many times, so each copy of its value goes through the count of
+	 * {@link ItemValues}.
 	 */
-	private static Optional<URI> uriOf(Request request, Function<String, String> itemValue) {
+	private static Optional<URI> uriOf(Request request, ItemValues values) {
+		Function<String, String> itemValue = values::valueOf;
 		List<Parameter> params = request.params() == null ? List.of() : request.params();
 		Map<String, String> pathValues = new HashMap<>();
 		List<String> query = new ArrayList<>();
@@ -127,7 +130,7 @@ public final class RequestBuilder {
 				query.add(encoded(parameter.name()) + "=" + encoded(text.get()));
 			}
 		}
-		String url = RequestUrl.fill(request.url(), itemValue, pathValues);
+		String url = RequestUrl.fill(request.url(), itemValue, pathValues, values::counted);
 		if (!query.isEmpty()) {
 			url = url + (url.indexOf('?') < 0 ? "?" : "&") + String.join("&", query);
 		}

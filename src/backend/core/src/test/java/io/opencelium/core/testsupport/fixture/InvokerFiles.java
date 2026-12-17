@@ -14,9 +14,10 @@ import java.util.UUID;
  * the JSON form of each valid file. For the tests of the download, valid files that together have each part of the
  * invoker format that the rules of equal content name: the escaped characters, a step reference as a lifetime, a
  * pagination of each target, and default values in each form of the XML. For the tests of the connectors, a file with
- * public, protected and private items, required flags and a default value with escapes, and the file of the connector
- * test with the URL of its operation as a parameter. Each file except the file of the default values is ASCII, so 1
- * character is 1 byte.
+ * public, protected and private items, required flags and a default value with escapes, the file of the connector
+ * test with the URL of its operation as a parameter, the file of the connector test with computed items, and the file
+ * of the connector test with a sequence of computed items of a given length. Each file except the file of the default
+ * values is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -780,6 +781,61 @@ public final class InvokerFiles {
 			""";
 
 	/**
+	 * The invoker file of the connector test with a sequence of computed items, with the items of the sequence in
+	 * {@code %1$s}: see {@link #computedItemSequence(int)}.
+	 */
+	private static final String SEQUENCE_DESK = """
+			<invoker formatVersion="1">
+			  <name>Sequence Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			    <item name="username" access="public" required="true"/>
+			    <item name="password" access="protected" required="true"/>%1$s
+			  </config>
+			  <operations test="getStatus">
+			    <operation id="getStatus" name="Get the status">
+			      <request method="GET" url="{url}/status">
+			        <headers>
+			          <header name="Authorization">Basic {link1}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/** The invoker file of the connector test with 2 computed items: see {@link #basicDesk()}. */
+	private static final String BASIC_DESK = """
+			<invoker formatVersion="1">
+			  <name>Basic Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			    <item name="username" access="public" required="true"/>
+			    <item name="password" access="protected" required="true"/>
+			    <item name="realm" access="public"/>
+			    <item name="basicAuth" access="private" encode="base64">{username}:{password}</item>
+			    <item name="account" access="private">{username}@{realm}</item>
+			  </config>
+			  <operations test="getStatus">
+			    <operation id="getStatus" name="Get the status">
+			      <request method="GET" url="{url}/status">
+			        <headers>
+			          <header name="Authorization">Basic {basicAuth}</header>
+			          <header name="X-Account">{account}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
 	 * A valid file with a pagination of each paging kind and each target: {@code offset} and {@code page} with a query
 	 * parameter, {@code cursor} with a header and with a field of a GraphQL body, and {@code link} without a target.
 	 */
@@ -973,6 +1029,37 @@ public final class InvokerFiles {
 	 */
 	public static String statusDesk(String url, boolean testOperation, String moreItems) {
 		return STATUS_DESK.formatted(url, testOperation ? " test=\"getStatus\"" : "", moreItems);
+	}
+
+	/**
+	 * The invoker file of the connector test with computed items, with the invoker name {@code Basic Desk}: the public
+	 * items {@code url} and {@code username}, required, the protected item {@code password}, required, the public item
+	 * {@code realm}, the computed item {@code basicAuth} with the text <code>{username}:{password}</code> and
+	 * {@code encode="base64"}, and the computed item {@code account} with the text <code>{username}@{realm}</code>.
+	 * The test operation {@code getStatus} is <code>GET {url}/status</code> with the headers
+	 * <code>Authorization: Basic {basicAuth}</code> and <code>X-Account: {account}</code>.
+	 */
+	public static String basicDesk() {
+		return BASIC_DESK;
+	}
+
+	/**
+	 * The invoker file of the connector test with a sequence of computed items, with the invoker name
+	 * {@code Sequence Desk}: the public items {@code url} and {@code username}, required, the protected item
+	 * {@code password}, required, and the computed items {@code link1} to {@code link<count>}. Each computed item names
+	 * the next one, and the last one has the text <code>{username}:{password}</code>. The test operation
+	 * {@code getStatus} is <code>GET {url}/status</code> with the header <code>Authorization: Basic {link1}</code>.
+	 *
+	 * @param count the number of computed items, 1 or more
+	 */
+	public static String computedItemSequence(int count) {
+		StringBuilder items = new StringBuilder();
+		for (int i = 1; i <= count; i++) {
+			String text = i < count ? "{link" + (i + 1) + "}" : "{username}:{password}";
+			items.append("\n    <item name=\"link").append(i).append("\" access=\"private\">").append(text)
+				.append("</item>");
+		}
+		return SEQUENCE_DESK.formatted(items);
 	}
 
 	/** A complete invoker file with 2 operations, safe and well-formed: the example file. */
