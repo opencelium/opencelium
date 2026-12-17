@@ -33,8 +33,8 @@ import io.opencelium.common.invoker.Request;
  * its item, and an item without a value gives an empty text. A public item takes its value from the public values,
  * and each other item from the protected values. A value in the URL text is not encoded; the value of a path parameter
  * and the name and the value of a query parameter are. The request has each header with a value, except a header that
- * the HTTP client of the JDK refuses to take from a caller ({@code Host}, {@code Connection}, {@code Content-Length},
- * {@code Expect} and {@code Upgrade}), because the client sets them itself. It has each path parameter and each query
+ * the HTTP client sets itself from the URL, the body and its own rules ({@code Host}, {@code Connection},
+ * {@code Content-Length}, {@code Expect} and {@code Upgrade}). It has each path parameter and each query
  * parameter with a default value, and the body of {@link RequestBody} of each body kind, with its media type as the
  * header {@code Content-Type}. A body with an incorrect media type is not part of the request.
  * <p>
@@ -51,7 +51,7 @@ public final class RequestBuilder {
 	 */
 	static final String BEAN_NAME = "executionRequestBuilder";
 
-	/** The headers that the HTTP client of the JDK refuses to take from a caller, in lower case. */
+	/** The headers that the HTTP client sets itself, in lower case: a value of a caller would replace or double them. */
 	private static final Set<String> RESTRICTED_HEADERS = Set.of("connection", "content-length", "expect", "host",
 			"upgrade");
 
@@ -144,7 +144,7 @@ public final class RequestBuilder {
 		return UriUtils.encode(text, StandardCharsets.UTF_8);
 	}
 
-	/** Each header with a value, but no header that the HTTP client of the JDK sets itself. */
+	/** Each header with a value, but no header that the HTTP client sets itself. */
 	private static Map<String, String> headersOf(Request request, Function<String, String> itemValue) {
 		Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		if (request.headers() == null) {

@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -41,6 +42,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -196,6 +198,23 @@ class RequestClientTest {
 		assertThrows(IllegalStateException.class, () -> client.send(request, LIMITS));
 
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	/**
+	 * The timer closes the HTTP client of a request at its time limit. A request that ends before its time limit
+	 * removes that close from the queue of the timer, so that the timer holds no HTTP client after its request.
+	 */
+	@Test
+	void sendLeavesNoCloseInTheQueueOfTheTimerWhenTheRequestEndsBeforeItsTimeLimit() {
+		answer(200);
+		ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
+		timer.setRemoveOnCancelPolicy(true);
+		try (RequestClient timedClient = new RequestClient(EVALUATION_THREADS, timer)) {
+			RequestOutcome outcome = timedClient.send(get(STATUS_PATH), LIMITS);
+
+			assertEquals(new RequestOutcome(null, 200), outcome);
+			assertTrue(timer.getQueue().isEmpty(), "the queue of the timer after the request");
+		}
 	}
 
 	/** A {@code 503} with the header {@code Retry-After} is no reason for a second request: the client retries nothing. */
