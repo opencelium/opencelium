@@ -436,6 +436,8 @@ A test is in the module of the code that it tests. But not each module gets each
 
 **The 1 exception.** The tests of the request client of `execution` and the full-application tests of the connector test send real HTTP requests to WireMock on the loopback address. A mock of Spring RestClient gives no real time limit, no real TLS connection and no real redirect (decision 49). WireMock is a test dependency with a pinned version.
 
+**The test proxy.** The tests of a request through a proxy also use a test proxy on the loopback address. It forwards an `http` request, opens a tunnel for `CONNECT`, records the header `Proxy-Authorization` and can refuse a request. It is in the test fixtures of `execution`, so the tests of core use the same fake (decision 52).
+
 The mechanics of the MongoDB tests, the test helpers, and the commands are in [CONTRIBUTING.md, section 9](../CONTRIBUTING.md#9-testing).
 
 The intended result: most product logic (the graph walk, IF, LOOP, data mapping) is in the 2 unit-only modules. Thus most tests take milliseconds. The slow `@SpringBootTest` suite stays small. It answers one question: do the API, MongoDB, and the engine operate together? In the distributed shape the question extends to core, the broker, and the worker.

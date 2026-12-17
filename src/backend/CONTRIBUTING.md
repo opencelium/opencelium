@@ -297,7 +297,7 @@ execution/src/main/java/io/opencelium/execution/engine/WorkflowEngine.java
 → execution/src/test/java/io/opencelium/execution/engine/WorkflowEngineTest.java
 ```
 
-Same-package placement allows package-private access; the module split and the `*Test` suffix handle test routing. A test never lives in a different module than the code it tests. Test fixtures/resources go in `<module>/src/test/resources`.
+Same-package placement allows package-private access; the module split and the `*Test` suffix handle test routing. A test never lives in a different module than the code it tests. Test fixtures/resources go in `<module>/src/test/resources`. A fake that the tests of 2 modules use is in the test fixtures of the lower module (`<module>/src/testFixtures`, the Gradle plugin `java-test-fixtures`), for example the test proxy of `execution`.
 
 ### 9.3 Shared test utilities — `testsupport/`
 
