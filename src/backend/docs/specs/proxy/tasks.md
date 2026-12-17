@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make a connector without `proxy`, then read it: `proxy` shows `inherit`. 2. Change the values with an own proxy, a proxy username and a proxy password. 3. Read the connector: the proxy password shows `****`. 4. As an OpenCelium user with `edit`, set a new proxy URL without the kept credentials. 5. The response is 400.
 - **Size:** approximately 400 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(connectors): send a connector test through the effective proxy
 - **Criteria:** PRX-06, PRX-07, PRX-08, PRX-09

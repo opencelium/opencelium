@@ -16,7 +16,16 @@ public enum FieldProblem {
 	OUTSIDE_LIMITS("outside-limits"),
 
 	/** The connector name has a control character. */
-	CONTROL_CHARACTER("control-character");
+	CONTROL_CHARACTER("control-character"),
+
+	/**
+	 * The text does not have the form of the field: a proxy mode that core does not know, or a proxy URL that is not
+	 * the scheme {@code http}, a host name or an IP address, and a port.
+	 */
+	WRONG_FORM("wrong-form"),
+
+	/** The proxy password is the mask {@code ****}, which a read shows in place of a kept proxy password. */
+	MASK_VALUE("mask-value");
 
 	private final String code;
 

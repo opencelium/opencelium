@@ -37,13 +37,14 @@
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the error responses, the field errors of a body with their problem
  * codes, the rules of the name, the description and the time limit of a connector with the value type of these 3
- * fields, the read form of a connector with the result of its last test, and the limit and the refusal of a request
- * body. It uses the value errors of {@code values} and no other part.
+ * fields, the rules of the field {@code proxy} of a make and of a change with the stored connector proxy, the read
+ * form of a connector with the result of its last test, and the limit and the refusal of a request body. It uses the
+ * value errors of {@code values} and no other part, and the proxy mode of the feature {@code proxy}.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "share", "tenant", "user::username-lookup",
-		"invoker::connectors", "invoker::in-use" })
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "proxy", "share", "tenant",
+		"user::username-lookup", "invoker::connectors", "invoker::in-use" })
 package io.opencelium.core.connector;
 
 import org.springframework.modulith.ApplicationModule;

@@ -274,8 +274,8 @@ class ConnectorServiceTest {
 
 	static Stream<Arguments> bodyTableBreaks() {
 		return Stream.of(
-				arguments("a field outside the body table", change(fields -> fields.put("proxy", "on")),
-						new FieldError("proxy", FieldProblem.UNKNOWN_FIELD)),
+				arguments("a field outside the body table", change(fields -> fields.put("schedule", "on")),
+						new FieldError("schedule", FieldProblem.UNKNOWN_FIELD)),
 				arguments("no name", change(fields -> fields.remove("name")),
 						new FieldError("name", FieldProblem.MISSING_FIELD)),
 				arguments("a name that is null", change(fields -> fields.put("name", null)),

@@ -20,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The requests of the connectors for a test with MockMvc: the make, the read, the change of the fields and the change
  * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, also with a query
  * such as {@value #ALL_QUERY}, the read and the change of the ACL entries of a connector, the test of a connector, the
- * body of a make, which a test changes field by field, and the connector key of a make that core kept.
+ * body of a make, which a test changes field by field, the field {@code proxy} of a body, and the connector key of a
+ * make that core kept.
  */
 public final class ConnectorRequests {
 
@@ -201,6 +202,30 @@ public final class ConnectorRequests {
 		ObjectNode valueFields = body.putObject("values");
 		values.forEach(valueFields::put);
 		return body;
+	}
+
+	/**
+	 * The JSON object of the field {@code proxy} of a make or of a change of the values, with each field that is not
+	 * {@code null}. A test sets it into a body with {@code body.set("proxy", ...)}.
+	 *
+	 * @param mode     the text of the mode, for example {@code own}
+	 * @param url      the proxy URL, or {@code null}
+	 * @param username the proxy username, or {@code null}
+	 * @param password the proxy password, or {@code null}; a test gives a random one, never a fixed text
+	 */
+	public static ObjectNode proxy(String mode, String url, String username, String password) {
+		ObjectNode proxy = JSON.createObjectNode();
+		proxy.put("mode", mode);
+		if (url != null) {
+			proxy.put("url", url);
+		}
+		if (username != null) {
+			proxy.put("username", username);
+		}
+		if (password != null) {
+			proxy.put("password", password);
+		}
+		return proxy;
 	}
 
 	/** The connector key in the body of a make that core kept: the status code is 201. */
