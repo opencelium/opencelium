@@ -40,6 +40,11 @@ import io.opencelium.execution.request.RequestProxy;
  * address that the owner did not accept. The invoker comes from the read without an access level, because the sender
  * of a test can have none on it.
  * <p>
+ * The request holds the value of each computed item that a placeholder of the test operation names, for example the
+ * header of the basic authentication of HTTP. The Request Builder makes it from the text of the item in the invoker and
+ * the values of the connector, so the test gives it the text of each private item with the config of the invoker. The
+ * result and the log hold no such value.
+ * <p>
  * The request goes through the effective proxy of the connector: its own proxy, the global proxy of the tenant, or no
  * proxy, as the proxy mode of the connector says. The test asks for the effective proxy only after the address of the
  * request is accepted, and the proxy password is read then, at the moment of the request, so a proxy password never
@@ -100,6 +105,10 @@ final class ConnectorTestService {
 	 *         other result
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
 	 *                                       {@code execute}; core sends no request
+	 * @throws IllegalArgumentException      when the request needs a value above a limit of the Request Builder, for
+	 *                                       example a sequence of more than 100 computed items; the message holds no
+	 *                                       part of a value, core sends no request and keeps no result, and nothing in
+	 *                                       core handles the exception
 	 */
 	TestRunResult test(UserPrincipal sender, String key) {
 		Optional<ConnectorForTest> found = connectors.readForTest(sender, key);

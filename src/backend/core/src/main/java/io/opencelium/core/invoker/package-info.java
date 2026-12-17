@@ -35,10 +35,10 @@
  * operation gives the same items with the URL of each request of the invoker, from 1 read of the invoker. A third
  * operation gives the read of a connector the access and the required flag of each item, without a default value and
  * without an access level on the invoker. A fourth operation gives a connector test the test operation, the
- * authentication steps, the items and the revision number of the invoker, without an access level on the invoker. A
- * fifth operation gives the revision numbers of a list of invokers, without an access level on the invoker, for the
- * read and the list of connectors. It uses {@code InvokerService} and, without an access level, reads no other part of
- * the invoker than these.</li>
+ * authentication steps, the items with the encode and the text of each private item, and the revision number of the
+ * invoker, without an access level on the invoker. A fifth operation gives the revision numbers of a list of
+ * invokers, without an access level on the invoker, for the read and the list of connectors. It uses
+ * {@code InvokerService} and, without an access level, reads no other part of the invoker than these.</li>
  * <li>{@code use}, {@code InvokerUse}: the contract that gives the invoker keys in use by the resources of another
  * feature. The other feature implements it, and {@code store} calls each implementation.</li>
  * <li>{@code json}, {@code InvokerJsonForm}: writes and reads the JSON form of an invoker.</li>

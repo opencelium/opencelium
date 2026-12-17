@@ -2,6 +2,7 @@ package io.opencelium.execution.request;
 
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.invoker.PlaceholderText;
 
@@ -42,11 +43,14 @@ final class RequestUrl {
 	 * @param itemValue  gives the text for the item name of a placeholder; it must not give {@code null}
 	 * @param pathValues the text of each path parameter that has a value, by parameter name; the caller has encoded it
 	 *                   for a URL path
+	 * @param pathCopy   takes the text of a path parameter before each copy of it goes into the URL, and gives the text
+	 *                   that goes in; the path can name 1 parameter many times, so the caller can refuse a copy here
 	 * @return the URL with the values of the items and of the path parameters
-	 * @throws IllegalArgumentException when the URL has an incorrect placeholder or a step reference; the message holds
-	 *                                  no part of the URL
+	 * @throws IllegalArgumentException when the URL has an incorrect placeholder or a step reference, or when
+	 *                                  {@code pathCopy} refuses a copy; the message holds no part of the URL
 	 */
-	static String fill(String url, Function<String, String> itemValue, Map<String, String> pathValues) {
+	static String fill(String url, Function<String, String> itemValue, Map<String, String> pathValues,
+			UnaryOperator<String> pathCopy) {
 		StringBuilder filled = new StringBuilder(url.length());
 		int length = url.length();
 		int copied = 0;
@@ -81,7 +85,7 @@ final class RequestUrl {
 				String value = pathValues.get(url.substring(i + 1, end));
 				if (value != null) {
 					filled.append(PlaceholderText.replacePlaceholders(url.substring(copied, i), itemValue))
-						.append(value);
+						.append(pathCopy.apply(value));
 					copied = end;
 				}
 				i = end;

@@ -608,6 +608,24 @@ class RequestBuilderTest {
 	}
 
 	/**
+	 * The URL names the path parameter {@code p} 11 times, and its default value is the public item {@code base} with
+	 * 1,048,576 characters. The value goes into the URL at each {@code :p}, and each copy counts, so the URL gives more
+	 * than the limit although the placeholder of the default value gives its value 1 time. The message of the exception
+	 * holds no part of the value.
+	 */
+	@Test
+	void prepareThrowsIllegalArgumentExceptionWhenElevenCopiesOfAPathParameterGiveMoreThanTheLimit() {
+		Request request = new Request("GET", FIXED_URL + "/" + ":p".repeat(11),
+				List.of(new Parameter("p", "path", "string", null, true, null, null, null, "{base}")), List.of(), null);
+		String value = valueOfLength(1_048_576);
+
+		IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+				() -> prepareWithBase(request, value, List.of()));
+
+		assertNoValueIn(refused);
+	}
+
+	/**
 	 * The computed item {@code chunk} has a text of 1,048,576 characters without a placeholder, and the header names it
 	 * 11 times. Each placeholder counts its value, so the header gives 11,534,336 characters. The message of the
 	 * exception holds no part of the value.

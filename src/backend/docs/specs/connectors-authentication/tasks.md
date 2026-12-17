@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(connectors): send the computed items in a connector test
-- **Criteria:** CAU-01
-- **Read:** plan: Approach, Interfaces and contracts (the types of `execution`); architecture: 3.3, decisions 38, 50
-- **Function:** A connector test sends the value of each computed item, for example the header of the basic authentication of HTTP.
-- **Tests:** RequestBuilderTest (unit), ConnectorTestComputedItemTest (full application)
-- **Hand test:** 1. Start WireMock and core. 2. Make a connector of an invoker with a computed item `encode="base64"`. 3. Test the connector. 4. The WireMock request log shows the Base64 value in the header.
-- **Size:** approximately 120 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** CAU-01. **Status:** done
 
 ## Task 2: feat(connectors): send the authentication steps in a connector test
 - **Criteria:** CAU-02, CAU-07
