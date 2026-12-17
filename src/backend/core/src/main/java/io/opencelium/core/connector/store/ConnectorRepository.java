@@ -53,7 +53,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * number. The write of the result and the write of the connector session need the revision number that the test read.
  * The write and the removal of the connector session also need the stored connector session to be still the one that
  * the caller read or wrote, compared as the document that {@link ConnectorDocument.StoredSession#toDocument()} gives,
- * as the write of the ACL entries does for its list.
+ * as the write of the ACL entries does for its list. The read of the connector for a test that needs the stored
+ * connector session carries the same access condition.
  */
 @Repository
 class ConnectorRepository {
@@ -246,6 +247,20 @@ class ConnectorRepository {
 	Optional<ConnectorDocument> findWithAccessByKey(String userId, String key) {
 		return documents.findOne(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key), access.accessCondition(userId)));
+	}
+
+	/**
+	 * Reads the whole connector only when the user has the access level {@link AccessLevel#EXECUTE} on it, with the same
+	 * condition that the write of the result of a test and the write of the connector session carry.
+	 *
+	 * @param userId the ID of the OpenCelium user who tests the connector
+	 * @param key    the connector key
+	 * @return the connector with the key; nothing for a key that no connector of the current tenant has and for a
+	 *         connector on which the user has no access level of at least {@code execute}
+	 */
+	Optional<ConnectorDocument> findWithExecuteByKey(String userId, String key) {
+		return documents.findOne(ConnectorDocument.class, new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+				access.accessCondition(userId, AccessLevel.EXECUTE)));
 	}
 
 	/**

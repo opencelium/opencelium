@@ -54,7 +54,11 @@ import io.opencelium.execution.request.RequestOutcome;
  * run the kept values of the connector. The run uses a valid kept value and sends no step for it, and it gives each new
  * value of such an item to the connector session, which keeps it until the end of its lifetime for the next test of each
  * OpenCelium user with the access level {@code execute}. The connector session is no change of the connector: the
- * revision number stays, and a connector that changed during the test keeps no value of it.
+ * revision number stays, and a connector that changed during the test keeps no value of it. In 1 core instance, 2 tests
+ * of 1 connector that need the same kept value send its step 1 time: the second test waits at most {@code timeoutSeconds}
+ * of the connector, and then sends the step itself. A request that gets the status code 401 with a kept value ends the
+ * connector session, and the run sends the steps and the requests again 1 time; the list of the sent requests, and so
+ * the last request that decides the result, comes from the second attempt then.
  * <p>
  * Each request goes through the effective proxy of the connector: its own proxy, the global proxy of the tenant, or no
  * proxy, as the proxy mode of the connector says. The run asks for the effective proxy only after the addresses are

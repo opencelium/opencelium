@@ -11,7 +11,8 @@ public sealed interface RunOutcome {
 	 * The run sent its requests.
 	 *
 	 * @param requests each sent request in its order; the last one is the first failed authentication step, or the
-	 *                 request of the operation
+	 *                 request of the operation. After a repeat because of the status code 401 of a kept value, the
+	 *                 requests of the first attempt come first, and the requests of the repeat follow.
 	 */
 	record Sent(List<SentRequest> requests) implements RunOutcome {
 

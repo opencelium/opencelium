@@ -31,8 +31,10 @@ import io.opencelium.execution.request.RequestItemNames;
  * a cycle of step references, which the check of an invoker refuses, is cut at the step that closes it.
  * <p>
  * A step item of a given set counts as kept: a request that names it gets the kept value and needs no step for it, so
- * the plan has no step that only kept items need, and no path for a kept item. A step item with a {@code lifetime} also
- * gets its lifetime: a fixed number of seconds, or the path of the number in the response of its step.
+ * the plan has no step that only kept items need, and no path for a kept item. Each request of the plan notes the kept
+ * items that it names itself, directly or through a computed item, so that the run knows which request used a kept
+ * value. A step item with a {@code lifetime} also gets its lifetime: a fixed number of seconds, or the path of the
+ * number in the response of its step.
  * <p>
  * The invoker can have many items and steps, so the search is iterative and reads each text a constant number of times.
  *
@@ -65,7 +67,7 @@ record RunPlan(List<Planned> requests) {
 		Discovery discovery = new Discovery(steps, config, kept);
 		discovery.exploreFrom(operation.request());
 		List<Planned> requests = new ArrayList<>(discovery.inOrder(steps));
-		requests.add(new Planned(null, operation, Map.of(), Map.of()));
+		requests.add(new Planned(null, operation, Map.of(), Map.of(), discovery.keptNamedByTheOperation()));
 		return new RunPlan(requests);
 	}
 
@@ -97,13 +99,16 @@ record RunPlan(List<Planned> requests) {
 	 * @param itemPaths the path of the step reference of each step item of this step that a request of the run names and
 	 *                  that is not kept, by item name; empty for the request of the operation
 	 * @param lifetimes the lifetime of each step item of {@code itemPaths} that has one, by item name
+	 * @param keptItems the kept step items that the request of this step or operation names itself, directly or through
+	 *                  a computed item; not the items that the request of another step names
 	 */
 	record Planned(String stepId, Operation operation, Map<String, InvokerPath> itemPaths,
-			Map<String, ItemLifetime> lifetimes) {
+			Map<String, ItemLifetime> lifetimes, Set<String> keptItems) {
 
 		Planned {
 			itemPaths = Collections.unmodifiableMap(new LinkedHashMap<>(itemPaths));
 			lifetimes = Collections.unmodifiableMap(new LinkedHashMap<>(lifetimes));
+			keptItems = Set.copyOf(keptItems);
 		}
 
 		/** @return each path 1 time, in the order of the items: the paths that the request client reads */
@@ -139,6 +144,12 @@ record RunPlan(List<Planned> requests) {
 		/** The step items whose values the run already has. */
 		private final Set<String> kept;
 
+		/** The kept step items that the request of the operation names. */
+		private final Set<String> keptOfTheOperation = new LinkedHashSet<>();
+
+		/** For each needed step, the kept step items that its request names. */
+		private final Map<String, Set<String>> keptOfSteps = new HashMap<>();
+
 		/** For each needed step, by step ID in the order of discovery, the path of each of its step items that is named. */
 		private final Map<String, Map<String, InvokerPath>> itemPaths = new LinkedHashMap<>();
 
@@ -166,16 +177,25 @@ record RunPlan(List<Planned> requests) {
 			}
 		}
 
+		/** @return the kept step items that the request of the operation names */
+		Set<String> keptNamedByTheOperation() {
+			return keptOfTheOperation;
+		}
+
 		/**
 		 * Notes the step items that the request names, with their steps. A kept item needs no step, so it is no part of
-		 * the search.
+		 * the search; the request notes it as a kept item that it names.
 		 *
 		 * @param owner the ID of the step whose request it is; {@code null} for the request of the operation
 		 */
 		private void explore(Request request, String owner) {
 			stepItemsNamedBy(request).forEach((name, reference) -> {
+				if (kept.contains(name)) {
+					keptNamedBy(owner).add(name);
+					return;
+				}
 				Operation step = stepsById.get(reference.stepId());
-				if (step == null || kept.contains(name)) {
+				if (step == null) {
 					return;
 				}
 				if (!itemPaths.containsKey(step.id())) {
@@ -190,6 +210,11 @@ record RunPlan(List<Planned> requests) {
 					dependencies.computeIfAbsent(owner, id -> new LinkedHashSet<>()).add(step.id());
 				}
 			});
+		}
+
+		/** The kept step items that the request of the step names, or that of the operation for no owner. */
+		private Set<String> keptNamedBy(String owner) {
+			return owner == null ? keptOfTheOperation : keptOfSteps.computeIfAbsent(owner, id -> new LinkedHashSet<>());
 		}
 
 		/**
@@ -247,7 +272,7 @@ record RunPlan(List<Planned> requests) {
 				else {
 					stack.pop();
 					ordered.add(new Planned(frame.id(), stepsById.get(frame.id()), itemPaths.get(frame.id()),
-							lifetimes.getOrDefault(frame.id(), Map.of())));
+							lifetimes.getOrDefault(frame.id(), Map.of()), keptOfSteps.getOrDefault(frame.id(), Set.of())));
 				}
 			}
 		}

@@ -43,10 +43,12 @@ import static org.mockito.Mockito.verify;
  * session can name it. The connector session keeps the values that are valid and that the write does not replace, and a
  * connector session of another revision number of the invoker goes as a whole. A write for a connector that has another
  * revision number than the test read, and for a connector that is gone, writes nothing. The end removes the connector
- * session that a write stored only while it is the stored one, and then deletes its secrets.
+ * session that a write stored only while it is the stored one, and then deletes its secrets. The read gives the stored
+ * connector session with its valid values and its end token, only for a connector with the access level execute and the
+ * revision number that the test read.
  * <p>
- * The repository is a mock, and the secret storage records each write. The connector has the revision number
- * {@value #REVISION} and the invoker the revision number {@value #INVOKER_REVISION}; the time of the clock is
+ * The repository is a mock, and the secret storage records each write and each read. The connector has the revision
+ * number {@value #REVISION} and the invoker the revision number {@value #INVOKER_REVISION}; the time of the clock is
  * {@code 2026-12-17T10:00:00Z}.
  */
 class ConnectorSessionServiceTest {
@@ -237,14 +239,74 @@ class ConnectorSessionServiceTest {
 		assertThat(secrets.writes).isEmpty();
 	}
 
+	/**
+	 * The stored connector session has a valid {@code accessToken} and an {@code endedToken} whose lifetime ended. The
+	 * read gives the stored connector session: its reader decrypts only the valid value, and its end token ends exactly
+	 * the stored connector session.
+	 */
+	@Test
+	void readSessionGivesTheStoredSessionWithItsValidValuesAndItsEndTokenWhenTheRevisionIsTheOneThatTheTestRead() {
+		StoredSession stored = new StoredSession(INVOKER_REVISION,
+				List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)),
+						new StoredKept("endedToken", "kept-ended", NOW.minusSeconds(1))));
+		secrets.kept.put("kept-token", "Token-1");
+		secrets.kept.put("kept-ended", "Token-0");
+		aStoredConnectorWithExecute(stored, REVISION);
+		given(connectors.unsetSession(SENDER.userId(), KEY, stored.toDocument())).willReturn(true);
+
+		Optional<KeptSession> read = service.readSession(SENDER, tested());
+
+		assertThat(read).isPresent();
+		assertThat(read.get().validValues(INVOKER_REVISION, Set.of("accessToken", "endedToken"), NOW))
+			.as("the valid values")
+			.isEqualTo(Map.of("accessToken", "Token-1"));
+		assertThat(secrets.writes).as("the reads of the secret storage").containsExactly("read:kept-token");
+		assertThat(read.get().endToken()).as("the end token").isPresent();
+		assertThat(service.end(SENDER, KEY, read.get().endToken().get())).as("the end with the token").isTrue();
+	}
+
+	@Test
+	void readSessionGivesASessionWithoutValueAndWithoutEndTokenWhenTheConnectorHasNoConnectorSession() {
+		aStoredConnectorWithExecute(null, REVISION);
+
+		Optional<KeptSession> read = service.readSession(SENDER, tested());
+
+		assertThat(read).isPresent();
+		assertThat(read.get().validValues(INVOKER_REVISION, Set.of("accessToken"), NOW)).isEmpty();
+		assertThat(read.get().endToken()).isEmpty();
+	}
+
+	@Test
+	void readSessionGivesNothingWhenTheConnectorHasAnotherRevisionNumberThanTheTestRead() {
+		aStoredConnectorWithExecute(new StoredSession(INVOKER_REVISION,
+				List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)))), REVISION + 1);
+
+		assertThat(service.readSession(SENDER, tested())).isEmpty();
+		assertThat(secrets.writes).as("the reads of the secret storage").isEmpty();
+	}
+
+	/** The repository finds no connector with the key on which the sender has the access level execute now. */
+	@Test
+	void readSessionGivesNothingWhenNoConnectorWithTheAccessLevelExecuteIsFound() {
+		given(connectors.findWithExecuteByKey(SENDER.userId(), KEY)).willReturn(Optional.empty());
+
+		assertThat(service.readSession(SENDER, tested())).isEmpty();
+	}
+
 	private ConnectorForTest tested() {
 		return new ConnectorForTest(KEY, "invoker-1", 30, true, new StoredValues(Map.of(), Set.of()), Set.of(), REVISION,
-				Map::of, ConnectorProxy.INHERIT, () -> null, KeptSession.NONE);
+				Map::of, ConnectorProxy.INHERIT, () -> null);
 	}
 
 	/** The stored connector that the write reads again, with the revision number that the test read. */
 	private void aStoredConnector(StoredSession session) {
 		given(connectors.findWithAccessByKey(SENDER.userId(), KEY)).willReturn(Optional.of(document(session, REVISION)));
+	}
+
+	/** The stored connector that the read of the connector session finds with the access level execute. */
+	private void aStoredConnectorWithExecute(StoredSession session, long revision) {
+		given(connectors.findWithExecuteByKey(SENDER.userId(), KEY))
+			.willReturn(Optional.of(document(session, revision)));
 	}
 
 	private static ConnectorDocument document(StoredSession session, long revision) {
@@ -285,7 +347,12 @@ class ConnectorSessionServiceTest {
 
 		@Override
 		public byte[] read(SecretReference reference) {
-			throw new UnsupportedOperationException("The test reads no secret.");
+			writes.add("read:" + reference.id());
+			String value = kept.get(reference.id());
+			if (value == null) {
+				throw new IllegalStateException("The secret storage has no secret with the ID.");
+			}
+			return value.getBytes(StandardCharsets.UTF_8);
 		}
 
 		@Override

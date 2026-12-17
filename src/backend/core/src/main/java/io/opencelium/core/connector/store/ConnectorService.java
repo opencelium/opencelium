@@ -1,11 +1,8 @@
 package io.opencelium.core.connector.store;
 
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Comparator;
@@ -44,7 +41,6 @@ import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.ProxyChange;
 import io.opencelium.core.connector.shared.SessionState;
 import io.opencelium.core.connector.shared.TestResult;
-import io.opencelium.core.connector.store.ConnectorDocument.StoredKept;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredProxy;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
@@ -720,46 +716,9 @@ public final class ConnectorService implements SharedResource {
 		String proxyPasswordId = storedProxySecretId(stored);
 		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
 				stored.tlsCertificateCheck(), storedValuesOf(stored), Set.copyOf(stored.addresses()),
-				stored.revision(), () -> readSecrets(tenant, secretIdsByItem), ConnectorDocument.proxyOf(stored.proxy()),
-				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)),
-				keptSessionOf(stored, tenant));
-	}
-
-	/**
-	 * The connector session as a test reads it: the ends of the lifetimes, and a reader that decrypts the secrets of the
-	 * values that the caller names, each time that it is called, and zeroes the bytes of each secret after the text.
-	 */
-	private KeptSession keptSessionOf(ConnectorDocument stored, TenantId tenant) {
-		StoredSession session = stored.session();
-		if (session == null) {
-			return KeptSession.NONE;
-		}
-		Map<String, Instant> ends = new LinkedHashMap<>();
-		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
-		for (StoredKept kept : session.values()) {
-			ends.put(kept.item(), kept.expiresAt());
-			secretIdsByItem.put(kept.item(), kept.secretId());
-		}
-		return new KeptSession(session.invokerRevision(), ends, items -> {
-			Map<String, String> wanted = new LinkedHashMap<>(secretIdsByItem);
-			wanted.keySet().retainAll(items);
-			return readSecrets(tenant, wanted);
-		});
-	}
-
-	/** Each secret of the connector as a text, by item name. The bytes of each secret are zeroed after the text. */
-	private Map<String, String> readSecrets(TenantId tenant, Map<String, String> secretIdsByItem) {
-		Map<String, String> texts = new LinkedHashMap<>();
-		secretIdsByItem.forEach((item, secretId) -> {
-			byte[] bytes = secrets.read(new SecretReference(tenant, secretId));
-			try {
-				texts.put(item, new String(bytes, StandardCharsets.UTF_8));
-			}
-			finally {
-				Arrays.fill(bytes, (byte) 0);
-			}
-		});
-		return texts;
+				stored.revision(), () -> SecretReads.texts(secrets, tenant, secretIdsByItem),
+				ConnectorDocument.proxyOf(stored.proxy()),
+				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));
 	}
 
 	/** The secret ID of each value in the secret storage, by item name. */
