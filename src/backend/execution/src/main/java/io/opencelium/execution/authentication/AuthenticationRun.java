@@ -193,7 +193,8 @@ public final class AuthenticationRun {
 				}
 				case Attempt.Made made -> {
 					RequestOutcome outcome = made.outcome();
-					sent.add(new SentRequest(planned.stepId(), outcome.reason(), outcome.statusCode()));
+					sent.add(new SentRequest(planned.stepId(), null, null, false, outcome.reason(), outcome.statusCode(),
+							null, RequestFacts.NONE));
 					if (outcome.reason() != null) {
 						return new StepsResult.Ended(new RunOutcome.Sent(sent), refusesAKeptValue(outcome, planned));
 					}
@@ -254,7 +255,8 @@ public final class AuthenticationRun {
 			}
 			case Attempt.Made made -> {
 				List<SentRequest> sent = new ArrayList<>(steps.sent());
-				sent.add(new SentRequest(null, made.outcome().reason(), made.outcome().statusCode()));
+				sent.add(new SentRequest(null, null, null, false, made.outcome().reason(), made.outcome().statusCode(),
+						null, RequestFacts.NONE));
 				yield new Round(new RunOutcome.Sent(sent), refusesAKeptValue(made.outcome(), operation));
 			}
 		};

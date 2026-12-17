@@ -231,7 +231,7 @@ class ConnectorTestStepTest {
 		assertNoRequestAndKept(connector, before);
 	}
 
-	/** The read keeps the result of the test without the field {@code step}, which the read gets later. */
+	/** The read keeps the result of the test. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(ints = { 401, 403 })
 	void connectorTestGivesAuthFailedWithTheStatusCodeAndTheStepAndSendsNoTestRequestWhenTheStepGets401Or403(

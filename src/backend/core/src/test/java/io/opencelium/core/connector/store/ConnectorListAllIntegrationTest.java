@@ -192,6 +192,8 @@ class ConnectorListAllIntegrationTest {
 			test.putNull("testedAt");
 			test.putNull("reason");
 			test.putNull("statusCode");
+			test.putNull("step");
+			test.putNull("message");
 		}
 		JSONAssert.assertEquals(description, expected.toString(), LoginRequests.bodyOf(list),
 				JSONCompareMode.STRICT);

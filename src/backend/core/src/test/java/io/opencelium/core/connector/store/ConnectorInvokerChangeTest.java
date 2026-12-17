@@ -134,7 +134,8 @@ class ConnectorInvokerChangeTest {
 				  },
 				  "missing": ["region", "token"],
 				  "addresses": ["https://desk.example.org:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null, "step": null,
+				    "message": null},
 				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(connectorKey, invokerKey, usernameOf(owner)), LoginRequests.bodyOf(read),

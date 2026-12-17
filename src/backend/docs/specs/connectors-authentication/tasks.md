@@ -25,4 +25,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Set WireMock to give 401 to the token request. 2. Test the connector. 3. The response shows `auth-failed`, the step ID and its message. 4. `steps` lists the failed step.
 - **Size:** approximately 250 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
