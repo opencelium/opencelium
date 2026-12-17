@@ -12,10 +12,15 @@ import java.time.Instant;
  *                   without a test result
  * @param statusCode the status code of the response of the external system; {@code null} when no response came and for
  *                   a connector without a test result
+ * @param step       the ID of the authentication step that failed; {@code null} when no authentication step failed,
+ *                   also when the test request failed, and for a connector without a test result
+ * @param message    the fixed message of the reason; {@code null} for {@code ok} and for a connector without a test
+ *                   result
  */
-public record TestResult(TestStatus status, Instant testedAt, TestReason reason, Integer statusCode) {
+public record TestResult(TestStatus status, Instant testedAt, TestReason reason, Integer statusCode, String step,
+		String message) {
 
 	/** The result of a connector without a test result. */
-	public static final TestResult NOT_TESTED = new TestResult(TestStatus.NOT_TESTED, null, null, null);
+	public static final TestResult NOT_TESTED = new TestResult(TestStatus.NOT_TESTED, null, null, null, null, null);
 
 }

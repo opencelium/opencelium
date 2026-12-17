@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.stereotype.Component;
 
@@ -50,6 +51,12 @@ import io.opencelium.execution.request.StepItemValues;
  * kept item, give no repeat, because new steps cannot change their answer. The outcome lists the requests of both
  * attempts in their order. The comparison of the addresses before the first send is not repeated; each request still
  * compares its address again at its own build.
+ * <p>
+ * The outcome also lists each step that a kept value made unnecessary, as a kept step at its place in the order of the
+ * step references; a step that only a kept step needs is no request of the run, and the outcome does not list it. Each
+ * request has the ID and the name of its step or operation, the time until its full response (none for a kept step and
+ * for a request without a full response), and the facts that a message about it can name: its host, its items and its
+ * paths. The facts hold names, paths and the host of the public values, never a value of an item.
  * <p>
  * Each request reads the protected values at its own build, through the supplier of the connector, after the Request
  * Builder compares the address of that request again. No object of the run keeps a copy of them after the build. A kept
@@ -150,8 +157,8 @@ public final class AuthenticationRun {
 	private Round runOnce(RunPlan all, Operation operation, List<Operation> steps, List<ConfigItem> config,
 			ConnectorParts connector, KeptValues kept) {
 		Set<String> keepable = all.lifetimeItems();
-		StepsResult sentSteps = keepable.isEmpty() ? sendSteps(all, Map.of(), KEEPS_NOTHING, config, connector)
-				: kept.use(keepable, (valid, keep) -> sendSteps(RunPlan.of(operation, steps, config, valid.keySet()),
+		StepsResult sentSteps = keepable.isEmpty() ? sendSteps(all, all, Map.of(), KEEPS_NOTHING, config, connector)
+				: kept.use(keepable, (valid, keep) -> sendSteps(all, RunPlan.of(operation, steps, config, valid.keySet()),
 						valid, keep, config, connector));
 		return switch (sentSteps) {
 			case StepsResult.Ended ended -> new Round(ended.outcome(), ended.keptValueRefused());
@@ -180,8 +187,13 @@ public final class AuthenticationRun {
 	/**
 	 * Sends the authentication steps of the plan in their order, with the valid kept values as the values of their
 	 * items, and gives the value of each step item with a lifetime to the kept values after the response of its step.
+	 * The list of the sent requests also has each step that a kept value made unnecessary, at its place in the order of
+	 * the plan without kept values: the steps before the failed step, and all of them when no step failed.
+	 *
+	 * @param all  the plan without kept values
+	 * @param plan the plan that this send follows, without the steps that the valid kept values make unnecessary
 	 */
-	private StepsResult sendSteps(RunPlan plan, Map<String, String> kept, KeptValues.Keep keep,
+	private StepsResult sendSteps(RunPlan all, RunPlan plan, Map<String, String> kept, KeptValues.Keep keep,
 			List<ConfigItem> config, ConnectorParts connector) {
 		Map<String, String> stepValues = new HashMap<>(kept);
 		List<SentRequest> sent = new ArrayList<>();
@@ -193,16 +205,64 @@ public final class AuthenticationRun {
 				}
 				case Attempt.Made made -> {
 					RequestOutcome outcome = made.outcome();
-					sent.add(new SentRequest(planned.stepId(), null, null, false, outcome.reason(), outcome.statusCode(),
-							null, RequestFacts.NONE));
+					sent.add(sentOf(planned, made, config, connector));
 					if (outcome.reason() != null) {
-						return new StepsResult.Ended(new RunOutcome.Sent(sent), refusesAKeptValue(outcome, planned));
+						return new StepsResult.Ended(new RunOutcome.Sent(withKeptSteps(sent, all, plan, false)),
+								refusesAKeptValue(outcome, planned));
 					}
 					takeValues(planned, outcome, stepValues, keep);
 				}
 			}
 		}
-		return new StepsResult.Done(sent, stepValues, plan.operation());
+		return new StepsResult.Done(withKeptSteps(sent, all, plan, true), stepValues, plan.operation());
+	}
+
+	/**
+	 * The sent requests with each step that a kept value made unnecessary. A kept step goes before the first sent step
+	 * that follows it in the order of the plan without kept values. A kept step that follows each sent step goes at the
+	 * end when the steps are complete, and is no part of the list when a step failed before it, because the run never
+	 * reached it.
+	 *
+	 * @param sent     the sent steps in their order
+	 * @param all      the plan without kept values
+	 * @param plan     the plan that the send followed
+	 * @param complete {@code true} when no step failed
+	 */
+	private static List<SentRequest> withKeptSteps(List<SentRequest> sent, RunPlan all, RunPlan plan,
+			boolean complete) {
+		List<RunPlan.Planned> keptSteps = plan.keptSteps(all);
+		if (keptSteps.isEmpty()) {
+			return sent;
+		}
+		Map<String, Integer> positions = new HashMap<>();
+		List<RunPlan.Planned> allSteps = all.steps();
+		for (int i = 0; i < allSteps.size(); i++) {
+			positions.put(allSteps.get(i).stepId(), i);
+		}
+		List<SentRequest> listed = new ArrayList<>(sent);
+		for (RunPlan.Planned keptStep : keptSteps) {
+			SentRequest entry = new SentRequest(keptStep.stepId(), keptStep.stepId(), keptStep.operation().name(), true,
+					null, null, null, RequestFacts.NONE);
+			int at = indexOfFirstAfter(listed, positions, positions.get(keptStep.stepId()));
+			if (at >= 0) {
+				listed.add(at, entry);
+			}
+			else if (complete) {
+				listed.add(entry);
+			}
+		}
+		return listed;
+	}
+
+	/** @return the index of the first step in the list whose place in the plan is after the position; -1 for none */
+	private static int indexOfFirstAfter(List<SentRequest> listed, Map<String, Integer> positions, int position) {
+		for (int i = 0; i < listed.size(); i++) {
+			String stepId = listed.get(i).stepId();
+			if (stepId != null && positions.get(stepId) > position) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	/**
@@ -255,8 +315,7 @@ public final class AuthenticationRun {
 			}
 			case Attempt.Made made -> {
 				List<SentRequest> sent = new ArrayList<>(steps.sent());
-				sent.add(new SentRequest(null, null, null, false, made.outcome().reason(), made.outcome().statusCode(),
-						null, RequestFacts.NONE));
+				sent.add(sentOf(operation, made, config, connector));
 				yield new Round(new RunOutcome.Sent(sent), refusesAKeptValue(made.outcome(), operation));
 			}
 		};
@@ -281,8 +340,17 @@ public final class AuthenticationRun {
 			case RequestPreparation.NoAddress _ -> new Attempt.Refused(new RunOutcome.NoAddress());
 			case RequestPreparation.NewAddress newAddress ->
 				new Attempt.Refused(new RunOutcome.NewAddress(newAddress.address()));
-			case RequestPreparation.Prepared prepared -> new Attempt.Made(send(prepared.request(), planned, connector));
+			case RequestPreparation.Prepared prepared -> send(prepared.request(), planned, connector);
 		};
+	}
+
+	/** The request that went out, as the outcome lists it, with its operation, its duration and its facts. */
+	private static SentRequest sentOf(RunPlan.Planned planned, Attempt.Made made, List<ConfigItem> config,
+			ConnectorParts connector) {
+		Operation operation = planned.operation();
+		RequestOutcome outcome = made.outcome();
+		return new SentRequest(planned.stepId(), operation.id(), operation.name(), false, outcome.reason(),
+				outcome.statusCode(), made.durationMs(), RequestFactsReader.of(planned, outcome, config, connector));
 	}
 
 	/**
@@ -309,23 +377,47 @@ public final class AuthenticationRun {
 
 	/**
 	 * Sends the request through the proxy of the connector when it has one; the proxy is new for each request. The
-	 * paths of the step items of the request are value paths, and the paths of their lifetimes are optional.
+	 * paths of the step items of the request are value paths, and the paths of their lifetimes are optional. The
+	 * duration is the time of the send call, from the call to the outcome, so it also holds the evaluation of the error
+	 * conditions that follows the full response; the proxy of the connector is not part of it.
 	 */
-	private RequestOutcome send(PreparedRequest request, RunPlan.Planned planned, ConnectorParts connector) {
+	private Attempt.Made send(PreparedRequest request, RunPlan.Planned planned, ConnectorParts connector) {
 		Operation operation = planned.operation();
 		Optional<RequestProxy> proxy = connector.proxy().get();
-		return proxy.isPresent()
+		long start = System.nanoTime();
+		RequestOutcome outcome = proxy.isPresent()
 				? client.send(request, connector.limits(), operation.responses(), proxy.get(), planned.valuePaths(),
 						planned.lifetimePaths())
 				: client.send(request, connector.limits(), operation.responses(), planned.valuePaths(),
 						planned.lifetimePaths());
+		long elapsed = System.nanoTime() - start;
+		return new Attempt.Made(outcome, gotAFullResponse(outcome) ? TimeUnit.NANOSECONDS.toMillis(elapsed) : null);
+	}
+
+	/**
+	 * @return {@code true} when the full response came: the response of a status code outside {@code 2XX} counts when
+	 *         its status line came, and the response of a {@code 2XX} status code counts when its body came in the time
+	 *         limit and within the size limit. A failed connection, TLS or proxy, a time limit and a body above the
+	 *         size limit give {@code false}.
+	 */
+	private static boolean gotAFullResponse(RequestOutcome outcome) {
+		RequestOutcome.Reason reason = outcome.reason();
+		return reason == null || switch (reason) {
+			case STATUS_CODE, ERROR_CONDITION, NO_VALUE -> true;
+			case PROXY, NO_CONNECTION, TLS, TIMEOUT, TOO_LARGE -> false;
+		};
 	}
 
 	/** What the build and the send of 1 request gave. */
 	private sealed interface Attempt {
 
-		/** The request went out. */
-		record Made(RequestOutcome outcome) implements Attempt {
+		/**
+		 * The request went out.
+		 *
+		 * @param outcome    what the request client gave back
+		 * @param durationMs the time of the send in milliseconds; {@code null} when no full response came
+		 */
+		record Made(RequestOutcome outcome, Long durationMs) implements Attempt {
 
 		}
 

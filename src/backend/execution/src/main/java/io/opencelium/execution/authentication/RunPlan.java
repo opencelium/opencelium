@@ -82,6 +82,29 @@ record RunPlan(List<Planned> requests) {
 	}
 
 	/**
+	 * Finds the steps that a kept value made unnecessary. A step is such a step when this plan, which has kept step
+	 * items, has no request for it, and a request of this plan names a kept step item of it. A step that only another
+	 * kept step needs is none of them, because no request of this plan needs it.
+	 *
+	 * @param withoutKept the plan of the same operation, steps and config without kept step items
+	 * @return the steps that the plan without kept items sends and this plan does not, which a kept value stands in for,
+	 *         in the order of the plan without kept items
+	 */
+	List<Planned> keptSteps(RunPlan withoutKept) {
+		Set<String> keptItems = new HashSet<>();
+		requests.forEach(planned -> keptItems.addAll(planned.keptItems()));
+		if (keptItems.isEmpty()) {
+			return List.of();
+		}
+		Set<String> sent = new HashSet<>();
+		steps().forEach(planned -> sent.add(planned.stepId()));
+		return withoutKept.steps()
+			.stream()
+			.filter(step -> !sent.contains(step.stepId()) && !Collections.disjoint(step.itemPaths().keySet(), keptItems))
+			.toList();
+	}
+
+	/**
 	 * @return the name of each step item with a lifetime that a request of the run names and that is not kept: the items
 	 *         whose values a new response of a step can give to the connector session
 	 */

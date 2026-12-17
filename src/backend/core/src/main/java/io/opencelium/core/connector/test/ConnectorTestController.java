@@ -49,10 +49,13 @@ class ConnectorTestController {
 					+ " session until the end of the lifetime, which the read shows in the field session: a later test of"
 					+ " an OpenCelium user with the access level execute uses the kept value and sends no step for it."
 					+ " A step that fails ends the test. Core keeps the result, which the read and the list show in the"
-					+ " field test, and the connector keeps its revision number.")
-	@ApiResponse(responseCode = "200", description = "The result of the test: status, testedAt, reason, statusCode and"
-			+ " step. The field step is the ID of the authentication step that failed, and null when no authentication"
-			+ " step failed.",
+					+ " field test, and the connector keeps its revision number. A failed request has a fixed message of"
+					+ " its reason; it names no value, header or body.")
+	@ApiResponse(responseCode = "200", description = "The result of the test: status, testedAt, reason, statusCode, step"
+			+ " and message, and the list steps with each request of the test in its order. The field step is the ID of"
+			+ " the authentication step that failed, and null when no authentication step failed. The field message is"
+			+ " the fixed message of the reason, and null for ok. The read and the list show the result without the"
+			+ " list steps.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = ConnectorTestResponse.class)))
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
@@ -68,7 +71,7 @@ class ConnectorTestController {
 			@Parameter(description = "The connector key.") @PathVariable String key) {
 		return switch (tests.test(principal, key)) {
 			case TestRunResult.Tested tested -> ResponseEntity
-				.ok(ConnectorTestResponse.of(tested.result(), tested.step()));
+				.ok(ConnectorTestResponse.of(tested.result(), tested.steps()));
 			case TestRunResult.NotFound _ -> ConnectorError.CONNECTOR_NOT_FOUND.response();
 			case TestRunResult.NoTestOperation _ -> ConnectorError.NO_TEST_OPERATION.response();
 			case TestRunResult.ValuesMissing missing -> ConnectorError.VALUES_MISSING

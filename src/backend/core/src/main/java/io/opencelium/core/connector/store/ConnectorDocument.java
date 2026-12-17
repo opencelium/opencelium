@@ -163,9 +163,12 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	 * @param testedAt        the time of the test, to the millisecond
 	 * @param reason          the text of the reason; {@code null} for the status {@code ok}
 	 * @param statusCode      the status code of the response; {@code null} when no response came
+	 * @param step            the ID of the authentication step that failed; {@code null} when none failed
+	 * @param message         the fixed message of the reason; {@code null} for the status {@code ok}
 	 * @param invokerRevision the revision number of the invoker at the start of the test
 	 */
-	record StoredTest(String status, Instant testedAt, String reason, Integer statusCode, long invokerRevision) {
+	record StoredTest(String status, Instant testedAt, String reason, Integer statusCode, String step, String message,
+			long invokerRevision) {
 
 		private static final String STATUS = "status";
 
@@ -175,6 +178,10 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 		private static final String STATUS_CODE = "statusCode";
 
+		private static final String STEP = "step";
+
+		private static final String MESSAGE = "message";
+
 		private static final String INVOKER_REVISION = "invokerRevision";
 
 		/**
@@ -183,7 +190,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		 */
 		static StoredTest of(TestResult result, long invokerRevision) {
 			return new StoredTest(result.status().text(), result.testedAt(),
-					result.reason() == null ? null : result.reason().text(), result.statusCode(), invokerRevision);
+					result.reason() == null ? null : result.reason().text(), result.statusCode(), result.step(),
+					result.message(), invokerRevision);
 		}
 
 		/**
@@ -202,7 +210,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			Integer statusCode = fields.get(STATUS_CODE) instanceof Number code ? Integer.valueOf(code.intValue())
 					: null;
 			return new TestResult(TestStatus.of((String) fields.get(STATUS)), testedAt,
-					reason == null ? null : TestReason.of(reason), statusCode);
+					reason == null ? null : TestReason.of(reason), statusCode, (String) fields.get(STEP),
+					(String) fields.get(MESSAGE));
 		}
 
 		/**
@@ -219,7 +228,7 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		/** @return the result of the last test */
 		TestResult toResult() {
 			return new TestResult(TestStatus.of(status), testedAt, reason == null ? null : TestReason.of(reason),
-					statusCode);
+					statusCode, step, message);
 		}
 
 	}

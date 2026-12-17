@@ -102,6 +102,14 @@ public record InvokerPath(PathSource source, String jsonPath) {
 	}
 
 	/**
+	 * @return the text of the path as the invoker gives it: the prefix of its source and the JSONPath, for example
+	 *         {@code body.$.items[0].id}
+	 */
+	public String text() {
+		return source.prefix() + jsonPath;
+	}
+
+	/**
 	 * Tells if the path names 1 place in a response. The answer is the answer of this class and not the answer of
 	 * Jayway JsonPath, which calls a path with a function, and a path that ends with a list of names, definite. Each
 	 * step after the root is 1 name or 1 index, and a step of another kind makes the path indefinite: a wildcard, a deep

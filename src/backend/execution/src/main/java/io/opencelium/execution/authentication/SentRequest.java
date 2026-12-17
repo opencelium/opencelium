@@ -17,7 +17,8 @@ import io.opencelium.execution.request.RequestOutcome;
  * @param statusCode  the status code of the response of the external system; {@code null} when the status line did not
  *                    come, and for a kept step
  * @param durationMs  the time from the send to the full response in milliseconds, also for a response with a status
- *                    code outside {@code 2XX}; {@code null} when no full response came, and for a kept step
+ *                    code outside {@code 2XX}; it holds the evaluation of the error conditions of the response;
+ *                    {@code null} when no full response came, and for a kept step
  * @param facts       the parts of the request that a message about the request can name
  */
 public record SentRequest(String stepId, String operationId, String name, boolean kept, RequestOutcome.Reason reason,
