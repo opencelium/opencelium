@@ -12,13 +12,17 @@
  * <ul>
  * <li>{@code store}: the make, the read, the list, the change of the fields, the change of the values with the writes
  * of the secrets, the delete of 1 connector or of a list with the delete of its secrets, the stored connectors and the
- * endpoints of the make, the read and the list. It also gives the connector for a test with a supplier of its secrets,
- * and keeps the result of a test with the revision number of the connector that the test read. The read and the list
- * show that result only while the invoker has the revision number that it had at the start of the test, which they get
- * through the name {@code invoker::connectors} without an access level on the invoker, and a change of the values or
- * of the time limit removes it. It also gives the invoker feature the invoker keys that the connectors use, through the
- * contract of the name {@code invoker::in-use}. It also gives the share service the owner and the ACL entries of a
- * connector, and replaces them, through the contract of the feature {@code share}.</li>
+ * endpoints of the make, the read and the list. A stored connector keeps its proxy: the mode, and for the mode
+ * {@code own} the proxy URL, the proxy username and the secret ID of the proxy password, which is 1 secret of the
+ * tenant. The make writes it with the secrets of the values, a change of the proxy writes the new proxy password
+ * first and deletes the replaced one after the update, and the delete of the connector deletes it. It also gives the
+ * connector for a test with a supplier of its secrets, and keeps the result of a test with the revision number of the
+ * connector that the test read. The read and the list show that result only while the invoker has the revision number
+ * that it had at the start of the test, which they get through the name {@code invoker::connectors} without an access
+ * level on the invoker, and a change of the values, of the proxy or of the time limit removes it. It also gives the
+ * invoker feature the invoker keys that the connectors use, through the contract of the name {@code invoker::in-use}.
+ * It also gives the share service the owner and the ACL entries of a connector, and replaces them, through the
+ * contract of the feature {@code share}.</li>
  * <li>{@code edit}: the endpoints of the change of the fields and of the values, the body of each change and the order
  * of its checks: the connector and the access level, the invoker for the values, the revision number, and the body.
  * It also has the endpoints of the delete of 1 connector and of a list, and the body of the delete of a list.</li>
@@ -31,19 +35,22 @@
  * {@code store}. It reads the test operation of the invoker without an access level on the invoker, through the name
  * {@code invoker::connectors}.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
- * with the rule of a kept credential, the values and the missing items of a read, from the items of the invoker, and
- * the accepted addresses of a connector, from the request URLs of the invoker and the public values: the make sets
- * them, and a change of the values sets them again only when it accepts them.</li>
+ * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, the
+ * values and the missing items of a read, from the items of the invoker, and the accepted addresses of a connector,
+ * from the request URLs of the invoker and the public values: the make sets them, and a change of the values sets them
+ * again only when it accepts them.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the error responses, the field errors of a body with their problem
  * codes, the rules of the name, the description and the time limit of a connector with the value type of these 3
- * fields, the read form of a connector with the result of its last test, and the limit and the refusal of a request
- * body. It uses the value errors of {@code values} and no other part.
+ * fields, the rules of the field {@code proxy} of a make and of a change with the stored connector proxy, the read
+ * form of a connector with its proxy and the result of its last test, and the limit and the refusal of a request body.
+ * It uses the value errors and the mask of {@code values} and no other part, and the proxy mode and the proxy URL form
+ * of the feature {@code proxy}.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "share", "tenant", "user::username-lookup",
-		"invoker::connectors", "invoker::in-use" })
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "proxy", "share", "tenant",
+		"user::username-lookup", "invoker::connectors", "invoker::in-use" })
 package io.opencelium.core.connector;
 
 import org.springframework.modulith.ApplicationModule;

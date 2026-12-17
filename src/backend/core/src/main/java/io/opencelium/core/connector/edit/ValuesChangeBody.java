@@ -10,9 +10,11 @@ import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 
+import io.opencelium.core.connector.shared.ConnectorProxyRules;
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.FieldError;
 import io.opencelium.core.connector.shared.FieldProblem;
+import io.opencelium.core.connector.shared.ProxyChange;
 
 /**
  * The body of a change of the values of a connector, each field as the JSON form gives it: a {@link String} for a JSON
@@ -30,7 +32,8 @@ record ValuesChangeBody(Map<String, ?> fields) {
 
 	static final String ACCEPT_ADDRESSES = "acceptAddresses";
 
-	private static final Set<String> CHANGEABLE = Set.of(VALUES, TLS_CERTIFICATE_CHECK, ACCEPT_ADDRESSES);
+	private static final Set<String> CHANGEABLE = Set.of(VALUES, TLS_CERTIFICATE_CHECK, ACCEPT_ADDRESSES,
+			ConnectorProxyRules.PROXY);
 
 	/** The JSON object of the request is the map: the delegating creator reads no field named {@code fields}. */
 	@JsonCreator(mode = JsonCreator.Mode.DELEGATING)
@@ -45,12 +48,14 @@ record ValuesChangeBody(Map<String, ?> fields) {
 	 * it no item changes. The field {@code tlsCertificateCheck} must be a boolean: a JSON {@code null} gives the
 	 * default {@code true}, and without it the stored check stays. The field {@code acceptAddresses} must be a boolean
 	 * too: {@code true} sets the accepted addresses again, and a JSON {@code null}, {@code false} and no field keep the
-	 * stored ones.
+	 * stored ones. The field {@code proxy} is the full connector proxy after the change, by the rules of
+	 * {@link ConnectorProxyRules} against the stored connector proxy of the read form, and without it the stored proxy
+	 * stays.
 	 *
 	 * @param current the read form of the connector before the change
-	 * @return the values, the TLS certificate check and the acceptance of the addresses of the change, or each field of
-	 *         the body that breaks a rule: first {@code values}, {@code tlsCertificateCheck} and
-	 *         {@code acceptAddresses}, then each other field in the order of the body
+	 * @return the values, the TLS certificate check, the acceptance of the addresses and the proxy of the change, or
+	 *         each field of the body that breaks a rule: first {@code values}, {@code tlsCertificateCheck},
+	 *         {@code acceptAddresses} and {@code proxy}, then each other field in the order of the body
 	 */
 	Examined examine(ConnectorView current) {
 		List<FieldError> errors = new ArrayList<>();
@@ -58,12 +63,14 @@ record ValuesChangeBody(Map<String, ?> fields) {
 		boolean tlsCertificateCheck = fields.containsKey(TLS_CERTIFICATE_CHECK)
 				? tlsCertificateCheck(fields.get(TLS_CERTIFICATE_CHECK), errors) : current.tlsCertificateCheck();
 		boolean acceptAddresses = acceptAddresses(fields.get(ACCEPT_ADDRESSES), errors);
+		ProxyChange proxy = fields.containsKey(ConnectorProxyRules.PROXY)
+				? ConnectorProxyRules.forChange(fields.get(ConnectorProxyRules.PROXY), current.proxy(), errors) : null;
 		for (String field : fields.keySet()) {
 			if (!CHANGEABLE.contains(field)) {
 				errors.add(new FieldError(field, FieldProblem.UNKNOWN_FIELD));
 			}
 		}
-		return errors.isEmpty() ? new Examined.Accepted(values, tlsCertificateCheck, acceptAddresses)
+		return errors.isEmpty() ? new Examined.Accepted(values, tlsCertificateCheck, acceptAddresses, proxy)
 				: new Examined.Refused(errors);
 	}
 
@@ -115,19 +122,21 @@ record ValuesChangeBody(Map<String, ?> fields) {
 		 * @param values              the field {@code values} as the body gives it; empty when the body has none
 		 * @param tlsCertificateCheck the TLS certificate check after the change
 		 * @param acceptAddresses     {@code true} when the body sets the accepted addresses again
+		 * @param proxy               the connector proxy after the change; {@code null} when the body has no field
+		 *                            {@code proxy} and the stored proxy stays
 		 */
-		record Accepted(Map<String, ?> values, boolean tlsCertificateCheck, boolean acceptAddresses)
+		record Accepted(Map<String, ?> values, boolean tlsCertificateCheck, boolean acceptAddresses, ProxyChange proxy)
 				implements Examined {
 
 			public Accepted {
 				values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
 			}
 
-			/** Only the number of values: a value of the body can be a credential. */
+			/** Only the number of values and whether the proxy changes: a value of the body can be a credential. */
 			@Override
 			public String toString() {
 				return "Accepted[values=" + values.size() + ", tlsCertificateCheck=" + tlsCertificateCheck
-						+ ", acceptAddresses=" + acceptAddresses + "]";
+						+ ", acceptAddresses=" + acceptAddresses + ", proxyChanges=" + (proxy != null) + "]";
 			}
 
 		}

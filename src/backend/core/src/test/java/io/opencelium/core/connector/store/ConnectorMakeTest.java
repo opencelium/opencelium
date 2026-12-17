@@ -145,6 +145,7 @@ class ConnectorMakeTest {
 				  "invoker": "%s",
 				  "timeoutSeconds": 45,
 				  "tlsCertificateCheck": true,
+				  "proxy": { "mode": "inherit" },
 				  "owner": "%s",
 				  "values": {
 				    "url": "https://desk.example.org",

@@ -36,6 +36,7 @@ import io.opencelium.core.connector.shared.ConnectorError;
 import io.opencelium.core.connector.shared.ConnectorErrors;
 import io.opencelium.core.connector.shared.ConnectorResponse;
 import io.opencelium.core.connector.shared.FieldRules;
+import io.opencelium.core.connector.shared.ProxyForm;
 import io.opencelium.core.connector.shared.TestResultResponse;
 
 /**
@@ -86,11 +87,13 @@ class ConnectorController {
 					+ " of each protected item in the secret storage and the value of each public item in the"
 					+ " connector. A public item without a value gets the default value of the invoker. Core also sets"
 					+ " the accepted addresses of the connector: the address of each request of the invoker, with the"
-					+ " public values. The response is the read form of the new connector, with the revision number 1"
+					+ " public values. The field proxy gives the proxy of the connector: inherit (the global proxy of"
+					+ " the tenant), own or none; a make without it gets inherit. Core keeps the proxy password in the"
+					+ " secret storage. The response is the read form of the new connector, with the revision number 1"
 					+ " in the header ETag. A request that breaks a rule keeps nothing.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
-					description = "The connector: the name, the invoker key and the values of the items. The body has"
-							+ " no other field.",
+					description = "The connector: the name, the invoker key, the values of the items and the proxy."
+							+ " The body has no other field.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 							schema = @Schema(implementation = MakeForm.class))))
 	@ApiResponse(responseCode = "201", description = "The read form of the new connector. The header ETag is its"
@@ -100,8 +103,10 @@ class ConnectorController {
 	@ApiResponse(responseCode = "400", description = "invalid-connector: a field of the body breaks a rule of the body"
 			+ " table, or an item breaks a value rule. The field errors names each field or item with a problem code."
 			+ " A field has one of unknown-field, missing-field, wrong-type, outside-limits and control-character."
-			+ " An item has one of unknown-item, private-item, not-text, empty-value, mask-value and missing-value."
-			+ " invalid-connector-body: the body is not 1 JSON object.",
+			+ " A field of the proxy is named proxy.mode, proxy.url, proxy.username or proxy.password, and has one of"
+			+ " unknown-field, missing-field, wrong-type, outside-limits, control-character, wrong-form and"
+			+ " mask-value. An item has one of unknown-item, private-item, not-text, empty-value, mask-value and"
+			+ " missing-value. invalid-connector-body: the body is not 1 JSON object.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, ConnectorErrors.class })))
 	@ApiResponse(responseCode = "404", description = "invoker-not-found: no invoker has the invoker key, or the"
@@ -236,8 +241,8 @@ class ConnectorController {
 			@Schema(description = "The access level of the OpenCelium user who lists: view, execute, edit, delete or"
 					+ " admin.") String access,
 			@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
-					+ " fields for a connector without a test result, and after a change of the values, of the time"
-					+ " limit, of the TLS certificate check or of the invoker. A change of the name or of the"
+					+ " fields for a connector without a test result, and after a change of the values, of the proxy, of"
+					+ " the time limit, of the TLS certificate check or of the invoker. A change of the name or of the"
 					+ " description keeps the result.") TestResultResponse test) {
 
 		static ListItem of(ConnectorListItem item) {
@@ -261,6 +266,7 @@ class ConnectorController {
 	 * @param invoker             the invoker key
 	 * @param timeoutSeconds      the time limit of 1 request
 	 * @param tlsCertificateCheck {@code false} stops the check of the TLS certificate
+	 * @param proxy               the proxy of the connector
 	 * @param values              1 text for each item name
 	 */
 	@Schema(name = "ConnectorMake", description = "The body of the make of a connector. The body has no other field.")
@@ -276,6 +282,8 @@ class ConnectorController {
 					defaultValue = "" + FieldRules.DEFAULT_TIMEOUT_SECONDS) Integer timeoutSeconds,
 			@Schema(description = "False stops the check of the TLS certificate of the external system.",
 					defaultValue = "true") Boolean tlsCertificateCheck,
+			@Schema(description = "The proxy of the connector. Without it, or with null, the mode is inherit.")
+			ProxyForm proxy,
 			@Schema(description = "1 text with 1 character or more for each public or protected item of the invoker, by"
 					+ " item name. A private item gets no value. A public item without a value gets the default value"
 					+ " of the invoker. A protected value is not ****.") Map<String, String> values) {

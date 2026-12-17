@@ -62,8 +62,8 @@ import static org.mockito.BDDMockito.given;
 /**
  * The endpoint of the make refuses a body before core keeps anything. A body larger than 256 KB (262,144 bytes) gets
  * the status code 413 and the error {@code body-too-large}. A body with a field that is not in the body table gets 400
- * and the error {@code invalid-connector}, and its field {@code errors} names each such field, also the field
- * {@code proxy}. A body that the JSON parser refuses gets 400 and the error {@code invalid-connector-body}, with a
+ * and the error {@code invalid-connector}, and its field {@code errors} names each such field, also a field with a
+ * JSON object. A body that the JSON parser refuses gets 400 and the error {@code invalid-connector-body}, with a
  * fixed text: the text of the parser can quote a value of the body, so no response and no log line holds it. A body
  * with another media type than JSON gets 415 and the error {@code unsupported-media-type}. An unexpected error of the
  * make gets 500 and the error {@code make-failed}, and the log line names only the class of the exception, because
@@ -165,15 +165,15 @@ class ConnectorControllerTest {
 	void makeGivesInvalidConnectorNamingEachFieldOutsideTheBodyTableWhenTheBodyHasSuchFields(CapturedOutput output) {
 		ObjectNode body = validBody();
 		body.put("timeoutSecond", 30);
-		body.putObject("proxy").put("host", "proxy.example.com");
+		body.putObject("webhook").put("host", "hook.example.com");
 
 		MvcTestResult make = make(body.toString().getBytes(StandardCharsets.UTF_8));
 
 		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-connector");
 		List<String> fields = JsonPath.read(LoginRequests.bodyOf(make), "$.errors[*].field");
-		assertThat(fields).as("the fields that the errors name").containsExactlyInAnyOrder("timeoutSecond", "proxy");
+		assertThat(fields).as("the fields that the errors name").containsExactlyInAnyOrder("timeoutSecond", "webhook");
 		assertThat(LoginRequests.bodyOf(make)).as("the error response").doesNotContain(apiKey)
-			.doesNotContain("proxy.example.com");
+			.doesNotContain("hook.example.com");
 		assertThat(output.getAll()).as("the log").doesNotContain(apiKey);
 	}
 
