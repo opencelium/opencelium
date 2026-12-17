@@ -77,8 +77,8 @@ final class TestMessages {
 
 	/**
 	 * The message as it is when it has at most {@value #MAX_MESSAGE_CHARS} characters; else its start and {@code ...},
-	 * with {@value #MAX_MESSAGE_CHARS} characters in all. The cut never falls inside a character of 2 chars, so the
-	 * message holds no half of a character.
+	 * with at most {@value #MAX_MESSAGE_CHARS} characters in all. The cut never falls inside a character of 2 chars, so
+	 * the message holds no half of a character.
 	 */
 	private static String cut(String message) {
 		if (message.length() <= MAX_MESSAGE_CHARS) {

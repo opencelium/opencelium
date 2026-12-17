@@ -282,13 +282,15 @@ class TestMessagesTest {
 
 	@Test
 	void ofCutsTheMessageBeforeACharacterOfTwoCharsWhenTheCutFallsInsideIt() {
-		String name = "\uD83D\uDE00".repeat(1500);
+		// "The request \"" has 13 chars, and the "a" puts the first half of an emoji at char 1996, the last char
+		// before the dots of a cut at 2000 characters.
+		String name = "a" + "\uD83D\uDE00".repeat(1500);
 		SentRequest request = aFailedStep(name, Reason.STATUS_CODE, 401, ITEMS, List.of());
 
 		String message = TestMessages.of(request, TIMEOUT_SECONDS);
 
 		assertThat(message).as("the message with a long name of emoji").endsWith("...");
-		assertThat(message.length()).as("the length of the message").isLessThanOrEqualTo(2000);
+		assertThat(message.length()).as("the length of the message, cut 1 char earlier").isEqualTo(1999);
 		String cut = message.substring(0, message.length() - "...".length());
 		assertThat(Character.isHighSurrogate(cut.charAt(cut.length() - 1)))
 			.as("the last char before the dots is half of a character").isFalse();

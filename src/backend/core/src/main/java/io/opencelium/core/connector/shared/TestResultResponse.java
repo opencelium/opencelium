@@ -58,7 +58,9 @@ public record TestResultResponse(@Schema(description = STATUS_DESCRIPTION) Strin
 	public static final String MESSAGE_DESCRIPTION = "The fixed message of the reason, in English. It names the request"
 			+ " that failed and tells what to examine, for example the items that the request uses; it can also name the"
 			+ " status code, the host, the time limit of the connector, or the path of a step reference or of an error"
-			+ " condition. It holds no value of an item, no header and no body. Null for ok and for not-tested.";
+			+ " condition. It names at most 5 items and 5 paths, and then the number of the others, for example \"and 2"
+			+ " more\". It has at most 2000 characters: a longer message is cut at the end and ends with \"...\". It holds"
+			+ " no value of an item, no header and no body. Null for ok and for not-tested.";
 
 	public static TestResultResponse of(TestResult result) {
 		return new TestResultResponse(result.status().text(),
