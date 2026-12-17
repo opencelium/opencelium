@@ -19,7 +19,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make a connector of an invoker with a step item with `lifetime="3600"`. 2. Test the connector 2 times. 3. WireMock shows 1 token request. 4. The read shows `session` as `active` with `expiresAt`.
 - **Size:** approximately 380 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(connectors): share the steps of parallel tests and repeat after 401
 - **Criteria:** CAU-05, CAU-06

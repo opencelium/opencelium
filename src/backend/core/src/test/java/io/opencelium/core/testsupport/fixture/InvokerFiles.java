@@ -18,7 +18,8 @@ import java.util.UUID;
  * test with the URL of its operation as a parameter, the file of the connector test with computed items, the file of
  * the connector test with a sequence of computed items of a given length, the file of the connector test with 2
  * authentication steps and the URL of 1 step as a parameter, and the file of the connector test with a chain of 2
- * authentication steps. Each file except the file of the default values is ASCII, so 1 character is 1 byte.
+ * authentication steps, each of the last 2 also with a lifetime of 1 or 2 step items. Each file except the file of
+ * the default values is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -1185,6 +1186,53 @@ public final class InvokerFiles {
 	 */
 	public static String chainDesk() {
 		return CHAIN_DESK;
+	}
+
+	/**
+	 * The invoker file of {@link #tokenDesk(String)} whose step item {@code accessToken} has the attribute
+	 * {@code lifetime}. The step item {@code adminToken} has no lifetime.
+	 *
+	 * @param loginUrl the URL of the step {@code login}, for example <code>{url}/oauth/token</code>
+	 * @param lifetime the text of the attribute: a whole number of seconds, for example {@code 3600}, or a step
+	 *                 reference to the step {@code login}, for example <code>{#login.body.$.expires_in}</code>
+	 */
+	public static String tokenDeskWithLifetime(String loginUrl, String lifetime) {
+		return withLifetime(tokenDesk(loginUrl), "accessToken", lifetime);
+	}
+
+	/**
+	 * The invoker file of {@link #chainDesk()} whose step item {@code accessToken} of the step {@code exchange} has the
+	 * attribute {@code lifetime}. The step item {@code sessionId} of the step {@code login} has no lifetime, and the
+	 * computed item {@code bearer} names {@code accessToken}.
+	 *
+	 * @param lifetime the text of the attribute: a whole number of seconds, for example {@code 3600}
+	 */
+	public static String chainDeskWithLifetime(String lifetime) {
+		return withLifetime(CHAIN_DESK, "accessToken", lifetime);
+	}
+
+	/**
+	 * The invoker file of {@link #chainDesk()} whose step item {@code sessionId} of the step {@code login} and step item
+	 * {@code accessToken} of the step {@code exchange} each have the attribute {@code lifetime}. The computed item
+	 * {@code bearer} names {@code accessToken}.
+	 *
+	 * @param sessionIdLifetime   the lifetime of {@code sessionId}: a whole number of seconds, for example {@code 3600}
+	 * @param accessTokenLifetime the lifetime of {@code accessToken}: a whole number of seconds, for example {@code 60}
+	 */
+	public static String chainDeskWithLifetimes(String sessionIdLifetime, String accessTokenLifetime) {
+		return withLifetime(withLifetime(CHAIN_DESK, "sessionId", sessionIdLifetime), "accessToken",
+				accessTokenLifetime);
+	}
+
+	/** The file with the attribute {@code lifetime} on the private item, which the file has 1 time without one. */
+	private static String withLifetime(String file, String item, String lifetime) {
+		String startTag = "<item name=\"" + item + "\" access=\"private\">";
+		int first = file.indexOf(startTag);
+		if (first < 0 || first != file.lastIndexOf(startTag)) {
+			throw new IllegalArgumentException("The file must have the private item " + item + " 1 time.");
+		}
+		return file.replace(startTag,
+				"<item name=\"" + item + "\" access=\"private\" lifetime=\"" + lifetime + "\">");
 	}
 
 	/**

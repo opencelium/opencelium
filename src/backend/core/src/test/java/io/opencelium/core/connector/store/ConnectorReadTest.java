@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import com.jayway.jsonpath.Configuration;
+import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.Option;
 import org.bson.Document;
 import org.json.JSONException;
 import org.junit.jupiter.api.Test;
@@ -46,10 +49,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * invoker key, the time limit, the TLS certificate check, the username of the owner, each stored value of a public or
  * a protected item of the invoker by item name, the name of each required item of the invoker without a value in
  * {@code missing}, the accepted addresses of the connector in {@code addresses}, each as {@code scheme://host:port},
- * and the result of the last connector test in {@code test}: {@code not-tested} with {@code null} in the other 3
- * fields for a connector without a test. The value is {@code ****} when the secret storage holds it or when the
- * invoker marks its item as protected, and no read holds a protected value. The header {@code ETag} gives the revision
- * number of the connector as a strong entity tag.
+ * the result of the last connector test in {@code test}: {@code not-tested} with {@code null} in the other 3 fields
+ * for a connector without a test, and the connector session in {@code session}: the status {@code none} with
+ * {@code null} as {@code expiresAt} for a connector without a kept value. The value is {@code ****} when the secret
+ * storage holds it or when the invoker marks its item as protected, and no read holds a protected value. The header
+ * {@code ETag} gives the revision number of the connector as a strong entity tag.
  * <p>
  * The read follows the items that the invoker has at the time of the read, also when the owner of the connector no
  * longer has an access level on the invoker. Without an ACL entry, each other OpenCelium user gets the status code 404
@@ -130,12 +134,34 @@ class ConnectorReadTest {
 				  },
 				  "missing": [],
 				  "addresses": ["https://desk.example.org:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
 		assertThat(LoginRequests.bodyOf(read)).as("the body of the read").doesNotContain(apiKey)
 			.doesNotContain(secret);
+	}
+
+	/** Each field of {@code session} is in the body, also {@code expiresAt} without a value. */
+	@Test
+	void readGivesTheSessionNoneWithExpiresAtNullWhenTheConnectorWasNeverTested() {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String key = make(owner, owner.invokerKey(), Map.of("apiKey", secretValue()));
+
+		MvcTestResult read = ConnectorRequests.read(mvc, owner.sessionJwt(), key);
+
+		assertThat(read).as("the read").hasStatusOk();
+		Object session = JsonPath.using(Configuration.defaultConfiguration().addOptions(Option.SUPPRESS_EXCEPTIONS))
+			.parse(LoginRequests.bodyOf(read))
+			.read("$.session");
+		assertThat(session).as("the field session of the read").isInstanceOf(Map.class);
+		@SuppressWarnings("unchecked")
+		Map<String, Object> fields = (Map<String, Object>) session;
+		assertThat(fields).as("the field session of the read")
+			.containsOnlyKeys("status", "expiresAt")
+			.containsEntry("status", "none")
+			.containsEntry("expiresAt", null);
 	}
 
 	/**
@@ -186,7 +212,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": [],
 				  "addresses": ["https://desk.example.com:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
@@ -234,7 +261,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": ["region"],
 				  "addresses": ["https://desk.example.org:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
@@ -281,7 +309,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": ["region"],
 				  "addresses": ["https://desk.example.com:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, invokerOwner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
@@ -365,7 +394,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": [],
 				  "addresses": ["https://desk.example.com:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
