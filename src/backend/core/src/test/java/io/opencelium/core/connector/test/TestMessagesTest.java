@@ -22,7 +22,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * the test request by the ID of the test operation. The items are the names of the public and protected items that the
  * request uses, as "a", "a and b", "a, b and c"; a request without such an item gets "Examine the request in the
  * invoker." in place of the sentence of the items. The paths of the step references or of the error conditions are
- * joined the same way, with "or". The message of the time limit names {@code timeoutSeconds} of the connector. A
+ * joined the same way, with "or". A message names at most 5 items and 5 paths, and then the number of the others, as
+ * "a, b, c, d, e and 2 more", so an invoker with many items or error conditions cannot make a large stored message.
+ * The message of the time limit names {@code timeoutSeconds} of the connector. A
  * successful request and a kept step have no message.
  * <p>
  * The messages of the reasons {@code no-connection}, {@code tls}, {@code timeout}, {@code too-large} and {@code proxy}
@@ -98,7 +100,13 @@ class TestMessagesTest {
 				arguments("2 items", List.of("username", "password"), "username and password"),
 				arguments("3 items", List.of("url", "username", "password"), "url, username and password"),
 				arguments("4 items", List.of("url", "realm", "username", "password"),
-						"url, realm, username and password"));
+						"url, realm, username and password"),
+					arguments("5 items", List.of("url", "realm", "tenant", "username", "password"),
+							"url, realm, tenant, username and password"),
+					arguments("6 items", List.of("url", "realm", "tenant", "username", "password", "scope"),
+							"url, realm, tenant, username, password and 1 more"),
+					arguments("8 items", List.of("url", "realm", "tenant", "username", "password", "scope", "audience",
+							"clientId"), "url, realm, tenant, username, password and 3 more"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -145,7 +153,11 @@ class TestMessagesTest {
 								+ " header.$.x-error. Examine the values of apiKey."),
 				arguments("2 paths of step references", Reason.NO_VALUE, List.of(TOKEN_PATH, "body.$.token_type"),
 						"The response to the request \"Get token\" has no value at body.$.access_token or"
-								+ " body.$.token_type. Examine the values of apiKey."));
+								+ " body.$.token_type. Examine the values of apiKey."),
+					arguments("7 paths of error conditions", Reason.ERROR_CONDITION,
+							List.of("body.$.a", "body.$.b", "body.$.c", "body.$.d", "body.$.e", "body.$.f", "body.$.g"),
+							"An error condition of the request \"Get token\" applies at body.$.a, body.$.b, body.$.c,"
+									+ " body.$.d, body.$.e or 2 more. Examine the values of apiKey."));
 	}
 
 	/** A second time limit, so that a message with a fixed number of seconds fails. */

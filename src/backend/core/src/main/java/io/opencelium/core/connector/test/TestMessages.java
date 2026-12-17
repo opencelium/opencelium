@@ -15,13 +15,17 @@ import io.opencelium.execution.authentication.SentRequest;
  * of the test operation. A reason that a value of an item can cause ends with the items that the request uses, or with
  * the advice to examine the request in the invoker when it uses none. A reason that no value can cause, for example a
  * connection that fails, names no item. A part that the facts of the request do not give is left out, so no message has
- * an empty part.
+ * an empty part. A message names at most 5 items and 5 paths, and then the number of the others, so that the stored
+ * result stays small also for an invoker with many items or error conditions.
  */
 final class TestMessages {
 
 	private static final String EXAMINE_THE_REQUEST = "Examine the request in the invoker.";
 
 	private static final String ITS_HOST = "its host";
+
+	/** The largest number of items, and of paths, that a message names. */
+	private static final int MAX_NAMED_PARTS = 5;
 
 	private TestMessages() {
 	}
@@ -77,8 +81,16 @@ final class TestMessages {
 				: "Examine the values of " + joined(facts.items(), "and") + ".";
 	}
 
-	/** The parts as {@code a}, {@code a and b} or {@code a, b and c}, with the last word of the call as the joiner. */
+	/**
+	 * The parts as {@code a}, {@code a and b} or {@code a, b and c}, with the last word of the call as the joiner. Above
+	 * {@value #MAX_NAMED_PARTS} parts, the first ones and the number of the others, as {@code a, b, c, d, e and 2 more}:
+	 * the stored result keeps the message, and an invoker can have many items and error conditions.
+	 */
 	private static String joined(List<String> parts, String lastJoiner) {
+		if (parts.size() > MAX_NAMED_PARTS) {
+			return String.join(", ", parts.subList(0, MAX_NAMED_PARTS)) + " " + lastJoiner + " "
+					+ (parts.size() - MAX_NAMED_PARTS) + " more";
+		}
 		if (parts.size() == 1) {
 			return parts.get(0);
 		}
