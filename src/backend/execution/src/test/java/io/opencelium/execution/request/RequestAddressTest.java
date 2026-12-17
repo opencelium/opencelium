@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.common.invoker.ConfigItem;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -29,6 +30,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * in the scheme, the host or the port gives no address, also when the connector holds a text for it; in the path it
  * does not count. Thus an address holds no secret.
  * <p>
+ * The texts of the public items that the placeholders of the URL give have 10,485,760 characters or less in total, and
+ * each placeholder counts its text again. Above this limit the URL has no address. The other characters of the URL do
+ * not count.
+ * <p>
  * The config of the tests has the public items {@code url}, {@code scheme}, {@code host}, {@code port} and
  * {@code team}, the protected item {@code apiKey} and the private item {@code session}.
  */
@@ -40,6 +45,15 @@ class RequestAddressTest {
 
 	/** A text that a connector can hold for the protected item; it must never take part in an address. */
 	private static final String API_KEY_TEXT = "api.example.com";
+
+	/** The text of {@code team} for the tests at the limit: 1,024 characters. */
+	private static final String LIMIT_TEXT = "t".repeat(1_024);
+
+	/**
+	 * A URL whose path names {@code team} 10,240 times. With {@link #LIMIT_TEXT}, its placeholders give 10,485,760
+	 * characters: exactly the limit.
+	 */
+	private static final String LIMIT_URL = "https://api.example.com/" + "{team}".repeat(10_240);
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("urlsWithoutAPort")
@@ -206,6 +220,34 @@ class RequestAddressTest {
 		assertEquals(Optional.of("https://files.example.com:443"),
 				RequestAddress.of("https://files.example.com/sessions/{session}", config, Map.of())
 					.map(RequestAddress::text));
+	}
+
+	/** The scheme, the host and the path of the URL have characters too, but only the placeholders count. */
+	@Test
+	void ofGivesTheAddressWhenThePublicValuesOfTheUrlHaveExactlyTheLimitOfCharacters() {
+		assertEquals(Optional.of("https://api.example.com:443"), textOf(LIMIT_URL, Map.of("team", LIMIT_TEXT)));
+	}
+
+	/** The placeholder {@code port} at the end of the path gives the 1 character above the limit. */
+	@Test
+	void ofGivesNoAddressWhenThePublicValuesOfTheUrlHaveOneCharacterMoreThanTheLimit() {
+		assertEquals(Optional.empty(), textOf(LIMIT_URL + "{port}", Map.of("team", LIMIT_TEXT, "port", "1")));
+	}
+
+	/**
+	 * The path names {@code team} 1,000,000 times, and its text has 262,144 characters, so the placeholders would give
+	 * more than 262 billion characters. The count stops the replacement at the limit, before such a text exists, so
+	 * the comparison ends without an {@link OutOfMemoryError}. It gives no address and throws no exception, so no
+	 * message holds a part of the value.
+	 */
+	@Test
+	void ofGivesNoAddressWithoutAnExceptionWhenAMillionPlaceholdersNameALongPublicValue() {
+		String url = "https://api.example.com/" + "{team}".repeat(1_000_000);
+		Map<String, String> texts = Map.of("team", "t".repeat(262_144));
+
+		Optional<String> address = assertDoesNotThrow(() -> textOf(url, texts));
+
+		assertEquals(Optional.empty(), address);
 	}
 
 	/** @return the text form of the address of the URL with the config of the tests and the texts */

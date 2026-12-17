@@ -9,12 +9,15 @@ import java.util.regex.Pattern;
 import com.jayway.jsonpath.JsonPath;
 import org.json.JSONException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -39,7 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The accepted addresses of a connector are the addresses of each operation and each authentication step of its
  * invoker, each address 1 time. An address is the scheme, the host and the port of a request URL, with the default port
  * of the scheme when the URL has none, and the read shows it as {@code scheme://host:port}. A URL whose scheme, host or
- * port has a protected or a private item gives no address. The make sets the accepted addresses from the values that
+ * port has a protected or a private item gives no address, and so does a URL whose placeholders give more than
+ * 10,485,760 characters of public values in total. The make sets the accepted addresses from the values that
  * core keeps, also from the default value of a public item, and the response of the make and each read show them in
  * the field {@code addresses}.
  * <p>
@@ -174,6 +178,43 @@ class ConnectorAddressesTest {
 			</invoker>
 			""";
 
+	/** The length of the text of {@code team} at the make with {@link #BULK_DESK}; the body stays below 256 KB. */
+	private static final int BULK_TEAM_LENGTH = 250_000;
+
+	/**
+	 * An invoker with the operation of {@link #STATUS_DESK} and the operation {@code getBulkStatus}, whose path names
+	 * the public item {@code team} 42 times. With a text of {@value #BULK_TEAM_LENGTH} characters, these placeholders
+	 * give 10,500,000 characters: more than the limit of 10,485,760, which 41 times would not reach.
+	 */
+	private static final String BULK_DESK = """
+			<invoker formatVersion="1">
+			  <name>Bulk Desk</name>
+			  <config>
+			    <item name="host" access="public" required="true"/>
+			    <item name="team" access="public"/>
+			    <item name="apiKey" access="protected" required="true"/>
+			  </config>
+			  <operations test="getStatus">
+			    <operation id="getStatus" name="Get the status">
+			      <request method="GET" url="http://{host}/status">
+			        <headers>
+			          <header name="X-Api-Key">{apiKey}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			    <operation id="getBulkStatus" name="Get the bulk status">
+			      <request method="GET" url="https://bulk.example.com/%s"/>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""".formatted("{team}".repeat(42));
+
 	@TempDir
 	static Path dataDir;
 
@@ -219,6 +260,26 @@ class ConnectorAddressesTest {
 		assertThat(read).as("the read").hasStatusOk();
 		assertAddresses("the read", read, MADE_ADDRESS, "https://auth.example.com:443",
 				"https://files.example.com:8443");
+	}
+
+	/**
+	 * The make keeps the connector with the address of {@code getStatus}, and the URL of {@code getBulkStatus} gives
+	 * no address. No log line holds a part of the text of {@code team}.
+	 */
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	void makeGivesNoAddressForAUrlWhenItsPublicValuesHaveMoreCharactersThanTheLimit(CapturedOutput output) {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String invokerKey = InvokerChanges.upload(mvc, owner, "bulk-desk.xml", BULK_DESK);
+		String marker = secretValue();
+		String team = marker + "t".repeat(BULK_TEAM_LENGTH - marker.length());
+
+		MvcTestResult make = ConnectorRequests.make(mvc, owner.sessionJwt(), ConnectorRequests
+			.body("Bulk Prod", invokerKey, Map.of("host", HOST, "team", team, "apiKey", secretValue())).toString());
+
+		assertThat(make).as("the make").hasStatus(HttpStatus.CREATED);
+		assertAddresses("the make", make, MADE_ADDRESS);
+		assertThat(output.getAll()).as("the log of the make").doesNotContain(marker);
 	}
 
 	@Test

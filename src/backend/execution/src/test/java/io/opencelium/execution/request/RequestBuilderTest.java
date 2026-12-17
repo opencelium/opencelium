@@ -309,6 +309,23 @@ class RequestBuilderTest {
 				arguments("another scheme", "ftp://api.example.com/status"));
 	}
 
+	/**
+	 * The path names {@code team} 42 times, and its text has 250,000 characters, so the public values of the URL give
+	 * 10,500,000 characters: above the limit of 10,485,760. The comparison of the address counts them, so the request
+	 * has no address, and the builder reads no protected value.
+	 */
+	@Test
+	void prepareGivesNoAddressAndReadsNoProtectedValueWhenThePublicValuesOfTheUrlAreAboveTheLimit() {
+		RecordingValues protectedValues = new RecordingValues();
+		Map<String, String> publicValues = Map.of("url", API_URL, "team", "t".repeat(250_000));
+
+		RequestPreparation preparation = builder.prepare(get("{url}/" + "{team}".repeat(42)), CONFIG, publicValues,
+				ACCEPTED, protectedValues);
+
+		assertInstanceOf(RequestPreparation.NoAddress.class, preparation);
+		assertEquals(0, protectedValues.calls(), "the reads of the protected values");
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("newAddresses")
 	void prepareGivesTheNewAddressAndReadsNoProtectedValueWhenTheAddressIsNotAccepted(String form, String url,
