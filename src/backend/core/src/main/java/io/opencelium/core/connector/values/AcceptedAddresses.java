@@ -1,6 +1,5 @@
 package io.opencelium.core.connector.values;
 
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +15,11 @@ import io.opencelium.execution.request.RequestAddress;
  * private item in the scheme, the host or the port of a URL gives that URL no address, and an address holds no secret.
  * An item whose value is in the secret storage counts as a protected item, also when the invoker marks the item as
  * public now: the request puts that secret into the URL, so it must not take part in an address.
+ * <p>
+ * An invoker can have thousands of requests, and a public value in a host gives an address text as long as the value.
+ * So the public values of all requests have 1 count with 1 limit ({@link RequestAddress#allOf}): the request that goes
+ * above it, and each request after it, give no address. Thus a make or a change keeps no more address text than the
+ * URLs of the invoker and that limit.
  */
 final class AcceptedAddresses {
 
@@ -31,11 +35,10 @@ final class AcceptedAddresses {
 	 */
 	static List<String> of(InvokerParts invoker, Map<String, String> publicValues, Set<String> secretItems) {
 		List<ConfigItem> config = configOf(invoker.config(), secretItems);
-		Set<String> addresses = new LinkedHashSet<>();
-		for (String url : invoker.requestUrls()) {
-			RequestAddress.of(url, config, publicValues).map(RequestAddress::text).ifPresent(addresses::add);
-		}
-		return List.copyOf(addresses);
+		return RequestAddress.allOf(invoker.requestUrls(), config, publicValues)
+			.stream()
+			.map(RequestAddress::text)
+			.toList();
 	}
 
 	/**

@@ -2,6 +2,7 @@ package io.opencelium.execution.request;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -86,13 +87,53 @@ public record RequestAddress(String scheme, String host, int port) {
 		Objects.requireNonNull(url, "url");
 		Objects.requireNonNull(config, "config");
 		Objects.requireNonNull(texts, "texts");
-		Set<String> publicItems = config.stream()
+		return addressOf(url, new Replacement(publicItemsOf(config), texts));
+	}
+
+	/**
+	 * Gives the address of each of several request URLs of 1 connector, for example of each request of its invoker.
+	 * Each URL has the address that {@link #of} gives it, but 1 count of the texts of the public items is for all URLs
+	 * together, in the order of the list. The URL whose texts take the count above the limit has no address, and each
+	 * URL after it has none either, so the method stops there. Thus thousands of URLs give no more work and no more
+	 * address texts than the URLs and the limit.
+	 *
+	 * @param urls   the URLs of the requests as the invoker gives them, with their placeholders and escapes
+	 * @param config the items of the config of the invoker; only the access of each item counts
+	 * @param texts  the text of each item of the connector that core keeps as a text, by item name
+	 * @return the address of each URL that has one, each address 1 time, in the order of its first URL
+	 */
+	public static List<RequestAddress> allOf(List<String> urls, List<ConfigItem> config, Map<String, String> texts) {
+		Objects.requireNonNull(urls, "urls");
+		Objects.requireNonNull(config, "config");
+		Objects.requireNonNull(texts, "texts");
+		Replacement replacement = new Replacement(publicItemsOf(config), texts);
+		Set<RequestAddress> addresses = new LinkedHashSet<>();
+		for (String url : urls) {
+			if (replacement.isAboveTheLimit()) {
+				break;
+			}
+			addressOf(Objects.requireNonNull(url, "url"), replacement).ifPresent(addresses::add);
+		}
+		return List.copyOf(addresses);
+	}
+
+	/** @return the address as {@code scheme://host:port}, with the port also when it is the default port */
+	public String text() {
+		return scheme + "://" + host + ":" + port;
+	}
+
+	private static Set<String> publicItemsOf(List<ConfigItem> config) {
+		return config.stream()
 			.filter(item -> PUBLIC.equals(item.access()))
 			.map(ConfigItem::name)
 			.collect(Collectors.toSet());
+	}
+
+	/** The address of 1 URL, whose placeholders the replacement replaces and counts. */
+	private static Optional<RequestAddress> addressOf(String url, Replacement replacement) {
 		String replaced;
 		try {
-			replaced = PlaceholderText.replacePlaceholders(url, new Replacement(publicItems, texts));
+			replaced = PlaceholderText.replacePlaceholders(url, replacement);
 		}
 		catch (IllegalArgumentException incorrectPlaceholderOrAboveTheLimit) {
 			return Optional.empty();
@@ -116,25 +157,16 @@ public record RequestAddress(String scheme, String host, int port) {
 		return Optional.of(new RequestAddress(scheme, host.toLowerCase(Locale.ROOT), port));
 	}
 
-	/** The address of each of several request URLs of 1 connector, with 1 count for all of them: not written yet. */
-	public static List<RequestAddress> allOf(List<String> urls, List<ConfigItem> config, Map<String, String> texts) {
-		throw new UnsupportedOperationException("allOf");
-	}
-
-	/** @return the address as {@code scheme://host:port}, with the port also when it is the default port */
-	public String text() {
-		return scheme + "://" + host + ":" + port;
-	}
-
 	private static int defaultPort(String scheme) {
 		return scheme.equals(HTTPS) ? HTTPS_PORT : HTTP_PORT;
 	}
 
 	/**
-	 * The replacement of the placeholders of 1 URL: the text of a public item, empty without a text, and the stand-in
-	 * for each other item and each unknown name. It counts the characters of each text of a public item that it gives,
-	 * each time that it gives it. The stand-in does not count: it is never longer than the placeholder that it
-	 * replaces, so it makes the URL no longer.
+	 * The replacement of the placeholders of the URLs of 1 call: the text of a public item, empty without a text, and
+	 * the stand-in for each other item and each unknown name. It counts the characters of each text of a public item
+	 * that it gives, each time that it gives it, over all the URLs that it replaces. The count keeps the text that went
+	 * above the limit, so a later URL cannot use the count again. The stand-in does not count: it is never longer than
+	 * the placeholder that it replaces, so it makes the URL no longer.
 	 */
 	private static final class Replacement implements Function<String, String> {
 
@@ -164,11 +196,16 @@ public record RequestAddress(String scheme, String host, int port) {
 				return "";
 			}
 			characters += text.length();
-			if (characters > ItemValues.MAX_CHARACTERS) {
+			if (isAboveTheLimit()) {
 				throw new IllegalArgumentException(
-						"The public values of a URL have more than " + ItemValues.MAX_CHARACTERS + " characters.");
+						"The public values of the URLs have more than " + ItemValues.MAX_CHARACTERS + " characters.");
 			}
 			return text;
+		}
+
+		/** @return {@code true} when the characters that the replacement counted until now are above the limit */
+		boolean isAboveTheLimit() {
+			return characters > ItemValues.MAX_CHARACTERS;
 		}
 
 	}
