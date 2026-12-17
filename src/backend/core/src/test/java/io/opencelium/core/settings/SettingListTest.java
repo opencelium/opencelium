@@ -30,6 +30,10 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * A field can have an example, which the template of the list shows to a client that makes a new item. The example is
  * a valid value of the field: the JSON form of its type, inside its bounds, and for a list of texts a number of texts
  * inside their bounds. A secret field has no example, and each field can be without one.
+ * <p>
+ * The secret of an item can need another field of the item, for example a password that belongs to a username. Only a
+ * list with a secret field has the rule, and the field is a field of the list other than the ID field and the secret
+ * field. A field that an item can leave out has no default and is neither a list nor a secret.
  */
 class SettingListTest {
 
@@ -481,6 +485,68 @@ class SettingListTest {
 			.isThrownBy(() -> new ItemField("timeout", SettingType.INTEGER, 5, 1, 30, null, 31));
 		assertThatExceptionOfType(IllegalArgumentException.class).as("an example for a secret field")
 			.isThrownBy(() -> new ItemField("password", SettingType.SECRET, null, 1, 100, null, newPassword()));
+	}
+
+	@Test
+	void maskedGivesTheDefaultListOfTextsWhenAStoredItemHasNoValueForTheField() {
+		SettingList list = new SettingList(List.of(new ItemField("id", SettingType.TEXT, null, 1, 20),
+				new ItemField("hosts", SettingType.TEXT, List.of(), 1, 40, new SettingList.TextCount(0, 3), null)),
+				"id", null, null);
+
+		assertThat(list.validate(List.of(Map.of("id", "a")))).as("an item without the field").isTrue();
+		assertThat(list.masked(List.of(Map.of("id", "a")))).singleElement()
+			.satisfies(item -> assertThat(item).containsEntry("hosts", List.of()));
+	}
+
+	@Test
+	void constructorThrowsIllegalArgumentExceptionWhenTheDefaultOfAListOfTextsIsNotValid() {
+		SettingList.TextCount upToTwo = new SettingList.TextCount(0, 2);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).as("too many texts")
+			.isThrownBy(() -> new ItemField("hosts", SettingType.TEXT, List.of("a", "b", "c"), 1, 40, upToTwo, null));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("1 text, not a list")
+			.isThrownBy(() -> new ItemField("hosts", SettingType.TEXT, "a", 1, 40, upToTwo, null));
+	}
+
+	@Test
+	void withSecretNeedingGivesAListWithTheSameFieldsWhenTheNameIsAnotherFieldOfTheList() {
+		SettingList withTheRule = ACCOUNTS.withSecretNeeding("name");
+
+		assertThat(withTheRule.fields()).isEqualTo(ACCOUNTS.fields());
+		assertThat(withTheRule.idField()).isEqualTo("id");
+		assertThat(withTheRule.secretField()).isEqualTo("password");
+		assertThat(withTheRule.addressField()).isEqualTo("address");
+	}
+
+	@Test
+	void withSecretNeedingThrowsIllegalArgumentExceptionWhenTheListHasNoSecretField() {
+		SettingList withoutSecret = new SettingList(List.of(new ItemField("id", SettingType.TEXT, null, 1, 20),
+				new ItemField("name", SettingType.TEXT, null, 1, 50)), "id", null, null);
+
+		assertThatExceptionOfType(IllegalArgumentException.class)
+			.isThrownBy(() -> withoutSecret.withSecretNeeding("name"));
+	}
+
+	@Test
+	void withSecretNeedingThrowsIllegalArgumentExceptionWhenTheNameIsNotAFieldOfTheList() {
+		assertThatExceptionOfType(IllegalArgumentException.class)
+			.isThrownBy(() -> ACCOUNTS.withSecretNeeding("username"));
+	}
+
+	@Test
+	void withSecretNeedingThrowsIllegalArgumentExceptionWhenTheNameIsTheIdFieldOrTheSecretField() {
+		assertThatExceptionOfType(IllegalArgumentException.class).as("the ID field")
+			.isThrownBy(() -> ACCOUNTS.withSecretNeeding("id"));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("the secret field")
+			.isThrownBy(() -> ACCOUNTS.withSecretNeeding("password"));
+	}
+
+	@Test
+	void optionalThrowsIllegalArgumentExceptionWhenTheTypeIsAListOrASecret() {
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a list")
+			.isThrownBy(() -> ItemField.optional("names", SettingType.LIST, 0, 5));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a secret")
+			.isThrownBy(() -> ItemField.optional("password", SettingType.SECRET, 1, 100));
 	}
 
 	/**

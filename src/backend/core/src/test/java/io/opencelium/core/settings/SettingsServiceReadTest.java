@@ -62,7 +62,7 @@ class SettingsServiceReadTest {
 
 	private final SettingReader settings = new SettingsService(
 			new SettingRegistry(List.of(ACCOUNTS, BrokerSettings.PASSWORD, BrokerSettings.PORT, TIMEOUT)), repository,
-			mock(SecretProvider.class));
+			mock(TenantSettingsRepository.class), mock(SecretProvider.class));
 
 	@Test
 	void itemsGivesTheSecretReferenceInTheSecretFieldWhenTheItemHasAStoredSecret() {
@@ -205,7 +205,8 @@ class SettingsServiceReadTest {
 
 	/** A settings service with only the setting definitions of the case. */
 	private SettingsService serviceOf(SettingDefinition... definitions) {
-		return new SettingsService(new SettingRegistry(List.of(definitions)), repository, mock(SecretProvider.class));
+		return new SettingsService(new SettingRegistry(List.of(definitions)), repository,
+				mock(TenantSettingsRepository.class), mock(SecretProvider.class));
 	}
 
 	/** The installation settings document with the value in the field of the broker port. */

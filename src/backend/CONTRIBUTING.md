@@ -241,7 +241,7 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
   - no `@Value`
   - cryptography with key material only in `core.secrets`; a password hash and a random value that is not a key are outside the rule
   - no plaintext secret-named fields on `@Document` classes; a secret reference and a name that ends with `Hash` or `Id` pass
-  - the `settings` collection is read only through the settings service
+  - only the settings service reads and writes the `settings` collection and the `tenant_settings` collection
   - a class reads and writes a tenant document only through the tenant-document access of `core.tenant`. Section 6.9 names the building blocks outside the rule and the 3 exceptions, which are operations of the start.
 - The feature packages of `core` have boundaries (decision 36). The `package-info.java` of a feature lists each other feature that it can use. To use another feature, add it to the list. To open a type of a sub-package to other features, give it a name with `@NamedInterface`. A feature that uses a named type adds `<feature>::<name>` to its list. `FeatureBoundariesTest` fails `./gradlew build` in these cases:
   - a feature package has no list, or it is open

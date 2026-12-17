@@ -3,11 +3,15 @@ package io.opencelium.core.settings;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -15,6 +19,7 @@ import java.util.stream.Stream;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 import org.bson.Document;
+import org.springframework.security.access.AccessDeniedException;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
@@ -22,10 +27,18 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.settings.InvalidSettingsException.Problem;
 import io.opencelium.core.settings.InvalidSettingsException.SettingError;
 import io.opencelium.core.settings.SettingList.ItemField;
+import io.opencelium.core.tenant.CurrentTenant;
 
 /**
- * Reads and changes the runtime settings. The only path of the code to the settings collection. It reads the database
- * at each call and keeps no copy, so a value that another core instance changes is visible at the next read.
+ * Reads and changes the runtime settings. The only path of the code to the settings collection of the installation
+ * settings and to the collection of the tenant settings. It reads the database at each call and keeps no copy, so a
+ * value that another core instance changes is visible at the next read.
+ * <p>
+ * A setting belongs to the installation or to the current tenant. The database value of an installation setting is in
+ * the settings document of the installation, and its secret is a secret of the installation. The database value of a
+ * tenant setting is in the settings document of the current tenant, and its secret is a secret of the current tenant;
+ * the operations of a tenant setting need a current tenant. A change gives the settings of 1 owner, and a caller names
+ * the owners whose settings the OpenCelium user of the request may read and change.
  * <p>
  * A secret setting keeps a secret reference in the database, and the secret provider keeps the ciphertext. A read
  * shows {@value #MASK} for it, and no method of this class gives the plaintext. A list setting keeps a secret
@@ -54,18 +67,61 @@ final class SettingsService implements SettingReader {
 
 	private final SettingsRepository repository;
 
+	private final TenantSettingsRepository tenantRepository;
+
 	private final SecretProvider secrets;
 
-	SettingsService(SettingRegistry registry, SettingsRepository repository, SecretProvider secrets) {
-		this.registry = registry;
-		this.repository = repository;
-		this.secrets = secrets;
+	private final CurrentTenant currentTenant;
+
+	/**
+	 * A service whose current tenant is the tenant that the tenant runner binds: {@link CurrentTenant} holds no state,
+	 * so each instance reads the same binding.
+	 *
+	 * @param repository       the database values of the installation settings
+	 * @param tenantRepository the database values of the tenant settings of the current tenant
+	 */
+	SettingsService(SettingRegistry registry, SettingsRepository repository, TenantSettingsRepository tenantRepository,
+			SecretProvider secrets) {
+		this(registry, repository, tenantRepository, secrets, new CurrentTenant());
 	}
 
-	/** Each declared setting with its value: the database value, or the default when the database has none. */
+	/**
+	 * @param repository       the database values of the installation settings
+	 * @param tenantRepository the database values of the tenant settings of the current tenant
+	 * @param currentTenant    the tenant of the tenant settings and of their secrets
+	 */
+	SettingsService(SettingRegistry registry, SettingsRepository repository, TenantSettingsRepository tenantRepository,
+			SecretProvider secrets, CurrentTenant currentTenant) {
+		this.registry = registry;
+		this.repository = repository;
+		this.tenantRepository = tenantRepository;
+		this.secrets = secrets;
+		this.currentTenant = currentTenant;
+	}
+
+	/**
+	 * Each declared installation setting with its value. It needs no current tenant.
+	 *
+	 * @see #read(Set)
+	 */
 	List<SettingValue> read() {
-		Document values = repository.installationValues().orElseGet(Document::new);
-		return registry.definitions().stream().map(definition -> valueOf(definition, values)).toList();
+		return read(EnumSet.of(SettingOwner.INSTALLATION));
+	}
+
+	/**
+	 * Each declared setting of the owners with its value: the database value, or the default when the database has
+	 * none. Each owner has its database read 1 time for the call.
+	 *
+	 * @param owners the owners whose settings the caller may see; a setting of another owner is not in the result
+	 */
+	List<SettingValue> read(Set<SettingOwner> owners) {
+		Map<SettingOwner, Document> values = new EnumMap<>(SettingOwner.class);
+		return registry.definitions()
+			.stream()
+			.filter(definition -> owners.contains(definition.owner()))
+			.map(definition -> valueOf(definition,
+					values.computeIfAbsent(definition.owner(), this::valuesOf)))
+			.toList();
 	}
 
 	/**
@@ -73,11 +129,23 @@ final class SettingsService implements SettingReader {
 	 * and the fields of 1 item of the list with the default and the example of each field. Thus a client can show the
 	 * form of a new item, and the limit of the list before a change with too many items gets {@code invalid-value}. A
 	 * setting that is not a list setting has no template. The templates come from the setting definitions alone, not
-	 * from the database.
+	 * from the database. This form gives the templates of the installation settings.
+	 *
+	 * @see #templates(Set)
 	 */
 	List<SettingTemplate> templates() {
+		return templates(EnumSet.of(SettingOwner.INSTALLATION));
+	}
+
+	/**
+	 * The templates of the list settings of the owners, as {@link #templates()} describes them.
+	 *
+	 * @param owners the owners whose settings the caller may see; a setting of another owner has no template
+	 */
+	List<SettingTemplate> templates(Set<SettingOwner> owners) {
 		return registry.definitions()
 			.stream()
+			.filter(definition -> owners.contains(definition.owner()))
 			.filter(definition -> definition.type() == SettingType.LIST)
 			.map(definition -> new SettingTemplate(definition.key(), maxItemsOf(definition), definition.list().fields()))
 			.toList();
@@ -127,9 +195,23 @@ final class SettingsService implements SettingReader {
 	}
 
 	/**
+	 * Changes the installation settings of the map. It needs no current tenant.
+	 *
+	 * @see #change(Map, Set)
+	 */
+	List<SettingValue> change(Map<String, Object> groups) {
+		return change(groups, EnumSet.of(SettingOwner.INSTALLATION));
+	}
+
+	/**
 	 * Changes the settings of the map in 1 update: a valid new value replaces the database value, and the value
 	 * {@code null} or the default removes it. A map with 1 unknown setting key or 1 value that is not valid changes
 	 * nothing.
+	 * <p>
+	 * The settings of the change are the settings of 1 owner, and the caller must name that owner among the owners
+	 * that the OpenCelium user of the request may change: a change of a setting of another owner is refused before
+	 * the service reads the database or keeps a secret. A change with settings of 2 owners is refused too, because the
+	 * owners have their own database value and their own secrets.
 	 * <p>
 	 * A value is valid when it has the form of the type of the setting, then, for a list, each item without a secret
 	 * keeps the secret of the stored item with the same ID and the same address, and then it passes the rule of the
@@ -154,15 +236,19 @@ final class SettingsService implements SettingReader {
 	 *
 	 * @param groups the setting groups of the change, each with the names of its settings and their new values; a
 	 *               value can be {@code null}
-	 * @return each declared setting with its value after the change
+	 * @param owners the owners whose settings the OpenCelium user of the request may change and read
+	 * @return each declared setting of the owners with its value after the change
+	 * @throws AccessDeniedException    when the change has a setting of an owner that the caller did not name
+	 * @throws MixedOwnersException     when the change has settings of more than 1 owner; nothing changes
 	 * @throws InvalidSettingsException when a field is not a setting group, a setting group is not a JSON object, a
 	 *                                  setting key is unknown or a value is not valid; it names each such group or
 	 *                                  key in the order of the keys
 	 */
-	List<SettingValue> change(Map<String, Object> groups) {
+	List<SettingValue> change(Map<String, Object> groups, Set<SettingOwner> owners) {
 		List<SettingError> errors = new ArrayList<>();
 		Map<String, Object> sorted = new TreeMap<>(settingsOf(groups, errors));
-		Document stored = repository.installationValues().orElseGet(Document::new);
+		Optional<SettingOwner> owner = ownerOf(sorted.keySet(), owners);
+		Document stored = owner.map(this::valuesOf).orElseGet(Document::new);
 		Map<String, Object> values = new LinkedHashMap<>();
 		Map<String, String> newSecrets = new LinkedHashMap<>();
 		Map<String, ListChange> listChanges = new LinkedHashMap<>();
@@ -206,9 +292,32 @@ final class SettingsService implements SettingReader {
 			errors.sort(Comparator.comparing(SettingError::key));
 			throw new InvalidSettingsException(errors);
 		}
-		Document before = changeWithSecrets(values, newSecrets, listChanges, resets);
-		deleteReplacedSecrets(before, values, resets);
-		return read();
+		if (owner.isPresent()) {
+			Document before = changeWithSecrets(owner.get(), values, newSecrets, listChanges, resets);
+			deleteReplacedSecrets(before, values, resets);
+		}
+		return read(owners);
+	}
+
+	/**
+	 * The owner of the settings of a change, or empty when no setting key of the change is declared.
+	 *
+	 * @param keys      the setting keys of the change; a key that no definition declares has no owner
+	 * @param permitted the owners that the caller may change
+	 * @throws AccessDeniedException when a declared key has an owner that is not permitted
+	 * @throws MixedOwnersException  when the declared keys have more than 1 owner
+	 */
+	private Optional<SettingOwner> ownerOf(Collection<String> keys, Set<SettingOwner> permitted) {
+		Set<SettingOwner> changed = EnumSet.noneOf(SettingOwner.class);
+		keys.forEach(key -> registry.definition(key).ifPresent(definition -> changed.add(definition.owner())));
+		if (!permitted.containsAll(changed)) {
+			throw new AccessDeniedException("The OpenCelium user does not pass the permission rule of the owner of a"
+					+ " setting of the change.");
+		}
+		if (changed.size() > 1) {
+			throw new MixedOwnersException();
+		}
+		return changed.stream().findFirst();
 	}
 
 	/**
@@ -267,24 +376,26 @@ final class SettingsService implements SettingReader {
 
 	/**
 	 * Keeps the new secrets, sets them into {@code values} with the items of the changed lists, and updates the
-	 * document.
+	 * document of the owner.
 	 *
+	 * @param owner  the owner of the settings of the change, who also owns their secrets
 	 * @param values the database values of the change without a secret; the method adds the secret references and the
 	 *               items of the lists, so that it holds each new database value after the call
-	 * @return the document as it was before the update, or {@code null} when there was none or nothing changed
+	 * @return the values of the owner as they were before the update, or {@code null} when there was none or nothing
+	 *         changed
 	 */
-	private Document changeWithSecrets(Map<String, Object> values, Map<String, String> newSecrets,
+	private Document changeWithSecrets(SettingOwner owner, Map<String, Object> values, Map<String, String> newSecrets,
 			Map<String, ListChange> listChanges, List<String> resets) {
 		List<SecretReference> created = new ArrayList<>();
 		try {
 			newSecrets.forEach((key, secret) -> {
-				SecretReference reference = keep(secret);
+				SecretReference reference = keep(owner, secret);
 				created.add(reference);
 				values.put(key, documentOf(reference));
 			});
 			listChanges.forEach((key, change) -> values.put(key,
-					databaseItems(registry.definition(key).orElseThrow().list(), change, created)));
-			return repository.change(values, resets).orElse(null);
+					databaseItems(owner, registry.definition(key).orElseThrow().list(), change, created)));
+			return write(owner, values, resets).orElse(null);
 		}
 		catch (RuntimeException ex) {
 			for (SecretReference reference : created) {
@@ -301,9 +412,10 @@ final class SettingsService implements SettingReader {
 
 	/**
 	 * The items as the database keeps them: each field that the item gives, and in the secret field a secret reference,
-	 * the new one when the item gives a secret and the kept one else.
+	 * the new one when the item gives a secret and the kept one else. An item that has no secret has no secret field.
 	 */
-	private List<Document> databaseItems(SettingList list, ListChange change, List<SecretReference> created) {
+	private List<Document> databaseItems(SettingOwner owner, SettingList list, ListChange change,
+			List<SecretReference> created) {
 		List<Document> items = new ArrayList<>();
 		for (Map<String, Object> item : change.items()) {
 			Document stored = new Document();
@@ -315,10 +427,12 @@ final class SettingsService implements SettingReader {
 						reference = change.kept().get((String) item.get(list.idField()));
 					}
 					else {
-						reference = keep((String) value);
+						reference = keep(owner, (String) value);
 						created.add(reference);
 					}
-					stored.append(field.name(), documentOf(reference));
+					if (reference != null) {
+						stored.append(field.name(), documentOf(reference));
+					}
 				}
 				else if (value != null) {
 					stored.append(field.name(), databaseValue(field.type(), value));
@@ -329,11 +443,14 @@ final class SettingsService implements SettingReader {
 		return items;
 	}
 
-	/** A secret of an installation setting belongs to the installation, with the owner {@code system}. */
-	private SecretReference keep(String secret) {
+	/**
+	 * A secret of an installation setting belongs to the installation, with the owner {@code system}. A secret of a
+	 * tenant setting belongs to the current tenant.
+	 */
+	private SecretReference keep(SettingOwner owner, String secret) {
 		byte[] plaintext = secret.getBytes(StandardCharsets.UTF_8);
 		try {
-			return secrets.store(TenantId.SYSTEM, plaintext);
+			return secrets.store(secretOwnerOf(owner), plaintext);
 		}
 		finally {
 			Arrays.fill(plaintext, (byte) 0);
@@ -423,9 +540,36 @@ final class SettingsService implements SettingReader {
 		return items;
 	}
 
+	/** The tenant of the secrets of an owner: the reserved owner {@code system} for the installation. */
+	private TenantId secretOwnerOf(SettingOwner owner) {
+		return switch (owner) {
+			case INSTALLATION -> TenantId.SYSTEM;
+			case TENANT -> currentTenant.get();
+		};
+	}
+
+	/**
+	 * The database values of the owner, or an empty document when the owner has none. A tenant setting is the value of
+	 * the current tenant.
+	 */
+	private Document valuesOf(SettingOwner owner) {
+		return switch (owner) {
+			case INSTALLATION -> repository.installationValues().orElseGet(Document::new);
+			case TENANT -> tenantRepository.values(currentTenant.get()).orElseGet(Document::new);
+		};
+	}
+
+	/** Updates the document of the owner in 1 operation; the result is as that of the repository of the owner. */
+	private Optional<Document> write(SettingOwner owner, Map<String, Object> values, Collection<String> resets) {
+		return switch (owner) {
+			case INSTALLATION -> repository.change(values, resets);
+			case TENANT -> tenantRepository.change(currentTenant.get(), values, resets);
+		};
+	}
+
 	/** The value of the setting in the database as the database keeps it, or {@code null} when it has none. */
 	private Object storedValue(SettingDefinition definition) {
-		return storedValue(definition, repository.installationValues().orElseGet(Document::new));
+		return storedValue(definition, valuesOf(definition.owner()));
 	}
 
 	/**

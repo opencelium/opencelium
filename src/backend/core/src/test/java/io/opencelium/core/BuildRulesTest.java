@@ -182,17 +182,25 @@ class BuildRulesTest {
 
 	private static final String SETTINGS = "io.opencelium.core.settings.";
 
-	/** Rule 4: the settings service is the only reader and writer of the settings collection. */
+	/**
+	 * Rule 4: the settings service is the only reader and writer of the settings collection of the installation
+	 * settings and of the collection of the tenant settings.
+	 */
 	static final ArchRule SETTINGS_ONLY_THROUGH_THE_SERVICE = noClasses().that()
 		.doNotHaveFullyQualifiedName(SETTINGS + "SettingsService")
 		.and()
 		.doNotHaveFullyQualifiedName(SETTINGS + "SettingsConfig")
 		.and()
 		.doNotHaveFullyQualifiedName(SETTINGS + "SettingsRepository")
+		.and()
+		.doNotHaveFullyQualifiedName(SETTINGS + "TenantSettingsRepository")
 		.should()
 		.dependOnClassesThat()
 		.haveFullyQualifiedName(SETTINGS + "SettingsRepository")
-		.as("The settings collection only through the settings service");
+		.orShould()
+		.dependOnClassesThat()
+		.haveFullyQualifiedName(SETTINGS + "TenantSettingsRepository")
+		.as("The settings collections only through the settings service");
 
 	/**
 	 * The classes outside the rule for the tenant documents: the tenant-document access itself, the MongoDB connection,
@@ -419,6 +427,11 @@ class BuildRulesTest {
 	@Test
 	void settingsOnlyThroughTheServiceFailsWhenAnotherClassUsesTheSettingsRepository() {
 		assertFails(SETTINGS_ONLY_THROUGH_THE_SERVICE, SETTINGS + "SettingsRepositoryUserSample");
+	}
+
+	@Test
+	void settingsOnlyThroughTheServiceFailsWhenAnotherClassUsesTheTenantSettingsRepository() {
+		assertFails(SETTINGS_ONLY_THROUGH_THE_SERVICE, SETTINGS + "TenantSettingsRepositoryUserSample");
 	}
 
 	@Test

@@ -7,10 +7,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 import io.opencelium.common.secret.SecretProvider;
+import io.opencelium.core.tenant.CurrentTenant;
+import io.opencelium.core.tenant.TenantDocuments;
 
 /**
- * The runtime settings: the registry of the setting definitions that the features declare as beans, the repository
- * of their database values, and the service that reads them.
+ * The runtime settings: the registry of the setting definitions that the features declare as beans, the repositories
+ * of their database values for the 2 owners, and the service that reads and changes them.
  */
 @Configuration(proxyBeanMethods = false)
 class SettingsConfig {
@@ -26,9 +28,16 @@ class SettingsConfig {
 		return new SettingsRepository(mongo);
 	}
 
+	/** @param documents the tenant-document access, which limits each operation to the current tenant */
 	@Bean
-	SettingsService settingsService(SettingRegistry registry, SettingsRepository repository, SecretProvider secrets) {
-		return new SettingsService(registry, repository, secrets);
+	TenantSettingsRepository tenantSettingsRepository(TenantDocuments documents) {
+		return new TenantSettingsRepository(documents);
+	}
+
+	@Bean
+	SettingsService settingsService(SettingRegistry registry, SettingsRepository repository,
+			TenantSettingsRepository tenantRepository, SecretProvider secrets, CurrentTenant currentTenant) {
+		return new SettingsService(registry, repository, tenantRepository, secrets, currentTenant);
 	}
 
 }

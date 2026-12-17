@@ -3,9 +3,11 @@ package io.opencelium.core.settings;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -18,6 +20,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -26,7 +30,9 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-import io.opencelium.core.authz.InstallationAdminOnly;
+import io.opencelium.core.authz.InstallationAdmin;
+import io.opencelium.core.authz.InstallationOrTenantAdminOnly;
+import io.opencelium.core.authz.TenantAdmin;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -35,12 +41,17 @@ import io.opencelium.core.settings.SettingsService.SettingTemplate;
 import io.opencelium.core.settings.SettingsService.SettingValue;
 
 /**
- * The settings API of the installation. A read and a change give 1 field for each setting group: the part of a setting
- * key before its dot. Its value is 1 JSON object with the name and the value of each setting of the group, for example
- * {@code {"broker": {"port": 5672}}}; a setting without a value has {@code null}. A change has the same form and gives
- * only the settings that change; the value {@code null} resets a setting to its default. Each endpoint of the class
- * needs the permission rule of the installation admin, so an endpoint that a later change adds is not open to other
- * users by mistake.
+ * The settings API of the installation and of the current tenant. A read and a change give 1 field for each setting
+ * group: the part of a setting key before its dot. Its value is 1 JSON object with the name and the value of each
+ * setting of the group, for example {@code {"broker": {"port": 5672}}}; a setting without a value has {@code null}. A
+ * change has the same form and gives only the settings that change; the value {@code null} resets a setting to its
+ * default.
+ * <p>
+ * Each endpoint of the class needs 1 of the permission rules of the installation admin and of the tenant admin, so an
+ * endpoint that a later change adds is not open to other users by mistake. The rule of the installation admin is for
+ * the installation settings and the rule of the tenant admin is for the tenant settings: a read and the templates give
+ * only the settings of the owners whose rule the OpenCelium user passes, and a change of a setting of another owner is
+ * refused with the status code 403.
  * <p>
  * A change reads its body itself, and not as a request body of Spring MVC: Spring MVC reads such a body before the
  * method security examines the rule. Thus a user without the permission gets 403 before core reads a byte of the
@@ -50,10 +61,12 @@ import io.opencelium.core.settings.SettingsService.SettingValue;
  * a proxy that examines the rule before a method runs.
  */
 @RestController
-@InstallationAdminOnly
-@Tag(name = "Settings", description = "The runtime settings of the installation, in setting groups. A setting group is"
-		+ " the part of a setting key before its dot, for example broker for broker.port. Each feature declares its"
-		+ " own settings, so the OpenAPI document gives the bodies in a general form.")
+@InstallationOrTenantAdminOnly
+@Tag(name = "Settings", description = "The runtime settings of the installation and of the current tenant, in setting"
+		+ " groups. A setting group is the part of a setting key before its dot, for example broker for broker.port."
+		+ " Each feature declares its own settings and their owner, so the OpenAPI document gives the bodies in a"
+		+ " general form. The owner of a setting is the installation, which needs the permission rule installation"
+		+ " admin, or the current tenant, which needs the permission rule tenant admin.")
 class SettingsController {
 
 	static final String PATH = ApiPath.PREFIX + "/settings";
@@ -80,9 +93,16 @@ class SettingsController {
 
 	private final JsonMapper jsonMapper;
 
-	SettingsController(SettingsService settings, JsonMapper jsonMapper) {
+	private final InstallationAdmin installationAdmin;
+
+	private final TenantAdmin tenantAdmin;
+
+	SettingsController(SettingsService settings, JsonMapper jsonMapper, InstallationAdmin installationAdmin,
+			TenantAdmin tenantAdmin) {
 		this.settings = settings;
 		this.jsonMapper = jsonMapper;
+		this.installationAdmin = installationAdmin;
+		this.tenantAdmin = tenantAdmin;
 	}
 
 	@GetMapping(PATH)
@@ -90,12 +110,14 @@ class SettingsController {
 			description = "Gives 1 field for each setting group. Its value is 1 JSON object with the name and the value"
 					+ " of each setting of the group, for example {\"broker\": {\"port\": 5672}}. A setting without a"
 					+ " value has null. A secret setting with a secret shows " + SettingsService.MASK + " instead of"
-					+ " its value.")
+					+ " its value. The response has the installation settings when the OpenCelium user passes the"
+					+ " permission rule installation admin, and the settings of the current tenant when the user passes"
+					+ " the permission rule tenant admin.")
 	@ApiResponse(responseCode = "200", description = "The settings, by setting group.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = SettingGroups.class)))
-	public ResponseEntity<Map<String, Map<String, Object>>> read() {
-		return ResponseEntity.ok(groupsOf(settings.read()));
+	public ResponseEntity<Map<String, Map<String, Object>>> read(@Parameter(hidden = true) Authentication sender) {
+		return ResponseEntity.ok(groupsOf(settings.read(ownersOf(sender))));
 	}
 
 	/**
@@ -103,8 +125,9 @@ class SettingsController {
 	 * {@code null} when the list has no maximum, and 1 item of the list. Each field of the item is 1 JSON object with
 	 * the default and the example of the field, for example {@code {"ldap": {"directories": {"max-items": 5,
 	 * "fields": {"plain-ldap": {"default": false, "example": false}}}}}}. The fields of the item are in their own
-	 * object, so that no field name can clash with {@code max-items}. A setting that is not a list setting, and a
-	 * setting group without a list setting, is not in the response.
+	 * object, so that no field name can clash with {@code max-items}. A setting that is not a list setting, a setting
+	 * group without a list setting, and a setting of an owner whose rule the OpenCelium user does not pass, is not in
+	 * the response.
 	 */
 	@GetMapping(TEMPLATES_PATH)
 	@Operation(summary = "Read the templates of the list settings",
@@ -113,17 +136,25 @@ class SettingsController {
 					+ " fields, 1 item of the list. A change with more items gets invalid-value. Each field of the item"
 					+ " is 1 JSON object with the default and the example of the field, for example {\"ldap\":"
 					+ " {\"directories\": {\"max-items\": 5, \"fields\": {\"plain-ldap\": {\"default\": false,"
-					+ " \"example\": false}}}}}. A setting that is not a list setting, and a setting group without a"
-					+ " list setting, is not in the response.")
+					+ " \"example\": false}}}}}. A setting that is not a list setting, a setting group without a"
+					+ " list setting, and a setting of an owner whose permission rule the OpenCelium user does not"
+					+ " pass, is not in the response.")
 	@ApiResponse(responseCode = "200", description = "The templates, by setting group.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = SettingTemplates.class)))
-	public ResponseEntity<Map<String, Map<String, Object>>> templates() {
-		return ResponseEntity.ok(grouped(settings.templates(), SettingTemplate::key, SettingsController::templateOf));
+	public ResponseEntity<Map<String, Map<String, Object>>> templates(@Parameter(hidden = true) Authentication sender) {
+		return ResponseEntity.ok(
+				grouped(settings.templates(ownersOf(sender)), SettingTemplate::key, SettingsController::templateOf));
 	}
 
 	/**
-	 * @param body the body of the request, which the method reads only after the method security passed the rule
+	 * @param body   the body of the request, which the method reads only after the method security passed the rules
+	 * @param sender the login of the request
+	 * @throws AccessDeniedException      when the change has a setting of an owner whose rule the sender does not pass;
+	 *                                    the access-denied handler of the security chain writes the response, and
+	 *                                    nothing changes
+	 * @throws MixedOwnersException       when the change has settings of the installation and settings of the tenant;
+	 *                                    nothing changes
 	 * @throws InvalidSettingsException   when a field is not a setting group, a setting group is not a JSON object, a
 	 *                                    setting key is unknown or a value is not valid; nothing changes
 	 * @throws UnreadableChangeException when the body is not 1 JSON object or is too long; nothing changes
@@ -132,7 +163,9 @@ class SettingsController {
 	@Operation(summary = "Change the settings",
 			description = "The body has the form of a read and gives only the settings that change. The value null"
 					+ " resets a setting to its default. The change is all or nothing. The response is the read of"
-					+ " the settings after the change.",
+					+ " the settings after the change. A change gives the settings of 1 owner: installation settings,"
+					+ " which need the permission rule installation admin, or settings of the current tenant, which"
+					+ " need the permission rule tenant admin.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The changed settings, by setting group: 1 JSON object of at most " + MAX_BODY_BYTES
 							+ " bytes.",
@@ -145,12 +178,30 @@ class SettingsController {
 					schema = @Schema(implementation = SettingGroups.class)))
 	@ApiResponse(responseCode = "400", description = "invalid-settings: a field is not a setting group, a setting group"
 			+ " is not a JSON object, a setting key is unknown, or a value is not valid. The field errors names each one."
-			+ " bad-request: the body is not 1 JSON object of at most " + MAX_BODY_BYTES + " bytes. Nothing changes.",
+			+ " bad-request: the body is not 1 JSON object of at most " + MAX_BODY_BYTES + " bytes. mixed-owners: the"
+			+ " change has installation settings and tenant settings. Nothing changes.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, SettingErrors.class })))
-	public ResponseEntity<Map<String, Map<String, Object>>> change(@Parameter(hidden = true) InputStream body)
-			throws IOException {
-		return ResponseEntity.ok(groupsOf(settings.change(changesOf(body))));
+	public ResponseEntity<Map<String, Map<String, Object>>> change(@Parameter(hidden = true) InputStream body,
+			@Parameter(hidden = true) Authentication sender) throws IOException {
+		Set<SettingOwner> owners = ownersOf(sender);
+		return ResponseEntity.ok(groupsOf(settings.change(changesOf(body), owners)));
+	}
+
+	/**
+	 * The owners whose settings the sender may read and change: the installation for the rule of the installation
+	 * admin, and the current tenant for the rule of the tenant admin. The access control of {@code core.authz}
+	 * examines each rule.
+	 */
+	private Set<SettingOwner> ownersOf(Authentication sender) {
+		Set<SettingOwner> owners = EnumSet.noneOf(SettingOwner.class);
+		if (installationAdmin.check(sender)) {
+			owners.add(SettingOwner.INSTALLATION);
+		}
+		if (tenantAdmin.check(sender)) {
+			owners.add(SettingOwner.TENANT);
+		}
+		return owners;
 	}
 
 	@ExceptionHandler(InvalidSettingsException.class)
@@ -164,6 +215,11 @@ class SettingsController {
 	@ExceptionHandler(UnreadableChangeException.class)
 	ResponseEntity<ProblemDetail> badRequest() {
 		return ResponseEntity.badRequest().body(SettingsError.BAD_REQUEST.problem());
+	}
+
+	@ExceptionHandler(MixedOwnersException.class)
+	ResponseEntity<ProblemDetail> mixedOwners() {
+		return ResponseEntity.badRequest().body(SettingsError.MIXED_OWNERS.problem());
 	}
 
 	/**

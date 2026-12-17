@@ -20,7 +20,14 @@ enum SettingsError {
 
 	/** A change whose body is not 1 JSON object. */
 	BAD_REQUEST("bad-request",
-			"The body must be 1 JSON object of setting groups, each with the names and values of its settings.");
+			"The body must be 1 JSON object of setting groups, each with the names and values of its settings."),
+
+	/**
+	 * A change with settings of the installation and settings of the tenant. The 2 owners have their own permission
+	 * rule, their own database value and their own secrets, so a change gives the settings of 1 owner.
+	 */
+	MIXED_OWNERS("mixed-owners",
+			"The change has installation settings and tenant settings. Send the settings of 1 owner in each change.");
 
 	static final String CODE_FIELD = "code";
 

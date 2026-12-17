@@ -44,7 +44,9 @@ class SettingsServiceFailureTest {
 
 	private final RecordingSecrets secrets = new RecordingSecrets();
 
-	private final SettingsService settings = new SettingsService(registry, repository, secrets);
+	private final TenantSettingsRepository tenantRepository = mock(TenantSettingsRepository.class);
+
+	private final SettingsService settings = new SettingsService(registry, repository, tenantRepository, secrets);
 
 	@Test
 	void changeDeletesTheNewSecretWhenTheUpdateFails() {
@@ -59,7 +61,8 @@ class SettingsServiceFailureTest {
 
 	@Test
 	void changeDeletesTheNewSecretOfAListItemWhenTheUpdateFails() {
-		var listSettings = new SettingsService(new SettingRegistry(List.of(ACCOUNTS)), repository, secrets);
+		var listSettings = new SettingsService(new SettingRegistry(List.of(ACCOUNTS)), repository, tenantRepository,
+				secrets);
 		when(repository.installationValues()).thenReturn(Optional.empty());
 		when(repository.change(anyMap(), anyCollection())).thenThrow(new IllegalStateException("the database is down"));
 		Map<String, Object> account = new LinkedHashMap<>();

@@ -58,12 +58,16 @@ public enum SettingType {
 	private static final Pattern IPV4_PART = Pattern.compile("25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9]");
 
 	/**
+	 * The rule of the type for 1 value. The settings service applies it to each value of a change; a feature that
+	 * must examine the form of a host in a text of its own, for example in a URL, applies {@link #HOST} here and keeps
+	 * 1 rule of the host form.
+	 *
 	 * @param value a value from the settings API, never {@code null}
 	 * @param min   the lower bound of the setting definition
 	 * @param max   the upper bound of the setting definition
 	 * @return {@code true} when the value has the JSON form of this type and is inside the bounds
 	 */
-	boolean validate(Object value, int min, int max) {
+	public boolean validate(Object value, int min, int max) {
 		return switch (this) {
 			case TEXT -> isText(value, min, max);
 			case SECRET -> isText(value, min, max) && !SettingsService.MASK.equals(value);
