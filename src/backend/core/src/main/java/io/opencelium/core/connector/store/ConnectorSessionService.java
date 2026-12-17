@@ -3,6 +3,7 @@ package io.opencelium.core.connector.store;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,15 +17,16 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredKept;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
 
 /**
- * The write and the end of the connector session of a connector: the values that a test got from its authentication
- * steps, each as 1 secret of the tenant, and the field {@code session} of the connector, which names the secrets. The
- * connector session is no change of the connector, so no operation changes the revision number. The reset of the
- * connector session by a change and its delete with a delete of the connector are in {@link ConnectorService}.
+ * The write, the read and the end of the connector session of a connector: the values that a test got from its
+ * authentication steps, each as 1 secret of the tenant, and the field {@code session} of the connector, which names the
+ * secrets. The connector session is no change of the connector, so no operation changes the revision number. The reset
+ * of the connector session by a change and its delete with a delete of the connector are in {@link ConnectorService}.
  * <p>
  * The write reads the connector session again and keeps the values that are still valid and that the test did not
  * replace. The writes go in 1 order: each new secret, then 1 conditional update with the access condition for the access
@@ -38,9 +40,13 @@ import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
  * delete, never a secret ID or the text of the failure. The bytes of each value are zeroed after its write, also after a
  * write that fails.
  * <p>
+ * The read gives the connector session as it is stored now, so that a test that waited for another test finds the values
+ * that the other test kept. It reads the connector again with the access condition for the access level {@code execute},
+ * and it gives nothing when the revision number is no longer the one that the test read.
+ * <p>
  * The end removes the connector session in 1 conditional update, only while the stored connector session is still the one
- * that a write of this service stored, and then deletes the secrets of that connector session. A connector session that
- * another write stored since stays, with its secrets.
+ * that a write of this service stored or that a read of this service gave, and then deletes the secrets of that connector
+ * session. A connector session that another write stored since stays, with its secrets.
  * <p>
  * The operations are public, because the part {@code session} uses them.
  */
@@ -119,7 +125,8 @@ public final class ConnectorSessionService {
 
 	/**
 	 * Reads the connector session of the connector as it is stored now, for a test that must find the values that
-	 * another test of the connector kept after this test read the connector.
+	 * another test of the connector kept after this test read the connector. The read decrypts no secret: the reader of
+	 * the kept values does it when it is called.
 	 *
 	 * @param sender the OpenCelium user who tests the connector
 	 * @param tested the connector as {@link ConnectorService#readForTest} gave it to the test
@@ -128,16 +135,18 @@ public final class ConnectorSessionService {
 	 *         number is no longer the one that the test read
 	 */
 	public Optional<KeptSession> readSession(UserPrincipal sender, ConnectorForTest tested) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		return connectors.findWithExecuteByKey(sender.userId(), tested.key())
+			.filter(found -> found.revision() == tested.revision())
+			.map(found -> keptSessionOf(found.session(), sender.tenantId()));
 	}
 
 	/**
-	 * Ends the connector session that {@link #keep} stored: removes it from the connector and deletes its secrets, only
-	 * while it is still the stored one.
+	 * Ends the connector session that {@link #keep} stored or that {@link #readSession} gave: removes it from the
+	 * connector and deletes its secrets, only while it is still the stored one.
 	 *
 	 * @param sender  the OpenCelium user who tested the connector
 	 * @param key     the connector key
-	 * @param written what {@link #keep} gave
+	 * @param written what {@link #keep} gave, or {@link KeptSession#endToken()}
 	 * @return {@code true} when the connector session is removed and its secrets are deleted; {@code false} when the
 	 *         stored connector session is another one or none: a newer write or a change of the connector has taken the
 	 *         place of the connector session, and that write or change handles its own secrets
@@ -149,6 +158,27 @@ public final class ConnectorSessionService {
 		}
 		SecretWrites.deleteSessionSecrets(secrets, log, key, sender.tenantId(), session.secretIds());
 		return true;
+	}
+
+	/**
+	 * The connector session as a test reads it: the ends of the lifetimes, and a reader that decrypts the secrets of the
+	 * values that the caller names, each time that it is called, and zeroes the bytes of each secret after the text.
+	 */
+	private KeptSession keptSessionOf(StoredSession session, TenantId tenant) {
+		if (session == null) {
+			return KeptSession.NONE;
+		}
+		Map<String, Instant> ends = new LinkedHashMap<>();
+		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
+		for (StoredKept kept : session.values()) {
+			ends.put(kept.item(), kept.expiresAt());
+			secretIdsByItem.put(kept.item(), kept.secretId());
+		}
+		return new KeptSession(session.invokerRevision(), ends, items -> {
+			Map<String, String> wanted = new LinkedHashMap<>(secretIdsByItem);
+			wanted.keySet().retainAll(items);
+			return SecretReads.texts(secrets, tenant, wanted);
+		}, session);
 	}
 
 	/**

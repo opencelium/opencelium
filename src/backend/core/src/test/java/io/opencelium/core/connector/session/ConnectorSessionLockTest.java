@@ -133,26 +133,21 @@ class ConnectorSessionLockTest {
 	}
 
 	/**
-	 * The first test holds its send, and the second test waits. Its read of the connector at its start has a valid kept
-	 * value. While it waits, the stored connector session is gone: the connector storage finds no connector session for
-	 * the test, for example because the connector was deleted, the access level was removed or the revision number
-	 * changed. The second send then gets no valid value, also not the value of the read at the start of the test, and
-	 * the use gives back what the send gives.
+	 * The first test holds its send, and the second test waits. While it waits, the stored connector session is gone: the
+	 * connector storage finds no connector session for the test, for example because the connector was deleted, the
+	 * access level was removed or the revision number changed. The second send then gets no valid value and still runs,
+	 * and the use gives back what the send gives.
 	 */
 	@Test
 	void useGivesNoValidValueToTheSendWhenTheStoredConnectorSessionIsGoneAfterTheWait() throws Exception {
 		willReturn(Optional.empty()).given(storage).readSession(any(), any());
 		willReturn(Optional.empty()).given(storage).keep(any(), any(), anyLong(), any());
 		Running<String> first = firstSendHeld(sessions.forTest(SENDER, connector, INVOKER_REVISION));
-		ConnectorForTest readWithAValue = aConnector("connector-1");
-		KeptSession startSession = mock(KeptSession.class);
-		given(startSession.validValues(anyLong(), any(), any()))
-			.willReturn(Map.of("accessToken", "Token-" + UUID.randomUUID()));
-		given(readWithAValue.session()).willReturn(startSession);
+		ConnectorForTest secondConnector = aConnector("connector-1");
 		Send second = new Send();
 
 		Running<String> secondTest = new Running<>(
-				() -> sessions.forTest(SENDER, readWithAValue, INVOKER_REVISION).use(ITEMS, second));
+				() -> sessions.forTest(SENDER, secondConnector, INVOKER_REVISION).use(ITEMS, second));
 
 		await().atMost(WAIT).until(() -> second.started() || secondTest.waits());
 		firstMayEnd.countDown();
@@ -235,11 +230,14 @@ class ConnectorSessionLockTest {
 		return first;
 	}
 
-	/** A connector as a test read it: the connector key and a connector session without a valid value. */
+	/**
+	 * A connector as a test read it: the connector key and a time limit of 30 seconds, which is also the longest wait of a
+	 * test for the send of another test, far longer than each wait of these tests.
+	 */
 	private static ConnectorForTest aConnector(String key) {
 		ConnectorForTest connector = mock(ConnectorForTest.class);
 		given(connector.key()).willReturn(key);
-		given(connector.session()).willReturn(mock(KeptSession.class));
+		given(connector.timeoutSeconds()).willReturn(30);
 		return connector;
 	}
 

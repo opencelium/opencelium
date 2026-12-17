@@ -25,7 +25,7 @@ Each rule of this feature applies to each request that core sends for a connecto
 1. Core keeps the value of a step item with `lifetime` in the secret storage of the tenant (decision 33). The lifetime starts at the full response of the authentication step.
 2. Core keeps no value of a computed item or of a step item without `lifetime`.
 3. A request uses a kept value and sends no authentication step for it. Each OpenCelium user with `execute` uses the same connector session.
-4. When 2 requests of 1 connector need the same kept value at the same time, 1 core instance sends its authentication step 1 time. 2 core instances can each send it.
+4. When 2 requests of 1 connector need the same kept value at the same time, 1 core instance sends its authentication step 1 time. The second request waits for a maximum of `timeoutSeconds`. Then it sends the authentication step itself. 2 core instances can each send it.
 5. A kept value ends at the end of its lifetime. Core removes the connector session after each change that resets the test result (connectors-test spec), and at the delete of the connector. When core keeps no result of a test, core also keeps no value of that test.
 6. A connector session is not a change of the connector, so it keeps the revision number. A kept value is not a kept credential (connectors-edit spec).
 7. The read also gives the field `session`. Its `status` is `active` or `none`. Its `expiresAt` is the first end of a lifetime in ISO 8601 and UTC, or `null`.

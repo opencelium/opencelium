@@ -43,6 +43,14 @@ import io.opencelium.execution.request.StepItemValues;
  * request of the operation, which is sent after the call to the kept values, has no address or fails with an exception,
  * the run ends the values that the steps kept. A request that waits for its response holds nothing of the kept values.
  * <p>
+ * A request that names a kept item, directly or through a computed item, and gets the status code 401 shows that the
+ * external system no longer accepts the kept value. The run then ends the kept values, asks them again, sends the steps
+ * that the kept values no longer make unnecessary and sends the requests again. It repeats 1 time for each run, so a
+ * second 401 ends the run as a failed request. The status code 403, and the status code 401 of a request that names no
+ * kept item, give no repeat, because new steps cannot change their answer. The outcome lists the requests of both
+ * attempts in their order. The comparison of the addresses before the first send is not repeated; each request still
+ * compares its address again at its own build.
+ * <p>
  * Each request reads the protected values at its own build, through the supplier of the connector, after the Request
  * Builder compares the address of that request again. No object of the run keeps a copy of them after the build. A kept
  * value is a text of the run for its request, as the value of a step item is.
@@ -53,6 +61,8 @@ import io.opencelium.execution.request.StepItemValues;
  */
 @Component
 public final class AuthenticationRun {
+
+	private static final int UNAUTHORIZED = 401;
 
 	/** Takes no value: the run of a connector without a step item that has a lifetime. */
 	private static final KeptValues.Keep KEEPS_NOTHING = new KeptValues.Keep() {
@@ -109,7 +119,8 @@ public final class AuthenticationRun {
 	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector
 	 * @param kept      the kept values of the connector
 	 * @return each sent request in its order, no address, or the new address of a request; the run sends no request
-	 *         when a request has a new address or no address before the first send
+	 *         when a request has a new address or no address before the first send. After a repeat, the sent requests
+	 *         of the first attempt come first, with the request that got the status code 401.
 	 * @throws IllegalArgumentException when a request needs a value above a limit of the Request Builder; the message
 	 *                                  holds no part of a value
 	 * @throws IllegalStateException    when a request fails in another way than a failure of the connection, as the
@@ -122,14 +133,47 @@ public final class AuthenticationRun {
 		if (refused.isPresent()) {
 			return refused.get();
 		}
+		Round first = runOnce(all, operation, steps, config, connector, kept);
+		if (first.keptValueRefused() && first.outcome() instanceof RunOutcome.Sent firstAttempt) {
+			kept.end();
+			return joined(firstAttempt, runOnce(all, operation, steps, config, connector, kept).outcome());
+		}
+		return first.outcome();
+	}
+
+	/**
+	 * Sends the authentication steps that the valid kept values do not make unnecessary, and then the request of the
+	 * operation, 1 time.
+	 *
+	 * @param all the plan without kept values
+	 */
+	private Round runOnce(RunPlan all, Operation operation, List<Operation> steps, List<ConfigItem> config,
+			ConnectorParts connector, KeptValues kept) {
 		Set<String> keepable = all.lifetimeItems();
 		StepsResult sentSteps = keepable.isEmpty() ? sendSteps(all, Map.of(), KEEPS_NOTHING, config, connector)
 				: kept.use(keepable, (valid, keep) -> sendSteps(RunPlan.of(operation, steps, config, valid.keySet()),
 						valid, keep, config, connector));
 		return switch (sentSteps) {
-			case StepsResult.Ended ended -> ended.outcome();
+			case StepsResult.Ended ended -> new Round(ended.outcome(), ended.keptValueRefused());
 			case StepsResult.Done done ->
-				sendOperation(all.operation(), done, config, connector, keepable.isEmpty() ? KeptValues.none() : kept);
+				sendOperation(done, config, connector, keepable.isEmpty() ? KeptValues.none() : kept);
+		};
+	}
+
+	/**
+	 * The outcome of the run after a repeat: the requests of the first attempt, then the outcome of the repeat. A repeat
+	 * that sent requests adds them to the list. A repeat without an address or with a new address ends the run with that
+	 * outcome, as the first attempt does.
+	 */
+	private static RunOutcome joined(RunOutcome.Sent first, RunOutcome repeat) {
+		return switch (repeat) {
+			case RunOutcome.Sent repeated -> {
+				List<SentRequest> requests = new ArrayList<>(first.requests());
+				requests.addAll(repeated.requests());
+				yield new RunOutcome.Sent(requests);
+			}
+			case RunOutcome.NoAddress noAddress -> noAddress;
+			case RunOutcome.NewAddress newAddress -> newAddress;
 		};
 	}
 
@@ -145,19 +189,19 @@ public final class AuthenticationRun {
 			switch (attempt(planned, config, connector, stepValues)) {
 				case Attempt.Refused refused -> {
 					keep.drop();
-					return new StepsResult.Ended(refused.outcome());
+					return new StepsResult.Ended(refused.outcome(), false);
 				}
 				case Attempt.Made made -> {
 					RequestOutcome outcome = made.outcome();
 					sent.add(new SentRequest(planned.stepId(), outcome.reason(), outcome.statusCode()));
 					if (outcome.reason() != null) {
-						return new StepsResult.Ended(new RunOutcome.Sent(sent));
+						return new StepsResult.Ended(new RunOutcome.Sent(sent), refusesAKeptValue(outcome, planned));
 					}
 					takeValues(planned, outcome, stepValues, keep);
 				}
 			}
 		}
-		return new StepsResult.Done(sent, stepValues);
+		return new StepsResult.Done(sent, stepValues, plan.operation());
 	}
 
 	/**
@@ -183,12 +227,13 @@ public final class AuthenticationRun {
 	/**
 	 * Sends the request of the operation with the values of the steps, after the steps. When that request has no address
 	 * or a new address, or fails with an exception, the run has no outcome for it, and the kept values end the values
-	 * that the steps kept.
+	 * that the steps kept. A request that got the status code 401 with a kept value is the cause of a repeat.
 	 *
 	 * @param kept the kept values that ran the steps
 	 */
-	private RunOutcome sendOperation(RunPlan.Planned operation, StepsResult.Done steps, List<ConfigItem> config,
-			ConnectorParts connector, KeptValues kept) {
+	private Round sendOperation(StepsResult.Done steps, List<ConfigItem> config, ConnectorParts connector,
+			KeptValues kept) {
+		RunPlan.Planned operation = steps.operation();
 		Attempt attempt;
 		try {
 			attempt = attempt(operation, config, connector, steps.stepValues());
@@ -205,14 +250,24 @@ public final class AuthenticationRun {
 		return switch (attempt) {
 			case Attempt.Refused refused -> {
 				kept.end();
-				yield refused.outcome();
+				yield new Round(refused.outcome(), false);
 			}
 			case Attempt.Made made -> {
 				List<SentRequest> sent = new ArrayList<>(steps.sent());
 				sent.add(new SentRequest(null, made.outcome().reason(), made.outcome().statusCode()));
-				yield new RunOutcome.Sent(sent);
+				yield new Round(new RunOutcome.Sent(sent), refusesAKeptValue(made.outcome(), operation));
 			}
 		};
+	}
+
+	/**
+	 * @return {@code true} when the request got the status code 401 and used a kept value: the external system refuses
+	 *         the kept value, so the steps must run again. Another status code, and a request without a kept item, give
+	 *         {@code false}.
+	 */
+	private static boolean refusesAKeptValue(RequestOutcome outcome, RunPlan.Planned request) {
+		return outcome.reason() == RequestOutcome.Reason.STATUS_CODE && outcome.statusCode() != null
+				&& outcome.statusCode() == UNAUTHORIZED && !request.keptItems().isEmpty();
 	}
 
 	/** Builds the request with the step values and sends it; no request goes out for no address or a new address. */
@@ -279,6 +334,17 @@ public final class AuthenticationRun {
 
 	}
 
+	/**
+	 * What 1 attempt of the run gave.
+	 *
+	 * @param outcome          the outcome of the attempt
+	 * @param keptValueRefused {@code true} when a request that used a kept value got the status code 401, so that the run
+	 *                         repeats the attempt 1 time; the outcome is then {@link RunOutcome.Sent}
+	 */
+	private record Round(RunOutcome outcome, boolean keptValueRefused) {
+
+	}
+
 	/** What the send of the authentication steps gave. */
 	private sealed interface StepsResult {
 
@@ -287,8 +353,10 @@ public final class AuthenticationRun {
 		 *
 		 * @param sent       the sent steps in their order
 		 * @param stepValues the value of each step item, kept or new, by item name; a value can be a credential
+		 * @param operation  the request of the operation in the plan that sent the steps, with the kept items that it names
 		 */
-		record Done(List<SentRequest> sent, Map<String, String> stepValues) implements StepsResult {
+		record Done(List<SentRequest> sent, Map<String, String> stepValues, RunPlan.Planned operation)
+				implements StepsResult {
 
 			/** Only the number of requests and of values: a value can be a credential, and a log line shows a record. */
 			@Override
@@ -299,11 +367,12 @@ public final class AuthenticationRun {
 		}
 
 		/**
-		 * A step failed, or a request has no address or a new address: the run ends with this outcome.
+		 * A step failed, or a request has no address or a new address: the attempt ends with this outcome.
 		 *
-		 * @param outcome the outcome of the run
+		 * @param outcome          the outcome of the attempt
+		 * @param keptValueRefused {@code true} when the step that failed got the status code 401 and used a kept value
 		 */
-		record Ended(RunOutcome outcome) implements StepsResult {
+		record Ended(RunOutcome outcome, boolean keptValueRefused) implements StepsResult {
 
 		}
 

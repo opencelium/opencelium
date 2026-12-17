@@ -2,14 +2,18 @@ package io.opencelium.core.connector.store;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+
+import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
 
 /**
  * The connector session of a connector as a test reads it: the revision number of the invoker when core kept the
  * values, the end of the lifetime of each kept value, and a reader that decrypts the secrets of the values. The only way
- * to a kept value is {@link #validValues}, which decrypts a value only while it is valid. The session gives no secret ID,
- * and it shows no value in its text form.
+ * to a kept value is {@link #validValues}, which decrypts a value only while it is valid. The only other thing that the
+ * session gives is {@link #endToken}, which an end of the connector session needs and which holds no content that a
+ * caller can read. The session gives no secret ID, and it shows no value in its text form.
  */
 public final class KeptSession {
 
@@ -22,16 +26,34 @@ public final class KeptSession {
 
 	private final Function<Set<String>, Map<String, String>> reader;
 
+	/** The stored connector session that this object shows; {@code null} for a connector without one. */
+	private final StoredSession stored;
+
 	/**
+	 * A connector session without a stored connector session behind it: {@link #endToken} gives nothing.
+	 *
 	 * @param invokerRevision the revision number of the invoker when core kept the values
 	 * @param ends            the end of the lifetime of each kept value, by item name, also of a value that has ended
 	 * @param reader          reads and decrypts the kept values of the items, by item name, at each call; it gives no
 	 *                        value of an item that the session lacks
 	 */
 	KeptSession(long invokerRevision, Map<String, Instant> ends, Function<Set<String>, Map<String, String>> reader) {
+		this(invokerRevision, ends, reader, null);
+	}
+
+	/**
+	 * @param invokerRevision the revision number of the invoker when core kept the values
+	 * @param ends            the end of the lifetime of each kept value, by item name, also of a value that has ended
+	 * @param reader          reads and decrypts the kept values of the items, by item name, at each call; it gives no
+	 *                        value of an item that the session lacks
+	 * @param stored          the stored connector session that the object shows
+	 */
+	KeptSession(long invokerRevision, Map<String, Instant> ends, Function<Set<String>, Map<String, String>> reader,
+			StoredSession stored) {
 		this.invokerRevision = invokerRevision;
 		this.ends = Map.copyOf(ends);
 		this.reader = reader;
+		this.stored = stored;
 	}
 
 	/**
@@ -53,6 +75,16 @@ public final class KeptSession {
 			return end != null && end.isAfter(now);
 		}).toList());
 		return valid.isEmpty() ? Map.of() : reader.apply(valid);
+	}
+
+	/**
+	 * The token that {@link ConnectorSessionService#end} needs to remove this connector session as it is stored now,
+	 * only while it is still the stored one. The token gives no secret ID and no value to its holder.
+	 *
+	 * @return the token; nothing for a connector without a stored connector session
+	 */
+	public Optional<WrittenSession> endToken() {
+		return Optional.ofNullable(stored).map(WrittenSession::new);
 	}
 
 	/** Only the number of values: a log line can show the text of an object. */

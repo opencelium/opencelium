@@ -15,14 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CAU-03, CAU-04. **Status:** done
 
 ## Task 4: feat(connectors): share the steps of parallel tests and repeat after 401
-- **Criteria:** CAU-05, CAU-06
-- **Read:** plan: decisions 1, 3, Risks; architecture: decisions 11, 45, 49
-- **Function:** 2 parallel tests of 1 connector send 1 authentication step for a kept value. A request that gets the status code 401 with a kept value ends the connector session and repeats 1 time.
-- **Tests:** AuthenticationRunTest (unit), ConnectorSessionLockTest (unit), ConnectorSessionRepeatTest (full application)
-- **Hand test:** 1. Use the connector of task 3 with an active session. 2. Set WireMock to give 401 to the old token. 3. Test the connector. 4. WireMock shows 1 new token request and 2 test requests.
-- **Size:** approximately 220 lines
-- **Depends on:** task 3
-- **Status:** in work
+- **Criteria:** CAU-05, CAU-06. **Status:** done
 
 ## Task 5: feat(connectors): give the messages and the steps of a connector test
 - **Criteria:** CAU-08, CAU-09

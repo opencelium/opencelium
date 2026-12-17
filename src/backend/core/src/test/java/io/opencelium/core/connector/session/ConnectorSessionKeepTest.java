@@ -63,7 +63,6 @@ class ConnectorSessionKeepTest {
 
 	{
 		given(connector.key()).willReturn("connector-1");
-		given(connector.session()).willReturn(keptSession);
 		given(sessions.readSession(any(), any())).willReturn(Optional.of(keptSession));
 	}
 

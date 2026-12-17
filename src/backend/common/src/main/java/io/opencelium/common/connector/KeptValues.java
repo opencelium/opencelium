@@ -16,7 +16,8 @@ import java.util.Set;
  * <p>
  * A kept value never stays without the outcome of the request that uses it. When the steps end without an outcome, the
  * send calls {@link Keep#drop()}, and nothing is kept. When the request after the steps gives no outcome, the code that
- * sent the steps calls {@link #end()}.
+ * sent the steps calls {@link #end()}. It also calls {@link #end()} when a request that used a kept value got the
+ * status code 401, because the external system no longer accepts that value, and then asks for the valid values again.
  */
 public interface KeptValues {
 
@@ -24,8 +25,10 @@ public interface KeptValues {
 	 * Gives the valid kept values of the named items to the send, and keeps the values that the send gives to its
 	 * {@link Keep}. The send is the only code that sends the authentication steps of the request, so an implementation
 	 * can let 1 send at a time run for 1 connector, and a send that starts later finds the values that the earlier send
-	 * kept. The request that follows the steps is not part of the send, so no request waits for its response inside
-	 * this call.
+	 * kept: the implementation takes the valid values from the stored connector session after any wait. An
+	 * implementation can limit that wait; a send that gets no turn in that time runs anyway, and it can then send a step
+	 * that another send sends too. The request that follows the steps is not part of the send, so no request waits for
+	 * its response inside this call.
 	 *
 	 * @param items the names of the step items with a lifetime that the request can use; the implementation gives no
 	 *              value of another item
@@ -39,11 +42,13 @@ public interface KeptValues {
 	<T> T use(Set<String> items, Send<T> send);
 
 	/**
-	 * Ends the values that the last call of {@link #use} kept, when the request that follows the steps gives no outcome:
-	 * the request has no address, or its send fails with an exception. The implementation removes the connector session
-	 * that this call of {@link #use} wrote and its secrets, only while that connector session is still the stored one; a
-	 * connector session that another writer wrote since stays as it is. It does nothing when the last call kept no value
-	 * and when {@link #use} was not called.
+	 * Ends the connector session that the last call of {@link #use} left as the stored one: the connector session that
+	 * this call wrote, or else the one whose valid values this call gave to the send. The caller ends it when the request
+	 * that follows the steps gives no outcome (the request has no address, or its send fails with an exception), and when
+	 * a request that used a valid kept value got the status code 401. The implementation removes that connector session
+	 * and its secrets, only while it is still the stored one; a connector session that another writer wrote since stays
+	 * as it is. It does nothing when the last call gave no valid value and wrote none, and when {@link #use} was not
+	 * called.
 	 */
 	void end();
 
