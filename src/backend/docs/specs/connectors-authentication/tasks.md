@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start WireMock and core. 2. Make a connector of an invoker with a computed item `encode="base64"`. 3. Test the connector. 4. The WireMock request log shows the Base64 value in the header.
 - **Size:** approximately 120 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(connectors): send the authentication steps in a connector test
 - **Criteria:** CAU-02, CAU-07
