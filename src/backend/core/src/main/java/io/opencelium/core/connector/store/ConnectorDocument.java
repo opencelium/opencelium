@@ -10,9 +10,11 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.authz.StoredAclForm;
+import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.shared.TestReason;
 import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.shared.TestStatus;
+import io.opencelium.core.proxy.ProxyMode;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
@@ -31,18 +33,20 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param invoker             the invoker key
  * @param timeoutSeconds      the time limit of 1 request to the external system
  * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate of the external system
+ * @param proxy               the proxy of the connector; {@code null} for a connector that was made before the
+ *                            connector had a proxy, which reads as {@code inherit}
  * @param values              1 entry for each value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}, each 1 time;
  *                            empty for a connector that was made before the connector had them
  * @param test                the result of the last test with the revision number of the invoker at its start;
- *                            {@code null} for a connector without a test result, and after a change of the values or
- *                            of the time limit, which removes it
+ *                            {@code null} for a connector without a test result, and after a change of the values,
+ *                            of the proxy or of the time limit, which removes it
  * @param acl                 the ACL entries of the connector; none while only the owner has access
  * @param revision            the revision number: 1 at the make
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
-		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, List<StoredValue> values,
+		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy, List<StoredValue> values,
 		List<String> addresses, StoredTest test, List<org.bson.Document> acl, long revision) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
@@ -64,6 +68,8 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	static final String TIMEOUT_SECONDS = "timeoutSeconds";
 
 	static final String TLS_CERTIFICATE_CHECK = "tlsCertificateCheck";
+
+	static final String PROXY = "proxy";
 
 	static final String VALUES = "values";
 
@@ -88,13 +94,47 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	}
 
 	/**
-	 * Without the name, the description, the values, the addresses and the ACL entries: a log line can show the text of
-	 * a record, and the values are the credentials and the addresses of an external system.
+	 * @param stored the field {@code proxy} of a stored connector; {@code null} for a connector without one
+	 * @return the connector proxy of the read form; {@link ConnectorProxy#INHERIT} for a connector without a stored
+	 *         proxy
+	 * @throws IllegalStateException when the stored mode is none that core knows; the text names no stored value
+	 */
+	static ConnectorProxy proxyOf(StoredProxy stored) {
+		if (stored == null) {
+			return ConnectorProxy.INHERIT;
+		}
+		ProxyMode mode = ProxyMode.of(stored.mode())
+			.orElseThrow(() -> new IllegalStateException("The stored proxy of the connector has an unknown mode."));
+		return new ConnectorProxy(mode, stored.url(), stored.username(), stored.passwordSecretId() != null);
+	}
+
+	/**
+	 * Without the name, the description, the proxy, the values, the addresses and the ACL entries: a log line can show
+	 * the text of a record, and the values are the credentials and the addresses of an external system.
 	 */
 	@Override
 	public String toString() {
 		return "ConnectorDocument[id=" + id + ", tenantId=" + tenantId + ", owner=" + owner + ", revision=" + revision
 				+ "]";
+	}
+
+	/**
+	 * The proxy of the connector. The components have the names of the stored fields. The proxy password is not here:
+	 * the secret storage keeps it, and the document holds only its ID.
+	 *
+	 * @param mode             the text of the mode: {@code inherit}, {@code own} or {@code none}
+	 * @param url              the proxy URL of the mode {@code own}; {@code null} for the other modes
+	 * @param username         the proxy username; {@code null} when the proxy has none
+	 * @param passwordSecretId the ID of the secret of the proxy password; {@code null} when the proxy has none
+	 */
+	record StoredProxy(String mode, String url, String username, String passwordSecretId) {
+
+		/** Without the proxy URL and the proxy username: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "StoredProxy[mode=" + mode + "]";
+		}
+
 	}
 
 	/**

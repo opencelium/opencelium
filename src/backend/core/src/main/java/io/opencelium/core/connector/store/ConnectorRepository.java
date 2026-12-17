@@ -33,16 +33,17 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * database orders the connectors by name key, which is the order of the connector names, not case-sensitive. The change
  * of the fields and the change of the values are each 1 conditional update with the access condition and the revision
  * number, so a change that another write overtakes matches nothing. The change of the values always removes the stored
- * result of the last test in that update, and the change of the fields removes it when the caller says that the time
- * limit changes, so that no result outlives the values or the time limit that it came from. The delete reads and
- * deletes 1 connector in 1 operation with the access condition and the access level {@code delete}, so that of 2
- * deletes of the same connector only 1 gets its document, and so its secret IDs. The search for the invoker keys in use
- * has no access condition either: it gives the invoker field of the connectors of each owner and no other field. The
- * read of the ACL entries has no access condition, and it gives only the owner and the ACL entries, because the service
- * examines the access level first. The write of the ACL entries replaces the whole list with the access condition for
- * the access level {@code admin}, only when the stored list is still the list that the caller read, and it never
- * changes the revision number. The write of the result of a test is 1 conditional update with the access condition for
- * the access level {@code execute} and the revision number that the test read, and it keeps the revision number.
+ * result of the last test in that update, and it replaces the proxy when the change gives one. The change of the fields
+ * removes the result when the caller says that the time limit changes, so that no result outlives the values, the proxy
+ * or the time limit that it came from. The delete reads and deletes 1 connector in 1 operation with the access
+ * condition and the access level {@code delete}, so that of 2 deletes of the same connector only 1 gets its document,
+ * and so its secret IDs. The search for the invoker keys in use has no access condition either: it gives the invoker
+ * field of the connectors of each owner and no other field. The read of the ACL entries has no access condition, and
+ * it gives only the owner and the ACL entries, because the service examines the access level first. The write of the
+ * ACL entries replaces the whole list with the access condition for the access level {@code admin}, only when the
+ * stored list is still the list that the caller read, and it never changes the revision number. The write of the
+ * result of a test is 1 conditional update with the access condition for the access level {@code execute} and the
+ * revision number that the test read, and it keeps the revision number.
  */
 @Repository
 class ConnectorRepository {
@@ -111,9 +112,10 @@ class ConnectorRepository {
 	}
 
 	/**
-	 * Replaces the values, the TLS certificate check and the accepted addresses, removes the result of the last test,
-	 * and adds 1 to the revision number, in 1 conditional update: only when the user has the access level
-	 * {@link AccessLevel#EDIT} on the connector and its stored revision number is the given one.
+	 * Replaces the values, the TLS certificate check and the accepted addresses, and the proxy when the caller gives
+	 * one, removes the result of the last test, and adds 1 to the revision number, in 1 conditional update: only when
+	 * the user has the access level {@link AccessLevel#EDIT} on the connector and its stored revision number is the
+	 * given one.
 	 *
 	 * @param userId              the ID of the OpenCelium user who changes
 	 * @param key                 the connector key
@@ -121,17 +123,22 @@ class ConnectorRepository {
 	 * @param values              the values after the change
 	 * @param tlsCertificateCheck the TLS certificate check after the change
 	 * @param addresses           the accepted addresses after the change, each as {@code scheme://host:port}
+	 * @param proxy               the proxy after the change; {@code null} keeps the stored proxy, and the update does
+	 *                            not set the field
 	 * @return {@code true} when a connector matched the condition and now has the values; {@code false} when no
 	 *         connector of the current tenant has the key, the user has no access level of at least {@code edit} on it,
 	 *         or its stored revision number is not the given one
 	 */
 	boolean updateValues(String userId, String key, long revision, List<ConnectorDocument.StoredValue> values,
-			boolean tlsCertificateCheck, List<String> addresses) {
+			boolean tlsCertificateCheck, List<String> addresses, ConnectorDocument.StoredProxy proxy) {
 		Update change = new Update().set(ConnectorDocument.VALUES, values)
 			.set(ConnectorDocument.TLS_CERTIFICATE_CHECK, tlsCertificateCheck)
 			.set(ConnectorDocument.ADDRESSES, addresses)
 			.set(ConnectorDocument.REVISION, revision + 1)
 			.unset(ConnectorDocument.TEST);
+		if (proxy != null) {
+			change.set(ConnectorDocument.PROXY, proxy);
+		}
 		return documents.update(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
 						access.accessCondition(userId, AccessLevel.EDIT),

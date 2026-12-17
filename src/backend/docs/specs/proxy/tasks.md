@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** PRX-01, PRX-02 (the tests of sub-items 1 and 3 for the global proxy). **Status:** done
 
 ## Task 2: feat(connectors): set an own proxy or no proxy on a connector
-- **Criteria:** PRX-02 (the test of sub-item 2), PRX-03, PRX-04, PRX-05
-- **Read:** plan: Interfaces and contracts, Test strategy, decision 1; architecture: 3.4, decisions 40, 45, 46, 49
-- **Function:** The make, the read and the change of the values of a connector have the field `proxy`, with the proxy password in the secret storage. A change of the connector proxy follows the kept-credential rule and resets the test result.
-- **Tests:** ConnectorProxyRulesTest (unit, core.connector), ConnectorProxyTest (full application), ConnectorProxyAccessTest (full application)
-- **Hand test:** 1. Make a connector without `proxy`, then read it: `proxy` shows `inherit`. 2. Change the values with an own proxy, a proxy username and a proxy password. 3. Read the connector: the proxy password shows `****`. 4. As an OpenCelium user with `edit`, set a new proxy URL without the kept credentials. 5. The response is 400.
-- **Size:** approximately 400 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** PRX-02 (the test of sub-item 2), PRX-03, PRX-04, PRX-05. **Status:** done
 
 ## Task 3: feat(connectors): send a connector test through the effective proxy
 - **Criteria:** PRX-06, PRX-07, PRX-08, PRX-09

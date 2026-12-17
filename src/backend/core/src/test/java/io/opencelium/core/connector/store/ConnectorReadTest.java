@@ -118,6 +118,7 @@ class ConnectorReadTest {
 				  "invoker": "%s",
 				  "timeoutSeconds": 45,
 				  "tlsCertificateCheck": true,
+				  "proxy": { "mode": "inherit" },
 				  "owner": "%s",
 				  "values": {
 				    "url": "https://desk.example.org",
@@ -175,6 +176,7 @@ class ConnectorReadTest {
 				  "invoker": "%s",
 				  "timeoutSeconds": 30,
 				  "tlsCertificateCheck": false,
+				  "proxy": { "mode": "inherit" },
 				  "owner": "%s",
 				  "values": {
 				    "url": "https://desk.example.com",
@@ -221,6 +223,7 @@ class ConnectorReadTest {
 				  "invoker": "%s",
 				  "timeoutSeconds": 30,
 				  "tlsCertificateCheck": true,
+				  "proxy": { "mode": "inherit" },
 				  "owner": "%s",
 				  "values": {
 				    "url": "https://desk.example.org",
@@ -267,6 +270,7 @@ class ConnectorReadTest {
 				  "invoker": "%s",
 				  "timeoutSeconds": 30,
 				  "tlsCertificateCheck": true,
+				  "proxy": { "mode": "inherit" },
 				  "owner": "%s",
 				  "values": {
 				    "url": "https://desk.example.com",
@@ -350,6 +354,7 @@ class ConnectorReadTest {
 				  "invoker": "%s",
 				  "timeoutSeconds": 30,
 				  "tlsCertificateCheck": true,
+				  "proxy": { "mode": "inherit" },
 				  "owner": "%s",
 				  "values": {
 				    "url": "https://desk.example.com",

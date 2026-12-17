@@ -28,7 +28,8 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * <p>
  * A change of the values merges the body into the stored values and applies the value rules to all values after the
  * merge. It then applies the rule of a kept credential, so a change by an OpenCelium user who is not the owner cannot
- * keep a credential for a new address. The result says where core keeps each value, and it gives no secret ID.
+ * keep a credential for a new address or for a new proxy. The result says where core keeps each value, and it gives no
+ * secret ID.
  * <p>
  * The same class gives the accepted addresses of a connector, from the requests of its invoker and the public values
  * that core keeps. The make sets the accepted addresses. A change of the values keeps the stored ones, or sets them
@@ -118,8 +119,8 @@ public final class ConnectorValues {
 	 * core keeps for it: the value rules over all values after the change, and then the rule of a kept credential.
 	 * The accepted addresses of the result are the stored ones, or with {@code acceptAddresses} the ones that the
 	 * invoker and the public values after the change give. An address that the stored ones lack counts as a change for
-	 * the rule of a kept credential, as the end of the TLS certificate check does, because a kept credential then goes
-	 * to a new address.
+	 * the rule of a kept credential, as the end of the TLS certificate check and a change to another proxy do, because
+	 * a kept credential then goes to a new address or to a new party.
 	 *
 	 * @param invoker         the items that the invoker has now, with the default values, and its request URLs
 	 * @param stored          the values that core keeps for the connector before the change
@@ -127,21 +128,23 @@ public final class ConnectorValues {
 	 * @param body            the values of the body by item name, as the JSON form gives them: a {@link String} for a
 	 *                        text, {@code null} to remove the value, and each other value breaks a rule
 	 * @param owner           {@code true} when the sender of the change is the owner of the connector
-	 * @param tlsTurnedOff    {@code true} when the stored TLS certificate check is on and the change turns it off
+	 * @param reachesMore     {@code true} when the change makes a kept credential reach more than before, outside the
+	 *                        values and the addresses: the stored TLS certificate check is on and the change turns it
+	 *                        off, or the change sends the requests through another proxy
 	 * @param acceptAddresses {@code true} when the change sets the accepted addresses again
 	 * @return the place of each value and the accepted addresses after the change, or each item that breaks a rule
 	 */
 	public ValueChange change(InvokerParts invoker, StoredValues stored, List<String> storedAddresses,
-			Map<String, ?> body, boolean owner, boolean tlsTurnedOff, boolean acceptAddresses) {
+			Map<String, ?> body, boolean owner, boolean reachesMore, boolean acceptAddresses) {
 		ValueChange applied = ChangeRules.apply(invoker.items(), stored, body);
 		if (!(applied instanceof ValueChange.Accepted accepted)) {
 			return applied;
 		}
 		List<String> addresses = acceptAddresses ? AcceptedAddresses.of(invoker, accepted.publicValues(),
 				secretItemsOf(accepted)) : storedAddresses;
-		boolean reachesMore = tlsTurnedOff || AcceptedAddresses.isNew(storedAddresses, addresses);
+		boolean reaches = reachesMore || AcceptedAddresses.isNew(storedAddresses, addresses);
 		List<ValueError> missing = KeptCredential.missing(invoker.items(), stored, body, accepted.publicValues(), owner,
-				reachesMore);
+				reaches);
 		return missing.isEmpty() ? accepted.withAddresses(addresses) : new ValueChange.Refused(missing);
 	}
 

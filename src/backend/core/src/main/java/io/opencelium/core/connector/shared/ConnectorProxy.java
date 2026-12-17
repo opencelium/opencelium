@@ -17,4 +17,13 @@ import io.opencelium.core.proxy.ProxyMode;
  */
 public record ConnectorProxy(ProxyMode mode, String url, String username, boolean passwordKept) {
 
+	/** The proxy of a connector that has none of its own: it uses the global proxy of the tenant. */
+	public static final ConnectorProxy INHERIT = new ConnectorProxy(ProxyMode.INHERIT, null, null, false);
+
+	/** Without the proxy URL and the proxy username. */
+	@Override
+	public String toString() {
+		return "ConnectorProxy[mode=" + mode + ", passwordKept=" + passwordKept + "]";
+	}
+
 }

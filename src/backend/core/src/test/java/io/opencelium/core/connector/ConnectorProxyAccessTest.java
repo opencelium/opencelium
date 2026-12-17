@@ -190,7 +190,9 @@ class ConnectorProxyAccessTest {
 				arguments("own to inherit", ConnectorRequests.proxy("own", URL, USERNAME, newSecret()),
 						ConnectorRequests.proxy("inherit", null, null, null), "{\"mode\": \"inherit\"}"),
 				arguments("none to inherit", ConnectorRequests.proxy("none", null, null, null),
-						ConnectorRequests.proxy("inherit", null, null, null), "{\"mode\": \"inherit\"}"));
+						ConnectorRequests.proxy("inherit", null, null, null), "{\"mode\": \"inherit\"}"),
+				arguments("own to a JSON null, which is inherit",
+						ConnectorRequests.proxy("own", URL, USERNAME, newSecret()), null, "{\"mode\": \"inherit\"}"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -304,13 +306,18 @@ class ConnectorProxyAccessTest {
 	}
 
 	/**
-	 * The body of a change of the values with the field {@code proxy}.
+	 * The body of a change of the values with the field {@code proxy}; a {@code null} proxy is a JSON {@code null}.
 	 *
 	 * @param withKeptCredentials {@code true} to give a new value for each of the 2 kept credentials too
 	 */
 	private static String body(ObjectNode proxy, boolean withKeptCredentials) {
 		ObjectNode body = JSON.createObjectNode();
-		body.set("proxy", proxy);
+		if (proxy == null) {
+			body.putNull("proxy");
+		}
+		else {
+			body.set("proxy", proxy);
+		}
 		if (withKeptCredentials) {
 			ObjectNode values = body.putObject("values");
 			values.put("apiKey", newSecret());

@@ -1,5 +1,6 @@
 package io.opencelium.core.proxy;
 
+import java.util.Arrays;
 import java.util.Optional;
 
 /**
@@ -33,7 +34,7 @@ public enum ProxyMode {
 	 * @return the mode with the text; empty when no mode has it
 	 */
 	public static Optional<ProxyMode> of(String text) {
-		throw new UnsupportedOperationException("ProxyMode.of is not implemented yet.");
+		return Arrays.stream(values()).filter(mode -> mode.text.equals(text)).findFirst();
 	}
 
 }

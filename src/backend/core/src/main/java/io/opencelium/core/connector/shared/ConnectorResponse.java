@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param invoker             the invoker key
  * @param timeoutSeconds      the time limit of 1 request to the external system, in seconds
  * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate
+ * @param proxy               the proxy of the connector, with {@code ****} in place of a kept proxy password
  * @param owner               the username of the owner
  * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
@@ -33,6 +34,9 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The time limit of 1 request to the external system, in seconds.") int timeoutSeconds,
 		@Schema(description = "False when the connector does not check the TLS certificate of the external system.")
 		boolean tlsCertificateCheck,
+		@Schema(description = "The proxy of the connector: the mode, and for the mode own the proxy URL, the proxy"
+				+ " username and **** in place of a kept proxy password. A connector without a proxy of its own has"
+				+ " the mode inherit.") ProxyResponse proxy,
 		@Schema(description = "The username of the owner.") String owner,
 		@Schema(description = "The stored value of each public or protected item of the invoker, by item name. The"
 				+ " value of a protected item is ****.") Map<String, String> values,
@@ -44,8 +48,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 				+ " change of the values with acceptAddresses true sets them again. A URL with a protected or private"
 				+ " item in its scheme, host or port gives no address.") List<String> addresses,
 		@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
-				+ " fields for a connector without a test result, and after a change of the values, of the time"
-				+ " limit, of the TLS certificate check or of the invoker. A change of the name or of the"
+				+ " fields for a connector without a test result, and after a change of the values, of the proxy, of"
+				+ " the time limit, of the TLS certificate check or of the invoker. A change of the name or of the"
 				+ " description keeps the result.") TestResultResponse test) {
 
 	public ConnectorResponse {
@@ -55,8 +59,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 
 	public static ConnectorResponse of(ConnectorView view) {
 		return new ConnectorResponse(view.key(), view.name(), view.description(), view.invoker(),
-				view.timeoutSeconds(), view.tlsCertificateCheck(), view.owner(), view.values(), view.missing(),
-				view.addresses(), TestResultResponse.of(view.test()));
+				view.timeoutSeconds(), view.tlsCertificateCheck(), ProxyResponse.of(view.proxy()), view.owner(),
+				view.values(), view.missing(), view.addresses(), TestResultResponse.of(view.test()));
 	}
 
 	/**

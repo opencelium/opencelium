@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * The read form of 1 connector.
@@ -14,6 +15,7 @@ import java.util.Map;
  * @param invoker             the invoker key
  * @param timeoutSeconds      the time limit of 1 request to the external system
  * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate of the external system
+ * @param proxy               the proxy of the connector; it holds no proxy password
  * @param owner               the username of the owner
  * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
@@ -25,10 +27,11 @@ import java.util.Map;
  * @param revision            the revision number
  */
 public record ConnectorView(String key, String name, String description, String invoker, int timeoutSeconds,
-		boolean tlsCertificateCheck, String owner, Map<String, String> values, List<String> missing,
-		List<String> addresses, TestResult test, long revision) {
+		boolean tlsCertificateCheck, ConnectorProxy proxy, String owner, Map<String, String> values,
+		List<String> missing, List<String> addresses, TestResult test, long revision) {
 
 	public ConnectorView {
+		Objects.requireNonNull(proxy, "proxy");
 		values = Collections.unmodifiableMap(new LinkedHashMap<>(values));
 		missing = List.copyOf(missing);
 		addresses = List.copyOf(addresses);

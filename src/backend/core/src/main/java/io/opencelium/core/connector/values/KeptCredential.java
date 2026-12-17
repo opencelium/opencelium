@@ -17,7 +17,7 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * the kept credentials. The rule compares the public values before and after the change exactly. It reads no secret,
  * so each text or {@code null} that the body gives for a protected item or for a kept credential counts as a change,
  * without a comparison. A change that makes a kept credential reach more than before counts too: it turns the TLS
- * certificate check off, or it gives a new accepted address.
+ * certificate check off, it sends the requests through another proxy, or it gives a new accepted address.
  */
 final class KeptCredential {
 
@@ -36,7 +36,8 @@ final class KeptCredential {
 	 * @param publicAfter the text of each public item after the change, by item name
 	 * @param owner       {@code true} when the sender of the change is the owner of the connector
 	 * @param reachesMore {@code true} when a kept credential reaches more after the change: the change turns the stored
-	 *                    TLS certificate check off, or it gives an accepted address that the connector lacks
+	 *                    TLS certificate check off, it sends the requests through another proxy, or it gives an
+	 *                    accepted address that the connector lacks
 	 * @return 1 error for each kept credential that the body does not give again, in the order of the invoker; empty
 	 *         when the rule does not apply
 	 */

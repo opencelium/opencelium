@@ -15,7 +15,7 @@ public enum FieldProblem {
 	/** The value is outside the limits of the field: a length or a number. */
 	OUTSIDE_LIMITS("outside-limits"),
 
-	/** The connector name has a control character. */
+	/** A text field has a control character: the connector name or the proxy username. */
 	CONTROL_CHARACTER("control-character"),
 
 	/**

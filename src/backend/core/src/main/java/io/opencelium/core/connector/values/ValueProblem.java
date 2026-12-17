@@ -24,7 +24,8 @@ public enum ValueProblem {
 	/**
 	 * The item holds a kept credential, and a change of a value by an OpenCelium user who is not the owner must give it
 	 * again, as a text or as {@code null}. A public value counts when its text changes, and a protected value or a
-	 * value in the secret storage counts each time the body gives it. Turning the TLS certificate check off counts too.
+	 * value in the secret storage counts each time the body gives it. Turning the TLS certificate check off counts too,
+	 * and so does a change that sends the requests through another proxy.
 	 */
 	KEPT_CREDENTIAL("kept-credential");
 

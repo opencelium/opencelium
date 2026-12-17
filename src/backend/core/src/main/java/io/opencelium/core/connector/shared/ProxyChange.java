@@ -17,4 +17,10 @@ import io.opencelium.core.proxy.ProxyMode;
  */
 public record ProxyChange(ProxyMode mode, String url, String username, String newPassword, boolean keepPassword) {
 
+	/** Without the proxy URL, the proxy username and the new proxy password. */
+	@Override
+	public String toString() {
+		return "ProxyChange[mode=" + mode + ", keepPassword=" + keepPassword + "]";
+	}
+
 }

@@ -338,6 +338,17 @@ class ConnectorProxyRulesTest {
 		assertThat(errors).as("the field errors").isEmpty();
 	}
 
+	@Test
+	void forChangeGivesInheritWithoutTheKeptProxyPasswordWhenTheProxyIsAJsonNull() {
+		ProxyChange changed = ConnectorProxyRules.forChange(null, STORED_OWN_WITH_PASSWORD, errors);
+
+		assertChange(changed, ProxyMode.INHERIT, null, null, null, false);
+		assertThat(errors).as("the field errors").isEmpty();
+		assertThat(ConnectorProxyRules.sendsThroughAnotherProxy(STORED_OWN_WITH_PASSWORD, changed))
+			.as("another proxy")
+			.isTrue();
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("changesThroughAnotherProxy")
 	void sendsThroughAnotherProxyReturnsTrueWhenTheChangeSendsTheRequestsThroughAnotherProxy(String form,

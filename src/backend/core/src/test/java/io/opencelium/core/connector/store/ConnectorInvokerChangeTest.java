@@ -122,6 +122,7 @@ class ConnectorInvokerChangeTest {
 				  "invoker": "%s",
 				  "timeoutSeconds": 30,
 				  "tlsCertificateCheck": true,
+				  "proxy": { "mode": "inherit" },
 				  "owner": "%s",
 				  "values": {
 				    "url": "https://desk.example.org",
