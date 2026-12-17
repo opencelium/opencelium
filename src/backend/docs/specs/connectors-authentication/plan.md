@@ -114,7 +114,7 @@ The fakes and fixtures:
 |---|---|
 | A kept value is a Java text during a request (design guide rule 8). | Core zeroes the secret bytes after the decode. The reviewer accepts the text as an exception, as for the connectors-test feature. |
 | Core stops between a secret write and the update of the connector session. | A ciphertext without a connector stays, as decision 45 accepts. No document names it, and no API reads it. |
-| 2 core instances each write a connector session. | The second update replaces the first, and core deletes the replaced secrets. |
+| 2 core instances each write a connector session. | The update matches only the connector session that core read just before the write. The second update matches nothing, and core deletes its new secrets. |
 | A step value moves the address of the final URL after a sent step. | A private item in the scheme, the host or the port gives no address before the first send (decision 50). The check before each send stays. A failure gives the 409 of `no-address` and keeps no result or value (assumption). |
 | A test, and a test that waits for the lock, holds a thread of Tomcat for each request. | Each request has the limit `timeoutSeconds`. The design accepts it. |
 | A step value with a control character goes into a header. | The request client refuses the header, and the test gives the status code 500 without a value and keeps no value (decision 49). The design accepts this risk. |

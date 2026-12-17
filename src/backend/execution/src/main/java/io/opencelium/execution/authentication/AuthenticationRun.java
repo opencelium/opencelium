@@ -5,12 +5,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.connector.KeptValues;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestBuilder;
@@ -30,15 +31,41 @@ import io.opencelium.execution.request.StepItemValues;
  * gives the values of their step items to the next requests, and sends the request of the operation last. The first
  * failed step ends the run.
  * <p>
+ * A step item with a {@code lifetime} can have a kept value. After the comparison of the addresses, the run asks the
+ * kept values of the connector for the valid values of these items, and it sends no step that only a kept item needs:
+ * the request uses the kept value. The run sends the steps inside the call to the kept values, so that an implementation
+ * can let 1 send of the steps at a time proceed for 1 connector. After the full response of a step, the run gives the
+ * value of each of its step items with a lifetime to the kept values, with the number of seconds of that lifetime. The
+ * lifetime is a number of the invoker or the number that the response of the step gives at the path of a step reference.
+ * A response without a whole number from 1 to 2147483647 at that path gives no lifetime, and the value is used for the
+ * run and not kept; it is no failure of the step. A value never stays without the outcome of its request: when the
+ * steps end because a request has no address or a new address, the run drops the values of the steps, and when the
+ * request of the operation, which is sent after the call to the kept values, has no address or fails with an exception,
+ * the run ends the values that the steps kept. A request that waits for its response holds nothing of the kept values.
+ * <p>
  * Each request reads the protected values at its own build, through the supplier of the connector, after the Request
- * Builder compares the address of that request again. No object of the run keeps a copy of them after the build.
+ * Builder compares the address of that request again. No object of the run keeps a copy of them after the build. A kept
+ * value is a text of the run for its request, as the value of a step item is.
  * <p>
  * The run asks the request client for the paths of the step items that a request of the run names, and for no other
- * path of a step. A request goes through the proxy of the connector, which the run asks for at each send, because the
- * request client zeroes the proxy password after it.
+ * path of a step, with the paths of their lifetimes as optional paths. A request goes through the proxy of the
+ * connector, which the run asks for at each send, because the request client zeroes the proxy password after it.
  */
 @Component
 public final class AuthenticationRun {
+
+	/** Takes no value: the run of a connector without a step item that has a lifetime. */
+	private static final KeptValues.Keep KEEPS_NOTHING = new KeptValues.Keep() {
+
+		@Override
+		public void value(String item, String value, int lifetimeSeconds) {
+		}
+
+		@Override
+		public void drop() {
+		}
+
+	};
 
 	private final RequestBuilder builder;
 
@@ -54,13 +81,33 @@ public final class AuthenticationRun {
 	}
 
 	/**
-	 * Runs the authentication steps that the operation needs, and then the request of the operation.
+	 * Runs the authentication steps that the operation needs, and then the request of the operation, without kept
+	 * values: each needed step is sent, and no value stays after the run.
 	 *
 	 * @param operation the operation, with its request and its responses
 	 * @param steps     the authentication steps of the invoker, in the order of the invoker
 	 * @param config    the items of the config of the invoker, with the access of each item and the text of each
 	 *                  private item
 	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector
+	 * @return as {@link #run(Operation, List, List, ConnectorParts, KeptValues)}
+	 * @throws IllegalArgumentException as {@link #run(Operation, List, List, ConnectorParts, KeptValues)}
+	 * @throws IllegalStateException    as {@link #run(Operation, List, List, ConnectorParts, KeptValues)}
+	 */
+	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
+			ConnectorParts connector) {
+		return run(operation, steps, config, connector, KeptValues.none());
+	}
+
+	/**
+	 * Runs the authentication steps that the operation needs, and then the request of the operation, with the kept
+	 * values of the connector.
+	 *
+	 * @param operation the operation, with its request and its responses
+	 * @param steps     the authentication steps of the invoker, in the order of the invoker
+	 * @param config    the items of the config of the invoker, with the access of each item, the text of each private
+	 *                  item, and the lifetime of each step item that has one
+	 * @param connector the values, the accepted addresses, the limits and the proxy of the connector
+	 * @param kept      the kept values of the connector
 	 * @return each sent request in its order, no address, or the new address of a request; the run sends no request
 	 *         when a request has a new address or no address before the first send
 	 * @throws IllegalArgumentException when a request needs a value above a limit of the Request Builder; the message
@@ -69,40 +116,116 @@ public final class AuthenticationRun {
 	 *                                  request client says; the message holds no part of a value
 	 */
 	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
-			ConnectorParts connector) {
-		RunPlan plan = RunPlan.of(operation, steps, config);
-		Optional<RunOutcome> refused = refusedBeforeTheFirstSend(plan, config, connector);
+			ConnectorParts connector, KeptValues kept) {
+		RunPlan all = RunPlan.of(operation, steps, config);
+		Optional<RunOutcome> refused = refusedBeforeTheFirstSend(all, config, connector);
 		if (refused.isPresent()) {
 			return refused.get();
 		}
-		Map<String, String> stepValues = new HashMap<>();
+		Set<String> keepable = all.lifetimeItems();
+		StepsResult sentSteps = keepable.isEmpty() ? sendSteps(all, Map.of(), KEEPS_NOTHING, config, connector)
+				: kept.use(keepable, (valid, keep) -> sendSteps(RunPlan.of(operation, steps, config, valid.keySet()),
+						valid, keep, config, connector));
+		return switch (sentSteps) {
+			case StepsResult.Ended ended -> ended.outcome();
+			case StepsResult.Done done ->
+				sendOperation(all.operation(), done, config, connector, keepable.isEmpty() ? KeptValues.none() : kept);
+		};
+	}
+
+	/**
+	 * Sends the authentication steps of the plan in their order, with the valid kept values as the values of their
+	 * items, and gives the value of each step item with a lifetime to the kept values after the response of its step.
+	 */
+	private StepsResult sendSteps(RunPlan plan, Map<String, String> kept, KeptValues.Keep keep,
+			List<ConfigItem> config, ConnectorParts connector) {
+		Map<String, String> stepValues = new HashMap<>(kept);
 		List<SentRequest> sent = new ArrayList<>();
-		for (RunPlan.Planned planned : plan.requests()) {
-			Operation current = planned.operation();
-			RequestOutcome outcome;
-			switch (builder.prepare(current.request(), config, connector.publicValues(), connector.acceptedAddresses(),
-					connector.protectedValues(), new StepItemValues(stepValues))) {
-				case RequestPreparation.NoAddress _ -> {
-					return new RunOutcome.NoAddress();
+		for (RunPlan.Planned planned : plan.steps()) {
+			switch (attempt(planned, config, connector, stepValues)) {
+				case Attempt.Refused refused -> {
+					keep.drop();
+					return new StepsResult.Ended(refused.outcome());
 				}
-				case RequestPreparation.NewAddress newAddress -> {
-					return new RunOutcome.NewAddress(newAddress.address());
+				case Attempt.Made made -> {
+					RequestOutcome outcome = made.outcome();
+					sent.add(new SentRequest(planned.stepId(), outcome.reason(), outcome.statusCode()));
+					if (outcome.reason() != null) {
+						return new StepsResult.Ended(new RunOutcome.Sent(sent));
+					}
+					takeValues(planned, outcome, stepValues, keep);
 				}
-				case RequestPreparation.Prepared prepared ->
-					outcome = send(prepared.request(), current, planned.valuePaths(), connector);
 			}
-			sent.add(new SentRequest(planned.stepId(), outcome.reason(), outcome.statusCode()));
-			if (outcome.reason() != null) {
-				break;
-			}
-			planned.itemPaths().forEach((item, path) -> {
-				String value = outcome.values().get(path);
-				if (value != null) {
-					stepValues.put(item, value);
-				}
-			});
 		}
-		return new RunOutcome.Sent(sent);
+		return new StepsResult.Done(sent, stepValues);
+	}
+
+	/**
+	 * Puts the value of each step item of the step into the step values, and gives it to the kept values when the item
+	 * has a lifetime that the invoker or the response gives. The call is at the full response of the step, because the
+	 * lifetime starts then.
+	 */
+	private static void takeValues(RunPlan.Planned planned, RequestOutcome outcome, Map<String, String> stepValues,
+			KeptValues.Keep keep) {
+		planned.itemPaths().forEach((item, path) -> {
+			String value = outcome.values().get(path);
+			if (value == null) {
+				return;
+			}
+			stepValues.put(item, value);
+			ItemLifetime lifetime = planned.lifetimes().get(item);
+			if (lifetime != null) {
+				lifetime.secondsIn(outcome).ifPresent(seconds -> keep.value(item, value, seconds));
+			}
+		});
+	}
+
+	/**
+	 * Sends the request of the operation with the values of the steps, after the steps. When that request has no address
+	 * or a new address, or fails with an exception, the run has no outcome for it, and the kept values end the values
+	 * that the steps kept.
+	 *
+	 * @param kept the kept values that ran the steps
+	 */
+	private RunOutcome sendOperation(RunPlan.Planned operation, StepsResult.Done steps, List<ConfigItem> config,
+			ConnectorParts connector, KeptValues kept) {
+		Attempt attempt;
+		try {
+			attempt = attempt(operation, config, connector, steps.stepValues());
+		}
+		catch (RuntimeException failure) {
+			try {
+				kept.end();
+			}
+			catch (RuntimeException endFailed) {
+				failure.addSuppressed(endFailed);
+			}
+			throw failure;
+		}
+		return switch (attempt) {
+			case Attempt.Refused refused -> {
+				kept.end();
+				yield refused.outcome();
+			}
+			case Attempt.Made made -> {
+				List<SentRequest> sent = new ArrayList<>(steps.sent());
+				sent.add(new SentRequest(null, made.outcome().reason(), made.outcome().statusCode()));
+				yield new RunOutcome.Sent(sent);
+			}
+		};
+	}
+
+	/** Builds the request with the step values and sends it; no request goes out for no address or a new address. */
+	private Attempt attempt(RunPlan.Planned planned, List<ConfigItem> config, ConnectorParts connector,
+			Map<String, String> stepValues) {
+		Operation current = planned.operation();
+		return switch (builder.prepare(current.request(), config, connector.publicValues(),
+				connector.acceptedAddresses(), connector.protectedValues(), new StepItemValues(stepValues))) {
+			case RequestPreparation.NoAddress _ -> new Attempt.Refused(new RunOutcome.NoAddress());
+			case RequestPreparation.NewAddress newAddress ->
+				new Attempt.Refused(new RunOutcome.NewAddress(newAddress.address()));
+			case RequestPreparation.Prepared prepared -> new Attempt.Made(send(prepared.request(), planned, connector));
+		};
 	}
 
 	/**
@@ -127,13 +250,63 @@ public final class AuthenticationRun {
 		return Optional.empty();
 	}
 
-	/** Sends the request through the proxy of the connector when it has one; the proxy is new for each request. */
-	private RequestOutcome send(PreparedRequest request, Operation operation, List<InvokerPath> valuePaths,
-			ConnectorParts connector) {
+	/**
+	 * Sends the request through the proxy of the connector when it has one; the proxy is new for each request. The
+	 * paths of the step items of the request are value paths, and the paths of their lifetimes are optional.
+	 */
+	private RequestOutcome send(PreparedRequest request, RunPlan.Planned planned, ConnectorParts connector) {
+		Operation operation = planned.operation();
 		Optional<RequestProxy> proxy = connector.proxy().get();
 		return proxy.isPresent()
-				? client.send(request, connector.limits(), operation.responses(), proxy.get(), valuePaths)
-				: client.send(request, connector.limits(), operation.responses(), valuePaths);
+				? client.send(request, connector.limits(), operation.responses(), proxy.get(), planned.valuePaths(),
+						planned.lifetimePaths())
+				: client.send(request, connector.limits(), operation.responses(), planned.valuePaths(),
+						planned.lifetimePaths());
+	}
+
+	/** What the build and the send of 1 request gave. */
+	private sealed interface Attempt {
+
+		/** The request went out. */
+		record Made(RequestOutcome outcome) implements Attempt {
+
+		}
+
+		/** The request did not go out: no address or a new address, as the outcome says. */
+		record Refused(RunOutcome outcome) implements Attempt {
+
+		}
+
+	}
+
+	/** What the send of the authentication steps gave. */
+	private sealed interface StepsResult {
+
+		/**
+		 * Each step went out and none failed.
+		 *
+		 * @param sent       the sent steps in their order
+		 * @param stepValues the value of each step item, kept or new, by item name; a value can be a credential
+		 */
+		record Done(List<SentRequest> sent, Map<String, String> stepValues) implements StepsResult {
+
+			/** Only the number of requests and of values: a value can be a credential, and a log line shows a record. */
+			@Override
+			public String toString() {
+				return "Done[sent=" + sent.size() + ", stepValues=" + stepValues.size() + "]";
+			}
+
+		}
+
+		/**
+		 * A step failed, or a request has no address or a new address: the run ends with this outcome.
+		 *
+		 * @param outcome the outcome of the run
+		 */
+		record Ended(RunOutcome outcome) implements StepsResult {
+
+		}
+
 	}
 
 }

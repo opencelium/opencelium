@@ -30,6 +30,10 @@ import io.opencelium.execution.request.RequestItemNames;
  * is sent after each step that its request needs; steps without such an order keep the order of the invoker list, and
  * a cycle of step references, which the check of an invoker refuses, is cut at the step that closes it.
  * <p>
+ * A step item of a given set counts as kept: a request that names it gets the kept value and needs no step for it, so
+ * the plan has no step that only kept items need, and no path for a kept item. A step item with a {@code lifetime} also
+ * gets its lifetime: a fixed number of seconds, or the path of the number in the response of its step.
+ * <p>
  * The invoker can have many items and steps, so the search is iterative and reads each text a constant number of times.
  *
  * @param requests each request of the run in the order to send it; the last one is the request of the operation
@@ -47,11 +51,42 @@ record RunPlan(List<Planned> requests) {
 	 * @return the plan of the run
 	 */
 	static RunPlan of(Operation operation, List<Operation> steps, List<ConfigItem> config) {
-		Discovery discovery = new Discovery(steps, config);
+		return of(operation, steps, config, Set.of());
+	}
+
+	/**
+	 * @param operation the operation whose request the run sends last
+	 * @param steps     the authentication steps of the invoker, in the order of the invoker
+	 * @param config    the items of the config of the invoker
+	 * @param kept      the names of the step items whose values the run already has: a request needs no step for them
+	 * @return the plan of the run without the steps that only the kept items need
+	 */
+	static RunPlan of(Operation operation, List<Operation> steps, List<ConfigItem> config, Set<String> kept) {
+		Discovery discovery = new Discovery(steps, config, kept);
 		discovery.exploreFrom(operation.request());
 		List<Planned> requests = new ArrayList<>(discovery.inOrder(steps));
-		requests.add(new Planned(null, operation, Map.of()));
+		requests.add(new Planned(null, operation, Map.of(), Map.of()));
 		return new RunPlan(requests);
+	}
+
+	/** @return each request of the run except the last one: the authentication steps in the order to send them */
+	List<Planned> steps() {
+		return requests.subList(0, requests.size() - 1);
+	}
+
+	/** @return the request of the operation, which the run sends last */
+	Planned operation() {
+		return requests.getLast();
+	}
+
+	/**
+	 * @return the name of each step item with a lifetime that a request of the run names and that is not kept: the items
+	 *         whose values a new response of a step can give to the connector session
+	 */
+	Set<String> lifetimeItems() {
+		Set<String> names = new LinkedHashSet<>();
+		requests.forEach(planned -> names.addAll(planned.lifetimes().keySet()));
+		return names;
 	}
 
 	/**
@@ -59,18 +94,35 @@ record RunPlan(List<Planned> requests) {
 	 *
 	 * @param stepId    the ID of the authentication step; {@code null} for the request of the operation
 	 * @param operation the authentication step or the operation, with its request and its responses
-	 * @param itemPaths the path of the step reference of each step item of this step that a request of the run names, by
-	 *                  item name; empty for the request of the operation
+	 * @param itemPaths the path of the step reference of each step item of this step that a request of the run names and
+	 *                  that is not kept, by item name; empty for the request of the operation
+	 * @param lifetimes the lifetime of each step item of {@code itemPaths} that has one, by item name
 	 */
-	record Planned(String stepId, Operation operation, Map<String, InvokerPath> itemPaths) {
+	record Planned(String stepId, Operation operation, Map<String, InvokerPath> itemPaths,
+			Map<String, ItemLifetime> lifetimes) {
 
 		Planned {
 			itemPaths = Collections.unmodifiableMap(new LinkedHashMap<>(itemPaths));
+			lifetimes = Collections.unmodifiableMap(new LinkedHashMap<>(lifetimes));
 		}
 
 		/** @return each path 1 time, in the order of the items: the paths that the request client reads */
 		List<InvokerPath> valuePaths() {
 			return List.copyOf(new LinkedHashSet<>(itemPaths.values()));
+		}
+
+		/**
+		 * @return each path of a lifetime that the response gives, 1 time: the optional paths that the request client
+		 *         reads, because a response without a lifetime fails no step
+		 */
+		List<InvokerPath> lifetimePaths() {
+			Set<InvokerPath> paths = new LinkedHashSet<>();
+			lifetimes.values().forEach(lifetime -> {
+				if (lifetime instanceof ItemLifetime.FromResponse fromResponse) {
+					paths.add(fromResponse.path());
+				}
+			});
+			return List.copyOf(paths);
 		}
 
 	}
@@ -84,8 +136,14 @@ record RunPlan(List<Planned> requests) {
 
 		private final Map<String, Operation> stepsById = new HashMap<>();
 
+		/** The step items whose values the run already has. */
+		private final Set<String> kept;
+
 		/** For each needed step, by step ID in the order of discovery, the path of each of its step items that is named. */
 		private final Map<String, Map<String, InvokerPath>> itemPaths = new LinkedHashMap<>();
+
+		/** For each needed step, the lifetime of each of its named step items that has one. */
+		private final Map<String, Map<String, ItemLifetime>> lifetimes = new HashMap<>();
 
 		/** For each needed step, the IDs of the steps that its request needs. */
 		private final Map<String, Set<String>> dependencies = new HashMap<>();
@@ -93,9 +151,10 @@ record RunPlan(List<Planned> requests) {
 		/** The needed steps whose requests the search has not read yet. */
 		private final Deque<String> unexplored = new ArrayDeque<>();
 
-		Discovery(List<Operation> steps, List<ConfigItem> config) {
+		Discovery(List<Operation> steps, List<ConfigItem> config, Set<String> kept) {
 			config.forEach(item -> items.putIfAbsent(item.name(), item));
 			steps.forEach(step -> stepsById.putIfAbsent(step.id(), step));
+			this.kept = Set.copyOf(kept);
 		}
 
 		/** Finds each step that the request needs, and each step that the request of a needed step needs. */
@@ -108,14 +167,15 @@ record RunPlan(List<Planned> requests) {
 		}
 
 		/**
-		 * Notes the step items that the request names, with their steps.
+		 * Notes the step items that the request names, with their steps. A kept item needs no step, so it is no part of
+		 * the search.
 		 *
 		 * @param owner the ID of the step whose request it is; {@code null} for the request of the operation
 		 */
 		private void explore(Request request, String owner) {
 			stepItemsNamedBy(request).forEach((name, reference) -> {
 				Operation step = stepsById.get(reference.stepId());
-				if (step == null) {
+				if (step == null || kept.contains(name)) {
 					return;
 				}
 				if (!itemPaths.containsKey(step.id())) {
@@ -123,6 +183,9 @@ record RunPlan(List<Planned> requests) {
 					unexplored.add(step.id());
 				}
 				itemPaths.get(step.id()).put(name, reference.path());
+				ItemLifetime.of(items.get(name), step.id())
+					.ifPresent(lifetime -> lifetimes.computeIfAbsent(step.id(), id -> new LinkedHashMap<>())
+						.put(name, lifetime));
 				if (owner != null) {
 					dependencies.computeIfAbsent(owner, id -> new LinkedHashSet<>()).add(step.id());
 				}
@@ -183,7 +246,8 @@ record RunPlan(List<Planned> requests) {
 				}
 				else {
 					stack.pop();
-					ordered.add(new Planned(frame.id(), stepsById.get(frame.id()), itemPaths.get(frame.id())));
+					ordered.add(new Planned(frame.id(), stepsById.get(frame.id()), itemPaths.get(frame.id()),
+							lifetimes.getOrDefault(frame.id(), Map.of())));
 				}
 			}
 		}

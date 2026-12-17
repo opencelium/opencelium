@@ -68,7 +68,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code header.$.cookies} gives the name=value part of each header {@code Set-Cookie}. A value path that finds no
  * text, number, {@code true} or {@code false} gives the reason {@code NO_VALUE} with the status code. A failed request
  * gives no value, the time limit of the request also bounds the value paths, and the text of the outcome shows no
- * value.
+ * value. An optional path gives its text when it finds one, and when it finds none it gives no reason, no text, and the
+ * other texts stay.
  * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request.
  */
@@ -378,6 +379,52 @@ class RequestClientTest {
 
 		assertEquals(new RequestOutcome(null, 200, Map.of(text, token, number, "3600", yes, "true", no, "false")),
 				outcome);
+	}
+
+	/** The optional path finds a number, and its text is in the outcome with the text of the value path. */
+	@Test
+	void sendGivesTheTextOfTheOptionalPathWhenTheOptionalPathFindsAValue() {
+		String token = "Token-" + UUID.randomUUID();
+		answerJson(200, "{\"access_token\": \"" + token + "\", \"expires_in\": 3600}");
+		InvokerPath required = InvokerPath.parse("body.$.access_token");
+		InvokerPath optional = InvokerPath.parse("body.$.expires_in");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(required),
+				List.of(optional));
+
+		assertEquals(new RequestOutcome(null, 200, Map.of(required, token, optional, "3600")), outcome);
+	}
+
+	/** The optional path finds an object, null or nothing: it gives no text and no reason, and the value path stays. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("responsesWithoutAnOptionalValue")
+	void sendGivesNoReasonAndNoTextOfTheOptionalPathWhenTheOptionalPathFindsNoTextNumberOrBoolean(String form,
+			String body) {
+		answerJson(200, body);
+		InvokerPath required = InvokerPath.parse("body.$.access_token");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(required),
+				List.of(InvokerPath.parse("body.$.expires_in")));
+
+		assertEquals(new RequestOutcome(null, 200, Map.of(required, "T-1")), outcome);
+	}
+
+	static Stream<Arguments> responsesWithoutAnOptionalValue() {
+		return Stream.of(arguments("an object", "{\"access_token\": \"T-1\", \"expires_in\": {\"seconds\": 1}}"),
+				arguments("an array", "{\"access_token\": \"T-1\", \"expires_in\": [1]}"),
+				arguments("a JSON null", "{\"access_token\": \"T-1\", \"expires_in\": null}"),
+				arguments("no match", "{\"access_token\": \"T-1\"}"));
+	}
+
+	/** The value path finds nothing, so the optional path does not help: the request fails with NO_VALUE. */
+	@Test
+	void sendGivesNoValueWhenAValuePathFindsNothingAlsoWhenTheOptionalPathFindsAValue() {
+		answerJson(200, "{\"expires_in\": 3600}");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+				List.of(InvokerPath.parse("body.$.access_token")), List.of(InvokerPath.parse("body.$.expires_in")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
 	}
 
 	/** A header name in a path is not case-sensitive, and the response has no body. */

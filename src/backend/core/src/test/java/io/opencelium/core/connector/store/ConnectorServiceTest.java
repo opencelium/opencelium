@@ -1,6 +1,8 @@
 package io.opencelium.core.connector.store;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -162,6 +164,12 @@ class ConnectorServiceTest {
 	/** The secret ID of a stored value of an item that the invoker no longer has. */
 	private static final String STORED_OLD_TOKEN_ID = "stored-old-token";
 
+	/** The secret ID of the kept value {@code accessToken} of a connector session. */
+	private static final String SESSION_TOKEN_ID = "session-token";
+
+	/** The secret ID of the kept value {@code sessionId} of a connector session. */
+	private static final String SESSION_ID_ID = "session-id";
+
 	/** The entry of the conditional update of the values in the recorded writes. */
 	private static final String UPDATE = "update";
 
@@ -184,7 +192,7 @@ class ConnectorServiceTest {
 	private final RecordingSecrets secrets = new RecordingSecrets();
 
 	private final ConnectorService service = new ConnectorService(invokerItems, new ConnectorValues(), secrets,
-			connectors, users, access);
+			connectors, users, access, Clock.systemUTC());
 
 	private final String apiKey = secretValue();
 
@@ -362,7 +370,7 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsGivesRevisionMismatchWhenTheUpdateMatchesNothingAndTheConnectorIsStillThere() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
-		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(false);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(Optional.empty());
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(2)));
 		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
@@ -377,7 +385,7 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsGivesNotFoundWhenTheUpdateMatchesNothingAndTheReadAgainFindsNoConnector() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
-		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(false);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(Optional.empty());
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY)).willReturn(Optional.empty());
 
 		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30);
@@ -389,7 +397,7 @@ class ConnectorServiceTest {
 	@Test
 	void changeFieldsThrowsResourceAccessDeniedWhenTheUpdateMatchesNothingAndTheAccessLevelIsBelowEditNow() {
 		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
-		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(false);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false)).willReturn(Optional.empty());
 		given(connectors.findWithAccessByKey(OWNER.userId(), CONNECTOR_KEY))
 			.willReturn(Optional.of(storedConnector(1)));
 		given(access.require(eq(OWNER.userId()), any(), eq(AccessLevel.EDIT)))
@@ -397,6 +405,53 @@ class ConnectorServiceTest {
 
 		assertThatThrownBy(() -> service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30))
 			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+	}
+
+	/**
+	 * A test writes a connector session after the read of the change and before its update, which keeps the revision
+	 * number. The update gives the connector as it was before it, so the change deletes the secrets of that connector
+	 * session and not of an earlier read, which had none.
+	 */
+	@Test
+	void changeValuesDeletesTheSecretsOfTheConnectorSessionThatTheUpdateRemovedWhenATestWroteItAfterTheRead() {
+		aStoredConnector(OWNER, true);
+		willAnswer(call -> {
+			secrets.writes.add(UPDATE);
+			return Optional.of(withSession(connectorWith("Desk Prod", true, storedValues(), REVISION)));
+		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean(), any(), any());
+
+		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
+				valuesBody("apiKey", secretValue()), true, false, null);
+
+		assertThat(result).as("the result").isInstanceOf(ValuesChangeResult.Changed.class);
+		assertThat(secrets.writes).as("the writes in their order")
+			.containsExactly(storeOf(1), UPDATE, deleteOf(STORED_API_KEY_ID), deleteOf(SESSION_TOKEN_ID),
+					deleteOf(SESSION_ID_ID));
+	}
+
+	@Test
+	void changeFieldsDeletesTheSecretsOfTheConnectorSessionThatTheUpdateRemovedWhenTheTimeLimitChanges() {
+		ConnectorFields fields = new ConnectorFields("Desk Prod", null, 45);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, true))
+			.willReturn(Optional.of(withSession(storedConnector(1))));
+
+		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30);
+
+		assertThat(result).as("the result").isEqualTo(new FieldsChangeResult.Changed(2, true));
+		assertThat(secrets.writes).as("the writes").containsExactly(deleteOf(SESSION_TOKEN_ID), deleteOf(SESSION_ID_ID));
+	}
+
+	/** The update keeps the connector session when the time limit stays, so core deletes no secret of it. */
+	@Test
+	void changeFieldsDeletesNoSecretOfTheConnectorSessionWhenTheTimeLimitStays() {
+		ConnectorFields fields = new ConnectorFields("Desk Test", null, 30);
+		given(connectors.updateFields(OWNER.userId(), CONNECTOR_KEY, 1, fields, false))
+			.willReturn(Optional.of(withSession(storedConnector(1))));
+
+		FieldsChangeResult result = service.changeFields(OWNER, CONNECTOR_KEY, 1, fields, 30);
+
+		assertThat(result).as("the result").isEqualTo(new FieldsChangeResult.Changed(2, false));
+		assertThat(secrets.writes).as("the writes").isEmpty();
 	}
 
 	@Test
@@ -1126,13 +1181,16 @@ class ConnectorServiceTest {
 		updatesMatch(true);
 	}
 
-	/** Each conditional update of the values is 1 recorded write, after the secret writes before it. */
+	/**
+	 * Each conditional update of the values is 1 recorded write, after the secret writes before it. An update that
+	 * matches gives the connector as it was before it: the stored connector without a connector session.
+	 */
 	private void updatesMatch(boolean matches) {
 		willAnswer(call -> {
 			secrets.writes.add(UPDATE);
 			updates.add(new Update(call.getArgument(0), call.getArgument(1), call.<Long>getArgument(2),
 					call.<List<StoredValue>>getArgument(3), call.<Boolean>getArgument(4)));
-			return matches;
+			return matches ? Optional.of(storedConnector(REVISION)) : Optional.empty();
 		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean(), any(), any());
 	}
 
@@ -1208,6 +1266,18 @@ class ConnectorServiceTest {
 	private record Update(String userId, String key, long revision, List<StoredValue> values,
 			boolean tlsCertificateCheck) {
 
+	}
+
+	/** The connector with a connector session of 2 kept values, whose secrets are {@code SESSION_*_ID}. */
+	private static ConnectorDocument withSession(ConnectorDocument connector) {
+		Instant end = Instant.parse("2026-12-17T11:00:00Z");
+		ConnectorDocument.StoredSession session = new ConnectorDocument.StoredSession(5,
+				List.of(new ConnectorDocument.StoredKept("accessToken", SESSION_TOKEN_ID, end),
+						new ConnectorDocument.StoredKept("sessionId", SESSION_ID_ID, end)));
+		return new ConnectorDocument(connector.id(), connector.tenantId(), connector.owner(), connector.name(),
+				connector.nameKey(), connector.description(), connector.invoker(), connector.timeoutSeconds(),
+				connector.tlsCertificateCheck(), connector.proxy(), connector.values(), connector.addresses(),
+				connector.test(), session, connector.acl(), connector.revision());
 	}
 
 	/** A stored connector of the owner without values and without ACL entries. */

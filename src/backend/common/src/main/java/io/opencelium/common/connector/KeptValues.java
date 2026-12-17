@@ -1,0 +1,120 @@
+package io.opencelium.common.connector;
+
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The values of step items that 1 connector keeps between its requests: the connector session. A value of a step item
+ * with a lifetime is kept until the end of that lifetime, and a request that finds a valid kept value sends no
+ * authentication step for it.
+ * <p>
+ * The object is for 1 connector, so a caller that has the object needs no key of the connector. The caller of a request
+ * gives it to the code that sends the authentication steps, because that code runs in the engine, which has no
+ * database and no secret storage: the implementation of the application that keeps the values gives the object, and
+ * an application without such an implementation uses {@link #none()}. The implementation is called on the thread of the
+ * caller, so it keeps the context of that thread, for example the current tenant.
+ * <p>
+ * A kept value never stays without the outcome of the request that uses it. When the steps end without an outcome, the
+ * send calls {@link Keep#drop()}, and nothing is kept. When the request after the steps gives no outcome, the code that
+ * sent the steps calls {@link #end()}.
+ */
+public interface KeptValues {
+
+	/**
+	 * Gives the valid kept values of the named items to the send, and keeps the values that the send gives to its
+	 * {@link Keep}. The send is the only code that sends the authentication steps of the request, so an implementation
+	 * can let 1 send at a time run for 1 connector, and a send that starts later finds the values that the earlier send
+	 * kept. The request that follows the steps is not part of the send, so no request waits for its response inside
+	 * this call.
+	 *
+	 * @param items the names of the step items with a lifetime that the request can use; the implementation gives no
+	 *              value of another item
+	 * @param send  sends the authentication steps that the valid kept values do not make unnecessary
+	 * @param <T>   what the send gives back
+	 * @return what the send gives back, after the implementation kept the values that the send gave to its
+	 *         {@link Keep}, also when a later step of the send failed, because a step that succeeded gave a valid
+	 *         value. The implementation keeps nothing when the send called {@link Keep#drop()} and when it throws an
+	 *         exception; the exception then goes on.
+	 */
+	<T> T use(Set<String> items, Send<T> send);
+
+	/**
+	 * Ends the values that the last call of {@link #use} kept, when the request that follows the steps gives no outcome:
+	 * the request has no address, or its send fails with an exception. The implementation removes the connector session
+	 * that this call of {@link #use} wrote and its secrets, only while that connector session is still the stored one; a
+	 * connector session that another writer wrote since stays as it is. It does nothing when the last call kept no value
+	 * and when {@link #use} was not called.
+	 */
+	void end();
+
+	/**
+	 * Gives no kept value and keeps none, for an application without an implementation of the kept values: the send
+	 * runs at once and each value that it gives is dropped.
+	 *
+	 * @return the object that gives and keeps nothing
+	 */
+	static KeptValues none() {
+		return new KeptValues() {
+
+			@Override
+			public <T> T use(Set<String> items, Send<T> send) {
+				return send.send(Map.of(), new Keep() {
+
+					@Override
+					public void value(String item, String value, int lifetimeSeconds) {
+					}
+
+					@Override
+					public void drop() {
+					}
+
+				});
+			}
+
+			@Override
+			public void end() {
+			}
+
+		};
+	}
+
+	/**
+	 * The code that sends the authentication steps of a request.
+	 *
+	 * @param <T> what the send gives back to its caller
+	 */
+	@FunctionalInterface
+	interface Send<T> {
+
+		/**
+		 * @param kept the valid kept values by item name; only items that {@link KeptValues#use} named
+		 * @param keep takes each value that a sent step gave to an item with a lifetime
+		 * @return what the caller of {@link KeptValues#use} gets
+		 */
+		T send(Map<String, String> kept, Keep keep);
+
+	}
+
+	/** Takes the values that a sent step gave, for the implementation to keep. */
+	interface Keep {
+
+		/**
+		 * Takes a value. The send calls it as soon as the full response of the step is there, because the lifetime of the
+		 * value starts at that time. A call after {@link #drop()} changes nothing.
+		 *
+		 * @param item            the name of the step item
+		 * @param value           the value that the response of the step gave to the item
+		 * @param lifetimeSeconds the number of seconds from now that the value stays valid, from 1 to 2147483647
+		 */
+		void value(String item, String value, int lifetimeSeconds);
+
+		/**
+		 * Drops each value that the send gave until now, and each value that it gives later: the send calls it when its
+		 * steps end without an outcome of the request, for example when a step value moves the address of a later
+		 * request, so that no request sends and no result exists for the values.
+		 */
+		void drop();
+
+	}
+
+}

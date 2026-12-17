@@ -15,8 +15,8 @@ import io.opencelium.common.invoker.Operation;
  *
  * @param items          the items of the config in the order of the invoker, each without a default value
  * @param config         the same items in the form of the invoker format, in the same order: the name and the access of
- *                       each item, and for a private item also its {@code encode} and its text, the rule for its
- *                       value; no other field has a value
+ *                       each item, and for a private item also its {@code encode}, its {@code lifetime} and its
+ *                       text, the rule for its value; no other field has a value
  * @param authentication the authentication steps in the order of the invoker; empty when the invoker has none
  * @param test           the test operation, with its request and its responses; {@code null} when the invoker has no
  *                       test operation

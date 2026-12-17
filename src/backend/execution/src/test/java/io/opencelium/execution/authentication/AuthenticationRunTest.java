@@ -3,6 +3,7 @@ package io.opencelium.execution.authentication;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import io.opencelium.common.connector.KeptValues;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Header;
@@ -50,7 +52,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -71,6 +76,15 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * step ID, its reason and its status code, and the failed step is the last one; when each step succeeds, the request
  * of the operation is the last one, without a step ID. Each request of the run goes through the proxy of the
  * connector with the proxy username and the proxy password.
+ * <p>
+ * A step item with a {@code lifetime} can have a kept value. The run asks the kept values only for the step items with a
+ * lifetime that a request of the run names, and only after the comparison of the addresses. A valid kept value gives
+ * the request its value and the run sends no step for it. After the response of a step, the run gives the value of each
+ * of its step items with a lifetime to the kept values, with the number of seconds of the invoker or the number that the
+ * response gives; a response without a whole number from 1 to 2147483647 gives no lifetime and fails no step, and a
+ * failed step gives no value. A value never stays without the outcome of its request: when a step value moves the
+ * address of a later step, the run drops the values, and when the request of the operation has no address or fails
+ * with an exception, the run ends the values that the steps kept, and not when that request has an outcome.
  * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request in the
  * order of arrival. The connector has the public value {@code url}, the URL of the external system, the protected value
@@ -424,6 +438,226 @@ class AuthenticationRunTest {
 		}
 	}
 
+	@Test
+	void runSendsNoStepAndUsesTheKeptValueWhenTheKeptValuesGiveTheValueOfTheStepItemWithALifetime() {
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("accessToken", "Kept-" + UUID.randomUUID()));
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of("GET " + STATUS_PATH), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals("Bearer " + keptValues.valid.get("accessToken"),
+				headerAt(STATUS_PATH, "Authorization"), "the header Authorization of the operation"),
+				() -> assertEquals(List.of(Set.of("accessToken")), keptValues.asked, "the items that the run asked for"),
+				() -> assertEquals(Map.of(), keptValues.kept, "the values that the run gave to the kept values"));
+	}
+
+	@Test
+	void runGivesTheValueAndTheLifetimeOfTheInvokerToTheKeptValuesWhenTheStepGivesAValueToAStepItemWithALifetime() {
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertAll(() -> assertEquals(Map.of("accessToken", token), keptValues.kept, "the values given to be kept"),
+				() -> assertEquals(Map.of("accessToken", 3600), keptValues.lifetimes, "the lifetimes in seconds"));
+	}
+
+	/** The lifetime is the step reference {@code {#login.body.$.expires_in}}, and the response gives the number. */
+	@Test
+	void runGivesTheLifetimeOfTheResponseToTheKeptValuesWhenTheLifetimeIsAStepReference() {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"" + token + "\"", "120"));
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), "{#login.body.$.expires_in}"), connector(), keptValues);
+
+		assertAll(() -> assertEquals(Map.of("accessToken", token), keptValues.kept, "the values given to be kept"),
+				() -> assertEquals(Map.of("accessToken", 120), keptValues.lifetimes, "the lifetimes in seconds"));
+	}
+
+	/** The step succeeds, the operation gets the value, and the kept values get nothing. */
+	@ParameterizedTest(name = "expires_in {0}")
+	@MethodSource("bodiesWithoutALifetime")
+	void runGivesNothingToTheKeptValuesAndFailsNoStepWhenTheResponseGivesNoWholeNumberAtThePathOfTheLifetime(
+			String form, String expiresIn) {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"" + token + "\"", expiresIn));
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), "{#login.body.$.expires_in}"), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertAll(() -> assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
+				"the header Authorization of the operation"),
+				() -> assertEquals(Map.of(), keptValues.kept, "the values given to be kept"));
+	}
+
+	/** Each argument: a description, and the JSON text of {@code expires_in}, or {@code null} without the field. */
+	static Stream<Arguments> bodiesWithoutALifetime() {
+		return Stream.of(arguments("0", "0"), arguments("-1", "-1"), arguments("2147483648", "2147483648"),
+				arguments("1.5", "1.5"), arguments("a text", "\"soon\""), arguments("null", "null"),
+				arguments("not in the body", null));
+	}
+
+	@Test
+	void runAsksTheKeptValuesForNoItemAndGivesNothingWhenNoStepItemHasALifetime() {
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("accessToken", "Kept-" + UUID.randomUUID()));
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()), configOf(List.of(login())),
+				connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertAll(() -> assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
+				"the header Authorization of the operation"),
+				() -> assertEquals(List.of(), keptValues.asked, "the items that the run asked for"),
+				() -> assertEquals(Map.of(), keptValues.kept, "the values given to be kept"));
+	}
+
+	@Test
+	void runGivesNothingToTheKeptValuesWhenTheStepFails() {
+		answerJson(TOKEN_PATH, 200, "{\"error\": \"denied\", \"access_token\": \"" + token + "\"}");
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", Reason.ERROR_CONDITION, 200))), outcome);
+		assertEquals(Map.of(), keptValues.kept, "the values given to be kept");
+	}
+
+	/** The step {@code login} is sent to the new address, so the run asks for no kept value and sends no request. */
+	@Test
+	void runAsksNoKeptValueAndSendsNoRequestWhenANeededRequestHasANewAddress() {
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login(localhostUrl() + TOKEN_PATH)),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertInstanceOf(RunOutcome.NewAddress.class, outcome);
+		assertAll(() -> assertEquals(List.of(), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(List.of(), keptValues.asked, "the items that the run asked for"),
+				() -> assertEquals(0, protectedValues.calls(), "the reads of the protected values"));
+	}
+
+	/**
+	 * The step {@code session} gives {@code sessionId}, which has a lifetime, and the URL of the step {@code exchange}
+	 * has it in the user information: the address of that URL is accepted before the step. The value moves the host, so
+	 * the run sends no request of {@code exchange}, gives no outcome of the test, and drops the value.
+	 */
+	@Test
+	void runDropsTheValuesAndGivesNoAddressWhenAStepValueMovesTheAddressOfALaterStep() {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"localhost:" + externalSystem.port() + "/moved?\"}");
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+		Operation exchange = new Operation("exchange", null, null, new Request("POST",
+				"http://{sessionId}@127.0.0.1:" + externalSystem.port() + TOKEN_PATH, List.of(), List.of(), null), null,
+				OK);
+		List<Operation> steps = List.of(exchange, session());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
+				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.NoAddress(), outcome);
+		assertAll(() -> assertEquals(List.of("POST " + LOGIN_PATH), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(Map.of("sessionId", "localhost:" + externalSystem.port() + "/moved?"),
+						keptValues.given, "the values that the step gave"),
+				() -> assertTrue(keptValues.dropped, "the values are dropped"),
+				() -> assertEquals(Map.of(), keptValues.kept, "the values that stay"),
+				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
+	}
+
+	/** The step values stay when a step fails: the failed step is the outcome of the run. */
+	@Test
+	void runDropsNothingWhenALaterStepFails() {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"Session-" + UUID.randomUUID() + "\"}");
+		answerJson(TOKEN_PATH, 401, "{}");
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+		List<Operation> steps = List.of(exchange(), session());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
+				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("session", null, 200),
+				new SentRequest("exchange", Reason.STATUS_CODE, 401))), outcome);
+		assertAll(() -> assertFalse(keptValues.dropped, "the values are dropped"),
+				() -> assertEquals(Set.of("sessionId"), keptValues.kept.keySet(), "the values that stay"),
+				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
+	}
+
+	/**
+	 * The step item is in the user information of the URL of the operation, as in the test of the address that a step
+	 * value moves. The steps kept the value, and the operation has no address, so the run ends that value.
+	 */
+	@Test
+	void runEndsTheKeptValuesAndGivesNoAddressWhenAStepValueMovesTheAddressOfTheOperationUrl() {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"localhost:" + externalSystem.port() + "/moved?\""));
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+		Operation operation = new Operation("getStatus", "Get the status", null,
+				new Request("GET", "http://{accessToken}@127.0.0.1:" + externalSystem.port() + STATUS_PATH, List.of(),
+						List.of(), null),
+				null, OK);
+
+		RunOutcome outcome = run.run(operation, List.of(login()), configWithLifetime(List.of(login()), 3600),
+				connector(), keptValues);
+
+		assertEquals(new RunOutcome.NoAddress(), outcome);
+		assertAll(() -> assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertFalse(keptValues.dropped, "the values are dropped"),
+				() -> assertEquals(1, keptValues.ends, "the calls to end the values"));
+	}
+
+	/** The token has a line break, so the request client refuses the header of the operation before it sends it. */
+	@Test
+	void runEndsTheKeptValuesAndThrowsWhenTheRequestClientRefusesTheHeaderOfTheOperation() {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"Token-1\\nX-Injected: 1\""));
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		assertThrows(IllegalStateException.class,
+				() -> run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+						configWithLifetime(List.of(login()), 3600), connector(), keptValues));
+
+		assertAll(() -> assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(1, keptValues.ends, "the calls to end the values"));
+	}
+
+	/** The operation has an outcome, also a failed one, so the values stay. */
+	@ParameterizedTest(name = "the status code {0}")
+	@MethodSource("statusCodesOfTheOperation")
+	void runEndsNoValueWhenTheOperationHasAnOutcome(int statusCode) {
+		answerTheToken();
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(statusCode)));
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		run.run(getStatus("Bearer {accessToken}"), List.of(login()), configWithLifetime(List.of(login()), 3600),
+				connector(), keptValues);
+
+		assertAll(() -> assertEquals(Map.of("accessToken", token), keptValues.kept, "the values that stay"),
+				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
+	}
+
+	static Stream<Arguments> statusCodesOfTheOperation() {
+		return Stream.of(arguments(200), arguments(401), arguments(500));
+	}
+
 	/** The run of the operation and the steps, with the config of {@link #configOf(List)}. */
 	private RunOutcome runOf(Operation operation, List<Operation> steps, ConnectorParts connector) {
 		return run.run(operation, steps, configOf(steps), connector);
@@ -453,6 +687,19 @@ class AuthenticationRunTest {
 				List.of(item("url", "public"), item("clientSecret", "protected"), computed("stepHost", "127.0.0.1")));
 		steps.forEach(step -> config.addAll(itemsOfEachStep.get(step.id())));
 		return config;
+	}
+
+	/** The config of {@link #configOf(List)} with the lifetime on the step item {@code accessToken}. */
+	private static List<ConfigItem> configWithLifetime(List<Operation> steps, Object lifetime) {
+		return configWithLifetime(steps, "accessToken", lifetime);
+	}
+
+	/** The config of {@link #configOf(List)} with the lifetime on the step item. */
+	private static List<ConfigItem> configWithLifetime(List<Operation> steps, String stepItem, Object lifetime) {
+		return configOf(steps).stream()
+			.map(item -> item.name().equals(stepItem)
+					? new ConfigItem(stepItem, "private", null, null, lifetime, item.value()) : item)
+			.toList();
 	}
 
 	/** The connector with the URL of the external system, its accepted address and no proxy. */
@@ -520,6 +767,12 @@ class AuthenticationRunTest {
 		return "{\"access_token\": " + accessToken + ", \"token_type\": \"Bearer\", \"host\": \"127.0.0.1\"}";
 	}
 
+	/** The body of the token endpoint with the field {@code expires_in}; a Java {@code null} gives no such field. */
+	private static String tokenBody(String accessToken, String expiresIn) {
+		String body = tokenBody(accessToken);
+		return expiresIn == null ? body : body.substring(0, body.length() - 1) + ", \"expires_in\": " + expiresIn + "}";
+	}
+
 	/** The operation gets the status code 200 without a body. */
 	private static void answerTheStatus() {
 		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)));
@@ -585,6 +838,65 @@ class AuthenticationRunTest {
 
 		int calls() {
 			return calls;
+		}
+
+	}
+
+	/**
+	 * The kept values of a test: the valid values that it gives, the items that the run asked for, the values that the
+	 * run gave and the lifetimes of them, whether the run dropped the values, and the number of calls to end them. A drop
+	 * removes the values that the object holds, as an implementation does.
+	 */
+	private static final class FakeKeptValues implements KeptValues {
+
+		private final Map<String, String> valid;
+
+		private final List<Set<String>> asked = new ArrayList<>();
+
+		/** The values that the run gave to be kept and that the object still holds. */
+		private final Map<String, String> kept = new LinkedHashMap<>();
+
+		/** Each value that the run gave, also a value that a drop removed. */
+		private final Map<String, String> given = new LinkedHashMap<>();
+
+		private final Map<String, Integer> lifetimes = new LinkedHashMap<>();
+
+		private boolean dropped;
+
+		private int ends;
+
+		FakeKeptValues(Map<String, String> valid) {
+			this.valid = valid;
+		}
+
+		@Override
+		public <T> T use(Set<String> items, Send<T> send) {
+			asked.add(items);
+			Map<String, String> offered = new LinkedHashMap<>(valid);
+			offered.keySet().retainAll(items);
+			return send.send(offered, new Keep() {
+
+				@Override
+				public void value(String item, String value, int lifetimeSeconds) {
+					given.put(item, value);
+					lifetimes.put(item, lifetimeSeconds);
+					if (!dropped) {
+						kept.put(item, value);
+					}
+				}
+
+				@Override
+				public void drop() {
+					dropped = true;
+					kept.clear();
+				}
+
+			});
+		}
+
+		@Override
+		public void end() {
+			ends++;
 		}
 
 	}
