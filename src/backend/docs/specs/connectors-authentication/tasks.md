@@ -22,7 +22,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Use the connector of task 3 with an active session. 2. Set WireMock to give 401 to the old token. 3. Test the connector. 4. WireMock shows 1 new token request and 2 test requests.
 - **Size:** approximately 220 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(connectors): give the messages and the steps of a connector test
 - **Criteria:** CAU-08, CAU-09

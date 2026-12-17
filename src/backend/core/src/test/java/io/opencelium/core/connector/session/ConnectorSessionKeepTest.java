@@ -40,7 +40,8 @@ import static org.mockito.Mockito.verify;
  * that the last call stored, once, and does nothing when that call stored nothing, when the write stored nothing, and when
  * {@code use} was not called.
  * <p>
- * The connector storage and the connector as the test read it are mocks.
+ * The connector storage and the connector as the test read it are mocks. The connector storage gives the same connector
+ * session to each read of the stored connector session as the read of the connector at the start of the test.
  */
 class ConnectorSessionKeepTest {
 
@@ -63,6 +64,7 @@ class ConnectorSessionKeepTest {
 	{
 		given(connector.key()).willReturn("connector-1");
 		given(connector.session()).willReturn(keptSession);
+		given(sessions.readSession(any(), any())).willReturn(Optional.of(keptSession));
 	}
 
 	@Test

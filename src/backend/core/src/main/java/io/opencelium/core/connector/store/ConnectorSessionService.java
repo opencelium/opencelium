@@ -118,6 +118,20 @@ public final class ConnectorSessionService {
 	}
 
 	/**
+	 * Reads the connector session of the connector as it is stored now, for a test that must find the values that
+	 * another test of the connector kept after this test read the connector.
+	 *
+	 * @param sender the OpenCelium user who tests the connector
+	 * @param tested the connector as {@link ConnectorService#readForTest} gave it to the test
+	 * @return the stored connector session with its reader of the kept values; nothing when no connector of the current
+	 *         tenant has the key, the sender has no access level of at least {@code execute} on it now, or its revision
+	 *         number is no longer the one that the test read
+	 */
+	public Optional<KeptSession> readSession(UserPrincipal sender, ConnectorForTest tested) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
+	/**
 	 * Ends the connector session that {@link #keep} stored: removes it from the connector and deletes its secrets, only
 	 * while it is still the stored one.
 	 *

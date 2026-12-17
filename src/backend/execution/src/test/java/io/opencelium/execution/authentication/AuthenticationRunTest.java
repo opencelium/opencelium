@@ -46,6 +46,7 @@ import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -85,6 +86,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * failed step gives no value. A value never stays without the outcome of its request: when a step value moves the
  * address of a later step, the run drops the values, and when the request of the operation has no address or fails
  * with an exception, the run ends the values that the steps kept, and not when that request has an outcome.
+ * <p>
+ * A request that names a kept value, directly or through a computed item, and gets the status code 401 ends the kept
+ * values. The run then asks the kept values again, sends the steps that they no longer make unnecessary, and sends the
+ * requests again, 1 time for each run. The outcome lists the requests of the first attempt, with the request that got
+ * 401, and then the requests of the repeat. A second 401 gives no further repeat, and neither the status code 403 nor
+ * 401 for a value of a step of the run gives one.
  * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request in the
  * order of arrival. The connector has the public value {@code url}, the URL of the external system, the protected value
@@ -658,6 +665,147 @@ class AuthenticationRunTest {
 		return Stream.of(arguments(200), arguments(401), arguments(500));
 	}
 
+	/**
+	 * The external system refuses the kept token with 401 and accepts the token of the step. The run ends the kept
+	 * values, sends the step that the kept value made unnecessary, and sends the operation again with the new token.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("authorizationsWithTheStepItem")
+	void runEndsTheKeptValuesAndSendsTheStepAndTheOperationAgainWhenTheOperationGets401WithAKeptValue(String form,
+			String authorization) {
+		String keptToken = "Kept-" + UUID.randomUUID();
+		answerTheToken();
+		answerTheStatus();
+		refuseTheStatusWith401For("Bearer " + keptToken);
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("accessToken", keptToken));
+
+		RunOutcome outcome = run.run(getStatus(authorization), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 401),
+				new SentRequest("login", null, 200), new SentRequest(null, null, 200))), outcome);
+		assertAll(
+				() -> assertEquals(List.of("GET " + STATUS_PATH, "POST " + TOKEN_PATH, "GET " + STATUS_PATH),
+						requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(List.of("Bearer " + keptToken, "Bearer " + token),
+						headersAt(STATUS_PATH, "Authorization"), "the header Authorization of the 2 operation requests"),
+				() -> assertEquals(1, keptValues.ends, "the calls to end the values"),
+				() -> assertEquals(Map.of("accessToken", token), keptValues.kept, "the values that stay"));
+	}
+
+	/** Each argument: a description, and the header {@code Authorization} of the operation. */
+	static Stream<Arguments> authorizationsWithTheStepItem() {
+		return Stream.of(arguments("the operation names the step item", "Bearer {accessToken}"),
+				arguments("the operation names the step item through a computed item", "{bearer}"));
+	}
+
+	/**
+	 * The step {@code exchange} sends the kept value of {@code sessionId}, which has a lifetime, and the external system
+	 * refuses it with 401. The run ends the kept values, sends the step {@code session} that the kept value made
+	 * unnecessary, then {@code exchange} with the new session, and then the operation.
+	 */
+	@Test
+	void runEndsTheKeptValuesAndSendsTheStepsAgainWhenAStepGets401WithAKeptValue() {
+		String keptSession = "Kept-" + UUID.randomUUID();
+		String newSession = "Session-" + UUID.randomUUID();
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"" + newSession + "\"}");
+		answerTheToken();
+		externalSystem.stubFor(post(urlPathEqualTo(TOKEN_PATH)).withHeader("X-Session", equalTo(keptSession))
+			.willReturn(aResponse().withStatus(401)));
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("sessionId", keptSession));
+		List<Operation> steps = List.of(exchange(), session());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
+				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("exchange", Reason.STATUS_CODE, 401),
+				new SentRequest("session", null, 200), new SentRequest("exchange", null, 200),
+				new SentRequest(null, null, 200))), outcome);
+		assertAll(
+				() -> assertEquals(List.of("POST " + TOKEN_PATH, "POST " + LOGIN_PATH, "POST " + TOKEN_PATH,
+						"GET " + STATUS_PATH), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(List.of(keptSession, newSession), headersAt(TOKEN_PATH, "X-Session"),
+						"the header X-Session of the 2 requests of the step exchange"),
+				() -> assertEquals(List.of("Bearer " + token), headersAt(STATUS_PATH, "Authorization"),
+						"the header Authorization of the operation"),
+				() -> assertEquals(1, keptValues.ends, "the calls to end the values"));
+	}
+
+	/** The external system refuses each token with 401, also the token of the step that the repeat sends. */
+	@Test
+	void runSendsTheOperationNoThirdTimeWhenTheRepeatWithTheTokenOfTheStepGets401Again() {
+		String keptToken = "Kept-" + UUID.randomUUID();
+		answerTheToken();
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(401)));
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("accessToken", keptToken));
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 401),
+				new SentRequest("login", null, 200), new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertAll(
+				() -> assertEquals(List.of("GET " + STATUS_PATH, "POST " + TOKEN_PATH, "GET " + STATUS_PATH),
+						requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(1, keptValues.ends, "the calls to end the values"));
+	}
+
+	/**
+	 * After the end, the kept values give a kept token again, as when another test kept it in the meantime, and the
+	 * external system refuses it with 401 again. The run repeats 1 time for each run, so it sends the operation no third
+	 * time.
+	 */
+	@Test
+	void runSendsTheOperationNoThirdTimeWhenTheRepeatGets401AgainWithAKeptValue() {
+		String keptToken = "Kept-" + UUID.randomUUID();
+		answerTheToken();
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(401)));
+		FakeKeptValues keptValues = FakeKeptValues.withValuesOfAnotherTest(Map.of("accessToken", keptToken));
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 401),
+				new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of("GET " + STATUS_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem(),
+				"the requests");
+	}
+
+	/** The status code 403 is no reason to send the steps again: the run sends no request after it. */
+	@Test
+	void runEndsNoValueAndSendsNoRepeatWhenTheOperationGets403WithAKeptValue() {
+		String keptToken = "Kept-" + UUID.randomUUID();
+		answerTheToken();
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(403)));
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("accessToken", keptToken));
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 403))), outcome);
+		assertAll(() -> assertEquals(List.of("GET " + STATUS_PATH), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
+	}
+
+	/** The operation used the token of the step of this run, not a kept value, so 401 gives no repeat. */
+	@Test
+	void runEndsNoValueAndSendsNoRepeatWhenTheOperationGets401WithTheValueOfAStepOfTheRun() {
+		answerTheToken();
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(401)));
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(new RunOutcome.Sent(
+				List.of(new SentRequest("login", null, 200), new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertAll(
+				() -> assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem(),
+						"the requests"),
+				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
+	}
+
 	/** The run of the operation and the steps, with the config of {@link #configOf(List)}. */
 	private RunOutcome runOf(Operation operation, List<Operation> steps, ConnectorParts connector) {
 		return run.run(operation, steps, configOf(steps), connector);
@@ -794,6 +942,19 @@ class AuthenticationRunTest {
 			.toList();
 	}
 
+	/** The operation gets the status code 401 when its header {@code Authorization} has the value. */
+	private static void refuseTheStatusWith401For(String authorization) {
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).withHeader("Authorization", equalTo(authorization))
+			.willReturn(aResponse().withStatus(401)));
+	}
+
+	/** The value of the header in each request to the path at the external system, in the order of arrival. */
+	private static List<String> headersAt(String path, String name) {
+		return externalSystem.findAll(anyRequestedFor(urlPathEqualTo(path))).stream()
+			.map(request -> request.getHeader(name))
+			.toList();
+	}
+
 	/** The value of the header in the 1 request to the path that the external system got. */
 	private static String headerAt(String path, String name) {
 		List<LoggedRequest> requests = externalSystem.findAll(anyRequestedFor(urlPathEqualTo(path)));
@@ -845,11 +1006,17 @@ class AuthenticationRunTest {
 	/**
 	 * The kept values of a test: the valid values that it gives, the items that the run asked for, the values that the
 	 * run gave and the lifetimes of them, whether the run dropped the values, and the number of calls to end them. A drop
-	 * removes the values that the object holds, as an implementation does.
+	 * removes the values that the object holds, as an implementation does. An end removes the connector session, so the
+	 * object then gives no valid value and holds no value, as an implementation does; the object of
+	 * {@link #withValuesOfAnotherTest(Map)} gives the valid values again after an end, as when another test kept the same
+	 * values in the meantime.
 	 */
 	private static final class FakeKeptValues implements KeptValues {
 
-		private final Map<String, String> valid;
+		private final Map<String, String> valid = new LinkedHashMap<>();
+
+		/** {@code true} when an end removes the valid values. */
+		private final boolean endRemovesTheValidValues;
 
 		private final List<Set<String>> asked = new ArrayList<>();
 
@@ -866,7 +1033,17 @@ class AuthenticationRunTest {
 		private int ends;
 
 		FakeKeptValues(Map<String, String> valid) {
-			this.valid = valid;
+			this(valid, true);
+		}
+
+		private FakeKeptValues(Map<String, String> valid, boolean endRemovesTheValidValues) {
+			this.valid.putAll(valid);
+			this.endRemovesTheValidValues = endRemovesTheValidValues;
+		}
+
+		/** The kept values that give the valid values again after an end: another test kept them in the meantime. */
+		static FakeKeptValues withValuesOfAnotherTest(Map<String, String> valid) {
+			return new FakeKeptValues(valid, false);
 		}
 
 		@Override
@@ -897,6 +1074,10 @@ class AuthenticationRunTest {
 		@Override
 		public void end() {
 			ends++;
+			kept.clear();
+			if (endRemovesTheValidValues) {
+				valid.clear();
+			}
 		}
 
 	}
