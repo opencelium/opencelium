@@ -21,8 +21,14 @@ public enum TestReason {
 	/** The response body is larger than the limit of the size of a response body. */
 	TOO_LARGE("too-large"),
 
-	/** An error condition of the test operation applies. */
-	ERROR_CONDITION("error-condition");
+	/** An error condition of the test operation or of an authentication step applies. */
+	ERROR_CONDITION("error-condition"),
+
+	/**
+	 * The path of a step reference finds no text, number, {@code true} or {@code false} in the response of its
+	 * authentication step.
+	 */
+	NO_VALUE("no-value");
 
 	private final String text;
 

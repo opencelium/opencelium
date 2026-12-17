@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -56,6 +57,8 @@ import org.springframework.web.client.RestClientException;
 
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.path.PathSource;
 import io.opencelium.execution.path.PathTimeLimitException;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.path.ResponsePath;
@@ -87,9 +90,17 @@ import io.opencelium.execution.path.ResponsePath;
  * <p>
  * The client keeps the body of a {@code 2XX} response, up to the size limit, only when an error condition of the
  * response of the operation that applies to the status code reads the body: it has a path {@code body.$} or a
- * {@code contains} without a path. The client decodes the kept body with the charset of the header
- * {@code Content-Type}, else with UTF-8. Without such an error condition it keeps no byte of the body. An error
- * condition that reads only the headers needs no body.
+ * {@code contains} without a path, or when a value path of the caller reads the body. The client decodes the kept body
+ * with the charset of the header {@code Content-Type}, else with UTF-8. Without such an error condition and without
+ * such a value path it keeps no byte of the body. An error condition or a value path that reads only the headers needs
+ * no body.
+ * <p>
+ * A caller can ask for the text of value paths, for example the paths of the step references of an authentication step.
+ * The client reads them after the error conditions, only for a {@code 2XX} response with a complete body to which no
+ * error condition applies, with the time limit of the request and the memory limit of a path. The text of a path is the
+ * first value that it finds that is a text, a number, {@code true} or {@code false}, or the cookies of
+ * {@code header.$.cookies}. A path that finds no such value gives {@link RequestOutcome.Reason#NO_VALUE}. No body and no
+ * header leaves the client: the texts of the value paths are the only parts of a response that the outcome holds.
  * <p>
  * The reason follows the first row of the order of {@link RequestOutcome.Reason} that applies. Thus the status code of
  * a response outside {@code 2XX} gives {@link RequestOutcome.Reason#STATUS_CODE} before a slow body and before a large
@@ -233,7 +244,7 @@ public final class RequestClient implements AutoCloseable {
 	 *                               message has no part of the request
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses) {
-		return execute(request, limits, responses, null);
+		return send(request, limits, responses, List.of());
 	}
 
 	/**
@@ -258,17 +269,60 @@ public final class RequestClient implements AutoCloseable {
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			RequestProxy proxy) {
+		return send(request, limits, responses, proxy, List.of());
+	}
+
+	/**
+	 * Sends the request as {@link #send(PreparedRequest, RequestLimits, List)} does, and gives the text that each value
+	 * path finds in a {@code 2XX} response whose body came in full and to which no error condition applies. The client
+	 * keeps the body for a value path {@code body.$}, also without an error condition that reads it. It evaluates the
+	 * value paths after the error conditions, with the time limit of the request and the memory limit of a path. A
+	 * number, {@code true} and {@code false} give their JSON text.
+	 *
+	 * @param request    the prepared request
+	 * @param limits     the limits of the request
+	 * @param responses  the responses of the operation, each with its error conditions
+	 * @param valuePaths the paths whose texts the caller needs, for example the paths of the step references of an
+	 *                   authentication step
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)} with the text of each value path; the
+	 *         reason {@link RequestOutcome.Reason#NO_VALUE} with the status code when a value path finds no text,
+	 *         number, {@code true} or {@code false}; no value for a failed request
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			List<InvokerPath> valuePaths) {
+		return execute(request, limits, responses, null, valuePaths);
+	}
+
+	/**
+	 * Sends the request through the proxy as {@link #send(PreparedRequest, RequestLimits, List, RequestProxy)} does,
+	 * and gives the text of each value path as {@link #send(PreparedRequest, RequestLimits, List, List)} does. The
+	 * client zeroes the bytes of the proxy password before it returns.
+	 *
+	 * @param request    the prepared request
+	 * @param limits     the limits of the request
+	 * @param responses  the responses of the operation, each with its error conditions
+	 * @param proxy      the proxy of the request
+	 * @param valuePaths the paths whose texts the caller needs
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List, RequestProxy)} with the text of each
+	 *         value path, or the reason {@link RequestOutcome.Reason#NO_VALUE}
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			RequestProxy proxy, List<InvokerPath> valuePaths) {
 		Objects.requireNonNull(proxy, "The request has no proxy.");
 		char[] password = null;
 		try {
 			if (ProxyAddress.bypasses(request.uri().getHost(), proxy.noProxyHosts())) {
-				return execute(request, limits, responses, null);
+				return execute(request, limits, responses, null, valuePaths);
 			}
 			if (proxy.username() != null) {
 				password = charsOf(proxy.password());
 			}
 			HttpHost host = new HttpHost("http", proxy.address().host(), proxy.address().port());
-			return execute(request, limits, responses, new ProxyRoute(host, proxy.username(), password));
+			return execute(request, limits, responses, new ProxyRoute(host, proxy.username(), password), valuePaths);
 		}
 		finally {
 			if (password != null) {
@@ -285,7 +339,7 @@ public final class RequestClient implements AutoCloseable {
 	 * request holds the proxy credentials, so no other request gets them.
 	 */
 	private RequestOutcome execute(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			ProxyRoute proxy) {
+			ProxyRoute proxy, List<InvokerPath> valuePaths) {
 		long deadline = System.nanoTime() + limits.timeout().toNanos();
 		checkHeaders(request.headers());
 		CloseableHttpClient httpClient = httpClientOf(limits, proxy);
@@ -297,8 +351,8 @@ public final class RequestClient implements AutoCloseable {
 			HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
 			factory.setReadTimeout(limits.timeout());
 			factory.setHttpContextFactory((method, uri) -> context);
-			return exchange(RestClient.builder().requestFactory(factory).build(), request, limits, responses, deadline,
-					proxy != null, context);
+			return exchange(RestClient.builder().requestFactory(factory).build(), request, limits, responses,
+					valuePaths, deadline, proxy != null, context);
 		}
 		catch (RestClientException failure) {
 			return new RequestOutcome(
@@ -463,7 +517,8 @@ public final class RequestClient implements AutoCloseable {
 	 * @param context      the context of the request, which the HTTP client of the request uses
 	 */
 	private RequestOutcome exchange(RestClient client, PreparedRequest request, RequestLimits limits,
-			List<Response> responses, long deadline, boolean throughProxy, HttpClientContext context) {
+			List<Response> responses, List<InvokerPath> valuePaths, long deadline, boolean throughProxy,
+			HttpClientContext context) {
 		RestClient.RequestBodySpec spec = client.method(HttpMethod.valueOf(request.method()))
 			.uri(request.uri())
 			.headers(headers -> request.headers().forEach(headers::set));
@@ -475,7 +530,7 @@ public final class RequestClient implements AutoCloseable {
 			if (throughProxy && answeredByTheProxy(response.getStatusCode().value(), tunnel, context)) {
 				return new RequestOutcome(RequestOutcome.Reason.PROXY, null);
 			}
-			return outcomeOf(response, limits.maxResponseBodyBytes(), responses, deadline);
+			return outcomeOf(response, limits.maxResponseBodyBytes(), responses, valuePaths, deadline);
 		}, false);
 	}
 
@@ -495,24 +550,31 @@ public final class RequestClient implements AutoCloseable {
 
 	/**
 	 * The outcome of the response: the body of a {@code 2XX} response is read, and the body of another one is not. The
-	 * error conditions come last, for a body that was read in full.
+	 * error conditions come next, for a body that was read in full, and the value paths come last, when no error
+	 * condition applies.
 	 */
 	private RequestOutcome outcomeOf(ClientHttpResponse response, long maxBodyBytes, List<Response> responses,
-			long deadline) throws IOException {
+			List<InvokerPath> valuePaths, long deadline) throws IOException {
 		int statusCode = response.getStatusCode().value();
 		boolean success = statusCode >= 200 && statusCode < 300;
 		if (!success) {
 			return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode);
 		}
-		Charset keptAs = ResponsePath.needsBody(responses, statusCode) ? charsetOf(response.getHeaders()) : null;
+		boolean readsBody = ResponsePath.needsBody(responses, statusCode)
+				|| valuePaths.stream().anyMatch(path -> path.source() == PathSource.BODY);
+		Charset keptAs = readsBody ? charsetOf(response.getHeaders()) : null;
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, keptAs);
 		if (read.failure() != null) {
 			return new RequestOutcome(read.failure(), statusCode);
 		}
 		ReceivedResponse received = new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text());
 		try {
-			boolean error = evaluationThreads.errorConditionApplies(responses, received, deadline);
-			return new RequestOutcome(error ? RequestOutcome.Reason.ERROR_CONDITION : null, statusCode);
+			if (evaluationThreads.errorConditionApplies(responses, received, deadline)) {
+				return new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, statusCode);
+			}
+			Optional<Map<InvokerPath, String>> values = evaluationThreads.valueTexts(valuePaths, received, deadline);
+			return values.map(found -> new RequestOutcome(null, statusCode, found))
+				.orElseGet(() -> new RequestOutcome(RequestOutcome.Reason.NO_VALUE, statusCode));
 		}
 		catch (PathTimeLimitException timeLimitEnded) {
 			return new RequestOutcome(RequestOutcome.Reason.TIMEOUT, statusCode);

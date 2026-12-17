@@ -28,6 +28,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.testsupport.fake.TestProxy;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -41,6 +43,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertTimeout;
@@ -58,6 +61,14 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * the body as text with the charset of the header {@code Content-Type}, else with UTF-8. A body that does not come in
  * full in the time limit gives {@code TIMEOUT} first, and a body larger than the size limit gives {@code TOO_LARGE}
  * first.
+ * <p>
+ * With value paths, for example the paths of the step references of an authentication step, a {@code 2XX} response
+ * with a complete body and no error condition that applies gives the text that each value path finds, also through a
+ * proxy. A number, {@code true} and {@code false} give their JSON text, a path {@code header.$} reads a header, and
+ * {@code header.$.cookies} gives the name=value part of each header {@code Set-Cookie}. A value path that finds no
+ * text, number, {@code true} or {@code false} gives the reason {@code NO_VALUE} with the status code. A failed request
+ * gives no value, the time limit of the request also bounds the value paths, and the text of the outcome shows no
+ * value.
  * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request.
  */
@@ -347,6 +358,183 @@ class RequestClientTest {
 	static Stream<Arguments> charsets() {
 		return Stream.of(arguments("text/plain; charset=ISO-8859-1", StandardCharsets.ISO_8859_1),
 				arguments("text/plain", StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * No error condition reads the body, but the value paths do, so the client keeps the body. A number, {@code true}
+	 * and {@code false} give their JSON text.
+	 */
+	@Test
+	void sendGivesTheTextOfEachValuePathWhenTheResponseIs2xxWithAJsonBody() {
+		String token = "Token-" + UUID.randomUUID();
+		answerJson(200, "{\"access_token\": \"" + token + "\", \"expires_in\": 3600, \"admin\": true,"
+				+ " \"locked\": false}");
+		InvokerPath text = InvokerPath.parse("body.$.access_token");
+		InvokerPath number = InvokerPath.parse("body.$.expires_in");
+		InvokerPath yes = InvokerPath.parse("body.$.admin");
+		InvokerPath no = InvokerPath.parse("body.$.locked");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(text, number, yes, no));
+
+		assertEquals(new RequestOutcome(null, 200, Map.of(text, token, number, "3600", yes, "true", no, "false")),
+				outcome);
+	}
+
+	/** A header name in a path is not case-sensitive, and the response has no body. */
+	@Test
+	void sendGivesTheValueOfTheHeaderWhenAValuePathReadsAHeader() {
+		String session = "Session-" + UUID.randomUUID();
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(204).withHeader("X-Session", session)));
+		InvokerPath header = InvokerPath.parse("header.$['x-session']");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(header));
+
+		assertEquals(new RequestOutcome(null, 204, Map.of(header, session)), outcome);
+	}
+
+	/** The path {@code header.$.cookies} gives the name=value part of each header {@code Set-Cookie}, with "; ". */
+	@Test
+	void sendGivesTheNameValuePairsOfEachSetCookieHeaderWhenAValuePathIsHeaderCookies() {
+		String session = "S-" + UUID.randomUUID();
+		String csrf = "C-" + UUID.randomUUID();
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)
+			.withHeader("Set-Cookie", "session=" + session + "; Path=/; HttpOnly", "csrf=" + csrf + "; Secure")));
+		InvokerPath cookies = InvokerPath.parse("header.$.cookies");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(cookies));
+
+		assertEquals(new RequestOutcome(null, 200, Map.of(cookies, "session=" + session + "; csrf=" + csrf)), outcome);
+	}
+
+	/** The first value path finds a text, and the second finds no text, number, true or false. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("responsesWithoutAValue")
+	void sendGivesNoValueWithTheStatusCodeAndNoValuesWhenAValuePathFindsNoTextNumberOrBoolean(String form,
+			String contentType, String body) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH))
+			.willReturn(aResponse().withStatus(200).withHeader("Content-Type", contentType).withBody(body)));
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+				List.of(InvokerPath.parse("body.$.token_type"), InvokerPath.parse("body.$.access_token")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
+	}
+
+	static Stream<Arguments> responsesWithoutAValue() {
+		String json = "application/json";
+		return Stream.of(
+				arguments("an object", json, "{\"token_type\": \"Bearer\", \"access_token\": {\"value\": \"T-1\"}}"),
+				arguments("an array", json, "{\"token_type\": \"Bearer\", \"access_token\": [\"T-1\"]}"),
+				arguments("a JSON null", json, "{\"token_type\": \"Bearer\", \"access_token\": null}"),
+				arguments("no match", json, "{\"token_type\": \"Bearer\", \"token\": \"T-1\"}"),
+				arguments("a body that is not JSON", json, "token_type=Bearer&access_token=T-1"),
+				arguments("a JSON text with a media type that is not JSON", "text/plain",
+						"{\"token_type\": \"Bearer\", \"access_token\": \"T-1\"}"));
+	}
+
+	/**
+	 * The body has 1 MB of padding after the field, so a path {@code body.$} does not read it, and the value path
+	 * finds no value. The body is below the size limit of the request.
+	 */
+	@Test
+	void sendGivesNoValueWithTheStatusCodeWhenTheJsonBodyIsLargerThanTheLimitOfAPath() {
+		answerJson(200, "{\"access_token\": \"T-1\", \"padding\": \"" + "a".repeat(1024 * 1024) + "\"}");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+				List.of(InvokerPath.parse("body.$.access_token")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.NO_VALUE, 200), outcome);
+	}
+
+	/** The body has the value, but the request failed, so the outcome has no value. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(ints = { 401, 500 })
+	void sendGivesTheReasonStatusCodeAndNoValuesWhenTheStatusCodeIsOutside2xx(int statusCode) {
+		answerJson(statusCode, "{\"access_token\": \"Token-" + UUID.randomUUID() + "\"}");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+				List.of(InvokerPath.parse("body.$.access_token")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode), outcome);
+	}
+
+	/** The error condition comes before the value paths, and the body has the value too. */
+	@Test
+	void sendGivesTheReasonErrorConditionAndNoValuesWhenAnErrorConditionAppliesAndAValuePathFindsAValue() {
+		answerJson(200, "{\"error\": \"locked\", \"access_token\": \"Token-" + UUID.randomUUID() + "\"}");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, ERROR_EXISTS,
+				List.of(InvokerPath.parse("body.$.access_token")));
+
+		assertEquals(new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, 200), outcome);
+	}
+
+	/**
+	 * The only thread of the evaluations is busy until the end of the test, so the evaluation of the value path waits
+	 * in the queue until the time limit of 1 second ends. The time limit of the request also bounds the value paths.
+	 */
+	@Test
+	void sendGivesTimeoutWithTheStatusCodeAndNoValuesWhenTheEvaluationOfAValuePathDoesNotEndInTheTimeLimit() {
+		answerJson(200, "{\"access_token\": \"Token-" + UUID.randomUUID() + "\"}");
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService busy = Executors.newSingleThreadExecutor();
+		busy.execute(() -> {
+			try {
+				release.await(1, TimeUnit.MINUTES);
+			}
+			catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+			}
+		});
+		RequestLimits shortTimeLimit = new RequestLimits(Duration.ofSeconds(1), true, LIMITS.maxResponseBodyBytes());
+
+		try (EvaluationThreads busyThreads = new EvaluationThreads(busy, () -> 0L)) {
+			RequestOutcome outcome = assertTimeoutPreemptively(Duration.ofSeconds(15),
+					() -> new RequestClient(busyThreads).send(get(STATUS_PATH), shortTimeLimit, List.of(),
+							List.of(InvokerPath.parse("body.$.access_token"))));
+
+			assertEquals(new RequestOutcome(RequestOutcome.Reason.TIMEOUT, 200), outcome);
+		}
+		finally {
+			release.countDown();
+		}
+	}
+
+	/** The outcome holds the token for the caller, and a log line of the outcome must not show it. */
+	@Test
+	void sendGivesAnOutcomeWhoseTextShowsNoValueWhenAValuePathFindsAToken() {
+		String token = "Token-" + UUID.randomUUID();
+		answerJson(200, "{\"access_token\": \"" + token + "\"}");
+		InvokerPath path = InvokerPath.parse("body.$.access_token");
+
+		RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(), List.of(path));
+
+		assertEquals(Map.of(path, token), outcome.values(), "the values of the outcome");
+		assertFalse(outcome.toString().contains(token), "the token in " + outcome);
+	}
+
+	/** The test proxy forwards the request to the external system and the response back. */
+	@Test
+	void sendGivesTheTextOfTheValuePathWhenTheRequestGoesThroughAProxy() {
+		String token = "Token-" + UUID.randomUUID();
+		answerJson(200, "{\"access_token\": \"" + token + "\"}");
+		InvokerPath path = InvokerPath.parse("body.$.access_token");
+
+		try (TestProxy proxy = new TestProxy()) {
+			RequestOutcome outcome = client.send(get(STATUS_PATH), LIMITS, List.of(),
+					new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), null, null, List.of()),
+					List.of(path));
+
+			assertEquals(new RequestOutcome(null, 200, Map.of(path, token)), outcome);
+			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
+		}
+	}
+
+	/** The external system answers each request with the status code and the JSON body. */
+	private static void answerJson(int statusCode, String body) {
+		externalSystem.stubFor(any(urlPathEqualTo(STATUS_PATH)).willReturn(
+				aResponse().withStatus(statusCode).withHeader("Content-Type", "application/json").withBody(body)));
 	}
 
 	/** The external system answers each request with the status code and a short JSON body. */

@@ -2,6 +2,8 @@ package io.opencelium.execution.path;
 
 import java.lang.management.ManagementFactory;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.FutureTask;
@@ -21,8 +23,8 @@ import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Response;
 
 /**
- * Evaluates the paths of the error conditions of 1 response on a fixed pool of platform threads, and the caller waits
- * for the result. The pool does 2 things:
+ * Evaluates the paths of the error conditions of 1 response, and the value paths that a caller reads from it, on a
+ * fixed pool of platform threads, and the caller waits for the result. The pool does 2 things:
  * <ul>
  * <li>It bounds the number of evaluations at the same time. An evaluation can use much memory and time, and the caller
  * can be 1 of very many virtual threads. The pool has 1 thread for each processor, and at most as many threads as the
@@ -109,6 +111,28 @@ public final class EvaluationThreads implements AutoCloseable {
 				guard -> ResponsePath.anyApplies(conditions, response, guard));
 	}
 
+	/**
+	 * Reads the text of each value path on a thread of the pool, and waits for the result until the deadline. The wait
+	 * for a free thread counts. A list without a path gets an empty result at once, with no thread. See
+	 * {@link ResponsePath#valueTexts} for the rules of the read.
+	 *
+	 * @param paths         the value paths, for example the paths of the step references of an authentication step
+	 * @param response      the received response
+	 * @param deadlineNanos the end of the time limit as a value of {@link System#nanoTime()}, compared by the
+	 *                      difference
+	 * @return the text of each path; empty when at least 1 path finds no text, number, {@code true} or {@code false}
+	 * @throws PathTimeLimitException when the time limit ends before the evaluation ends, also when it has ended before
+	 *                                it and a path is to be read, or when the waiting thread is interrupted, which keeps
+	 *                                its interrupt flag set; the exception holds no part of the response
+	 */
+	public Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, ReceivedResponse response,
+			long deadlineNanos) {
+		if (paths.isEmpty()) {
+			return Optional.of(Map.of());
+		}
+		return run(TimeLimit.until(deadlineNanos), guard -> ResponsePath.valueTexts(paths, response, guard));
+	}
+
 	/** Stops the threads of the pool, also those that evaluate; the guard of an evaluation does not wait for them. */
 	@Override
 	public void close() {
@@ -161,7 +185,7 @@ public final class EvaluationThreads implements AutoCloseable {
 		}
 		// No cause: the text of the exception can hold a part of the response.
 		return new IllegalStateException(
-				"The evaluation of an error condition failed with an exception of the class "
+				"The evaluation of a path failed with an exception of the class "
 						+ cause.getClass().getName() + ".");
 	}
 

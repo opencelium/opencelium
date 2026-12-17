@@ -52,8 +52,7 @@ import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.UsernameLookup;
-import io.opencelium.execution.request.RequestBuilder;
-import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.authentication.AuthenticationRun;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -116,10 +115,7 @@ class ConnectorControllerTest {
 	TenantDocuments tenantDocuments;
 
 	@MockitoBean
-	RequestBuilder requestBuilder;
-
-	@MockitoBean
-	RequestClient requestClient;
+	AuthenticationRun authenticationRun;
 
 	@MockitoBean
 	Clock clock;

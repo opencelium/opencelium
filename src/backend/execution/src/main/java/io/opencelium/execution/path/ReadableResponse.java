@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Predicate;
 
@@ -34,12 +35,14 @@ import io.opencelium.common.invoker.BodyKind;
  * Jayway evaluates a path in full, and the class gives the values that it found 1 at a time to a test, in the order
  * that the path finds them, and it stops at the first value that decides. The value of a function is its result and not
  * its inputs. The text of an object or an array is its compact JSON text, and the class writes it only when a test
- * needs it. A path can find very many values, and the text of each object or array is as long as the object or the
- * array, so the evaluation of 1 path has the limits of {@link EvaluationGuard}: the time limit of the request, and 128
- * MB of memory. The walk of Jayway and the writer of a text check them, and the parse checks the time limit. The memory
- * of the parse is no part of the measure: the limit of 1 MB for the body bounds it, and the document serves all paths.
- * When the memory limit ends, or when Jayway fails, the path gives no result: no value, and a condition on it does not
- * apply. When the time limit ends, the evaluation throws {@link PathTimeLimitException}.
+ * needs it. A caller that needs 1 simple value, for example a token, gets the text of the first text, number or boolean
+ * that a path finds, and never the text of an object or an array. A path can find very many values, and the text of
+ * each object or array is as long as the object or the array, so the evaluation of 1 path has the limits of
+ * {@link EvaluationGuard}: the time limit of the request, and 128 MB of memory. The walk of Jayway and the writer of a
+ * text check them, and the parse checks the time limit. The memory of the parse is no part of the measure: the limit of
+ * 1 MB for the body bounds it, and the document serves all paths. When the memory limit ends, or when Jayway fails,
+ * the path gives no result: no value, and a condition on it does not apply. When the time limit ends, the evaluation
+ * throws {@link PathTimeLimitException}.
  * <p>
  * A read builds each document at most once, when a path first needs it. The class is for 1 thread, which must be the
  * thread of the guard. No exception that it throws or catches is kept, because the message of a JSON reader holds a
@@ -149,13 +152,44 @@ final class ReadableResponse {
 	}
 
 	/**
-	 * Evaluates the path, and gives each value to the test.
+	 * @param path a path of the invoker format
+	 * @return the text of the first value that the path finds that is a text, a number, {@code true} or {@code false},
+	 *         or the cookies of {@code header.$.cookies}, in the order that the path finds the values; a value that is
+	 *         null, an object or an array is skipped, and its text is never written. Empty when the path finds no such
+	 *         value, also when it gives no result.
+	 * @throws PathTimeLimitException when the time limit ends during the evaluation
+	 */
+	Optional<String> firstScalarText(InvokerPath path) {
+		List<String> found = new ArrayList<>(1);
+		examineValues(path, value -> {
+			if (value instanceof String || value instanceof Number || value instanceof Boolean
+					|| value instanceof Cookies) {
+				found.add(textOf(value));
+				return true;
+			}
+			return false;
+		});
+		return found.stream().findFirst();
+	}
+
+	/**
+	 * Evaluates the path, and gives the text of each value to the test.
 	 *
 	 * @param test the test of the text of a value; {@code null} when the first value that is not null decides, which
 	 *             needs no text
 	 * @throws PathTimeLimitException when the time limit ends during the evaluation
 	 */
 	private Examined examine(InvokerPath path, Predicate<String> test) {
+		return examineValues(path, test == null ? value -> true : value -> test.test(textOf(value)));
+	}
+
+	/**
+	 * Evaluates the path, and gives each value that is not null to the test, in the order that the path finds them.
+	 *
+	 * @param decides the test of a value; the evaluation stops at the first value that it accepts
+	 * @throws PathTimeLimitException when the time limit ends during the evaluation
+	 */
+	private Examined examineValues(InvokerPath path, Predicate<Object> decides) {
 		guard.checkNow();
 		// The parse is no part of the memory of the path: the limit of 1 MB for the body bounds it, and a later path
 		// reads the same document.
@@ -175,7 +209,7 @@ final class ReadableResponse {
 			List<?> found = !path.isDefinite() && result instanceof List<?> list ? list
 					: Collections.singletonList(result);
 			for (Object value : found) {
-				if (value != null && (test == null || test.test(textOf(value)))) {
+				if (value != null && decides.test(value)) {
 					return Examined.DECIDED;
 				}
 			}

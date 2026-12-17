@@ -15,9 +15,10 @@ import java.util.UUID;
  * invoker format that the rules of equal content name: the escaped characters, a step reference as a lifetime, a
  * pagination of each target, and default values in each form of the XML. For the tests of the connectors, a file with
  * public, protected and private items, required flags and a default value with escapes, the file of the connector
- * test with the URL of its operation as a parameter, the file of the connector test with computed items, and the file
- * of the connector test with a sequence of computed items of a given length. Each file except the file of the default
- * values is ASCII, so 1 character is 1 byte.
+ * test with the URL of its operation as a parameter, the file of the connector test with computed items, the file of
+ * the connector test with a sequence of computed items of a given length, the file of the connector test with 2
+ * authentication steps and the URL of 1 step as a parameter, and the file of the connector test with a chain of 2
+ * authentication steps. Each file except the file of the default values is ASCII, so 1 character is 1 byte.
  */
 public final class InvokerFiles {
 
@@ -836,6 +837,116 @@ public final class InvokerFiles {
 			""";
 
 	/**
+	 * The invoker file of the connector test with 2 authentication steps, with the URL of the step {@code login} in
+	 * {@code %1$s}: see {@link #tokenDesk(String)}.
+	 */
+	private static final String TOKEN_DESK = """
+			<invoker formatVersion="1">
+			  <name>Token Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			    <item name="clientSecret" access="protected" required="true"/>
+			    <item name="accessToken" access="private">{#login.body.$.access_token}</item>
+			    <item name="adminToken" access="private">{#adminLogin.body.$.access_token}</item>
+			  </config>
+			  <authentication>
+			    <operation id="login" name="Get a token">
+			      <request method="POST" url="%1$s">
+			        <headers>
+			          <header name="X-Client-Secret">{clientSecret}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200">
+			          <errorIf path="body.$.error" exists="true"/>
+			        </response>
+			      </responses>
+			    </operation>
+			    <operation id="adminLogin" name="Get an admin token">
+			      <request method="POST" url="{url}/admin/token">
+			        <headers>
+			          <header name="X-Client-Secret">{clientSecret}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </authentication>
+			  <operations test="getStatus">
+			    <operation id="getStatus" name="Get the status">
+			      <request method="GET" url="{url}/status">
+			        <headers>
+			          <header name="Authorization">Bearer {accessToken}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			    <operation id="deleteTickets" name="Delete the tickets">
+			      <request method="DELETE" url="{url}/tickets">
+			        <headers>
+			          <header name="Authorization">Bearer {adminToken}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="204"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/** The invoker file of the connector test with a chain of 2 authentication steps: see {@link #chainDesk()}. */
+	private static final String CHAIN_DESK = """
+			<invoker formatVersion="1">
+			  <name>Chain Desk</name>
+			  <config>
+			    <item name="url" access="public" required="true"/>
+			    <item name="clientSecret" access="protected" required="true"/>
+			    <item name="sessionId" access="private">{#login.body.$.session}</item>
+			    <item name="accessToken" access="private">{#exchange.body.$.access_token}</item>
+			    <item name="bearer" access="private">Bearer {accessToken}</item>
+			  </config>
+			  <authentication>
+			    <operation id="exchange" name="Exchange the session">
+			      <request method="POST" url="{url}/oauth/token">
+			        <headers>
+			          <header name="X-Session">{sessionId}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			    <operation id="login" name="Log in">
+			      <request method="POST" url="{url}/oauth/login">
+			        <headers>
+			          <header name="X-Client-Secret">{clientSecret}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </authentication>
+			  <operations test="getStatus">
+			    <operation id="getStatus" name="Get the status">
+			      <request method="GET" url="{url}/status">
+			        <headers>
+			          <header name="Authorization">{bearer}</header>
+			        </headers>
+			      </request>
+			      <responses>
+			        <response status="200"/>
+			      </responses>
+			    </operation>
+			  </operations>
+			</invoker>
+			""";
+
+	/**
 	 * A valid file with a pagination of each paging kind and each target: {@code offset} and {@code page} with a query
 	 * parameter, {@code cursor} with a header and with a field of a GraphQL body, and {@code link} without a target.
 	 */
@@ -1041,6 +1152,39 @@ public final class InvokerFiles {
 	 */
 	public static String basicDesk() {
 		return BASIC_DESK;
+	}
+
+	/**
+	 * The invoker file of the connector test with authentication steps, with the invoker name {@code Token Desk}: the
+	 * public item {@code url}, required, the protected item {@code clientSecret}, required, and the step items
+	 * {@code accessToken} (<code>{#login.body.$.access_token}</code>) and {@code adminToken}
+	 * (<code>{#adminLogin.body.$.access_token}</code>). The step {@code login} is a {@code POST} request with the URL
+	 * and the header <code>X-Client-Secret: {clientSecret}</code>, and its response 200 is an error when the body has
+	 * the field {@code error}. The step {@code adminLogin} is <code>POST {url}/admin/token</code> with the same header. The
+	 * test operation {@code getStatus} is <code>GET {url}/status</code> with the header
+	 * <code>Authorization: Bearer {accessToken}</code>, so it needs the step {@code login} only. The operation
+	 * {@code deleteTickets} is <code>DELETE {url}/tickets</code> with the header
+	 * <code>Authorization: Bearer {adminToken}</code>.
+	 *
+	 * @param loginUrl the URL of the step {@code login}, for example <code>{url}/oauth/token</code>
+	 */
+	public static String tokenDesk(String loginUrl) {
+		return TOKEN_DESK.formatted(loginUrl);
+	}
+
+	/**
+	 * The invoker file of the connector test with a chain of authentication steps, with the invoker name
+	 * {@code Chain Desk}: the public item {@code url}, required, the protected item {@code clientSecret}, required, the
+	 * step items {@code sessionId} (<code>{#login.body.$.session}</code>) and {@code accessToken}
+	 * (<code>{#exchange.body.$.access_token}</code>), and the computed item {@code bearer}
+	 * (<code>Bearer {accessToken}</code>). The file lists the step {@code exchange} first:
+	 * <code>POST {url}/oauth/token</code> with the header <code>X-Session: {sessionId}</code>. The step {@code login}
+	 * is <code>POST {url}/oauth/login</code> with the header <code>X-Client-Secret: {clientSecret}</code>. The test
+	 * operation {@code getStatus} is <code>GET {url}/status</code> with the header <code>Authorization: {bearer}</code>,
+	 * so the step references give the order {@code login}, {@code exchange}.
+	 */
+	public static String chainDesk() {
+		return CHAIN_DESK;
 	}
 
 	/**
