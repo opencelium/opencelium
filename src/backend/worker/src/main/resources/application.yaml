@@ -4,3 +4,9 @@ spring:
 
 server:
   port: 9091
+
+# Apache HttpClient writes each request header, also a credential, and each byte of a request to these loggers at
+# DEBUG. INFO keeps them quiet when a parent logger, for example the root logger, is at DEBUG.
+logging:
+  level:
+    org.apache.hc.client5.http: INFO

@@ -20,3 +20,9 @@ server:
 #logging.pattern.correlation: "[%X{tenant:-self-host-tenant}] "   # default; cloud mode: "[%X{tenant:--}] "
 
 #springdoc.api-docs.enabled: false   # true: the OpenAPI document at /api/docs and the Swagger UI at /api/docs/ui, open without a login
+
+# Apache HttpClient writes each request header, also a credential, and each byte of a request to these loggers at
+# DEBUG. INFO keeps them quiet when a parent logger, for example the root logger, is at DEBUG.
+logging:
+  level:
+    org.apache.hc.client5.http: INFO
