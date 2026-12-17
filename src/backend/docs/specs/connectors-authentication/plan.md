@@ -14,6 +14,7 @@ A new block of `execution` runs the authentication steps of 1 request. It finds 
 | `core.connector.test` | core | The call of the run, the status, the step, the messages and the list `steps`. |
 | `core.connector.store` | core | The stored connector session with its write and its removal, the field `session` of the read, and the 2 new fields of the stored result. |
 | `core.connector.shared` | core | The read form of the connector session. |
+| `core.tenant` | core | The find-and-modify of 1 tenant document. It gives the document before the change, so a change of the reset deletes the secrets of the removed connector session. |
 
 The run is in `execution`, because the engine must send the same authentication steps (decisions 3, 9). It uses the Request Builder, so it is not in `common`. The contract needs only item names, texts and times, so it goes into the lower module (section 3.1). The step reference reader stays in `execution.path` (decision 38).
 
