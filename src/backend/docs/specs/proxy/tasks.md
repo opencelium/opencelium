@@ -12,11 +12,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** PRX-02 (the test of sub-item 2), PRX-03, PRX-04, PRX-05. **Status:** done
 
 ## Task 3: feat(connectors): send a connector test through the effective proxy
-- **Criteria:** PRX-06, PRX-07, PRX-08, PRX-09
-- **Read:** plan: Approach, Interfaces and contracts, Test strategy, Risks, decisions 4, 5, 6; architecture: 3.3, 6.8, decisions 3, 13, 49, 50
-- **Function:** A connector test goes through the own proxy or the global proxy, or without a proxy, by the effective proxy. A refused proxy gives `down` with `proxy`.
-- **Tests:** RequestClientProxyTest (unit, test proxy), ProxyAddressTest (unit, execution.request), ConnectorTestProxyTest (full application, test proxy)
-- **Hand test:** 1. Start an HTTP proxy with a proxy username on port 3128, for example tinyproxy. 2. Set it as the global proxy. 3. Test a connector with `inherit` and an `https` URL. 4. The proxy log shows the tunnel, and the result is `ok`. 5. Set a wrong proxy password and test again: `down` with `proxy`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 2, and the refactoring PR that moves the request client to Apache HttpClient 5 (plan: Interfaces and contracts)
-- **Status:** open
+- **Criteria:** PRX-06, PRX-07, PRX-08, PRX-09. **Status:** done

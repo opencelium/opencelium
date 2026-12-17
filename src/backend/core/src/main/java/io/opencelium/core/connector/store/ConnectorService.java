@@ -677,12 +677,17 @@ public final class ConnectorService implements SharedResource {
 		return new StoredValues(texts, secretItems);
 	}
 
-	/** The connector as a test needs it. The supplier of the secrets reads them at each call, and zeroes the bytes. */
+	/**
+	 * The connector as a test needs it. The supplier of the secrets reads them at each call, and zeroes the bytes. The
+	 * supplier of the proxy password reads it at each call and gives the bytes to the caller, who zeroes them.
+	 */
 	private ConnectorForTest forTest(ConnectorDocument stored, TenantId tenant) {
 		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
+		String proxyPasswordId = storedProxySecretId(stored);
 		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
 				stored.tlsCertificateCheck(), storedValuesOf(stored), Set.copyOf(stored.addresses()),
-				stored.revision(), () -> readSecrets(tenant, secretIdsByItem));
+				stored.revision(), () -> readSecrets(tenant, secretIdsByItem), ConnectorDocument.proxyOf(stored.proxy()),
+				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));
 	}
 
 	/** Each secret of the connector as a text, by item name. The bytes of each secret are zeroed after the text. */

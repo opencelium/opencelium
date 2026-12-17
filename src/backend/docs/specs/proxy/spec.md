@@ -60,7 +60,7 @@ A host of a request matches a text of `no-proxy-hosts` when the 2 are equal, not
 2. With a proxy username, core gives the proxy username and the proxy password with the basic authentication of HTTP. The connection to the proxy has no TLS.
 3. `timeoutSeconds` of the connector also limits the connection to the proxy.
 4. The accepted addresses apply to the address of the request, not to the proxy URL (connectors-test spec).
-5. When core cannot connect to the proxy, or the proxy refuses the request, the reason of the result is `proxy` (connectors-test spec).
+5. When the proxy refuses the request or core cannot connect to it, the result has the reason `proxy` and no status code (connectors-test spec).
 
 **The global proxy and the kept credentials.** The tenant admin changes the global proxy without a kept credential. Thus the tenant admin selects the proxy of each connector with `inherit`. That proxy can read the kept credentials of an `http` request, or with `tlsCertificateCheck` as `false`. An owner who does not accept this sets `none` or an own proxy.
 

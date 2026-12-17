@@ -7,7 +7,7 @@ import java.util.Set;
 
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.proxy.ProxyMode;
-import io.opencelium.core.proxy.ProxyUrl;
+import io.opencelium.execution.request.ProxyAddress;
 
 /**
  * The rules of the field {@code proxy} of a connector, applied to the value as the JSON form of a body gives it. The
@@ -160,7 +160,7 @@ public final class ConnectorProxyRules {
 		return new ProxyChange(ProxyMode.OWN, url, username, password, keepPassword);
 	}
 
-	/** A proxy URL of 255 characters or less, with the form of {@link ProxyUrl}. */
+	/** A proxy URL of 255 characters or less, with the form of {@link ProxyAddress#parse}. */
 	private static String url(Object value, List<FieldError> found) {
 		if (value == null) {
 			return refuse(found, URL, FieldProblem.MISSING_FIELD);
@@ -171,7 +171,7 @@ public final class ConnectorProxyRules {
 		if (length(text) > MAX_LENGTH) {
 			return refuse(found, URL, FieldProblem.OUTSIDE_LIMITS);
 		}
-		return ProxyUrl.isValid(text) ? text : refuse(found, URL, FieldProblem.WRONG_FORM);
+		return ProxyAddress.parse(text).isPresent() ? text : refuse(found, URL, FieldProblem.WRONG_FORM);
 	}
 
 	/** A text of 1 to 255 characters without a control character; a JSON {@code null} is no proxy username. */

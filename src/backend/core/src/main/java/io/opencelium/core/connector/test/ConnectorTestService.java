@@ -19,12 +19,14 @@ import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerTestParts;
+import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.RequestPreparation;
+import io.opencelium.execution.request.RequestProxy;
 
 /**
  * The test of a connector: core sends the test operation of the invoker with the values of the connector, in each
@@ -38,10 +40,17 @@ import io.opencelium.execution.request.RequestPreparation;
  * address that the owner did not accept. The invoker comes from the read without an access level, because the sender
  * of a test can have none on it.
  * <p>
+ * The request goes through the effective proxy of the connector: its own proxy, the global proxy of the tenant, or no
+ * proxy, as the proxy mode of the connector says. The test asks for the effective proxy only after the address of the
+ * request is accepted, and the proxy password is read then, at the moment of the request, so a proxy password never
+ * goes to a proxy for an address that the owner did not accept. The accepted addresses never apply to the proxy URL.
+ * The request client sends the proxy username and the proxy password to the proxy only and zeroes the proxy password.
+ * <p>
  * The request client gives the reason and the status code. It also examines the error conditions of the responses of
  * the test operation, for a {@code 2XX} response whose body came in full. The status follows from the reason and the
  * status code: no reason is {@code ok}, the reason {@code status-code} with the status code 401 or 403 is
- * {@code auth-failed}, and each other reason is {@code down}. The time of the result is the time of the clock when the
+ * {@code auth-failed}, and each other reason is {@code down}. The reason {@code proxy}, which a proxy that refuses the
+ * request or that core cannot reach gives, has no status code. The time of the result is the time of the clock when the
  * response came. The connector keeps the result with the revision number of the invoker at the start of the test, in 1
  * conditional update that keeps the revision number of the connector. A connector that changed during the test keeps no
  * result, and the test still gives its result. The result holds no value, no header and no body of the external
@@ -67,15 +76,18 @@ final class ConnectorTestService {
 
 	private final RequestClient client;
 
+	private final EffectiveProxyService proxies;
+
 	private final Clock clock;
 
 	ConnectorTestService(ConnectorService connectors, InvokerItems invokerItems, ConnectorValues values,
-			RequestBuilder builder, RequestClient client, Clock clock) {
+			RequestBuilder builder, RequestClient client, EffectiveProxyService proxies, Clock clock) {
 		this.connectors = connectors;
 		this.invokerItems = invokerItems;
 		this.values = values;
 		this.builder = builder;
 		this.client = client;
+		this.proxies = proxies;
 		this.clock = clock;
 	}
 
@@ -123,7 +135,11 @@ final class ConnectorTestService {
 			PreparedRequest request) {
 		RequestLimits limits = new RequestLimits(Duration.ofSeconds(connector.timeoutSeconds()),
 				connector.tlsCertificateCheck(), MAX_RESPONSE_BODY_BYTES);
-		RequestOutcome outcome = client.send(request, limits, invoker.test().responses());
+		Optional<RequestProxy> proxy = proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),
+				connector.proxy().username(), connector.proxyPassword());
+		RequestOutcome outcome = proxy.isPresent()
+				? client.send(request, limits, invoker.test().responses(), proxy.get())
+				: client.send(request, limits, invoker.test().responses());
 		Instant testedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		TestResult result = new TestResult(statusOf(outcome), testedAt,
 				outcome.reason() == null ? null : reasonOf(outcome.reason()), outcome.statusCode());

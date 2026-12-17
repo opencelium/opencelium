@@ -58,5 +58,7 @@ dependencies {
 	testImplementation "org.springframework.modulith:spring-modulith-core:${springModulithVersion}"
 	// The external system of the connector tests; the BOM of Spring Boot does not set its version.
 	testImplementation 'org.wiremock:wiremock-standalone:3.13.3'
+	// The test proxy of the connector tests, the same fake as in the tests of the request client.
+	testImplementation(testFixtures(project(':execution')))
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
