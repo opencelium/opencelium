@@ -104,6 +104,24 @@ public final class ResponsePath {
 	 */
 	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, ReceivedResponse response,
 			EvaluationGuard guard) {
+		return valueTexts(paths, List.of(), response, guard);
+	}
+
+	/**
+	 * Reads the text of each path as {@link #valueTexts(List, ReceivedResponse, EvaluationGuard)} does, and also the
+	 * text of each optional path. A path that finds no such value is an error for the first list and no error for the
+	 * optional list: the optional path then has no text in the result, and the other texts stay.
+	 *
+	 * @param paths         the paths that must find a value
+	 * @param optionalPaths the paths whose text the caller uses when they find a value
+	 * @param response      the received response
+	 * @param guard         the limits of the evaluation
+	 * @return the text of each path of the first list and of each optional path that finds a value; empty when a path of
+	 *         the first list finds no value
+	 * @throws PathTimeLimitException when the time limit of the guard ends
+	 */
+	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
+			ReceivedResponse response, EvaluationGuard guard) {
 		ReadableResponse readable = new ReadableResponse(response, guard);
 		Map<InvokerPath, String> texts = new LinkedHashMap<>();
 		for (InvokerPath path : paths) {
@@ -115,6 +133,11 @@ public final class ResponsePath {
 				return Optional.empty();
 			}
 			texts.put(path, text.get());
+		}
+		for (InvokerPath path : optionalPaths) {
+			if (!texts.containsKey(path)) {
+				readable.firstScalarText(path).ifPresent(text -> texts.put(path, text));
+			}
 		}
 		return Optional.of(texts);
 	}

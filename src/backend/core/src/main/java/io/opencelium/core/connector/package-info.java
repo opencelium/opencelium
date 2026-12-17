@@ -4,7 +4,7 @@
  * with the access level of the user in each entry, and the list of each connector of the tenant for the tenant admin,
  * the change of the fields and of the values of a connector, the delete of 1 connector or of a list of connectors,
  * the read and the change of the ACL entries of a connector, and the test of a connector with the result of its last
- * test.
+ * test and the values of step items that the connector keeps between its requests.
  * <p>
  * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
  * <p>
@@ -20,8 +20,17 @@
  * result of a test with the revision number of the connector that the test read. The read and the list show that
  * result only while the invoker has the revision number that it had at the start of the test, which they get through
  * the name {@code invoker::connectors} without an access level on the invoker, and a change of the values, of the
- * proxy or of the time limit removes it. It also gives the invoker feature the invoker keys that the connectors use,
- * through the contract of the name {@code invoker::in-use}. It also gives the share service the owner and the ACL
+ * proxy or of the time limit removes it. The stored connector keeps its connector session too: the revision number of
+ * the invoker and, for each kept value of a step item, the item name, the secret ID and the end of the lifetime. Each
+ * kept value is 1 secret of the tenant. The write of the connector session has its own service. It keeps the revision
+ * number of the connector, writes the new secrets first, replaces the stored connector session only while it is still
+ * the one that the write read, and deletes the replaced secrets after the update; its end removes the connector session
+ * that a write stored, only while it is still the stored one. The read shows the connector session only while the
+ * invoker has the revision number that it had when core kept the values. Every change that removes the result of the
+ * last test, and the delete, also remove the secrets of the kept values: the update of such a change gives the connector
+ * as it was before it, so the change deletes the secrets of the connector session that it removed. It also gives the
+ * invoker feature the invoker keys that the connectors use, through the contract of the name
+ * {@code invoker::in-use}. It also gives the share service the owner and the ACL
  * entries of a connector, and replaces them, through the contract of the feature {@code share}.</li>
  * <li>{@code edit}: the endpoints of the change of the fields and of the values, the body of each change and the order
  * of its checks: the connector and the access level, the invoker for the values, the revision number, and the body.
@@ -32,10 +41,16 @@
  * access level {@code execute}, the invoker with a test operation, the required items without a value, and the address
  * of each request that the test can send. It sends the authentication steps that the test operation needs and then the
  * test operation with the run of the authentication steps of the module {@code execution}, through the effective proxy
- * of the connector, which the feature {@code proxy} gives after the addresses are accepted. It gives the status of the
- * result from the reason and the status code of the last request that the run sent, and the ID of the authentication
- * step that failed, and it keeps the result through {@code store}. It reads the test operation and the authentication
+ * of the connector, which the feature {@code proxy} gives after the addresses are accepted, and with the kept values of
+ * the connector from {@code session}. It gives the status of the result from the reason and the status code of the last
+ * request that the run sent, and the ID of the authentication step that failed, and it keeps the result through
+ * {@code store}. It reads the test operation and the authentication
  * steps of the invoker without an access level on the invoker, through the name {@code invoker::connectors}.</li>
+ * <li>{@code session}: the kept values of the step items of a connector, as the contract of the module {@code execution}
+ * sees them. It gives a test the valid kept values of the connector and keeps the values that the authentication steps
+ * of the test give, each until the end of its lifetime, through the write of the connector session in {@code store}. It
+ * keeps nothing when the steps end without an outcome of the request, and it ends the values that it kept when the test
+ * request gives no outcome.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
  * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, the
  * values and the missing items of a read, from the items of the invoker, and the accepted addresses of a connector,
@@ -45,7 +60,8 @@
  * <b>Shared by the parts:</b> {@code shared} holds the error responses, the field errors of a body with their problem
  * codes, the rules of the name, the description and the time limit of a connector with the value type of these 3
  * fields, the rules of the field {@code proxy} of a make and of a change with the stored connector proxy, the read
- * form of a connector with its proxy and the result of its last test, and the limit and the refusal of a request body.
+ * form of a connector with its proxy, the result of its last test and its connector session, and the limit and the
+ * refusal of a request body.
  * It uses the value errors and the mask of {@code values} and no other part, the proxy mode of the feature
  * {@code proxy}, and the reader of the proxy URL form of the module {@code execution}.
  * <p>

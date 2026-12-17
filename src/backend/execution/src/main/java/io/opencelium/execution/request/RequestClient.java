@@ -24,6 +24,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLException;
@@ -101,6 +102,9 @@ import io.opencelium.execution.path.ResponsePath;
  * first value that it finds that is a text, a number, {@code true} or {@code false}, or the cookies of
  * {@code header.$.cookies}. A path that finds no such value gives {@link RequestOutcome.Reason#NO_VALUE}. No body and no
  * header leaves the client: the texts of the value paths are the only parts of a response that the outcome holds.
+ * A caller can also ask for optional paths, for example the path of the lifetime of a step item: the client reads them
+ * with the same limits and the same rules for the text, but an optional path that finds no such value gives no reason
+ * and no text, and the other texts stay.
  * <p>
  * The reason follows the first row of the order of {@link RequestOutcome.Reason} that applies. Thus the status code of
  * a response outside {@code 2XX} gives {@link RequestOutcome.Reason#STATUS_CODE} before a slow body and before a large
@@ -292,7 +296,28 @@ public final class RequestClient implements AutoCloseable {
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			List<InvokerPath> valuePaths) {
-		return execute(request, limits, responses, null, valuePaths);
+		return send(request, limits, responses, valuePaths, List.of());
+	}
+
+	/**
+	 * Sends the request as {@link #send(PreparedRequest, RequestLimits, List, List)} does, and also gives the text of
+	 * each optional path that finds a text, a number, {@code true} or {@code false}. An optional path that finds no such
+	 * value gives no reason: its text is not in the outcome, and the outcome has the other texts.
+	 *
+	 * @param request       the prepared request
+	 * @param limits        the limits of the request
+	 * @param responses     the responses of the operation, each with its error conditions
+	 * @param valuePaths    the paths whose texts the caller needs
+	 * @param optionalPaths the paths whose texts the caller uses when they exist, for example the path of the lifetime
+	 *                      of a step item
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List, List)} with the text of each optional
+	 *         path that finds one
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
+		return execute(request, limits, responses, null, valuePaths, optionalPaths);
 	}
 
 	/**
@@ -312,17 +337,39 @@ public final class RequestClient implements AutoCloseable {
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			RequestProxy proxy, List<InvokerPath> valuePaths) {
+		return send(request, limits, responses, proxy, valuePaths, List.of());
+	}
+
+	/**
+	 * Sends the request through the proxy as {@link #send(PreparedRequest, RequestLimits, List, RequestProxy, List)}
+	 * does, and gives the text of each optional path as {@link #send(PreparedRequest, RequestLimits, List, List, List)}
+	 * does. The client zeroes the bytes of the proxy password before it returns.
+	 *
+	 * @param request       the prepared request
+	 * @param limits        the limits of the request
+	 * @param responses     the responses of the operation, each with its error conditions
+	 * @param proxy         the proxy of the request
+	 * @param valuePaths    the paths whose texts the caller needs
+	 * @param optionalPaths the paths whose texts the caller uses when they exist
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List, RequestProxy, List)} with the text of
+	 *         each optional path that finds one
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			RequestProxy proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
 		Objects.requireNonNull(proxy, "The request has no proxy.");
 		char[] password = null;
 		try {
 			if (ProxyAddress.bypasses(request.uri().getHost(), proxy.noProxyHosts())) {
-				return execute(request, limits, responses, null, valuePaths);
+				return execute(request, limits, responses, null, valuePaths, optionalPaths);
 			}
 			if (proxy.username() != null) {
 				password = charsOf(proxy.password());
 			}
 			HttpHost host = new HttpHost("http", proxy.address().host(), proxy.address().port());
-			return execute(request, limits, responses, new ProxyRoute(host, proxy.username(), password), valuePaths);
+			return execute(request, limits, responses, new ProxyRoute(host, proxy.username(), password), valuePaths,
+					optionalPaths);
 		}
 		finally {
 			if (password != null) {
@@ -339,7 +386,7 @@ public final class RequestClient implements AutoCloseable {
 	 * request holds the proxy credentials, so no other request gets them.
 	 */
 	private RequestOutcome execute(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			ProxyRoute proxy, List<InvokerPath> valuePaths) {
+			ProxyRoute proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
 		long deadline = System.nanoTime() + limits.timeout().toNanos();
 		checkHeaders(request.headers());
 		CloseableHttpClient httpClient = httpClientOf(limits, proxy);
@@ -352,7 +399,7 @@ public final class RequestClient implements AutoCloseable {
 			factory.setReadTimeout(limits.timeout());
 			factory.setHttpContextFactory((method, uri) -> context);
 			return exchange(RestClient.builder().requestFactory(factory).build(), request, limits, responses,
-					valuePaths, deadline, proxy != null, context);
+					valuePaths, optionalPaths, deadline, proxy != null, context);
 		}
 		catch (RestClientException failure) {
 			return new RequestOutcome(
@@ -517,8 +564,8 @@ public final class RequestClient implements AutoCloseable {
 	 * @param context      the context of the request, which the HTTP client of the request uses
 	 */
 	private RequestOutcome exchange(RestClient client, PreparedRequest request, RequestLimits limits,
-			List<Response> responses, List<InvokerPath> valuePaths, long deadline, boolean throughProxy,
-			HttpClientContext context) {
+			List<Response> responses, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, long deadline,
+			boolean throughProxy, HttpClientContext context) {
 		RestClient.RequestBodySpec spec = client.method(HttpMethod.valueOf(request.method()))
 			.uri(request.uri())
 			.headers(headers -> request.headers().forEach(headers::set));
@@ -530,7 +577,7 @@ public final class RequestClient implements AutoCloseable {
 			if (throughProxy && answeredByTheProxy(response.getStatusCode().value(), tunnel, context)) {
 				return new RequestOutcome(RequestOutcome.Reason.PROXY, null);
 			}
-			return outcomeOf(response, limits.maxResponseBodyBytes(), responses, valuePaths, deadline);
+			return outcomeOf(response, limits.maxResponseBodyBytes(), responses, valuePaths, optionalPaths, deadline);
 		}, false);
 	}
 
@@ -554,14 +601,15 @@ public final class RequestClient implements AutoCloseable {
 	 * condition applies.
 	 */
 	private RequestOutcome outcomeOf(ClientHttpResponse response, long maxBodyBytes, List<Response> responses,
-			List<InvokerPath> valuePaths, long deadline) throws IOException {
+			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, long deadline) throws IOException {
 		int statusCode = response.getStatusCode().value();
 		boolean success = statusCode >= 200 && statusCode < 300;
 		if (!success) {
 			return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode);
 		}
 		boolean readsBody = ResponsePath.needsBody(responses, statusCode)
-				|| valuePaths.stream().anyMatch(path -> path.source() == PathSource.BODY);
+				|| Stream.concat(valuePaths.stream(), optionalPaths.stream())
+					.anyMatch(path -> path.source() == PathSource.BODY);
 		Charset keptAs = readsBody ? charsetOf(response.getHeaders()) : null;
 		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, keptAs);
 		if (read.failure() != null) {
@@ -572,7 +620,8 @@ public final class RequestClient implements AutoCloseable {
 			if (evaluationThreads.errorConditionApplies(responses, received, deadline)) {
 				return new RequestOutcome(RequestOutcome.Reason.ERROR_CONDITION, statusCode);
 			}
-			Optional<Map<InvokerPath, String>> values = evaluationThreads.valueTexts(valuePaths, received, deadline);
+			Optional<Map<InvokerPath, String>> values = evaluationThreads.valueTexts(valuePaths, optionalPaths, received,
+					deadline);
 			return values.map(found -> new RequestOutcome(null, statusCode, found))
 				.orElseGet(() -> new RequestOutcome(RequestOutcome.Reason.NO_VALUE, statusCode));
 		}

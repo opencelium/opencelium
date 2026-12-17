@@ -15,8 +15,8 @@ import io.opencelium.execution.path.InvokerPath;
  *                   {@link Reason#TOO_LARGE}; {@code null} when the status line did not come, and with the reason
  *                   {@link Reason#PROXY}, also when the status line of the proxy came, because the status code of an
  *                   outcome belongs to the external system
- * @param values     the text that each value path found, by path, for a request without a reason; empty for a failed
- *                   request and for a request without value paths
+ * @param values     the text that each value path found, by path, and the text of each optional path that found one,
+ *                   for a request without a reason; empty for a failed request and for a request without value paths
  */
 public record RequestOutcome(Reason reason, Integer statusCode, Map<InvokerPath, String> values) {
 

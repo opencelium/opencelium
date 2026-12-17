@@ -45,8 +45,11 @@ class ConnectorTestController {
 			description = "Sends the test operation of the invoker with the values of the connector, without a body"
 					+ " and without the header If-Match. Before it, core sends each authentication step of the invoker"
 					+ " that the test operation needs, in the order of the step references, and gives the values of their"
-					+ " step items to the test operation. A step that fails ends the test. Core keeps the result, which"
-					+ " the read and the list show in the field test, and the connector keeps its revision number.")
+					+ " step items to the test operation. A step item with a lifetime keeps its value as the connector"
+					+ " session until the end of the lifetime, which the read shows in the field session: a later test of"
+					+ " an OpenCelium user with the access level execute uses the kept value and sends no step for it."
+					+ " A step that fails ends the test. Core keeps the result, which the read and the list show in the"
+					+ " field test, and the connector keeps its revision number.")
 	@ApiResponse(responseCode = "200", description = "The result of the test: status, testedAt, reason, statusCode and"
 			+ " step. The field step is the ID of the authentication step that failed, and null when no authentication"
 			+ " step failed.",

@@ -9,8 +9,10 @@ import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.connector.KeptValues;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
+import io.opencelium.core.connector.session.ConnectorSessions;
 import io.opencelium.core.connector.shared.TestReason;
 import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.shared.TestStatus;
@@ -47,6 +49,12 @@ import io.opencelium.execution.request.RequestOutcome;
  * example the header of the basic authentication of HTTP. The Request Builder makes these values from the text of the
  * private items in the invoker and the values of the connector, so the test gives it the text of each private item with
  * the config of the invoker. The result and the log hold no such value.
+ * <p>
+ * A step item with a {@code lifetime} keeps its value in the connector session of the connector, so the test gives the
+ * run the kept values of the connector. The run uses a valid kept value and sends no step for it, and it gives each new
+ * value of such an item to the connector session, which keeps it until the end of its lifetime for the next test of each
+ * OpenCelium user with the access level {@code execute}. The connector session is no change of the connector: the
+ * revision number stays, and a connector that changed during the test keeps no value of it.
  * <p>
  * Each request goes through the effective proxy of the connector: its own proxy, the global proxy of the tenant, or no
  * proxy, as the proxy mode of the connector says. The run asks for the effective proxy only after the addresses are
@@ -85,15 +93,18 @@ final class ConnectorTestService {
 
 	private final EffectiveProxyService proxies;
 
+	private final ConnectorSessions sessions;
+
 	private final Clock clock;
 
 	ConnectorTestService(ConnectorService connectors, InvokerItems invokerItems, ConnectorValues values,
-			AuthenticationRun run, EffectiveProxyService proxies, Clock clock) {
+			AuthenticationRun run, EffectiveProxyService proxies, ConnectorSessions sessions, Clock clock) {
 		this.connectors = connectors;
 		this.invokerItems = invokerItems;
 		this.values = values;
 		this.run = run;
 		this.proxies = proxies;
+		this.sessions = sessions;
 		this.clock = clock;
 	}
 
@@ -137,7 +148,8 @@ final class ConnectorTestService {
 				requestValues.protectedValues(), limits,
 				() -> proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),
 						connector.proxy().username(), connector.proxyPassword()));
-		return switch (run.run(invoker.test(), invoker.authentication(), requestValues.config(), parts)) {
+		KeptValues kept = sessions.forTest(sender, connector, invoker.revision());
+		return switch (run.run(invoker.test(), invoker.authentication(), requestValues.config(), parts, kept)) {
 			case RunOutcome.Sent sent -> keep(sender, connector, invoker, sent);
 			case RunOutcome.NoAddress _ -> new TestRunResult.NoAddress();
 			case RunOutcome.NewAddress newAddress -> new TestRunResult.NewAddress(newAddress.address().text());

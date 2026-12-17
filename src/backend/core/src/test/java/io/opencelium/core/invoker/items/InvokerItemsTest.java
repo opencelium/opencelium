@@ -78,7 +78,7 @@ class InvokerItemsTest {
 		assertThat(parts.config()).containsExactly(new ConfigItem("url", "public", null, null, null, null),
 				new ConfigItem("apiKey", "protected", null, null, null, null),
 				new ConfigItem("basicAuth", "private", null, "base64", null, "{url}:{apiKey}"),
-				new ConfigItem("token", "private", null, null, null, "{#login.body.$.token}"));
+				new ConfigItem("token", "private", null, null, 3600, "{#login.body.$.token}"));
 	}
 
 }

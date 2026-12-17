@@ -49,7 +49,9 @@ import io.opencelium.core.connector.shared.ProxyForm;
  * get their response from {@code shared.ConnectorBodyRefusalAdvice}, before core reads the connector. The JSON
  * converter reads each media type with the suffix {@code +json}, so the endpoint itself refuses a body with a media type
  * other than the 2, with the error {@code unsupported-media-type}, before it calls the service. The response has the
- * status code 200, the read form of the changed connector, and the next revision number in the header {@code ETag}.
+ * status code 200, the read form of the changed connector, and the next revision number in the header {@code ETag}. A
+ * change that removes the result of the last test of the connector, which is each change of the values and a change of
+ * the time limit, also ends the connector session of the connector and deletes the secrets of its kept values.
  * <p>
  * The change of the values also needs the access level {@code view} on the invoker of the connector. Without it, the
  * response is the error {@code invoker-not-found} with the invoker key, before the revision number and the body are
@@ -87,8 +89,8 @@ class ConnectorEditController {
 					+ " the body does not have stays as it is. A field with null removes the description and gives the"
 					+ " time limit its default, and the name cannot be null. The invoker, the values and the TLS"
 					+ " certificate check do not change here. A new time limit removes the result of the last test of"
-					+ " the connector, and a new name or description keeps it. The response is the read form of the"
-					+ " changed connector.",
+					+ " the connector and ends its connector session, which deletes the secrets of its kept values, and"
+					+ " a new name or description keeps both. The response is the read form of the changed connector.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,
@@ -163,7 +165,8 @@ class ConnectorEditController {
 					+ " value, or a value in the secret storage, counts each time the body gives it. The proxy"
 					+ " password is not a kept credential. The owner gives none again. A change that turns the TLS"
 					+ " certificate check off writes 1 line to the application log. Each change removes the result of"
-					+ " the last test of the connector. The response is the read form of the changed connector.",
+					+ " the last test of the connector and ends its connector session, which deletes the secrets of its"
+					+ " kept values. The response is the read form of the changed connector.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change. The body has no other field.",
 					content = { @Content(mediaType = MERGE_PATCH_JSON,

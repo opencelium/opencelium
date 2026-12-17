@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CAU-02, CAU-07. **Status:** done
 
 ## Task 3: feat(connectors): keep the connector session of a step item with a lifetime
-- **Criteria:** CAU-03, CAU-04
-- **Read:** plan: Modules and packages, decisions 1, 2, Interfaces and contracts (the stored form), Risks; architecture: 3.4, decisions 33, 45, 46, 49
-- **Function:** A connector test keeps the value of a step item with `lifetime`, and the next test sends no authentication step for it. The read shows the connector session, and a change of the reset or a delete removes it.
-- **Tests:** ConnectorSessionTest (full application), ConnectorSessionResetTest (full application), ConnectorReadTest (full application)
-- **Hand test:** 1. Make a connector of an invoker with a step item with `lifetime="3600"`. 2. Test the connector 2 times. 3. WireMock shows 1 token request. 4. The read shows `session` as `active` with `expiresAt`.
-- **Size:** approximately 380 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** CAU-03, CAU-04. **Status:** done
 
 ## Task 4: feat(connectors): share the steps of parallel tests and repeat after 401
 - **Criteria:** CAU-05, CAU-06

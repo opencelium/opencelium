@@ -45,7 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The read of the connector by its owner shows the values and the missing items by the items that the invoker has at
  * the time of the read. Each new required item without a value is in {@code missing}. A value in the secret storage
  * and the stored text of an item that the invoker now marks as {@code protected} are {@code ****}, and {@code values}
- * shows no value of an item that the invoker no longer has. A connector without a test shows {@code not-tested}.
+ * shows no value of an item that the invoker no longer has. A connector without a test shows {@code not-tested} and
+ * the connector session {@code none}.
  * <p>
  * The {@code connectors} collection has an index that is not unique on the tenant and the invoker key, so the search
  * for the invoker keys in use by the delete of an invoker reads no other connector.
@@ -133,7 +134,8 @@ class ConnectorInvokerChangeTest {
 				  },
 				  "missing": ["region", "token"],
 				  "addresses": ["https://desk.example.org:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(connectorKey, invokerKey, usernameOf(owner)), LoginRequests.bodyOf(read),
 				JSONCompareMode.NON_EXTENSIBLE);

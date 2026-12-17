@@ -9,6 +9,7 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.IfMatch;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.connector.shared.ConnectorView;
+import io.opencelium.core.connector.shared.SessionState;
 import io.opencelium.core.connector.shared.TestResult;
 import io.opencelium.core.connector.store.ConnectorService;
 import io.opencelium.core.connector.store.FieldsChangeResult;
@@ -139,14 +140,15 @@ final class ConnectorChangeService {
 
 	/**
 	 * The read form of the connector with the new fields; each other part is that of the read before the change. The
-	 * result of the last test is that of the read, unless the change removed it.
+	 * result of the last test and the connector session are those of the read, unless the change removed them.
 	 */
 	private static ConnectorView changedForm(ConnectorView current, ConnectorFields fields,
 			FieldsChangeResult.Changed changed) {
 		return new ConnectorView(current.key(), fields.name(), fields.description(), current.invoker(),
 				fields.timeoutSeconds(), current.tlsCertificateCheck(), current.proxy(), current.owner(),
 				current.values(), current.missing(), current.addresses(),
-				changed.testReset() ? TestResult.NOT_TESTED : current.test(), changed.revision());
+				changed.testReset() ? TestResult.NOT_TESTED : current.test(),
+				changed.testReset() ? SessionState.NONE : current.session(), changed.revision());
 	}
 
 }

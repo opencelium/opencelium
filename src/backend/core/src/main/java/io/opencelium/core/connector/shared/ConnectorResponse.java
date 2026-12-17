@@ -23,6 +23,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param missing             the name of each required item without a value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}
  * @param test                the result of the last test of the connector
+ * @param session             the connector session of the connector
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 @Schema(name = "Connector", description = "The read form of a connector. Each field is in the body, also a field"
@@ -50,7 +51,12 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
 				+ " fields for a connector without a test result, and after a change of the values, of the proxy, of"
 				+ " the time limit, of the TLS certificate check or of the invoker. A change of the name or of the"
-				+ " description keeps the result.") TestResultResponse test) {
+				+ " description keeps the result.") TestResultResponse test,
+		@Schema(description = "The connector session: the status active with expiresAt, the first end of a lifetime"
+				+ " among the valid values of step items that core keeps for the connector, or the status none with"
+				+ " null as expiresAt. A change of the values, of the proxy, of the time limit or of the TLS"
+				+ " certificate check, and a change of the invoker, give the status none. A change of the name or of"
+				+ " the description keeps the connector session.") SessionResponse session) {
 
 	public ConnectorResponse {
 		missing = List.copyOf(missing);
@@ -60,7 +66,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 	public static ConnectorResponse of(ConnectorView view) {
 		return new ConnectorResponse(view.key(), view.name(), view.description(), view.invoker(),
 				view.timeoutSeconds(), view.tlsCertificateCheck(), ProxyResponse.of(view.proxy()), view.owner(),
-				view.values(), view.missing(), view.addresses(), TestResultResponse.of(view.test()));
+				view.values(), view.missing(), view.addresses(), TestResultResponse.of(view.test()),
+				SessionResponse.of(view.session()));
 	}
 
 	/**

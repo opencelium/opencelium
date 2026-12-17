@@ -30,7 +30,8 @@ import io.opencelium.core.connector.store.ConnectorService;
  * connectors. Each endpoint makes 1 call of {@link ConnectorService}, which holds the rules, and changes the result
  * into a response. A session JWT is sufficient. A delete needs the access level {@code delete} on the connector, which
  * the owner and the tenant admin have, and it takes no header {@code If-Match}. The response has the status code 204
- * and no body.
+ * and no body. A delete also ends the connector session of a connector: it deletes the secrets of its kept values with
+ * the secrets of its protected values.
  * <p>
  * An OpenCelium user without an access level on a connector gets the same response as for a key that no connector has:
  * the status code 404 and the error {@code connector-not-found}. An access level that is too low is a refusal of the
@@ -64,7 +65,8 @@ class ConnectorDeleteController {
 
 	@DeleteMapping(KEY_PATH)
 	@Operation(summary = "Delete a connector",
-			description = "Deletes 1 connector and then each secret of its protected values from the secret storage."
+			description = "Deletes 1 connector and then each secret of its protected values from the secret storage, and"
+					+ " each secret of the kept values of its connector session, which the delete ends with the connector."
 					+ " It needs the access level delete on the connector, which the owner and the tenant admin have."
 					+ " The request has no header If-Match. A secret that core cannot delete stays in the secret"
 					+ " storage, and no connector names it. The delete is complete then, and core writes 1 warning to"
@@ -86,7 +88,8 @@ class ConnectorDeleteController {
 	 */
 	@PostMapping(DELETE_PATH)
 	@Operation(summary = "Delete a list of connectors",
-			description = "Deletes each connector of the list with its secrets, or none: an unknown key or a refusal"
+			description = "Deletes each connector of the list with its secrets, also the secrets of the kept values of"
+					+ " its connector session, or none: an unknown key or a refusal"
 					+ " of 1 connector deletes no connector. Each connector needs the access level delete. A key that"
 					+ " the body names 2 times counts 1 time. The request has no header If-Match. Core reads the body"
 					+ " whatever its media type is, when the header Content-Type is a valid media type. A secret that"

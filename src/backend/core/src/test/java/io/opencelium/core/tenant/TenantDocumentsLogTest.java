@@ -117,6 +117,16 @@ class TenantDocumentsLogTest {
 	}
 
 	@Test
+	void findAndModifyWritesNoValueOfTheConditionOrTheChangeToTheLogWhenTheDataAccessLogIsAtDebug(
+			CapturedOutput output) {
+		Optional<TestDocument> before = atDebug(() -> documents.findAndModify(TestDocument.class, marked(),
+				new Update().set(TestDocument.NAME, MARKER + "-changed").set(TestDocument.NUMBER, 7)));
+
+		assertThat(before).as("the document before the change").isPresent();
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(MARKER);
+	}
+
+	@Test
 	void findAndDeleteWritesNoValueOfTheConditionToTheLogWhenTheDataAccessLogIsAtDebug(CapturedOutput output) {
 		Optional<TestDocument> taken = atDebug(() -> documents.findAndDelete(TestDocument.class, marked()));
 

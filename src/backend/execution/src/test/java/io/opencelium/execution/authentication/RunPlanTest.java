@@ -30,6 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * list lacks gives no step, and a cycle of step references gives each step of it once. Each needed step has the paths
  * of the step items that a request names, and no other path.
  * <p>
+ * A step item that the plan gets as kept needs no step and has no path: the plan has no step that only kept items need,
+ * and it keeps a step that another item of the request needs. A step item with a lifetime gives the lifetime of the
+ * invoker, and the path of the number in the response when the lifetime is a step reference.
+ * <p>
  * The config of the tests has the step items {@code accessToken} and {@code tokenType} of the step {@code login},
  * {@code sessionId} of {@code session}, {@code exchangedToken} of {@code exchange}, {@code ghostToken} of a step that no
  * list has, and the computed items {@code bearer} (<code>Bearer {accessToken}</code>) and {@code outer}
@@ -154,6 +158,71 @@ class RunPlanTest {
 				() -> assertEquals(List.of(InvokerPath.parse("body.$.access_token")), login.valuePaths()));
 	}
 
+	@Test
+	void ofGivesOnlyTheOperationWhenTheStepItemThatTheRequestNamesIsKept() {
+		RunPlan plan = RunPlan.of(getWithHeader("Bearer {accessToken}"), List.of(step("login", null)), CONFIG,
+				Set.of("accessToken"));
+
+		assertEquals(Arrays.asList((String) null), idsOf(plan));
+	}
+
+	/** The request names {@code accessToken}, which is kept, and {@code tokenType}, which is not. */
+	@Test
+	void ofKeepsTheStepWithThePathOfTheItemThatIsNotKeptWhenTheRequestNamesAKeptItemOfTheSameStep() {
+		RunPlan plan = RunPlan.of(getWithHeader("{tokenType} {accessToken}"), List.of(step("login", null)), CONFIG,
+				Set.of("accessToken"));
+
+		assertEquals(Arrays.asList("login", null), idsOf(plan));
+		assertEquals(Map.of("tokenType", InvokerPath.parse("body.$.token_type")), plan.requests().get(0).itemPaths());
+	}
+
+	/**
+	 * The request of the operation names {@code exchangedToken}, and the request of {@code exchange} names
+	 * {@code sessionId}. With {@code exchangedToken} kept, no step is needed. With only {@code sessionId} kept, the plan
+	 * has {@code exchange} and not {@code session}.
+	 */
+	@Test
+	void ofGivesNoStepThatOnlyAKeptItemNeedsWhenTheRequestOfANeededStepNamesAKeptItem() {
+		Operation operation = getWithHeader("Bearer {exchangedToken}");
+		List<Operation> steps = List.of(step("session", null), step("exchange", "{sessionId}"));
+
+		assertAll(
+				() -> assertEquals(Arrays.asList((String) null),
+						idsOf(RunPlan.of(operation, steps, CONFIG, Set.of("exchangedToken"))), "the item is kept"),
+				() -> assertEquals(Arrays.asList("exchange", null),
+						idsOf(RunPlan.of(operation, steps, CONFIG, Set.of("sessionId"))), "only the session is kept"));
+	}
+
+	@Test
+	void ofGivesTheLifetimeOfEachNamedStepItemWithOneAndTheNamesAndThePathsOfThem() {
+		List<ConfigItem> config = new ArrayList<>(CONFIG);
+		config.add(stepItem("fixedToken", "{#login.body.$.fixed}", 3600));
+		config.add(stepItem("shortToken", "{#login.body.$.short}", "{#login.body.$.expires_in}"));
+		config.add(stepItem("foreignToken", "{#login.body.$.foreign}", "{#exchange.body.$.expires_in}"));
+
+		RunPlan plan = RunPlan.of(getWithHeader("{accessToken} {fixedToken} {shortToken} {foreignToken}"),
+				List.of(step("login", null)), config);
+
+		RunPlan.Planned login = plan.requests().get(0);
+		assertAll(
+				() -> assertEquals(Map.of("fixedToken", new ItemLifetime.Seconds(3600), "shortToken",
+						new ItemLifetime.FromResponse(InvokerPath.parse("body.$.expires_in"))), login.lifetimes()),
+				() -> assertEquals(List.of(InvokerPath.parse("body.$.expires_in")), login.lifetimePaths()),
+				() -> assertEquals(Set.of("fixedToken", "shortToken"), plan.lifetimeItems()),
+				() -> assertEquals(Map.of(), plan.operation().lifetimes()));
+	}
+
+	@Test
+	void ofGivesNoLifetimeAndNoLifetimeItemWhenTheItemIsKept() {
+		List<ConfigItem> config = new ArrayList<>(CONFIG);
+		config.add(stepItem("fixedToken", "{#login.body.$.fixed}", 3600));
+
+		RunPlan plan = RunPlan.of(getWithHeader("{fixedToken}"), List.of(step("login", null)), config,
+				Set.of("fixedToken"));
+
+		assertAll(() -> assertEquals(Set.of(), plan.lifetimeItems()), () -> assertEquals(1, plan.requests().size()));
+	}
+
 	/** The step ID of each request of the plan in its order; {@code null} for the operation. */
 	private static List<String> idsOf(RunPlan plan) {
 		return plan.requests().stream().map(RunPlan.Planned::stepId).toList();
@@ -182,6 +251,11 @@ class RunPlanTest {
 
 	private static ConfigItem stepItem(String name, String stepReference) {
 		return new ConfigItem(name, "private", null, null, null, stepReference);
+	}
+
+	/** A step item with a lifetime: a number of seconds or a step reference to the response of a step. */
+	private static ConfigItem stepItem(String name, String stepReference, Object lifetime) {
+		return new ConfigItem(name, "private", null, null, lifetime, stepReference);
 	}
 
 }

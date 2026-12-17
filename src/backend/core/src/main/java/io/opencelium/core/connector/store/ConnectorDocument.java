@@ -2,11 +2,13 @@ package io.opencelium.core.connector.store;
 
 import java.time.Instant;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.core.authz.StoredAclForm;
@@ -41,13 +43,17 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param test                the result of the last test with the revision number of the invoker at its start;
  *                            {@code null} for a connector without a test result, and after a change of the values,
  *                            of the proxy or of the time limit, which removes it
+ * @param session             the connector session: the kept values of step items, each as a secret of the tenant, with
+ *                            the revision number of the invoker when they were kept; {@code null} for a connector
+ *                            without a kept value, and after a change that removes the result of the last test
  * @param acl                 the ACL entries of the connector; none while only the owner has access
  * @param revision            the revision number: 1 at the make
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
 		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy, List<StoredValue> values,
-		List<String> addresses, StoredTest test, List<org.bson.Document> acl, long revision) implements TenantDocument {
+		List<String> addresses, StoredTest test, StoredSession session, List<org.bson.Document> acl, long revision)
+		implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
 
@@ -77,12 +83,24 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String TEST = "test";
 
+	static final String SESSION = "session";
+
 	static final String REVISION = "revision";
 
+	@PersistenceCreator
 	ConnectorDocument {
 		values = values == null ? List.of() : List.copyOf(values);
 		addresses = addresses == null ? List.of() : List.copyOf(addresses);
 		acl = acl == null ? List.of() : List.copyOf(acl);
+	}
+
+	/** A connector without a connector session: the document of a make, and a stored connector without a kept value. */
+	ConnectorDocument(String id, String tenantId, String owner, String name, String nameKey, String description,
+			String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
+			List<StoredValue> values, List<String> addresses, StoredTest test, List<org.bson.Document> acl,
+			long revision) {
+		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
+				values, addresses, test, null, acl, revision);
 	}
 
 	/**
@@ -202,6 +220,95 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 		TestResult toResult() {
 			return new TestResult(TestStatus.of(status), testedAt, reason == null ? null : TestReason.of(reason),
 					statusCode);
+		}
+
+	}
+
+	/**
+	 * The connector session of the connector. The components have the names of the stored fields. It holds no value:
+	 * each kept value is 1 secret of the tenant, and the document holds only its ID.
+	 *
+	 * @param invokerRevision the revision number of the invoker when core kept the values; a connector session with
+	 *                        another revision number than the invoker has counts as none
+	 * @param values          1 entry for each kept value, 1 for each item name
+	 */
+	record StoredSession(long invokerRevision, List<StoredKept> values) {
+
+		private static final String INVOKER_REVISION = "invokerRevision";
+
+		private static final String VALUES = "values";
+
+		private static final String ITEM = "item";
+
+		private static final String SECRET_ID = "secretId";
+
+		private static final String EXPIRES_AT = "expiresAt";
+
+		StoredSession {
+			values = values == null ? List.of() : List.copyOf(values);
+		}
+
+		/**
+		 * The stored form of the connector session as a document, with the same fields, the same order and the same types
+		 * each time. Each write of the field {@code session} gives the database this document, and a write that
+		 * depends on the stored session compares it with this document, so that the comparison is exact.
+		 */
+		org.bson.Document toDocument() {
+			return new org.bson.Document(INVOKER_REVISION, invokerRevision).append(VALUES,
+					values.stream()
+						.map(kept -> new org.bson.Document(ITEM, kept.item()).append(SECRET_ID, kept.secretId())
+							.append(EXPIRES_AT, Date.from(kept.expiresAt())))
+						.toList());
+		}
+
+		/** @return the secret ID of each kept value */
+		List<String> secretIds() {
+			return values.stream().map(StoredKept::secretId).toList();
+		}
+
+		/**
+		 * The end of the lifetime of each valid kept value: the connector session counts only when its invoker revision
+		 * is the one of the invoker now, and a value is valid until the end of its lifetime.
+		 *
+		 * @param session         the stored connector session; {@code null} for a connector without one
+		 * @param invokerRevision the revision number of the invoker now; {@code null} when no invoker has the key
+		 * @param now             the time now
+		 * @return the end of each valid kept value, by item name; empty when no value is valid
+		 */
+		static Map<String, Instant> validEnds(StoredSession session, Long invokerRevision, Instant now) {
+			Map<String, Instant> ends = new LinkedHashMap<>();
+			if (session == null || invokerRevision == null || session.invokerRevision() != invokerRevision) {
+				return ends;
+			}
+			for (StoredKept kept : session.values()) {
+				if (kept.expiresAt().isAfter(now)) {
+					ends.put(kept.item(), kept.expiresAt());
+				}
+			}
+			return ends;
+		}
+
+		/** Only the number of values: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "StoredSession[values=" + values.size() + "]";
+		}
+
+	}
+
+	/**
+	 * The kept value of 1 step item: the secret ID of the value and the end of its lifetime.
+	 *
+	 * @param item      the item name
+	 * @param secretId  the ID of the secret that holds the value
+	 * @param expiresAt the end of the lifetime, to the millisecond
+	 */
+	record StoredKept(String item, String secretId, Instant expiresAt) {
+
+		/** Without the secret ID: a log line can show the text of a record. */
+		@Override
+		public String toString() {
+			return "StoredKept[item=" + item + ", expiresAt=" + expiresAt + "]";
 		}
 
 	}

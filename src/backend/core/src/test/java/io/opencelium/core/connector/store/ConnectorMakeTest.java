@@ -69,9 +69,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * revision number 1 in the header {@code ETag}. The read form has the fields of the body, the defaults 30 seconds and
  * {@code true} for the fields that the body does not give or gives as {@code null}, {@code null} for no description,
  * the username of the owner, each value by item name with {@code ****} for a protected item, an empty list
- * {@code missing}, the address of the operation of the invoker in {@code addresses}, and {@code test} with
- * {@code not-tested} and {@code null} in the other 3 fields. A public item without a value
- * has the default value of the invoker without its escapes, and core keeps each value as it is.
+ * {@code missing}, the address of the operation of the invoker in {@code addresses}, {@code test} with
+ * {@code not-tested} and {@code null} in the other 3 fields, and {@code session} with the status {@code none} and
+ * {@code null} as {@code expiresAt}. A public item without a value has the default value of the invoker without its
+ * escapes, and core keeps each value as it is.
  * <p>
  * Core keeps a protected value only in the secret storage: 1 secret of the tenant for each value, and the connector
  * document holds the secret ID and no value. No response, no error and no log line holds a protected value. A make
@@ -156,7 +157,8 @@ class ConnectorMakeTest {
 				  },
 				  "missing": [],
 				  "addresses": ["https://desk.example.org:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null}
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(make),
 				JSONCompareMode.STRICT);

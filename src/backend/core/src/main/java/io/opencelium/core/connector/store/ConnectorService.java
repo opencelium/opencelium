@@ -2,6 +2,8 @@ package io.opencelium.core.connector.store;
 
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -16,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -39,8 +42,11 @@ import io.opencelium.core.connector.shared.ConnectorProxy;
 import io.opencelium.core.connector.shared.ConnectorProxyRules;
 import io.opencelium.core.connector.shared.ConnectorView;
 import io.opencelium.core.connector.shared.ProxyChange;
+import io.opencelium.core.connector.shared.SessionState;
 import io.opencelium.core.connector.shared.TestResult;
+import io.opencelium.core.connector.store.ConnectorDocument.StoredKept;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredProxy;
+import io.opencelium.core.connector.store.ConnectorDocument.StoredSession;
 import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.connector.values.ShownValues;
@@ -120,10 +126,13 @@ import io.opencelium.core.user.UsernameLookup;
  * addresses: then they are the ones that the invoker and the public values after the change give. The proxy stays as it
  * is, unless the change gives one. The writes go in 1 order: each new secret and the new proxy password, then 1
  * conditional update with the access condition and the revision number, which also removes the stored result of the
- * last test, then the delete of each secret that the stored values and the stored proxy name and the new ones do not
- * keep. So a connector never names a secret that core deleted, and a refused or overtaken change keeps no new secret. A
- * secret write that fails, or an update that matches nothing, deletes the new secrets of the change and no old secret.
- * A delete of an old secret that fails after the update leaves the change kept: the connector no longer names that
+ * last test and the connector session, then the delete of each secret that the stored values, the stored proxy and the
+ * connector session name and the new ones do not keep. So a connector never names a secret that core deleted, and a
+ * refused or overtaken change keeps no new secret. A secret write that fails, or an update that matches nothing,
+ * deletes the new secrets of the change and no old secret. The update gives the connector as it was before it, from the
+ * same operation of the database, so the connector session whose secrets the change deletes is the connector session
+ * that the update removed, also when a test wrote a connector session after the read of the change. A delete of an old
+ * secret that fails after the update leaves the change kept: the connector no longer names that
  * secret, so core only writes 1 warning with the connector key and the number of secrets that it could not delete,
  * never a secret ID or the text of the failure. A change that turns the TLS certificate check off writes 1 warning
  * after the update, with the connector key, the connector name and the usernames of the owner and of the sender, in the
@@ -138,13 +147,25 @@ import io.opencelium.core.user.UsernameLookup;
  * number that the test read. It keeps the revision number, and a change that the connector got in the meantime makes it
  * match nothing, so that core keeps no result of that test.
  * <p>
+ * The connector session is the field {@code session} of the connector: the revision number of the invoker when core kept
+ * the values, and for each kept value of a step item the item name, the ID of its secret and the end of its lifetime.
+ * Each kept value is 1 secret of the tenant, and the document holds no value. The read shows the status {@code active}
+ * with the first end of a lifetime while the connector session has the revision number that the invoker has now and a
+ * value whose lifetime has not ended, and else the status {@code none}. {@link ConnectorSessionService} writes and ends
+ * the connector session.
+ * <p>
+ * The change of the values, of the TLS certificate check and of the proxy, and the change of the time limit, remove the
+ * connector session in the same update that removes the result of the last test, and then delete each secret that the
+ * removed connector session named, as the update gives it. The change of the name or of the description and a change of
+ * the ACL entries keep the connector session.
+ * <p>
  * The delete of 1 connector reads and deletes the connector document in 1 operation of the database, with the access
- * condition and the access level {@code delete}, and then deletes each secret that the deleted document names. So no
- * connector document names a deleted secret, also when a change of the same connector runs at the same time: the delete
- * gets the document that the change left, or the change finds the connector gone and deletes its own new secrets. A
- * secret delete that fails after the document is gone leaves the delete complete: core deletes each other secret of the
- * document, and writes 1 warning with the connector key and the number of secrets that it could not delete, never a
- * secret ID or the text of the failure.
+ * condition and the access level {@code delete}, and then deletes each secret that the deleted document names, also the
+ * secrets of its connector session. So no connector document names a deleted secret, also when a change of the same
+ * connector runs at the same time: the delete gets the document that the change left, or the change finds the connector
+ * gone and deletes its own new secrets. A secret delete that fails after the document is gone leaves the delete
+ * complete: core deletes each other secret of the document, and writes 1 warning with the connector key and the number
+ * of secrets that it could not delete, never a secret ID or the text of the failure.
  * <p>
  * The delete of a list examines each key before the first delete, with 1 read of the owner and the ACL entries of the
  * connectors of the list, and it deletes nothing when 1 key has no connector for the sender, or the access level of the
@@ -160,8 +181,8 @@ import io.opencelium.core.user.UsernameLookup;
  * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues}, {@link #delete},
  * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them, and so are
  * {@link #readForTest} and {@link #keepTestResult}, because the part {@code test} uses them. The operations of
- * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
- * other operations are for the endpoints of this part.
+ * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The other
+ * operations are for the endpoints of this part.
  */
 @Service
 public final class ConnectorService implements SharedResource {
@@ -193,14 +214,20 @@ public final class ConnectorService implements SharedResource {
 
 	private final ResourceAccess access;
 
+	private final Clock clock;
+
+	/**
+	 * @param clock tells the time that the end of a lifetime of a kept value is compared with
+	 */
 	ConnectorService(InvokerItems invokerItems, ConnectorValues values, SecretProvider secrets,
-			ConnectorRepository connectors, UsernameLookup users, ResourceAccess access) {
+			ConnectorRepository connectors, UsernameLookup users, ResourceAccess access, Clock clock) {
 		this.invokerItems = invokerItems;
 		this.values = values;
 		this.secrets = secrets;
 		this.connectors = connectors;
 		this.users = users;
 		this.access = access;
+		this.clock = clock;
 	}
 
 	/**
@@ -278,9 +305,10 @@ public final class ConnectorService implements SharedResource {
 	 * Changes the name, the description and the time limit of the connector, and nothing else of it, in 1 conditional
 	 * update: only when the access level of the sender on the connector contains {@link AccessLevel#EDIT} and the stored
 	 * revision number is the given one. The connector gets the next revision number. A new time limit also removes the
-	 * result of the last test in that update, and a change that gives the stored time limit keeps it. An update that
-	 * matches nothing reads the connector again, so that the result tells whether the connector is gone or no longer
-	 * open to the sender, or has another revision number.
+	 * result of the last test and the connector session in that update, and then deletes the secrets of the removed
+	 * connector session; a change that gives the stored time limit keeps both. An update that matches nothing reads the
+	 * connector again, so that the result tells whether the connector is gone or no longer open to the sender, or has
+	 * another revision number.
 	 *
 	 * @param sender               the OpenCelium user who changes the connector
 	 * @param key                  the connector key
@@ -296,7 +324,13 @@ public final class ConnectorService implements SharedResource {
 			int storedTimeoutSeconds) {
 		boolean testReset = fields.timeoutSeconds() != storedTimeoutSeconds;
 		try {
-			if (connectors.updateFields(sender.userId(), key, revision, fields, testReset)) {
+			Optional<ConnectorDocument> before = connectors.updateFields(sender.userId(), key, revision, fields,
+					testReset);
+			if (before.isPresent()) {
+				if (testReset) {
+					SecretWrites.deleteSessionSecrets(secrets, log, key, sender.tenantId(),
+							sessionSecretIdsOf(before.get()));
+				}
 				return new FieldsChangeResult.Changed(revision + 1, testReset);
 			}
 		}
@@ -313,10 +347,10 @@ public final class ConnectorService implements SharedResource {
 	 * accepted addresses, and nothing else of it. The sender needs the access level {@link AccessLevel#EDIT} on the
 	 * connector and the access level {@code view} on its invoker. The change keeps each new secret first, which is also
 	 * the new proxy password when the change gives one, then writes the connector in 1 conditional update, which also
-	 * removes the result of the last test, and then deletes each replaced or removed secret. The stored proxy password
-	 * is a replaced secret, unless the change keeps it. The read form of the changed connector shows
-	 * {@code not-tested}. A change to another proxy counts for the rule of a kept credential when the sender is not the
-	 * owner.
+	 * removes the result of the last test and the connector session, and then deletes each replaced or removed secret,
+	 * also the secrets of the removed connector session. The stored proxy password is a replaced secret, unless the
+	 * change keeps it. The read form of the changed connector shows {@code not-tested} and the session {@code none}. A
+	 * change to another proxy counts for the rule of a kept credential when the sender is not the owner.
 	 *
 	 * @param sender              the OpenCelium user who changes the connector
 	 * @param key                 the connector key
@@ -493,6 +527,11 @@ public final class ConnectorService implements SharedResource {
 				ConnectorDocument.StoredTest.of(result, invokerRevision));
 	}
 
+	/** @return the secret ID of each kept value of the stored connector session; empty for a connector without one */
+	private static List<String> sessionSecretIdsOf(ConnectorDocument stored) {
+		return stored.session() == null ? List.of() : stored.session().secretIds();
+	}
+
 	/**
 	 * The stored connector, only when the OpenCelium user has an access level on it that contains the needed one.
 	 *
@@ -539,8 +578,10 @@ public final class ConnectorService implements SharedResource {
 	 */
 	private void deleteSecretsOf(ConnectorDocument deleted, TenantId tenant) {
 		List<String> secretIds = Stream
-			.concat(deleted.values().stream().map(StoredValue::secretId),
-					Stream.ofNullable(deleted.proxy()).map(StoredProxy::passwordSecretId))
+			.of(deleted.values().stream().map(StoredValue::secretId),
+					Stream.ofNullable(deleted.proxy()).map(StoredProxy::passwordSecretId),
+					sessionSecretIdsOf(deleted).stream())
+			.flatMap(Function.identity())
 			.filter(Objects::nonNull)
 			.distinct()
 			.toList();
@@ -558,16 +599,7 @@ public final class ConnectorService implements SharedResource {
 	 *         secret ID
 	 */
 	private int deleteAndCountFailures(TenantId tenant, Collection<String> secretIds) {
-		int failed = 0;
-		for (String secretId : secretIds) {
-			try {
-				secrets.delete(new SecretReference(tenant, secretId));
-			}
-			catch (RuntimeException deleteFailed) {
-				failed++;
-			}
-		}
-		return failed;
+		return SecretWrites.deleteCountingFailures(secrets, tenant, secretIds);
 	}
 
 	/**
@@ -657,9 +689,11 @@ public final class ConnectorService implements SharedResource {
 		StoredValues storedValues = storedValuesOf(stored);
 		ShownValues shown = values.show(invokerItems.itemsForConnectorRead(stored.invoker()), storedValues.texts(),
 				storedValues.secretItems());
+		Long invokerRevision = currentInvokerRevisionOf(stored);
 		return new ConnectorView(stored.id(), stored.name(), stored.description(), stored.invoker(),
 				stored.timeoutSeconds(), stored.tlsCertificateCheck(), ConnectorDocument.proxyOf(stored.proxy()),
-				username, shown.values(), shown.missing(), stored.addresses(), testOf(stored), stored.revision());
+				username, shown.values(), shown.missing(), stored.addresses(), testOf(stored, invokerRevision),
+				sessionOf(stored, invokerRevision), stored.revision());
 	}
 
 	/** The stored values of the connector: the text of each public value and the item of each secret. */
@@ -687,7 +721,30 @@ public final class ConnectorService implements SharedResource {
 		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
 				stored.tlsCertificateCheck(), storedValuesOf(stored), Set.copyOf(stored.addresses()),
 				stored.revision(), () -> readSecrets(tenant, secretIdsByItem), ConnectorDocument.proxyOf(stored.proxy()),
-				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));
+				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)),
+				keptSessionOf(stored, tenant));
+	}
+
+	/**
+	 * The connector session as a test reads it: the ends of the lifetimes, and a reader that decrypts the secrets of the
+	 * values that the caller names, each time that it is called, and zeroes the bytes of each secret after the text.
+	 */
+	private KeptSession keptSessionOf(ConnectorDocument stored, TenantId tenant) {
+		StoredSession session = stored.session();
+		if (session == null) {
+			return KeptSession.NONE;
+		}
+		Map<String, Instant> ends = new LinkedHashMap<>();
+		Map<String, String> secretIdsByItem = new LinkedHashMap<>();
+		for (StoredKept kept : session.values()) {
+			ends.put(kept.item(), kept.expiresAt());
+			secretIdsByItem.put(kept.item(), kept.secretId());
+		}
+		return new KeptSession(session.invokerRevision(), ends, items -> {
+			Map<String, String> wanted = new LinkedHashMap<>(secretIdsByItem);
+			wanted.keySet().retainAll(items);
+			return readSecrets(tenant, wanted);
+		});
 	}
 
 	/** Each secret of the connector as a text, by item name. The bytes of each secret are zeroed after the text. */
@@ -716,17 +773,48 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	/**
-	 * The result of the last test of the stored connector as the read shows it: the stored result while the invoker has
-	 * the revision number that it had at the start of that test, and else {@link TestResult#NOT_TESTED}. A connector
-	 * without a stored result needs no read of the invoker.
+	 * The revision number of the invoker of the stored connector now, for the result of the last test and the connector
+	 * session, which count only while the invoker has the revision number that it had then. A connector with neither
+	 * needs no read of the invoker.
+	 *
+	 * @return the revision number; {@code null} when no invoker of the current tenant has the key, and for a connector
+	 *         without a result and without a connector session
 	 */
-	private TestResult testOf(ConnectorDocument stored) {
+	private Long currentInvokerRevisionOf(ConnectorDocument stored) {
+		if (stored.test() == null && stored.session() == null) {
+			return null;
+		}
+		return invokerItems.revisionsWithoutAccessLevel(Set.of(stored.invoker())).get(stored.invoker());
+	}
+
+	/**
+	 * The result of the last test of the stored connector as the read shows it: the stored result while the invoker has
+	 * the revision number that it had at the start of that test, and else {@link TestResult#NOT_TESTED}.
+	 *
+	 * @param invokerRevision the revision number of the invoker now, as {@link #currentInvokerRevisionOf} gives it
+	 */
+	private static TestResult testOf(ConnectorDocument stored, Long invokerRevision) {
 		ConnectorDocument.StoredTest test = stored.test();
 		if (test == null) {
 			return TestResult.NOT_TESTED;
 		}
-		Long invokerRevision = invokerItems.revisionsWithoutAccessLevel(Set.of(stored.invoker())).get(stored.invoker());
 		return shownTest(test.toResult(), test.invokerRevision(), invokerRevision);
+	}
+
+	/**
+	 * The connector session of the stored connector as the read shows it: {@code active} with the first end of a
+	 * lifetime while the invoker has the revision number that it had when core kept the values and a value has not
+	 * ended, and else {@code none}.
+	 *
+	 * @param invokerRevision the revision number of the invoker now, as {@link #currentInvokerRevisionOf} gives it
+	 */
+	private SessionState sessionOf(ConnectorDocument stored, Long invokerRevision) {
+		return StoredSession.validEnds(stored.session(), invokerRevision, clock.instant())
+			.values()
+			.stream()
+			.min(Comparator.naturalOrder())
+			.map(SessionState::active)
+			.orElse(SessionState.NONE);
 	}
 
 	/**
@@ -774,7 +862,7 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
 		List<SecretReference> written = new ArrayList<>();
 		StoredProxy changedProxy = null;
-		boolean updated;
+		Optional<ConnectorDocument> before;
 		try {
 			List<StoredValue> changed = new ArrayList<>();
 			accepted.publicValues().forEach((item, text) -> changed.add(new StoredValue(item, text, null)));
@@ -787,7 +875,7 @@ public final class ConnectorService implements SharedResource {
 			if (proxy != null) {
 				changedProxy = storedProxyOf(proxy, storedProxySecretId(stored), sender.tenantId(), written);
 			}
-			updated = connectors.updateValues(sender.userId(), stored.id(), stored.revision(), changed,
+			before = connectors.updateValues(sender.userId(), stored.id(), stored.revision(), changed,
 					tlsCertificateCheck, accepted.addresses(), changedProxy);
 		}
 		catch (RuntimeException failure) {
@@ -799,7 +887,7 @@ public final class ConnectorService implements SharedResource {
 			}
 			throw failure;
 		}
-		if (!updated) {
+		if (before.isEmpty()) {
 			deleteSecrets(written);
 			// Throws when the access level of the sender dropped below edit after the read.
 			return findWithLevel(sender.userId(), stored.id(), AccessLevel.EDIT).isPresent()
@@ -811,15 +899,17 @@ public final class ConnectorService implements SharedResource {
 					+ quotable(stored.name()) + "\" of the OpenCelium user " + TerminalText.printable(ownerUsername)
 					+ ": it does not check the TLS certificate of the external system now.");
 		}
-		deleteReplacedSecrets(stored, replacedSecrets(stored, secretIdsByItem, accepted.keptSecrets(), changedProxy),
-				sender.tenantId());
+		List<String> replaced = replacedSecrets(stored, secretIdsByItem, accepted.keptSecrets(), changedProxy);
+		replaced.addAll(sessionSecretIdsOf(before.get()));
+		deleteReplacedSecrets(stored, replaced, sender.tenantId());
 		return new ValuesChangeResult.Changed(changedForm(stored, ownerUsername, invoker, accepted,
 				tlsCertificateCheck, changedProxy == null ? stored.proxy() : changedProxy));
 	}
 
 	/**
 	 * The secret ID of each stored secret that the change does not keep: the secret of each item that the change does
-	 * not keep, and the secret of the stored proxy password when the change gives a proxy that does not keep it.
+	 * not keep, and the secret of the stored proxy password when the change gives a proxy that does not keep it. The
+	 * list is new, so the caller can add to it.
 	 */
 	private static List<String> replacedSecrets(ConnectorDocument stored, Map<String, String> secretIdsByItem,
 			Set<String> keptItems, StoredProxy changedProxy) {
@@ -965,13 +1055,7 @@ public final class ConnectorService implements SharedResource {
 
 	/** The bytes of the value are zeroed after the write, whether the write succeeds or fails. */
 	private SecretReference storeSecret(TenantId tenant, String value) {
-		byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-		try {
-			return secrets.store(tenant, bytes);
-		}
-		finally {
-			Arrays.fill(bytes, (byte) 0);
-		}
+		return SecretWrites.store(secrets, tenant, value);
 	}
 
 	/**
@@ -980,23 +1064,7 @@ public final class ConnectorService implements SharedResource {
 	 * @throws RuntimeException the first failure, with the later failures as suppressed exceptions
 	 */
 	private void deleteSecrets(List<SecretReference> references) {
-		RuntimeException failure = null;
-		for (SecretReference reference : references) {
-			try {
-				secrets.delete(reference);
-			}
-			catch (RuntimeException deleteFailed) {
-				if (failure == null) {
-					failure = deleteFailed;
-				}
-				else {
-					failure.addSuppressed(deleteFailed);
-				}
-			}
-		}
-		if (failure != null) {
-			throw failure;
-		}
+		SecretWrites.deleteAll(secrets, references);
 	}
 
 	/**

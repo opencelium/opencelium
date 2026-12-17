@@ -127,10 +127,30 @@ public final class EvaluationThreads implements AutoCloseable {
 	 */
 	public Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, ReceivedResponse response,
 			long deadlineNanos) {
-		if (paths.isEmpty()) {
+		return valueTexts(paths, List.of(), response, deadlineNanos);
+	}
+
+	/**
+	 * Reads the texts of the value paths as {@link #valueTexts(List, ReceivedResponse, long)} does, with the same
+	 * thread and the same wait, and also the text of each optional path that finds a value. An optional path that finds
+	 * no text, number, {@code true} or {@code false} has no text in the result and fails nothing.
+	 *
+	 * @param paths         the value paths that must find a value
+	 * @param optionalPaths the value paths whose text the caller uses when they find one
+	 * @param response      the received response
+	 * @param deadlineNanos the end of the time limit as a value of {@link System#nanoTime()}, compared by the
+	 *                      difference
+	 * @return the text of each path of the first list and of each optional path that finds a value; empty when at least
+	 *         1 path of the first list finds no value
+	 * @throws PathTimeLimitException as {@link #valueTexts(List, ReceivedResponse, long)} does
+	 */
+	public Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
+			ReceivedResponse response, long deadlineNanos) {
+		if (paths.isEmpty() && optionalPaths.isEmpty()) {
 			return Optional.of(Map.of());
 		}
-		return run(TimeLimit.until(deadlineNanos), guard -> ResponsePath.valueTexts(paths, response, guard));
+		return run(TimeLimit.until(deadlineNanos),
+				guard -> ResponsePath.valueTexts(paths, optionalPaths, response, guard));
 	}
 
 	/** Stops the threads of the pool, also those that evaluate; the guard of an evaluation does not wait for them. */

@@ -30,20 +30,30 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * ACL entry for the user or for each OpenCelium user, also for the tenant admin. The list of each connector of the
  * tenant carries no condition, and the caller asks the access control for the access level of each connector. Both
  * lists read only the fields of a list entry, so that the values of the connectors stay in the database, and the
- * database orders the connectors by name key, which is the order of the connector names, not case-sensitive. The change
- * of the fields and the change of the values are each 1 conditional update with the access condition and the revision
- * number, so a change that another write overtakes matches nothing. The change of the values always removes the stored
- * result of the last test in that update, and it replaces the proxy when the change gives one. The change of the fields
- * removes the result when the caller says that the time limit changes, so that no result outlives the values, the proxy
- * or the time limit that it came from. The delete reads and deletes 1 connector in 1 operation with the access
- * condition and the access level {@code delete}, so that of 2 deletes of the same connector only 1 gets its document,
- * and so its secret IDs. The search for the invoker keys in use has no access condition either: it gives the invoker
- * field of the connectors of each owner and no other field. The read of the ACL entries has no access condition, and
- * it gives only the owner and the ACL entries, because the service examines the access level first. The write of the
- * ACL entries replaces the whole list with the access condition for the access level {@code admin}, only when the
- * stored list is still the list that the caller read, and it never changes the revision number. The write of the
- * result of a test is 1 conditional update with the access condition for the access level {@code execute} and the
- * revision number that the test read, and it keeps the revision number.
+ * database orders the connectors by name key, which is the order of the connector names, not case-sensitive.
+ * <p>
+ * The change of the fields and the change of the values are each 1 conditional update with the access condition and the
+ * revision number, so a change that another write overtakes matches nothing. Each gives the connector as it was before
+ * its update, from the same operation of the database, so that the caller knows the connector session that its update
+ * removed. The change of the values always removes the stored result of the last test and the stored connector session
+ * in that update, and it replaces the proxy when the change gives one. The change of the fields removes both when the
+ * caller says that the time limit changes, so that no result and no kept value outlives the values, the proxy or the
+ * time limit that it came from.
+ * <p>
+ * The delete reads and deletes 1 connector in 1 operation with the access condition and the access level
+ * {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its secret IDs. The search
+ * for the invoker keys in use has no access condition either: it gives the invoker field of the connectors of each
+ * owner and no other field. The read of the ACL entries has no access condition, and it gives only the owner and the ACL
+ * entries, because the service examines the access level first. The write of the ACL entries replaces the whole list
+ * with the access condition for the access level {@code admin}, only when the stored list is still the list that the
+ * caller read, and it never changes the revision number.
+ * <p>
+ * The write of the result of a test, the write of the connector session and the removal of the connector session are
+ * each 1 conditional update with the access condition for the access level {@code execute}, and each keeps the revision
+ * number. The write of the result and the write of the connector session need the revision number that the test read.
+ * The write and the removal of the connector session also need the stored connector session to be still the one that
+ * the caller read or wrote, compared as the document that {@link ConnectorDocument.StoredSession#toDocument()} gives,
+ * as the write of the ACL entries does for its list.
  */
 @Repository
 class ConnectorRepository {
@@ -75,22 +85,23 @@ class ConnectorRepository {
 	 * conditional update: only when the user has the access level {@link AccessLevel#EDIT} on the connector and its
 	 * stored revision number is the given one. A {@code null} description is removed, as a make of a connector without
 	 * a description does not store the field. With {@code resetTest} the update also removes the result of the last
-	 * test of the connector. The owner, the ACL entries, the invoker, the values and the TLS certificate check stay.
-	 * The unique index of the owner refuses the name key of another connector of the owner, so a name in use needs no
-	 * read before the write.
+	 * test of the connector and its connector session. The owner, the ACL entries, the invoker, the values and the TLS
+	 * certificate check stay. The unique index of the owner refuses the name key of another connector of the owner, so a
+	 * name in use needs no read before the write.
 	 *
 	 * @param userId    the ID of the OpenCelium user who changes
 	 * @param key       the connector key
 	 * @param revision  the revision number that the caller read; the connector gets the next one
 	 * @param fields    the fields after the change
-	 * @param resetTest {@code true} removes the result of the last test of the connector
-	 * @return {@code true} when a connector matched the condition and now has the fields; {@code false} when no
-	 *         connector of the current tenant has the key, the user has no access level of at least {@code edit} on it,
-	 *         or its stored revision number is not the given one
+	 * @param resetTest {@code true} removes the result of the last test of the connector and its connector session
+	 * @return the connector as it was before the update, when a connector matched the condition and now has the fields;
+	 *         nothing when no connector of the current tenant has the key, the user has no access level of at least
+	 *         {@code edit} on it, or its stored revision number is not the given one
 	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the name key
 	 *                                                       is the name key of another connector of the owner
 	 */
-	boolean updateFields(String userId, String key, long revision, ConnectorFields fields, boolean resetTest) {
+	Optional<ConnectorDocument> updateFields(String userId, String key, long revision, ConnectorFields fields,
+			boolean resetTest) {
 		Update change = new Update().set(ConnectorDocument.NAME, fields.name())
 			.set(ConnectorDocument.NAME_KEY, ConnectorDocument.nameKeyOf(fields.name()))
 			.set(ConnectorDocument.TIMEOUT_SECONDS, fields.timeoutSeconds())
@@ -102,20 +113,20 @@ class ConnectorRepository {
 			change.set(ConnectorDocument.DESCRIPTION, fields.description());
 		}
 		if (resetTest) {
-			change.unset(ConnectorDocument.TEST);
+			change.unset(ConnectorDocument.TEST).unset(ConnectorDocument.SESSION);
 		}
-		return documents.update(ConnectorDocument.class,
+		return documents.findAndModify(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
 						access.accessCondition(userId, AccessLevel.EDIT),
 						where(ConnectorDocument.REVISION).is(revision)),
-				change) > 0;
+				change);
 	}
 
 	/**
 	 * Replaces the values, the TLS certificate check and the accepted addresses, and the proxy when the caller gives
-	 * one, removes the result of the last test, and adds 1 to the revision number, in 1 conditional update: only when
-	 * the user has the access level {@link AccessLevel#EDIT} on the connector and its stored revision number is the
-	 * given one.
+	 * one, removes the result of the last test and the connector session, and adds 1 to the revision number, in 1
+	 * conditional update: only when the user has the access level {@link AccessLevel#EDIT} on the connector and its
+	 * stored revision number is the given one.
 	 *
 	 * @param userId              the ID of the OpenCelium user who changes
 	 * @param key                 the connector key
@@ -125,25 +136,27 @@ class ConnectorRepository {
 	 * @param addresses           the accepted addresses after the change, each as {@code scheme://host:port}
 	 * @param proxy               the proxy after the change; {@code null} keeps the stored proxy, and the update does
 	 *                            not set the field
-	 * @return {@code true} when a connector matched the condition and now has the values; {@code false} when no
-	 *         connector of the current tenant has the key, the user has no access level of at least {@code edit} on it,
-	 *         or its stored revision number is not the given one
+	 * @return the connector as it was before the update, when a connector matched the condition and now has the values;
+	 *         nothing when no connector of the current tenant has the key, the user has no access level of at least
+	 *         {@code edit} on it, or its stored revision number is not the given one
 	 */
-	boolean updateValues(String userId, String key, long revision, List<ConnectorDocument.StoredValue> values,
-			boolean tlsCertificateCheck, List<String> addresses, ConnectorDocument.StoredProxy proxy) {
+	Optional<ConnectorDocument> updateValues(String userId, String key, long revision,
+			List<ConnectorDocument.StoredValue> values, boolean tlsCertificateCheck, List<String> addresses,
+			ConnectorDocument.StoredProxy proxy) {
 		Update change = new Update().set(ConnectorDocument.VALUES, values)
 			.set(ConnectorDocument.TLS_CERTIFICATE_CHECK, tlsCertificateCheck)
 			.set(ConnectorDocument.ADDRESSES, addresses)
 			.set(ConnectorDocument.REVISION, revision + 1)
-			.unset(ConnectorDocument.TEST);
+			.unset(ConnectorDocument.TEST)
+			.unset(ConnectorDocument.SESSION);
 		if (proxy != null) {
 			change.set(ConnectorDocument.PROXY, proxy);
 		}
-		return documents.update(ConnectorDocument.class,
+		return documents.findAndModify(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
 						access.accessCondition(userId, AccessLevel.EDIT),
 						where(ConnectorDocument.REVISION).is(revision)),
-				change) > 0;
+				change);
 	}
 
 	/**
@@ -166,6 +179,58 @@ class ConnectorRepository {
 						access.accessCondition(userId, AccessLevel.EXECUTE),
 						where(ConnectorDocument.REVISION).is(revision)),
 				new Update().set(ConnectorDocument.TEST, test)) > 0;
+	}
+
+	/**
+	 * Replaces the connector session, in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#EXECUTE} on the connector, its stored revision number is the given one, and its stored
+	 * connector session is the expected one. The update keeps the revision number, because a kept value is no change of
+	 * the connector. A change of the connector adds 1 to the revision number, so a change during the test makes this
+	 * update match nothing, and another write of the connector session makes it match nothing too.
+	 *
+	 * @param userId   the ID of the OpenCelium user who tested the connector
+	 * @param key      the connector key
+	 * @param revision the revision number of the connector when the test read it
+	 * @param expected the stored connector session that the caller read, as the document that its stored form gives;
+	 *                 {@code null} for a connector without a connector session
+	 * @param session  the connector session after the write, as the document that its stored form gives
+	 * @return {@code true} when a connector matched the condition and now has the connector session; {@code false} when
+	 *         no connector of the current tenant has the key, the user has no access level of at least {@code execute}
+	 *         on it, its stored revision number is not the given one, or its stored connector session is not the
+	 *         expected one
+	 */
+	boolean updateSession(String userId, String key, long revision, Document expected, Document session) {
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EXECUTE),
+						where(ConnectorDocument.REVISION).is(revision), unchangedSession(expected)),
+				new Update().set(ConnectorDocument.SESSION, session)) > 0;
+	}
+
+	/**
+	 * Removes the connector session, in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#EXECUTE} on the connector and its stored connector session is the expected one. The update
+	 * keeps the revision number, as the write of the connector session does. It needs no revision number: a change that
+	 * keeps the connector session, for example of the name, does not stop it, and a change that removes the connector
+	 * session leaves nothing to match.
+	 *
+	 * @param userId   the ID of the OpenCelium user who tested the connector
+	 * @param key      the connector key
+	 * @param expected the stored connector session that the caller wrote, as the document that its stored form gives
+	 * @return {@code true} when the connector session is removed; {@code false} when no connector of the current tenant
+	 *         has the key, the user has no access level of at least {@code execute} on it, or its stored connector
+	 *         session is not the expected one
+	 */
+	boolean unsetSession(String userId, String key, Document expected) {
+		return documents.update(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EXECUTE), unchangedSession(expected)),
+				new Update().unset(ConnectorDocument.SESSION)) > 0;
+	}
+
+	/** The condition that the stored connector session is the expected one; no connector session when it is null. */
+	private static Criteria unchangedSession(Document expected) {
+		return where(ConnectorDocument.SESSION).is(expected);
 	}
 
 	/**

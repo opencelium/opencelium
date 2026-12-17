@@ -41,7 +41,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the documents of 2 tenant IDs: the test writes them with the plain template, then reads, changes and deletes them
  * through the access for the self-host tenant, also with the read and delete in 1 operation. A document of the other
  * tenant stays as it is. The read of named fields gives each matching document of the current tenant with its ID and
- * the named fields only, in the order of the sort, and it refuses a read without a field name before a query.
+ * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The
+ * change of 1 document in 1 operation gives the document as it was before the change, only for a document of the
+ * current tenant, and it refuses the changes that the change of many documents refuses.
  */
 @MongoIntegrationTest
 class TenantDocumentsTest {
@@ -220,6 +222,80 @@ class TenantDocumentsTest {
 	}
 
 	@Test
+	void findAndModifyGivesTheDocumentBeforeTheChangeAndChangesTheDocumentOfTheCurrentTenantOnly() {
+		store(OWN, "x");
+		store(OTHER, "x");
+
+		Optional<TestDocument> before = asSelfHost(() -> documents.findAndModify(TestDocument.class, named("x"),
+				new Update().set(TestDocument.NUMBER, 7)));
+
+		assertThat(before).hasValueSatisfying(document -> {
+			assertThat(document.tenantId()).isEqualTo(OWN);
+			assertThat(document.number()).as("the number before the change").isZero();
+		});
+		assertThat(storedOf(OWN)).singleElement().satisfies(stored -> assertThat(stored.number()).isEqualTo(7));
+		assertThat(storedOf(OTHER)).singleElement().satisfies(stored -> assertThat(stored.number()).isZero());
+	}
+
+	@Test
+	void findAndModifyGivesNoDocumentAndChangesNothingWhenTheConditionMatchesOnlyADocumentOfAnotherTenant() {
+		store(OTHER, "x");
+
+		Optional<TestDocument> before = asSelfHost(() -> documents.findAndModify(TestDocument.class, named("x"),
+				new Update().set(TestDocument.NUMBER, 7)));
+
+		assertThat(before).isEmpty();
+		assertThat(storedOf(OTHER)).singleElement().satisfies(stored -> assertThat(stored.number()).isZero());
+	}
+
+	@Test
+	void findAndModifyChangesOneDocumentAndGivesItsOldNumberWhenTwoDocumentsMatch() {
+		store(OWN, "x");
+		store(OWN, "x");
+
+		Optional<TestDocument> before = asSelfHost(() -> documents.findAndModify(TestDocument.class, named("x"),
+				new Update().inc(TestDocument.NUMBER, 1)));
+
+		assertThat(before).isPresent();
+		assertThat(storedOf(OWN)).extracting(TestDocument::number).containsExactlyInAnyOrder(0, 1);
+	}
+
+	/** The second call gets the document as the first call left it: each call gives the document that it changed. */
+	@Test
+	void findAndModifyGivesTheDocumentThatTheFirstCallLeftWhenTheSecondCallChangesItAgain() {
+		store(OWN, "x");
+		asSelfHost(() -> documents.findAndModify(TestDocument.class, named("x"), new Update().set(TestDocument.NUMBER, 1)));
+
+		Optional<TestDocument> second = asSelfHost(() -> documents.findAndModify(TestDocument.class, named("x"),
+				new Update().set(TestDocument.NUMBER, 2)));
+
+		assertThat(second).hasValueSatisfying(document -> assertThat(document.number()).isEqualTo(1));
+	}
+
+	@Test
+	void findAndModifyStopsAndChangesNothingWhenTheChangeNamesTheFieldTenantId() {
+		store(OWN, "x");
+
+		assertThatIllegalArgumentException()
+				.isThrownBy(() -> asSelfHost(() -> documents.findAndModify(TestDocument.class, named("x"),
+						new Update().set(TenantDocument.TENANT_ID, OTHER))))
+				.withMessageContaining(TenantDocument.TENANT_ID);
+		assertThat(storedOf(OWN)).hasSize(1);
+		assertThat(storedOf(OTHER)).isEmpty();
+	}
+
+	@Test
+	void findAndModifyStopsAndChangesNothingWhenTheChangeHasArrayFilters() {
+		store(OWN, "x");
+		Update change = new Update().set(TestDocument.NUMBER, 7).filterArray(where("element").is(1));
+
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> asSelfHost(() -> documents.findAndModify(TestDocument.class, named("x"), change)))
+			.withMessageContaining("array filters");
+		assertThat(storedOf(OWN)).singleElement().satisfies(stored -> assertThat(stored.number()).isZero());
+	}
+
+	@Test
 	void insertStoresTheDocumentWhenItHoldsTheCurrentTenant() {
 		TestDocument inserted = asSelfHost(() -> documents.insert(TestDocument.of(OWN, "new")));
 
@@ -359,6 +435,18 @@ class TenantDocumentsTest {
 
 		assertThatExceptionOfType(NoCurrentTenantException.class)
 				.isThrownBy(() -> documents.findAndDelete(TestDocument.class, refusedByTheServer));
+	}
+
+	@Test
+	void findAndModifyStopsBeforeAQueryWhenNoTenantIsBound() {
+		// MongoDB refuses this condition, so an operation that sends the query ends with the error of the server.
+		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
+		assertThatExceptionOfType(DataAccessException.class)
+				.isThrownBy(() -> mongo.findAndModify(new Query(refusedByTheServer),
+						new Update().set(TestDocument.NUMBER, 7), TestDocument.class));
+
+		assertThatExceptionOfType(NoCurrentTenantException.class).isThrownBy(() -> documents
+			.findAndModify(TestDocument.class, refusedByTheServer, new Update().set(TestDocument.NUMBER, 7)));
 	}
 
 	private <T> T asSelfHost(Supplier<T> step) {

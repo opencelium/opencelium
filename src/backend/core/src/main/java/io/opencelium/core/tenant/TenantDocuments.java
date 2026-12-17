@@ -47,9 +47,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * document can be a username, an email or a credential. A new document goes through the template, which writes only
  * the field names.
  * <p>
- * The read of whole documents gives each matching document as its type. The read of named fields gives raw documents
- * with only the ID and the named fields, in the order of a sort that the database makes, so that a caller that needs a
- * few small fields of large documents never holds the large documents.
+ * The read of whole documents gives each matching document as its type. The change of 1 document in 1 operation also
+ * gives the document as it was before the change, like the delete of 1 document gives the deleted document. The read of
+ * named fields gives raw documents with only the ID and the named fields, in the order of a sort that the database
+ * makes, so that a caller that needs a few small fields of large documents never holds the large documents.
  * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
@@ -170,18 +171,29 @@ public final class TenantDocuments {
 	public long update(Class<? extends TenantDocument> type, Criteria condition, Update change) {
 		Objects.requireNonNull(change, "change");
 		Scope scope = scope(type, condition);
-		if (changesTenantId(change)) {
-			throw new IllegalArgumentException("Cannot change the field " + TenantDocument.TENANT_ID + " of a "
-					+ type.getSimpleName() + ": a document stays with its tenant.");
-		}
-		if (change.hasArrayFilters()) {
-			throw new IllegalArgumentException("Cannot change a " + type.getSimpleName()
-					+ " with array filters: the tenant-document access does not apply them.");
-		}
-		Document mappedChange = scope.store().mapChange(type, change);
+		Document mappedChange = mappedChangeOf(scope, type, change);
 		Long matched = scope.store().template().execute(type,
 				collection -> collection.updateMany(scope.filter(), mappedChange).getMatchedCount());
 		return Objects.requireNonNull(matched, "matched");
+	}
+
+	/**
+	 * Changes the first document of the current tenant that matches the condition, and gives that document as it was
+	 * before the change, in 1 operation of the database: the document that the caller gets is exactly the document that
+	 * this change changed, also when another write changes the same document at the same time.
+	 *
+	 * @return the document before the change, or nothing when no document of the current tenant matches the condition
+	 * @throws IllegalArgumentException when the change sets, removes or renames the field
+	 *                                  {@value TenantDocument#TENANT_ID}, or renames another field to it, and when
+	 *                                  the change has array filters, which this access does not apply
+	 */
+	public <T extends TenantDocument> Optional<T> findAndModify(Class<T> type, Criteria condition, Update change) {
+		Objects.requireNonNull(change, "change");
+		Scope scope = scope(type, condition);
+		Document mappedChange = mappedChangeOf(scope, type, change);
+		Document before = scope.store().template()
+			.execute(type, collection -> collection.findOneAndUpdate(scope.filter(), mappedChange));
+		return Optional.ofNullable(before).map(document -> scope.store().read(type, document));
 	}
 
 	/**
@@ -217,6 +229,24 @@ public final class TenantDocuments {
 		Query query = new Query(where(TenantDocument.TENANT_ID).is(tenant.value()).andOperator(condition));
 		Store store = storeOf(tenant);
 		return new Scope(store, store.mapQuery(type, query));
+	}
+
+	/**
+	 * The change as the database gets it, after the checks that keep a document with its tenant.
+	 *
+	 * @throws IllegalArgumentException when the change names the field {@value TenantDocument#TENANT_ID} or has array
+	 *                                  filters
+	 */
+	private static Document mappedChangeOf(Scope scope, Class<? extends TenantDocument> type, Update change) {
+		if (changesTenantId(change)) {
+			throw new IllegalArgumentException("Cannot change the field " + TenantDocument.TENANT_ID + " of a "
+					+ type.getSimpleName() + ": a document stays with its tenant.");
+		}
+		if (change.hasArrayFilters()) {
+			throw new IllegalArgumentException("Cannot change a " + type.getSimpleName()
+					+ " with array filters: the tenant-document access does not apply them.");
+		}
+		return scope.store().mapChange(type, change);
 	}
 
 	/**
