@@ -62,7 +62,7 @@ public final class RequestBuilder {
 	static final String BEAN_NAME = "executionRequestBuilder";
 
 	/** The headers that the HTTP client sets itself, in lower case: a value of a caller would replace or double them. */
-	private static final Set<String> RESTRICTED_HEADERS = Set.of("connection", "content-length", "expect", "host",
+	static final Set<String> RESTRICTED_HEADERS = Set.of("connection", "content-length", "expect", "host",
 			"upgrade");
 
 	private static final String PATH = "path";
@@ -92,25 +92,8 @@ public final class RequestBuilder {
 	 */
 	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
 			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues) {
-		Optional<RequestAddress> compared = RequestAddress.of(request.url(), config, publicValues);
-		if (compared.isEmpty()) {
-			return new RequestPreparation.NoAddress();
-		}
-		if (!acceptedAddresses.contains(compared.get().text())) {
-			return new RequestPreparation.NewAddress(compared.get());
-		}
-		ItemValues values = new ItemValues(config, publicValues, protectedValues.get());
-		Function<String, String> itemValue = values::valueOf;
-		Optional<URI> uri = uriOf(request, values);
-		if (uri.isEmpty() || !compared.equals(RequestAddress.of(uri.get().toString(), List.of(), Map.of()))) {
-			return new RequestPreparation.NoAddress();
-		}
-		Map<String, String> headers = headersOf(request, itemValue);
-		Optional<RequestBody> body = request.schema() == null ? Optional.empty()
-				: RequestBody.of(request.schema(), itemValue);
-		body.ifPresent(present -> headers.put(CONTENT_TYPE, present.contentType()));
-		return new RequestPreparation.Prepared(
-				new PreparedRequest(request.method(), uri.get(), headers, body.map(RequestBody::text).orElse(null)));
+		return prepare(request, config, publicValues, acceptedAddresses, protectedValues,
+				new StepItemValues(Map.of()));
 	}
 
 	/**
@@ -133,7 +116,25 @@ public final class RequestBuilder {
 	 */
 	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
 			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues, StepItemValues stepValues) {
-		throw new UnsupportedOperationException("The values of the step items are not implemented yet.");
+		Optional<RequestAddress> compared = RequestAddress.of(request.url(), config, publicValues);
+		if (compared.isEmpty()) {
+			return new RequestPreparation.NoAddress();
+		}
+		if (!acceptedAddresses.contains(compared.get().text())) {
+			return new RequestPreparation.NewAddress(compared.get());
+		}
+		ItemValues values = new ItemValues(config, publicValues, protectedValues.get(), stepValues.values());
+		Function<String, String> itemValue = values::valueOf;
+		Optional<URI> uri = uriOf(request, values);
+		if (uri.isEmpty() || !compared.equals(RequestAddress.of(uri.get().toString(), List.of(), Map.of()))) {
+			return new RequestPreparation.NoAddress();
+		}
+		Map<String, String> headers = headersOf(request, itemValue);
+		Optional<RequestBody> body = request.schema() == null ? Optional.empty()
+				: RequestBody.of(request.schema(), itemValue);
+		body.ifPresent(present -> headers.put(CONTENT_TYPE, present.contentType()));
+		return new RequestPreparation.Prepared(
+				new PreparedRequest(request.method(), uri.get(), headers, body.map(RequestBody::text).orElse(null)));
 	}
 
 	/**

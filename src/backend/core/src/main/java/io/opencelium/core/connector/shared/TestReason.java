@@ -21,7 +21,7 @@ public enum TestReason {
 	/** The response body is larger than the limit of the size of a response body. */
 	TOO_LARGE("too-large"),
 
-	/** An error condition of the test operation applies. */
+	/** An error condition of the test operation or of an authentication step applies. */
 	ERROR_CONDITION("error-condition"),
 
 	/**

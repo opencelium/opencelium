@@ -20,46 +20,50 @@ import io.opencelium.core.connector.values.ConnectorValues;
 import io.opencelium.core.invoker.items.InvokerItems;
 import io.opencelium.core.invoker.items.InvokerTestParts;
 import io.opencelium.core.proxy.EffectiveProxyService;
-import io.opencelium.execution.request.PreparedRequest;
-import io.opencelium.execution.request.RequestBuilder;
-import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.authentication.AuthenticationRun;
+import io.opencelium.execution.authentication.ConnectorParts;
+import io.opencelium.execution.authentication.RunOutcome;
+import io.opencelium.execution.authentication.SentRequest;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestOutcome;
-import io.opencelium.execution.request.RequestPreparation;
-import io.opencelium.execution.request.RequestProxy;
 
 /**
- * The test of a connector: core sends the test operation of the invoker with the values of the connector, in each
- * deployment shape and without a transport, and keeps the result in the connector.
+ * The test of a connector: core sends the test operation of the invoker, and before it each authentication step that
+ * the test operation needs, with the values of the connector, in each deployment shape and without a transport, and
+ * keeps the result in the connector.
  * <p>
  * The checks come in this order, and the first that fails ends the test without a request, with the stored result as
  * it is: the connector with the access level {@code execute}; the invoker with a test operation; the required items
- * without a value, by the same rule as the field {@code missing} of the read of the connector; the address of the
- * request. The Request Builder gives the address from the public values alone and compares it with the accepted
- * addresses of the connector, and it reads the secrets only for an accepted address, so a credential never goes to an
- * address that the owner did not accept. The invoker comes from the read without an access level, because the sender
- * of a test can have none on it.
+ * without a value, by the same rule as the field {@code missing} of the read of the connector; the address of each
+ * request that the test can send. The run of the authentication steps compares these addresses with the accepted
+ * addresses of the connector from the public values alone, before it sends a request, and it reads no secret before
+ * that. Then each request reads the secrets at its own build, after its address is compared again, and no object of the
+ * run keeps them after the build. So a credential never goes to an address that the owner did not accept. The invoker
+ * comes from the read without an access level, because the sender of a test can have none on it.
  * <p>
- * The request holds the value of each computed item that a placeholder of the test operation names, for example the
- * header of the basic authentication of HTTP. The Request Builder makes it from the text of the item in the invoker and
- * the values of the connector, so the test gives it the text of each private item with the config of the invoker. The
- * result and the log hold no such value.
+ * The test operation needs an authentication step when it names a step item of that step, also through a computed
+ * item. The run sends the steps that it needs in the order of the step references, and it gives the value of each step
+ * item to the next requests. A request holds the value of each computed item that a placeholder of it names, for
+ * example the header of the basic authentication of HTTP. The Request Builder makes these values from the text of the
+ * private items in the invoker and the values of the connector, so the test gives it the text of each private item with
+ * the config of the invoker. The result and the log hold no such value.
  * <p>
- * The request goes through the effective proxy of the connector: its own proxy, the global proxy of the tenant, or no
- * proxy, as the proxy mode of the connector says. The test asks for the effective proxy only after the address of the
- * request is accepted, and the proxy password is read then, at the moment of the request, so a proxy password never
- * goes to a proxy for an address that the owner did not accept. The accepted addresses never apply to the proxy URL.
- * The request client sends the proxy username and the proxy password to the proxy only and zeroes the proxy password.
+ * Each request goes through the effective proxy of the connector: its own proxy, the global proxy of the tenant, or no
+ * proxy, as the proxy mode of the connector says. The run asks for the effective proxy only after the addresses are
+ * accepted, and for each request, because the request client zeroes the proxy password after it. So a proxy password
+ * never goes to a proxy for an address that the owner did not accept. The accepted addresses never apply to the proxy
+ * URL.
  * <p>
- * The request client gives the reason and the status code. It also examines the error conditions of the responses of
- * the test operation, for a {@code 2XX} response whose body came in full. The status follows from the reason and the
- * status code: no reason is {@code ok}, the reason {@code status-code} with the status code 401 or 403 is
- * {@code auth-failed}, and each other reason is {@code down}. The reason {@code proxy}, which a proxy that refuses the
- * request or that core cannot reach gives, has no status code. The time of the result is the time of the clock when the
- * response came. The connector keeps the result with the revision number of the invoker at the start of the test, in 1
- * conditional update that keeps the revision number of the connector. A connector that changed during the test keeps no
- * result, and the test still gives its result. The result holds no value, no header and no body of the external
- * system.
+ * The status of the result follows from the last request that the run sent. No reason is {@code ok}. For the test
+ * operation, the reason {@code status-code} with the status code 401 or 403 is {@code auth-failed}, and each other
+ * reason is {@code down}. For an authentication step, which ends the test when it fails, the reasons
+ * {@code status-code} with the status code 401 or 403, {@code error-condition} and {@code no-value} are
+ * {@code auth-failed}, and each other reason is {@code down}; the result then has the ID of that step, and core does
+ * not send the test operation. The reason {@code proxy}, which a proxy that refuses the request or that core cannot
+ * reach gives, has no status code. The time of the result is the time of the clock when the response came. The
+ * connector keeps the result with the revision number of the invoker at the start of the test, in 1 conditional update
+ * that keeps the revision number of the connector. A connector that changed during the test keeps no result, and the
+ * test still gives its result. The result holds no value, no header and no body of the external system.
  */
 @Service
 final class ConnectorTestService {
@@ -77,21 +81,18 @@ final class ConnectorTestService {
 
 	private final ConnectorValues values;
 
-	private final RequestBuilder builder;
-
-	private final RequestClient client;
+	private final AuthenticationRun run;
 
 	private final EffectiveProxyService proxies;
 
 	private final Clock clock;
 
 	ConnectorTestService(ConnectorService connectors, InvokerItems invokerItems, ConnectorValues values,
-			RequestBuilder builder, RequestClient client, EffectiveProxyService proxies, Clock clock) {
+			AuthenticationRun run, EffectiveProxyService proxies, Clock clock) {
 		this.connectors = connectors;
 		this.invokerItems = invokerItems;
 		this.values = values;
-		this.builder = builder;
-		this.client = client;
+		this.run = run;
 		this.proxies = proxies;
 		this.clock = clock;
 	}
@@ -102,13 +103,14 @@ final class ConnectorTestService {
 	 * @param sender the OpenCelium user who tests the connector
 	 * @param key    the connector key
 	 * @return what the test did; core kept a result only for {@link TestRunResult.Tested}, and sent no request for each
-	 *         other result
+	 *         other result, except for {@link TestRunResult.NoAddress} after an authentication step whose value moved
+	 *         the address of a later request: that step was sent, and core keeps no result
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
 	 *                                       {@code execute}; core sends no request
-	 * @throws IllegalArgumentException      when the request needs a value above a limit of the Request Builder, for
+	 * @throws IllegalArgumentException      when a request needs a value above a limit of the Request Builder, for
 	 *                                       example a sequence of more than 100 computed items; the message holds no
-	 *                                       part of a value, core sends no request and keeps no result, and nothing in
-	 *                                       core handles the exception
+	 *                                       part of a value, core sends no further request and keeps no result, and
+	 *                                       nothing in core handles the exception
 	 */
 	TestRunResult test(UserPrincipal sender, String key) {
 		Optional<ConnectorForTest> found = connectors.readForTest(sender, key);
@@ -129,39 +131,44 @@ final class ConnectorTestService {
 		}
 		RequestValues requestValues = RequestValues.of(
 				values.addressConfig(invoker.config(), connector.values().secretItems()), connector);
-		RequestPreparation preparation = builder.prepare(invoker.test().request(), requestValues.config(),
-				requestValues.publicValues(), connector.addresses(), requestValues.protectedValues());
-		return switch (preparation) {
-			case RequestPreparation.Prepared prepared -> send(sender, connector, invoker, prepared.request());
-			case RequestPreparation.NoAddress _ -> new TestRunResult.NoAddress();
-			case RequestPreparation.NewAddress newAddress ->
-				new TestRunResult.NewAddress(newAddress.address().text());
+		RequestLimits limits = new RequestLimits(Duration.ofSeconds(connector.timeoutSeconds()),
+				connector.tlsCertificateCheck(), MAX_RESPONSE_BODY_BYTES);
+		ConnectorParts parts = new ConnectorParts(requestValues.publicValues(), connector.addresses(),
+				requestValues.protectedValues(), limits,
+				() -> proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),
+						connector.proxy().username(), connector.proxyPassword()));
+		return switch (run.run(invoker.test(), invoker.authentication(), requestValues.config(), parts)) {
+			case RunOutcome.Sent sent -> keep(sender, connector, invoker, sent);
+			case RunOutcome.NoAddress _ -> new TestRunResult.NoAddress();
+			case RunOutcome.NewAddress newAddress -> new TestRunResult.NewAddress(newAddress.address().text());
 		};
 	}
 
-	/** Sends the request with the limits of the connector and keeps the result, if the connector is still the same. */
-	private TestRunResult send(UserPrincipal sender, ConnectorForTest connector, InvokerTestParts invoker,
-			PreparedRequest request) {
-		RequestLimits limits = new RequestLimits(Duration.ofSeconds(connector.timeoutSeconds()),
-				connector.tlsCertificateCheck(), MAX_RESPONSE_BODY_BYTES);
-		Optional<RequestProxy> proxy = proxies.effectiveProxyOf(connector.proxy().mode(), connector.proxy().url(),
-				connector.proxy().username(), connector.proxyPassword());
-		RequestOutcome outcome = proxy.isPresent()
-				? client.send(request, limits, invoker.test().responses(), proxy.get())
-				: client.send(request, limits, invoker.test().responses());
+	/** Makes the result from the last request that the run sent, and keeps it if the connector is still the same. */
+	private TestRunResult keep(UserPrincipal sender, ConnectorForTest connector, InvokerTestParts invoker,
+			RunOutcome.Sent sent) {
+		SentRequest last = sent.requests().getLast();
 		Instant testedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-		TestResult result = new TestResult(statusOf(outcome), testedAt,
-				outcome.reason() == null ? null : reasonOf(outcome.reason()), outcome.statusCode());
+		TestResult result = new TestResult(statusOf(last), testedAt,
+				last.reason() == null ? null : reasonOf(last.reason()), last.statusCode());
 		connectors.keepTestResult(sender, connector, result, invoker.revision());
-		return new TestRunResult.Tested(result);
+		return new TestRunResult.Tested(result, last.stepId());
 	}
 
-	private static TestStatus statusOf(RequestOutcome outcome) {
-		if (outcome.reason() == null) {
+	/**
+	 * The status of the result. The last request that the run sent decides: the test operation, or the first
+	 * authentication step that failed.
+	 */
+	private static TestStatus statusOf(SentRequest last) {
+		if (last.reason() == null) {
 			return TestStatus.OK;
 		}
-		boolean refusedCredentials = outcome.reason() == RequestOutcome.Reason.STATUS_CODE
-				&& (outcome.statusCode() == UNAUTHORIZED || outcome.statusCode() == FORBIDDEN);
+		boolean ofAStep = last.stepId() != null;
+		boolean refusedCredentials = switch (last.reason()) {
+			case STATUS_CODE -> last.statusCode() == UNAUTHORIZED || last.statusCode() == FORBIDDEN;
+			case ERROR_CONDITION, NO_VALUE -> ofAStep;
+			case PROXY, NO_CONNECTION, TLS, TIMEOUT, TOO_LARGE -> false;
+		};
 		return refusedCredentials ? TestStatus.AUTH_FAILED : TestStatus.DOWN;
 	}
 

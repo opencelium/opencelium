@@ -1,0 +1,202 @@
+package io.opencelium.execution.authentication;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.Request;
+import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.path.StepReference;
+import io.opencelium.execution.request.RequestItemNames;
+
+/**
+ * The requests of 1 run of the authentication steps in the order that the run sends them: each authentication step that
+ * the request of the operation needs, then the request of the operation.
+ * <p>
+ * A request needs a step when it names a step item of that step, directly or through a computed item, and also when
+ * the request of a needed step does. Only a step item that a request of the run names gets a value path, so a step
+ * item that no request names gives no failure. A step reference to a step that the list lacks gives no step. A step
+ * is sent after each step that its request needs; steps without such an order keep the order of the invoker list, and
+ * a cycle of step references, which the check of an invoker refuses, is cut at the step that closes it.
+ * <p>
+ * The invoker can have many items and steps, so the search is iterative and reads each text a constant number of times.
+ *
+ * @param requests each request of the run in the order to send it; the last one is the request of the operation
+ */
+record RunPlan(List<Planned> requests) {
+
+	RunPlan {
+		requests = List.copyOf(requests);
+	}
+
+	/**
+	 * @param operation the operation whose request the run sends last
+	 * @param steps     the authentication steps of the invoker, in the order of the invoker
+	 * @param config    the items of the config of the invoker
+	 * @return the plan of the run
+	 */
+	static RunPlan of(Operation operation, List<Operation> steps, List<ConfigItem> config) {
+		Discovery discovery = new Discovery(steps, config);
+		discovery.exploreFrom(operation.request());
+		List<Planned> requests = new ArrayList<>(discovery.inOrder(steps));
+		requests.add(new Planned(null, operation, Map.of()));
+		return new RunPlan(requests);
+	}
+
+	/**
+	 * 1 request of the run.
+	 *
+	 * @param stepId    the ID of the authentication step; {@code null} for the request of the operation
+	 * @param operation the authentication step or the operation, with its request and its responses
+	 * @param itemPaths the path of the step reference of each step item of this step that a request of the run names, by
+	 *                  item name; empty for the request of the operation
+	 */
+	record Planned(String stepId, Operation operation, Map<String, InvokerPath> itemPaths) {
+
+		Planned {
+			itemPaths = Collections.unmodifiableMap(new LinkedHashMap<>(itemPaths));
+		}
+
+		/** @return each path 1 time, in the order of the items: the paths that the request client reads */
+		List<InvokerPath> valuePaths() {
+			return List.copyOf(new LinkedHashSet<>(itemPaths.values()));
+		}
+
+	}
+
+	/** The search for the needed steps and for the order of their requests. */
+	private static final class Discovery {
+
+		private static final String PRIVATE = "private";
+
+		private final Map<String, ConfigItem> items = new HashMap<>();
+
+		private final Map<String, Operation> stepsById = new HashMap<>();
+
+		/** For each needed step, by step ID in the order of discovery, the path of each of its step items that is named. */
+		private final Map<String, Map<String, InvokerPath>> itemPaths = new LinkedHashMap<>();
+
+		/** For each needed step, the IDs of the steps that its request needs. */
+		private final Map<String, Set<String>> dependencies = new HashMap<>();
+
+		/** The needed steps whose requests the search has not read yet. */
+		private final Deque<String> unexplored = new ArrayDeque<>();
+
+		Discovery(List<Operation> steps, List<ConfigItem> config) {
+			config.forEach(item -> items.putIfAbsent(item.name(), item));
+			steps.forEach(step -> stepsById.putIfAbsent(step.id(), step));
+		}
+
+		/** Finds each step that the request needs, and each step that the request of a needed step needs. */
+		void exploreFrom(Request request) {
+			explore(request, null);
+			while (!unexplored.isEmpty()) {
+				String id = unexplored.poll();
+				explore(stepsById.get(id).request(), id);
+			}
+		}
+
+		/**
+		 * Notes the step items that the request names, with their steps.
+		 *
+		 * @param owner the ID of the step whose request it is; {@code null} for the request of the operation
+		 */
+		private void explore(Request request, String owner) {
+			stepItemsNamedBy(request).forEach((name, reference) -> {
+				Operation step = stepsById.get(reference.stepId());
+				if (step == null) {
+					return;
+				}
+				if (!itemPaths.containsKey(step.id())) {
+					itemPaths.put(step.id(), new LinkedHashMap<>());
+					unexplored.add(step.id());
+				}
+				itemPaths.get(step.id()).put(name, reference.path());
+				if (owner != null) {
+					dependencies.computeIfAbsent(owner, id -> new LinkedHashSet<>()).add(step.id());
+				}
+			});
+		}
+
+		/**
+		 * The step items that a placeholder of the request names, directly or through a computed item, with their step
+		 * references. A private item whose text is not 1 step reference is a computed item, and the placeholders of its
+		 * text name the items that it needs.
+		 */
+		private Map<String, StepReference> stepItemsNamedBy(Request request) {
+			Map<String, StepReference> named = new LinkedHashMap<>();
+			Deque<String> pending = new ArrayDeque<>(RequestItemNames.of(request));
+			Set<String> read = new HashSet<>();
+			while (!pending.isEmpty()) {
+				String name = pending.poll();
+				ConfigItem item = items.get(name);
+				if (!read.add(name) || item == null || !PRIVATE.equals(item.access()) || item.value() == null) {
+					continue;
+				}
+				if (StepReference.read(item.value()) instanceof StepReference.Found found) {
+					named.put(name, found.reference());
+				}
+				else {
+					pending.addAll(RequestItemNames.of(item.value()));
+				}
+			}
+			return named;
+		}
+
+		/**
+		 * The needed steps with the paths of their step items, each step after the steps that its request needs. The
+		 * walk goes through the invoker list, so the steps that no order separates keep the order of the list.
+		 */
+		List<Planned> inOrder(List<Operation> steps) {
+			List<Planned> ordered = new ArrayList<>();
+			Set<String> visited = new HashSet<>();
+			for (Operation step : steps) {
+				if (itemPaths.containsKey(step.id()) && visited.add(step.id())) {
+					visit(step.id(), visited, ordered);
+				}
+			}
+			return ordered;
+		}
+
+		/** The search in depth with its own stack, so that a long chain of steps cannot overflow the stack of the thread. */
+		private void visit(String first, Set<String> visited, List<Planned> ordered) {
+			Deque<Frame> stack = new ArrayDeque<>();
+			stack.push(new Frame(first, dependenciesOf(first)));
+			while (!stack.isEmpty()) {
+				Frame frame = stack.peek();
+				if (frame.remaining().hasNext()) {
+					String dependency = frame.remaining().next();
+					if (visited.add(dependency)) {
+						stack.push(new Frame(dependency, dependenciesOf(dependency)));
+					}
+				}
+				else {
+					stack.pop();
+					ordered.add(new Planned(frame.id(), stepsById.get(frame.id()), itemPaths.get(frame.id())));
+				}
+			}
+		}
+
+		private Iterator<String> dependenciesOf(String id) {
+			return dependencies.getOrDefault(id, Set.of()).iterator();
+		}
+
+		/** A step of the search and the steps that its request needs and that the search has not seen yet. */
+		private record Frame(String id, Iterator<String> remaining) {
+
+		}
+
+	}
+
+}

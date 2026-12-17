@@ -15,6 +15,11 @@ public sealed interface RunOutcome {
 	 */
 	record Sent(List<SentRequest> requests) implements RunOutcome {
 
+		/** Copies the list, so that the outcome does not change after its constructor. */
+		public Sent {
+			requests = List.copyOf(requests);
+		}
+
 	}
 
 	/**

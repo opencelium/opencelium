@@ -1,6 +1,8 @@
 package io.opencelium.execution.path;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import io.opencelium.common.invoker.ErrorCondition;
@@ -17,9 +19,11 @@ import io.opencelium.execution.path.ReadableResponse.Existence;
  * {@code header.$.cookies} reads the cookies of the headers {@code Set-Cookie}.
  * <p>
  * Each evaluation of 1 path has a memory limit of 128 MB. At that limit it stops, and the path gives no result. The
- * public way to evaluate the conditions is {@link EvaluationThreads#errorConditionApplies}, which runs the evaluation
- * on a platform thread of its pool, with the time limit of the request. This class holds the rules, and the methods in
- * this package that evaluate on the thread of the caller are for a platform thread and for tests.
+ * public way to evaluate the conditions is {@link EvaluationThreads#errorConditionApplies}, and the public way to read
+ * the values for a caller, for example the values of the step references of an authentication step, is
+ * {@link EvaluationThreads#valueTexts}. Both run the evaluation on a platform thread of the pool, with the time limit
+ * of the request. This class holds the rules, and the methods in this package that evaluate on the thread of the caller
+ * are for a platform thread and for tests.
  */
 public final class ResponsePath {
 
@@ -84,6 +88,35 @@ public final class ResponsePath {
 	static boolean anyApplies(List<ErrorCondition> conditions, ReceivedResponse response, EvaluationGuard guard) {
 		ReadableResponse readable = new ReadableResponse(response, guard);
 		return conditions.stream().anyMatch(condition -> applies(condition, readable));
+	}
+
+	/**
+	 * Reads the text of each path on the current thread. The thread must be the thread that the guard measures. A path
+	 * gives the text of the first value that it finds that is a text, a number, {@code true} or {@code false}, or the
+	 * cookies of {@code header.$.cookies}; a number or a boolean gives its JSON text.
+	 *
+	 * @param paths    the paths of the invoker format; a path that is in the list more than once is read once
+	 * @param response the received response
+	 * @param guard    the limits of the evaluation
+	 * @return the text of each path; empty when at least 1 path finds no such value, also when it finds an object, an
+	 *         array or null, when its body is no JSON body that a path reads, and when its evaluation gives no result
+	 * @throws PathTimeLimitException when the time limit of the guard ends
+	 */
+	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, ReceivedResponse response,
+			EvaluationGuard guard) {
+		ReadableResponse readable = new ReadableResponse(response, guard);
+		Map<InvokerPath, String> texts = new LinkedHashMap<>();
+		for (InvokerPath path : paths) {
+			if (texts.containsKey(path)) {
+				continue;
+			}
+			Optional<String> text = readable.firstScalarText(path);
+			if (text.isEmpty()) {
+				return Optional.empty();
+			}
+			texts.put(path, text.get());
+		}
+		return Optional.of(texts);
 	}
 
 	private static EvaluationGuard guardWithoutTimeLimit() {

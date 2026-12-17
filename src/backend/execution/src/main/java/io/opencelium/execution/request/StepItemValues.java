@@ -11,4 +11,15 @@ import java.util.Map;
  */
 public record StepItemValues(Map<String, String> values) {
 
+	/** Copies the values, so that the object does not change after its constructor. */
+	public StepItemValues {
+		values = Map.copyOf(values);
+	}
+
+	/** Only the number of values: a value can be a credential, and a log line shows a record. */
+	@Override
+	public String toString() {
+		return "StepItemValues[values=" + values.size() + "]";
+	}
+
 }

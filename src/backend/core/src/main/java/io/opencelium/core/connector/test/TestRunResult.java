@@ -5,17 +5,21 @@ import java.util.List;
 import io.opencelium.core.connector.shared.TestResult;
 
 /**
- * What a test of a connector did. Core sends a request and keeps the result only for {@link Tested}. Each other result
- * is a test without a request: core sends nothing and keeps the stored result as it is.
+ * What a test of a connector did. Core sends its requests and keeps the result only for {@link Tested}. Each other
+ * result is a test without a result: core keeps the stored result as it is, and it sends no request, except for
+ * {@link NoAddress} after an authentication step whose value moved the address of a later request.
  */
 sealed interface TestRunResult {
 
 	/**
-	 * Core sent the request of the test operation and has the result.
+	 * Core sent its requests and has the result: each authentication step that the test request needs, up to the first
+	 * that failed, and the test request when no step failed.
 	 *
 	 * @param result the result of the test
+	 * @param step   the ID of the authentication step that failed; {@code null} when no authentication step failed, also
+	 *               when the test request failed
 	 */
-	record Tested(TestResult result) implements TestRunResult {
+	record Tested(TestResult result, String step) implements TestRunResult {
 
 	}
 
@@ -42,13 +46,14 @@ sealed interface TestRunResult {
 
 	}
 
-	/** The URL of the request of the test has no address. */
+	/** The URL of a request of the test, of the test operation or of a needed authentication step, has no address. */
 	record NoAddress() implements TestRunResult {
 
 	}
 
 	/**
-	 * The address of the request of the test is not an accepted address of the connector.
+	 * The address of a request of the test, of the test operation or of a needed authentication step, is not an accepted
+	 * address of the connector.
 	 *
 	 * @param address the address as {@code scheme://host:port}; it holds no secret
 	 */

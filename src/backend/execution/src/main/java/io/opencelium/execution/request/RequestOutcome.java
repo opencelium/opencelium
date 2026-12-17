@@ -20,6 +20,11 @@ import io.opencelium.execution.path.InvokerPath;
  */
 public record RequestOutcome(Reason reason, Integer statusCode, Map<InvokerPath, String> values) {
 
+	/** Copies the values, so that the outcome does not change after its constructor. */
+	public RequestOutcome {
+		values = Map.copyOf(values);
+	}
+
 	/**
 	 * An outcome without values: the outcome of a request without value paths, or of a failed request.
 	 *
@@ -28,6 +33,12 @@ public record RequestOutcome(Reason reason, Integer statusCode, Map<InvokerPath,
 	 */
 	public RequestOutcome(Reason reason, Integer statusCode) {
 		this(reason, statusCode, Map.of());
+	}
+
+	/** Only the reason, the status code and the number of values: a value can be a credential, for example a token. */
+	@Override
+	public String toString() {
+		return "RequestOutcome[reason=" + reason + ", statusCode=" + statusCode + ", values=" + values.size() + "]";
 	}
 
 	/** The reason of a failed request. */

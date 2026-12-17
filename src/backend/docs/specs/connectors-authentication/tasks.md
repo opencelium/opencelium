@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CAU-01. **Status:** done
 
 ## Task 2: feat(connectors): send the authentication steps in a connector test
-- **Criteria:** CAU-02, CAU-07
-- **Read:** plan: Modules and packages, decisions 1, 4, Interfaces and contracts (the addresses, the types), Risks; architecture: 3.3, decisions 3, 38, 49, 50, 52
-- **Function:** A connector test sends the authentication steps that the test request needs, and gives the values of their step items to the test request. A failed step gives its status and its step ID in the result.
-- **Tests:** AuthenticationRunTest (unit), RequestClientTest (unit), StepItemValuesTest (unit), ConnectorTestStepTest (full application)
-- **Hand test:** 1. Start WireMock with a token endpoint and core. 2. Make a connector of an invoker with 1 authentication step. 3. Test the connector. 4. WireMock shows the token request first, and the test request holds the token.
-- **Size:** approximately 400 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** CAU-02, CAU-07. **Status:** done
 
 ## Task 3: feat(connectors): keep the connector session of a step item with a lifetime
 - **Criteria:** CAU-03, CAU-04

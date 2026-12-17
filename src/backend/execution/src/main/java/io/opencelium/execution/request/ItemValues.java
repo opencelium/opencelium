@@ -21,8 +21,9 @@ import io.opencelium.common.invoker.PlaceholderText;
  * {@code encode="base64"}, the value is the Base64 form (RFC 4648, section 4, with padding) of the UTF-8 bytes of that
  * text: the encoding comes last. The class makes the value of an item only when a placeholder names it, and it makes
  * it 1 time, because the value does not change during 1 request. A step item is a private item whose text is 1 step
- * reference. It has no value here, so a placeholder of a step item gives an empty text, and its text never goes
- * through the reader of the placeholders.
+ * reference. Its value is the text that its step reference found in the response of its authentication step, which the
+ * caller gives with the step values; a step item without a step value gives an empty text. A placeholder of a step item
+ * counts as each other placeholder, and the text of the step item never goes through the reader of the placeholders.
  * <p>
  * A small invoker could otherwise make a value of gigabytes, for example with items that each name the next item 2
  * times, or overflow the stack with a long sequence of items that each name the next one. So the class limits 2
@@ -67,6 +68,8 @@ final class ItemValues {
 
 	private final Map<String, String> protectedValues;
 
+	private final Map<String, String> stepValues;
+
 	/** The private items that the class made, by item name. */
 	private final Map<String, MadeValue> made = new HashMap<>();
 
@@ -88,11 +91,14 @@ final class ItemValues {
 	 * @param publicValues    the text of each public item of the connector, by item name
 	 * @param protectedValues the text of each protected item of the connector, by item name; an item that the config
 	 *                        lacks takes its text from here
+	 * @param stepValues      the value of each step item, by item name; a step item that it lacks has an empty text
 	 */
-	ItemValues(List<ConfigItem> config, Map<String, String> publicValues, Map<String, String> protectedValues) {
+	ItemValues(List<ConfigItem> config, Map<String, String> publicValues, Map<String, String> protectedValues,
+			Map<String, String> stepValues) {
 		config.forEach(item -> items.putIfAbsent(item.name(), item));
 		this.publicValues = publicValues;
 		this.protectedValues = protectedValues;
+		this.stepValues = stepValues;
 	}
 
 	/**
@@ -154,8 +160,11 @@ final class ItemValues {
 	 */
 	private MadeValue make(ConfigItem item) {
 		String text = item.value();
-		if (text == null || PlaceholderText.examine(text, Set.of()) == PlaceholderText.Outcome.STEP_REFERENCE) {
+		if (text == null) {
 			return new MadeValue("", 0);
+		}
+		if (PlaceholderText.examine(text, Set.of()) == PlaceholderText.Outcome.STEP_REFERENCE) {
+			return new MadeValue(stepValues.getOrDefault(item.name(), ""), 0);
 		}
 		if (depth == MAX_SEQUENCE_LENGTH) {
 			throw sequenceTooLong();
@@ -202,7 +211,8 @@ final class ItemValues {
 	/**
 	 * The value of a private item that the class made.
 	 *
-	 * @param value    the value; empty for a step item and for an item without a text
+	 * @param value    the value; the step value of a step item, empty for a step item without one and for an item
+	 *                 without a text
 	 * @param sequence the number of computed items in the longest sequence that starts with this item; 0 for a step
 	 *                 item and for an item without a text, which are no computed items
 	 */

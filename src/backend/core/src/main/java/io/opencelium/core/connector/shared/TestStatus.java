@@ -9,7 +9,10 @@ public enum TestStatus {
 	/** The external system answered with a {@code 2XX} status code and no error condition applied. */
 	OK("ok"),
 
-	/** The external system refused the credentials: the status code was 401 or 403. */
+	/**
+	 * The external system refused the credentials: the status code of the test request or of an authentication step was
+	 * 401 or 403, or an error condition or a missing value of an authentication step shows that the step failed.
+	 */
 	AUTH_FAILED("auth-failed"),
 
 	/** The external system does not answer as the invoker expects. */

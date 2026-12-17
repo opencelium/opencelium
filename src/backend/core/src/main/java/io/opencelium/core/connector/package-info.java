@@ -30,11 +30,12 @@
  * ACL entry. Each endpoint makes 1 call of the share service, which holds the rules of a share.</li>
  * <li>{@code test}: the endpoint of the test of a connector and the order of its checks: the connector with the
  * access level {@code execute}, the invoker with a test operation, the required items without a value, and the address
- * of the request. It sends the test operation with the Request Builder and the request client of the module
- * {@code execution}, through the effective proxy of the connector, which the feature {@code proxy} gives after the
- * address is accepted. It gives the status of the result from the reason and the status code, and keeps the result
- * through {@code store}. It reads the test operation of the invoker without an access level on the invoker, through
- * the name {@code invoker::connectors}.</li>
+ * of each request that the test can send. It sends the authentication steps that the test operation needs and then the
+ * test operation with the run of the authentication steps of the module {@code execution}, through the effective proxy
+ * of the connector, which the feature {@code proxy} gives after the addresses are accepted. It gives the status of the
+ * result from the reason and the status code of the last request that the run sent, and the ID of the authentication
+ * step that failed, and it keeps the result through {@code store}. It reads the test operation and the authentication
+ * steps of the invoker without an access level on the invoker, through the name {@code invoker::connectors}.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
  * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, the
  * values and the missing items of a read, from the items of the invoker, and the accepted addresses of a connector,
