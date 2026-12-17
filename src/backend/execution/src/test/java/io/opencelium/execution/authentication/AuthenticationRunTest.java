@@ -1,0 +1,609 @@
+package io.opencelium.execution.authentication;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.common.Notifier;
+import com.github.tomakehurst.wiremock.http.Fault;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.Header;
+import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.Request;
+import io.opencelium.common.invoker.Response;
+import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.request.ProxyAddress;
+import io.opencelium.execution.request.RequestAddress;
+import io.opencelium.execution.request.RequestBuilder;
+import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.request.RequestLimits;
+import io.opencelium.execution.request.RequestOutcome.Reason;
+import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.testsupport.fake.TestProxy;
+import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/**
+ * The run of the authentication steps of 1 request sends each authentication step that the request of the operation
+ * needs, before that request, and gives the values of the step items of a step to the next requests. The request needs
+ * a step when it names a step item of the step, directly or through a computed item, and also when the request of a
+ * needed step names one. The step references give the order, not the list of the steps, and the run sends no step that
+ * the request does not need, also when that step has an address that the connector does not accept.
+ * <p>
+ * Before the first send, the run compares the address of each needed step and of the operation with the accepted
+ * addresses. A new address or no address ends the run without a request and without a read of the protected values. A
+ * step value that moves the address of the final URL of a later request gives no address, and the run does not send
+ * that request.
+ * <p>
+ * A failed step ends the run: a status code outside {@code 2XX}, an error condition, a step reference that finds no
+ * value, and a failure of the connection. The run asks only for the values of the step items that a request of the run
+ * names, so a step item that no request names gives no failure. The run gives each sent request in its order with its
+ * step ID, its reason and its status code, and the failed step is the last one; when each step succeeds, the request
+ * of the operation is the last one, without a step ID. Each request of the run goes through the proxy of the
+ * connector with the proxy username and the proxy password.
+ * <p>
+ * The external system is a WireMock server on the loopback address with a free port, which records each request in the
+ * order of arrival. The connector has the public value {@code url}, the URL of the external system, the protected value
+ * {@code clientSecret}, and the accepted address of the URL of the external system. The step {@code login} is
+ * <code>POST {url}/oauth/token</code> with the header <code>X-Client-Secret: {clientSecret}</code>, and its response
+ * 200 is an error when the body has the field {@code error}. The operation {@code getStatus} is
+ * <code>GET {url}/status</code>.
+ */
+class AuthenticationRunTest {
+
+	private static final RequestLimits LIMITS = new RequestLimits(Duration.ofSeconds(10), true, 10L * 1024 * 1024);
+
+	private static final String TOKEN_PATH = "/oauth/token";
+
+	private static final String LOGIN_PATH = "/oauth/login";
+
+	private static final String ADMIN_TOKEN_PATH = "/admin/token";
+
+	private static final String STATUS_PATH = "/status";
+
+	private static final String PROXY_USERNAME = "oc-proxy";
+
+	/** The response 200 of a step, which is an error when its body has the field {@code error}. */
+	private static final List<Response> ERROR_EXISTS = List
+		.of(new Response("200", null, null, List.of(new ErrorCondition("body.$.error", true, null, null))));
+
+	private static final List<Response> OK = List.of(new Response("200", null, null, null));
+
+	private static WireMockServer externalSystem;
+
+	/** The default threads of the evaluations of the error conditions, as the application makes them. */
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	private final AuthenticationRun run = new AuthenticationRun(new RequestBuilder(),
+			new RequestClient(EVALUATION_THREADS));
+
+	/** The token of the step {@code login}, new for each test. */
+	private final String token = "Token-" + UUID.randomUUID();
+
+	/** The protected value of {@code clientSecret}, new for each test. */
+	private final String clientSecret = "Secret-" + UUID.randomUUID();
+
+	/** The protected values of the connector, with the number of reads. */
+	private final RecordingValues protectedValues = new RecordingValues();
+
+	@BeforeAll
+	static void startTheExternalSystem() {
+		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().notifier(new Silent()));
+		externalSystem.start();
+	}
+
+	@AfterAll
+	static void stopTheExternalSystem() {
+		externalSystem.stop();
+		EVALUATION_THREADS.close();
+	}
+
+	@BeforeEach
+	void forgetTheAnswersAndTheRequests() {
+		externalSystem.resetAll();
+	}
+
+	@Test
+	void runSendsTheStepFirstAndGivesTheTokenToTheOperationWhenAHeaderOfTheOperationNamesAStepItem() {
+		answerTheToken();
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(clientSecret, headerAt(TOKEN_PATH, "X-Client-Secret"), "the secret of the step"),
+				() -> assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
+						"the header Authorization of the operation"));
+	}
+
+	/** The header of the operation names the computed item {@code bearer}, which names the step item. */
+	@Test
+	void runSendsTheStepFirstAndGivesTheTokenToTheOperationWhenTheOperationUsesAStepItemThroughAComputedItem() {
+		answerTheToken();
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("{bearer}"), List.of(login()), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
+		assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
+				"the header Authorization of the operation");
+	}
+
+	/** The header of the operation names 2 step items of the step {@code login}. */
+	@Test
+	void runSendsTheStepOnceWhenTheOperationNamesTwoStepItemsOfTheStep() {
+		answerTheToken();
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("{tokenType} {accessToken}"), List.of(login()), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
+		assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
+				"the header Authorization of the operation");
+	}
+
+	/**
+	 * The step {@code exchange} sends the step item {@code sessionId} of the step {@code session}, and the operation
+	 * names the step item of {@code exchange}. The list of the steps has {@code exchange} first, but the step references
+	 * give the order: {@code session}, {@code exchange}, then the operation.
+	 */
+	@Test
+	void runSendsTheStepsInTheOrderOfTheStepReferencesWhenTheRequestOfAStepNamesAStepItemOfAnotherStep() {
+		String session = "Session-" + UUID.randomUUID();
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"" + session + "\"}");
+		answerTheToken();
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {exchangedToken}"), List.of(exchange(), session()),
+				connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("session", null, 200),
+				new SentRequest("exchange", null, 200), new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of("POST " + LOGIN_PATH, "POST " + TOKEN_PATH, "GET " + STATUS_PATH),
+				requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(session, headerAt(TOKEN_PATH, "X-Session"), "the session of the step exchange"),
+				() -> assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
+						"the header Authorization of the operation"));
+	}
+
+	/** The step {@code adminLogin} gives the step item {@code adminToken}, which the operation does not name. */
+	@Test
+	void runSendsNoStepThatTheOperationDoesNotNeedWhenTheInvokerHasAnotherStep() {
+		answerTheToken();
+		answerJson(ADMIN_TOKEN_PATH, 200, "{\"access_token\": \"Admin-" + UUID.randomUUID() + "\"}");
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"),
+				List.of(adminLogin("{url}" + ADMIN_TOKEN_PATH), login()), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void runSendsOnlyTheOperationWhenTheOperationNamesNoStepItem() {
+		answerTheToken();
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Static"), List.of(login()), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of("GET " + STATUS_PATH), requestsAtTheExternalSystem());
+	}
+
+	/**
+	 * The step {@code adminLogin} sends to the same server under the host name {@code localhost}, a new address. The
+	 * operation does not need it, so its address does not stop the run.
+	 */
+	@Test
+	void runSendsTheRequestsWhenAStepThatTheOperationDoesNotNeedHasANewAddress() {
+		answerTheToken();
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"),
+				List.of(login(), adminLogin(localhostUrl() + ADMIN_TOKEN_PATH)), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
+	}
+
+	/**
+	 * The new address is the same server under the host name {@code localhost}, so a request that the run sends by
+	 * mistake reaches the external system.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("runsWithANewAddress")
+	void runGivesTheNewAddressAndSendsNoRequestAndReadsNoProtectedValueWhenANeededRequestHasANewAddress(String form,
+			String stepUrl, String operationUrl) {
+		answerTheToken();
+		answerTheStatus();
+		Operation operation = new Operation("getStatus", "Get the status", null, new Request("GET", operationUrl,
+				List.of(), List.of(new Header("Authorization", null, "Bearer {accessToken}")), null), null, OK);
+
+		RunOutcome outcome = runOf(operation, List.of(login(stepUrl)), connector());
+
+		assertEquals(new RunOutcome.NewAddress(new RequestAddress("http", "localhost", externalSystem.port())),
+				outcome);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+		assertEquals(0, protectedValues.calls(), "the reads of the protected values");
+	}
+
+	static Stream<Arguments> runsWithANewAddress() {
+		return Stream.of(
+				arguments("the step has a new address", localhostUrl() + TOKEN_PATH, "{url}" + STATUS_PATH),
+				arguments("the operation has a new address", "{url}" + TOKEN_PATH, localhostUrl() + STATUS_PATH));
+	}
+
+	/**
+	 * A private item in the host gives no address, also when its value is the host of the external system, so a
+	 * request that the run sends by mistake reaches the external system.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("runsWithoutAnAddress")
+	void runGivesNoAddressAndSendsNoRequestAndReadsNoProtectedValueWhenANeededRequestHasNoAddress(String form,
+			String stepUrl, String operationUrl) {
+		answerTheToken();
+		answerTheStatus();
+		Operation operation = new Operation("getStatus", "Get the status", null, new Request("GET", operationUrl,
+				List.of(), List.of(new Header("Authorization", null, "Bearer {accessToken}")), null), null, OK);
+
+		RunOutcome outcome = runOf(operation, List.of(login(stepUrl)), connector());
+
+		assertEquals(new RunOutcome.NoAddress(), outcome);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+		assertEquals(0, protectedValues.calls(), "the reads of the protected values");
+	}
+
+	static Stream<Arguments> runsWithoutAnAddress() {
+		String port = String.valueOf(externalSystem.port());
+		return Stream.of(
+				arguments("a computed item in the host of the step", "http://{stepHost}:" + port + TOKEN_PATH,
+						"{url}" + STATUS_PATH),
+				arguments("a step item in the host of the operation", "{url}" + TOKEN_PATH,
+						"http://{instanceHost}:" + port + STATUS_PATH));
+	}
+
+	/**
+	 * The step item is in the user information of the URL of the operation, so the URL has the accepted address before
+	 * the step. The token moves the host to {@code localhost}, the same server, so a request that the run sends by
+	 * mistake reaches the external system at {@code /moved}.
+	 */
+	@Test
+	void runGivesNoAddressAndDoesNotSendTheOperationWhenAStepValueMovesTheAddressOfTheOperationUrl() {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"localhost:" + externalSystem.port() + "/moved?\""));
+		answerTheStatus();
+		Operation operation = new Operation("getStatus", "Get the status", null,
+				new Request("GET", "http://{accessToken}@127.0.0.1:" + externalSystem.port() + STATUS_PATH, List.of(),
+						List.of(), null),
+				null, OK);
+
+		RunOutcome outcome = runOf(operation, List.of(login()), connector());
+
+		assertEquals(new RunOutcome.NoAddress(), outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem());
+	}
+
+	/** The run ends at the failed step, and the external system gets no request of the operation. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("failedSteps")
+	void runEndsAtTheFailedStepAndDoesNotSendTheOperationWhenTheStepFails(String form, ResponseDefinitionBuilder answer,
+			Reason reason, Integer statusCode) {
+		externalSystem.stubFor(post(urlPathEqualTo(TOKEN_PATH)).willReturn(answer));
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", reason, statusCode))), outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem());
+	}
+
+	static Stream<Arguments> failedSteps() {
+		return Stream.of(arguments("the status code 401", aResponse().withStatus(401), Reason.STATUS_CODE, 401),
+				arguments("the status code 403", aResponse().withStatus(403), Reason.STATUS_CODE, 403),
+				arguments("the status code 404", aResponse().withStatus(404), Reason.STATUS_CODE, 404),
+				arguments("the status code 500", aResponse().withStatus(500), Reason.STATUS_CODE, 500),
+				arguments("an error condition",
+						json(200, "{\"error\": \"locked\", " + tokenBody("\"T-1\"").substring(1)),
+						Reason.ERROR_CONDITION, 200),
+				arguments("no value", json(200, tokenBody("null")), Reason.NO_VALUE, 200),
+				arguments("a failure of the connection", aResponse().withFault(Fault.EMPTY_RESPONSE),
+						Reason.NO_CONNECTION, null));
+	}
+
+	/** The step succeeds and the operation gets 401, so the failed request is the operation, without a step ID. */
+	@Test
+	void runGivesTheOutcomeOfTheOperationLastWhenTheStepSucceedsAndTheOperationGets401() {
+		answerTheToken();
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(401)));
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		assertEquals(new RunOutcome.Sent(
+				List.of(new SentRequest("login", null, 200), new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
+	}
+
+	/**
+	 * The run asks for the values of the step items that a request of the run names, only. The response of the step
+	 * {@code login} has no field {@code token_type} and no field {@code host}, but the operation names neither
+	 * {@code tokenType} nor {@code instanceHost}, so the step does not fail.
+	 */
+	@Test
+	void runSendsTheOperationWithTheTokenWhenTheStepResponseHasNoValueForAStepItemThatNoRequestNames() {
+		answerJson(TOKEN_PATH, 200, "{\"access_token\": \"" + token + "\"}");
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+				outcome);
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
+		assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
+				"the header Authorization of the operation");
+	}
+
+	/** The first step of the chain fails, so the run sends neither the second step nor the operation. */
+	@Test
+	void runSendsNoLaterStepWhenTheFirstStepOfAChainFails() {
+		answerJson(LOGIN_PATH, 401, "{\"error\": \"unknown client\"}");
+		answerTheToken();
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {exchangedToken}"), List.of(exchange(), session()),
+				connector());
+
+		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("session", Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of("POST " + LOGIN_PATH), requestsAtTheExternalSystem());
+	}
+
+	/**
+	 * The proxy needs the proxy username and the proxy password in each request. The request client zeroes the proxy
+	 * password after each send, so each request needs a new proxy of the connector.
+	 */
+	@Test
+	void runSendsEachRequestThroughTheProxyWithTheProxyCredentialsWhenTheConnectorHasAProxy() {
+		answerTheToken();
+		answerTheStatus();
+		String proxyPassword = "Proxy-" + UUID.randomUUID();
+		try (TestProxy proxy = new TestProxy()) {
+			proxy.requireCredentials(PROXY_USERNAME, proxyPassword);
+			ConnectorParts connector = new ConnectorParts(publicValues(), accepted(), protectedValues, LIMITS,
+					() -> Optional.of(new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), PROXY_USERNAME,
+							proxyPassword.getBytes(StandardCharsets.UTF_8), List.of())));
+
+			RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector);
+
+			assertEquals(
+					new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
+					outcome);
+			List<ProxyRequest> requests = proxy.requests();
+			assertEquals(List.of("POST " + externalSystemUrl() + TOKEN_PATH, "GET " + externalSystemUrl() + STATUS_PATH),
+					requests.stream().map(request -> request.method() + " " + request.target()).toList(),
+					"the requests to the proxy");
+			String expected = TestProxy.basicAuthorization(PROXY_USERNAME, proxyPassword);
+			requests.forEach(request -> assertEquals(expected, request.proxyAuthorization(),
+					"the header Proxy-Authorization of " + request));
+		}
+	}
+
+	/** The run of the operation and the steps, with the config of {@link #configOf(List)}. */
+	private RunOutcome runOf(Operation operation, List<Operation> steps, ConnectorParts connector) {
+		return run.run(operation, steps, configOf(steps), connector);
+	}
+
+	/**
+	 * The items of the config of an invoker with the steps, as the check of an invoker accepts it: the public item
+	 * {@code url}, the protected item {@code clientSecret}, the computed item {@code stepHost} with the host of the
+	 * external system, and the step items of each step. Each step item names a step of the list.
+	 * <ul>
+	 * <li>{@code login}: {@code accessToken}, {@code tokenType} and {@code instanceHost}, and the computed item
+	 * {@code bearer} (<code>Bearer {accessToken}</code>).</li>
+	 * <li>{@code session}: {@code sessionId}.</li>
+	 * <li>{@code exchange}: {@code exchangedToken}.</li>
+	 * <li>{@code adminLogin}: {@code adminToken}.</li>
+	 * </ul>
+	 */
+	private static List<ConfigItem> configOf(List<Operation> steps) {
+		Map<String, List<ConfigItem>> itemsOfEachStep = Map.of(
+				"login", List.of(stepItem("accessToken", "{#login.body.$.access_token}"),
+						stepItem("tokenType", "{#login.body.$.token_type}"),
+						stepItem("instanceHost", "{#login.body.$.host}"), computed("bearer", "Bearer {accessToken}")),
+				"session", List.of(stepItem("sessionId", "{#session.body.$.session}")),
+				"exchange", List.of(stepItem("exchangedToken", "{#exchange.body.$.access_token}")),
+				"adminLogin", List.of(stepItem("adminToken", "{#adminLogin.body.$.access_token}")));
+		List<ConfigItem> config = new ArrayList<>(
+				List.of(item("url", "public"), item("clientSecret", "protected"), computed("stepHost", "127.0.0.1")));
+		steps.forEach(step -> config.addAll(itemsOfEachStep.get(step.id())));
+		return config;
+	}
+
+	/** The connector with the URL of the external system, its accepted address and no proxy. */
+	private ConnectorParts connector() {
+		return new ConnectorParts(publicValues(), accepted(), protectedValues, LIMITS, Optional::empty);
+	}
+
+	private static Map<String, String> publicValues() {
+		return Map.of("url", externalSystemUrl());
+	}
+
+	private static Set<String> accepted() {
+		return Set.of(externalSystemUrl());
+	}
+
+	/** The step {@code login}: <code>POST {url}/oauth/token</code> with the secret of the client. */
+	private static Operation login() {
+		return login("{url}" + TOKEN_PATH);
+	}
+
+	/** The step {@code login} with the URL, with the header <code>X-Client-Secret: {clientSecret}</code>. */
+	private static Operation login(String url) {
+		return new Operation("login", null, null,
+				new Request("POST", url, List.of(), List.of(new Header("X-Client-Secret", null, "{clientSecret}")),
+						null),
+				null, ERROR_EXISTS);
+	}
+
+	/** The step {@code session}: <code>POST {url}/oauth/login</code> with the secret of the client. */
+	private static Operation session() {
+		return new Operation("session", null, null, new Request("POST", "{url}" + LOGIN_PATH, List.of(),
+				List.of(new Header("X-Client-Secret", null, "{clientSecret}")), null), null, OK);
+	}
+
+	/** The step {@code exchange}: <code>POST {url}/oauth/token</code> with the session of the step {@code session}. */
+	private static Operation exchange() {
+		return new Operation("exchange", null, null, new Request("POST", "{url}" + TOKEN_PATH, List.of(),
+				List.of(new Header("X-Session", null, "{sessionId}")), null), null, OK);
+	}
+
+	/** The step {@code adminLogin} with the URL and the secret of the client. */
+	private static Operation adminLogin(String url) {
+		return new Operation("adminLogin", null, null,
+				new Request("POST", url, List.of(), List.of(new Header("X-Client-Secret", null, "{clientSecret}")),
+						null),
+				null, OK);
+	}
+
+	/** The operation {@code getStatus}: <code>GET {url}/status</code> with the header {@code Authorization}. */
+	private static Operation getStatus(String authorization) {
+		return new Operation("getStatus", "Get the status", null, new Request("GET", "{url}" + STATUS_PATH, List.of(),
+				List.of(new Header("Authorization", null, authorization)), null), null, OK);
+	}
+
+	/**
+	 * The token endpoint answers with the token of the test, the token type {@code Bearer} and the host of the external
+	 * system: a value for each step item of {@code login}.
+	 */
+	private void answerTheToken() {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"" + token + "\""));
+	}
+
+	/** The body of the token endpoint with the JSON value of the field {@code access_token}, and the other 2 fields. */
+	private static String tokenBody(String accessToken) {
+		return "{\"access_token\": " + accessToken + ", \"token_type\": \"Bearer\", \"host\": \"127.0.0.1\"}";
+	}
+
+	/** The operation gets the status code 200 without a body. */
+	private static void answerTheStatus() {
+		externalSystem.stubFor(get(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)));
+	}
+
+	/** Each {@code POST} to the path gets the status code and the JSON body. */
+	private static void answerJson(String path, int statusCode, String body) {
+		externalSystem.stubFor(post(urlPathEqualTo(path)).willReturn(json(statusCode, body)));
+	}
+
+	private static ResponseDefinitionBuilder json(int statusCode, String body) {
+		return aResponse().withStatus(statusCode).withHeader("Content-Type", "application/json").withBody(body);
+	}
+
+	/** The method and the path of each request at the external system, in the order of arrival. */
+	private static List<String> requestsAtTheExternalSystem() {
+		return externalSystem.findAll(anyRequestedFor(anyUrl())).stream()
+			.map(request -> request.getMethod().getName() + " " + request.getUrl())
+			.toList();
+	}
+
+	/** The value of the header in the 1 request to the path that the external system got. */
+	private static String headerAt(String path, String name) {
+		List<LoggedRequest> requests = externalSystem.findAll(anyRequestedFor(urlPathEqualTo(path)));
+		assertEquals(1, requests.size(), "the requests to " + path);
+		return requests.get(0).getHeader(name);
+	}
+
+	/** The URL of the external system without a path, {@code http://127.0.0.1:<port>}, which is also its address. */
+	private static String externalSystemUrl() {
+		return "http://127.0.0.1:" + externalSystem.port();
+	}
+
+	/** The URL of the same server with the host name {@code localhost}: another address. */
+	private static String localhostUrl() {
+		return "http://localhost:" + externalSystem.port();
+	}
+
+	private static ConfigItem item(String name, String access) {
+		return new ConfigItem(name, access, null, null, null, null);
+	}
+
+	/** A computed item: a private item whose text gives its value. */
+	private static ConfigItem computed(String name, String text) {
+		return new ConfigItem(name, "private", null, null, null, text);
+	}
+
+	/** A step item: a private item whose text is 1 step reference, without a lifetime. */
+	private static ConfigItem stepItem(String name, String stepReference) {
+		return new ConfigItem(name, "private", null, null, null, stepReference);
+	}
+
+	/** The protected values of the connector, with the number of reads. */
+	private final class RecordingValues implements Supplier<Map<String, String>> {
+
+		private int calls;
+
+		@Override
+		public Map<String, String> get() {
+			calls++;
+			return Map.of("clientSecret", clientSecret);
+		}
+
+		int calls() {
+			return calls;
+		}
+
+	}
+
+	/** A notifier without output. */
+	private static final class Silent implements Notifier {
+
+		@Override
+		public void info(String message) {
+		}
+
+		@Override
+		public void error(String message) {
+		}
+
+		@Override
+		public void error(String message, Throwable cause) {
+		}
+
+	}
+
+}

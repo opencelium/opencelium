@@ -1,0 +1,37 @@
+package io.opencelium.execution.authentication;
+
+import java.util.List;
+
+import io.opencelium.execution.request.RequestAddress;
+
+/** The outcome of the run of the authentication steps of 1 request: the sent requests, no address, or a new address. */
+public sealed interface RunOutcome {
+
+	/**
+	 * The run sent its requests.
+	 *
+	 * @param requests each sent request in its order; the last one is the first failed authentication step, or the
+	 *                 request of the operation
+	 */
+	record Sent(List<SentRequest> requests) implements RunOutcome {
+
+	}
+
+	/**
+	 * A request of the run has no address, also the final URL of a request whose address a step value moved. The run
+	 * sent no request after it.
+	 */
+	record NoAddress() implements RunOutcome {
+
+	}
+
+	/**
+	 * The address of a request of the run is not an accepted address of the connector. The run sent no request.
+	 *
+	 * @param address the address of the request
+	 */
+	record NewAddress(RequestAddress address) implements RunOutcome {
+
+	}
+
+}

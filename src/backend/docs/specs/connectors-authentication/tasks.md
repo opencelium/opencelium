@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start WireMock with a token endpoint and core. 2. Make a connector of an invoker with 1 authentication step. 3. Test the connector. 4. WireMock shows the token request first, and the test request holds the token.
 - **Size:** approximately 400 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(connectors): keep the connector session of a step item with a lifetime
 - **Criteria:** CAU-03, CAU-04

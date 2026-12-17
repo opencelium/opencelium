@@ -1,17 +1,34 @@
 package io.opencelium.execution.request;
 
+import java.util.Map;
+
+import io.opencelium.execution.path.InvokerPath;
+
 /**
  * The outcome of 1 request.
  *
- * @param reason     the reason of a failed request; {@code null} when the response has a {@code 2XX} status code and
- *                   its body comes in full in the time limit and is not larger than the size limit
+ * @param reason     the reason of a failed request; {@code null} when the response has a {@code 2XX} status code, its
+ *                   body comes in full in the time limit and is not larger than the size limit, no error condition
+ *                   applies, and each value path finds a value
  * @param statusCode the status code of the response of the external system; it is there each time its status line came,
  *                   also with the reason {@link Reason#TIMEOUT} for a body that does not come in full and with
  *                   {@link Reason#TOO_LARGE}; {@code null} when the status line did not come, and with the reason
  *                   {@link Reason#PROXY}, also when the status line of the proxy came, because the status code of an
  *                   outcome belongs to the external system
+ * @param values     the text that each value path found, by path, for a request without a reason; empty for a failed
+ *                   request and for a request without value paths
  */
-public record RequestOutcome(Reason reason, Integer statusCode) {
+public record RequestOutcome(Reason reason, Integer statusCode, Map<InvokerPath, String> values) {
+
+	/**
+	 * An outcome without values: the outcome of a request without value paths, or of a failed request.
+	 *
+	 * @param reason     the reason of a failed request; {@code null} for a successful request
+	 * @param statusCode the status code of the response of the external system, or {@code null}
+	 */
+	public RequestOutcome(Reason reason, Integer statusCode) {
+		this(reason, statusCode, Map.of());
+	}
 
 	/** The reason of a failed request. */
 	public enum Reason {
@@ -35,7 +52,13 @@ public record RequestOutcome(Reason reason, Integer statusCode) {
 		TOO_LARGE,
 
 		/** An error condition of the operation applies. */
-		ERROR_CONDITION
+		ERROR_CONDITION,
+
+		/**
+		 * A value path finds no text, number, {@code true} or {@code false} in a {@code 2XX} response with a complete
+		 * body and no error condition: it finds an object, an array, null or nothing, or the body is not JSON.
+		 */
+		NO_VALUE
 
 	}
 

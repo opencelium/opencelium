@@ -22,7 +22,13 @@ public enum TestReason {
 	TOO_LARGE("too-large"),
 
 	/** An error condition of the test operation applies. */
-	ERROR_CONDITION("error-condition");
+	ERROR_CONDITION("error-condition"),
+
+	/**
+	 * The path of a step reference finds no text, number, {@code true} or {@code false} in the response of its
+	 * authentication step.
+	 */
+	NO_VALUE("no-value");
 
 	private final String text;
 

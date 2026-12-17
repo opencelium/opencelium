@@ -56,6 +56,7 @@ import org.springframework.web.client.RestClientException;
 
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.PathTimeLimitException;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.path.ResponsePath;
@@ -278,6 +279,49 @@ public final class RequestClient implements AutoCloseable {
 				Arrays.fill(proxy.password(), (byte) 0);
 			}
 		}
+	}
+
+	/**
+	 * Sends the request as {@link #send(PreparedRequest, RequestLimits, List)} does, and gives the text that each value
+	 * path finds in a {@code 2XX} response whose body came in full and to which no error condition applies. The client
+	 * keeps the body for a value path {@code body.$}, also without an error condition that reads it. It evaluates the
+	 * value paths after the error conditions, with the time limit of the request and the memory limit of a path. A
+	 * number, {@code true} and {@code false} give their JSON text.
+	 *
+	 * @param request    the prepared request
+	 * @param limits     the limits of the request
+	 * @param responses  the responses of the operation, each with its error conditions
+	 * @param valuePaths the paths whose texts the caller needs, for example the paths of the step references of an
+	 *                   authentication step
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)} with the text of each value path; the
+	 *         reason {@link RequestOutcome.Reason#NO_VALUE} with the status code when a value path finds no text,
+	 *         number, {@code true} or {@code false}; no value for a failed request
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			List<InvokerPath> valuePaths) {
+		throw new UnsupportedOperationException("The value paths of a request are not implemented yet.");
+	}
+
+	/**
+	 * Sends the request through the proxy as {@link #send(PreparedRequest, RequestLimits, List, RequestProxy)} does,
+	 * and gives the text of each value path as {@link #send(PreparedRequest, RequestLimits, List, List)} does. The
+	 * client zeroes the bytes of the proxy password before it returns.
+	 *
+	 * @param request    the prepared request
+	 * @param limits     the limits of the request
+	 * @param responses  the responses of the operation, each with its error conditions
+	 * @param proxy      the proxy of the request
+	 * @param valuePaths the paths whose texts the caller needs
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List, RequestProxy)} with the text of each
+	 *         value path, or the reason {@link RequestOutcome.Reason#NO_VALUE}
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			RequestProxy proxy, List<InvokerPath> valuePaths) {
+		throw new UnsupportedOperationException("The value paths of a request are not implemented yet.");
 	}
 
 	/**

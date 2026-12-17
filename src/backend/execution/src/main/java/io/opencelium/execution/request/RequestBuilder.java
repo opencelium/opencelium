@@ -114,6 +114,29 @@ public final class RequestBuilder {
 	}
 
 	/**
+	 * Builds the request as {@link #prepare(Request, List, Map, Set, Supplier)} does, with the values of the step items
+	 * of the request. A placeholder of a step item gets its value from the step values, also in the text of a computed
+	 * item, and the {@code encode} of that computed item applies last. A step item without a value gives an empty text.
+	 * A step item is private, so it takes no part in the address that the builder compares; a step value that moves the
+	 * address of the URL gives no address.
+	 *
+	 * @param request           the request of the operation or of the authentication step, with its placeholders and
+	 *                          escapes
+	 * @param config            the items of the config of the invoker
+	 * @param publicValues      the text of each public item of the connector, by item name
+	 * @param acceptedAddresses the accepted addresses of the connector, each as {@code scheme://host:port}
+	 * @param protectedValues   gives the text of each protected item of the connector, by item name; called 1 time,
+	 *                          and only when the address of the request is an accepted address
+	 * @param stepValues        the values of the step items, by item name
+	 * @return the prepared request, no address, or the new address
+	 * @throws IllegalArgumentException as {@link #prepare(Request, List, Map, Set, Supplier)} does
+	 */
+	public RequestPreparation prepare(Request request, List<ConfigItem> config, Map<String, String> publicValues,
+			Set<String> acceptedAddresses, Supplier<Map<String, String>> protectedValues, StepItemValues stepValues) {
+		throw new UnsupportedOperationException("The values of the step items are not implemented yet.");
+	}
+
+	/**
 	 * The URL with the values of the items, the path parameters and the query parameters; empty when it does not
 	 * parse. The path can name 1 path parameter many times, so each copy of its value goes through the count of
 	 * {@link ItemValues}.

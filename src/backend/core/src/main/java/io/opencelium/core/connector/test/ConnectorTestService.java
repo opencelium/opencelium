@@ -174,6 +174,7 @@ final class ConnectorTestService {
 			case TIMEOUT -> TestReason.TIMEOUT;
 			case TOO_LARGE -> TestReason.TOO_LARGE;
 			case ERROR_CONDITION -> TestReason.ERROR_CONDITION;
+			case NO_VALUE -> TestReason.NO_VALUE;
 		};
 	}
 
