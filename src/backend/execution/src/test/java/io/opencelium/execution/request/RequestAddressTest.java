@@ -32,7 +32,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <p>
  * The texts of the public items that the placeholders of the URL give have 10,485,760 characters or less in total, and
  * each placeholder counts its text again. Above this limit the URL has no address. The other characters of the URL do
- * not count.
+ * not count. The addresses of several URLs, for example of each request of an invoker, have 1 count for all of them,
+ * in the order of the URLs: the URL that goes above the limit and each URL after it have no address.
  * <p>
  * The config of the tests has the public items {@code url}, {@code scheme}, {@code host}, {@code port} and
  * {@code team}, the protected item {@code apiKey} and the private item {@code session}.
@@ -250,9 +251,53 @@ class RequestAddressTest {
 		assertEquals(Optional.empty(), address);
 	}
 
+	/** Each URL gives 5,242,880 characters, so the 2 URLs give exactly the limit together. */
+	@Test
+	void allOfGivesTheAddressOfEachUrlWhenThePublicValuesOfAllUrlsHaveExactlyTheLimitTogether() {
+		List<String> urls = List.of(halfLimitUrl("first"), halfLimitUrl("second"));
+
+		assertEquals(List.of("https://first.example.com:443", "https://second.example.com:443"),
+				textsOf(urls, Map.of("team", LIMIT_TEXT)));
+	}
+
+	/**
+	 * The placeholder {@code port} gives the 1 character above the limit in the second URL, although that URL alone
+	 * stays below it. The count is then used up, so the third URL has no address either, also without a placeholder.
+	 */
+	@Test
+	void allOfGivesNoAddressForTheUrlAboveTheLimitAndForEachUrlAfterItWhenTheUrlsGiveMoreThanTheLimitTogether() {
+		List<String> urls = List.of(halfLimitUrl("first"), halfLimitUrl("second") + "{port}",
+				"https://third.example.com/status");
+
+		assertEquals(List.of("https://first.example.com:443"),
+				textsOf(urls, Map.of("team", LIMIT_TEXT, "port", "1")));
+	}
+
+	/** The URL without an address gives none, and the second URL on {@code b.example.com} gives no second address. */
+	@Test
+	void allOfGivesEachAddressOnceInTheOrderOfItsFirstUrlWhenSeveralUrlsHaveTheSameAddress() {
+		List<String> urls = List.of("https://b.example.com/tickets", "ftp://files.example.com/reports",
+				"https://a.example.com/users", "HTTPS://B.example.com:443/status");
+
+		assertEquals(List.of("https://b.example.com:443", "https://a.example.com:443"), textsOf(urls, Map.of()));
+	}
+
 	/** @return the text form of the address of the URL with the config of the tests and the texts */
 	private static Optional<String> textOf(String url, Map<String, String> texts) {
 		return RequestAddress.of(url, CONFIG, texts).map(RequestAddress::text);
+	}
+
+	/** @return the text form of each address of the URLs, with 1 count, the config of the tests and the texts */
+	private static List<String> textsOf(List<String> urls, Map<String, String> texts) {
+		return RequestAddress.allOf(urls, CONFIG, texts).stream().map(RequestAddress::text).toList();
+	}
+
+	/**
+	 * @return a URL on the host {@code <name>.example.com} whose path names {@code team} 5,120 times: with
+	 *         {@link #LIMIT_TEXT}, half the limit
+	 */
+	private static String halfLimitUrl(String name) {
+		return "https://" + name + ".example.com/" + "{team}".repeat(5_120);
 	}
 
 	/** An item of the config with the access, without a required flag and without a text. */

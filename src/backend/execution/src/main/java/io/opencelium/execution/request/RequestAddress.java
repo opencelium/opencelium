@@ -116,6 +116,11 @@ public record RequestAddress(String scheme, String host, int port) {
 		return Optional.of(new RequestAddress(scheme, host.toLowerCase(Locale.ROOT), port));
 	}
 
+	/** The address of each of several request URLs of 1 connector, with 1 count for all of them: not written yet. */
+	public static List<RequestAddress> allOf(List<String> urls, List<ConfigItem> config, Map<String, String> texts) {
+		throw new UnsupportedOperationException("allOf");
+	}
+
 	/** @return the address as {@code scheme://host:port}, with the port also when it is the default port */
 	public String text() {
 		return scheme + "://" + host + ":" + port;
