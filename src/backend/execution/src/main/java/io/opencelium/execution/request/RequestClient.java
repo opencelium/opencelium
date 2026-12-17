@@ -221,6 +221,29 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
+	 * Sends the request as {@link #send(PreparedRequest, RequestLimits, List)} does, through the proxy unless the host
+	 * of the request URL is a no-proxy host of the proxy. An {@code http} request goes to the proxy, and an
+	 * {@code https} request goes through a tunnel of the proxy, with the TLS connection to the host of the request.
+	 * With a proxy username, the first request to the proxy, also the {@code CONNECT} of a tunnel, has the proxy
+	 * username and the proxy password; the external system never gets them. The time limit also limits the connection
+	 * to the proxy. The client zeroes the bytes of the proxy password before it returns, also after a failure.
+	 *
+	 * @param request   the prepared request
+	 * @param limits    the limits of the request
+	 * @param responses the responses of the operation, each with its error conditions
+	 * @param proxy     the proxy of the request
+	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)}; the reason
+	 *         {@link RequestOutcome.Reason#PROXY} without a status code when the client cannot connect to the proxy,
+	 *         when the proxy answers {@code 407}, or when the proxy refuses the tunnel
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
+			RequestProxy proxy) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
+	/**
 	 * The HTTP client of 1 request. Its connection attempt ends a little before the time limit, so that an attempt that
 	 * gets no answer ends with the failure of the connection, and not with the end of the time limit of the request.
 	 * With the TLS certificate check, it uses the default TLS context of the JVM, which each request shares. Without the

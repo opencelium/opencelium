@@ -19,4 +19,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start an HTTP proxy with a proxy username on port 3128, for example tinyproxy. 2. Set it as the global proxy. 3. Test a connector with `inherit` and an `https` URL. 4. The proxy log shows the tunnel, and the result is `ok`. 5. Set a wrong proxy password and test again: `down` with `proxy`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 2, and the refactoring PR that moves the request client to Apache HttpClient 5 (plan: Interfaces and contracts)
-- **Status:** open
+- **Status:** in work
