@@ -55,6 +55,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -93,6 +95,13 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * 401, and then the requests of the repeat. A second 401 gives no further repeat, and neither the status code 403 nor
  * 401 for a value of a step of the run gives one.
  * <p>
+ * The outcome also lists each step that a kept value made unnecessary, as kept, at its place in the order of the step
+ * references, also in the first attempt before a repeat. A step that only a kept step needs is no request of the run,
+ * and the outcome does not list it. Each request has the ID and the name of its step or operation, the time until its
+ * full response, which a kept step and a request without a response do not have, and the facts that a message about
+ * it can name: the host of the request URL, its public and protected items, also through a computed item, and the
+ * paths of the step references for no value or of the error conditions for an error condition.
+ * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request in the
  * order of arrival. The connector has the public value {@code url}, the URL of the external system, the protected value
  * {@code clientSecret}, and the accepted address of the URL of the external system. The step {@code login} is
@@ -113,6 +122,12 @@ class AuthenticationRunTest {
 	private static final String STATUS_PATH = "/status";
 
 	private static final String PROXY_USERNAME = "oc-proxy";
+
+	/** The time that the token endpoint takes for its answer in the test of the duration of a request. */
+	private static final int STEP_DELAY_MILLIS = 300;
+
+	/** The name of the step {@code login} in the tests of the name of a request. */
+	private static final String LOGIN_NAME = "Get a token";
 
 	/** The response 200 of a step, which is an error when its body has the field {@code error}. */
 	private static final List<Response> ERROR_EXISTS = List
@@ -161,8 +176,8 @@ class AuthenticationRunTest {
 
 		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
 		assertAll(() -> assertEquals(clientSecret, headerAt(TOKEN_PATH, "X-Client-Secret"), "the secret of the step"),
 				() -> assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
@@ -177,8 +192,8 @@ class AuthenticationRunTest {
 
 		RunOutcome outcome = runOf(getStatus("{bearer}"), List.of(login()), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
 		assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
 				"the header Authorization of the operation");
@@ -192,8 +207,8 @@ class AuthenticationRunTest {
 
 		RunOutcome outcome = runOf(getStatus("{tokenType} {accessToken}"), List.of(login()), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
 		assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
 				"the header Authorization of the operation");
@@ -214,8 +229,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = runOf(getStatus("Bearer {exchangedToken}"), List.of(exchange(), session()),
 				connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("session", null, 200),
-				new SentRequest("exchange", null, 200), new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of(new Requested("session", null, 200),
+				new Requested("exchange", null, 200), new Requested(null, null, 200)), sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + LOGIN_PATH, "POST " + TOKEN_PATH, "GET " + STATUS_PATH),
 				requestsAtTheExternalSystem());
 		assertAll(() -> assertEquals(session, headerAt(TOKEN_PATH, "X-Session"), "the session of the step exchange"),
@@ -233,8 +248,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"),
 				List.of(adminLogin("{url}" + ADMIN_TOKEN_PATH), login()), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
 	}
 
@@ -245,7 +260,7 @@ class AuthenticationRunTest {
 
 		RunOutcome outcome = runOf(getStatus("Static"), List.of(login()), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of(new Requested(null, null, 200)), sentRequestsOf(outcome));
 		assertEquals(List.of("GET " + STATUS_PATH), requestsAtTheExternalSystem());
 	}
 
@@ -261,8 +276,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"),
 				List.of(login(), adminLogin(localhostUrl() + ADMIN_TOKEN_PATH)), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
 	}
 
@@ -352,7 +367,7 @@ class AuthenticationRunTest {
 
 		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", reason, statusCode))), outcome);
+		assertEquals(List.of(new Requested("login", reason, statusCode)), sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem());
 	}
 
@@ -377,8 +392,8 @@ class AuthenticationRunTest {
 
 		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
 
-		assertEquals(new RunOutcome.Sent(
-				List.of(new SentRequest("login", null, 200), new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, Reason.STATUS_CODE, 401)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
 	}
 
@@ -394,8 +409,8 @@ class AuthenticationRunTest {
 
 		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem());
 		assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
 				"the header Authorization of the operation");
@@ -411,7 +426,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = runOf(getStatus("Bearer {exchangedToken}"), List.of(exchange(), session()),
 				connector());
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("session", Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of(new Requested("session", Reason.STATUS_CODE, 401)),
+				sentRequestsOf(outcome));
 		assertEquals(List.of("POST " + LOGIN_PATH), requestsAtTheExternalSystem());
 	}
 
@@ -433,8 +449,8 @@ class AuthenticationRunTest {
 			RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector);
 
 			assertEquals(
-					new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-					outcome);
+					List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+					sentRequestsOf(outcome));
 			List<ProxyRequest> requests = proxy.requests();
 			assertEquals(List.of("POST " + externalSystemUrl() + TOKEN_PATH, "GET " + externalSystemUrl() + STATUS_PATH),
 					requests.stream().map(request -> request.method() + " " + request.target()).toList(),
@@ -454,7 +470,7 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of(new Requested(null, null, 200)), sentRequestsOf(outcome));
 		assertEquals(List.of("GET " + STATUS_PATH), requestsAtTheExternalSystem());
 		assertAll(() -> assertEquals("Bearer " + keptValues.valid.get("accessToken"),
 				headerAt(STATUS_PATH, "Authorization"), "the header Authorization of the operation"),
@@ -471,8 +487,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertAll(() -> assertEquals(Map.of("accessToken", token), keptValues.kept, "the values given to be kept"),
 				() -> assertEquals(Map.of("accessToken", 3600), keptValues.lifetimes, "the lifetimes in seconds"));
 	}
@@ -503,8 +519,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), "{#login.body.$.expires_in}"), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertAll(() -> assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
 				"the header Authorization of the operation"),
 				() -> assertEquals(Map.of(), keptValues.kept, "the values given to be kept"));
@@ -526,8 +542,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()), configOf(List.of(login())),
 				connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", null, 200), new SentRequest(null, null, 200))),
-				outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, null, 200)),
+				sentRequestsOf(outcome));
 		assertAll(() -> assertEquals("Bearer " + token, headerAt(STATUS_PATH, "Authorization"),
 				"the header Authorization of the operation"),
 				() -> assertEquals(List.of(), keptValues.asked, "the items that the run asked for"),
@@ -542,7 +558,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("login", Reason.ERROR_CONDITION, 200))), outcome);
+		assertEquals(List.of(new Requested("login", Reason.ERROR_CONDITION, 200)),
+				sentRequestsOf(outcome));
 		assertEquals(Map.of(), keptValues.kept, "the values given to be kept");
 	}
 
@@ -601,8 +618,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
 				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("session", null, 200),
-				new SentRequest("exchange", Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of(new Requested("session", null, 200),
+				new Requested("exchange", Reason.STATUS_CODE, 401)), sentRequestsOf(outcome));
 		assertAll(() -> assertFalse(keptValues.dropped, "the values are dropped"),
 				() -> assertEquals(Set.of("sessionId"), keptValues.kept.keySet(), "the values that stay"),
 				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
@@ -682,8 +699,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus(authorization), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 401),
-				new SentRequest("login", null, 200), new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of(new Requested(null, Reason.STATUS_CODE, 401),
+				new Requested("login", null, 200), new Requested(null, null, 200)), sentRequestsOf(outcome));
 		assertAll(
 				() -> assertEquals(List.of("GET " + STATUS_PATH, "POST " + TOKEN_PATH, "GET " + STATUS_PATH),
 						requestsAtTheExternalSystem(), "the requests"),
@@ -719,9 +736,9 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
 				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest("exchange", Reason.STATUS_CODE, 401),
-				new SentRequest("session", null, 200), new SentRequest("exchange", null, 200),
-				new SentRequest(null, null, 200))), outcome);
+		assertEquals(List.of(new Requested("exchange", Reason.STATUS_CODE, 401),
+				new Requested("session", null, 200), new Requested("exchange", null, 200),
+				new Requested(null, null, 200)), sentRequestsOf(outcome));
 		assertAll(
 				() -> assertEquals(List.of("POST " + TOKEN_PATH, "POST " + LOGIN_PATH, "POST " + TOKEN_PATH,
 						"GET " + STATUS_PATH), requestsAtTheExternalSystem(), "the requests"),
@@ -743,8 +760,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 401),
-				new SentRequest("login", null, 200), new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of(new Requested(null, Reason.STATUS_CODE, 401),
+				new Requested("login", null, 200), new Requested(null, Reason.STATUS_CODE, 401)), sentRequestsOf(outcome));
 		assertAll(
 				() -> assertEquals(List.of("GET " + STATUS_PATH, "POST " + TOKEN_PATH, "GET " + STATUS_PATH),
 						requestsAtTheExternalSystem(), "the requests"),
@@ -766,8 +783,8 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 401),
-				new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of(new Requested(null, Reason.STATUS_CODE, 401),
+				new Requested(null, Reason.STATUS_CODE, 401)), sentRequestsOf(outcome));
 		assertEquals(List.of("GET " + STATUS_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem(),
 				"the requests");
 	}
@@ -783,7 +800,7 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(List.of(new SentRequest(null, Reason.STATUS_CODE, 403))), outcome);
+		assertEquals(List.of(new Requested(null, Reason.STATUS_CODE, 403)), sentRequestsOf(outcome));
 		assertAll(() -> assertEquals(List.of("GET " + STATUS_PATH), requestsAtTheExternalSystem(), "the requests"),
 				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
 	}
@@ -798,17 +815,227 @@ class AuthenticationRunTest {
 		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
 				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
-		assertEquals(new RunOutcome.Sent(
-				List.of(new SentRequest("login", null, 200), new SentRequest(null, Reason.STATUS_CODE, 401))), outcome);
+		assertEquals(List.of(new Requested("login", null, 200), new Requested(null, Reason.STATUS_CODE, 401)),
+				sentRequestsOf(outcome));
 		assertAll(
 				() -> assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem(),
 						"the requests"),
 				() -> assertEquals(0, keptValues.ends, "the calls to end the values"));
 	}
 
+	/**
+	 * The operation names the step item {@code accessToken} of the step {@code login} and the step item
+	 * {@code sessionId} of the step {@code session}, which has a lifetime and a valid kept value. No step needs the other,
+	 * so the step references keep the order of the invoker list: {@code login}, then {@code session}. The run sends
+	 * {@code login} and not {@code session}, and the outcome lists {@code session} as kept between {@code login} and
+	 * the operation, without a reason, a status code and a duration.
+	 */
+	@Test
+	void runListsTheKeptStepAtItsPlaceInTheOrderOfTheStepReferencesWhenAKeptValueMakesTheStepUnnecessary() {
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("sessionId", "Kept-" + UUID.randomUUID()));
+		List<Operation> steps = List.of(login(), session());
+		Operation operation = getStatusWithHeaders(new Header("Authorization", null, "Bearer {accessToken}"),
+				new Header("X-Session", null, "{sessionId}"));
+
+		RunOutcome outcome = run.run(operation, steps, configWithLifetime(steps, "sessionId", 3600), connector(),
+				keptValues);
+
+		assertEquals(List.of(new Listed("login", false, null, 200), new Listed("session", true, null, null),
+				new Listed(null, false, null, 200)), listOf(outcome));
+		assertEquals(List.of("POST " + TOKEN_PATH, "GET " + STATUS_PATH), requestsAtTheExternalSystem(),
+				"the requests");
+		SentRequest kept = requestsOf(outcome).get(1);
+		assertAll(() -> assertEquals("session", kept.operationId(), "the ID of the operation of the kept step"),
+				() -> assertNull(kept.durationMs(), "the duration of the kept step"));
+	}
+
+	/**
+	 * The operation names the step item {@code exchangedToken} of the step {@code exchange}, which has a lifetime and a
+	 * valid kept value. Only the request of {@code exchange} needs the step {@code session}, so {@code session} is no
+	 * request of the run: the outcome lists {@code exchange} as kept and then the operation, and not {@code session}.
+	 */
+	@Test
+	void runListsNoStepThatOnlyAKeptStepNeedsWhenAKeptValueMakesTheStepThatNeedsItUnnecessary() {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"Session-" + UUID.randomUUID() + "\"}");
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("exchangedToken", "Kept-" + UUID.randomUUID()));
+		List<Operation> steps = List.of(exchange(), session());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
+				configWithLifetime(steps, "exchangedToken", 3600), connector(), keptValues);
+
+		assertEquals(List.of(new Listed("exchange", true, null, null), new Listed(null, false, null, 200)),
+				listOf(outcome));
+		assertEquals(List.of("GET " + STATUS_PATH), requestsAtTheExternalSystem(), "the requests");
+	}
+
+	/**
+	 * The token endpoint answers after {@value #STEP_DELAY_MILLIS} milliseconds, so the duration of the step is that
+	 * time or more. The operation gets its answer at once, and its duration is a number too.
+	 */
+	@Test
+	void runGivesTheTimeUntilTheFullResponseOfEachSentRequestWhenTheRequestsGetTheirResponses() {
+		externalSystem.stubFor(post(urlPathEqualTo(TOKEN_PATH))
+			.willReturn(json(200, tokenBody("\"" + token + "\"")).withFixedDelay(STEP_DELAY_MILLIS)));
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		List<SentRequest> requests = requestsOf(outcome);
+		assertEquals(2, requests.size(), "the requests of the run");
+		assertAll(() -> assertDurationOfAtLeast(STEP_DELAY_MILLIS, requests.get(0), "the step"),
+				() -> assertDurationOfAtLeast(0, requests.get(1), "the operation"));
+	}
+
+	/**
+	 * The step {@code login} without a name gets no response at all: the outcome has no duration and no name, and the
+	 * host for the message of the reason.
+	 */
+	@Test
+	void runGivesTheHostAndNoDurationAndNoNameWhenTheStepWithoutANameGetsNoResponse() {
+		externalSystem.stubFor(post(urlPathEqualTo(TOKEN_PATH)).willReturn(aResponse().withFault(Fault.EMPTY_RESPONSE)));
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		SentRequest step = onlyRequestOf(outcome);
+		assertAll(() -> assertEquals(Reason.NO_CONNECTION, step.reason(), "the reason"),
+				() -> assertEquals("127.0.0.1", step.facts().host(), "the host"),
+				() -> assertNull(step.durationMs(), "the duration"),
+				() -> assertNull(step.name(), "the name of a step without a name"));
+	}
+
+	/**
+	 * The step {@code login} is <code>POST {url}/oauth/token</code> with the header
+	 * <code>X-Client-Secret: {clientSecret}</code>. The operation is <code>GET {url}/status</code> with the header
+	 * <code>Authorization: Bearer {accessToken}</code>, a step item, and the header
+	 * <code>X-Api-Key: {apiKeyHeader}</code>, a computed item with the text <code>Key {clientSecret}</code>. The items of
+	 * each request are its public and protected items, also through a computed item, and not the step item or the
+	 * computed item themselves.
+	 */
+	@Test
+	void runGivesTheNameTheHostAndTheItemsOfEachRequestWhenTheOperationNamesAProtectedItemThroughAComputedItem() {
+		answerTheToken();
+		answerTheStatus();
+		List<Operation> steps = List.of(login("{url}" + TOKEN_PATH, LOGIN_NAME));
+		List<ConfigItem> config = new ArrayList<>(configOf(steps));
+		config.add(computed("apiKeyHeader", "Key {clientSecret}"));
+		Operation operation = getStatusWithHeaders(new Header("Authorization", null, "Bearer {accessToken}"),
+				new Header("X-Api-Key", null, "{apiKeyHeader}"));
+
+		RunOutcome outcome = run.run(operation, steps, config, connector());
+
+		List<SentRequest> requests = requestsOf(outcome);
+		assertEquals(2, requests.size(), "the requests of the run");
+		SentRequest step = requests.get(0);
+		SentRequest ofTheOperation = requests.get(1);
+		assertAll(() -> assertEquals("login", step.stepId(), "the step ID of the step"),
+				() -> assertEquals("login", step.operationId(), "the ID of the operation of the step"),
+				() -> assertEquals(LOGIN_NAME, step.name(), "the name of the step"),
+				() -> assertFalse(step.kept(), "the step is kept"),
+				() -> assertEquals("127.0.0.1", step.facts().host(), "the host of the step"),
+				() -> assertEquals(List.of("url", "clientSecret"), step.facts().items(), "the items of the step"),
+				() -> assertNull(ofTheOperation.stepId(), "the step ID of the operation"),
+				() -> assertEquals("getStatus", ofTheOperation.operationId(), "the ID of the operation"),
+				() -> assertEquals("Get the status", ofTheOperation.name(), "the name of the operation"),
+				() -> assertEquals("127.0.0.1", ofTheOperation.facts().host(), "the host of the operation"),
+				() -> assertEquals(List.of("url", "clientSecret"), ofTheOperation.facts().items(),
+						"the items of the operation"));
+	}
+
+	/** The response of the step has no field {@code access_token}, which the operation needs. */
+	@Test
+	void runGivesThePathOfTheStepReferenceAndTheItemsWhenTheResponseOfTheStepHasNoValueAtIt() {
+		answerJson(TOKEN_PATH, 200, "{\"token_type\": \"Bearer\"}");
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		SentRequest step = onlyRequestOf(outcome);
+		assertAll(() -> assertEquals(Reason.NO_VALUE, step.reason(), "the reason"),
+				() -> assertEquals(List.of("body.$.access_token"), step.facts().paths(), "the paths"),
+				() -> assertEquals(List.of("url", "clientSecret"), step.facts().items(), "the items"));
+	}
+
+	/** The response 200 of the step {@code login} is an error when its body has the field {@code error}. */
+	@Test
+	void runGivesThePathOfTheErrorConditionAndTheItemsWhenAnErrorConditionOfTheStepApplies() {
+		answerJson(TOKEN_PATH, 200, "{\"error\": \"locked\", " + tokenBody("\"T-1\"").substring(1));
+		answerTheStatus();
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector());
+
+		SentRequest step = onlyRequestOf(outcome);
+		assertAll(() -> assertEquals(Reason.ERROR_CONDITION, step.reason(), "the reason"),
+				() -> assertEquals(List.of("body.$.error"), step.facts().paths(), "the paths"),
+				() -> assertEquals(List.of("url", "clientSecret"), step.facts().items(), "the items"));
+	}
+
+	/**
+	 * The external system refuses the kept token with 401 and accepts the token of the step. The outcome lists the first
+	 * attempt, the kept step and the refused operation, and then the repeat, the sent step and the operation.
+	 */
+	@Test
+	void runListsTheKeptStepAndTheRefusedOperationBeforeTheRepeatWhenTheOperationGets401WithAKeptValue() {
+		String keptToken = "Kept-" + UUID.randomUUID();
+		answerTheToken();
+		answerTheStatus();
+		refuseTheStatusWith401For("Bearer " + keptToken);
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("accessToken", keptToken));
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(List.of(new Listed("login", true, null, null), new Listed(null, false, Reason.STATUS_CODE, 401),
+				new Listed("login", false, null, 200), new Listed(null, false, null, 200)), listOf(outcome));
+	}
+
 	/** The run of the operation and the steps, with the config of {@link #configOf(List)}. */
 	private RunOutcome runOf(Operation operation, List<Operation> steps, ConnectorParts connector) {
 		return run.run(operation, steps, configOf(steps), connector);
+	}
+
+	/**
+	 * The requests of an outcome that must be {@link RunOutcome.Sent}, with only what the tests of the sent requests
+	 * compare: each sent request with its step ID, its reason and its status code, without a kept step, and without the
+	 * ID of the operation, the name, the duration and the facts.
+	 */
+	private static List<Requested> sentRequestsOf(RunOutcome outcome) {
+		return requestsOf(outcome).stream()
+			.filter(request -> !request.kept())
+			.map(request -> new Requested(request.stepId(), request.reason(), request.statusCode()))
+			.toList();
+	}
+
+	/** The requests of an outcome that must be {@link RunOutcome.Sent}, also each kept step, in their order. */
+	private static List<SentRequest> requestsOf(RunOutcome outcome) {
+		return assertInstanceOf(RunOutcome.Sent.class, outcome).requests();
+	}
+
+	/** The 1 request of an outcome that must be {@link RunOutcome.Sent} with 1 request. */
+	private static SentRequest onlyRequestOf(RunOutcome outcome) {
+		List<SentRequest> requests = requestsOf(outcome);
+		assertEquals(1, requests.size(), "the requests of the run");
+		return requests.get(0);
+	}
+
+	/**
+	 * Each request of an outcome that must be {@link RunOutcome.Sent}, also each kept step, with its step ID, whether it
+	 * is kept, its reason and its status code.
+	 */
+	private static List<Listed> listOf(RunOutcome outcome) {
+		return requestsOf(outcome).stream()
+			.map(request -> new Listed(request.stepId(), request.kept(), request.reason(), request.statusCode()))
+			.toList();
+	}
+
+	/** The request has a duration of the number of milliseconds or more. */
+	private static void assertDurationOfAtLeast(long millis, SentRequest request, String description) {
+		assertNotNull(request.durationMs(), "the duration of " + description);
+		assertTrue(request.durationMs() >= millis,
+				"the duration of " + description + " is " + request.durationMs() + " ms, at least " + millis + " ms");
 	}
 
 	/**
@@ -870,7 +1097,16 @@ class AuthenticationRunTest {
 
 	/** The step {@code login} with the URL, with the header <code>X-Client-Secret: {clientSecret}</code>. */
 	private static Operation login(String url) {
-		return new Operation("login", null, null,
+		return login(url, null);
+	}
+
+	/**
+	 * The step {@code login} with the URL and the name, with the header <code>X-Client-Secret: {clientSecret}</code>.
+	 *
+	 * @param name the name of the step; {@code null} for a step without a name
+	 */
+	private static Operation login(String url, String name) {
+		return new Operation("login", name, null,
 				new Request("POST", url, List.of(), List.of(new Header("X-Client-Secret", null, "{clientSecret}")),
 						null),
 				null, ERROR_EXISTS);
@@ -898,8 +1134,13 @@ class AuthenticationRunTest {
 
 	/** The operation {@code getStatus}: <code>GET {url}/status</code> with the header {@code Authorization}. */
 	private static Operation getStatus(String authorization) {
-		return new Operation("getStatus", "Get the status", null, new Request("GET", "{url}" + STATUS_PATH, List.of(),
-				List.of(new Header("Authorization", null, authorization)), null), null, OK);
+		return getStatusWithHeaders(new Header("Authorization", null, authorization));
+	}
+
+	/** The operation {@code getStatus}: <code>GET {url}/status</code> with the headers. */
+	private static Operation getStatusWithHeaders(Header... headers) {
+		return new Operation("getStatus", "Get the status", null,
+				new Request("GET", "{url}" + STATUS_PATH, List.of(), List.of(headers), null), null, OK);
 	}
 
 	/**
@@ -1079,6 +1320,29 @@ class AuthenticationRunTest {
 				valid.clear();
 			}
 		}
+
+	}
+
+	/**
+	 * 1 sent request of an outcome as the tests of the sent requests compare it.
+	 *
+	 * @param stepId     the step ID; {@code null} for the request of the operation
+	 * @param reason     the reason, or {@code null}
+	 * @param statusCode the status code, or {@code null}
+	 */
+	private record Requested(String stepId, Reason reason, Integer statusCode) {
+
+	}
+
+	/**
+	 * 1 request of an outcome as the tests of the order compare it.
+	 *
+	 * @param stepId     the step ID; {@code null} for the request of the operation
+	 * @param kept       {@code true} for a step that a kept value made unnecessary
+	 * @param reason     the reason, or {@code null}
+	 * @param statusCode the status code, or {@code null}
+	 */
+	private record Listed(String stepId, boolean kept, Reason reason, Integer statusCode) {
 
 	}
 

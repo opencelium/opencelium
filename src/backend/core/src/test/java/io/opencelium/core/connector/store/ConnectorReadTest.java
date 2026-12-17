@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * invoker key, the time limit, the TLS certificate check, the username of the owner, each stored value of a public or
  * a protected item of the invoker by item name, the name of each required item of the invoker without a value in
  * {@code missing}, the accepted addresses of the connector in {@code addresses}, each as {@code scheme://host:port},
- * the result of the last connector test in {@code test}: {@code not-tested} with {@code null} in the other 3 fields
+ * the result of the last connector test in {@code test}: {@code not-tested} with {@code null} in the other 5 fields
  * for a connector without a test, and the connector session in {@code session}: the status {@code none} with
  * {@code null} as {@code expiresAt} for a connector without a kept value. The value is {@code ****} when the secret
  * storage holds it or when the invoker marks its item as protected, and no read holds a protected value. The header
@@ -134,7 +134,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": [],
 				  "addresses": ["https://desk.example.org:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null, "step": null,
+				    "message": null},
 				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
@@ -212,7 +213,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": [],
 				  "addresses": ["https://desk.example.com:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null, "step": null,
+				    "message": null},
 				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
@@ -261,7 +263,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": ["region"],
 				  "addresses": ["https://desk.example.org:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null, "step": null,
+				    "message": null},
 				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
@@ -309,7 +312,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": ["region"],
 				  "addresses": ["https://desk.example.com:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null, "step": null,
+				    "message": null},
 				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, invokerOwner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
@@ -394,7 +398,8 @@ class ConnectorReadTest {
 				  },
 				  "missing": [],
 				  "addresses": ["https://desk.example.com:443"],
-				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null},
+				  "test": {"status": "not-tested", "testedAt": null, "reason": null, "statusCode": null, "step": null,
+				    "message": null},
 				  "session": {"status": "none", "expiresAt": null}
 				}
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),

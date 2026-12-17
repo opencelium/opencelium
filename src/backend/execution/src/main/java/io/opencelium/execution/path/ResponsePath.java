@@ -3,6 +3,7 @@ package io.opencelium.execution.path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import io.opencelium.common.invoker.ErrorCondition;
@@ -158,6 +159,23 @@ public final class ResponsePath {
 	 */
 	public static boolean needsBody(List<Response> responses, int statusCode) {
 		return conditionsOf(responses, statusCode).stream().anyMatch(ResponsePath::readsBody);
+	}
+
+	/**
+	 * Gives the paths of the error conditions that a message about an error can name.
+	 *
+	 * @param responses  the responses of the operation, each with its error conditions
+	 * @param statusCode the status code of the response
+	 * @return the path of each error condition of the response that applies to the status code, each path 1 time, in the
+	 *         order of the conditions, as the invoker gives it; a condition without a path has none; empty when no
+	 *         response applies
+	 */
+	public static List<String> errorConditionPaths(List<Response> responses, int statusCode) {
+		return conditionsOf(responses, statusCode).stream()
+			.map(ErrorCondition::path)
+			.filter(Objects::nonNull)
+			.distinct()
+			.toList();
 	}
 
 	/** The error conditions of the response that applies to the status code; empty when none applies. */

@@ -76,6 +76,13 @@ import io.opencelium.execution.request.RequestOutcome;
  * connector keeps the result with the revision number of the invoker at the start of the test, in 1 conditional update
  * that keeps the revision number of the connector. A connector that changed during the test keeps no result, and the
  * test still gives its result. The result holds no value, no header and no body of the external system.
+ * <p>
+ * A failed request has the fixed message of its reason, which names the request, the items that it uses and, for some
+ * reasons, the host, a path, the status code or the time limit of the connector. The message holds no part of a value, so
+ * a sender without an access level on the invoker gets it too. The result keeps the message of the last request, and
+ * the test gives, besides the result, the list of its requests in their order: each request that the run sent, and each
+ * authentication step that a kept value made unnecessary. After a repeat because of the status code 401, the list has
+ * the requests of both attempts, and the last request of the repeat decides the result.
  */
 @Service
 final class ConnectorTestService {
@@ -160,15 +167,33 @@ final class ConnectorTestService {
 		};
 	}
 
-	/** Makes the result from the last request that the run sent, and keeps it if the connector is still the same. */
+	/**
+	 * Makes the result from the last request that the run sent, and keeps it if the connector is still the same. The
+	 * result has the ID of the authentication step that failed and the message of the last request, which the stored
+	 * result keeps as they are. The list of the requests is for the response only.
+	 */
 	private TestRunResult keep(UserPrincipal sender, ConnectorForTest connector, InvokerTestParts invoker,
 			RunOutcome.Sent sent) {
+		List<TestStep> steps = sent.requests()
+			.stream()
+			.map(request -> stepOf(request, connector.timeoutSeconds()))
+			.toList();
 		SentRequest last = sent.requests().getLast();
 		Instant testedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
 		TestResult result = new TestResult(statusOf(last), testedAt,
-				last.reason() == null ? null : reasonOf(last.reason()), last.statusCode());
+				last.reason() == null ? null : reasonOf(last.reason()), last.statusCode(), last.stepId(),
+				steps.getLast().message());
 		connectors.keepTestResult(sender, connector, result, invoker.revision());
-		return new TestRunResult.Tested(result, last.stepId());
+		return new TestRunResult.Tested(result, steps);
+	}
+
+	/** The entry of the list of the requests for 1 request of the run. */
+	private static TestStep stepOf(SentRequest request, int timeoutSeconds) {
+		TestStep.Outcome outcome = request.kept() ? TestStep.Outcome.KEPT
+				: request.reason() == null ? TestStep.Outcome.OK : TestStep.Outcome.FAILED;
+		return new TestStep(request.stepId() == null ? TestStep.Kind.TEST : TestStep.Kind.STEP, request.operationId(),
+				request.name(), outcome, request.statusCode(), request.durationMs(),
+				request.reason() == null ? null : reasonOf(request.reason()), TestMessages.of(request, timeoutSeconds));
 	}
 
 	/**

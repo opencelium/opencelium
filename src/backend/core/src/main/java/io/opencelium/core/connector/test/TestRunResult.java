@@ -15,11 +15,15 @@ sealed interface TestRunResult {
 	 * Core sent its requests and has the result: each authentication step that the test request needs, up to the first
 	 * that failed, and the test request when no step failed.
 	 *
-	 * @param result the result of the test
-	 * @param step   the ID of the authentication step that failed; {@code null} when no authentication step failed, also
-	 *               when the test request failed
+	 * @param result the result of the test, with the ID of the authentication step that failed and the message
+	 * @param steps  each request of the test in its order, also each step that a kept value made unnecessary; the last
+	 *               one decides the result
 	 */
-	record Tested(TestResult result, String step) implements TestRunResult {
+	record Tested(TestResult result, List<TestStep> steps) implements TestRunResult {
+
+		public Tested {
+			steps = List.copyOf(steps);
+		}
 
 	}
 

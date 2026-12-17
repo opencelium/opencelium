@@ -1,0 +1,131 @@
+package io.opencelium.core.connector.test;
+
+import java.util.List;
+
+import io.opencelium.execution.authentication.RequestFacts;
+import io.opencelium.execution.authentication.SentRequest;
+
+/**
+ * The fixed message of each reason of a failed request of a connector test, in English. A message tells the OpenCelium
+ * user what to examine, and it names only the name of the request or its ID, the status code, the time limit of the
+ * connector, the host of the request, the paths of the step references or of the error conditions, and the names of the
+ * items that the request uses. It holds no value, no header and no body.
+ * <p>
+ * The request is named by its name in double quotes, else by its ID: the step ID of an authentication step, or the ID
+ * of the test operation. A reason that a value of an item can cause ends with the items that the request uses, or with
+ * the advice to examine the request in the invoker when it uses none. A reason that no value can cause, for example a
+ * connection that fails, names no item. A part that the facts of the request do not give is left out, so no message has
+ * an empty part. A message names at most 5 items and 5 paths, and then the number of the others, and it has at most
+ * 2000 characters, cut at the end with {@code ...}, so that the stored result stays small also for an invoker with many
+ * items or error conditions, or with a long name, host or item name.
+ */
+final class TestMessages {
+
+	private static final String EXAMINE_THE_REQUEST = "Examine the request in the invoker.";
+
+	private static final String ITS_HOST = "its host";
+
+	/** The largest number of items, and of paths, that a message names. */
+	private static final int MAX_NAMED_PARTS = 5;
+
+	/**
+	 * The largest length of a message: the stored result keeps it, and a name, a host or an item name of an invoker has
+	 * no length limit of its own.
+	 */
+	private static final int MAX_MESSAGE_CHARS = 2000;
+
+	/** The end of a message that was cut. */
+	private static final String CUT_MARK = "...";
+
+	private TestMessages() {
+	}
+
+	/**
+	 * @param request        a request of the test, with the facts that the message can name
+	 * @param timeoutSeconds the time limit of the connector in seconds
+	 * @return the message of the reason of the request; {@code null} for a successful request and for a kept step
+	 */
+	static String of(SentRequest request, int timeoutSeconds) {
+		if (request.kept() || request.reason() == null) {
+			return null;
+		}
+		return cut(filled(request, timeoutSeconds));
+	}
+
+	/** The template of the reason, filled with the facts of the request. */
+	private static String filled(SentRequest request, int timeoutSeconds) {
+		String name = nameOf(request);
+		RequestFacts facts = request.facts();
+		return switch (request.reason()) {
+			case STATUS_CODE -> "The request " + name + " got the status code " + request.statusCode() + ". "
+					+ examineItems(facts);
+			case ERROR_CONDITION -> "An error condition of the request " + name + " applies" + atPaths(facts) + ". "
+					+ examineItems(facts);
+			case NO_VALUE -> "The response to the request " + name + " has no value" + atPaths(facts) + ". "
+					+ examineItems(facts);
+			case NO_CONNECTION -> "The request " + name + " cannot connect to " + hostOf(facts)
+					+ ". Examine the host name and the network.";
+			case TLS -> "The TLS connection of the request " + name + " to " + hostOf(facts)
+					+ " failed. Examine the TLS certificate of the host and the TLS certificate check of the connector.";
+			case TIMEOUT -> "The request " + name + " got no full response from " + hostOf(facts) + " in "
+					+ timeoutSeconds + " seconds. Examine the host and the time limit of the connector.";
+			case TOO_LARGE -> "The response body of the request " + name + " is larger than the size limit. "
+					+ EXAMINE_THE_REQUEST;
+			case PROXY -> "The request " + name + " cannot go through the proxy. Examine the proxy of the connector.";
+		};
+	}
+
+	/**
+	 * The message as it is when it has at most {@value #MAX_MESSAGE_CHARS} characters; else its start and {@code ...},
+	 * with at most {@value #MAX_MESSAGE_CHARS} characters in all. The cut never falls inside a character of 2 chars, so
+	 * the message holds no half of a character.
+	 */
+	private static String cut(String message) {
+		if (message.length() <= MAX_MESSAGE_CHARS) {
+			return message;
+		}
+		int end = MAX_MESSAGE_CHARS - CUT_MARK.length();
+		if (Character.isHighSurrogate(message.charAt(end - 1))) {
+			end--;
+		}
+		return message.substring(0, end) + CUT_MARK;
+	}
+
+	/** The name in double quotes; for a request without a name, the ID of the step or of the test operation. */
+	private static String nameOf(SentRequest request) {
+		String name = request.name();
+		return name == null || name.isBlank() ? request.operationId() : "\"" + name + "\"";
+	}
+
+	private static String hostOf(RequestFacts facts) {
+		return facts.host() == null ? ITS_HOST : "the host " + facts.host();
+	}
+
+	/** The paths after a space and {@code at}; nothing for a request without a path. */
+	private static String atPaths(RequestFacts facts) {
+		return facts.paths().isEmpty() ? "" : " at " + joined(facts.paths(), "or");
+	}
+
+	/** The advice with the items that the request uses; the advice to examine the request when it uses none. */
+	private static String examineItems(RequestFacts facts) {
+		return facts.items().isEmpty() ? EXAMINE_THE_REQUEST
+				: "Examine the values of " + joined(facts.items(), "and") + ".";
+	}
+
+	/**
+	 * The parts as {@code a}, {@code a and b} or {@code a, b and c}, with the last word of the call as the joiner. Above
+	 * {@value #MAX_NAMED_PARTS} parts, the first ones and the number of the others, as {@code a, b, c, d, e and 2 more}:
+	 * the stored result keeps the message, and an invoker can have many items and error conditions.
+	 */
+	private static String joined(List<String> parts, String lastJoiner) {
+		if (parts.size() > MAX_NAMED_PARTS) {
+			return String.join(", ", parts.subList(0, MAX_NAMED_PARTS)) + " " + lastJoiner + " "
+					+ (parts.size() - MAX_NAMED_PARTS) + " more";
+		}
+		if (parts.size() == 1) {
+			return parts.get(0);
+		}
+		return String.join(", ", parts.subList(0, parts.size() - 1)) + " " + lastJoiner + " " + parts.getLast();
+	}
+
+}

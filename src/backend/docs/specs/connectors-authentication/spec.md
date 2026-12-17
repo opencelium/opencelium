@@ -67,6 +67,8 @@ Each other reason gives `down`. The test then sends no other request.
 - The path of a step reference or of an error condition.
 - The names of the items that the request uses.
 
+A message names a maximum of 5 items and 5 paths. Then it gives the number of the other items or paths, for example "and 2 more". A message has a maximum of 2000 characters. Core cuts a longer message at the end and adds "...".
+
 An example:
 
 | Reason | Message |

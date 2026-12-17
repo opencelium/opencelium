@@ -18,11 +18,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** CAU-05, CAU-06. **Status:** done
 
 ## Task 5: feat(connectors): give the messages and the steps of a connector test
-- **Criteria:** CAU-08, CAU-09
-- **Read:** plan: decision 5, Interfaces and contracts (endpoints); architecture: decisions 19, 23, 43
-- **Function:** The result of a test gives the fixed message of its reason, and the response lists each request of the test in its order. The read shows the message, but not the list.
-- **Tests:** TestMessagesTest (unit), ConnectorTestStepsTest (full application)
-- **Hand test:** 1. Set WireMock to give 401 to the token request. 2. Test the connector. 3. The response shows `auth-failed`, the step ID and its message. 4. `steps` lists the failed step.
-- **Size:** approximately 250 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** CAU-08, CAU-09. **Status:** done

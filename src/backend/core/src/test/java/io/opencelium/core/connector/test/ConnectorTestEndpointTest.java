@@ -63,15 +63,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /**
- * The test of a connector sends the test operation of its invoker with the values of the connector and gives the
- * result with the status code 200: the fields {@code status}, {@code testedAt}, {@code reason} and {@code statusCode}.
- * A {@code 2XX} status code gives {@code ok} without a reason, 401 and 403 give {@code auth-failed} with the reason
- * {@code status-code}, and each other status code, also a redirect, gives {@code down} with the reason
- * {@code status-code}. Core follows no redirect. {@code testedAt} is the time of the clock of the application in ISO
- * 8601 and UTC. Core keeps the result, and the read and each list entry show the last result in the field {@code test};
- * a connector without a test shows {@code not-tested} with {@code null} in the other 3 fields. The result is not a
- * change of the connector, so it keeps the revision number. No response and no log line holds a protected value, a
- * header or a body of the external system.
+ * The test of a connector sends the test operation of its invoker with the values of the connector and gives the result
+ * with the status code 200: the fields {@code status}, {@code testedAt}, {@code reason}, {@code statusCode},
+ * {@code step} and {@code message}. A {@code 2XX} status code gives {@code ok} without a reason, 401 and 403 give
+ * {@code auth-failed} with the reason {@code status-code}, and each other status code, also a redirect, gives
+ * {@code down} with the reason {@code status-code}. Core follows no redirect. {@code testedAt} is the time of the clock
+ * of the application in ISO 8601 and UTC. Core keeps the result, and the read and each list entry show the last result
+ * in the field {@code test}; a connector without a test shows {@code not-tested} with {@code null} in the other 5
+ * fields. The result is not a change of the connector, so it keeps the revision number. No response and no log line
+ * holds a protected value, a header or a body of the external system.
  * <p>
  * Core sends no request and keeps the stored result in the 4 cases of a test without a request, with the status code
  * 409 and the error code of the first case that applies: {@code no-test-operation} when the invoker has no test
