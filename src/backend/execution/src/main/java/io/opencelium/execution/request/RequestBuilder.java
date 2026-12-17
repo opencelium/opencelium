@@ -47,9 +47,10 @@ import io.opencelium.common.invoker.Request;
  * name the next one. So a sequence of computed items, in which each item names the next one, has
  * {@value ItemValues#MAX_SEQUENCE_LENGTH} computed items or less. The count of characters is the sum of each value
  * that a placeholder gets while the request is built, and of each copy of the value of a path parameter that goes into
- * the URL, after its encoding. It is {@value ItemValues#MAX_CHARACTERS} or less. It does not cover the comparison of the
- * address before the build, which reads the public values alone. A request above a limit gives no prepared request but
- * an {@link IllegalArgumentException}.
+ * the URL, after its encoding. It is {@value ItemValues#MAX_CHARACTERS} or less. A request above a limit gives no
+ * prepared request but an {@link IllegalArgumentException}. The comparison of the address before the build reads the
+ * public values alone and has its own count with the same limit ({@link RequestAddress#of}): a URL whose public values
+ * are above it gives no address, before the builder reads a protected value.
  */
 @Component(RequestBuilder.BEAN_NAME)
 public final class RequestBuilder {
@@ -79,7 +80,8 @@ public final class RequestBuilder {
 	 * @param acceptedAddresses the accepted addresses of the connector, each as {@code scheme://host:port}
 	 * @param protectedValues   gives the text of each protected item of the connector, by item name; called 1 time,
 	 *                          and only when the address of the request is an accepted address
-	 * @return the prepared request, no address, or the new address
+	 * @return the prepared request, no address, or the new address; no address also when the public values that the
+	 *         placeholders of the URL give have more than {@value ItemValues#MAX_CHARACTERS} characters in total
 	 * @throws IllegalArgumentException when a header value or a default value has an incorrect placeholder or a step
 	 *                                  reference, when a sequence of computed items is longer than
 	 *                                  {@value ItemValues#MAX_SEQUENCE_LENGTH} items, or when the values of the

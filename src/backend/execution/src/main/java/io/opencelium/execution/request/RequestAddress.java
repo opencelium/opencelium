@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import io.opencelium.common.invoker.ConfigItem;
@@ -66,14 +67,20 @@ public record RequestAddress(String scheme, String host, int port) {
 	 * the text of an item in the config, a default value or the rule of a private item, does not count. A backslash
 	 * before an opening brace or a colon gives that character. The host is the host that an HTTP client connects to,
 	 * so user information before a {@code @} is no part of the address.
+	 * <p>
+	 * An invoker can name 1 public item millions of times in 1 URL, so the texts of the public items that the
+	 * placeholders give have a limit of {@value ItemValues#MAX_CHARACTERS} characters in total, the limit of the values
+	 * of 1 request. Each placeholder counts its text again, also in the path, and the other characters of the URL do
+	 * not count. The count comes before a text goes into the URL, so the method never builds a text longer than the URL
+	 * and the limit.
 	 *
 	 * @param url    the URL of a request as the invoker gives it, with its placeholders and escapes
 	 * @param config the items of the config of the invoker; only the access of each item counts
 	 * @param texts  the text of each item of the connector that core keeps as a text, by item name
 	 * @return the address; nothing when the scheme is not {@code http} or {@code https}, when the URL has no host or
 	 *         a host with a percent sign, when the URL does not parse, when it has an incorrect placeholder or a step
-	 *         reference, or when an item that the invoker does not mark as public is in the scheme, the host or the
-	 *         port
+	 *         reference, when the texts of the public items that its placeholders give are above the limit, or when an
+	 *         item that the invoker does not mark as public is in the scheme, the host or the port
 	 */
 	public static Optional<RequestAddress> of(String url, List<ConfigItem> config, Map<String, String> texts) {
 		Objects.requireNonNull(url, "url");
@@ -85,9 +92,9 @@ public record RequestAddress(String scheme, String host, int port) {
 			.collect(Collectors.toSet());
 		String replaced;
 		try {
-			replaced = PlaceholderText.replacePlaceholders(url, name -> valueOf(name, publicItems, texts));
+			replaced = PlaceholderText.replacePlaceholders(url, new Replacement(publicItems, texts));
 		}
-		catch (IllegalArgumentException incorrectPlaceholder) {
+		catch (IllegalArgumentException incorrectPlaceholderOrAboveTheLimit) {
 			return Optional.empty();
 		}
 		URI uri;
@@ -114,17 +121,51 @@ public record RequestAddress(String scheme, String host, int port) {
 		return scheme + "://" + host + ":" + port;
 	}
 
-	/** The text of a public item, empty without a text; the stand-in for each other item and each unknown name. */
-	private static String valueOf(String name, Set<String> publicItems, Map<String, String> texts) {
-		if (!publicItems.contains(name)) {
-			return HIDDEN_VALUE;
-		}
-		String text = texts.get(name);
-		return text == null ? "" : text;
-	}
-
 	private static int defaultPort(String scheme) {
 		return scheme.equals(HTTPS) ? HTTPS_PORT : HTTP_PORT;
+	}
+
+	/**
+	 * The replacement of the placeholders of 1 URL: the text of a public item, empty without a text, and the stand-in
+	 * for each other item and each unknown name. It counts the characters of each text of a public item that it gives,
+	 * each time that it gives it. The stand-in does not count: it is never longer than the placeholder that it
+	 * replaces, so it makes the URL no longer.
+	 */
+	private static final class Replacement implements Function<String, String> {
+
+		private final Set<String> publicItems;
+
+		private final Map<String, String> texts;
+
+		/** The characters of the texts of the public items that the replacement gave until now. */
+		private long characters;
+
+		Replacement(Set<String> publicItems, Map<String, String> texts) {
+			this.publicItems = publicItems;
+			this.texts = texts;
+		}
+
+		/**
+		 * @throws IllegalArgumentException when the characters that the replacement counted, with this text, are above
+		 *                                  the limit; the message holds no part of a text
+		 */
+		@Override
+		public String apply(String name) {
+			if (!publicItems.contains(name)) {
+				return HIDDEN_VALUE;
+			}
+			String text = texts.get(name);
+			if (text == null) {
+				return "";
+			}
+			characters += text.length();
+			if (characters > ItemValues.MAX_CHARACTERS) {
+				throw new IllegalArgumentException(
+						"The public values of a URL have more than " + ItemValues.MAX_CHARACTERS + " characters.");
+			}
+			return text;
+		}
+
 	}
 
 }

@@ -40,7 +40,8 @@ import io.opencelium.common.invoker.PlaceholderText;
  * goes in ({@link #counted}). The class compares the count with the limit before a value or a copy goes into a text.
  * It refuses the text of a computed item above the limit before it encodes it. It counts nothing else: the 1 encoded
  * form of the value of a path or query parameter, which can be up to 9 times longer than its counted value, and the
- * address comparison before the build, which uses the public values alone, are outside the count.</li>
+ * address comparison before the build, which uses the public values alone and counts them itself against the same
+ * limit ({@link RequestAddress#of}), are outside the count.</li>
  * </ul>
  */
 final class ItemValues {
