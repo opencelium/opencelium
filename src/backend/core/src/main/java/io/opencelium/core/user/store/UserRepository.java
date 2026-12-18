@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -17,6 +17,8 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.user.TotpBlock;
+import io.opencelium.core.user.TotpState;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -108,18 +110,18 @@ class UserRepository {
 		Criteria unchangedTotp = replaced == null ? where(UserDocument.TOTP).is(null)
 				: new Criteria().andOperator(
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE)
-							.is(UserDocument.TotpState.SETUP.name()),
+							.is(TotpState.SETUP.name()),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
 							.is(replaced.id()));
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.PASSWORD_HASH).ne(null),
 						where(UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER).exists(false), unchangedTotp),
-				new Update().set(UserDocument.TOTP, new UserDocument.Totp(UserDocument.TotpState.SETUP, secret)));
+				new Update().set(UserDocument.TOTP, new UserDocument.Totp(TotpState.SETUP, secret)));
 	}
 
 	/**
 	 * Turns on TOTP for a user whose TOTP data is still the unconfirmed setup that the caller read, in 1 conditional
-	 * update: the state must be {@link UserDocument.TotpState#SETUP} and the TOTP secret must still be the one with the
+	 * update: the state must be {@link TotpState#SETUP} and the TOTP secret must still be the one with the
 	 * secret reference {@code setupSecret}. Thus of 2 confirmations, or of a confirmation and a new setup, that run at
 	 * the same time, only 1 changes the user, and the TOTP code that the caller accepted belongs to the TOTP secret
 	 * that the user keeps. The update keeps the TOTP secret and writes the recovery codes and the accepted time step
@@ -135,11 +137,11 @@ class UserRepository {
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE)
-							.is(UserDocument.TotpState.SETUP.name()),
+							.is(TotpState.SETUP.name()),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
 							.is(setupSecret.id())),
 				new Update().set(UserDocument.TOTP,
-						new UserDocument.Totp(UserDocument.TotpState.ON, setupSecret, recoveryCodes, timeStep)));
+						new UserDocument.Totp(TotpState.ON, setupSecret, recoveryCodes, timeStep)));
 	}
 
 	/**
@@ -160,7 +162,7 @@ class UserRepository {
 	long useTotpTimeStepIfLater(String id, SecretReference comparedSecret, long timeStep, Instant now) {
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id),
-						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(TotpState.ON.name()),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
 							.is(comparedSecret.id()),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_LAST_TIME_STEP).lt(timeStep),
@@ -183,7 +185,7 @@ class UserRepository {
 	long useRecoveryCodeIfUnused(String id, SecretReference used, Instant now) {
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id),
-						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(TotpState.ON.name()),
 						where(UserDocument.TOTP + "." + UserDocument.TOTP_RECOVERY_CODES + "." + UserDocument.SECRET_ID)
 							.is(used.id()),
 						noBlockAt(now)),
@@ -245,7 +247,7 @@ class UserRepository {
 		Criteria wrongCodes = where(blockField(UserDocument.BLOCK_WRONG_CODES));
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id),
-						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(TotpState.ON.name()),
 						read.wrongCodes() == 0 ? wrongCodes.in(0, null) : wrongCodes.is(read.wrongCodes()),
 						where(blockField(UserDocument.BLOCK_END)).is(read.end())),
 				new Update().set(UserDocument.TOTP + "." + UserDocument.TOTP_BLOCK, changed));
@@ -261,7 +263,7 @@ class UserRepository {
 	long replaceTotpBlock(String id, TotpBlock changed) {
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id),
-						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name())),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(TotpState.ON.name())),
 				new Update().set(UserDocument.TOTP + "." + UserDocument.TOTP_BLOCK, changed));
 	}
 
@@ -274,7 +276,7 @@ class UserRepository {
 	long resetWrongCodesIfNoBlock(String id, Instant now) {
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id),
-						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+						where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(TotpState.ON.name()),
 						noBlockAt(now)),
 				new Update().set(blockField(UserDocument.BLOCK_WRONG_CODES), 0));
 	}
@@ -342,7 +344,7 @@ class UserRepository {
 	 */
 	private static Criteria totpOnWithoutBlock(String id, SecretReference secret, Instant at, Criteria codeCondition) {
 		return new Criteria().andOperator(where(UserDocument.ID).is(id),
-				where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(UserDocument.TotpState.ON.name()),
+				where(UserDocument.TOTP + "." + UserDocument.TOTP_STATE).is(TotpState.ON.name()),
 				where(UserDocument.TOTP + "." + UserDocument.TOTP_SECRET + "." + UserDocument.SECRET_ID)
 					.is(secret.id()),
 				noBlockAt(at), codeCondition);

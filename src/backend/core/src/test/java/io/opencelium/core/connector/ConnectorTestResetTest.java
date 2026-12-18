@@ -45,7 +45,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.fake.FakeExternalSystem;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.store.UserDocument;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;

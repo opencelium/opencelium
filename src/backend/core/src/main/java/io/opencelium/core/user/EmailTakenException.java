@@ -8,7 +8,7 @@ package io.opencelium.core.user;
  */
 public final class EmailTakenException extends RuntimeException {
 
-	EmailTakenException() {
+	public EmailTakenException() {
 		super("Another OpenCelium user has the email of the new OpenCelium user of the login.");
 	}
 

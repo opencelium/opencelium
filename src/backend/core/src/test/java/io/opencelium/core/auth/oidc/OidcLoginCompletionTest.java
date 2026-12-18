@@ -28,7 +28,7 @@ import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.OidcIdentity;
 import io.opencelium.core.user.OidcUserService;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -124,8 +124,8 @@ class OidcLoginCompletionTest {
 		given(discovery.discover(PROVIDER_ID, ISSUER_URL)).willReturn(document());
 		given(secrets.read(CLIENT_SECRET)).willReturn(clientSecret);
 		given(idTokens.exchange(any(), any(), any())).willReturn(new OidcIdentity(ISSUER_URL, "alice", null, false));
-		UserDocument user = new UserDocument("user-1", TenantId.SELF_HOST.value(), "kc-alice", null, null, Set.of(),
-				false, NOW);
+		var user = new UserAccount("user-1", TenantId.SELF_HOST, "kc-alice", null, null, Set.of(), false, false, null,
+				null);
 		given(users.findOrCreateByOidcLink(any(), any())).willReturn(user);
 		var authenticated = new AuthenticatedUser("user-1", TenantId.SELF_HOST, Set.of());
 		given(sessions.startForLoginCode(authenticated, "hash-of-the-login-verifier")).willReturn("login-code");

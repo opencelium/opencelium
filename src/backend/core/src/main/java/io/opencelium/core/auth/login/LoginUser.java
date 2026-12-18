@@ -10,7 +10,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.user.LdapUser;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 
 /**
  * The OpenCelium user of a login, as the local login strategy compares the password with it. After a successful login
@@ -39,9 +39,9 @@ record LoginUser(String userId, TenantId tenantId, String username, String passw
 		this(userId, tenantId, username, passwordHash, roles, locked, totpOn, null, null);
 	}
 
-	static LoginUser of(UserDocument user) {
-		UserDocument.LdapLink link = user.ldapLink();
-		return new LoginUser(user.id(), TenantId.of(user.tenantId()), user.username(), user.passwordHash(), user.roles(),
+	static LoginUser of(UserAccount user) {
+		UserAccount.LdapLink link = user.ldapLink();
+		return new LoginUser(user.id(), user.tenantId(), user.username(), user.passwordHash(), user.roles(),
 				user.locked(), user.isTotpOn(), link == null ? null : link.directoryId(),
 				link == null ? null : link.dn());
 	}

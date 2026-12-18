@@ -1,12 +1,8 @@
 package io.opencelium.core.user;
 
-import java.time.Clock;
-import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
-
-import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.tenant.NoCurrentTenantException;
@@ -16,35 +12,14 @@ import io.opencelium.core.tenant.NoCurrentTenantException;
  * is 1 conditional update of the user document. Each operation stops with {@link NoCurrentTenantException} without a
  * current tenant.
  */
-@Service
-public class UserTotpService {
-
-	/**
-	 * How often {@link #takeTotpAttempt} reads the user again when another request changed the TOTP block after the
-	 * read. Other requests change the block at most 11 times before it starts: 10 attempts up to the largest limit, then
-	 * the start. Thus the twelfth try reads the block.
-	 */
-	private static final int ATTEMPT_TRIES = 12;
-
-	private final UserRepository users;
-
-	private final Clock clock;
-
-	UserTotpService(UserRepository users, Clock clock) {
-		this.users = users;
-		this.clock = clock;
-	}
+public interface UserTotpService {
 
 	/**
 	 * Whether the user of the current tenant still holds the TOTP secret with this secret reference, in a setup or with
 	 * TOTP on. A caller whose read of that secret failed asks it, to tell a TOTP secret that another request deleted
 	 * after the caller read the user from another cause of the failure.
 	 */
-	public boolean holdsTotpSecret(String userId, SecretReference secret) {
-		return users.findById(userId)
-			.map(user -> user.totp() != null && secret.equals(user.totp().secret()))
-			.orElse(false);
-	}
+	boolean holdsTotpSecret(String userId, SecretReference secret);
 
 	/**
 	 * Starts a TOTP setup of a local user of the current tenant: the user document holds the secret reference of the new
@@ -59,9 +34,7 @@ public class UserTotpService {
 	 * @param secret   the secret reference of the new TOTP secret
 	 * @return whether the user document holds the new secret reference
 	 */
-	public boolean startTotpSetup(String userId, SecretReference replaced, SecretReference secret) {
-		return users.startTotpSetupIfUnchanged(userId, replaced, secret) == 1;
-	}
+	boolean startTotpSetup(String userId, SecretReference replaced, SecretReference secret);
 
 	/**
 	 * Turns on TOTP for a user of the current tenant whose TOTP setup is unconfirmed: the user document holds the secret
@@ -77,10 +50,7 @@ public class UserTotpService {
 	 * @param timeStep      the time step of the accepted TOTP code
 	 * @return whether the user document holds the recovery codes and has TOTP on
 	 */
-	public boolean turnOnTotp(String userId, SecretReference setupSecret, List<SecretReference> recoveryCodes,
-			long timeStep) {
-		return users.turnOnTotpIfSetupUnchanged(userId, setupSecret, recoveryCodes, timeStep) == 1;
-	}
+	boolean turnOnTotp(String userId, SecretReference setupSecret, List<SecretReference> recoveryCodes, long timeStep);
 
 	/**
 	 * Accepts the time step of a TOTP code for a user of the current tenant who has TOTP on: the user document holds the
@@ -96,9 +66,7 @@ public class UserTotpService {
 	 * @return whether the time step was later than the last accepted one for that TOTP secret and the TOTP block was
 	 *         off, so that the user document holds the time step now
 	 */
-	public boolean useTotpTimeStep(String userId, SecretReference comparedSecret, long timeStep) {
-		return users.useTotpTimeStepIfLater(userId, comparedSecret, timeStep, clock.instant()) == 1;
-	}
+	boolean useTotpTimeStep(String userId, SecretReference comparedSecret, long timeStep);
 
 	/**
 	 * Uses a recovery code of a user of the current tenant who has TOTP on: the user document no longer holds its secret
@@ -111,9 +79,7 @@ public class UserTotpService {
 	 * @param recoveryCode the secret reference of the recovery code that the caller compared the code with
 	 * @return whether this call removed the secret reference
 	 */
-	public boolean useRecoveryCode(String userId, SecretReference recoveryCode) {
-		return users.useRecoveryCodeIfUnused(userId, recoveryCode, clock.instant()) == 1;
-	}
+	boolean useRecoveryCode(String userId, SecretReference recoveryCode);
 
 	/**
 	 * Turns off TOTP for a user of the current tenant who has TOTP on: the user document holds no TOTP data, so it holds
@@ -128,9 +94,7 @@ public class UserTotpService {
 	 * @param timeStep       the time step of the TOTP code that the caller accepted
 	 * @return whether this call deleted the TOTP data
 	 */
-	public boolean turnOffTotpWithTimeStep(String userId, SecretReference comparedSecret, long timeStep) {
-		return users.unsetTotpIfTimeStepLater(userId, comparedSecret, timeStep, clock.instant()) == 1;
-	}
+	boolean turnOffTotpWithTimeStep(String userId, SecretReference comparedSecret, long timeStep);
 
 	/**
 	 * Turns off TOTP for a user of the current tenant who has TOTP on, like {@link #turnOffTotpWithTimeStep}, for a
@@ -142,10 +106,7 @@ public class UserTotpService {
 	 * @param recoveryCode   the secret reference of the recovery code that the caller compared the code with
 	 * @return whether this call deleted the TOTP data
 	 */
-	public boolean turnOffTotpWithRecoveryCode(String userId, SecretReference comparedSecret,
-			SecretReference recoveryCode) {
-		return users.unsetTotpIfRecoveryCodeUnused(userId, comparedSecret, recoveryCode, clock.instant()) == 1;
-	}
+	boolean turnOffTotpWithRecoveryCode(String userId, SecretReference comparedSecret, SecretReference recoveryCode);
 
 	/**
 	 * Takes an attempt of a user of the current tenant who has TOTP on, before core compares a code of the user, in the
@@ -162,24 +123,7 @@ public class UserTotpService {
 	 * @throws NoSuchElementException when the user does not exist or has TOTP off
 	 * @throws IllegalStateException  when the requests that run at the same time change the TOTP block on each try
 	 */
-	public Optional<TotpBlock> takeTotpAttempt(String userId, int limit) {
-		for (int attempt = 0; attempt < ATTEMPT_TRIES; attempt++) {
-			UserDocument user = users.findById(userId)
-				.filter(UserDocument::isTotpOn)
-				.orElseThrow(() -> new NoSuchElementException("No user with TOTP on and the id " + userId + "."));
-			Instant now = clock.instant();
-			TotpBlock read = user.totp().block();
-			if (read.isBlockedAt(now)) {
-				return Optional.empty();
-			}
-			TotpBlock taken = read.afterAttempt(limit, now);
-			if (users.replaceTotpBlockIfUnchanged(userId, read, taken) == 1) {
-				return taken.isBlockedAt(now) ? Optional.empty() : Optional.of(taken);
-			}
-		}
-		throw new IllegalStateException("The user " + userId + " got no attempt after " + ATTEMPT_TRIES
-				+ " tries: the TOTP block of the user changed on each try.");
-	}
+	Optional<TotpBlock> takeTotpAttempt(String userId, int limit);
 
 	/**
 	 * Ends an attempt with a wrong code: a TOTP code or a recovery code that is not correct, or a correct one that the
@@ -192,15 +136,7 @@ public class UserTotpService {
 	 * @param limit   the number of wrong codes that starts the block
 	 * @return whether the wrong code started the TOTP block
 	 */
-	public boolean endTotpAttemptWithWrongCode(String userId, TotpBlock attempt, int limit) {
-		Instant now = clock.instant();
-		TotpBlock ended = attempt.afterWrongCode(limit, now);
-		if (!ended.isBlockedAt(now)) {
-			return false;
-		}
-		users.replaceTotpBlock(userId, ended);
-		return true;
-	}
+	boolean endTotpAttemptWithWrongCode(String userId, TotpBlock attempt, int limit);
 
 	/**
 	 * Sets the wrong-code count of the TOTP block of a user of the current tenant to 0, for a correct code that core
@@ -211,8 +147,6 @@ public class UserTotpService {
 	 * @param userId the ID of the user
 	 * @return whether the user has TOTP on and no TOTP block, so that the count is 0 now
 	 */
-	public boolean resetWrongTotpCodes(String userId) {
-		return users.resetWrongCodesIfNoBlock(userId, clock.instant()) == 1;
-	}
+	boolean resetWrongTotpCodes(String userId);
 
 }

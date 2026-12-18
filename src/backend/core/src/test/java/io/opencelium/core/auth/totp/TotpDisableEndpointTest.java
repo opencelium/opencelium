@@ -47,7 +47,8 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.TotpState;
+import io.opencelium.core.user.store.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -666,7 +667,7 @@ class TotpDisableEndpointTest {
 		LoginRequests.assertProblem(disable, HttpStatus.CONFLICT, "totp-off");
 		UserDocument.Totp totp = storedUser("judy").totp();
 		assertThat(totp).as("the TOTP data of the user document").isNotNull();
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isEqualTo(setupSecret);
 		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
 	}
@@ -766,7 +767,7 @@ class TotpDisableEndpointTest {
 		assertThat(totpOnOf(user.sessionJwt())).as("TOTP of %s in the current user", user.username()).isTrue();
 		UserDocument.Totp after = totpOf(user);
 		assertThat(after.state()).as("the state of the TOTP data of %s", user.username())
-			.isEqualTo(UserDocument.TotpState.ON);
+			.isEqualTo(TotpState.ON);
 		assertThat(after.secret()).as("the TOTP secret of %s", user.username()).isEqualTo(before.secret());
 		assertThat(after.recoveryCodes()).as("the recovery codes of %s", user.username())
 			.containsExactlyElementsOf(before.recoveryCodes());

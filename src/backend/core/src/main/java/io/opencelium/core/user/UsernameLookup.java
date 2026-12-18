@@ -2,11 +2,8 @@ package io.opencelium.core.user;
 
 import java.util.Collection;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 
 import org.springframework.modulith.NamedInterface;
-import org.springframework.stereotype.Service;
 
 import io.opencelium.core.tenant.NoCurrentTenantException;
 
@@ -14,18 +11,11 @@ import io.opencelium.core.tenant.NoCurrentTenantException;
  * The usernames of the users of the current tenant, by user ID, and the user ID of 1 user by its username or its email.
  * A feature that shows the owner of its data, or that names a user in its data, uses this service, not
  * {@link UserService}: it gets the usernames and the user IDs and nothing else of a user, so no password hash, email or
- * TOTP field can reach its responses. The name {@code user::username-lookup} opens only this class and
+ * TOTP field can reach its responses. The name {@code user::username-lookup} opens only this interface and
  * {@link UserIdMatch} to such a feature.
  */
 @NamedInterface(name = "username-lookup", propagate = false)
-@Service
-public class UsernameLookup {
-
-	private final UserRepository users;
-
-	UsernameLookup(UserRepository users) {
-		this.users = users;
-	}
+public interface UsernameLookup {
 
 	/**
 	 * The username of each user of the current tenant whose ID is among the user IDs, read in 1 query, so that each
@@ -35,9 +25,7 @@ public class UsernameLookup {
 	 * @return the usernames by user ID; empty when no user ID is given
 	 * @throws NoCurrentTenantException when no tenant is current
 	 */
-	public Map<String, String> usernamesOf(Collection<String> userIds) {
-		return users.findUsernamesByIds(userIds);
-	}
+	Map<String, String> usernamesOf(Collection<String> userIds);
 
 	/**
 	 * The user ID of the OpenCelium user of the current tenant whose username or email is the text. The comparison with
@@ -50,15 +38,6 @@ public class UsernameLookup {
 	 *         another
 	 * @throws NoCurrentTenantException when no tenant is current
 	 */
-	public UserIdMatch userIdOf(String usernameOrEmail) {
-		Objects.requireNonNull(usernameOrEmail, "usernameOrEmail");
-		Set<String> userIds = users.findIdsByUsernameOrEmail(usernameOrEmail,
-				UserDocument.lowerCaseEmail(usernameOrEmail));
-		return switch (userIds.size()) {
-			case 0 -> new UserIdMatch.Unknown();
-			case 1 -> new UserIdMatch.Found(userIds.iterator().next());
-			default -> new UserIdMatch.Ambiguous();
-		};
-	}
+	UserIdMatch userIdOf(String usernameOrEmail);
 
 }

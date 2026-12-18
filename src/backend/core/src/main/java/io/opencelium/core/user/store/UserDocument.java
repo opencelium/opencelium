@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.time.Instant;
 import java.util.List;
@@ -12,7 +12,11 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantDocument;
+import io.opencelium.core.user.TotpBlock;
+import io.opencelium.core.user.TotpState;
+import io.opencelium.core.user.UserAccount;
 
 /**
  * A user of one tenant, a tenant document; the username is unique per tenant, and so is the email
@@ -133,6 +137,16 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		return totp != null && totp.state() == TotpState.ON;
 	}
 
+	/** The user as the API of the users gives it to another feature. */
+	UserAccount toAccount() {
+		UserAccount.LdapLink link = ldapLink == null ? null : new UserAccount.LdapLink(ldapLink.directoryId(),
+				ldapLink.dn());
+		UserAccount.Totp accountTotp = totp == null ? null
+				: new UserAccount.Totp(totp.state(), totp.secret(), totp.recoveryCodes());
+		return new UserAccount(id, TenantId.of(tenantId), username, email, passwordHash, roles, locked, isLocal(), link,
+				accountTotp);
+	}
+
 	/**
 	 * The account of a person at an IdP: the claims {@code iss} and {@code sub} of its ID tokens.
 	 *
@@ -194,17 +208,6 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		public Totp(TotpState state, SecretReference secret) {
 			this(state, secret, List.of(), null);
 		}
-
-	}
-
-	/** The states of the TOTP second factor of a user. */
-	public enum TotpState {
-
-		/** A TOTP setup started with a new TOTP secret, and the user did not confirm it. */
-		SETUP,
-
-		/** The user confirmed the TOTP setup with a TOTP code, so each login needs a TOTP code or a recovery code. */
-		ON
 
 	}
 

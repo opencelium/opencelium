@@ -1,14 +1,17 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Projections;
 
+import org.springframework.modulith.NamedInterface;
+
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoStartupPing;
 import io.opencelium.core.tenant.TenantDocument;
+import io.opencelium.core.user.UserService;
 
 /**
  * Whether a database holds an admin of a tenant, read with the plain driver and a client of its own: the setup wizard
@@ -16,6 +19,7 @@ import io.opencelium.core.tenant.TenantDocument;
  * second one from the setup. The query is that of {@link UserService#adminExists}, for the tenant that the caller
  * names.
  */
+@NamedInterface(name = "admin-lookup", propagate = false)
 public final class AdminLookup {
 
 	private AdminLookup() {

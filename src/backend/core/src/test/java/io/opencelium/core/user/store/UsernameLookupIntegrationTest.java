@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.nio.file.Path;
 import java.time.Instant;
@@ -26,6 +26,8 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.fixture.UserFixture;
+import io.opencelium.core.user.UserIdMatch;
+import io.opencelium.core.user.UsernameLookup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;

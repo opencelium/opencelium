@@ -9,7 +9,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
 /**
@@ -36,8 +36,8 @@ final class LoginLookup implements UserDetailsService {
 	@Override
 	public UserDetails loadUserByUsername(String name) {
 		try {
-			Optional<UserDocument> byUsername = users.findByUsername(name);
-			Optional<UserDocument> byEmail = users.findByEmail(name);
+			Optional<UserAccount> byUsername = users.findByUsername(name);
+			Optional<UserAccount> byEmail = users.findByEmail(name);
 			return byUsername.or(() -> byEmail).map(LoginUser::of)
 					.orElseThrow(() -> new UsernameNotFoundException("No OpenCelium user has this name."));
 		}

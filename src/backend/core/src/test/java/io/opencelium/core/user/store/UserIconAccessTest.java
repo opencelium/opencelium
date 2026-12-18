@@ -1,6 +1,5 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
-import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -22,6 +21,8 @@ import io.opencelium.core.authz.ResourceAccessFixture;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.IconOperation;
+import io.opencelium.core.user.UserAccount;
+import io.opencelium.core.user.UserService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -162,9 +163,8 @@ class UserIconAccessTest {
 					Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList()));
 	}
 
-	private static UserDocument user(String id, String username) {
-		return new UserDocument(id, TenantId.SELF_HOST.value(), username, null, null, Set.of(), false,
-				Instant.parse("2026-12-01T10:00:00Z"));
+	private static UserAccount user(String id, String username) {
+		return new UserAccount(id, TenantId.SELF_HOST, username, null, null, Set.of(), false, false, null, null);
 	}
 
 }

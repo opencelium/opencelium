@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.nio.file.Path;
 import java.time.Clock;
@@ -26,6 +26,10 @@ import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
+import io.opencelium.core.user.AdminAlreadyExistsException;
+import io.opencelium.core.user.CreateAdminCommand;
+import io.opencelium.core.user.UserCreated;
+import io.opencelium.core.user.UserService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -37,7 +41,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * plain template: in the self-host mode the tenant runner runs no other tenant.
  */
 @MongoIntegrationTest
-class UserServiceTest {
+class StoredUserServiceTest {
 
 	private static final Instant NOW = Instant.parse("2026-09-28T10:00:00Z");
 
@@ -52,7 +56,7 @@ class UserServiceTest {
 
 	@DynamicPropertySource
 	static void properties(DynamicPropertyRegistry registry) {
-		LocalMongo.register(registry, UserServiceTest.class, () -> dataDir);
+		LocalMongo.register(registry, StoredUserServiceTest.class, () -> dataDir);
 	}
 
 	@TestBean

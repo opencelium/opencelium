@@ -46,7 +46,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.fixture.ImageFiles;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.store.UserDocument;
 
 import static io.opencelium.core.testsupport.IconRequests.INVOKERS;
 import static org.assertj.core.api.Assertions.assertThat;

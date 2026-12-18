@@ -39,9 +39,10 @@ import io.opencelium.core.secrets.TotpCodes;
 import io.opencelium.core.secrets.TotpSecrets;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.TotpBlock;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.TotpState;
 import io.opencelium.core.user.UserService;
 import io.opencelium.core.user.UserTotpService;
+import io.opencelium.core.user.UserAccount;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
@@ -271,7 +272,7 @@ class TotpServiceTest {
 		NewTotpSecret first = aNewTotpSecret("totp-secret-3");
 		NewTotpSecret second = aNewTotpSecret("totp-secret-4");
 		given(users.findById(USER_ID)).willReturn(Optional.of(aUser(null)),
-				Optional.of(aUser(new UserDocument.Totp(UserDocument.TotpState.SETUP, OTHER_TOTP_SECRET))));
+				Optional.of(aUser(new UserAccount.Totp(TotpState.SETUP, OTHER_TOTP_SECRET, List.of()))));
 		given(totpSecrets.create(TenantId.SELF_HOST, "judy")).willReturn(first, second);
 		given(userTotp.startTotpSetup(USER_ID, null, first.reference())).willReturn(false);
 		given(userTotp.startTotpSetup(USER_ID, OTHER_TOTP_SECRET, second.reference())).willReturn(true);
@@ -316,7 +317,7 @@ class TotpServiceTest {
 	void confirmSetupDeletesTheNewRecoveryCodesAndReadsTheUserAgainWhenTheUpdateDoesNotChangeTheUser() {
 		List<SecretReference> stored = new ArrayList<>();
 		given(users.findById(USER_ID)).willReturn(
-				Optional.of(aUser(new UserDocument.Totp(UserDocument.TotpState.SETUP, TOTP_SECRET))),
+				Optional.of(aUser(new UserAccount.Totp(TotpState.SETUP, TOTP_SECRET, List.of()))),
 				Optional.of(aUserWithTotpOn()));
 		given(totpCodes.acceptedTimeStep(TOTP_SECRET, TOTP_CODE, NOW)).willReturn(OptionalLong.of(TIME_STEP));
 		given(secrets.store(eq(TenantId.SELF_HOST), any())).willAnswer(call -> {
@@ -438,13 +439,13 @@ class TotpServiceTest {
 	}
 
 	/** The steps of the end of a login before the attempt: the TOTP challenge, its user and the limit. */
-	private void givenALoginOf(UserDocument user) {
+	private void givenALoginOf(UserAccount user) {
 		given(challenges.find(TOTP_CHALLENGE)).willReturn(Optional.of(CHALLENGE));
 		given(users.findById(USER_ID)).willReturn(Optional.of(user));
 		given(settings.integer(TotpConfig.MAX_WRONG_CODES)).willReturn(LIMIT);
 	}
 
-	private void givenALoginWithAnAttempt(UserDocument user) {
+	private void givenALoginWithAnAttempt(UserAccount user) {
 		givenALoginOf(user);
 		given(userTotp.takeTotpAttempt(USER_ID, LIMIT)).willReturn(Optional.of(ATTEMPT));
 	}
@@ -472,14 +473,14 @@ class TotpServiceTest {
 	}
 
 	/** A local OpenCelium user with TOTP on and 1 unused recovery code. */
-	private static UserDocument aUserWithTotpOn() {
-		return aUser(new UserDocument.Totp(UserDocument.TotpState.ON, TOTP_SECRET, List.of(RECOVERY_SECRET), 1L));
+	private static UserAccount aUserWithTotpOn() {
+		return aUser(new UserAccount.Totp(TotpState.ON, TOTP_SECRET, List.of(RECOVERY_SECRET)));
 	}
 
 	/** A local OpenCelium user that is not locked, with the TOTP data; {@code null} for a user without TOTP data. */
-	private static UserDocument aUser(UserDocument.Totp totp) {
-		return new UserDocument(USER_ID, TenantId.SELF_HOST.value(), "judy", null, PASSWORD_HASH, Set.of("ADMIN"),
-				false, NOW, List.of(), totp);
+	private static UserAccount aUser(UserAccount.Totp totp) {
+		return new UserAccount(USER_ID, TenantId.SELF_HOST, "judy", null, PASSWORD_HASH, Set.of("ADMIN"), false, true,
+				null, totp);
 	}
 
 	private static NewTotpSecret aNewTotpSecret(String secretId) {

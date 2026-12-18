@@ -220,7 +220,7 @@ class BuildRulesTest {
 			// the start checks of the root key and the signing-key loader
 			"io.opencelium.core.secrets.keys.WrappedDekRepository", "io.opencelium.core.secrets.keys.SigningKeyLoader",
 			// the setup wizard with its own MongoDB client, and the admin marker of the completion runner
-			"io.opencelium.core.user.AdminLookup", "io.opencelium.core.secrets.keys.WrappedDekProbe",
+			"io.opencelium.core.user.store.AdminLookup", "io.opencelium.core.secrets.keys.WrappedDekProbe",
 			"io.opencelium.core.setup.steps.AdminMarker", "io.opencelium.core.setup.steps.AdminMarkerRepository");
 
 	private static final DescribedPredicate<JavaClass> NAMED = describe("are named outside the rule",
