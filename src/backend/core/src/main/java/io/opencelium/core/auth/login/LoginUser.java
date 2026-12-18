@@ -39,9 +39,15 @@ record LoginUser(String userId, TenantId tenantId, String username, String passw
 		this(userId, tenantId, username, passwordHash, roles, locked, totpOn, null, null);
 	}
 
+	/**
+	 * The user of the local login strategy. A user with an OIDC link logs in only through an OIDC provider, also when it
+	 * kept a password hash from the time before the link: its login user has no password hash, so that the local login
+	 * strategy refuses each password as a wrong one.
+	 */
 	static LoginUser of(UserAccount user) {
 		UserAccount.LdapLink link = user.ldapLink();
-		return new LoginUser(user.id(), user.tenantId(), user.username(), user.passwordHash(), user.roles(),
+		String passwordHash = user.local() ? user.passwordHash() : null;
+		return new LoginUser(user.id(), user.tenantId(), user.username(), passwordHash, user.roles(),
 				user.locked(), user.isTotpOn(), link == null ? null : link.directoryId(),
 				link == null ? null : link.dn());
 	}

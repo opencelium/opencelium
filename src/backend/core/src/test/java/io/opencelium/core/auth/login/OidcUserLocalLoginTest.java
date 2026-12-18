@@ -11,6 +11,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -26,8 +28,11 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.core.setup.steps.SetupContext;
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.fixture.UserFixture;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.fake.FakeIdp;
 
@@ -43,6 +48,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * An OpenCelium user that an OIDC login made has no password. A login with its username and any password is a failed
  * login like one with a name that no user has: the status code 401 with the error code {@code invalid-credentials}, the
  * same body, and no error and no stack trace in the log.
+ * <p>
+ * An OpenCelium user that got an OIDC link through the email link keeps the password hash of the time before the link.
+ * It logs in only through an OIDC provider: its correct password, with its username or its email as the name, gets the
+ * same refusal, and core starts no session.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -72,6 +81,12 @@ class OidcUserLocalLoginTest {
 
 	@Autowired
 	MongoTemplate mongo;
+
+	@Autowired
+	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
 
 	private final String clientSecret = UUID.randomUUID().toString();
 
@@ -103,6 +118,27 @@ class OidcUserLocalLoginTest {
 		assertThat(LoginRequests.bodyOf(login)).as("the body of the failed login")
 			.isEqualTo(LoginRequests.bodyOf(LoginRequests.logIn(mvc, "nobody", "Any-Password-1")));
 		assertThat(output).contains("invalid-credentials").doesNotContain("Exception").doesNotContain("\n\tat ");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "dora", "dora@example.com" })
+	void loginGivesInvalidCredentialsWithoutASessionWhenTheOpenCeliumUserHasAnOidcLinkAndThePasswordIsCorrect(
+			String name) {
+		String password = "Dora-Password-" + UUID.randomUUID();
+		String dora = UserFixture.aUser("dora", password)
+			.withEmail("dora@example.com")
+			.withOidcLink(ISSUER_URL, UUID.randomUUID().toString())
+			.storeIn(tenantRunner, documents)
+			.id();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, name, password);
+
+		LoginRequests.assertProblem(login, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		assertThat(LoginRequests.bodyOf(login)).as("the body of the failed login")
+			.isEqualTo(LoginRequests.bodyOf(LoginRequests.logIn(mvc, "nobody", password)));
+		assertThat(mongo.getCollection("sessions").countDocuments(new Document("userId", dora)))
+			.as("the sessions of the OpenCelium user with the OIDC link")
+			.isZero();
 	}
 
 	/** A complete OIDC login of a new person, and the username of the OpenCelium user that core made for it. */

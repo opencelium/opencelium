@@ -76,7 +76,8 @@ public final class UserFixture {
 
 	/**
 	 * An OIDC link to the account of a person at an IdP, as an OIDC login with the email-link option adds it to a user
-	 * that has a password. The user keeps the password, so the local login strategy logs it in.
+	 * that has a password. The user keeps the password hash, but the local login strategy does not log it in: the user
+	 * logs in only through an OIDC provider.
 	 */
 	public UserFixture withOidcLink(String issuer, String subject) {
 		this.oidcLinks.add(new UserDocument.OidcLink(issuer, subject));

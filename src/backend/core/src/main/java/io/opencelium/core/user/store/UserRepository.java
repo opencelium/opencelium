@@ -84,16 +84,23 @@ class UserRepository {
 
 	/**
 	 * Adds the OIDC link to a user that is still not locked and still has the email, in 1 conditional update: a user
-	 * locked since the read, or with another email since the read, does not get the link. A link that the user holds
-	 * already stays once in the list.
+	 * locked since the read, or with another email since the read, does not get the link. The user must also have the
+	 * email from an admin, an IdP or an LDAP directory: an email that the user set itself since the read does not give
+	 * the link. A link that the user holds already stays once in the list.
 	 *
 	 * @param email the email of the user in the form of {@link UserDocument#lowerCaseEmail}
-	 * @return 1 if the user exists, is not locked and has the email
+	 * @return 1 if the user exists, is not locked, has the email and did not set it itself
 	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the link
 	 */
 	long addOidcLinkIfUnlocked(String id, String email, UserDocument.OidcLink link) {
 		return documents.update(UserDocument.class,
-				where(UserDocument.ID).is(id).and(UserDocument.LOCKED).is(false).and(UserDocument.EMAIL).is(email),
+				where(UserDocument.ID).is(id)
+					.and(UserDocument.LOCKED)
+					.is(false)
+					.and(UserDocument.EMAIL)
+					.is(email)
+					.and(UserDocument.EMAIL_SET_BY_USER)
+					.ne(true),
 				new Update().addToSet(UserDocument.OIDC_LINKS, link));
 	}
 
@@ -368,7 +375,8 @@ class UserRepository {
 	 * Writes each field that the change names to the user, and only these fields, in 1 conditional update, and gives the
 	 * user as it was before the write, from the same operation of the database: the user that the caller gets is exactly
 	 * the user that this write changed, also when another write changes the same user at the same time. A removed email
-	 * leaves the field out of the document, so that the unique index of the emails does not hold the user.
+	 * leaves the field out of the document, so that the unique index of the emails does not hold the user. A change of
+	 * the email by an admin also clears the mark of an email that the user set itself.
 	 *
 	 * @return the user before the change; nothing when the current tenant has no user with this ID
 	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the new email
@@ -382,6 +390,7 @@ class UserRepository {
 			else {
 				update.set(UserDocument.EMAIL, change.email());
 			}
+			update.set(UserDocument.EMAIL_SET_BY_USER, false);
 		}
 		if (change.roles() != null) {
 			update.set(UserDocument.ROLES, sorted(change.roles()));
@@ -393,7 +402,8 @@ class UserRepository {
 	}
 
 	/**
-	 * Writes the values of the user before a change back to the fields that the change wrote, in 1 conditional update:
+	 * Writes the values of the user before a change back to the fields that the change wrote, in 1 conditional update,
+	 * with the mark of an email that the user set itself when the change wrote the email:
 	 * each of these fields must still hold the value that the change wrote. A field that another write changed since then
 	 * keeps that write, and so does the document as a whole, because the condition then does not match.
 	 *
@@ -413,6 +423,7 @@ class UserRepository {
 			else {
 				restore.set(UserDocument.EMAIL, before.email());
 			}
+			restore.set(UserDocument.EMAIL_SET_BY_USER, before.emailSetByUser());
 		}
 		if (written.roles() != null) {
 			conditions.add(where(UserDocument.ROLES).is(sorted(written.roles())));
@@ -484,7 +495,8 @@ class UserRepository {
 	/**
 	 * Replaces the email of the user for the user who changes its own email, in 1 conditional update with the condition
 	 * of {@link #replaceOwnPasswordHash}: the user must still be local, must not be locked, and must still have the
-	 * password hash that the caller compared the current password with. It writes no other field.
+	 * password hash that the caller compared the current password with. It also marks the email as an email that the user
+	 * set itself, which the email link of an OIDC login does not trust, and it writes no other field.
 	 *
 	 * @param comparedHash the password hash that the caller compared the current password with
 	 * @param email        the new email in the form of {@link UserDocument#lowerCaseEmail}
@@ -494,7 +506,7 @@ class UserRepository {
 	 */
 	long replaceOwnEmail(String id, String comparedHash, String email) {
 		return documents.update(UserDocument.class, ownAccount(id, comparedHash),
-				new Update().set(UserDocument.EMAIL, email));
+				new Update().set(UserDocument.EMAIL, email).set(UserDocument.EMAIL_SET_BY_USER, true));
 	}
 
 	/**

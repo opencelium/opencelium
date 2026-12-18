@@ -390,25 +390,19 @@ class PasswordResetIntegrationTest {
 	}
 
 	@Test
-	void resetPasswordGivesStatus409NotLocalUserAndKeepsThePasswordAndTheSessionWhenTheUserHasAnOidcLinkAndAPassword() {
+	void resetPasswordGivesStatus409NotLocalUserAndKeepsThePasswordHashWhenTheUserHasAnOidcLinkAndAPassword() {
 		LoggedInUser admin = logInANewAdmin();
 		String username = newUsername("uma");
-		String password = newPassword();
-		UserDocument oidcUser = UserFixture.aUser(username, password)
+		UserDocument oidcUser = UserFixture.aUser(username, newPassword())
 			.withRoles(Roles.MEMBER)
 			.withOidcLink(ISSUER, "subject-of-" + username)
 			.storeIn(tenantRunner, documents);
-		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
-		assertThat(login).as("the login of the user with an OIDC link and a password").hasStatusOk();
 		UserDocument before = storedUser(oidcUser.id());
 
 		MvcTestResult reset = reset(admin, oidcUser.id());
 
 		assertRefused(reset, HttpStatus.CONFLICT, NOT_LOCAL_USER);
-		assertThat(storedUser(oidcUser.id())).as("the stored user").isEqualTo(before);
-		assertSessionOpen(login);
-		assertThat(LoginRequests.logIn(mvc, username, password)).as("the login with the password of the user")
-			.hasStatusOk();
+		assertThat(storedUser(oidcUser.id())).as("the stored user, with its password hash").isEqualTo(before);
 	}
 
 	@ParameterizedTest

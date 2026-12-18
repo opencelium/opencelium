@@ -210,10 +210,11 @@ class TotpSetupEndpointTest {
 
 	@Test
 	void setupGivesTotpNotAvailableWhenTheUserHasAnOidcLink() {
-		UserFixture.aUser("olivia", "Olivia-Password-1").withOidcLink(ISSUER_URL, SUBJECT)
+		UserDocument olivia = UserFixture.aUser("olivia", "Olivia-Password-1").withOidcLink(ISSUER_URL, SUBJECT)
 			.storeIn(tenantRunner, documents);
+		String sessionJwt = SessionJwtFixture.sessionJwt(signature, TenantId.SELF_HOST, olivia.id(), Set.of());
 
-		MvcTestResult setup = LoginRequests.totpSetup(mvc, sessionJwtOf("olivia", "Olivia-Password-1"));
+		MvcTestResult setup = LoginRequests.totpSetup(mvc, sessionJwt);
 
 		LoginRequests.assertProblem(setup, HttpStatus.CONFLICT, "totp-not-available");
 		assertThat(setup).bodyJson().doesNotHavePath("$.totpSecret").doesNotHavePath("$.otpauthUri");

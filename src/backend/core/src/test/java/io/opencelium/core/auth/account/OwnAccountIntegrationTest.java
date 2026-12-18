@@ -794,7 +794,7 @@ class OwnAccountIntegrationTest {
 
 	@ParameterizedTest
 	@EnumSource(OwnChange.class)
-	void changeGivesStatus409NotLocalUserAndKeepsThePasswordAndEachSessionWhenTheUserHasAnOidcLinkAndAPassword(
+	void changeGivesStatus409NotLocalUserAndKeepsThePasswordHashWhenTheUserHasAnOidcLinkAndAPassword(
 			OwnChange change) {
 		String username = newUsername("zed");
 		String password = newPassword();
@@ -803,20 +803,12 @@ class OwnAccountIntegrationTest {
 			.withRoles(Roles.MEMBER)
 			.withOidcLink(ISSUER, "subject-of-" + username)
 			.storeIn(tenantRunner, documents);
-		MvcTestResult own = LoginRequests.logIn(mvc, username, password);
-		assertThat(own).as("the login of the user with an OIDC link and a password").hasStatusOk();
-		MvcTestResult other = LoginRequests.logIn(mvc, username, password);
-		assertThat(other).as("the second login of the user with an OIDC link and a password").hasStatusOk();
 		UserDocument before = storedUser(oidcUser.id());
 
-		MvcTestResult response = send(change, sessionJwtOf(own), change.bodyWith(password));
+		MvcTestResult response = send(change, fixtureSessionJwtOf(oidcUser), change.bodyWith(password));
 
 		LoginRequests.assertProblem(response, HttpStatus.CONFLICT, NOT_LOCAL_USER);
-		assertThat(storedUser(oidcUser.id())).as("the stored user").isEqualTo(before);
-		assertSessionOpen(own);
-		assertSessionOpen(other);
-		assertThat(LoginRequests.logIn(mvc, username, password)).as("the login with the password of the user")
-			.hasStatusOk();
+		assertThat(storedUser(oidcUser.id())).as("the stored user, with its password hash").isEqualTo(before);
 	}
 
 	/**

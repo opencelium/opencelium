@@ -7,6 +7,8 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -73,6 +75,13 @@ class LoginStrategiesTest {
 	private final UserAccount oidcUser = new UserAccount("oidc-id", TenantId.SELF_HOST, "kc-5d4c3b2a", null, null,
 			Set.of(), false, false, null, null);
 
+	/**
+	 * An OpenCelium user with an OIDC link that kept the password hash of the time before the link, as the email link of
+	 * an OIDC login leaves it. It is not a local OpenCelium user, and its password is {@link #localPassword}.
+	 */
+	private final UserAccount dora = new UserAccount("dora-id", TenantId.SELF_HOST, "dora", "dora@example.com",
+			PASSWORD_ENCODER.encode(localPassword), Set.of(), false, false, null, null);
+
 	/** The OpenCelium user of {@link #jdoe}, as the LDAP login strategy gives it after a correct LDAP password. */
 	private final LdapUser jdoeOfTheLdapLogin = new LdapUser("jdoe-id", TenantId.SELF_HOST, "jdoe",
 			Set.of(Roles.ADMIN));
@@ -82,7 +91,8 @@ class LoginStrategiesTest {
 
 	/** The stored OpenCelium users of the cases, by username. */
 	private final UserDetailsService users = name -> {
-		Map<String, UserAccount> stored = Map.of("carol", carol, "jdoe", jdoe, "kc-5d4c3b2a", oidcUser);
+		Map<String, UserAccount> stored = Map.of("carol", carol, "jdoe", jdoe, "kc-5d4c3b2a", oidcUser, "dora",
+				dora);
 		UserAccount user = stored.get(name);
 		if (user == null) {
 			throw new UsernameNotFoundException("No such user.");
@@ -191,6 +201,16 @@ class LoginStrategiesTest {
 	}
 
 	@Test
+	void authenticateThrowsBadCredentialsWithoutAnLdapAttemptWhenTheUserHasAnOidcLinkAndThePasswordIsCorrect() {
+		ldap.acceptAs(newLdapUser);
+		AuthenticationManager strategies = loginStrategies(DeploymentMode.SELF_HOST);
+
+		assertThatExceptionOfType(BadCredentialsException.class)
+			.isThrownBy(() -> strategies.authenticate(attempt("dora", localPassword)));
+		assertThat(ldap.attempts()).as("the attempts of the LDAP login strategy").isEmpty();
+	}
+
+	@Test
 	void authenticateThrowsProviderNotFoundWithoutAnLdapAttemptWhenTheModeIsCloud() {
 		ldap.acceptAs(newLdapUser);
 		AuthenticationManager strategies = loginStrategies(DeploymentMode.CLOUD);
@@ -218,6 +238,26 @@ class LoginStrategiesTest {
 		assertThat(unknownName).as("the compares with a hash of a login with an unknown name").isPositive();
 		assertThat(passwordEncoder.hashCompares()).as("the compares with a hash of a login of a user with an LDAP link")
 			.isEqualTo(unknownName);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "kc-5d4c3b2a", "dora" })
+	void authenticateComparesThePasswordWithAHashForAUserWithAnOidcLinkAsForAWrongPasswordOfALocalUser(String username) {
+		CountingPasswordEncoder passwordEncoder = new CountingPasswordEncoder();
+		AuthenticationManager strategies = new LoginStrategies(DeploymentMode.SELF_HOST, users, passwordEncoder, ldap)
+			.authenticationManager();
+		assertThatExceptionOfType(BadCredentialsException.class)
+			.isThrownBy(() -> strategies.authenticate(attempt("carol", "Wrong-" + localPassword)));
+		int wrongPassword = passwordEncoder.hashCompares();
+		passwordEncoder.reset();
+
+		assertThatExceptionOfType(BadCredentialsException.class)
+			.isThrownBy(() -> strategies.authenticate(attempt(username, localPassword)));
+
+		assertThat(wrongPassword).as("the compares with a hash of a wrong password of a local user").isPositive();
+		assertThat(passwordEncoder.hashCompares()).as("the compares with a hash of a login of a user with an OIDC link")
+			.isEqualTo(wrongPassword);
+		assertThat(ldap.attempts()).as("the attempts of the LDAP login strategy").isEmpty();
 	}
 
 	/** The login strategies of the mode with the stored users of the cases and the fake LDAP login strategy. */

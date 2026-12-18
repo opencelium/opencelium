@@ -119,7 +119,8 @@ class OwnAccountWriteConditionIntegrationTest {
 		UserDocument after = stored(user.id());
 		assertThat(write.valueOf(after)).isEqualTo(write.writtenValue());
 		assertThat(after).usingRecursiveComparison()
-			.ignoringFields(write == OwnWrite.PASSWORD_HASH ? "passwordHash" : "email")
+			.ignoringFields(write == OwnWrite.PASSWORD_HASH ? new String[] { "passwordHash" }
+					: new String[] { "email", "emailSetByUser" })
 			.isEqualTo(before);
 	}
 
