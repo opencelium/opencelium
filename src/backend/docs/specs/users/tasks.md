@@ -18,7 +18,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Hand test:** 1. Start core and log in as the admin. 2. Read the short user list with the session JWT. 3. Expect the user ID, the username and the icon fingerprint of each OpenCelium user, and no other field.
 - **Size:** approximately 120 lines
 - **Depends on:** the refactoring of plan decision 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): list and make OpenCelium users as an admin
 - **Criteria:** US-03, US-04
