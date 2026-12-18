@@ -1,0 +1,150 @@
+package io.opencelium.core.testsupport;
+
+import java.util.List;
+import java.util.Map;
+
+import com.jayway.jsonpath.JsonPath;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The requests of the management of the OpenCelium users for a full-application test with MockMvc: the list of the
+ * OpenCelium users and the make of an OpenCelium user, each with the session JWT of the sender as the bearer token,
+ * the body of a make, and the fields of the user data and of the generated password in a response. The body of a make
+ * has the field {@value #USERNAME}, and as options the fields {@value #EMAIL} and {@value #ROLES}.
+ * <p>
+ * The user data of an OpenCelium user has the fields {@value #ID}, {@value #USERNAME}, {@value #EMAIL},
+ * {@value #ROLES}, {@value #LOCKED}, {@value #TOTP_ON}, {@value #LOGIN_STRATEGY} and {@value #ICON}. The fields
+ * {@value #ID}, {@value #USERNAME}, {@value #EMAIL}, {@value #ROLES}, {@value #TOTP_ON} and {@value #ICON} have the
+ * names that the read of the current OpenCelium user gives to the same data.
+ */
+public final class UserRequests {
+
+	public static final String PATH = "/api/users";
+
+	/** The user ID. */
+	public static final String ID = "id";
+
+	/** The username. */
+	public static final String USERNAME = "username";
+
+	/** The email in lower case, or {@code null} without an email. */
+	public static final String EMAIL = "email";
+
+	/** The roles: a JSON array of the role names. */
+	public static final String ROLES = "roles";
+
+	/** The lock state: a JSON boolean. */
+	public static final String LOCKED = "locked";
+
+	/** The TOTP state: a JSON boolean, {@code true} when the OpenCelium user confirmed a TOTP setup. */
+	public static final String TOTP_ON = "totpOn";
+
+	/** The login strategy of the OpenCelium user: {@value #LOCAL}, {@value #LDAP} or {@value #OIDC}. */
+	public static final String LOGIN_STRATEGY = "loginStrategy";
+
+	/** The fingerprint of the icon, or {@code null} without an icon. */
+	public static final String ICON = "icon";
+
+	/** The generated password, only in the response that gives it. */
+	public static final String PASSWORD = "password";
+
+	/** The login strategy of an OpenCelium user with a password in core and no OIDC link. */
+	public static final String LOCAL = "local";
+
+	/** The login strategy of an OpenCelium user with an LDAP link and no password in core. */
+	public static final String LDAP = "ldap";
+
+	/** The login strategy of an OpenCelium user with an OIDC link and no password in core. */
+	public static final String OIDC = "oidc";
+
+	/** The field of the error {@code invalid-user} with 1 item for each field of the body that is not valid. */
+	public static final String ERRORS = "errors";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	private static final TypeReference<List<Map<String, Object>>> ITEMS = new TypeReference<>() {
+	};
+
+	private UserRequests() {
+	}
+
+	/** A read of the list of the OpenCelium users, with the session JWT as the bearer token. */
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A make of an OpenCelium user: a {@code POST} request to {@value #PATH} with the text as the body, the media type
+	 * {@code application/json}, and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * The JSON body of a make with the username and the email and no roles, so that the new OpenCelium user gets the
+	 * default role. A JSON escape keeps each character of the values.
+	 *
+	 * @param username the username; {@code null} for a body without the field
+	 * @param email    the email; {@code null} for a body without the field
+	 */
+	public static String makeBody(String username, String email) {
+		ObjectNode body = JSON.createObjectNode();
+		if (username != null) {
+			body.put(USERNAME, username);
+		}
+		if (email != null) {
+			body.put(EMAIL, email);
+		}
+		return JSON.writeValueAsString(body);
+	}
+
+	/**
+	 * A JSON object with the fields in their order, for a body that {@link #makeBody} cannot give: a field with
+	 * {@code null} is in the body as a JSON {@code null}, and a list is a JSON array, for example the field
+	 * {@value #ROLES}. A JSON escape keeps each character of the values.
+	 */
+	public static String jsonBody(Map<String, ?> fields) {
+		return JSON.writeValueAsString(fields);
+	}
+
+	/** The items of a successful read of the list of the OpenCelium users, which is a JSON array. */
+	public static List<Map<String, Object>> itemsOf(MvcTestResult list) {
+		assertThat(list).as("the read of the list of the OpenCelium users").hasStatusOk();
+		assertThat(list).bodyJson().as("the list of the OpenCelium users").extractingPath("$").asArray();
+		return JSON.readValue(LoginRequests.bodyOf(list), ITEMS);
+	}
+
+	/** The fields of the body of a response, which is a JSON object. */
+	public static Map<String, Object> fieldsOf(MvcTestResult response) {
+		assertThat(response).bodyJson().as("the body of the response").extractingPath("$").asMap();
+		return JSON.readValue(LoginRequests.bodyOf(response), new TypeReference<Map<String, Object>>() {
+		});
+	}
+
+	/** The value of the field {@value #ID} in the response of a make: the user ID of the new OpenCelium user. */
+	public static String userIdOf(MvcTestResult make) {
+		assertThat(make).as("a response with a user ID").bodyJson().hasPath("$." + ID);
+		Object id = JsonPath.read(LoginRequests.bodyOf(make), "$." + ID);
+		assertThat(id).as("the field " + ID).isInstanceOf(String.class);
+		return (String) id;
+	}
+
+	/** The value of the field {@value #PASSWORD} in the response of a make: the generated password as a JSON text. */
+	public static String passwordOf(MvcTestResult make) {
+		assertThat(make).as("a response with a generated password").bodyJson().hasPath("$." + PASSWORD);
+		Object password = JsonPath.read(LoginRequests.bodyOf(make), "$." + PASSWORD);
+		assertThat(password).as("the field " + PASSWORD).isInstanceOf(String.class);
+		return (String) password;
+	}
+
+}

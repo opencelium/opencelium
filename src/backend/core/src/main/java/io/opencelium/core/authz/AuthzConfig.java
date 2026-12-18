@@ -24,6 +24,9 @@ class AuthzConfig {
 	/** The name of the bean of {@link TenantAdmin}; the expression of {@link TenantAdminOnly} uses it. */
 	static final String TENANT_ADMIN = "tenantAdmin";
 
+	/** The name of the bean of {@link StoredTenantAdmin}; the expression of {@link StoredTenantAdminOnly} uses it. */
+	static final String STORED_TENANT_ADMIN = "storedTenantAdmin";
+
 	/** The name of the bean of {@link Member}; the expression of {@link MemberOnly} uses it. */
 	static final String MEMBER = "member";
 
@@ -35,6 +38,11 @@ class AuthzConfig {
 	@Bean(TENANT_ADMIN)
 	TenantAdmin tenantAdmin(OpenCeliumProperties properties) {
 		return new TenantAdmin(properties.deploymentMode());
+	}
+
+	@Bean(STORED_TENANT_ADMIN)
+	StoredTenantAdmin storedTenantAdmin(OpenCeliumProperties properties, StoredSenders senders) {
+		return new StoredTenantAdmin(properties.deploymentMode(), senders);
 	}
 
 	@Bean(MEMBER)

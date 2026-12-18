@@ -1,0 +1,262 @@
+package io.opencelium.core.user.admin;
+
+import java.io.InputStream;
+import java.util.List;
+import java.util.TreeSet;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.json.JsonMapper;
+
+import io.opencelium.core.authz.StoredTenantAdminOnly;
+import io.opencelium.core.config.ApiDocs;
+import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.ApiProblem;
+import io.opencelium.core.config.LimitedBody;
+import io.opencelium.core.user.store.ManagedUser;
+
+/**
+ * The endpoints of the management of the OpenCelium users by an admin. Each endpoint makes 1 call of
+ * {@link UserAdminService}, which holds the rules, and changes the result into a response. Each endpoint of the class
+ * needs the permission rule "tenant admin" with the stored sender: another sender gets the status code 403, and a sender
+ * that the database does not hold any more gets the answer to a request without a valid token. So an endpoint that a
+ * later change adds is not open to other users by mistake.
+ * <p>
+ * The list gives a JSON array without pages, with the user data of each OpenCelium user of the tenant. The make takes
+ * the JSON body of {@link MakeCommand} and gives the status code 201, the user data of the new OpenCelium user and the
+ * generated password in the field {@code password}, with the header {@code Cache-Control: no-store}. The password is in
+ * no other response. The response of the make zeroes the password after Jackson wrote it: see {@link PasswordSerializer}.
+ * <p>
+ * The make reads its body itself, and not as a request body of Spring MVC: Spring MVC reads such a body before the
+ * method security examines the rule. Thus a sender without the permission gets its answer before core reads a byte of
+ * the body, and core reads at most {@value #MAX_BODY_BYTES} bytes of it.
+ * <p>
+ * The class and its endpoint methods are not final: the method security of Spring Security wraps the controller in a
+ * proxy that examines the rule before a method runs.
+ */
+@RestController
+@StoredTenantAdminOnly
+@Tag(name = "User management", description = "The management of the OpenCelium users of the tenant by an admin: the"
+		+ " list and the make of a local OpenCelium user. Each request needs the permission rule tenant admin with the"
+		+ " stored sender: core reads the lock state and the roles of the sender from the database for each request.")
+class UserAdminController {
+
+	static final String PATH = ApiPath.PREFIX + "/users";
+
+	/** The largest body of a make: a username of 100 characters, an email and a list of roles fit many times. */
+	static final int MAX_BODY_BYTES = 8 * 1024;
+
+	private static final String SENDER_NOT_STORED = " A sender that the database does not hold any more, for example"
+			+ " because the OpenCelium user was deleted after its login, gets the answer to a request without a valid"
+			+ " token: the status code 401 with the header WWW-Authenticate and no body. A sender that is locked, or"
+			+ " that has no role ADMIN in the database, gets 403 with the error access-denied.";
+
+	private final UserAdminService users;
+
+	private final JsonMapper jsonMapper;
+
+	UserAdminController(UserAdminService users, JsonMapper jsonMapper) {
+		this.users = users;
+		this.jsonMapper = jsonMapper;
+	}
+
+	@GetMapping(PATH)
+	@Operation(summary = "List the OpenCelium users",
+			description = "A JSON array without pages: 1 item for each OpenCelium user of the tenant, also for a locked"
+					+ " OpenCelium user. Each item has the user data: the user ID, the username, the email, the roles,"
+					+ " the lock state, the TOTP state, the login strategy and the fingerprint of the icon. It has no"
+					+ " password and no password hash. The order of the items is not part of the contract."
+					+ SENDER_NOT_STORED)
+	@ApiResponse(responseCode = "200", description = "The OpenCelium users of the tenant.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = UserItem.class))))
+	List<UserItem> list() {
+		return users.list().stream().map(UserItem::of).toList();
+	}
+
+	@PostMapping(path = PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Operation(summary = "Make an OpenCelium user",
+			description = "Makes a local OpenCelium user with a generated password of 20 characters: the letters A to Z"
+					+ " and a to z, and the digits. Core keeps only the hash of the password, so the response of the make"
+					+ " shows the password 1 time, in the field password, and no other response shows it. The response"
+					+ " has the header Cache-Control: no-store. Without the field roles, the OpenCelium user gets the"
+					+ " role MEMBER. A username or an email that another OpenCelium user of the tenant has as its"
+					+ " username or its email gets 409, and core makes no OpenCelium user. A body of more than "
+					+ MAX_BODY_BYTES + " bytes gets 400." + SENDER_NOT_STORED,
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The new OpenCelium user: the username, and as options the email and the roles.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = MakeCommand.class))))
+	@ApiResponse(responseCode = "201", description = "The user data of the new OpenCelium user and its generated"
+			+ " password. The response has the header Cache-Control: no-store.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = MadeUserItem.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-user: a field of the body breaks a rule. The field errors"
+			+ " names each such field with a problem code: missing-field for a username without a value,"
+			+ " outside-limits, whitespace or control-character for a username, wrong-form for an email, and"
+			+ " unknown-role for the field roles. bad-request: the body is not 1 JSON object of the fields of the"
+			+ " OpenCelium user, or it is larger than " + MAX_BODY_BYTES + " bytes. Core makes no OpenCelium user.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, UserAdminError.Errors.class })))
+	@ApiResponse(responseCode = "409", description = "username-taken: another OpenCelium user of the tenant has the"
+			+ " username as its username, or as its email in any letter case. email-taken: another OpenCelium user of"
+			+ " the tenant has the email as its email in any letter case, or as its username. Core makes no"
+			+ " OpenCelium user.")
+	ResponseEntity<?> make(@Parameter(hidden = true) InputStream body, @Parameter(hidden = true) Authentication sender) {
+		MakeCommand command = commandOf(body);
+		if (command == null) {
+			return UserAdminError.BAD_REQUEST.response();
+		}
+		return switch (users.make(sender.getName(), command)) {
+			case MakeResult.Made made -> ResponseEntity.status(HttpStatus.CREATED)
+				.cacheControl(CacheControl.noStore())
+				.body(MadeUserItem.of(made));
+			case MakeResult.Invalid invalid -> UserAdminError.INVALID_USER.responseWithErrors(invalid.errors());
+			case MakeResult.UsernameTaken _ -> UserAdminError.USERNAME_TAKEN.response();
+			case MakeResult.EmailTaken _ -> UserAdminError.EMAIL_TAKEN.response();
+		};
+	}
+
+	/**
+	 * @return the command that the body gives; {@code null} when the body is not 1 JSON object, or is larger than the
+	 *         limit. The error text of the JSON reader can quote a value of the body, so nothing of it leaves here.
+	 */
+	private MakeCommand commandOf(InputStream body) {
+		try {
+			return jsonMapper.readValue(LimitedBody.of(body, MAX_BODY_BYTES), MakeCommand.class);
+		}
+		catch (JacksonException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * The JSON form of the user data. Each field is in the item, also a field with {@code null}.
+	 *
+	 * @param id            the user ID
+	 * @param username      the username
+	 * @param email         the email in lower case, or {@code null} without an email
+	 * @param roles         the roles in alphabetical order; empty without a role
+	 * @param locked        whether the OpenCelium user is locked
+	 * @param totpOn        whether the OpenCelium user confirmed a TOTP setup
+	 * @param loginStrategy {@code local}, {@code ldap} or {@code oidc}
+	 * @param icon          the fingerprint of the icon, or {@code null} without an icon
+	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	@Schema(name = "UserItem", description = "The user data of an OpenCelium user. Each field is in the item, also a"
+			+ " field with null.")
+	record UserItem(@Schema(description = "The user ID.") String id,
+			@Schema(description = "The username.") String username,
+			@Schema(description = "The email in lower case, or null when the OpenCelium user has none.",
+					types = { "string", "null" }) String email,
+			@Schema(description = "The roles in alphabetical order: ADMIN and MEMBER. An empty array for an OpenCelium"
+					+ " user without a role.") List<String> roles,
+			@Schema(description = "True when the OpenCelium user is locked and cannot log in.") boolean locked,
+			@Schema(description = "True when the OpenCelium user confirmed a TOTP setup. False without TOTP data and"
+					+ " during a setup that is not confirmed.") boolean totpOn,
+			@Schema(description = "The login strategy of the OpenCelium user: local for a password in core, ldap for a"
+					+ " link to an LDAP account, oidc for a link to an account at an IdP.",
+					allowableValues = { "local", "ldap", "oidc" }) String loginStrategy,
+			@Schema(description = "The fingerprint of the icon of the OpenCelium user, or null without an icon. The icon"
+					+ " endpoint gives the icon.", types = { "string", "null" }) String icon) {
+
+		UserItem {
+			roles = List.copyOf(roles);
+		}
+
+		static UserItem of(UserData data) {
+			ManagedUser user = data.user();
+			return new UserItem(user.id(), user.username(), user.email(), List.copyOf(new TreeSet<>(user.roles())),
+					user.locked(), user.totpOn(), user.loginStrategy().code(), data.icon());
+		}
+
+		/** Without the username and the email: a username can be an email, and Spring writes a body to the log. */
+		@Override
+		public String toString() {
+			return "UserItem[id=" + id + "]";
+		}
+
+	}
+
+	/**
+	 * The JSON form of the response of the make: the fields of {@link UserItem} and the generated password.
+	 *
+	 * @param password the generated password, which {@link PasswordSerializer} writes as a JSON text and then zeroes
+	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	@Schema(name = "MadeUserItem", description = "The user data of the new OpenCelium user and its generated password."
+			+ " Each field is in the item, also a field with null.")
+	record MadeUserItem(@Schema(description = "The user ID.") String id,
+			@Schema(description = "The username.") String username,
+			@Schema(description = "The email in lower case, or null when the OpenCelium user has none.",
+					types = { "string", "null" }) String email,
+			@Schema(description = "The roles in alphabetical order: ADMIN and MEMBER. An empty array for an OpenCelium"
+					+ " user without a role.") List<String> roles,
+			@Schema(description = "True when the OpenCelium user is locked and cannot log in.") boolean locked,
+			@Schema(description = "True when the OpenCelium user confirmed a TOTP setup.") boolean totpOn,
+			@Schema(description = "The login strategy of the OpenCelium user: local for a new OpenCelium user.",
+					allowableValues = { "local", "ldap", "oidc" }) String loginStrategy,
+			@Schema(description = "The fingerprint of the icon of the OpenCelium user, or null without an icon: always"
+					+ " null for a new OpenCelium user.", types = { "string", "null" }) String icon,
+			@Schema(description = "The generated password of 20 characters: the letters A to Z and a to z, and the"
+					+ " digits. No other response shows it.", implementation = String.class)
+			@JsonSerialize(using = PasswordSerializer.class) GeneratedPassword password) {
+
+		MadeUserItem {
+			roles = List.copyOf(roles);
+		}
+
+		static MadeUserItem of(MakeResult.Made made) {
+			UserItem user = UserItem.of(made.user());
+			return new MadeUserItem(user.id(), user.username(), user.email(), user.roles(), user.locked(), user.totpOn(),
+					user.loginStrategy(), user.icon(), made.password());
+		}
+
+		/** Without the username, the email and the password: Spring writes a body to the log at the level DEBUG. */
+		@Override
+		public String toString() {
+			return "MadeUserItem[id=" + id + "]";
+		}
+
+	}
+
+	/**
+	 * Writes the characters of a generated password as a JSON text without a {@link String} of the password, and then
+	 * zeroes the characters, so that the response is the last use of the array. Jackson copies the characters into its
+	 * own buffer and the servlet container copies them into the response, and core cannot zero those copies.
+	 */
+	static final class PasswordSerializer extends ValueSerializer<GeneratedPassword> {
+
+		@Override
+		public void serialize(GeneratedPassword password, JsonGenerator generator, SerializationContext context)
+				throws JacksonException {
+			try {
+				generator.writeString(password.characters(), 0, password.characters().length);
+			}
+			finally {
+				password.erase();
+			}
+		}
+
+	}
+
+}

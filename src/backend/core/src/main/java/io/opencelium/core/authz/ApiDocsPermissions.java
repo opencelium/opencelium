@@ -27,6 +27,8 @@ final class ApiDocsPermissions implements OperationCustomizer {
 
 	static final String TENANT_ADMIN = "tenant admin";
 
+	static final String STORED_TENANT_ADMIN = "tenant admin with the stored sender";
+
 	static final String MEMBER = "member";
 
 	private static final String FORBIDDEN = "403";
@@ -57,6 +59,9 @@ final class ApiDocsPermissions implements OperationCustomizer {
 		}
 		if (has(handlerMethod, TenantAdminOnly.class)) {
 			return List.of(TENANT_ADMIN);
+		}
+		if (has(handlerMethod, StoredTenantAdminOnly.class)) {
+			return List.of(STORED_TENANT_ADMIN);
 		}
 		if (has(handlerMethod, MemberOnly.class)) {
 			return List.of(MEMBER);

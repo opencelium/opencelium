@@ -1,5 +1,7 @@
 /**
- * Authorization: the roles and the permission rules of the endpoints. It also holds the access control of a resource
+ * Authorization: the roles and the permission rules of the endpoints. The rule "tenant admin" with the stored sender
+ * reads the lock state and the roles of the sender from the database through a contract that this feature declares and
+ * the users feature implements. It also holds the access control of a resource
  * with an ACL: the access level of the sender, from the owner and the ACL entries of the resource and from the rule
  * "tenant admin", the same access rule as a condition of a query on the stored form of the resource, the names of that
  * stored form, the mapping between the stored form and the access rule with the build of a changed stored list, and

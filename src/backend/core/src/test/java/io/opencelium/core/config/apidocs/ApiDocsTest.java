@@ -144,6 +144,27 @@ class ApiDocsTest {
 	}
 
 	@Test
+	void theOpenApiDocumentNamesThePermissionRuleTenantAdminWithTheStoredSenderOfTheListAndTheMakeOfUsers() {
+		JsonNode users = document().path("paths").path("/api/users");
+
+		for (String method : List.of("get", "post")) {
+			JsonNode operation = users.path(method);
+			List<String> rules = new ArrayList<>();
+			for (JsonNode requirement : operation.path("security")) {
+				requirement.path("sessionJwt").forEach(rule -> rules.add(rule.asString()));
+			}
+
+			assertThat(rules).as("the permission rules of " + method + " /api/users")
+				.containsExactly("tenant admin with the stored sender");
+			assertThat(operation.path("description").asString()).as("the description of " + method + " /api/users")
+				.contains("Permission rule: tenant admin with the stored sender.");
+			assertThat(operation.path("responses").path("403").path("description").asString())
+				.as("the status code 403 of " + method + " /api/users")
+				.contains("access-denied");
+		}
+	}
+
+	@Test
 	void eachStatusCodeOfAnEndpointNamesItsErrorCodesAndHasTheErrorBody() {
 		JsonNode responses = document().path("paths").path("/api/auth").path("post").path("responses");
 

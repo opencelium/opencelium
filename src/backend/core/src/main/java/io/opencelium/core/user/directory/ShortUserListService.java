@@ -9,8 +9,8 @@ import org.springframework.stereotype.Service;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.tenant.NoCurrentTenantException;
+import io.opencelium.core.user.store.ManagedUsers;
 import io.opencelium.core.user.store.NamedUser;
-import io.opencelium.core.user.store.UsernameReader;
 
 /**
  * The short user list of the share screens: the user ID, the username and the icon fingerprint of each OpenCelium user
@@ -25,12 +25,12 @@ final class ShortUserListService {
 		.comparing(NamedUser::username, String.CASE_INSENSITIVE_ORDER)
 		.thenComparing(NamedUser::username);
 
-	private final UsernameReader usernames;
+	private final ManagedUsers users;
 
 	private final SubjectIconService icons;
 
-	ShortUserListService(UsernameReader usernames, SubjectIconService icons) {
-		this.usernames = usernames;
+	ShortUserListService(ManagedUsers users, SubjectIconService icons) {
+		this.users = users;
 		this.icons = icons;
 	}
 
@@ -43,10 +43,10 @@ final class ShortUserListService {
 	 * @throws NoCurrentTenantException when no tenant is current
 	 */
 	List<ShortUser> list() {
-		List<NamedUser> users = usernames.readAll();
+		List<NamedUser> named = users.readNamed();
 		Map<String, String> fingerprints = icons.fingerprintsOf(IconKind.USERS,
-				users.stream().map(NamedUser::id).toList());
-		return users.stream()
+				named.stream().map(NamedUser::id).toList());
+		return named.stream()
 			.sorted(BY_USERNAME)
 			.map(user -> new ShortUser(user.id(), user.username(), fingerprints.get(user.id())))
 			.toList();
