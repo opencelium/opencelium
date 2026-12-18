@@ -7,7 +7,7 @@ As an OpenCelium user, I want to make, read and list my connectors, so that my w
 An invoker describes an API, but it has no address and no credentials of 1 installation of that API. A connector gives these values to 1 invoker, and a later test and the workflows use them. The credentials are secrets, so no response shows them. Sections 3.4, 6.3, 6.4, 6.5 and 6.7 of the architecture document apply.
 
 ## Scope
-Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient for each endpoint, without an RBAC role. An owner and a tenant have no limit for the number of connectors.
+Each endpoint of this feature reads and writes only the connectors of the current tenant (decision 15). A session JWT is sufficient for each endpoint, without an RBAC role, except the make. The make needs the role `MEMBER` or `ADMIN`. An owner and a tenant have no limit for the number of connectors.
 
 - Each connector is a tenant document of the collection `connectors`.
 - The **connector key** is a text that core makes. It is unique in the tenant, does not change and gives no access.

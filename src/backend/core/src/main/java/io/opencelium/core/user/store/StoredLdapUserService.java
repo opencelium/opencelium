@@ -9,6 +9,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.LdapIdentity;
@@ -18,8 +19,9 @@ import io.opencelium.core.user.UserLockedException;
 import io.opencelium.core.user.UsernameTakenException;
 
 /**
- * The {@link LdapUserService} of the user documents. A lookup that an index refuses, because another login changed the
- * users after the read, reads the users again, at most a fixed number of times.
+ * The {@link LdapUserService} of the user documents. A new user gets the role {@code MEMBER}; the lookup of a user that
+ * exists keeps its roles. A lookup that an index refuses, because another login changed the users after the read, reads
+ * the users again, at most a fixed number of times.
  */
 @Service
 class StoredLdapUserService implements LdapUserService {
@@ -83,7 +85,7 @@ class StoredLdapUserService implements LdapUserService {
 		}
 		try {
 			return Optional.of(users.insert(new UserDocument(null, currentTenant.get().value(), username, email, null,
-					Set.of(), false, clock.instant(), List.of(), null, link)));
+					Set.of(Roles.MEMBER), false, clock.instant(), List.of(), null, link)));
 		}
 		catch (DuplicateKeyException ex) {
 			// An index refused the user: another login made the user of the LDAP link, or took the username or the

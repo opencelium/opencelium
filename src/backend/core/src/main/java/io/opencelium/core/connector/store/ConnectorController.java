@@ -27,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.MemberOnly;
 import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
@@ -41,7 +42,10 @@ import io.opencelium.core.connector.shared.TestResultResponse;
 
 /**
  * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
- * holds the rules, and changes the result into a response. A session JWT is sufficient.
+ * holds the rules, and changes the result into a response. A session JWT is sufficient, except for the make: it needs
+ * the permission rule "member", which an OpenCelium user with the role {@code MEMBER} or the role {@code ADMIN} passes.
+ * An OpenCelium user without a role gets the status code 403 and the error {@code access-denied}, and core keeps no
+ * connector and no secret.
  * <p>
  * The read takes the connector key from the path and gives the status code 200, the read form of the connector, and
  * its revision number in the header {@code ETag}. A connector key that no connector has and the key of a connector
@@ -80,6 +84,7 @@ class ConnectorController {
 		this.connectors = connectors;
 	}
 
+	@MemberOnly
 	@PostMapping(PATH)
 	@Operation(summary = "Make a connector",
 			description = "Makes a connector from an invoker with the values of its items. The OpenCelium user needs"

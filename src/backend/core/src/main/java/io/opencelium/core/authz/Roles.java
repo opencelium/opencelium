@@ -13,6 +13,9 @@ public final class Roles {
 	/** The role of an admin of the installation. */
 	public static final String ADMIN = "ADMIN";
 
+	/** The role of an OpenCelium user who makes invokers, connectors and workflows. */
+	public static final String MEMBER = "MEMBER";
+
 	/** The prefix of the authority of a role, as the role checks of Spring Security expect it. */
 	private static final String AUTHORITY_PREFIX = "ROLE_";
 

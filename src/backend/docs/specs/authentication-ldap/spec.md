@@ -60,7 +60,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 - **AL-02** Given 1 LDAP account for an unknown username, when the person logs in correctly, then core must start a session. These rules apply:
   1. Core searches the LDAP configurations in the order of the list. Only the first LDAP configuration that finds exactly 1 LDAP account binds.
-  2. Core finds the LDAP link from the directory ID and the DN, or it makes an LDAP OpenCelium user without a role.
+  2. Core finds the LDAP link from the directory ID and the DN, or it makes an LDAP OpenCelium user with the role `MEMBER`.
 - **AL-03** Given an LDAP OpenCelium user, when the person gives the correct LDAP password, then core must start a session. Core binds only with the LDAP account of the LDAP link, at the LDAP configuration of its directory ID. Without that LDAP configuration, core gives the AU-02 response.
 - **AL-04** Given no LDAP link, when an OpenCelium user logs in, then core must use only the local login strategy. Core sends no request to the LDAP directory.
 - **AL-05** Given a wrong LDAP password, when a person logs in, then core must give the AU-02 response. These rules apply:
@@ -79,7 +79,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - **AL-09** Given the cloud mode, when core starts, then the LDAP login strategy must not be available. Core refuses to save an LDAP configuration.
 
 ## Out of scope
-- A map from the groups of the LDAP directory to the roles. A new LDAP OpenCelium user has no role, and an admin gives the roles.
+- A map from the groups of the LDAP directory to the roles. A new LDAP OpenCelium user has the role `MEMBER`, and an admin changes the roles.
 - A request to the LDAP directory at a refresh. When the LDAP directory disables an LDAP account, its session continues until it ends.
 - A background task that reads the LDAP accounts, and the removal of an OpenCelium user when the LDAP directory deletes its LDAP account.
 - A change of the username or the email of an OpenCelium user at a later LDAP login.
@@ -91,7 +91,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - The login page of the frontend and the screen of the LDAP configuration.
 
 ## Decisions that apply
-Decisions 7, 10, 13, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 27 and 30 of the architecture document.
+Decisions 7, 10, 13, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 27, 30 and 55 of the architecture document.
 
 The LDAP configurations have the form of decision 30: a list with at most 5 items, and the directory ID identifies an item. Thus the rule for a kept secret applies to them (AL-01).
 

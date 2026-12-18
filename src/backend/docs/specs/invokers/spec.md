@@ -140,5 +140,5 @@ Decisions 6, 7, 11, 13, 15, 16, 18, 19, 20, 22, 23 and 25 of the architecture do
 The invoker key and the invoker name depend on the open decision on the indexes in the cloud mode.
 
 ## Open questions
-1. Which RBAC role do the endpoints of this feature need? Assumption until the answer comes: none, a session JWT is sufficient (assumption).
+1. Which RBAC role do the endpoints of this feature need? The upload needs the role `MEMBER` or `ADMIN`. Assumption until the answer comes: each other endpoint needs none, and a session JWT is sufficient (assumption).
 2. Must an owner or a tenant have a limit for the number of invokers? Assumption until the answer comes: no limit (assumption).

@@ -16,10 +16,10 @@ import io.opencelium.core.user.store.UserDocument;
 
 /**
  * An OpenCelium user of the self-host tenant for a test of the login: a username and a password, and as options an
- * email, a lock or an OIDC link. {@link #storeIn} stores the user through the tenant runner and the tenant-document
- * access, as core stores a user. The password hash has the format of core, so the local login strategy compares the
- * password with it. The user has no role. A user without a password has no password hash, so no login of a test logs
- * it in.
+ * email, roles, a lock or an OIDC link. {@link #storeIn} stores the user through the tenant runner and the
+ * tenant-document access, as core stores a user. The password hash has the format of core, so the local login strategy
+ * compares the password with it. The user has no role, unless the test gives it roles. A user without a password has
+ * no password hash, so no login of a test logs it in.
  */
 public final class UserFixture {
 
@@ -33,6 +33,8 @@ public final class UserFixture {
 	private String email;
 
 	private boolean locked;
+
+	private Set<String> roles = Set.of();
 
 	private final List<UserDocument.OidcLink> oidcLinks = new ArrayList<>();
 
@@ -60,6 +62,12 @@ public final class UserFixture {
 		return this;
 	}
 
+	/** The roles of the user, for example {@code Roles.MEMBER}; they replace the roles of an earlier call. */
+	public UserFixture withRoles(String... roles) {
+		this.roles = Set.of(roles);
+		return this;
+	}
+
 	/** A user that cannot start a session. */
 	public UserFixture locked() {
 		this.locked = true;
@@ -79,8 +87,8 @@ public final class UserFixture {
 	public UserDocument storeIn(TenantRunner tenantRunner, TenantDocuments documents) {
 		Instant now = Instant.now();
 		String passwordHash = password == null ? null : PASSWORD_ENCODER.encode(password);
-		var user = new UserDocument(null, TenantId.SELF_HOST.value(), username, email, passwordHash, Set.of(), locked,
-				now, oidcLinks);
+		var user = new UserDocument(null, TenantId.SELF_HOST.value(), username, email, passwordHash, roles, locked, now,
+				oidcLinks);
 		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> documents.insert(user));
 	}
 

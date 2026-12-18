@@ -97,9 +97,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * </ul>
  * The status codes come in this order: 404 of the connector, 404 of the invoker, then 428 and 412, then 400. The
  * default admin of the setup has the role {@code ADMIN} and is the tenant admin; the other OpenCelium users of the
- * tests have no role. The invoker of the tests has the public items {@code url}, required with a default,
- * {@code label} with a default, {@code team} without a default and {@code api.version} with a default, the protected
- * items {@code apiKey}, required, and {@code $secret}, and the private item {@code authorization}.
+ * tests have the role {@code MEMBER}. The invoker of the tests has the public items {@code url}, required with a
+ * default, {@code label} with a default, {@code team} without a default and {@code api.version} with a default, the
+ * protected items {@code apiKey}, required, and {@code $secret}, and the private item {@code authorization}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

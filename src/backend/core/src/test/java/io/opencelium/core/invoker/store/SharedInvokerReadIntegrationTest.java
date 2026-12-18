@@ -63,7 +63,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the read and the download of 1 key, while another OpenCelium user has an ACL entry, and the download of a list of
  * invoker keys, whose field {@code keys} names only the key without access. After the owner sets {@code none} for the
  * ACL entry of an OpenCelium user, that OpenCelium user no longer has the invoker in the list, and the read and the
- * download give the status code 404. The OpenCelium users of the tests have no role.
+ * download give the status code 404. The OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

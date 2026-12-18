@@ -66,8 +66,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * The entries are set through the endpoint, never written straight into the stored invoker, so that each case runs the
  * share of the entry. The cases share 1 database, and an invoker of an earlier case with an entry for each OpenCelium
- * user is in each later list, so a case examines only the item of its own invoker. The OpenCelium users of the tests
- * have no role.
+ * user is in each later list, so a case examines only the item of its own invoker. No OpenCelium user of the tests has
+ * the role {@code ADMIN}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

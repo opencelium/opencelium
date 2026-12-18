@@ -85,7 +85,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * an OpenCelium user without an access level.
  * <p>
  * The owner shares an invoker with {@code PUT /api/invokers/{key}/access}. Each test logs in its own new OpenCelium
- * users without a role.
+ * users with the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

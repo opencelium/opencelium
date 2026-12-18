@@ -8,6 +8,7 @@ import java.util.Set;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.OidcIdentity;
@@ -16,8 +17,9 @@ import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserLockedException;
 
 /**
- * The {@link OidcUserService} of the user documents. A lookup that an index refuses, because another login changed the
- * users after the read, reads the users again, at most a fixed number of times.
+ * The {@link OidcUserService} of the user documents. A new user gets the role {@code MEMBER}; the lookup of a user that
+ * exists, also the add of an OIDC link to it, keeps its roles. A lookup that an index refuses, because another login
+ * changed the users after the read, reads the users again, at most a fixed number of times.
  */
 @Service
 class StoredOidcUserService implements OidcUserService {
@@ -88,7 +90,7 @@ class StoredOidcUserService implements OidcUserService {
 				name -> users.findByUsername(name).isPresent());
 		try {
 			return Optional.of(users.insert(new UserDocument(null, currentTenant.get().value(), username, email, null,
-					Set.of(), false, clock.instant(), List.of(link))));
+					Set.of(Roles.MEMBER), false, clock.instant(), List.of(link))));
 		}
 		catch (DuplicateKeyException ex) {
 			// An index refused the user: the person has a user already, another login took the username or the email

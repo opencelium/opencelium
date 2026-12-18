@@ -65,7 +65,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 ## Out of scope
 - The Service Portal login of the cloud mode. The portal login feature gives it. The Service Portal as an OIDC provider of a self-host installation is not a supported configuration, and core does not examine it.
-- A map from the groups or the claims of the IdP to the roles. A new OpenCelium user from an OIDC login has no role, and an admin gives the roles.
+- A map from the groups or the claims of the IdP to the roles. A new OpenCelium user from an OIDC login has the role `MEMBER`, and an admin changes the roles.
 - A logout at the IdP. A logout ends only the session of core.
 - A change of the username or the email of an OpenCelium user at a later OIDC login.
 - The removal of an OIDC link by an admin.
@@ -74,7 +74,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - The login page of the frontend.
 
 ## Decisions that apply
-Decisions 7, 10, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 and 25 of the architecture document.
+Decisions 7, 10, 13, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 and 55 of the architecture document.
 
 A new decision is necessary for the path of the 2 tokens of a session to the frontend after a redirect of the browser. The decision also gives the path of an error code. The Service Portal login uses the same path. The architect agent drafts it.
 
@@ -87,5 +87,5 @@ A new decision is necessary for the form of a setting with a list of items and a
 2. Where does the browser go after an OIDC login? Assumption until the answer comes: the frontend and core have 1 origin behind 1 proxy. Core redirects to the fixed path `/login/oidc` of that origin, and no request parameter changes the target (assumption).
 3. What occurs to the OIDC links when an admin deletes an OIDC provider? Assumption until the answer comes: the links stop, and the OpenCelium users stay (assumption).
 4. Can an OpenCelium user that core made at an OIDC login also use the local login strategy? Assumption until the answer comes: no, because the user has no password until the user-management feature sets one (assumption).
-5. Must core limit the IdP accounts that get a new OpenCelium user, for example by the domain of the email? Assumption until the answer comes: no. The admin limits the accounts at the IdP, and a new OpenCelium user has no role (assumption).
+5. Must core limit the IdP accounts that get a new OpenCelium user, for example by the domain of the email? Assumption until the answer comes: no, because the admin limits the accounts at the IdP (assumption). A new OpenCelium user has the role `MEMBER`.
 6. Can the email-link option link an ID token to an OpenCelium user with the role `ADMIN`? Assumption until the answer comes: yes, because the option is off by default and needs `email_verified` true (assumption).

@@ -15,9 +15,9 @@ public interface LdapUserService {
 	 * <li>The user with the LDAP link of the DN. A DN that differs only in upper case and lower case, or in the spaces
 	 * around the separators, is the same DN. The user keeps its username and its
 	 * email, also when the LDAP account has other values now.</li>
-	 * <li>Else a new user with that LDAP link: it has no role and no password, and it is not locked, so only the LDAP
-	 * login of the link logs it in. It gets the username and the email of the LDAP account, the email in lower case, or
-	 * no email when the LDAP account has none.</li>
+	 * <li>Else a new user with that LDAP link: it has the role {@code MEMBER} and no password, and it is not locked, so
+	 * only the LDAP login of the link logs it in. It gets the username and the email of the LDAP account, the email in
+	 * lower case, or no email when the LDAP account has none.</li>
 	 * </ol>
 	 * The unique index of the LDAP link refuses a second user for the link, so of 2 logins of the same LDAP account that
 	 * make a user at the same time, both get the user that was stored first. A user that the lookup finds must not be

@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -306,14 +307,23 @@ public final class LoginRequests {
 	}
 
 	/**
-	 * Stores a new OpenCelium user without a role, with a username and a password that no other test uses, and logs it
-	 * in with the local login. A test that logs in a new user for each case keeps the data of 2 cases of 1 class
-	 * apart.
+	 * Stores a new OpenCelium user with the role {@code MEMBER}, so that it makes invokers and connectors, and logs it
+	 * in with the local login. The user has a username and a password that no other test uses, and it is not the
+	 * tenant admin. A test that logs in a new user for each case keeps the data of 2 cases of 1 class apart.
 	 */
 	public static LoggedInUser logInANewUser(MockMvcTester mvc, TenantRunner tenantRunner, TenantDocuments documents) {
+		return logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.MEMBER);
+	}
+
+	/**
+	 * Stores a new OpenCelium user with the roles, or without a role when the test gives none, and logs it in with the
+	 * local login as {@link #logInANewUser} does.
+	 */
+	public static LoggedInUser logInANewUserWithRoles(MockMvcTester mvc, TenantRunner tenantRunner,
+			TenantDocuments documents, String... roles) {
 		String username = "user" + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong());
 		String password = "Pw-" + UUID.randomUUID();
-		UserDocument user = UserFixture.aUser(username, password).storeIn(tenantRunner, documents);
+		UserDocument user = UserFixture.aUser(username, password).withRoles(roles).storeIn(tenantRunner, documents);
 		MvcTestResult login = logIn(mvc, username, password);
 		assertThat(login).as("the login of the user %s", username).hasStatusOk();
 		return new LoggedInUser(user.id(), sessionJwtOf(login));

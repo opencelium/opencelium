@@ -61,9 +61,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * neither needs a kept credential.
  * <p>
  * The owner gives each ACL entry through the share endpoint of the connector, and the access level {@code view} on the
- * invoker through the share endpoint of the invoker. The OpenCelium users of the tests have no role; the default admin
- * of the setup is the tenant admin. The invoker of the tests is {@link InvokerFiles#connectorExample()}, and each
- * connector has the 2 kept credentials {@code apiKey}, required, and {@code $secret}, in this order of the invoker.
+ * invoker through the share endpoint of the invoker. The OpenCelium users of the tests have the role {@code MEMBER};
+ * the default admin of the setup is the tenant admin. The invoker of the tests is
+ * {@link InvokerFiles#connectorExample()}, and each connector has the 2 kept credentials {@code apiKey}, required, and
+ * {@code $secret}, in this order of the invoker.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

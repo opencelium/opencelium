@@ -50,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The rule "tenant admin" gives an OpenCelium user with the role {@code ADMIN} of a self-host installation the access
  * level {@code admin} on each invoker of the tenant, so that the invokers of an OpenCelium user who leaves stay
  * available. The default admin of the setup has the role {@code ADMIN}. The other OpenCelium users of the tests have
- * no role.
+ * the role {@code MEMBER}.
  * <p>
  * The list {@code GET /api/invokers?all=true} gives the tenant admin each invoker of the tenant, of each owner and also
  * without an ACL entry, each item with the username of its owner in {@code owner} and {@code admin} in

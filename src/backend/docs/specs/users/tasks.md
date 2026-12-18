@@ -8,14 +8,7 @@ When a task is done, its PR replaces the task with its done stub.
 Before task 1, the refactoring of plan decision 1 is merged as its own PR, outside this list.
 
 ## Task 1: feat(core): add the role member and protect the make of resources
-- **Criteria:** US-01, US-02
-- **Read:** plan: Interfaces and contracts (the roles), decision 1; architecture: 3.4, 6.7, decisions 10, 22, 41
-- **Function:** An OpenCelium user without a role gets 403 on the make of an invoker or a connector. A new LDAP or OIDC OpenCelium user gets the role `MEMBER`. The PR adds the roles record to section 7 and changes the LDAP and OIDC specs and `docs/security/README.md`.
-- **Tests:** MemberTest (unit), InvokerMakeRoleTest, ConnectorMakeRoleTest, DefaultRoleIntegrationTest (full application)
-- **Hand test:** 1. Start core with the LDAP hand-test kit. 2. Log in with a new LDAP account and make an invoker: expect 201. 3. Remove the roles of that OpenCelium user in the database, and log in again. 4. Make an invoker with the new session JWT: expect 403 `access-denied`.
-- **Size:** approximately 150 lines
-- **Depends on:** the refactoring of plan decision 1
-- **Status:** open
+- **Criteria:** US-01, US-02. **Status:** done
 
 ## Task 2: feat(core): give the short user list for the share screens
 - **Criteria:** US-09

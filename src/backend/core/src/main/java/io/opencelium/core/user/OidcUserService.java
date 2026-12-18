@@ -14,10 +14,10 @@ public interface OidcUserService {
 	 * the email-link option:
 	 * <ol>
 	 * <li>The user with the OIDC link of the issuer and the subject of the ID token.</li>
-	 * <li>Else a new user with that OIDC link: it has no role and no password, so only the OIDC login of the link logs
-	 * it in. Its username is the verified email of the ID token, else the provider ID and the
-	 * subject, with a number after it when another user has that username. It gets the email of the ID token only when the IdP verified
-	 * it.</li>
+	 * <li>Else a new user with that OIDC link: it has the role {@code MEMBER} and no password, so only the OIDC login of
+	 * the link logs it in. Its username is the verified email of the ID token, else the provider ID and the subject,
+	 * with a number after it when another user has that username. It gets the email of the ID token only when the IdP
+	 * verified it.</li>
 	 * </ol>
 	 * The unique index of the OIDC link refuses a second user for the link, so of 2 logins of the same account that
 	 * make a user at the same time, both get the user that was stored first. A user that the lookup finds must not be
@@ -38,7 +38,8 @@ public interface OidcUserService {
 	 * email-link option. The rules are those of {@link #findOrCreateByOidcLink}, with this rule between them: when the
 	 * IdP verified the email of the ID token, the user with that email, compared without a difference between upper case
 	 * and lower case, is the user of the login. It gets the OIDC link, so that the next login of the account finds it by
-	 * the link, and a link that it has already stays. A user with the role ADMIN is such a user too.
+	 * the link, and a link that it has already stays. Its roles stay as they are, and a user with the role ADMIN is such
+	 * a user too.
 	 * <p>
 	 * The link is added by 1 conditional update, so that a user locked after the lookup, or with another email after
 	 * the lookup, does not get it.

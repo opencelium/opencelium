@@ -72,10 +72,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * that the owner has gets 409 with {@code connector-name-in-use}; neither leaves a new secret of the tenant. A change
  * of the proxy removes the result of the last test of the connector, so that the read shows {@code not-tested}.
  * <p>
- * The OpenCelium users of the tests have no role. The invoker of the tests is {@link InvokerFiles#connectorExample()},
- * with the protected item {@code apiKey}, required, so each connector of the tests has 1 secret for its values. The
- * tests of the result of a test use {@link InvokerFiles#statusDesk} with a WireMock server on {@code 127.0.0.1} as the
- * external system, without a proxy.
+ * The OpenCelium users of the tests have the role {@code MEMBER}. The invoker of the tests is
+ * {@link InvokerFiles#connectorExample()}, with the protected item {@code apiKey}, required, so each connector of the
+ * tests has 1 secret for its values. The tests of the result of a test use {@link InvokerFiles#statusDesk} with a
+ * WireMock server on {@code 127.0.0.1} as the external system, without a proxy.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

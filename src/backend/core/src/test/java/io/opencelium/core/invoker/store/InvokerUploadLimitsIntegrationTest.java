@@ -33,6 +33,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerRequests;
@@ -182,13 +183,14 @@ class InvokerUploadLimitsIntegrationTest {
 	}
 
 	/**
-	 * Stores a new OpenCelium user without a role and logs it in over HTTP, so that the cases of the class keep their
-	 * invokers apart.
+	 * Stores a new OpenCelium user with the role {@code MEMBER} and logs it in over HTTP, so that the cases of the class
+	 * keep their invokers apart.
 	 */
 	private User logInANewUser() throws IOException, InterruptedException {
 		String username = "user" + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong());
 		String password = "Pw-" + UUID.randomUUID();
-		String userId = UserFixture.aUser(username, password).storeIn(tenantRunner, documents).id();
+		String userId = UserFixture.aUser(username, password).withRoles(Roles.MEMBER).storeIn(tenantRunner, documents)
+			.id();
 		HttpResponse<String> login = HTTP.send(HttpRequest.newBuilder(uri(LoginRequests.LOGIN_PATH)).timeout(TIMEOUT)
 			.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
 			.POST(HttpRequest.BodyPublishers.ofString(LoginRequests.loginBody(username, password)))

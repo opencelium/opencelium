@@ -78,8 +78,8 @@ import static org.mockito.BDDMockito.willAnswer;
  * connector has: 404 and {@code connector-not-found}, and for a list the field {@code keys} names the connector.</li>
  * </ul>
  * The default admin of the setup has the role {@code ADMIN} and is the tenant admin; the other OpenCelium users of the
- * tests have no role. The invoker of the tests has the protected items {@code apiKey}, required, and {@code $secret},
- * so each connector of the tests has 2 secrets.
+ * tests have the role {@code MEMBER}. The invoker of the tests has the protected items {@code apiKey}, required, and
+ * {@code $secret}, so each connector of the tests has 2 secrets.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

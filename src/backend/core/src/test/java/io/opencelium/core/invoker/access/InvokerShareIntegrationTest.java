@@ -35,6 +35,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.InvokerRequests;
@@ -75,7 +76,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * status code 404 with {@code invoker-not-found}. The access levels {@code view}, {@code edit} and {@code delete} get
  * the status code 403 with {@code access-denied}, at the read and at the share of the access. Core examines the access
  * first, then the form of the body, then the user: a sender without access gets 404 and a sender with {@code view}
- * gets 403 also for a wrong body or an unknown user. The OpenCelium users of the tests have no role.
+ * gets 403 also for a wrong body or an unknown user. No OpenCelium user of the tests has the role {@code ADMIN}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -685,13 +686,14 @@ class InvokerShareIntegrationTest {
 	}
 
 	/**
-	 * Stores a new OpenCelium user without a role, with the email, a username and a password that no other test uses,
-	 * and logs it in with the local login.
+	 * Stores a new OpenCelium user with the role {@code MEMBER}, with the email, a username and a password that no other
+	 * test uses, and logs it in with the local login.
 	 */
 	private LoggedInUser logInANewUserWithEmail(String email) {
 		String username = "user" + randomHex();
 		String password = "Pw-" + UUID.randomUUID();
-		UserDocument user = UserFixture.aUser(username, password).withEmail(email).storeIn(tenantRunner, documents);
+		UserDocument user = UserFixture.aUser(username, password).withEmail(email).withRoles(Roles.MEMBER)
+			.storeIn(tenantRunner, documents);
 		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
 		assertThat(login).as("the login of the user with the email").hasStatusOk();
 		return new LoggedInUser(user.id(), LoginRequests.sessionJwtOf(login));

@@ -66,9 +66,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * endpoint of the connectors, also at the 2 access endpoints and for a change without {@code If-Match}.
  * <p>
  * A test gives each ACL entry through the share endpoint of the connector, and the access level {@code view} on an
- * invoker through the share endpoint of the invoker. The OpenCelium users of the tests have no role. The invoker of the
- * tests is {@link InvokerFiles#connectorExample()}, with the protected items {@code apiKey}, required, and
- * {@code $secret}, and the public item {@code team} without a default.
+ * invoker through the share endpoint of the invoker. The OpenCelium users of the tests have the role {@code MEMBER}.
+ * The invoker of the tests is {@link InvokerFiles#connectorExample()}, with the protected items {@code apiKey},
+ * required, and {@code $secret}, and the public item {@code team} without a default.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
