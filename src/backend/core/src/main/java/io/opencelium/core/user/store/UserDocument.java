@@ -35,11 +35,14 @@ import io.opencelium.core.user.UserAccount;
  *                  LDAP login did not make. The DN of the link is the link of 1 user of the tenant
  *                  ({@link UserIndexes}). The link keeps its DN in the form of {@link #standardDn}, so that each
  *                  writer keeps it in the form that a login compares.
+ * @param emailSetByUser whether the user set its email itself, with the change of its own email; false when an admin,
+ *                  an IdP or an LDAP directory gave the email, and for a document without the field. Nobody examined
+ *                  that the user owns such an email, so the email link of an OIDC login does not trust it.
  */
 @Document(UserDocument.COLLECTION)
 public record UserDocument(@Id String id, String tenantId, String username, String email, String passwordHash,
-		Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp, LdapLink ldapLink)
-		implements TenantDocument {
+		Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp, LdapLink ldapLink,
+		Boolean emailSetByUser) implements TenantDocument {
 
 	/** The collection; {@link AdminLookup} reads it with the plain driver, and {@link UserRepository} queries it. */
 	static final String COLLECTION = "users";
@@ -65,6 +68,9 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	static final String OIDC_SUBJECT = "subject";
 
 	static final String LDAP_LINK = "ldapLink";
+
+	/** The field that marks an email that the user set itself. */
+	static final String EMAIL_SET_BY_USER = "emailSetByUser";
 
 	/** The field of the directory ID in the LDAP link, below {@link #LDAP_LINK}. */
 	static final String LDAP_DIRECTORY_ID = "directoryId";
@@ -123,6 +129,12 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	public UserDocument(String id, String tenantId, String username, String email, String passwordHash,
 			Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp) {
 		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, totp, null);
+	}
+
+	/** A user whose email an admin, an IdP or an LDAP directory gave, or that has no email. */
+	public UserDocument(String id, String tenantId, String username, String email, String passwordHash,
+			Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp, LdapLink ldapLink) {
+		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, totp, ldapLink, false);
 	}
 
 	/**
