@@ -24,7 +24,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Each field of the LDAP configuration except the bind password has an example for the template of the settings API,
  * and an LDAP configuration made of the examples passes the rule: a corporate directory with 1 {@code ldaps} server
- * URL and the plain-LDAP option off.
+ * URL and the plain-LDAP option off, with role mapping. The 3 fields of role mapping come after the other fields.
+ * <p>
+ * Role mapping needs the group search base, the group search filter and a role map together: the rule refuses a
+ * group search base or a group search filter alone, a group search without a role map, and a role map without a
+ * group search. The group search base is a DN, and the group search filter is an LDAP filter with {@code {0}}, the
+ * place of the DN of the LDAP account. Each group of the role map is a DN, and each role is {@code ADMIN} or
+ * {@code MEMBER}.
  */
 class LdapDirectoriesTest {
 
@@ -35,6 +41,10 @@ class LdapDirectoriesTest {
 	private static final String LDAP_URL = "ldap://dir1.example.com:389";
 
 	private static final String SECOND_LDAP_URL = "ldap://dir2.example.com:389";
+
+	private static final String ADMINS_DN = "cn=admins,ou=groups,dc=example,dc=com";
+
+	private static final String STAFF_DN = "cn=staff,ou=groups,dc=example,dc=com";
 
 	private final LdapDirectories selfHost = new LdapDirectories(DeploymentMode.SELF_HOST);
 
@@ -210,8 +220,114 @@ class LdapDirectoriesTest {
 		expected.put("email-attribute", "mail");
 		expected.put("plain-ldap", false);
 		expected.put("timeout-seconds", 5);
+		expected.put("group-search-base", "ou=groups,dc=example,dc=com");
+		expected.put("group-search-filter", "(member={0})");
+		expected.put("role-map", List.of(Map.of("group", "cn=admins,ou=groups,dc=example,dc=com", "role", "ADMIN")));
 
 		assertThat(examplesOf(LdapDirectories.ITEMS)).containsExactlyEntriesOf(expected);
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenItHasTheGroupSearchBaseOrTheGroupSearchFilterAlone() {
+		Map<String, Object> baseAlone = withRoleMapping(directory(List.of(LDAPS_URL), false));
+		baseAlone.remove("group-search-filter");
+		Map<String, Object> filterAlone = withRoleMapping(directory(List.of(LDAPS_URL), false));
+		filterAlone.remove("group-search-base");
+		Map<String, Object> baseAloneWithoutRoleMap = new LinkedHashMap<>(baseAlone);
+		baseAloneWithoutRoleMap.remove("role-map");
+		Map<String, Object> filterAloneWithoutRoleMap = new LinkedHashMap<>(filterAlone);
+		filterAloneWithoutRoleMap.remove("role-map");
+
+		assertThat(selfHost.validate(List.of(baseAlone))).as("the base alone, with a role map").isFalse();
+		assertThat(selfHost.validate(List.of(filterAlone))).as("the filter alone, with a role map").isFalse();
+		assertThat(selfHost.validate(List.of(baseAloneWithoutRoleMap))).as("the base alone").isFalse();
+		assertThat(selfHost.validate(List.of(filterAloneWithoutRoleMap))).as("the filter alone").isFalse();
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenTheGroupSearchBaseIsNotADn() {
+		for (String base : new String[] { "groups", "ldap://dir1.example.com/ou=groups,dc=example,dc=com" }) {
+			Map<String, Object> directory = withRoleMapping(directory(List.of(LDAPS_URL), false));
+			directory.put("group-search-base", base);
+
+			assertThat(selfHost.validate(List.of(directory))).as("the group search base %s", base).isFalse();
+		}
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenTheGroupSearchFilterIsNotAFilter() {
+		for (String filter : new String[] { "(member={0}", "((member={0})" }) {
+			Map<String, Object> directory = withRoleMapping(directory(List.of(LDAPS_URL), false));
+			directory.put("group-search-filter", filter);
+
+			assertThat(selfHost.validate(List.of(directory))).as("the group search filter %s", filter).isFalse();
+		}
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenTheGroupSearchFilterHasNoAccountDnPlaceholder() {
+		for (String filter : new String[] { "(objectClass=groupOfNames)", "(member=0)", "(member={1})" }) {
+			Map<String, Object> directory = withRoleMapping(directory(List.of(LDAPS_URL), false));
+			directory.put("group-search-filter", filter);
+
+			assertThat(selfHost.validate(List.of(directory))).as("the group search filter %s", filter).isFalse();
+		}
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenItHasARoleMapWithoutAGroupSearch() {
+		Map<String, Object> directory = withRoleMapping(directory(List.of(LDAPS_URL), false));
+		directory.remove("group-search-base");
+		directory.remove("group-search-filter");
+
+		assertThat(selfHost.validate(List.of(directory))).isFalse();
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenItHasAGroupSearchWithoutARoleMap() {
+		Map<String, Object> directory = withRoleMapping(directory(List.of(LDAPS_URL), false));
+		directory.remove("role-map");
+
+		assertThat(selfHost.validate(List.of(directory))).isFalse();
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenAGroupOfTheRoleMapIsNotADn() {
+		for (String group : new String[] { "admins", "ldap://dir1.example.com/cn=admins,ou=groups,dc=example,dc=com" }) {
+			Map<String, Object> directory = withRoleMapping(directory(List.of(LDAPS_URL), false));
+			directory.put("role-map", List.of(roleMapItem(ADMINS_DN, "ADMIN"), roleMapItem(group, "MEMBER")));
+
+			assertThat(selfHost.validate(List.of(directory))).as("the group %s", group).isFalse();
+		}
+	}
+
+	@Test
+	void validateRefusesTheConfigurationWhenARoleOfTheRoleMapIsNotAdminOrMember() {
+		for (String role : new String[] { "OWNER", "admin", "Member", "ROLE_ADMIN" }) {
+			Map<String, Object> directory = withRoleMapping(directory(List.of(LDAPS_URL), false));
+			directory.put("role-map", List.of(roleMapItem(ADMINS_DN, "ADMIN"), roleMapItem(STAFF_DN, role)));
+
+			assertThat(selfHost.validate(List.of(directory))).as("the role %s", role).isFalse();
+		}
+	}
+
+	/**
+	 * The LDAP configuration with role mapping: a group search below {@code ou=groups} with the filter
+	 * {@code (member={0})}, and a role map that maps 1 group to {@code ADMIN} and 1 group to {@code MEMBER}.
+	 */
+	private static Map<String, Object> withRoleMapping(Map<String, Object> directory) {
+		directory.put("group-search-base", "ou=groups,dc=example,dc=com");
+		directory.put("group-search-filter", "(member={0})");
+		directory.put("role-map", List.of(roleMapItem(ADMINS_DN, "ADMIN"), roleMapItem(STAFF_DN, "MEMBER")));
+		return directory;
+	}
+
+	/** 1 item of a role map, as the JSON parser gives it. */
+	private static Map<String, Object> roleMapItem(String group, String role) {
+		Map<String, Object> item = new LinkedHashMap<>();
+		item.put("group", group);
+		item.put("role", role);
+		return item;
 	}
 
 	/** The example of each field of the list, by the name of the field, in the order of the fields. */

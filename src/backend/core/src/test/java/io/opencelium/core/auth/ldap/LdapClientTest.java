@@ -50,6 +50,14 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * URL after the end of the total wait gets no request: the result is {@link BindResult.NoServer} or
  * {@link SearchResult.NoServer}. A total wait that leaves time after a server that never answers lets the next server
  * URL answer.
+ * <p>
+ * A group search binds with the bind DN and the bind password, and searches below the group search base with the
+ * group search filter. It gives the DN of each group whose filter finds the DN of the LDAP account, and no group when
+ * none does. The DN of the LDAP account is a value in the filter and never a part of the filter: a DN with the special
+ * characters of an LDAP filter finds exactly the groups of that LDAP account. A refused bind of the bind DN and an
+ * error result of the search give {@link GroupSearchResult.Refused}. No server URL that answers gives
+ * {@link GroupSearchResult.NoServer}, also at the end of the total wait, which limits the group search as it limits
+ * the other requests of a login. A server that never answers moves the group search to the next server URL.
  */
 class LdapClientTest {
 
@@ -77,6 +85,12 @@ class LdapClientTest {
 	/** The search of the LDAP configuration of the cases: the username in {@code uid}, the email in {@code mail}. */
 	private static final AccountSearch SEARCH = new AccountSearch(FakeLdapDirectory.PEOPLE_DN, "(uid={0})", "uid",
 			"mail");
+
+	/** The group search of the LDAP configuration of the cases: each group with the LDAP account as a member. */
+	private static final GroupSearch GROUP_SEARCH = new GroupSearch(FakeLdapDirectory.GROUPS_DN, "(member={0})");
+
+	/** The total wait of a group search of the cases that do not test the total wait: far above each wait of a case. */
+	private static final Duration LONG_TOTAL_WAIT = Duration.ofSeconds(30);
 
 	private final String bindPassword = UUID.randomUUID().toString();
 
@@ -615,6 +629,137 @@ class LdapClientTest {
 	}
 
 	@Test
+	void searchGroupsGivesTheDnOfEachGroupWhoseFilterFindsTheLdapAccount() {
+		FakeLdapDirectory directory = directory();
+		String jdoe = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		String asmith = directory.addAccount("asmith", "asmith@example.com", newPassword());
+		String admins = directory.addGroup("admins", jdoe, asmith);
+		String staff = directory.addGroup("staff", jdoe);
+		directory.addGroup("visitors", asmith);
+
+		GroupSearchResult result = searchGroups(List.of(directory.url()), bindPassword, jdoe);
+
+		assertThat(groupsOf(result)).as("the groups of jdoe").containsExactlyInAnyOrder(
+				FakeLdapDirectory.normalizedDn(admins), FakeLdapDirectory.normalizedDn(staff));
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, true));
+		assertThat(directory.searches()).as("the searches at the LDAP directory")
+			.extracting(Search::base)
+			.containsExactly(FakeLdapDirectory.normalizedDn(FakeLdapDirectory.GROUPS_DN));
+	}
+
+	@Test
+	void searchGroupsGivesNoGroupWhenNoGroupHasTheLdapAccount() {
+		FakeLdapDirectory directory = directory();
+		String jdoe = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		String asmith = directory.addAccount("asmith", "asmith@example.com", newPassword());
+		directory.addGroup("visitors", asmith);
+
+		GroupSearchResult result = searchGroups(List.of(directory.url()), bindPassword, jdoe);
+
+		assertThat(groupsOf(result)).as("the groups of jdoe").isEmpty();
+	}
+
+	/**
+	 * Without the encoding, the parentheses of the DN end the filter early, and the {@code *} is a wildcard that also
+	 * finds the group of another LDAP account.
+	 */
+	@Test
+	void searchGroupsFindsExactlyTheGroupsOfTheLdapAccountWhenItsDnHasLdapFilterCharacters() {
+		FakeLdapDirectory directory = directory();
+		String special = directory.addAccount("special", "j*doe (ops)", "special@example.com", newPassword());
+		String other = directory.addAccount("other", "jxdoe (ops)", "other@example.com", newPassword());
+		String operators = directory.addGroup("operators", special);
+		directory.addGroup("visitors", other);
+
+		GroupSearchResult result = searchGroups(List.of(directory.url()), bindPassword, special);
+
+		assertThat(groupsOf(result)).as("the groups of the LDAP account with the special DN")
+			.containsExactly(FakeLdapDirectory.normalizedDn(operators));
+	}
+
+	@Test
+	void searchGroupsGivesRefusedWhenTheServerAnswersTheGroupSearchWithAnErrorResult() {
+		FakeLdapDirectory directory = directory();
+		String jdoe = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		directory.addGroup("admins", jdoe);
+		directory.answerEachSearchWith(FakeLdapDirectory.GROUPS_DN, ResultCode.UNWILLING_TO_PERFORM);
+
+		GroupSearchResult result = searchGroups(List.of(directory.url()), bindPassword, jdoe);
+
+		assertThat(result).isInstanceOf(GroupSearchResult.Refused.class);
+		assertThat(directory.searches()).as("the searches at the LDAP directory").isNotEmpty();
+	}
+
+	@Test
+	void searchGroupsGivesRefusedAndSendsNoSearchWhenTheServerRefusesTheBindDn() {
+		FakeLdapDirectory directory = directory();
+		String jdoe = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		directory.addGroup("admins", jdoe);
+
+		GroupSearchResult result = searchGroups(List.of(directory.url()), newPassword(), jdoe);
+
+		assertThat(result).isInstanceOf(GroupSearchResult.Refused.class);
+		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, false));
+		assertThat(directory.searches()).as("the searches at the LDAP directory").isEmpty();
+	}
+
+	@Test
+	void searchGroupsGivesNoServerWhenTheServerNeverAnswers() {
+		SilentLdapServer silent = silentServer();
+
+		GroupSearchResult result = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
+				() -> searchGroups(List.of(silent.ldapUrl()), bindPassword, "cn=jdoe," + FakeLdapDirectory.PEOPLE_DN));
+
+		assertThat(result).isInstanceOf(GroupSearchResult.NoServer.class);
+		assertThat(silent.connections()).as("the connections to the server that never answers").isPositive();
+	}
+
+	@Test
+	void searchGroupsGivesTheGroupsAtTheSecondServerWhenTheFirstServerNeverAnswers() {
+		SilentLdapServer silent = silentServer();
+		FakeLdapDirectory directory = directory();
+		String jdoe = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		String admins = directory.addGroup("admins", jdoe);
+
+		GroupSearchResult result = assertTimeoutPreemptively(ONE_TIMEOUT_AND_A_MARGIN,
+				() -> searchGroups(List.of(silent.ldapUrl(), directory.url()), bindPassword, jdoe));
+
+		assertThat(groupsOf(result)).as("the groups of jdoe").containsExactly(FakeLdapDirectory.normalizedDn(admins));
+	}
+
+	/** The timeout of 5 seconds alone would end the wait at the server that never answers much later. */
+	@Test
+	void searchGroupsGivesNoServerAtAboutTheTotalWaitWhenTheServerNeverAnswersAndTheTimeoutIsLonger() {
+		SilentLdapServer silent = silentServer();
+		Duration totalWait = Duration.ofSeconds(1);
+
+		Timed<GroupSearchResult> search = assertTimeoutPreemptively(totalWait.plus(TOTAL_WAIT_MARGIN),
+				() -> timed(() -> client.searchGroups(List.of(silent.ldapUrl()), Duration.ofSeconds(5), totalWait,
+						BIND_DN, bindPassword.getBytes(StandardCharsets.UTF_8), GROUP_SEARCH,
+						"cn=jdoe," + FakeLdapDirectory.PEOPLE_DN)));
+
+		assertThat(search.result()).isInstanceOf(GroupSearchResult.NoServer.class);
+		assertThat(search.waited()).as("the wait of the group search").isGreaterThanOrEqualTo(totalWait.minus(TOLERANCE));
+		assertThat(silent.connections()).as("the connections to the server that never answers").isPositive();
+	}
+
+	/** No log line shows a group of a person, also not through the text of a result of the group search. */
+	@Test
+	void toStringShowsNoGroupDnOfTheGroups() {
+		String first = "cn=Platform Admins,ou=groups,dc=example,dc=com";
+		String second = "cn=Finance Staff,ou=groups,dc=example,dc=com";
+
+		String text = new GroupSearchResult.Groups(List.of(first, second)).toString();
+
+		assertThat(text).as("the text of the groups")
+			.doesNotContain(first)
+			.doesNotContain(second)
+			.doesNotContain("Platform Admins")
+			.doesNotContain("Finance Staff")
+			.doesNotContainIgnoringCase("ou=groups");
+	}
+
+	@Test
 	void toStringShowsNoDnAndNoEmailOfTheLdapAccount() {
 		String dn = "cn=Jane Doe,ou=people,dc=example,dc=com";
 		String email = "jane.doe@example.com";
@@ -632,6 +777,21 @@ class LdapClientTest {
 	private SearchResult search(List<String> serverUrls, String bindPassword, String username) {
 		return client.search(serverUrls, TIMEOUT, BIND_DN, bindPassword.getBytes(StandardCharsets.UTF_8), SEARCH,
 				username);
+	}
+
+	/**
+	 * A group search with the timeout, a long total wait and the group search of the cases, with new bind password
+	 * bytes, as a caller gives them.
+	 */
+	private GroupSearchResult searchGroups(List<String> serverUrls, String bindPassword, String accountDn) {
+		return client.searchGroups(serverUrls, TIMEOUT, LONG_TOTAL_WAIT, BIND_DN,
+				bindPassword.getBytes(StandardCharsets.UTF_8), GROUP_SEARCH, accountDn);
+	}
+
+	/** The normalized DN of each group of the result; the assertion fails when the result has no groups. */
+	private static List<String> groupsOf(GroupSearchResult result) {
+		assertThat(result).as("the result of the group search").isInstanceOf(GroupSearchResult.Groups.class);
+		return ((GroupSearchResult.Groups) result).dns().stream().map(FakeLdapDirectory::normalizedDn).toList();
 	}
 
 	/** The LDAP account of the result; the assertion fails when the search found none. */

@@ -34,6 +34,12 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * The secret of an item can need another field of the item, for example a password that belongs to a username. Only a
  * list with a secret field has the rule, and the field is a field of the list other than the ID field and the secret
  * field. A field that an item can leave out has no default and is neither a list nor a secret.
+ * <p>
+ * A field of an item can hold a list of sub-items: each sub-item is a JSON object with exactly the text fields that
+ * the field names, each text inside its bounds and without a control character, and the number of sub-items is inside
+ * its bounds. A sub-item has no ID, no secret, no default and no list. Such a field can be optional: an item without it
+ * has no value for it. It is neither the ID field nor the address field of a list. The cases with sub-items are the
+ * accounts with an optional list of 1 to 3 forwards, each a pair of a source and a target of 1 to 20 characters.
  */
 class SettingListTest {
 
@@ -547,6 +553,184 @@ class SettingListTest {
 			.isThrownBy(() -> ItemField.optional("names", SettingType.LIST, 0, 5));
 		assertThatExceptionOfType(IllegalArgumentException.class).as("a secret")
 			.isThrownBy(() -> ItemField.optional("password", SettingType.SECRET, 1, 100));
+	}
+
+	@Test
+	void validateAcceptsAListOfSubItemsWhenEachSubItemHasEachTextFieldInsideTheBounds() {
+		SettingList accounts = forwardedAccounts();
+
+		assertThat(accounts.validate(List.of(forwardedChange("a", List.of(forward("in", "out")))))).isTrue();
+		assertThat(accounts.validate(List.of(forwardedChange("a",
+				List.of(forward("s", "t"), forward("s".repeat(20), "t".repeat(20)), forward("in", "out"))))))
+			.isTrue();
+	}
+
+	@Test
+	void validateAcceptsAnItemWithoutTheListOfSubItemsWhenTheFieldIsOptional() {
+		Map<String, Object> withoutForwards = forwardedChange("a", List.of(forward("in", "out")));
+		withoutForwards.remove("forwards");
+
+		assertThat(forwardedAccounts().validate(List.of(withoutForwards))).isTrue();
+	}
+
+	@Test
+	void validateRefusesAnItemWithoutTheListOfSubItemsWhenTheFieldIsNotOptional() {
+		SettingList accounts = new SettingList(List.of(new ItemField("id", SettingType.TEXT, null, 1, 20),
+				ItemField.subItemList("forwards", List.of("source", "target"), 1, 20, 1, 3)), "id", null, null);
+
+		assertThat(accounts.validate(List.of(Map.of("id", "a")))).isFalse();
+		assertThat(accounts.validate(List.of(Map.of("id", "a", "forwards", List.of(forward("in", "out"))))))
+			.isTrue();
+	}
+
+	@Test
+	void validateRefusesAListOfSubItemsWhenTheNumberOfSubItemsIsOutsideTheBounds() {
+		SettingList accounts = forwardedAccounts();
+
+		assertThat(accounts.validate(List.of(forwardedChange("a", List.of())))).as("no sub-item").isFalse();
+		assertThat(accounts.validate(List.of(forwardedChange("a",
+				List.of(forward("a", "1"), forward("b", "2"), forward("c", "3"), forward("d", "4"))))))
+			.as("4 sub-items")
+			.isFalse();
+	}
+
+	@Test
+	void validateRefusesASubItemWhenATextFieldIsMissing() {
+		assertThat(forwardedAccounts().validate(List.of(forwardedChange("a", List.of(Map.of("source", "in"))))))
+			.isFalse();
+	}
+
+	@Test
+	void validateRefusesASubItemWhenItHasAFieldThatTheListDoesNotName() {
+		Map<String, Object> withPort = forward("in", "out");
+		withPort.put("port", "443");
+
+		assertThat(forwardedAccounts().validate(List.of(forwardedChange("a", List.of(withPort))))).isFalse();
+	}
+
+	@Test
+	void validateRefusesASubItemWhenATextIsOutsideItsBoundsOrHasAControlCharacter() {
+		SettingList accounts = forwardedAccounts();
+
+		assertThat(accounts.validate(List.of(forwardedChange("a", List.of(forward("", "out")))))).as("an empty text")
+			.isFalse();
+		assertThat(accounts.validate(List.of(forwardedChange("a", List.of(forward("in", "t".repeat(21)))))))
+			.as("a text that is too long")
+			.isFalse();
+		assertThat(accounts.validate(List.of(forwardedChange("a", List.of(forward("in\n", "out"))))))
+			.as("a line feed")
+			.isFalse();
+	}
+
+	@Test
+	void validateRefusesASubItemWhenAFieldIsNotAText() {
+		SettingList accounts = forwardedAccounts();
+
+		for (Object value : Arrays.asList(5, true, null, List.of("in"), Map.of("source", "in"))) {
+			Map<String, Object> subItem = forward("in", "out");
+			subItem.put("target", value);
+
+			assertThat(accounts.validate(List.of(forwardedChange("a", List.of(subItem))))).as("the target %s", value)
+				.isFalse();
+		}
+	}
+
+	@Test
+	void validateRefusesAListOfSubItemsWhenTheValueIsNotAnArrayOfObjects() {
+		SettingList accounts = forwardedAccounts();
+
+		assertThat(accounts.validate(List.of(forwardedChange("a", "in=out")))).as("a text").isFalse();
+		assertThat(accounts.validate(List.of(forwardedChange("a", forward("in", "out"))))).as("1 object").isFalse();
+		assertThat(accounts.validate(List.of(forwardedChange("a", List.of("in=out"))))).as("an array of texts")
+			.isFalse();
+	}
+
+	@Test
+	void maskedShowsEachSubItemWithItsTextFieldsInTheStoredOrder() {
+		List<Map<String, Object>> forwards = List.of(forward("b", "2"), forward("a", "1"));
+
+		List<Map<String, Object>> read = forwardedAccounts().masked(List.of(forwardedChange("a", forwards)));
+
+		assertThat(read).singleElement()
+			.satisfies(item -> assertThat(item).containsEntry("forwards", forwards).doesNotContainKey("password"));
+	}
+
+	@Test
+	void maskedShowsNoFieldWhenAStoredItemHasNoListOfSubItems() {
+		Map<String, Object> withoutForwards = forwardedChange("a", List.of());
+		withoutForwards.remove("forwards");
+
+		assertThat(forwardedAccounts().masked(List.of(withoutForwards))).singleElement()
+			.satisfies(item -> assertThat(item).doesNotContainKey("forwards"));
+	}
+
+	@Test
+	void withExampleKeepsTheExampleWhenItIsAValidListOfSubItems() {
+		ItemField forwards = ItemField.subItemList("forwards", List.of("source", "target"), 1, 20, 1, 3);
+		List<Map<String, Object>> example = List.of(forward("in", "out"));
+
+		assertThat(forwards.withExample(example).example()).isEqualTo(example);
+	}
+
+	@Test
+	void withExampleThrowsIllegalArgumentExceptionWhenTheExampleIsNotAValidListOfSubItems() {
+		ItemField forwards = ItemField.subItemList("forwards", List.of("source", "target"), 1, 20, 1, 3);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).as("no sub-item")
+			.isThrownBy(() -> forwards.withExample(List.of()));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a sub-item without a text field")
+			.isThrownBy(() -> forwards.withExample(List.of(Map.of("source", "in"))));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("1 text")
+			.isThrownBy(() -> forwards.withExample("in=out"));
+	}
+
+	@Test
+	void constructorThrowsIllegalArgumentExceptionWhenTheIdFieldOrTheAddressFieldIsAListOfSubItems() {
+		ItemField forwards = ItemField.subItemList("forwards", List.of("source", "target"), 1, 20, 1, 3);
+		List<ItemField> fields = List.of(new ItemField("id", SettingType.TEXT, null, 1, 20), forwards,
+				new ItemField("password", SettingType.SECRET, null, 1, 100));
+
+		assertThatExceptionOfType(IllegalArgumentException.class).as("the ID field")
+			.isThrownBy(() -> new SettingList(fields, "forwards", null, null));
+		assertThatExceptionOfType(IllegalArgumentException.class).as("the address field")
+			.isThrownBy(() -> new SettingList(fields, "id", "password", "forwards"));
+	}
+
+	@Test
+	void asOptionalThrowsIllegalArgumentExceptionWhenTheFieldHasADefaultOrIsASecret() {
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a field with a default")
+			.isThrownBy(() -> new ItemField("active", SettingType.BOOLEAN, false, 0, 0).asOptional());
+		assertThatExceptionOfType(IllegalArgumentException.class).as("a secret field")
+			.isThrownBy(() -> new ItemField("password", SettingType.SECRET, null, 1, 100).asOptional());
+	}
+
+	/**
+	 * The list of the cases with sub-items: accounts with an ID, a password and an optional list of 1 to 3 forwards.
+	 * Each forward has a source and a target, each a text of 1 to 20 characters.
+	 */
+	private static SettingList forwardedAccounts() {
+		return new SettingList(List.of(new ItemField("id", SettingType.TEXT, null, 1, 20),
+				new ItemField("address", SettingType.TEXT, null, 1, 200),
+				new ItemField("password", SettingType.SECRET, null, 1, 100),
+				ItemField.subItemList("forwards", List.of("source", "target"), 1, 20, 1, 3).asOptional()), "id",
+				"password", "address");
+	}
+
+	/** An item of a change of the forwarded accounts, without a password, with the value of the forwards. */
+	private static Map<String, Object> forwardedChange(String id, Object forwards) {
+		Map<String, Object> item = new LinkedHashMap<>();
+		item.put("id", id);
+		item.put("address", ADDRESS_A);
+		item.put("forwards", forwards);
+		return item;
+	}
+
+	/** 1 sub-item of the forwards, as the JSON parser gives it. */
+	private static Map<String, Object> forward(String source, String target) {
+		Map<String, Object> forward = new LinkedHashMap<>();
+		forward.put("source", source);
+		forward.put("target", target);
+		return forward;
 	}
 
 	/**

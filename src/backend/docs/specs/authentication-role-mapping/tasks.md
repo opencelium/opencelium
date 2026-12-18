@@ -13,4 +13,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Start core and the LDAP test directory with 1 group entry that holds 1 LDAP account. 2. Map that group to `ADMIN` in the LDAP configuration through `PATCH /api/settings`. 3. Log in with that LDAP account. 4. As the first admin, send `PATCH /api/users/{id}` with new roles for that OpenCelium user. 5. The session JWT has `ADMIN`, and the change gets 409 `mapped-roles`.
 - **Size:** approximately 580 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work

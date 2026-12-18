@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
@@ -63,6 +64,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * While a server URL with {@code ldap} exists, each save writes a warning to the application log. A refused save
  * writes no warning.
+ * <p>
+ * An LDAP configuration can have role mapping: the group search base, the group search filter and a role map of 50
+ * items or less, each with a group and a role. Core keeps them, and a read shows them. Core refuses a group search
+ * base or filter alone, a group search base that is not a DN, a group search filter that is not a filter or has no
+ * {@code {0}}, a role map without a group search and a group search without a role map, a group that is not a DN, a
+ * role other than {@code ADMIN} or {@code MEMBER}, and a role map with more than 50 items. A refused change keeps the
+ * stored LDAP configuration and sends no bind.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -78,6 +86,14 @@ class LdapDirectoriesEndpointTest {
 	private static final String LDAP_URL = "ldap://dir1.example.com:389";
 
 	private static final String BIND_DN = "cn=reader," + FakeLdapDirectory.BASE_DN;
+
+	private static final String GROUPS_DN = "ou=groups,dc=example,dc=com";
+
+	private static final String MEMBER_FILTER = "(member={0})";
+
+	private static final String ADMINS_DN = "cn=admins," + GROUPS_DN;
+
+	private static final String STAFF_DN = "cn=staff," + GROUPS_DN;
 
 	/** The timeout of the change in the cases with a server that never answers, far below the default of 5 seconds. */
 	private static final int SHORT_TIMEOUT_SECONDS = 1;
@@ -691,6 +707,93 @@ class LdapDirectoriesEndpointTest {
 		assertThat(warningLines(output)).isEmpty();
 	}
 
+	@Test
+	void patchKeepsTheGroupSearchAndTheRoleMapWhenAnAdminSavesTheLdapConfiguration() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+
+		MvcTestResult change = save(admin, withRoleMapping(plainLdap(directory(List.of(directory.url()), bindPassword)),
+				List.of(roleMapItem(ADMINS_DN, "ADMIN"), roleMapItem(STAFF_DN, "MEMBER"))));
+
+		assertThat(change).hasStatusOk();
+		assertRoleMappingIn(change);
+		MvcTestResult read = SettingsRequests.read(mvc, admin);
+		assertThat(read).hasStatusOk();
+		assertRoleMappingIn(read);
+		Document stored = storedDirectories().getFirst();
+		assertThat(stored.getString("group-search-base")).as("the stored group search base").isEqualTo(GROUPS_DN);
+		assertThat(stored.getString("group-search-filter")).as("the stored group search filter")
+			.isEqualTo(MEMBER_FILTER);
+		assertThat(stored.getList("role-map", Document.class)).as("the stored role map")
+			.extracting(item -> item.getString("group") + " " + item.getString("role"))
+			.containsExactly(ADMINS_DN + " ADMIN", STAFF_DN + " MEMBER");
+	}
+
+	@Test
+	void patchGivesInvalidSettingsAndKeepsTheStoredRoleMappingWhenTheGroupSearchHasAFault() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, validRoleMapping())).as("the save of the LDAP configuration with role mapping")
+			.hasStatusOk();
+		List<Document> before = storedDirectories();
+		directory.forgetRequests();
+		Map<String, Map<String, Object>> faults = new LinkedHashMap<>();
+		faults.put("the group search base alone", without(validRoleMapping(), "group-search-filter"));
+		faults.put("the group search filter alone", without(validRoleMapping(), "group-search-base"));
+		faults.put("a group search base that is not a DN", with(validRoleMapping(), "group-search-base", "groups"));
+		faults.put("a group search filter that is not a filter",
+				with(validRoleMapping(), "group-search-filter", "(member={0}"));
+		faults.put("a group search filter without {0}",
+				with(validRoleMapping(), "group-search-filter", "(objectClass=groupOfNames)"));
+
+		faults.forEach((fault, directoryWithFault) -> {
+			MvcTestResult change = save(admin, directoryWithFault);
+
+			assertInvalidLdapConfiguration(change, fault);
+		});
+		assertThat(directory.binds()).as("the binds of the refused changes").isEmpty();
+		assertThat(storedDirectories()).as("the stored LDAP configuration").isEqualTo(before);
+	}
+
+	@Test
+	void patchGivesInvalidSettingsAndKeepsTheStoredRoleMappingWhenTheRoleMapHasAFault() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, validRoleMapping())).as("the save of the LDAP configuration with role mapping")
+			.hasStatusOk();
+		List<Document> before = storedDirectories();
+		directory.forgetRequests();
+		Map<String, Map<String, Object>> faults = new LinkedHashMap<>();
+		faults.put("a role map without a group search",
+				without(without(validRoleMapping(), "group-search-base"), "group-search-filter"));
+		faults.put("a group search without a role map", without(validRoleMapping(), "role-map"));
+		faults.put("a group that is not a DN",
+				with(validRoleMapping(), "role-map", List.of(roleMapItem("admins", "ADMIN"))));
+		faults.put("a role other than ADMIN or MEMBER",
+				with(validRoleMapping(), "role-map", List.of(roleMapItem(ADMINS_DN, "OWNER"))));
+
+		faults.forEach((fault, directoryWithFault) -> {
+			MvcTestResult change = save(admin, directoryWithFault);
+
+			assertInvalidLdapConfiguration(change, fault);
+		});
+		assertThat(directory.binds()).as("the binds of the refused changes").isEmpty();
+		assertThat(storedDirectories()).as("the stored LDAP configuration").isEqualTo(before);
+	}
+
+	@Test
+	void patchGivesInvalidSettingsAndKeepsTheStoredRoleMapWhenTheRoleMapHas51Items() {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, with(validRoleMapping(), "role-map", roleMapOf(50))))
+			.as("the save of a role map with 50 items")
+			.hasStatusOk();
+		directory.forgetRequests();
+
+		MvcTestResult change = save(admin, with(validRoleMapping(), "role-map", roleMapOf(51)));
+
+		assertInvalidLdapConfiguration(change, "a role map with 51 items");
+		assertThat(directory.binds()).as("the binds of the refused change").isEmpty();
+		assertThat(storedDirectories().getFirst().getList("role-map", Document.class)).as("the stored role map")
+			.hasSize(50);
+	}
+
 	/** A change of the LDAP configuration with the items, as the HTTP client sends it. */
 	@SafeVarargs
 	private MvcTestResult save(String sessionJwt, Map<String, Object>... directories) {
@@ -720,6 +823,64 @@ class LdapDirectoriesEndpointTest {
 	/** An LDAP configuration with the directory ID for the in-memory LDAP directory and the bind password of the case. */
 	private Map<String, Object> withId(FakeLdapDirectory server, String id) {
 		return with(plainLdap(directory(List.of(server.url()), bindPassword)), "id", id);
+	}
+
+	/**
+	 * The LDAP configuration of the case for the in-memory LDAP directory, with role mapping: a group search below
+	 * {@value #GROUPS_DN} with {@value #MEMBER_FILTER}, and a role map that maps 1 group to {@code ADMIN}.
+	 */
+	private Map<String, Object> validRoleMapping() {
+		return withRoleMapping(plainLdap(directory(List.of(directory.url()), bindPassword)),
+				List.of(roleMapItem(ADMINS_DN, "ADMIN")));
+	}
+
+	private static Map<String, Object> withRoleMapping(Map<String, Object> directory, List<Map<String, Object>> roleMap) {
+		directory.put("group-search-base", GROUPS_DN);
+		directory.put("group-search-filter", MEMBER_FILTER);
+		directory.put("role-map", roleMap);
+		return directory;
+	}
+
+	/** 1 item of a role map, as the HTTP client sends it. */
+	private static Map<String, Object> roleMapItem(String group, String role) {
+		Map<String, Object> item = new LinkedHashMap<>();
+		item.put("group", group);
+		item.put("role", role);
+		return item;
+	}
+
+	/** A role map with the number of items, each with another group and the role {@code MEMBER}. */
+	private static List<Map<String, Object>> roleMapOf(int items) {
+		return IntStream.range(0, items)
+			.mapToObj(index -> roleMapItem("cn=group-" + index + "," + GROUPS_DN, "MEMBER"))
+			.toList();
+	}
+
+	private static Map<String, Object> without(Map<String, Object> directory, String field) {
+		directory.remove(field);
+		return directory;
+	}
+
+	/** The response shows the group search of the case and its role map with 2 items, in their order. */
+	private static void assertRoleMappingIn(MvcTestResult response) {
+		assertThat(response).bodyJson().extractingPath(item("group-search-base")).isEqualTo(GROUPS_DN);
+		assertThat(response).bodyJson().extractingPath(item("group-search-filter")).isEqualTo(MEMBER_FILTER);
+		assertThat(response).bodyJson().extractingPath(item("role-map")).asArray().hasSize(2);
+		assertThat(response).bodyJson().extractingPath(item("role-map") + "[0]['group']").isEqualTo(ADMINS_DN);
+		assertThat(response).bodyJson().extractingPath(item("role-map") + "[0]['role']").isEqualTo("ADMIN");
+		assertThat(response).bodyJson().extractingPath(item("role-map") + "[1]['group']").isEqualTo(STAFF_DN);
+		assertThat(response).bodyJson().extractingPath(item("role-map") + "[1]['role']").isEqualTo("MEMBER");
+	}
+
+	/**
+	 * The error {@code invalid-settings} with 1 incorrect setting key, the LDAP configuration. The problem is not part
+	 * of the assertion: the rule of the LDAP configuration can name its own problem.
+	 */
+	private static void assertInvalidLdapConfiguration(MvcTestResult change, String fault) {
+		assertThat(change).as("the change with %s", fault).hasStatus(HttpStatus.BAD_REQUEST);
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo(KEY);
 	}
 
 	private static Map<String, Object> plainLdap(Map<String, Object> directory) {

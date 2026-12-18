@@ -400,6 +400,38 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		}
 
 		/**
+		 * A field whose value is a list of sub-items, for example the pairs of a group and a role of a role map. Each
+		 * sub-item is a JSON object with exactly the text fields of {@code subFields}, and each text has the rule of
+		 * {@link SettingType#TEXT} with the bounds {@code min} and {@code max}. The number of sub-items is inside
+		 * {@code minCount} and {@code maxCount}. A sub-item has no ID, no secret, no default and no list. The field has
+		 * no default, so each item must give it, unless {@link #asOptional()} makes it optional. It is neither the ID
+		 * field, the secret field nor the address field of a list.
+		 *
+		 * @param name      the name of the field in the JSON form of an item
+		 * @param subFields the names of the text fields of a sub-item
+		 * @param min       the lower bound of the number of characters of each text of a sub-item
+		 * @param max       the upper bound of the number of characters of each text of a sub-item
+		 * @param minCount  the lower bound of the number of sub-items
+		 * @param maxCount  the upper bound of the number of sub-items
+		 * @return the field
+		 */
+		public static ItemField subItemList(String name, List<String> subFields, int min, int max, int minCount,
+				int maxCount) {
+			throw new UnsupportedOperationException("Not implemented yet.");
+		}
+
+		/**
+		 * The same field, which an item can leave out without a default: an item without the field has no value for
+		 * it, and core keeps no value.
+		 *
+		 * @return a copy of this field that is optional
+		 * @throws IllegalArgumentException when the field has a default or is a secret field
+		 */
+		public ItemField asOptional() {
+			throw new UnsupportedOperationException("Not implemented yet.");
+		}
+
+		/**
 		 * The same field with an example, which a template of the list shows to a client that makes a new item.
 		 *
 		 * @param example a valid value of the field, or {@code null} for no example

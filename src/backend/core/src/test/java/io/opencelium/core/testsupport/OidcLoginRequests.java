@@ -8,6 +8,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.util.UriComponentsBuilder;
+import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.testsupport.fake.FakeIdp;
 
@@ -51,6 +53,8 @@ public final class OidcLoginRequests {
 	private static final String SIGNED_TOKEN = "[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+";
 
 	private static final SecureRandom RANDOM = new SecureRandom();
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private OidcLoginRequests() {
 	}
@@ -157,6 +161,50 @@ public final class OidcLoginRequests {
 		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
 				SettingsRequests.changeBody("oidc.providers", "[" + providers + "]"));
 		assertThat(change).as("the save of the OIDC providers").hasStatusOk();
+	}
+
+	/**
+	 * An OIDC provider of a change with the display name {@code Keycloak} and without the email-link option, as a map
+	 * that a case can change before {@link #saveProviderItems}, for example with the fields of role mapping.
+	 */
+	public static Map<String, Object> provider(String providerId, String issuerUrl, String clientId,
+			String clientSecret) {
+		Map<String, Object> provider = new LinkedHashMap<>();
+		provider.put("id", providerId);
+		provider.put("display-name", "Keycloak");
+		provider.put("issuer-url", issuerUrl);
+		provider.put("client-id", clientId);
+		provider.put("client-secret", clientSecret);
+		return provider;
+	}
+
+	/**
+	 * Saves the OIDC providers through the settings API as the default admin; they replace each other OIDC provider.
+	 * The assertion fails when the settings API refuses the change.
+	 *
+	 * @param providers the OIDC providers of the change, each for example of {@link #provider}
+	 */
+	public static void saveProviderItems(MockMvcTester mvc, List<Map<String, Object>> providers) {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				SettingsRequests.changeBody("oidc.providers", JSON.writeValueAsString(providers)));
+		assertThat(change).as("the save of the OIDC providers").hasStatusOk();
+	}
+
+	/**
+	 * A complete OIDC login of the person with the subject at the OIDC provider, and the exchange of its login code,
+	 * which must succeed.
+	 *
+	 * @param claims the claims of the ID token in addition to its default claims, or in place of them
+	 * @return the session JWT of the exchange
+	 */
+	public static String logInAndExchange(MockMvcTester mvc, FakeIdp idp, String providerId, String subject,
+			Map<String, ?> claims) {
+		String loginVerifier = newLoginVerifier();
+		String redirect = logInAtTheIdp(mvc, idp, providerId, s256(loginVerifier), subject, claims);
+		String loginCode = loginCodeOf(callback(mvc, redirect));
+		MvcTestResult exchange = LoginRequests.exchange(mvc, loginCode, loginVerifier);
+		assertThat(exchange).as("the exchange of the login code").hasStatusOk();
+		return LoginRequests.sessionJwtOf(exchange);
 	}
 
 	/** The decoded query parameters of the URL; each parameter must occur once. */

@@ -234,6 +234,29 @@ final class LdapClient {
 	}
 
 	/**
+	 * Binds with the bind DN and the bind password, then searches below the group search base with the group search
+	 * filter, where {@code {0}} is the DN of the LDAP account with each special character of an LDAP filter encoded,
+	 * and gives the DN of each group that it finds. The same rules of the server URLs, of the timeout and of the total
+	 * wait apply as for {@link #search(List, Duration, Duration, String, byte[], AccountSearch, String)}.
+	 *
+	 * @param serverUrls   the server URLs with {@code ldap} or {@code ldaps}, in the order of the tries
+	 * @param timeout      the longest wait for 1 answer of 1 server
+	 * @param totalWait    the longest wait of the whole search, for all server URLs together; a wait that is not
+	 *                     positive sends no request
+	 * @param bindDn       the bind DN of the LDAP configuration
+	 * @param bindPassword the bind password; the caller owns the bytes and zeroes them after the call
+	 * @param search       the group search base and the group search filter of the LDAP configuration
+	 * @param accountDn    the DN of the LDAP account whose groups the search finds
+	 * @return {@link GroupSearchResult.Groups} when a server answers the search, {@link GroupSearchResult.Refused} when
+	 *         a server refuses the bind or answers the search with an error result, {@link GroupSearchResult.NoServer}
+	 *         when no server URL gives an LDAP answer, also when the total wait ends before an LDAP answer
+	 */
+	GroupSearchResult searchGroups(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn,
+			byte[] bindPassword, GroupSearch search, String accountDn) {
+		throw new UnsupportedOperationException("Not implemented yet.");
+	}
+
+	/**
 	 * The wait of the guard at the next server URL: the wait of that server URL, or the rest of the total wait when it
 	 * is shorter. The rest is the total wait less the time since the start of the call, so that no sum can overflow.
 	 *
