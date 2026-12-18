@@ -37,7 +37,7 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
 /**
@@ -137,12 +137,12 @@ final class SessionController {
 					schema = @Schema(implementation = CurrentUser.class)))
 	@ApiResponse(responseCode = "401", description = "session-ended: the OpenCelium user does not exist any more.")
 	ResponseEntity<?> me(@AuthenticationPrincipal UserPrincipal principal) {
-		Optional<UserDocument> found = users.findById(principal.userId());
+		Optional<UserAccount> found = users.findById(principal.userId());
 		if (found.isEmpty()) {
 			return refuse(ME_PATH, AuthError.SESSION_ENDED, "the OpenCelium user " + principal.userId()
 					+ " of the session " + principal.sessionId() + " does not exist");
 		}
-		UserDocument user = found.get();
+		UserAccount user = found.get();
 		return ResponseEntity.ok(new CurrentUser(user.id(), user.username(), user.email(),
 				principal.tenantId().value(), List.copyOf(new TreeSet<>(principal.roles())), user.isTotpOn(),
 				icons.fingerprintOf(IconKind.USERS, user.id()).orElse(null)));

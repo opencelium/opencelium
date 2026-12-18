@@ -52,7 +52,7 @@ import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.fixture.TokenFixture;
 import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.store.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;

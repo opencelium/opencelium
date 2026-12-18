@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -22,6 +22,12 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.fixture.UserFixture;
+import io.opencelium.core.user.EmailTakenException;
+import io.opencelium.core.user.LdapIdentity;
+import io.opencelium.core.user.LdapUser;
+import io.opencelium.core.user.LdapUserService;
+import io.opencelium.core.user.UserLockedException;
+import io.opencelium.core.user.UsernameTakenException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;

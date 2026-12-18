@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.util.Set;
 

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
 /**
@@ -36,7 +36,7 @@ final class RecoveryCodeLookup {
 	 * @param user the user with TOTP on, as the caller read it
 	 * @param code the code of the request, a text of the form of a recovery code
 	 */
-	Optional<SecretReference> unusedRecoveryCode(UserDocument user, String code) {
+	Optional<SecretReference> unusedRecoveryCode(UserAccount user, String code) {
 		byte[] given = code.getBytes(StandardCharsets.US_ASCII);
 		try {
 			SecretReference found = null;

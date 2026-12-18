@@ -39,7 +39,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.user.CreateAdminCommand;
 import io.opencelium.core.user.UserCreated;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.store.UserDocument;
 import io.opencelium.core.user.UserService;
 
 import static org.assertj.core.api.Assertions.assertThat;

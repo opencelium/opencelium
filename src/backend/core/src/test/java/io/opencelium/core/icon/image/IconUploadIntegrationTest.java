@@ -51,7 +51,7 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.assertion.ImageAssertions;
 import io.opencelium.core.testsupport.fixture.ImageFiles;
 import io.opencelium.core.testsupport.fixture.ImageFiles.Quadrant;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.store.UserDocument;
 
 import static io.opencelium.core.testsupport.IconRequests.ME;
 import static io.opencelium.core.testsupport.IconRequests.USERS;

@@ -43,7 +43,8 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.TotpState;
+import io.opencelium.core.user.store.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -258,7 +259,7 @@ class TotpConfirmEndpointTest {
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		assertThat(totpOnOf(sessionJwt)).as("TOTP of the user").isFalse();
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isEqualTo(setupSecret);
 		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
 	}
@@ -276,7 +277,7 @@ class TotpConfirmEndpointTest {
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		assertThat(totpOnOf(sessionJwt)).as("TOTP of the user").isFalse();
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isEqualTo(secondSecret);
 		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(secondSecret.id());
 	}
@@ -359,7 +360,7 @@ class TotpConfirmEndpointTest {
 			.isEqualTo(AuthError.BAD_TOTP_REQUEST.problem().getDetail());
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isEqualTo(setupSecret);
 		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
 	}
@@ -377,7 +378,7 @@ class TotpConfirmEndpointTest {
 			.isEqualTo(AuthError.BAD_TOTP_REQUEST.problem().getDetail());
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isEqualTo(setupSecret);
 		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
 	}
@@ -395,7 +396,7 @@ class TotpConfirmEndpointTest {
 			.isEqualTo(AuthError.BAD_TOTP_REQUEST.problem().getDetail());
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isEqualTo(setupSecret);
 		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
 	}
@@ -411,7 +412,7 @@ class TotpConfirmEndpointTest {
 		LoginRequests.assertProblem(confirm, HttpStatus.BAD_REQUEST, "invalid-totp-code");
 		assertThat(confirm).bodyJson().doesNotHavePath("$.recoveryCodes");
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isEqualTo(setupSecret);
 		assertThat(tenantSecretIds()).as("the secrets of the tenant").containsExactly(setupSecret.id());
 	}
@@ -428,7 +429,7 @@ class TotpConfirmEndpointTest {
 
 		assertThat(confirm).hasStatusOk();
 		UserDocument.Totp totpOfMallory = totpOf("mallory");
-		assertThat(totpOfMallory.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totpOfMallory.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totpOfMallory.secret()).isEqualTo(secretOfMallory);
 		assertThat(totpOnOf(mallory)).as("TOTP of the other user").isFalse();
 	}

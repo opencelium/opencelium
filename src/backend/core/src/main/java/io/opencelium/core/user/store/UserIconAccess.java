@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.util.Optional;
 
@@ -8,6 +8,8 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.icon.IconAccess;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.IconOperation;
+import io.opencelium.core.user.UserAccount;
+import io.opencelium.core.user.UserService;
 
 /**
  * The access rule of the icons of the OpenCelium users. Each OpenCelium user of the tenant reads the icon of each
@@ -51,11 +53,11 @@ final class UserIconAccess implements IconAccess {
 	 */
 	@Override
 	public Optional<String> subjectOf(String userId, String id, IconOperation operation) {
-		Optional<UserDocument> sender = users.findById(userId);
+		Optional<UserAccount> sender = users.findById(userId);
 		if (sender.isEmpty()) {
 			return Optional.empty();
 		}
-		Optional<UserDocument> subject = ME.equals(id) || userId.equals(id) ? sender : users.findById(id);
+		Optional<UserAccount> subject = ME.equals(id) || userId.equals(id) ? sender : users.findById(id);
 		if (subject.isEmpty()) {
 			return Optional.empty();
 		}

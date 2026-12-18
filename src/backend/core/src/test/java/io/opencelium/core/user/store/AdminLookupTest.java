@@ -1,4 +1,4 @@
-package io.opencelium.core.user;
+package io.opencelium.core.user.store;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -18,6 +18,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.StaticMongoConnectionResolver;
 import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.user.UserService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

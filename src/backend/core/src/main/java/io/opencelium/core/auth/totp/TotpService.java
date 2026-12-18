@@ -32,7 +32,8 @@ import io.opencelium.core.secrets.TotpCodes;
 import io.opencelium.core.secrets.TotpSecrets;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.TotpBlock;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.TotpState;
+import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 import io.opencelium.core.user.UserTotpService;
 
@@ -170,12 +171,12 @@ final class TotpService {
 			return new TotpLoginResult.Refused(LoginRefusal.CHALLENGE_ENDED,
 					"the TOTP challenge is unknown or reached its end");
 		}
-		Optional<UserDocument> found = users.findById(challenge.get().userId()).filter(UserDocument::isTotpOn);
+		Optional<UserAccount> found = users.findById(challenge.get().userId()).filter(UserAccount::isTotpOn);
 		if (found.isEmpty()) {
 			return new TotpLoginResult.Refused(LoginRefusal.CHALLENGE_ENDED, "the OpenCelium user "
 					+ challenge.get().userId() + " of the TOTP challenge does not exist or has TOTP off");
 		}
-		UserDocument user = found.get();
+		UserAccount user = found.get();
 		int limit = settings.integer(TotpConfig.MAX_WRONG_CODES);
 		Optional<TotpBlock> attempt;
 		try {
@@ -194,7 +195,7 @@ final class TotpService {
 	}
 
 	private TotpLoginResult loginWithTotpCode(CodeLogin login) {
-		UserDocument user = login.user();
+		UserAccount user = login.user();
 		OptionalLong timeStep;
 		try {
 			timeStep = totpCodes.acceptedTimeStep(user.totp().secret(), login.code(), clock.instant());
@@ -231,7 +232,7 @@ final class TotpService {
 	 * correct TOTP code.
 	 */
 	private TotpLoginResult loginWithRecoveryCode(CodeLogin login) {
-		UserDocument user = login.user();
+		UserAccount user = login.user();
 		Optional<SecretReference> recoveryCode = recoveryCodeLookup.unusedRecoveryCode(user, login.code());
 		if (recoveryCode.isEmpty()) {
 			return wrongLoginCode(login,
@@ -270,7 +271,7 @@ final class TotpService {
 	 * @return the refusal; nothing when the user is not locked and this request used the TOTP challenge
 	 */
 	private Optional<TotpLoginResult.Refused> refusalAfterACorrectCode(CodeLogin login) {
-		UserDocument user = login.user();
+		UserAccount user = login.user();
 		if (user.locked()) {
 			return Optional.of(new TotpLoginResult.Refused(LoginRefusal.USER_LOCKED,
 					"the OpenCelium user " + user.id() + " is locked"));
@@ -282,8 +283,8 @@ final class TotpService {
 		return Optional.empty();
 	}
 
-	private TotpLoginResult startSession(UserDocument user) {
-		var authenticated = new AuthenticatedUser(user.id(), TenantId.of(user.tenantId()), user.roles());
+	private TotpLoginResult startSession(UserAccount user) {
+		var authenticated = new AuthenticatedUser(user.id(), user.tenantId(), user.roles());
 		return new TotpLoginResult.SessionStarted(sessions.start(authenticated));
 	}
 
@@ -307,13 +308,13 @@ final class TotpService {
 			return new TotpSetupResult.Refused(SetupRefusal.TOTP_NOT_AVAILABLE, "the deployment mode is cloud");
 		}
 		for (int attempt = 0; attempt < SETUP_ATTEMPTS; attempt++) {
-			Optional<UserDocument> found = users.findById(principal.userId());
+			Optional<UserAccount> found = users.findById(principal.userId());
 			if (found.isEmpty()) {
 				return new TotpSetupResult.Refused(SetupRefusal.USER_DELETED, "the OpenCelium user "
 						+ principal.userId() + " of the session " + principal.sessionId() + " does not exist");
 			}
-			UserDocument user = found.get();
-			if (!user.isLocal()) {
+			UserAccount user = found.get();
+			if (!user.local()) {
 				return new TotpSetupResult.Refused(SetupRefusal.TOTP_NOT_AVAILABLE,
 						"the OpenCelium user " + user.id() + " has an OIDC link or no password in core");
 			}
@@ -336,7 +337,7 @@ final class TotpService {
 	 *
 	 * @return the new TOTP secret, or nothing when the user changed since the read
 	 */
-	private Optional<NewTotpSecret> replaceSetupSecret(UserPrincipal principal, UserDocument user) {
+	private Optional<NewTotpSecret> replaceSetupSecret(UserPrincipal principal, UserAccount user) {
 		SecretReference replaced = user.totp() == null ? null : user.totp().secret();
 		NewTotpSecret created = totpSecrets.create(principal.tenantId(), user.username());
 		boolean started = false;
@@ -382,14 +383,14 @@ final class TotpService {
 	 */
 	TotpConfirmResult confirmSetup(UserPrincipal principal, String code) {
 		for (int attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
-			Optional<UserDocument> found = users.findById(principal.userId());
+			Optional<UserAccount> found = users.findById(principal.userId());
 			if (found.isEmpty()) {
 				return new TotpConfirmResult.Refused(ConfirmRefusal.USER_DELETED, "the OpenCelium user "
 						+ principal.userId() + " of the session " + principal.sessionId() + " does not exist");
 			}
-			UserDocument user = found.get();
-			UserDocument.Totp totp = user.totp();
-			if (totp == null || totp.state() != UserDocument.TotpState.SETUP) {
+			UserAccount user = found.get();
+			UserAccount.Totp totp = user.totp();
+			if (totp == null || totp.state() != TotpState.SETUP) {
 				return new TotpConfirmResult.Refused(ConfirmRefusal.NO_SETUP,
 						"the OpenCelium user " + user.id() + " has no unconfirmed TOTP setup");
 			}
@@ -457,7 +458,7 @@ final class TotpService {
 	 */
 	private boolean setupChanged(String userId, SecretReference setupSecret) {
 		return users.findById(userId)
-			.map(user -> user.totp() == null || user.totp().state() != UserDocument.TotpState.SETUP
+			.map(user -> user.totp() == null || user.totp().state() != TotpState.SETUP
 					|| !setupSecret.equals(user.totp().secret()))
 			.orElse(true);
 	}
@@ -516,12 +517,12 @@ final class TotpService {
 	 *                               each try for an attempt
 	 */
 	TotpDisableResult turnOff(UserPrincipal principal, String password, String code) {
-		Optional<UserDocument> found = users.findById(principal.userId());
+		Optional<UserAccount> found = users.findById(principal.userId());
 		if (found.isEmpty()) {
 			return new TotpDisableResult.Refused(DisableRefusal.USER_DELETED, "the OpenCelium user "
 					+ principal.userId() + " of the session " + principal.sessionId() + " does not exist");
 		}
-		UserDocument user = found.get();
+		UserAccount user = found.get();
 		if (!user.isTotpOn()) {
 			return new TotpDisableResult.Refused(DisableRefusal.TOTP_OFF,
 					"the OpenCelium user " + user.id() + " has TOTP off");
@@ -553,7 +554,7 @@ final class TotpService {
 	}
 
 	/** Compares the password with the password hash of the user, and zeroes the characters that it copied. */
-	private boolean passwordMatches(UserDocument user, String password) {
+	private boolean passwordMatches(UserAccount user, String password) {
 		char[] given = password.toCharArray();
 		try {
 			return passwordEncoder.matches(CharBuffer.wrap(given), user.passwordHash());
@@ -564,7 +565,7 @@ final class TotpService {
 	}
 
 	private TotpDisableResult turnOffWithTotpCode(CodeDisable disable) {
-		UserDocument user = disable.user();
+		UserAccount user = disable.user();
 		OptionalLong timeStep = acceptedTimeStepUnlessDeleted(user, disable.code());
 		if (timeStep.isEmpty()) {
 			return wrongDisableCode(disable, "the TOTP code of the OpenCelium user " + user.id() + " is not correct");
@@ -577,7 +578,7 @@ final class TotpService {
 	}
 
 	private TotpDisableResult turnOffWithRecoveryCode(CodeDisable disable) {
-		UserDocument user = disable.user();
+		UserAccount user = disable.user();
 		Optional<SecretReference> recoveryCode = recoveryCodeLookup.unusedRecoveryCode(user, disable.code());
 		if (recoveryCode.isEmpty()) {
 			return wrongDisableCode(disable,
@@ -596,7 +597,7 @@ final class TotpService {
 	 * after the read and deleted the TOTP secret, and then the code is a wrong one. Another cause of that error stays
 	 * an error.
 	 */
-	private OptionalLong acceptedTimeStepUnlessDeleted(UserDocument user, String code) {
+	private OptionalLong acceptedTimeStepUnlessDeleted(UserAccount user, String code) {
 		try {
 			return totpCodes.acceptedTimeStep(user.totp().secret(), code, clock.instant());
 		}
@@ -623,7 +624,7 @@ final class TotpService {
 	 * the TOTP secret. A recovery code that a login used meanwhile has no secret any more, and a delete of a secret
 	 * that does not exist changes nothing.
 	 */
-	private void deleteTotpDataQuietly(UserDocument.Totp totp) {
+	private void deleteTotpDataQuietly(UserAccount.Totp totp) {
 		List<SecretReference> references = new ArrayList<>(totp.recoveryCodes());
 		references.add(totp.secret());
 		for (SecretReference reference : references) {
@@ -656,7 +657,7 @@ final class TotpService {
 	 * @param attempt   the state of the TOTP block that holds the attempt of the request
 	 * @param limit     the limit of the wrong codes that the request read, for the end of its attempt
 	 */
-	private record CodeLogin(TotpChallengeRecord challenge, UserDocument user, String code, TotpBlock attempt,
+	private record CodeLogin(TotpChallengeRecord challenge, UserAccount user, String code, TotpBlock attempt,
 			int limit) {
 
 		@Override
@@ -675,7 +676,7 @@ final class TotpService {
 	 * @param attempt the state of the TOTP block that holds the attempt of the request
 	 * @param limit   the limit of the wrong codes that the request read, for the end of its attempt
 	 */
-	private record CodeDisable(UserDocument user, String code, TotpBlock attempt, int limit) {
+	private record CodeDisable(UserAccount user, String code, TotpBlock attempt, int limit) {
 
 		@Override
 		public String toString() {

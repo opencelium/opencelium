@@ -13,7 +13,7 @@ import io.opencelium.core.setup.exit.SetupFailedException;
 import io.opencelium.core.setup.prompt.Prompter;
 import io.opencelium.core.setup.values.Question;
 import io.opencelium.core.setup.values.ValueKey;
-import io.opencelium.core.user.AdminLookup;
+import io.opencelium.core.user.store.AdminLookup;
 
 /**
  * The first admin: the step asks the admin username and plans the admin marker, which the start turns into the admin

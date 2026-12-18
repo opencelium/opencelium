@@ -12,7 +12,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.TenantTasks;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.store.UserDocument;
 
 /**
  * An OpenCelium user of the self-host tenant for a test of the login: a username and a password, and as options an

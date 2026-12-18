@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
 
 /**
@@ -181,7 +181,7 @@ public final class SessionService {
 	 * @throws SessionEndedException after it ended the session, when the user is locked or deleted
 	 */
 	private UserPrincipal principalOf(SessionRecord session) {
-		UserDocument user = users.findById(session.userId()).filter(found -> !found.locked())
+		UserAccount user = users.findById(session.userId()).filter(found -> !found.locked())
 				.orElseThrow(() -> endSession(session, "the OpenCelium user is locked or deleted"));
 		return new UserPrincipal(session.userId(), TenantId.of(session.tenantId()), session.id(), user.roles());
 	}

@@ -23,9 +23,10 @@ import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.secrets.TotpCodes;
 import io.opencelium.core.secrets.TotpSecrets;
 import io.opencelium.core.settings.SettingReader;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.TotpState;
 import io.opencelium.core.user.UserService;
 import io.opencelium.core.user.UserTotpService;
+import io.opencelium.core.user.UserAccount;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -106,9 +107,9 @@ class TotpConfirmRaceTest {
 	}
 
 	/** A local OpenCelium user with an unconfirmed TOTP setup of the TOTP secret. */
-	private static UserDocument aUserInSetup(SecretReference secret) {
-		return new UserDocument(USER_ID, TenantId.SELF_HOST.value(), "judy", null, "{bcrypt}not-a-hash", Set.of(),
-				false, NOW, List.of(), new UserDocument.Totp(UserDocument.TotpState.SETUP, secret));
+	private static UserAccount aUserInSetup(SecretReference secret) {
+		return new UserAccount(USER_ID, TenantId.SELF_HOST, "judy", null, "{bcrypt}not-a-hash", Set.of(), false, true,
+				null, new UserAccount.Totp(TotpState.SETUP, secret, List.of()));
 	}
 
 }

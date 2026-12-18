@@ -41,7 +41,8 @@ import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.fixture.SessionJwtFixture;
 import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.TotpState;
+import io.opencelium.core.user.store.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -145,7 +146,7 @@ class TotpSetupEndpointTest {
 
 		assertThat(setup).hasStatusOk();
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret().owner()).isEqualTo(TenantId.SELF_HOST);
 		assertThat(plaintextOf(totp.secret())).as("the kept TOTP secret")
 			.isEqualTo(TotpFixture.secretBytes(LoginRequests.totpSecretOf(setup)));
@@ -165,7 +166,7 @@ class TotpSetupEndpointTest {
 		assertThat(second).as("the second setup").hasStatusOk();
 		assertThat(LoginRequests.totpSecretOf(second)).isNotEqualTo(LoginRequests.totpSecretOf(first));
 		UserDocument.Totp totp = totpOf("judy");
-		assertThat(totp.state()).isEqualTo(UserDocument.TotpState.SETUP);
+		assertThat(totp.state()).isEqualTo(TotpState.SETUP);
 		assertThat(totp.secret()).isNotEqualTo(firstSecret);
 		assertThat(plaintextOf(totp.secret())).as("the kept TOTP secret")
 			.isEqualTo(TotpFixture.secretBytes(LoginRequests.totpSecretOf(second)));

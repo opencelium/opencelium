@@ -44,7 +44,7 @@ import io.opencelium.core.testsupport.MutableClock;
 import io.opencelium.core.testsupport.fake.GatedSecretProvider;
 import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.store.UserDocument;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.data.mongodb.core.query.Criteria.where;

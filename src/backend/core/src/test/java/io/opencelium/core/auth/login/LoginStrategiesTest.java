@@ -1,6 +1,5 @@
 package io.opencelium.core.auth.login;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +24,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.user.LdapUser;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -47,10 +46,6 @@ class LoginStrategiesTest {
 
 	private static final String PASSWORD = "Alice-Password-1";
 
-	private static final String TENANT = TenantId.SELF_HOST.value();
-
-	private static final Instant CREATED_AT = Instant.parse("2026-12-01T10:00:00Z");
-
 	private final String passwordHash = PASSWORD_ENCODER.encode(PASSWORD);
 
 	private final UserDetailsService userLookup = name -> {
@@ -66,17 +61,17 @@ class LoginStrategiesTest {
 	/** The password of the local OpenCelium user {@code carol} of the cases. */
 	private final String localPassword = UUID.randomUUID().toString();
 
-	private final UserDocument carol = new UserDocument("carol-id", TENANT, "carol", "carol@example.com",
-			PASSWORD_ENCODER.encode(localPassword), Set.of(), false, CREATED_AT);
+	private final UserAccount carol = new UserAccount("carol-id", TenantId.SELF_HOST, "carol", "carol@example.com",
+			PASSWORD_ENCODER.encode(localPassword), Set.of(), false, true, null, null);
 
 	/** An LDAP OpenCelium user to which an admin gave a role. */
-	private final UserDocument jdoe = new UserDocument("jdoe-id", TENANT, "jdoe", "jdoe@example.com", null,
-			Set.of(Roles.ADMIN), false, CREATED_AT, List.of(), null,
-			new UserDocument.LdapLink("corp", "cn=jdoe,ou=people,dc=example,dc=com"));
+	private final UserAccount jdoe = new UserAccount("jdoe-id", TenantId.SELF_HOST, "jdoe", "jdoe@example.com", null,
+			Set.of(Roles.ADMIN), false, false, new UserAccount.LdapLink("corp", "cn=jdoe,ou=people,dc=example,dc=com"),
+			null);
 
-	private final UserDocument oidcUser = new UserDocument("oidc-id", TENANT, "kc-5d4c3b2a", null, null, Set.of(),
-			false, CREATED_AT,
-			List.of(new UserDocument.OidcLink("https://idp.example.com/realms/oc", "5d4c3b2a")));
+	/** An OpenCelium user with an OIDC link: it has no password, and it is not a local OpenCelium user. */
+	private final UserAccount oidcUser = new UserAccount("oidc-id", TenantId.SELF_HOST, "kc-5d4c3b2a", null, null,
+			Set.of(), false, false, null, null);
 
 	/** The OpenCelium user of {@link #jdoe}, as the LDAP login strategy gives it after a correct LDAP password. */
 	private final LdapUser jdoeOfTheLdapLogin = new LdapUser("jdoe-id", TenantId.SELF_HOST, "jdoe",
@@ -87,8 +82,8 @@ class LoginStrategiesTest {
 
 	/** The stored OpenCelium users of the cases, by username. */
 	private final UserDetailsService users = name -> {
-		Map<String, UserDocument> stored = Map.of("carol", carol, "jdoe", jdoe, "kc-5d4c3b2a", oidcUser);
-		UserDocument user = stored.get(name);
+		Map<String, UserAccount> stored = Map.of("carol", carol, "jdoe", jdoe, "kc-5d4c3b2a", oidcUser);
+		UserAccount user = stored.get(name);
 		if (user == null) {
 			throw new UsernameNotFoundException("No such user.");
 		}

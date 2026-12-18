@@ -9,7 +9,6 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.secret.SecretProvider;
-import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.session.AuthenticatedUser;
 import io.opencelium.core.auth.session.SessionService;
 import io.opencelium.core.config.DeploymentMode;
@@ -18,7 +17,7 @@ import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.OidcIdentity;
 import io.opencelium.core.user.OidcUserService;
-import io.opencelium.core.user.UserDocument;
+import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserLockedException;
 
 /**
@@ -155,7 +154,7 @@ class OidcLoginCompletion {
 		finally {
 			Arrays.fill(clientSecret, (byte) 0);
 		}
-		UserDocument user;
+		UserAccount user;
 		try {
 			user = provider.emailLink() ? users.findOrCreateByOidcLinkOrEmail(providerId, identity)
 					: users.findOrCreateByOidcLink(providerId, identity);
@@ -169,7 +168,7 @@ class OidcLoginCompletion {
 					"another OpenCelium user has the verified email of the login of the OIDC provider " + providerId
 							+ ".");
 		}
-		var authenticated = new AuthenticatedUser(user.id(), TenantId.of(user.tenantId()), user.roles());
+		var authenticated = new AuthenticatedUser(user.id(), user.tenantId(), user.roles());
 		return new OidcLoginOutcome.LoginCode(
 				sessions.startForLoginCode(authenticated, login.get().loginVerifierHash()));
 	}
