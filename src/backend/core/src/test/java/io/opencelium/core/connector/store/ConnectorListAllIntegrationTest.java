@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The rule "tenant admin" gives an OpenCelium user with the role {@code ADMIN} of a self-host installation the access
  * level {@code admin} on each connector of the tenant. The default admin of the setup has the role {@code ADMIN}. The
- * other OpenCelium users of the tests have no role.
+ * other OpenCelium users of the tests have the role {@code MEMBER}.
  * <p>
  * The list {@code GET /api/connectors?all=true} gives the tenant admin each connector of the tenant, of each owner and
  * also without an ACL entry, each entry with exactly the fields of a list entry: the username of its owner in
@@ -215,7 +215,10 @@ class ConnectorListAllIntegrationTest {
 			.hasStatusOk();
 	}
 
-	/** A new OpenCelium user without a role, logged in, with the username that the database holds and its invoker. */
+	/**
+	 * A new OpenCelium user with the role {@code MEMBER}, logged in, with the username that the database holds and its
+	 * invoker.
+	 */
 	private Owner anOwner() {
 		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		UserDocument stored = mongo.findById(user.userId(), UserDocument.class);

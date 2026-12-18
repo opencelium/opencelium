@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * which names each such key, and core deletes no invoker of the list, also no own invoker. 404 comes before 403: a
  * list with an invoker key without access and an invoker key with {@code view} gets 404 with
  * {@code invoker-not-found}, whose field {@code keys} names only the keys without access, and core deletes nothing. The
- * OpenCelium users of the tests have no role.
+ * OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

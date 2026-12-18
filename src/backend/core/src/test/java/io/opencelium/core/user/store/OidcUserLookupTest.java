@@ -28,6 +28,7 @@ import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -55,10 +56,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * OpenCelium user with the email of the ID token, compared without a difference between upper case and lower case.
  * That OpenCelium user gets the OIDC link, so that the next login of the account finds it by the OIDC link, and an OIDC
  * link that it has already stays. The default admin, which has the role ADMIN, is such an OpenCelium user too.</li>
- * <li>Else core makes a new OpenCelium user with the OIDC link, without a role and without a password. It gets the
- * email of the ID token only when the claim {@code email_verified} is true. Its username is the provider ID, a hyphen
- * and the subject when the ID token has no verified email, with a hyphen and a number when an OpenCelium user has that
- * username.</li>
+ * <li>Else core makes a new OpenCelium user with the OIDC link, with the role {@code MEMBER} and without a password. It
+ * gets the email of the ID token only when the claim {@code email_verified} is true. Its username is the provider ID, a
+ * hyphen and the subject when the ID token has no verified email, with a hyphen and a number when an OpenCelium user
+ * has that username.</li>
  * </ol>
  * A unique index refuses a second OpenCelium user with the OIDC link of another one, and it does not refuse OpenCelium
  * users without an OIDC link.
@@ -163,11 +164,12 @@ class OidcUserLookupTest {
 	}
 
 	@Test
-	void callbackGivesTheNewOpenCeliumUserNoRoleAndNoPasswordWhenCoreMakesIt() {
+	void callbackGivesTheNewOpenCeliumUserTheMemberRoleAndNoPasswordWhenCoreMakesIt() {
 		logIn("kc", newSubject());
 
 		Document user = theOnlyNewUser();
-		assertThat(user.getList("roles", String.class, List.of())).as("the roles of the new OpenCelium user").isEmpty();
+		assertThat(user.getList("roles", String.class, List.of())).as("the roles of the new OpenCelium user")
+			.containsExactly(Roles.MEMBER);
 		assertThat(user.get("passwordHash")).as("the password hash of the new OpenCelium user").isNull();
 	}
 

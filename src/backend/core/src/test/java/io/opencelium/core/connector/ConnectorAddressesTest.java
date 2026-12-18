@@ -60,7 +60,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The invoker of most tests has 1 operation with the URL {@code http://{host}/status}, the public items {@code host},
  * required, and {@code team}, and the protected item {@code apiKey}, required. Its change gives the operation the URL
  * {@code https://api.example.net/status}. The default admin of the setup has the role {@code ADMIN} and is the tenant
- * admin; the other OpenCelium users of the tests have no role.
+ * admin; the other OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

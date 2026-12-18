@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * longer has an access level on the invoker. Without an ACL entry, each other OpenCelium user gets the status code 404
  * and {@code connector-not-found}, the same response as for a connector key that no connector has, also with an access
  * level on the invoker of the connector. The default admin of the setup has the role {@code ADMIN} and is the tenant
- * admin; the other OpenCelium users of the tests have no role.
+ * admin; the other OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

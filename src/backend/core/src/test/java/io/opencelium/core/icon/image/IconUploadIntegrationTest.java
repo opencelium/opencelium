@@ -88,7 +88,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * OpenCelium user of another tenant.
  * <p>
  * The application runs on a random port, so that a body goes in chunks without a length; each other request goes
- * through MockMvc. Each test logs in its own new OpenCelium users without a role.
+ * through MockMvc. Each test logs in its own new OpenCelium users with the role {@code MEMBER}.
  */
 @MongoIntegrationTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc

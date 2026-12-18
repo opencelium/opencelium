@@ -54,7 +54,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  * invoker gives 204. A connector of another tenant does not count.
  * <p>
  * The invoker of the connectors is {@link InvokerFiles#connectorExample()}: a connector of it needs a value of the
- * protected item {@code apiKey}. The OpenCelium users of the tests have no role.
+ * protected item {@code apiKey}. The OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

@@ -124,6 +124,26 @@ class ApiDocsTest {
 	}
 
 	@Test
+	void theOpenApiDocumentNamesThePermissionRuleMemberOfEachMakeOfAnInvokerOrAConnector() {
+		JsonNode paths = document().path("paths");
+
+		for (String path : List.of("/api/invokers", "/api/connectors")) {
+			JsonNode make = paths.path(path).path("post");
+			List<String> rules = new ArrayList<>();
+			for (JsonNode requirement : make.path("security")) {
+				requirement.path("sessionJwt").forEach(rule -> rules.add(rule.asString()));
+			}
+
+			assertThat(rules).as("the permission rules of POST " + path).containsExactly("member");
+			assertThat(make.path("description").asString()).as("the description of POST " + path)
+				.contains("Permission rule: member.");
+			assertThat(make.path("responses").path("403").path("description").asString())
+				.as("the status code 403 of POST " + path)
+				.contains("access-denied");
+		}
+	}
+
+	@Test
 	void eachStatusCodeOfAnEndpointNamesItsErrorCodesAndHasTheErrorBody() {
 		JsonNode responses = document().path("paths").path("/api/auth").path("post").path("responses");
 

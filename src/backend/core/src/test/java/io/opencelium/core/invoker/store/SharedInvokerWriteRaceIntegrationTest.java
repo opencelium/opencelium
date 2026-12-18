@@ -48,7 +48,7 @@ import static org.mockito.Mockito.verify;
  * also needs the access level of the operation: an entry that another write lowers below {@code edit} or below
  * {@code delete} after the examination gives no write, and a change and a delete of 1 invoker get the status code 403
  * with {@code access-denied}. The tests make the other write without a timing race: the repository is the real one, and a spy changes the stored ACL entries at
- * the step of the request that the test names. The OpenCelium users of the tests have no role.
+ * the step of the request that the test names. The OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

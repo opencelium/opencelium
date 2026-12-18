@@ -70,8 +70,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>An OpenCelium user without an access level on the connector gets the response of a connector key that no
  * connector has, 404 and {@code connector-not-found}.</li>
  * </ul>
- * The status codes come in this order: 404 of the connector, then 428 and 412, then 400. The default admin of the
- * setup has the role {@code ADMIN} and is the tenant admin; the other OpenCelium users of the tests have no role.
+ * The status codes come in this order: 404 of the connector, then 428 and 412, then 400. The default admin of the setup
+ * has the role {@code ADMIN} and is the tenant admin; the other OpenCelium users of the tests have the role
+ * {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

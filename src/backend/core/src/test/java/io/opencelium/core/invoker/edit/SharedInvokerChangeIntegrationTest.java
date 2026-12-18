@@ -52,7 +52,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code view} gets the status code 403 with {@code access-denied} at each change endpoint, also with an old revision
  * number and without the header, and core changes nothing. An OpenCelium user without an access level gets the
  * response of an invoker key that no invoker has, also without the header, while another OpenCelium user has an ACL
- * entry. The OpenCelium users of the tests have no role.
+ * entry. The OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

@@ -15,7 +15,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Hand test:** 1. Start core with the LDAP hand-test kit. 2. Log in with a new LDAP account and make an invoker: expect 201. 3. Remove the roles of that OpenCelium user in the database, and log in again. 4. Make an invoker with the new session JWT: expect 403 `access-denied`.
 - **Size:** approximately 150 lines
 - **Depends on:** the refactoring of plan decision 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): give the short user list for the share screens
 - **Criteria:** US-09

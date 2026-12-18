@@ -29,6 +29,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -45,14 +46,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
- * A person logs in on the login endpoint with the username and the LDAP password of an LDAP account, and gets a
- * session JWT. At the first LDAP login of an LDAP account core makes an LDAP OpenCelium user without a role and without
- * a password, with the username and the email of the LDAP account, or without an email when the LDAP account has none.
- * A later LDAP login of the LDAP account finds that
- * OpenCelium user through its LDAP link, also with a name that the user search filter finds and that is no username of
- * an OpenCelium user. Core binds only with the DN of the LDAP link for an LDAP OpenCelium user, so an LDAP account with
- * another DN does not log in as that user. An OpenCelium user without an LDAP link gets only the local login strategy:
- * core sends no request to the LDAP directory.
+ * A person logs in on the login endpoint with the username and the LDAP password of an LDAP account, and gets a session
+ * JWT. At the first LDAP login of an LDAP account core makes an LDAP OpenCelium user with the role {@code MEMBER} and
+ * without a password, with the username and the email of the LDAP account, or without an email when the LDAP account
+ * has none. A later LDAP login of the LDAP account finds that OpenCelium user through its LDAP link, also with a name
+ * that the user search filter finds and that is no username of an OpenCelium user. Core binds only with the DN of the
+ * LDAP link for an LDAP OpenCelium user, so an LDAP account with another DN does not log in as that user. An OpenCelium
+ * user without an LDAP link gets only the local login strategy: core sends no request to the LDAP directory.
  * <p>
  * A wrong LDAP password, 0 or more than 1 LDAP account for the username, no LDAP configuration and an empty password
  * get the response of a wrong name or password; core sends no empty password to the LDAP directory. The username is a
@@ -143,7 +143,7 @@ class LdapLoginTest {
 		UserDocument user = theOnlyNewUser();
 		assertThat(user.username()).isEqualTo("jdoe");
 		assertThat(user.email()).isEqualTo("jdoe@example.com");
-		assertThat(user.roles()).as("the roles of the new OpenCelium user").isEmpty();
+		assertThat(user.roles()).as("the roles of the new OpenCelium user").containsExactly(Roles.MEMBER);
 		assertThat(user.passwordHash()).as("the password hash of the new OpenCelium user").isNull();
 		assertThat(user.locked()).as("the lock of the new OpenCelium user").isFalse();
 		assertThat(user.ldapLink()).as("the LDAP link of the new OpenCelium user").isNotNull();

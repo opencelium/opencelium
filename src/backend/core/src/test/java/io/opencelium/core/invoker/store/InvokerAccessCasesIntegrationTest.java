@@ -61,7 +61,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * and not each invoker of another owner. The cases write the ACL entries straight into the stored invoker, in the
  * stored form of the ACL entries, so that 1 case can hold each combination of entries. The cases share 1 database, and
  * an invoker of an earlier case with an entry for each OpenCelium user is in each later list, so a case examines only
- * the items of its 2 invokers. The OpenCelium users of the tests have no role.
+ * the items of its 2 invokers. The OpenCelium users of the tests have the role {@code MEMBER}.
  * <p>
  * At the start, core makes an index of the invokers on the tenant and the user IDs of the ACL entries, in this order
  * and not unique, so that the list finds the invokers with an entry for 1 OpenCelium user.

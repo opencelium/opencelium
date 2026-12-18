@@ -29,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -63,7 +64,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * only in upper case and lower case are in the order of the usernames of their owners.
  * <p>
  * A test gives each ACL entry through the share endpoint of the connector. The default admin of the setup has the role
- * {@code ADMIN} and is the tenant admin; the other OpenCelium users of the tests have no role.
+ * {@code ADMIN} and is the tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -402,10 +403,13 @@ class ConnectorListTest {
 		return new Owner(user.sessionJwt(), usernameOf(user), uploadTheConnectorInvoker(user.sessionJwt()));
 	}
 
-	/** A new OpenCelium user with the username, stored now and logged in, with its connector invoker. */
+	/**
+	 * A new OpenCelium user with the username and the role {@code MEMBER}, stored now and logged in, with its connector
+	 * invoker.
+	 */
 	private Owner anOwnerNamed(String username) {
 		String password = "Pw-" + UUID.randomUUID();
-		UserFixture.aUser(username, password).storeIn(tenantRunner, documents);
+		UserFixture.aUser(username, password).withRoles(Roles.MEMBER).storeIn(tenantRunner, documents);
 		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
 		assertThat(login).as("the login of the user %s", username).hasStatusOk();
 		String sessionJwt = LoginRequests.sessionJwtOf(login);
@@ -418,7 +422,7 @@ class ConnectorListTest {
 		return new Owner(sessionJwt, SetupContext.DEFAULT_ADMIN_USERNAME, uploadTheConnectorInvoker(sessionJwt));
 	}
 
-	/** A new OpenCelium user without a connector and without a role, logged in, with its username. */
+	/** A new OpenCelium user without a connector and with the role {@code MEMBER}, logged in, with its username. */
 	private Lister aLister() {
 		LoggedInUser user = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
 		return new Lister(user.sessionJwt(), usernameOf(user));

@@ -15,6 +15,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.setup.steps.SetupContext;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -36,10 +37,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 /**
  * After a correct LDAP login core finds the OpenCelium user of the LDAP account in the current tenant: the OpenCelium
  * user with the LDAP link of the directory ID and the DN of the LDAP account. Else core makes a new OpenCelium user
- * with that LDAP link, without a role, without a password and not locked. It gets its username from the username
- * attribute and its email from the email attribute of the LDAP account, the email in lower case. A DN that differs
- * only in upper case and lower case and in the spaces around {@code ,} and {@code =} is the same DN. The same DN with
- * another directory ID is the LDAP account of another LDAP directory. An LDAP account without an email gives an
+ * with that LDAP link, with the role {@code MEMBER}, without a password and not locked. It gets its username from the
+ * username attribute and its email from the email attribute of the LDAP account, the email in lower case. A DN that
+ * differs only in upper case and lower case and in the spaces around {@code ,} and {@code =} is the same DN. The same
+ * DN with another directory ID is the LDAP account of another LDAP directory. An LDAP account without an email gives an
  * OpenCelium user without an email. A later LDAP login does not change the username or the email of the OpenCelium
  * user. The lookup gives the OpenCelium user as the login starts its session; the cases read the other fields in the
  * stored user document, and find a user through a second lookup and the number of users, not through the stored text
@@ -90,18 +91,18 @@ class LdapUserLookupTest {
 	}
 
 	@Test
-	void findOrCreateByLdapLinkMakesAnOpenCeliumUserWithTheLdapLinkWithoutARoleOrAPasswordWhenNoUserHasTheLink() {
+	void findOrCreateByLdapLinkMakesAnOpenCeliumUserWithTheLdapLinkTheMemberRoleAndNoPasswordWhenNoUserHasTheLink() {
 		LdapUser user = findOrCreate(new LdapIdentity(CORP, JDOE_DN, "jdoe", "JDoe@Example.COM"));
 
 		assertThat(user.id()).as("the ID of the stored OpenCelium user").isNotBlank();
 		assertThat(user.tenantId()).isEqualTo(TenantId.SELF_HOST);
 		assertThat(user.username()).isEqualTo("jdoe");
-		assertThat(user.roles()).as("the roles of the new OpenCelium user").isEmpty();
+		assertThat(user.roles()).as("the roles of the new OpenCelium user").containsExactly(Roles.MEMBER);
 		UserDocument stored = storedUser(user.id());
 		assertThat(stored.tenantId()).isEqualTo(TenantId.SELF_HOST.value());
 		assertThat(stored.username()).isEqualTo("jdoe");
 		assertThat(stored.email()).isEqualTo("jdoe@example.com");
-		assertThat(stored.roles()).as("the stored roles").isEmpty();
+		assertThat(stored.roles()).as("the stored roles").containsExactly(Roles.MEMBER);
 		assertThat(stored.passwordHash()).as("the stored password hash").isNull();
 		assertThat(stored.locked()).as("the stored lock").isFalse();
 		assertThat(stored.ldapLink()).as("the stored LDAP link").isNotNull();

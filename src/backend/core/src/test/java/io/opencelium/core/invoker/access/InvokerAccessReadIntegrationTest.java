@@ -33,11 +33,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * An OpenCelium user with the access level {@code admin} reads the owner and the ACL entries of an invoker with
- * {@code GET /api/invokers/{key}/access}. The owner has {@code admin} without a role. The response has the status code
- * 200 and only the fields {@code owner}, with the username of the owner, and {@code entries}, which is empty for an
- * invoker without ACL entries. An OpenCelium user of the same tenant without access gets the response of an invoker
- * key that no invoker has, the status code 404 with the error {@code invoker-not-found}, so that the response does not
- * show that the invoker exists. The 2 OpenCelium users of the tests have no role.
+ * {@code GET /api/invokers/{key}/access}. The owner has {@code admin} without the role {@code ADMIN}. The response has
+ * the status code 200 and only the fields {@code owner}, with the username of the owner, and {@code entries}, which is
+ * empty for an invoker without ACL entries. An OpenCelium user of the same tenant without access gets the response of
+ * an invoker key that no invoker has, the status code 404 with the error {@code invoker-not-found}, so that the
+ * response does not show that the invoker exists. The 2 OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
