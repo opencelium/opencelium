@@ -16,6 +16,7 @@ import java.util.stream.Stream;
 import com.mongodb.client.result.DeleteResult;
 import com.mongodb.client.result.UpdateResult;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,6 +50,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
+import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
 import io.opencelium.core.user.store.UserDocument;
 
@@ -80,7 +82,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * value {@code null}. A body that is not 1 JSON object, a lock state that is not a JSON boolean, and a body of more than
  * 8 KiB get 400 {@code bad-request}; a body of exactly 8 KiB is read. A refusal changes nothing.
  * <p>
- * A changed role applies to the session JWT of the OpenCelium user at the next refresh. The requests of an admin read
+ * A lock ends each open TOTP login of the OpenCelium user: the TOTP challenge of a login before the lock gets 401
+ * {@code totp-challenge-ended} also with a correct TOTP code, and starts no session. A changed role applies to the
+ * session JWT of the OpenCelium user at the next refresh. The requests of an admin read
  * the sender from the database, so for them a removed role {@code ADMIN} and a lock apply at once. The change needs the
  * rule "tenant admin" with the stored sender: a sender with the role {@code MEMBER} only, and a sender whose stored user
  * was locked or lost the role {@code ADMIN} after its login, get 403 {@code access-denied}; a sender that the database
@@ -121,6 +125,16 @@ class UserChangeIntegrationTest {
 	private static final String BAD_REQUEST = "bad-request";
 
 	private static final String USER_LOCKED = "user-locked";
+
+	private static final String TOTP_CHALLENGE_ENDED = "totp-challenge-ended";
+
+	private static final String SESSIONS = "sessions";
+
+	/** The field of the session record with the user ID of the OpenCelium user of the session. */
+	private static final String SESSION_USER_ID = "userId";
+
+	/** A time step of the TOTP codes. */
+	private static final long TIME_STEP_SECONDS = 30;
 
 	/** The largest body of a change, in bytes. */
 	private static final int MAX_BODY_BYTES = 8 * 1024;
@@ -318,6 +332,32 @@ class UserChangeIntegrationTest {
 		assertThat(storedUser(user).locked()).as("the stored lock state").isTrue();
 		LoginRequests.assertProblem(LoginRequests.logIn(mvc, user.username(), user.password()), HttpStatus.FORBIDDEN,
 				USER_LOCKED);
+	}
+
+	/**
+	 * The TOTP code of the case is the code of the time step after the one of the confirmation: core did not accept it
+	 * yet, and it is in the window of core also when the test crosses the end of a time step. After an unlock, the TOTP
+	 * login of a new login accepts it, so the refused TOTP login fails only because its TOTP challenge ended.
+	 */
+	@Test
+	void changeEndsEachOpenTotpLoginOfTheUserWhenTheChangeLocksTheUser() {
+		LoggedInUser admin = logInANewAdmin();
+		Account user = storeAccount("tia", newEmail(), Roles.MEMBER);
+		String totpSecret = LoginRequests.turnOnTotpAndKeepTheSecret(mvc, logIn(user).sessionJwt(), Instant.now());
+		String totpCode = TotpFixture.code(totpSecret, Instant.now().plusSeconds(TIME_STEP_SECONDS));
+		String totpChallenge = totpChallengeOfALogin(user);
+		assertThat(sessionsOf(user)).as("the session records of the user before the lock").isPositive();
+
+		MvcTestResult change = change(admin, user, fields(LOCKED, true));
+
+		assertThat(change).hasStatusOk();
+		LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, totpChallenge, totpCode), HttpStatus.UNAUTHORIZED,
+				TOTP_CHALLENGE_ENDED);
+		assertThat(sessionsOf(user)).as("the session records of the user after the lock").isZero();
+		assertThat(change(admin, user, fields(LOCKED, false))).as("the unlock of the user").hasStatusOk();
+		assertThat(LoginRequests.totpLogin(mvc, totpChallengeOfALogin(user), totpCode))
+			.as("the TOTP login of a login after the unlock with the same TOTP code")
+			.hasStatusOk();
 	}
 
 	@Test
@@ -784,6 +824,18 @@ class UserChangeIntegrationTest {
 		assertThat(after.email()).as("the stored email").isEqualTo(before.email());
 		assertThat(after.roles()).as("the stored roles").isEqualTo(before.roles());
 		assertThat(after.locked()).as("the stored lock state").isEqualTo(before.locked());
+	}
+
+	/** The number of the session records of the OpenCelium user. */
+	private long sessionsOf(Account user) {
+		return mongo.getCollection(SESSIONS).countDocuments(new Document(SESSION_USER_ID, user.id()));
+	}
+
+	/** The TOTP challenge of a login of the OpenCelium user with TOTP on and its password. */
+	private String totpChallengeOfALogin(Account user) {
+		MvcTestResult login = LoginRequests.logIn(mvc, user.username(), user.password());
+		assertThat(login).as("the login of the user %s with the password", user.id()).hasStatusOk();
+		return LoginRequests.totpChallengeOf(login);
 	}
 
 	/** The item of the OpenCelium user in the list of the OpenCelium users that the admin reads. */

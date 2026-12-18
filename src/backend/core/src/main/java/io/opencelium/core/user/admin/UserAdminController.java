@@ -17,6 +17,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -51,6 +52,11 @@ import io.opencelium.core.user.store.ManagedUser;
  * The change takes the user ID in the path and the JSON body of {@link ChangeCommand}, and gives the status code 200
  * and the user data of the OpenCelium user with the new values.
  * <p>
+ * The reset of a password takes the user ID in the path and no body. It gives the status code 200 and a body with the
+ * generated password in the only field {@code password}, with the header {@code Cache-Control: no-store}. As in the
+ * make, {@link PasswordSerializer} zeroes the password after Jackson wrote it. The reset of the TOTP data takes the user
+ * ID in the path and gives the status code 204 without a body, also for an OpenCelium user without TOTP data.
+ * <p>
  * The make and the change read their body themselves, and not as a request body of Spring MVC: Spring MVC reads such a
  * body before the method security examines the rule. Thus a sender without the permission gets its answer before core
  * reads a byte of the body, and core reads at most {@value #MAX_BODY_BYTES} bytes of it.
@@ -61,9 +67,9 @@ import io.opencelium.core.user.store.ManagedUser;
 @RestController
 @StoredTenantAdminOnly
 @Tag(name = "User management", description = "The management of the OpenCelium users of the tenant by an admin: the"
-		+ " list, the make of a local OpenCelium user, and the change of the email, the roles and the lock state. Each"
-		+ " request needs the permission rule tenant admin with the stored sender: core reads the lock state and the"
-		+ " roles of the sender from the database for each request.")
+		+ " list, the make of a local OpenCelium user, the change of the email, the roles and the lock state, and the"
+		+ " reset of the password and of the TOTP data. Each request needs the permission rule tenant admin with the"
+		+ " stored sender: core reads the lock state and the roles of the sender from the database for each request.")
 class UserAdminController {
 
 	static final String PATH = ApiPath.PREFIX + "/users";
@@ -198,6 +204,69 @@ class UserAdminController {
 		};
 	}
 
+	@PostMapping(PATH + "/{id}/password-reset")
+	@Operation(summary = "Reset the password of an OpenCelium user",
+			description = "Replaces the password of a local OpenCelium user with a generated password of 20 characters:"
+					+ " the letters A to Z and a to z, and the digits. A local OpenCelium user has a password in core and"
+					+ " no link to an LDAP directory or to an IdP. Core keeps only the hash of the password, so the"
+					+ " response shows the password 1 time, in the only field password, and no other response shows it."
+					+ " The response has the header Cache-Control: no-store. The OpenCelium user logs in with the new"
+					+ " password and no more with the old one. The reset ends the refresh of each session of the"
+					+ " OpenCelium user: the refresh token of such a session gets the error session-ended. It also ends"
+					+ " each open TOTP login: a TOTP challenge that the old password gave completes no login. The session"
+					+ " JWT of the OpenCelium user stays valid until it expires. The reset changes no other"
+					+ " field: the email, the roles, the lock state and the TOTP data stay, so a locked OpenCelium user"
+					+ " stays locked, and a login of an OpenCelium user with TOTP on still gives a TOTP challenge. The"
+					+ " request has no body. When the sessions do not end, the new password stays, the response is"
+					+ " not successful and shows no password, and the admin resets the password again. Core writes 1"
+					+ " line at the level INFO to the application log for each reset; it names the admin and the"
+					+ " OpenCelium user by user ID, and it holds no username, no email and no password."
+					+ SENDER_NOT_STORED)
+	@ApiResponse(responseCode = "200", description = "The generated password of the OpenCelium user. The response has"
+			+ " the header Cache-Control: no-store.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = PasswordItem.class)))
+	@ApiResponse(responseCode = "404", description = "user-not-found: the tenant has no OpenCelium user with the user"
+			+ " ID, also when the text is no user ID. An OpenCelium user of another tenant is such a user. Core"
+			+ " changes nothing.")
+	@ApiResponse(responseCode = "409", description = "not-local-user: the OpenCelium user has a link to an LDAP"
+			+ " directory or to an IdP, also with a password, or it has no password in core, so it logs in there. Core"
+			+ " changes nothing and ends no session.")
+	ResponseEntity<?> resetPassword(
+			@Parameter(description = "The user ID of the OpenCelium user whose password is reset.") @PathVariable String id,
+			@Parameter(hidden = true) Authentication sender) {
+		return switch (users.resetPassword(sender.getName(), id)) {
+			case PasswordResetResult.Reset reset -> ResponseEntity.ok()
+				.cacheControl(CacheControl.noStore())
+				.body(new PasswordItem(reset.password()));
+			case PasswordResetResult.NotFound _ -> UserAdminError.USER_NOT_FOUND.response();
+			case PasswordResetResult.NotLocalUser _ -> UserAdminError.NOT_LOCAL_USER.response();
+		};
+	}
+
+	@DeleteMapping(PATH + "/{id}/totp")
+	@Operation(summary = "Reset the TOTP data of an OpenCelium user",
+			description = "Removes the TOTP data of an OpenCelium user: the data of TOTP on and the data of a TOTP setup"
+					+ " that the OpenCelium user did not confirm. Core then deletes the secret of the TOTP secret and the"
+					+ " secret of each recovery code of these data. The next local login of the OpenCelium user needs"
+					+ " only the password, and the OpenCelium user can start a new TOTP setup. The reset changes no"
+					+ " other field and ends no session. An OpenCelium user without TOTP data, also one with a link to an"
+					+ " LDAP directory or to an IdP, gets the status code 204 and nothing changes. Core writes 1 line at"
+					+ " the level INFO to the application log for each removal of TOTP data; it names the admin and the"
+					+ " OpenCelium user by user ID, and it holds no username and no email. It writes no line when there"
+					+ " were no TOTP data." + SENDER_NOT_STORED)
+	@ApiResponse(responseCode = "204", description = "The OpenCelium user has no TOTP data any more: core removed them,"
+			+ " or the OpenCelium user had none.")
+	@ApiResponse(responseCode = "404", description = "user-not-found: the tenant has no OpenCelium user with the user"
+			+ " ID, also when the text is no user ID. An OpenCelium user of another tenant is such a user. Core"
+			+ " changes nothing.")
+	ResponseEntity<?> resetTotp(
+			@Parameter(description = "The user ID of the OpenCelium user whose TOTP data are reset.") @PathVariable String id,
+			@Parameter(hidden = true) Authentication sender) {
+		return users.resetTotp(sender.getName(), id) ? ResponseEntity.noContent().build()
+				: UserAdminError.USER_NOT_FOUND.response();
+	}
+
 	/**
 	 * @return the command that the body gives; {@code null} when the body is not 1 JSON object, or is larger than the
 	 *         limit. The error text of the JSON reader can quote a value of the body, so nothing of it leaves here.
@@ -312,6 +381,25 @@ class UserAdminController {
 		@Override
 		public String toString() {
 			return "MadeUserItem[id=" + id + "]";
+		}
+
+	}
+
+	/**
+	 * The JSON form of the response of the reset of a password: the generated password only.
+	 *
+	 * @param password the generated password, which {@link PasswordSerializer} writes as a JSON text and then zeroes
+	 */
+	@Schema(name = "PasswordItem", description = "The generated password of an OpenCelium user after the reset of its"
+			+ " password.")
+	record PasswordItem(@Schema(description = "The generated password of 20 characters: the letters A to Z and a to z,"
+			+ " and the digits. No other response shows it.", implementation = String.class)
+	@JsonSerialize(using = PasswordSerializer.class) GeneratedPassword password) {
+
+		/** Without the password: Spring writes a body to the log at the level DEBUG. */
+		@Override
+		public String toString() {
+			return "PasswordItem[****]";
 		}
 
 	}

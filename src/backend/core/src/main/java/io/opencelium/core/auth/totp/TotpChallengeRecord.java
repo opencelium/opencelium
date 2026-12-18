@@ -26,6 +26,8 @@ record TotpChallengeRecord(@Id String id, String tenantId, String challengeHash,
 
 	static final String CHALLENGE_HASH = "challengeHash";
 
+	static final String USER_ID = "userId";
+
 	static final String EXPIRES_AT = "expiresAt";
 
 	/** The time from the correct password to the end of the TOTP challenge; a fixed value of the code. */

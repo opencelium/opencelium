@@ -70,6 +70,17 @@ public final class TotpChallenges {
 		return records.deleteByHash(challenge.challengeHash());
 	}
 
+	/**
+	 * Ends each open TOTP challenge of the user of the current tenant: deletes their challenge records. The login with a
+	 * TOTP challenge of such a record then gets the refusal for an unknown TOTP challenge, also when its code is correct.
+	 * A user without a TOTP challenge is no error.
+	 *
+	 * @param userId the ID of the OpenCelium user
+	 */
+	void endAllOfUser(String userId) {
+		records.deleteAllOfUser(userId);
+	}
+
 	/** The SHA-256 hash of the UTF-8 bytes of the TOTP challenge in the base64url form without padding. */
 	private static String hashOf(String totpChallenge) {
 		try {
