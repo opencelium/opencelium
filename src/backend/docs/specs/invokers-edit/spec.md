@@ -25,7 +25,7 @@ Each endpoint of this feature reads and writes only the invokers of the current 
 
 **The make.** A **make** is a request `POST /api/invokers` with the media type `application/json`. Its body is the JSON form of an invoker. The upload of the invokers spec keeps the other media types.
 
-- Each OpenCelium user can send a make, the same as an upload.
+- An OpenCelium user with the role `MEMBER` or `ADMIN` can send a make, the same as an upload.
 - Core makes a new invoker with a new invoker key. The sender is the owner. The invoker has no ACL entries and no icon.
 - Core does not use the fields `key`, `owner`, `icon` and the field `body` of each request. A change of the full invoker has the same rule. Thus the response of `GET /api/invokers/{key}` with a new name gives a copy of an invoker.
 - The make gets the check of a change, the limit `invokers.max-size-mb` of a change, and the status code 409 for a name in use. Core adds no number to the name at a make.
@@ -147,5 +147,5 @@ The invoker key, the owner and the invoker name depend on the new decision of th
 A new decision is necessary for the revision number. The architect agent drafts it.
 
 ## Open questions
-1. Which RBAC role do the endpoints of this feature need? Assumption until the answer comes: none, a session JWT is sufficient (assumption).
+1. Which RBAC role do the endpoints of this feature need? The make needs the role `MEMBER` or `ADMIN`. Assumption until the answer comes: each other endpoint needs none, and a session JWT is sufficient (assumption).
 2. Must a delete examine the revision number? Assumption until the answer comes: no, a delete examines no header `If-Match` (assumption).

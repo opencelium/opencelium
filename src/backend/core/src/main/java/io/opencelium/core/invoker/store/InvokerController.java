@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.MemberOnly;
 import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
@@ -62,7 +63,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * The endpoints of the invokers of an OpenCelium user. Each endpoint makes 1 call of {@link InvokerService}, which holds
- * the rules, and changes the result into a response. A session JWT is sufficient.
+ * the rules, and changes the result into a response. A session JWT is sufficient, except for the upload and the make:
+ * they need the permission rule "member", which an OpenCelium user with the role {@code MEMBER} or the role
+ * {@code ADMIN} passes. An OpenCelium user without a role gets the status code 403 and the error
+ * {@code access-denied}, and core keeps no invoker. This includes an upload with the query parameter
+ * {@code replace}, which can make an invoker.
  * <p>
  * The upload takes a multipart request with XML files or with 1 ZIP file of invoker files. Its response has 1 item for
  * each invoker file, in the order of the request or of the entries of the ZIP file, and the file name of an item of a
@@ -152,8 +157,10 @@ class InvokerController {
 	 * can hold one: the log line holds only the class of the exception. The invokers of the files before the error stay.
 	 * <p>
 	 * A request with the media type JSON goes to {@link #make} instead, and each other request comes here. The OpenAPI
-	 * document has 1 operation for a method and a path, so this operation describes the make too.
+	 * document has 1 operation for a method and a path, so this operation describes the make too, and its permission
+	 * rule is the rule of both methods.
 	 */
+	@MemberOnly
 	@PostMapping(PATH)
 	@Operation(summary = "Upload invoker files or make an invoker",
 			description = "An upload is a multipart request with 1 to " + InvokerConfig.MAX_UPLOAD_FILES + " XML"
@@ -226,6 +233,7 @@ class InvokerController {
 	 * error response {@code make-failed}. The log line and the response name no value of the body, because the text of
 	 * an exception can hold one: the log line holds only the class of the exception.
 	 */
+	@MemberOnly
 	@PostMapping(path = PATH, consumes = MediaType.APPLICATION_JSON_VALUE)
 	@Hidden
 	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal, InputStream body) {

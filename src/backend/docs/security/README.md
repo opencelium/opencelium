@@ -94,7 +94,7 @@ sequenceDiagram
         L-->>BE: Exactly 1 LDAP account (DN, username, email)
         BE->>L: LDAP bind with the DN of the LDAP account + LDAP password
         L-->>BE: Bind accepted
-        Note over BE: Find the user with the LDAP link of the DN<br/>If no user has the LDAP link, make an LDAP OpenCelium user<br/>without a role and without a password
+        Note over BE: Find the user with the LDAP link of the DN<br/>If no user has the LDAP link, make an LDAP OpenCelium user<br/>with the role MEMBER and without a password
     else LDAP OpenCelium user
         BE->>L: LDAP bind with the DN of the LDAP link + LDAP password (no search)
         L-->>BE: Bind accepted

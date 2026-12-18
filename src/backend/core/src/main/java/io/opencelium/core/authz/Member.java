@@ -12,7 +12,7 @@ final class Member {
 
 	/** @return {@code true} when the login of the request passes the rule */
 	public boolean check(Authentication authentication) {
-		throw new UnsupportedOperationException("The rule member is not implemented yet.");
+		return Roles.hasRole(authentication, Roles.MEMBER) || Roles.hasRole(authentication, Roles.ADMIN);
 	}
 
 }

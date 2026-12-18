@@ -85,9 +85,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - Other data of a person, for example the name, the phone number and the language.
 
 ## Decisions that apply
-Decisions 7, 10, 13, 15, 16, 18, 19, 21, 22, 23, 27, 34, 35, 36, 41, 42, 46 and 51 of the architecture document.
-
-A new decision is necessary for the 2 roles and their permissions. It closes a part of the open decision "ACL detailed design": the roles other than `ADMIN` and the RBAC table. The architect agent drafts it.
+Decisions 7, 10, 13, 15, 16, 18, 19, 21, 22, 23, 27, 34, 35, 36, 41, 42, 46, 51 and 55 of the architecture document.
 
 A new decision is necessary for the end of each session of 1 OpenCelium user, at a lock and at a password change. It also gives the rule for the stored sender of a request of an admin, which changes a clause of decision 18. The architect agent drafts it.
 

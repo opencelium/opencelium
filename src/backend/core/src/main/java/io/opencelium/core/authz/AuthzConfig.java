@@ -24,6 +24,9 @@ class AuthzConfig {
 	/** The name of the bean of {@link TenantAdmin}; the expression of {@link TenantAdminOnly} uses it. */
 	static final String TENANT_ADMIN = "tenantAdmin";
 
+	/** The name of the bean of {@link Member}; the expression of {@link MemberOnly} uses it. */
+	static final String MEMBER = "member";
+
 	@Bean(INSTALLATION_ADMIN)
 	InstallationAdmin installationAdmin(OpenCeliumProperties properties) {
 		return new InstallationAdmin(properties.deploymentMode());
@@ -32,6 +35,11 @@ class AuthzConfig {
 	@Bean(TENANT_ADMIN)
 	TenantAdmin tenantAdmin(OpenCeliumProperties properties) {
 		return new TenantAdmin(properties.deploymentMode());
+	}
+
+	@Bean(MEMBER)
+	Member member() {
+		return new Member();
 	}
 
 	/** The permission rule of each endpoint in the OpenAPI document, only when the API documentation is on. */
