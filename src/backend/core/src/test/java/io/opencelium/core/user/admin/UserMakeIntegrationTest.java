@@ -90,11 +90,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * for a body without a username or with the username {@code null}, {@code outside-limits} for a username with no
  * character or with more than 100, {@code whitespace} and {@code control-character} for a username with such a
  * character, {@code unknown-role} for a role that core does not have, and {@code wrong-form} for an email that does not
- * have the form of an email, also an empty or a blank email.
+ * have the form of an email, also an empty or a blank email. A body that is not 1 JSON object, also {@code []} and
+ * {@code null}, and a body of more than 8 KiB get 400 {@code bad-request}, and core makes no user; a body of exactly
+ * 8 KiB is read.
  * <p>
  * The make needs the rule "tenant admin" with the stored sender: a sender with the role {@code MEMBER} only, and a
  * sender whose stored user was locked after its login, get 403 {@code access-denied}; a sender that the database does
- * not hold any more gets 401 without a body. None of them makes a user.
+ * not hold any more gets 401 without a body. None of them makes a user. The permission comes before the read of the
+ * body, so a sender with the role {@code MEMBER} only gets 403 also with a body of more than 8 KiB.
  * <p>
  * Each body has a username and an email that no other case uses, unless the case names a value in use. Each case
  * starts with the default admin as the only OpenCelium user, and logs in its own admin. An OpenCelium
@@ -126,6 +129,11 @@ class UserMakeIntegrationTest {
 	private static final String EMAIL_TAKEN = "email-taken";
 
 	private static final String INVALID_USER = "invalid-user";
+
+	private static final String BAD_REQUEST = "bad-request";
+
+	/** The largest body of a make, in bytes. */
+	private static final int MAX_BODY_BYTES = 8 * 1024;
 
 	/** The field of an item of {@code errors} that names the field of the body. */
 	private static final String ERROR_FIELD = "field";
@@ -305,9 +313,9 @@ class UserMakeIntegrationTest {
 		MvcTestResult make = make(admin, newUsername("ola"), newEmail());
 
 		assertThat(make).hasStatus(HttpStatus.CREATED);
-		assertThat(make).headers()
-			.hasHeaderSatisfying(HttpHeaders.CACHE_CONTROL,
-					values -> assertThat(String.join(",", values)).as("the header Cache-Control").contains("no-store"));
+		assertThat(make.getResponse().getHeaders(HttpHeaders.CACHE_CONTROL)).as("the header Cache-Control")
+			.singleElement()
+			.isEqualTo("no-store");
 	}
 
 	@Test
@@ -511,6 +519,54 @@ class UserMakeIntegrationTest {
 			.isEmpty();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "username=anna", "{\"username\": \"anna\"", "[]", "null" })
+	void makeGivesStatus400BadRequestAndMakesNoUserWhenTheBodyIsNotAJsonObject(String body) {
+		LoggedInUser admin = logInANewAdmin();
+		long usersBefore = mongo.count(new Query(), UserDocument.class);
+
+		MvcTestResult make = make(admin, body);
+
+		assertRefusedWithoutAPassword(make, HttpStatus.BAD_REQUEST, BAD_REQUEST);
+		assertThat(mongo.count(new Query(), UserDocument.class)).as("the number of users").isEqualTo(usersBefore);
+	}
+
+	@Test
+	void makeGivesStatus400BadRequestAndMakesNoUserWhenTheBodyHasMoreThan8KiB() {
+		LoggedInUser admin = logInANewAdmin();
+		String username = newUsername("zed");
+
+		MvcTestResult make = make(admin, paddedTo(UserRequests.makeBody(username, newEmail()), MAX_BODY_BYTES + 1));
+
+		assertRefusedWithoutAPassword(make, HttpStatus.BAD_REQUEST, BAD_REQUEST);
+		assertThat(storedUsersWith(STORED_USERNAME, username)).as("the users with the username of the body")
+			.isEmpty();
+	}
+
+	@Test
+	void makeGivesStatus201WhenTheBodyHasExactly8KiB() {
+		LoggedInUser admin = logInANewAdmin();
+		String username = newUsername("zoe");
+
+		MvcTestResult make = make(admin, paddedTo(UserRequests.makeBody(username, newEmail()), MAX_BODY_BYTES));
+
+		assertThat(make).hasStatus(HttpStatus.CREATED);
+		assertThat(storedUsersWith(STORED_USERNAME, username)).as("the users with the username of the body")
+			.hasSize(1);
+	}
+
+	@Test
+	void makeGivesStatus403AccessDeniedAndMakesNoUserWhenTheSenderHasTheRoleMemberOnlyAndTheBodyHasMoreThan8KiB() {
+		LoggedInUser member = logInANewUser(newUsername("member"), Roles.MEMBER);
+		String username = newUsername("zia");
+
+		MvcTestResult make = make(member, paddedTo(UserRequests.makeBody(username, newEmail()), MAX_BODY_BYTES + 1));
+
+		assertRefusedWithoutAPassword(make, HttpStatus.FORBIDDEN, ACCESS_DENIED);
+		assertThat(storedUsersWith(STORED_USERNAME, username)).as("the users with the username of the body")
+			.isEmpty();
+	}
+
 	@Test
 	void makeGivesStatus403AccessDeniedAndMakesNoUserWhenTheSenderHasTheRoleMemberOnly() {
 		LoggedInUser member = logInANewUser(newUsername("member"), Roles.MEMBER);
@@ -590,6 +646,18 @@ class UserMakeIntegrationTest {
 			fields.put(ROLES, roles);
 		}
 		return UserRequests.jsonBody(fields);
+	}
+
+	/**
+	 * The JSON object with spaces before its last brace, so that its UTF-8 form has exactly the number of bytes. The
+	 * spaces keep the JSON valid, so that only the size can refuse the body.
+	 *
+	 * @param json a JSON object of ASCII characters that ends with its last brace
+	 */
+	private static String paddedTo(String json, int bytes) {
+		assertThat(json).as("a JSON object of ASCII characters").endsWith("}").matches("\\p{ASCII}*");
+		assertThat(json.length()).as("the length of the JSON object").isLessThanOrEqualTo(bytes);
+		return json.substring(0, json.length() - 1) + " ".repeat(bytes - json.length()) + "}";
 	}
 
 	/** The response and the stored user have exactly the roles; no role for an empty list. */

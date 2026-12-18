@@ -1,5 +1,7 @@
 package io.opencelium.core.authz;
 
+import java.util.Set;
+
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 
@@ -15,6 +17,9 @@ public final class Roles {
 
 	/** The role of an OpenCelium user who makes invokers, connectors and workflows. */
 	public static final String MEMBER = "MEMBER";
+
+	/** Each role that core has, as a fixed list: no API adds a role. */
+	public static final Set<String> ALL = Set.of(ADMIN, MEMBER);
 
 	/** The prefix of the authority of a role, as the role checks of Spring Security expect it. */
 	private static final String AUTHORITY_PREFIX = "ROLE_";

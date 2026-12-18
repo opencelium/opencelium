@@ -17,6 +17,7 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.core.authz.StoredSender;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.user.TotpBlock;
 import io.opencelium.core.user.TotpState;
@@ -338,6 +339,29 @@ class UserRepository {
 			ids.add(fields.get(UserDocument.ID).toString());
 		}
 		return ids;
+	}
+
+	/** Each user of the current tenant, in no defined order. */
+	List<UserDocument> findAll() {
+		return documents.find(UserDocument.class, new Criteria());
+	}
+
+	/**
+	 * Reads only the lock state and the roles of the user with this ID, so that the other fields of the user, for example
+	 * the password hash, stay in the database. A request of an admin reads them, so the read is small. The database
+	 * compares an ID that is no valid ID of the database as a text, so it finds no user for it and raises no error.
+	 *
+	 * @return the lock state and the roles of the user; nothing when the current tenant has no user with this ID
+	 */
+	Optional<StoredSender> findStoredSender(String id) {
+		List<Document> found = documents.findFields(UserDocument.class, where(UserDocument.ID).is(id), Sort.unsorted(),
+				UserDocument.LOCKED, UserDocument.ROLES);
+		if (found.isEmpty()) {
+			return Optional.empty();
+		}
+		Document fields = found.get(0);
+		return Optional.of(new StoredSender(fields.getBoolean(UserDocument.LOCKED, false),
+				Set.copyOf(fields.getList(UserDocument.ROLES, String.class, List.of()))));
 	}
 
 	boolean existsWithRole(String role) {

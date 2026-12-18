@@ -14,14 +14,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Criteria:** US-09. **Status:** done
 
 ## Task 3: feat(core): list and make OpenCelium users as an admin
-- **Criteria:** US-03, US-04
-- **Read:** plan: Interfaces and contracts, decisions 1, 4, 7; architecture: 6.4, decisions 13, 19, 21, 22, 23
-- **Function:** An admin lists the OpenCelium users and makes a local OpenCelium user, whose generated password the response shows 1 time. The PR adds the records of plan decisions 3, 4 and 7 to section 7.
-- **Tests:** StoredTenantAdminTest, UsernameRulesTest, GeneratedPasswordTest (unit), UserListIntegrationTest, UserMakeIntegrationTest (full application)
-- **Hand test:** 1. Start core and log in as the admin. 2. Make an OpenCelium user: expect 201, the role `MEMBER` and a generated password. 3. Log in with that username and password: expect 200. 4. Make it again: expect 409 `username-taken`. 5. List the OpenCelium users with its session JWT: expect 403.
-- **Size:** approximately 380 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** US-03, US-04. **Status:** done
 
 ## Task 4: feat(core): change the email, roles and lock state of a user
 - **Criteria:** US-05

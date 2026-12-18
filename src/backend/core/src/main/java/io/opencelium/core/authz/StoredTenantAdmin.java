@@ -15,9 +15,11 @@ import io.opencelium.core.config.DeploymentMode;
  * holds, so that each sender that the database does not hold any more gets the answer to a request without a valid
  * token. In the cloud mode nobody passes the rule, and the rule reads nothing.
  */
-public final class StoredTenantAdmin {
+final class StoredTenantAdmin {
 
 	private final DeploymentMode deploymentMode;
+
+	private final TenantAdmin tenantAdmin;
 
 	private final StoredSenders senders;
 
@@ -25,8 +27,9 @@ public final class StoredTenantAdmin {
 	 * @param deploymentMode the deployment mode of the installation
 	 * @param senders        the stored lock state and roles of the sender of a request
 	 */
-	public StoredTenantAdmin(DeploymentMode deploymentMode, StoredSenders senders) {
+	StoredTenantAdmin(DeploymentMode deploymentMode, StoredSenders senders) {
 		this.deploymentMode = deploymentMode;
+		this.tenantAdmin = new TenantAdmin(deploymentMode);
 		this.senders = senders;
 	}
 
@@ -36,7 +39,11 @@ public final class StoredTenantAdmin {
 	 *                                no OpenCelium user with its user ID, whatever roles the session JWT holds
 	 */
 	public boolean check(Authentication authentication) {
-		throw new UnsupportedOperationException();
+		if (deploymentMode != DeploymentMode.SELF_HOST || authentication == null || !authentication.isAuthenticated()) {
+			return false;
+		}
+		StoredSender sender = senders.find(authentication.getName()).orElseThrow(UnknownSenderException::new);
+		return tenantAdmin.check(authentication) && !sender.locked() && sender.roles().contains(Roles.ADMIN);
 	}
 
 }

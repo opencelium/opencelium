@@ -8,9 +8,9 @@ import org.springframework.security.core.AuthenticationException;
  * security filter chain answers the request as a request without a valid token: the status code 401, the header
  * {@code WWW-Authenticate} and no body. The message holds no value of the user.
  */
-public final class UnknownSenderException extends AuthenticationException {
+final class UnknownSenderException extends AuthenticationException {
 
-	public UnknownSenderException() {
+	UnknownSenderException() {
 		super("The current tenant has no OpenCelium user with the user ID of the session JWT.");
 	}
 

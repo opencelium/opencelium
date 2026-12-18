@@ -1,5 +1,6 @@
 package io.opencelium.core.user.admin;
 
+import java.util.Arrays;
 import java.util.random.RandomGenerator;
 
 /**
@@ -11,18 +12,31 @@ import java.util.random.RandomGenerator;
  */
 record GeneratedPassword(char[] characters) {
 
+	private static final String ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+	private static final int LENGTH = 20;
+
 	/**
 	 * @param random the source of the random characters
 	 * @return a new generated password
 	 */
 	static GeneratedPassword generate(RandomGenerator random) {
-		throw new UnsupportedOperationException();
+		char[] characters = new char[LENGTH];
+		for (int i = 0; i < LENGTH; i++) {
+			characters[i] = ALPHABET.charAt(random.nextInt(ALPHABET.length()));
+		}
+		return new GeneratedPassword(characters);
+	}
+
+	/** Zeroes the characters of the password. The value is not usable afterwards. */
+	void erase() {
+		Arrays.fill(characters, '\0');
 	}
 
 	/** Without the characters of the password. */
 	@Override
 	public String toString() {
-		throw new UnsupportedOperationException();
+		return "GeneratedPassword[characters=****]";
 	}
 
 }
