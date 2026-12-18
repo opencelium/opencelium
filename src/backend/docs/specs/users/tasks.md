@@ -21,7 +21,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Hand test:** 1. Start core and log in as the admin. 2. Make an OpenCelium user: expect 201, the role `MEMBER` and a generated password. 3. Log in with that username and password: expect 200. 4. Make it again: expect 409 `username-taken`. 5. List the OpenCelium users with its session JWT: expect 403.
 - **Size:** approximately 380 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): change the email, roles and lock state of a user
 - **Criteria:** US-05
