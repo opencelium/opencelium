@@ -1,6 +1,7 @@
 package io.opencelium.core.user.store;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -9,6 +10,7 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.NoCurrentTenantException;
@@ -16,10 +18,12 @@ import io.opencelium.core.tenant.NoCurrentTenantException;
 /**
  * The entry of the store part for the other parts of the user feature, the admin part and the directory part. It gives
  * the admin part the data of each OpenCelium user of the current tenant as {@link ManagedUser}, makes a local OpenCelium
- * user, and changes the email, the roles and the lock state of an OpenCelium user under the last admin rule. It gives the
- * directory part the user ID and the username of each OpenCelium user as {@link NamedUser} and nothing else of a user.
- * It gives a part no password hash, no link of an IdP or of an LDAP directory, and no stored type. Another feature
- * cannot use it, because the sub-package of this class has no name for other features.
+ * user, changes the email, the roles and the lock state of an OpenCelium user under the last admin rule, replaces the
+ * password of a local OpenCelium user, and removes the TOTP data of an OpenCelium user. It gives the directory part the
+ * user ID and the username of each OpenCelium user as {@link NamedUser} and nothing else of a user. It gives a part no
+ * password hash, no link of an IdP or of an LDAP directory, and no stored type. Of the TOTP data it gives only the
+ * secret references of the removal, so that the caller deletes the secrets. Another feature cannot use it, because the
+ * sub-package of this class has no name for other features.
  */
 @Service
 public final class ManagedUsers {
@@ -166,6 +170,55 @@ public final class ManagedUsers {
 			return new UserChangeResult.LastAdmin();
 		}
 		return new UserChangeResult.Changed(ManagedUser.of(after));
+	}
+
+	/**
+	 * Replaces the password hash of a local OpenCelium user of the current tenant, in 1 conditional update that writes
+	 * no other field: the lock state, the roles, the email and the TOTP data stay. A user is local when it has a password
+	 * hash and no link to an LDAP directory or to an IdP; the update applies only to such a user, so that a link that
+	 * another write adds in between never gets a password. The store does not end the sessions of the user: the caller
+	 * does that after this write.
+	 *
+	 * @param id           the user ID of the OpenCelium user; a text that is no user ID of the current tenant gives
+	 *                     {@link UserPasswordResult.NotFound}
+	 * @param passwordHash the new password hash in the format of the password encoder
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public UserPasswordResult replacePassword(String id, String passwordHash) {
+		Optional<UserDocument> before = users.replacePasswordHashIfLocal(id, passwordHash);
+		if (before.isPresent()) {
+			return new UserPasswordResult.Replaced(before.get().id());
+		}
+		return users.findById(id).isPresent() ? new UserPasswordResult.NotLocal() : new UserPasswordResult.NotFound();
+	}
+
+	/**
+	 * Removes the TOTP data of an OpenCelium user of the current tenant, in 1 conditional update: the data of TOTP on
+	 * and the data of a setup that is not confirmed. The update gives the removed data from the same operation of the
+	 * database, so the references of the result are exactly the references that this removal took away, also when a
+	 * login uses a recovery code or a setup starts at the same time. The store deletes no secret: the caller does that
+	 * after this write, so that a failed delete leaves a secret without a reference and never a reference without a
+	 * secret.
+	 *
+	 * @param id the user ID of the OpenCelium user; a text that is no user ID of the current tenant gives
+	 *           {@link UserTotpResult.NotFound}
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public UserTotpResult removeTotp(String id) {
+		Optional<UserDocument> before = users.unsetTotp(id);
+		if (before.isPresent()) {
+			return new UserTotpResult.Removed(before.get().id(), secretsOf(before.get().totp()));
+		}
+		return users.findById(id).isPresent() ? new UserTotpResult.NoTotpData() : new UserTotpResult.NotFound();
+	}
+
+	/** @return the TOTP secret and each unused recovery code of the TOTP data, as the references of their secrets */
+	private static List<SecretReference> secretsOf(UserDocument.Totp totp) {
+		List<SecretReference> secrets = new ArrayList<>(totp.recoveryCodes());
+		if (totp.secret() != null) {
+			secrets.add(totp.secret());
+		}
+		return secrets;
 	}
 
 	/**

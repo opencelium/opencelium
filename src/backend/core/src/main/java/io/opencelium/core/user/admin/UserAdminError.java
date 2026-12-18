@@ -41,7 +41,11 @@ enum UserAdminError {
 
 	/** The change would leave the tenant without an unlocked OpenCelium user with the role ADMIN. */
 	LAST_ADMIN(HttpStatus.CONFLICT, "last-admin",
-			"The tenant must keep 1 unlocked OpenCelium user with the role ADMIN.");
+			"The tenant must keep 1 unlocked OpenCelium user with the role ADMIN."),
+
+	/** The OpenCelium user has no password in core, or a link to an LDAP directory or to an IdP: it logs in there. */
+	NOT_LOCAL_USER(HttpStatus.CONFLICT, "not-local-user",
+			"The OpenCelium user has no password in core: it logs in with an LDAP directory or at an IdP.");
 
 	static final String CODE_FIELD = "code";
 

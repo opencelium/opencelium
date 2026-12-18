@@ -45,6 +45,7 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.UserRequests;
+import io.opencelium.core.testsupport.fixture.TotpFixture;
 import io.opencelium.core.testsupport.fixture.UserFixture;
 import io.opencelium.core.user.TotpState;
 import io.opencelium.core.user.store.UserDocument;
@@ -64,12 +65,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the password of an earlier reset.
  * <p>
  * The reset ends each session of the OpenCelium user, so that the refresh token of such a session gets
- * {@code session-ended}; the sessions of the admin and of each other OpenCelium user stay. The reset changes only the
+ * {@code session-ended}; the sessions of the admin and of each other OpenCelium user stay. It also ends each TOTP login
+ * that the old password started: its TOTP challenge gets {@code totp-challenge-ended} with a correct TOTP code and with
+ * a recovery code, and starts no session. The reset changes only the
  * password: the email, the roles, the lock state and the TOTP data stay, so a locked OpenCelium user stays locked, and a
  * login of an OpenCelium user with TOTP on still gives a TOTP challenge.
  * <p>
  * An OpenCelium user with an LDAP link or an OIDC link logs in at its directory or at its IdP, so its reset gets 409
- * {@code not-local-user} and changes nothing, also for an OpenCelium user with an OIDC link that kept its password. An
+ * {@code not-local-user} and changes nothing, also when such an OpenCelium user has a password hash. An
  * unknown user ID, also a text that is no user ID and the user ID of an OpenCelium user of another tenant, gets 404
  * {@code user-not-found}. The reset needs the rule "tenant admin" with the stored sender: a sender with the role
  * {@code MEMBER} only, and a sender whose stored user was locked or lost the role {@code ADMIN} after its login, get 403
@@ -115,6 +118,16 @@ class PasswordResetIntegrationTest {
 	private static final String USER_LOCKED = "user-locked";
 
 	private static final String SESSION_ENDED = "session-ended";
+
+	private static final String TOTP_CHALLENGE_ENDED = "totp-challenge-ended";
+
+	private static final String SESSIONS = "sessions";
+
+	/** The field of the session record with the user ID of the OpenCelium user of the session. */
+	private static final String SESSION_USER_ID = "userId";
+
+	/** A time step of the TOTP codes. */
+	private static final long TIME_STEP_SECONDS = 30;
 
 	/** The form of a generated password: 20 characters, each a letter A to Z or a to z, or a digit. */
 	private static final String GENERATED_PASSWORD = "[A-Za-z0-9]{20}";
@@ -302,6 +315,50 @@ class PasswordResetIntegrationTest {
 		assertThat(login).as("the login with the generated password").hasStatusOk();
 		assertThat(LoginRequests.totpChallengeOf(login)).as("the TOTP challenge").isNotBlank();
 		assertThat(login).bodyJson().doesNotHavePath("$.sessionJwt").doesNotHavePath("$.refreshToken");
+	}
+
+	/**
+	 * The TOTP code of the case is the code of the time step after the one of the confirmation: core did not accept it
+	 * yet, and it is in the window of core also when the test crosses the end of a time step. The TOTP login of the new
+	 * password accepts it, so the refused TOTP logins of the old password fail only because their TOTP challenges ended.
+	 */
+	@Test
+	void resetPasswordEndsEachTotpLoginThatTheOldPasswordStartedWhenTheUserHasTotpOn() {
+		LoggedInUser admin = logInANewAdmin();
+		Account user = storeAccount("nia", Roles.MEMBER);
+		LoginRequests.TotpData totpData = LoginRequests.turnOnTotpAndKeepTheTotpData(mvc, logIn(user).sessionJwt(),
+				Instant.now());
+		String totpCode = TotpFixture.code(totpData.totpSecret(), Instant.now().plusSeconds(TIME_STEP_SECONDS));
+		String challengeForTheTotpCode = totpChallengeOfALogin(user, user.password());
+		String challengeForTheRecoveryCode = totpChallengeOfALogin(user, user.password());
+		assertThat(sessionsOf(user)).as("the session records of the user before the reset").isPositive();
+
+		MvcTestResult reset = reset(admin, user.id());
+
+		assertThat(reset).hasStatusOk();
+		LoginRequests.assertProblem(LoginRequests.totpLogin(mvc, challengeForTheTotpCode, totpCode),
+				HttpStatus.UNAUTHORIZED, TOTP_CHALLENGE_ENDED);
+		LoginRequests.assertProblem(
+				LoginRequests.totpLogin(mvc, challengeForTheRecoveryCode, totpData.recoveryCodes().getFirst()),
+				HttpStatus.UNAUTHORIZED, TOTP_CHALLENGE_ENDED);
+		assertThat(sessionsOf(user)).as("the session records of the user").isZero();
+		String challengeOfTheNewPassword = totpChallengeOfALogin(user, UserRequests.passwordOf(reset));
+		assertThat(LoginRequests.totpLogin(mvc, challengeOfTheNewPassword, totpCode))
+			.as("the TOTP login of the new password with the same TOTP code")
+			.hasStatusOk();
+	}
+
+	@Test
+	void resetPasswordGivesStatus409NotLocalUserAndChangesNothingWhenTheUserHasAnLdapLinkAndAPasswordHash() {
+		LoggedInUser admin = logInANewAdmin();
+		UserDocument ldapUser = storeLdapUserWithPasswordHash("rae", PASSWORD_ENCODER.encode(newPassword()));
+		UserDocument before = storedUser(ldapUser.id());
+		assertThat(before.passwordHash()).as("the stored password hash before the reset").isNotNull();
+
+		MvcTestResult reset = reset(admin, ldapUser.id());
+
+		assertRefused(reset, HttpStatus.CONFLICT, NOT_LOCAL_USER);
+		assertThat(storedUser(ldapUser.id())).as("the stored user").isEqualTo(before);
 	}
 
 	@Test
@@ -583,11 +640,32 @@ class PasswordResetIntegrationTest {
 	 * keeps it.
 	 */
 	private UserDocument storeLdapUser(String prefix) {
+		return storeLdapUserWithPasswordHash(prefix, null);
+	}
+
+	/**
+	 * Stores an OpenCelium user of the self-host tenant with an LDAP link and the password hash.
+	 *
+	 * @param passwordHash the password hash, or {@code null} for a user without a password in core
+	 */
+	private UserDocument storeLdapUserWithPasswordHash(String prefix, String passwordHash) {
 		String username = newUsername(prefix);
-		UserDocument user = new UserDocument(null, TenantId.SELF_HOST.value(), username, newEmail(), null,
+		UserDocument user = new UserDocument(null, TenantId.SELF_HOST.value(), username, newEmail(), passwordHash,
 				Set.of(Roles.MEMBER), false, Instant.now(), List.of(), null,
 				new UserDocument.LdapLink(LDAP_DIRECTORY, "uid=" + username + ",ou=people,dc=example,dc=com"));
 		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> documents.insert(user));
+	}
+
+	/** The number of the session records of the OpenCelium user. */
+	private long sessionsOf(Account user) {
+		return mongo.getCollection(SESSIONS).countDocuments(new Document(SESSION_USER_ID, user.id()));
+	}
+
+	/** The TOTP challenge of a login of the OpenCelium user with TOTP on and the password. */
+	private String totpChallengeOfALogin(Account user, String password) {
+		MvcTestResult login = LoginRequests.logIn(mvc, user.username(), password);
+		assertThat(login).as("the login of the user %s with the password", user.id()).hasStatusOk();
+		return LoginRequests.totpChallengeOf(login);
 	}
 
 	/** A username that no other case uses, with the prefix. */

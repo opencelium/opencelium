@@ -45,4 +45,13 @@ class TotpChallengeRepository {
 				where(TotpChallengeRecord.CHALLENGE_HASH).is(challengeHash)) == 1;
 	}
 
+	/**
+	 * Deletes each challenge record of the user in 1 delete; a user without a challenge record is no error. The query
+	 * names the tenant and the user. The challenge records of 1 tenant live a few minutes at most, so the query reads
+	 * the few records of the tenant through the unique index that starts with the tenant, and needs no index of its own.
+	 */
+	void deleteAllOfUser(String userId) {
+		documents.delete(TotpChallengeRecord.class, where(TotpChallengeRecord.USER_ID).is(userId));
+	}
+
 }

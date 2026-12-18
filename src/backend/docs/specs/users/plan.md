@@ -13,7 +13,7 @@ All code is in `core`, because only core has MongoDB (section 3.1).
 | `core.user.admin` | The endpoints and the service of US-03 to US-07, and the generated password. |
 | `core.user.directory` | The endpoint and the service of the short user list (US-09). |
 | `core.auth.account` | The endpoints and the service of the own account (US-08). |
-| `core.auth.session` | The implementation of the end of the sessions, and an index on the tenant and the OpenCelium user of the `sessions` collection. |
+| `core.auth.session`, `core.auth.totp` | The end of the sessions and TOTP challenges, and a `sessions` index on the tenant and the OpenCelium user. |
 | `core.authz` | The 2 roles, the rule "member", the rule "tenant admin" with the stored sender, and the contract of the stored sender. |
 | `core.invoker.store`, `core.connector.store` | The rule "member" on the make endpoints. |
 
@@ -31,7 +31,7 @@ The dependencies keep 1 direction (decision 36): `auth` → `user` → `authz`. 
 2. **The place of the own account.** Where does US-08 go? Options: (a) `core.auth.account`; (b) `core.user.account` with a new contract for the session ID. Recommended: (a), because `auth` uses `user`, so the user feature cannot use the authentication. Only the principal of the authentication has the session ID that US-08 keeps. The TOTP endpoints of the own account are also in `core.auth`.
 
 3. **The end of the sessions of 1 OpenCelium user.** How do US-05, US-06 and US-08 end the sessions? Options:
-   - (a) A contract of the user feature, and the session part implements it. It deletes each session record of the OpenCelium user, with 1 session ID as an exception.
+   - (a) A contract of the user feature, and the authentication implements it. It deletes each session record of the OpenCelium user, with 1 session ID as an exception.
    - (b) A time in the user document. A refresh ends each session that started before that time.
 
    Recommended: (a), because the session record stays the 1 state of a session (decision 18). The refresh gets no second rule, and the contract follows decisions 42 and 47. Core writes the user document first, then ends the sessions. Candidate for section 7.
@@ -63,7 +63,7 @@ The dependencies keep 1 direction (decision 36): `auth` → `user` → `authz`. 
 
 **The contracts.**
 - The stored sender (`core.authz`): the lock state and the roles of 1 OpenCelium user of the current tenant, or no OpenCelium user.
-- The end of the sessions (`core.user`): it ends each session of 1 OpenCelium user, or each session except 1.
+- The end of the sessions (`core.user`): it ends each session and each TOTP challenge of 1 OpenCelium user, or each session except 1.
 - The password rules are a value type of `core.user`, and the username rules are a value type of `core.user.admin`. Core zeroes each password array after the hash.
 
 **The endpoints.** The path part `me` names the sender, the same as in the users-delete spec.

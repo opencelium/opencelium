@@ -449,6 +449,39 @@ class UserRepository {
 	}
 
 	/**
+	 * Replaces the password hash of a local user in 1 conditional update, and gives the user as it was before the write:
+	 * the user must have a password hash, no OIDC link and no LDAP link. It writes no other field, so the lock state of
+	 * the user stays, in contrast to {@link #setChosenPassword}. The conditional update applies the condition and the
+	 * write in 1 operation of the database, so a user that is not local never gets a password hash.
+	 *
+	 * @param passwordHash the new password hash
+	 * @return the user before the write; nothing when the current tenant has no user with this ID, or the user is not
+	 *         local
+	 */
+	Optional<UserDocument> replacePasswordHashIfLocal(String id, String passwordHash) {
+		return documents.findAndModify(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.PASSWORD_HASH).ne(null),
+						where(UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER).exists(false),
+						where(UserDocument.LDAP_LINK).is(null)),
+				new Update().set(UserDocument.PASSWORD_HASH, passwordHash));
+	}
+
+	/**
+	 * Removes the TOTP data of a user in 1 conditional update, and gives the user as it was before the write: the user
+	 * must have TOTP data, in any state. The user that the caller gets holds exactly the TOTP data that this write
+	 * removed, also when another write changes the TOTP data at the same time. A setup or a confirmation that read the
+	 * TOTP data earlier then finds no matching data, and its own conditional update changes nothing.
+	 *
+	 * @return the user before the write; nothing when the current tenant has no user with this ID, or the user has no
+	 *         TOTP data
+	 */
+	Optional<UserDocument> unsetTotp(String id) {
+		return documents.findAndModify(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.TOTP).ne(null)),
+				new Update().unset(UserDocument.TOTP));
+	}
+
+	/**
 	 * The condition of the user with this ID that has TOTP on with this TOTP secret and no TOTP block on at the instant,
 	 * and that also meets the condition of the code that the caller accepted.
 	 */
