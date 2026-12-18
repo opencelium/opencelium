@@ -79,6 +79,9 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 - A change of a username.
 - An email to an OpenCelium user, a link to set a password, and a reset of a forgotten password by the OpenCelium user.
 - A limit on the wrong current passwords of US-08.
+- A forced change of a generated password at the next local login.
+- A private profile that hides an OpenCelium user from the short user list. Such an OpenCelium user can still share its resources.
+- Pages for the user list and the short user list.
 - Other data of a person, for example the name, the phone number and the language.
 
 ## Decisions that apply
@@ -91,8 +94,4 @@ A new decision is necessary for the end of each session of 1 OpenCelium user, at
 A new decision is necessary for the response that shows a generated password. The architect agent drafts it.
 
 ## Open questions
-1. Must an OpenCelium user change a generated password at the next local login? Assumption until the answer comes: no. The admin gives the generated password to the person through a safe channel (assumption).
-2. Can a local OpenCelium user set its own email? Core does not examine an email. With the email-link option, a later OIDC login with that email then links to this OpenCelium user. Assumption until the answer comes: yes, because the email-link option is off by default (assumption).
-3. Can each OpenCelium user see each username of the tenant? A username can be the email of the person. Assumption until the answer comes: yes, because the share screens need it (assumption).
-4. Do the user list and the short user list have pages? Assumption until the answer comes: no. A tenant has 1,000 OpenCelium users or less (assumption).
-5. Must core limit the IdP accounts and the LDAP accounts that get the role `MEMBER`? Assumption until the answer comes: no. The admin limits the accounts at the IdP or with the user search filter (assumption).
+None.
