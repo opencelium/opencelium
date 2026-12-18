@@ -92,4 +92,4 @@ A new decision is necessary for the end of each session of 1 OpenCelium user, at
 A new decision is necessary for the response that shows a generated password. The architect agent drafts it.
 
 ## Open questions
-None.
+1. Has an email a length limit, for example 254 characters? Assumption until the answer comes: no, only the body limit of the request limits an email (assumption).

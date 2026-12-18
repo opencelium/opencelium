@@ -17,6 +17,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
+import io.opencelium.core.user.UserSessions;
 
 /**
  * Starts, refreshes and ends the sessions of the OpenCelium users of the current tenant. A session record holds the
@@ -35,12 +36,14 @@ import io.opencelium.core.user.UserService;
  * the end of the session.</li>
  * <li>A logout ends the session. Its session JWT stays valid until it expires, because a session JWT is valid without
  * a read of the database.</li>
+ * <li>The user feature ends each session of 1 OpenCelium user, for example after a lock. The session JWT of such a
+ * session stays valid until it expires, as after a logout.</li>
  * </ul>
  * The service gets each refresh token from the decoder of its type, so the signature, the type and the expiry are
  * correct already.
  */
 @Service
-public final class SessionService {
+public final class SessionService implements UserSessions {
 
 	static final Duration SESSION_LIFETIME = Duration.ofHours(24);
 
@@ -144,6 +147,15 @@ public final class SessionService {
 	 */
 	public void end(Jwt refreshToken) {
 		sessions.delete(refreshToken.getClaimAsString(SessionTokens.SESSION_ID_CLAIM));
+	}
+
+	/**
+	 * Deletes each session record of the user in the current tenant, so that no refresh token of such a session gives
+	 * new tokens, also after the user is unlocked. A session record of another tenant stays, also with the same user ID.
+	 */
+	@Override
+	public void endAll(String userId) {
+		sessions.deleteAllOfUser(userId);
 	}
 
 	/**

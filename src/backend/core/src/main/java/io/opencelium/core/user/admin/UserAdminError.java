@@ -17,7 +17,10 @@ import org.springframework.http.ResponseEntity;
  */
 enum UserAdminError {
 
-	/** The body is not 1 JSON object of the fields of the make, or it is larger than the limit of the body. */
+	/**
+	 * The body is not 1 JSON object of the fields of the make or of the change, a field has the wrong JSON type, or the
+	 * body is larger than the limit of the body.
+	 */
 	BAD_REQUEST(HttpStatus.BAD_REQUEST, "bad-request",
 			"The body must be 1 JSON object with the fields of the OpenCelium user."),
 
@@ -31,7 +34,14 @@ enum UserAdminError {
 
 	/** Another OpenCelium user has the email as its email or its username. */
 	EMAIL_TAKEN(HttpStatus.CONFLICT, "email-taken",
-			"Another OpenCelium user has this email as its email or its username.");
+			"Another OpenCelium user has this email as its email or its username."),
+
+	/** The current tenant has no OpenCelium user with the user ID of the path. */
+	USER_NOT_FOUND(HttpStatus.NOT_FOUND, "user-not-found", "The tenant has no OpenCelium user with this user ID."),
+
+	/** The change would leave the tenant without an unlocked OpenCelium user with the role ADMIN. */
+	LAST_ADMIN(HttpStatus.CONFLICT, "last-admin",
+			"The tenant must keep 1 unlocked OpenCelium user with the role ADMIN.");
 
 	static final String CODE_FIELD = "code";
 
@@ -79,10 +89,10 @@ enum UserAdminError {
 	 * @param problem the problem code
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
-	@Schema(name = "UserErrorItem", description = "1 field of the body of a make that breaks a rule. The item has the"
-			+ " name of the field and never a value of the body.")
-	record Item(@Schema(description = "The name of the field of the body that breaks a rule: username, email or"
-			+ " roles.") String field,
+	@Schema(name = "UserErrorItem", description = "1 field of the body of a make or of a change that breaks a rule. The"
+			+ " item has the name of the field and never a value of the body.")
+	record Item(@Schema(description = "The name of the field of the body that breaks a rule: username, email, roles or"
+			+ " locked.") String field,
 			@Schema(description = "The problem code: missing-field, outside-limits, whitespace, control-character,"
 					+ " wrong-form or unknown-role.") String problem) {
 

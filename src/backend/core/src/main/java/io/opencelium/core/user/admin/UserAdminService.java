@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
@@ -17,16 +18,19 @@ import io.opencelium.core.authz.Roles;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.tenant.NoCurrentTenantException;
+import io.opencelium.core.user.UserSessions;
 import io.opencelium.core.user.store.ManagedUser;
 import io.opencelium.core.user.store.ManagedUsers;
 import io.opencelium.core.user.store.NewUser;
+import io.opencelium.core.user.store.UserChange;
+import io.opencelium.core.user.store.UserChangeResult;
 import io.opencelium.core.user.store.UserMakeResult;
 
 /**
- * The management of the OpenCelium users of the current tenant by an admin: the list and the make. The permission rule
- * of the endpoint decides who may call it, so this service holds the rules of the data only. It writes 1 log line for
- * each change. The line names the admin and the OpenCelium user by user ID and the roles, and holds no username, no
- * email, no password and no password hash.
+ * The management of the OpenCelium users of the current tenant by an admin: the list, the make and the change. The
+ * permission rule of the endpoint decides who may call it, so this service holds the rules of the data only. It writes
+ * 1 log line for each change. The line names the admin and the OpenCelium user by user ID and the changed fields, and
+ * holds no username, no email, no password and no password hash.
  */
 @Service
 final class UserAdminService {
@@ -45,13 +49,17 @@ final class UserAdminService {
 
 	private final SubjectIconService icons;
 
+	private final UserSessions sessions;
+
 	private final PasswordEncoder passwordEncoder;
 
 	private final SecureRandom random = new SecureRandom();
 
-	UserAdminService(ManagedUsers users, SubjectIconService icons, PasswordEncoder passwordEncoder) {
+	UserAdminService(ManagedUsers users, SubjectIconService icons, UserSessions sessions,
+			PasswordEncoder passwordEncoder) {
 		this.users = users;
 		this.icons = icons;
+		this.sessions = sessions;
 		this.passwordEncoder = passwordEncoder;
 	}
 
@@ -114,6 +122,92 @@ final class UserAdminService {
 		}
 	}
 
+	/**
+	 * Changes the email, the roles and the lock state of an OpenCelium user of the current tenant. The change examines
+	 * each field that the command names and reports each one that breaks a rule, and then it changes the OpenCelium user
+	 * only when no other user has the new email and the last admin rule holds. A field that the command does not name
+	 * keeps its value; a command without a field changes nothing, writes no log line and gives the user as it is.
+	 * <p>
+	 * A lock ends each session of the OpenCelium user after the store kept it, also for a user that is locked already,
+	 * so that a second lock ends the sessions when the end of the first one failed. When the end fails, the user keeps the
+	 * lock, and the next refresh of the user stops, because a refresh refuses a locked user. A changed role applies to the
+	 * session JWT of the user at its next refresh.
+	 *
+	 * @param adminId the user ID of the admin who makes the change, for the log line
+	 * @param userId  the user ID of the OpenCelium user to change, also a text that is no user ID
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	ChangeResult change(String adminId, String userId, ChangeCommand command) {
+		List<FieldError> errors = new ArrayList<>();
+		UserChange change = changeOf(command, errors);
+		if (!errors.isEmpty()) {
+			return new ChangeResult.Invalid(errors);
+		}
+		return switch (users.change(userId, change)) {
+			case UserChangeResult.Changed changed -> {
+				ManagedUser user = changed.user();
+				if (!change.isEmpty()) {
+					log.info("The OpenCelium user " + adminId + " changed the OpenCelium user " + user.id() + ": "
+							+ changedFields(change) + ".");
+					if (Boolean.TRUE.equals(change.locked())) {
+						sessions.endAll(user.id());
+					}
+				}
+				yield new ChangeResult.Changed(
+						new UserData(user, icons.fingerprintOf(IconKind.USERS, user.id()).orElse(null)));
+			}
+			case UserChangeResult.NotFound _ -> new ChangeResult.NotFound();
+			case UserChangeResult.EmailTaken _ -> new ChangeResult.EmailTaken();
+			case UserChangeResult.LastAdmin _ -> new ChangeResult.LastAdmin();
+		};
+	}
+
+	/**
+	 * @return the change of the command; its content is valid only when {@code errors} stays empty. The email and the
+	 *         roles follow the rules of the make. Only the email has a value that removes it: the roles and the lock state
+	 *         with the value {@code null} are an error.
+	 */
+	private static UserChange changeOf(ChangeCommand command, List<FieldError> errors) {
+		String email = command.email() == null ? null : checkedEmail(command.email(), errors);
+		Set<String> roles = null;
+		if (command.names(ChangeCommand.ROLES)) {
+			if (command.roles() == null) {
+				errors.add(new FieldError(ChangeCommand.ROLES, FieldProblem.MISSING_FIELD));
+			}
+			else {
+				roles = checkedRoles(command.roles(), errors);
+			}
+		}
+		Boolean locked = null;
+		if (command.names(ChangeCommand.LOCKED)) {
+			if (command.locked() == null) {
+				errors.add(new FieldError(ChangeCommand.LOCKED, FieldProblem.MISSING_FIELD));
+			}
+			else {
+				locked = command.locked();
+			}
+		}
+		return new UserChange(command.names(ChangeCommand.EMAIL), email, roles, locked);
+	}
+
+	/**
+	 * The names of the changed fields for the log line, and the new roles and lock state, which name no person. The new
+	 * email is not in the line.
+	 */
+	private static String changedFields(UserChange change) {
+		List<String> fields = new ArrayList<>();
+		if (change.changesEmail()) {
+			fields.add(ChangeCommand.EMAIL);
+		}
+		if (change.roles() != null) {
+			fields.add(ChangeCommand.ROLES + " " + new TreeSet<>(change.roles()));
+		}
+		if (change.locked() != null) {
+			fields.add(ChangeCommand.LOCKED + " " + change.locked());
+		}
+		return String.join(", ", fields);
+	}
+
 	/** @return the username, or {@code null} after an error for the field {@value MakeCommand#USERNAME} */
 	private static String usernameOf(MakeCommand command, List<FieldError> errors) {
 		if (command.username() == null) {
@@ -131,14 +225,7 @@ final class UserAdminService {
 
 	/** @return the email as the command gives it, or {@code null} without an email or after an error */
 	private static String emailOf(MakeCommand command, List<FieldError> errors) {
-		if (command.email() == null) {
-			return null;
-		}
-		if (!hasEmailForm(command.email())) {
-			errors.add(new FieldError(MakeCommand.EMAIL, FieldProblem.WRONG_FORM));
-			return null;
-		}
-		return command.email();
+		return command.email() == null ? null : checkedEmail(command.email(), errors);
 	}
 
 	/**
@@ -146,14 +233,28 @@ final class UserAdminService {
 	 *         the field {@value MakeCommand#ROLES}
 	 */
 	private static Set<String> rolesOf(MakeCommand command, List<FieldError> errors) {
-		if (command.roles() == null) {
-			return DEFAULT_ROLES;
+		return command.roles() == null ? DEFAULT_ROLES : checkedRoles(command.roles(), errors);
+	}
+
+	/** @return the email, or {@code null} after an error for the field {@value MakeCommand#EMAIL} */
+	private static String checkedEmail(String email, List<FieldError> errors) {
+		if (!hasEmailForm(email)) {
+			errors.add(new FieldError(MakeCommand.EMAIL, FieldProblem.WRONG_FORM));
+			return null;
 		}
-		if (!command.roles().stream().allMatch(role -> role != null && Roles.ALL.contains(role))) {
+		return email;
+	}
+
+	/**
+	 * @param roles the roles of the body, in which a role that is no text is {@code null}
+	 * @return the roles, or {@code null} after an error for the field {@value MakeCommand#ROLES}
+	 */
+	private static Set<String> checkedRoles(List<String> roles, List<FieldError> errors) {
+		if (!roles.stream().allMatch(role -> role != null && Roles.ALL.contains(role))) {
 			errors.add(new FieldError(MakeCommand.ROLES, FieldProblem.UNKNOWN_ROLE));
 			return null;
 		}
-		return Set.copyOf(command.roles());
+		return Set.copyOf(roles);
 	}
 
 	/**

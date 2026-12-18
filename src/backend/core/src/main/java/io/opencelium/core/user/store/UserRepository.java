@@ -364,6 +364,76 @@ class UserRepository {
 				Set.copyOf(fields.getList(UserDocument.ROLES, String.class, List.of()))));
 	}
 
+	/**
+	 * Writes each field that the change names to the user, and only these fields, in 1 conditional update, and gives the
+	 * user as it was before the write, from the same operation of the database: the user that the caller gets is exactly
+	 * the user that this write changed, also when another write changes the same user at the same time. A removed email
+	 * leaves the field out of the document, so that the unique index of the emails does not hold the user.
+	 *
+	 * @return the user before the change; nothing when the current tenant has no user with this ID
+	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the new email
+	 */
+	Optional<UserDocument> changeFields(String id, UserChange change) {
+		Update update = new Update();
+		if (change.changesEmail()) {
+			if (change.email() == null) {
+				update.unset(UserDocument.EMAIL);
+			}
+			else {
+				update.set(UserDocument.EMAIL, change.email());
+			}
+		}
+		if (change.roles() != null) {
+			update.set(UserDocument.ROLES, sorted(change.roles()));
+		}
+		if (change.locked() != null) {
+			update.set(UserDocument.LOCKED, change.locked());
+		}
+		return documents.findAndModify(UserDocument.class, where(UserDocument.ID).is(id), update);
+	}
+
+	/**
+	 * Writes the values of the user before a change back to the fields that the change wrote, in 1 conditional update:
+	 * each of these fields must still hold the value that the change wrote. A field that another write changed since then
+	 * keeps that write, and so does the document as a whole, because the condition then does not match.
+	 *
+	 * @param written the change that the caller wrote
+	 * @param before  the user as it was before that write
+	 * @return 1 if the user still holds each value that the change wrote, else 0
+	 */
+	long restoreFieldsIfUnchanged(String id, UserChange written, UserDocument before) {
+		List<Criteria> conditions = new ArrayList<>();
+		conditions.add(where(UserDocument.ID).is(id));
+		Update restore = new Update();
+		if (written.changesEmail()) {
+			conditions.add(where(UserDocument.EMAIL).is(written.email()));
+			if (before.email() == null) {
+				restore.unset(UserDocument.EMAIL);
+			}
+			else {
+				restore.set(UserDocument.EMAIL, before.email());
+			}
+		}
+		if (written.roles() != null) {
+			conditions.add(where(UserDocument.ROLES).is(sorted(written.roles())));
+			restore.set(UserDocument.ROLES, sorted(before.roles()));
+		}
+		if (written.locked() != null) {
+			conditions.add(where(UserDocument.LOCKED).is(written.locked()));
+			restore.set(UserDocument.LOCKED, before.locked());
+		}
+		return documents.update(UserDocument.class, new Criteria().andOperator(conditions), restore);
+	}
+
+	/**
+	 * The number of users of the current tenant with the role that are not locked. A user document without the lock
+	 * state counts as not locked, as the read of the stored sender does.
+	 */
+	long countUnlockedWithRole(String role) {
+		return documents.count(UserDocument.class,
+				where(UserDocument.ROLES).is(role).and(UserDocument.LOCKED).ne(true));
+	}
+
 	boolean existsWithRole(String role) {
 		return documents.findOne(UserDocument.class, where(UserDocument.ROLES).is(role)).isPresent();
 	}
@@ -399,6 +469,14 @@ class UserRepository {
 	/** The path of a field of the TOTP block in the user document. */
 	private static String blockField(String field) {
 		return UserDocument.TOTP + "." + UserDocument.TOTP_BLOCK + "." + field;
+	}
+
+	/**
+	 * The roles as the list that the database stores. The same set always gives the same list, so a condition on the
+	 * stored array finds the roles that a write stored, whichever set instance the caller holds.
+	 */
+	private static List<String> sorted(Set<String> roles) {
+		return roles.stream().sorted().toList();
 	}
 
 }

@@ -17,14 +17,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Criteria:** US-03, US-04. **Status:** done
 
 ## Task 4: feat(core): change the email, roles and lock state of a user
-- **Criteria:** US-05
-- **Read:** plan: Interfaces and contracts, decisions 3, 5, 6; architecture: decisions 15, 16, 18, 36
-- **Function:** An admin changes the email, the roles or the lock state of an OpenCelium user. A lock ends each session of that OpenCelium user, and core writes 1 log line for each change.
-- **Tests:** UserChangeIntegrationTest, LastAdminRuleIntegrationTest (full application), SessionEndIntegrationTest (full application)
-- **Hand test:** 1. As the admin, make a second admin and log in as it. 2. Lock the second admin. 3. Refresh its session: expect 401. 4. Lock the first admin: expect 409 `last-admin`. 5. Look at the log: 1 line for each change.
-- **Size:** approximately 300 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** US-05. **Status:** done
 
 ## Task 5: feat(core): reset the password and the TOTP data of a user
 - **Criteria:** US-06, US-07

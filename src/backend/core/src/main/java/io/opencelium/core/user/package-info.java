@@ -8,8 +8,9 @@
  * <p>
  * <b>Endpoints</b>, 1 controller for each part that has endpoints:
  * <ul>
- * <li>{@code admin.UserAdminController}: the management of the OpenCelium users by an admin, {@code GET /api/users}
- * and {@code POST /api/users}. Each endpoint needs the permission rule "tenant admin" with the stored sender.</li>
+ * <li>{@code admin.UserAdminController}: the management of the OpenCelium users by an admin, {@code GET /api/users},
+ * {@code POST /api/users} and {@code PATCH /api/users/{id}}. Each endpoint needs the permission rule "tenant admin" with
+ * the stored sender.</li>
  * <li>{@code directory.ShortUserListController}: the short user list, {@code GET /api/users/short-list}.</li>
  * </ul>
  * <b>Parts</b>, each with the entry class that the other parts use:
@@ -18,18 +19,21 @@
  * implementation of each contract of this package and of the stored sender of the access control, the password
  * encoder, the access rule of the icons of the OpenCelium users, and the read of an admin with the plain driver for the
  * setup wizard, which runs before Spring and gets the name {@code user::admin-lookup}. The entry class gives the admin
- * part the data of each OpenCelium user of the current tenant, as {@code ManagedUser}, and makes a local OpenCelium
- * user. It gives the directory part the user ID and the username of each OpenCelium user, as {@code NamedUser}, and
- * nothing else of a user.</li>
- * <li>{@code admin}: no entry class for other parts. It gives the list and the make of the OpenCelium users to an
- * admin: the rules of the username, the email and the roles, the generated password and its hash, the icon fingerprint
- * of each OpenCelium user from the icons feature, and the log line of each change, with {@code ManagedUsers}.</li>
+ * part the data of each OpenCelium user of the current tenant, as {@code ManagedUser}, makes a local OpenCelium user,
+ * and changes the email, the roles and the lock state of an OpenCelium user under the last admin rule. It gives the
+ * directory part the user ID and the username of each OpenCelium user, as {@code NamedUser}, and nothing else of a
+ * user.</li>
+ * <li>{@code admin}: no entry class for other parts. It gives the list, the make and the change of the OpenCelium users
+ * to an admin: the rules of the username, the email and the roles, the generated password and its hash, the icon
+ * fingerprint of each OpenCelium user from the icons feature, the log line of each change, and the end of the sessions
+ * of a locked OpenCelium user through {@code UserSessions}, with {@code ManagedUsers}.</li>
  * <li>{@code directory}: no entry class for other parts. It gives the short user list: the user ID, the username and
  * the icon fingerprint of each OpenCelium user of the current tenant, from {@code ManagedUsers} and from the icons
  * feature.</li>
  * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other. The
- * authentication uses this feature, so this feature never uses the authentication.
+ * authentication uses this feature, so this feature never uses the authentication; it declares {@code UserSessions},
+ * and the authentication implements it.
  */
 @ApplicationModule(allowedDependencies = { "authz", "config", "config::mongo", "icon", "tenant" })
 package io.opencelium.core.user;

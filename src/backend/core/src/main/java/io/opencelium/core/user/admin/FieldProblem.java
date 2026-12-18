@@ -1,6 +1,8 @@
 package io.opencelium.core.user.admin;
 
-/** The rule that a field of the body of a make breaks, with the problem code of the error response. */
+/**
+ * The rule that a field of the body of a make or of a change breaks, with the problem code of the error response.
+ */
 enum FieldProblem {
 
 	/** The body has no value for a field that it must have. */

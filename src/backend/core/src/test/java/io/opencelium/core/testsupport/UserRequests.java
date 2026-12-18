@@ -16,9 +16,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the management of the OpenCelium users for a full-application test with MockMvc: the list of the
- * OpenCelium users and the make of an OpenCelium user, each with the session JWT of the sender as the bearer token,
- * the body of a make, and the fields of the user data and of the generated password in a response. The body of a make
- * has the field {@value #USERNAME}, and as options the fields {@value #EMAIL} and {@value #ROLES}.
+ * OpenCelium users, the make and the change of an OpenCelium user, each with the session JWT of the sender as the
+ * bearer token, the body of a make, and the fields of the user data and of the generated password in a response. The
+ * body of a make has the field {@value #USERNAME}, and as options the fields {@value #EMAIL} and {@value #ROLES}.
  * <p>
  * The user data of an OpenCelium user has the fields {@value #ID}, {@value #USERNAME}, {@value #EMAIL},
  * {@value #ROLES}, {@value #LOCKED}, {@value #TOTP_ON}, {@value #LOGIN_STRATEGY} and {@value #ICON}. The fields
@@ -87,6 +87,18 @@ public final class UserRequests {
 	 */
 	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String body) {
 		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * A change of an OpenCelium user: a {@code PATCH} request to {@value #PATH}{@code /<user ID>} with the text as the
+	 * body, the media type {@code application/json}, and the session JWT as the bearer token. The body names only the
+	 * fields that change, each as an option: {@value #EMAIL}, {@value #ROLES} and {@value #LOCKED}.
+	 *
+	 * @param userId the user ID of the OpenCelium user to change, also a text that is no user ID
+	 */
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String userId, String body) {
+		return mvc.patch().uri(PATH + "/{id}", userId).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 

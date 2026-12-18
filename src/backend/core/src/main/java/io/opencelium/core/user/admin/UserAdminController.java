@@ -18,10 +18,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.SerializationContext;
 import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.annotation.JsonSerialize;
@@ -45,10 +48,12 @@ import io.opencelium.core.user.store.ManagedUser;
  * the JSON body of {@link MakeCommand} and gives the status code 201, the user data of the new OpenCelium user and the
  * generated password in the field {@code password}, with the header {@code Cache-Control: no-store}. The password is in
  * no other response. The response of the make zeroes the password after Jackson wrote it: see {@link PasswordSerializer}.
+ * The change takes the user ID in the path and the JSON body of {@link ChangeCommand}, and gives the status code 200
+ * and the user data of the OpenCelium user with the new values.
  * <p>
- * The make reads its body itself, and not as a request body of Spring MVC: Spring MVC reads such a body before the
- * method security examines the rule. Thus a sender without the permission gets its answer before core reads a byte of
- * the body, and core reads at most {@value #MAX_BODY_BYTES} bytes of it.
+ * The make and the change read their body themselves, and not as a request body of Spring MVC: Spring MVC reads such a
+ * body before the method security examines the rule. Thus a sender without the permission gets its answer before core
+ * reads a byte of the body, and core reads at most {@value #MAX_BODY_BYTES} bytes of it.
  * <p>
  * The class and its endpoint methods are not final: the method security of Spring Security wraps the controller in a
  * proxy that examines the rule before a method runs.
@@ -56,13 +61,17 @@ import io.opencelium.core.user.store.ManagedUser;
 @RestController
 @StoredTenantAdminOnly
 @Tag(name = "User management", description = "The management of the OpenCelium users of the tenant by an admin: the"
-		+ " list and the make of a local OpenCelium user. Each request needs the permission rule tenant admin with the"
-		+ " stored sender: core reads the lock state and the roles of the sender from the database for each request.")
+		+ " list, the make of a local OpenCelium user, and the change of the email, the roles and the lock state. Each"
+		+ " request needs the permission rule tenant admin with the stored sender: core reads the lock state and the"
+		+ " roles of the sender from the database for each request.")
 class UserAdminController {
 
 	static final String PATH = ApiPath.PREFIX + "/users";
 
-	/** The largest body of a make: a username of 100 characters, an email and a list of roles fit many times. */
+	/**
+	 * The largest body of a make or of a change: a username of 100 characters, an email and a list of roles fit many
+	 * times.
+	 */
 	static final int MAX_BODY_BYTES = 8 * 1024;
 
 	private static final String SENDER_NOT_STORED = " A sender that the database does not hold any more, for example"
@@ -136,6 +145,59 @@ class UserAdminController {
 		};
 	}
 
+	@PatchMapping(path = PATH + "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE)
+	@Operation(summary = "Change an OpenCelium user",
+			description = "Changes the email, the roles or the lock state of 1 OpenCelium user of the tenant. The body"
+					+ " names only the fields that change: a field that it does not name keeps its value, and a body"
+					+ " without a field that core reads changes nothing, so the response has the user data as they are."
+					+ " The username never changes. The email null removes the email; core keeps an email in lower"
+					+ " case. The roles replace the stored roles. A lock ends each session of the OpenCelium user, so"
+					+ " that its refresh token gives no new tokens, also after an unlock; its session JWT stays valid"
+					+ " until it expires, except for the requests of this endpoint group. A changed role applies to the"
+					+ " session JWT of the OpenCelium user at its next refresh. The tenant always keeps 1 unlocked"
+					+ " OpenCelium user with the role ADMIN, also when 2 changes come at the same time: core keeps no"
+					+ " part of a change that breaks this rule, also when an admin changes itself. A change that core"
+					+ " refuses changes nothing. Core writes 1 line at the level INFO to the application log for each"
+					+ " change; it names the admin and the OpenCelium user by user ID and the changed fields, and it"
+					+ " holds no username and no email. A body of more than " + MAX_BODY_BYTES + " bytes gets 400."
+					+ SENDER_NOT_STORED,
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The fields to change: the email, the roles and the lock state, each as an option.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = ChangeCommand.class))))
+	@ApiResponse(responseCode = "200", description = "The user data of the OpenCelium user with the new values.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = UserItem.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-user: a field of the body breaks a rule. The field errors"
+			+ " names each such field with a problem code: wrong-form for an email, unknown-role for the field roles,"
+			+ " and missing-field for the roles or the lock state with the value null. bad-request: the body is not 1"
+			+ " JSON object, the lock state is not a JSON boolean, the email is not a text or null, the roles are not an"
+			+ " array or null, or the body is larger than " + MAX_BODY_BYTES + " bytes. Core changes nothing.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, UserAdminError.Errors.class })))
+	@ApiResponse(responseCode = "404", description = "user-not-found: the tenant has no OpenCelium user with the user"
+			+ " ID, also when the text is no user ID. An OpenCelium user of another tenant is such a user.")
+	@ApiResponse(responseCode = "409", description = "email-taken: another OpenCelium user of the tenant has the email as"
+			+ " its email in any letter case, or as its username. last-admin: the change would leave the tenant without"
+			+ " an unlocked OpenCelium user with the role ADMIN, because it locks the last such user or removes its role"
+			+ " ADMIN. Core undoes the change: the lock state and the roles come back. Only another change of the same"
+			+ " OpenCelium user at the same time can keep its own values.")
+	ResponseEntity<?> change(
+			@Parameter(description = "The user ID of the OpenCelium user to change.") @PathVariable String id,
+			@Parameter(hidden = true) InputStream body, @Parameter(hidden = true) Authentication sender) {
+		ChangeCommand command = changeCommandOf(body);
+		if (command == null) {
+			return UserAdminError.BAD_REQUEST.response();
+		}
+		return switch (users.change(sender.getName(), id, command)) {
+			case ChangeResult.Changed changed -> ResponseEntity.ok(UserItem.of(changed.user()));
+			case ChangeResult.Invalid invalid -> UserAdminError.INVALID_USER.responseWithErrors(invalid.errors());
+			case ChangeResult.NotFound _ -> UserAdminError.USER_NOT_FOUND.response();
+			case ChangeResult.EmailTaken _ -> UserAdminError.EMAIL_TAKEN.response();
+			case ChangeResult.LastAdmin _ -> UserAdminError.LAST_ADMIN.response();
+		};
+	}
+
 	/**
 	 * @return the command that the body gives; {@code null} when the body is not 1 JSON object, or is larger than the
 	 *         limit. The error text of the JSON reader can quote a value of the body, so nothing of it leaves here.
@@ -143,6 +205,21 @@ class UserAdminController {
 	private MakeCommand commandOf(InputStream body) {
 		try {
 			return jsonMapper.readValue(LimitedBody.of(body, MAX_BODY_BYTES), MakeCommand.class);
+		}
+		catch (JacksonException ex) {
+			return null;
+		}
+	}
+
+	/**
+	 * @return the command that the body gives; {@code null} when the body is not 1 JSON object, when a field of the
+	 *         command has the wrong JSON type, or when the body is larger than the limit. The error text of the JSON
+	 *         reader can quote a value of the body, so nothing of it leaves here.
+	 */
+	private ChangeCommand changeCommandOf(InputStream body) {
+		try {
+			JsonNode object = jsonMapper.readTree(LimitedBody.of(body, MAX_BODY_BYTES));
+			return object.isObject() ? ChangeCommand.of(object) : null;
 		}
 		catch (JacksonException ex) {
 			return null;
