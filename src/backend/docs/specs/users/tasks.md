@@ -11,14 +11,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Criteria:** US-01, US-02. **Status:** done
 
 ## Task 2: feat(core): give the short user list for the share screens
-- **Criteria:** US-09
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints); architecture: 3.4, decisions 22, 42
-- **Function:** Each OpenCelium user with a session JWT reads the short user list of its tenant.
-- **Tests:** ShortUserListIntegrationTest (full application)
-- **Hand test:** 1. Start core and log in as the admin. 2. Read the short user list with the session JWT. 3. Expect the user ID, the username and the icon fingerprint of each OpenCelium user, and no other field.
-- **Size:** approximately 120 lines
-- **Depends on:** the refactoring of plan decision 1
-- **Status:** in work
+- **Criteria:** US-09. **Status:** done
 
 ## Task 3: feat(core): list and make OpenCelium users as an admin
 - **Criteria:** US-03, US-04
