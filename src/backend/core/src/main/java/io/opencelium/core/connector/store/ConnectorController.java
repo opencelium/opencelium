@@ -147,9 +147,11 @@ class ConnectorController {
 	 */
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a connector",
-			description = "Gives the read form of the connector to its owner and to the tenant admin. The value of each"
-					+ " protected item is ****. The values and the missing items follow the items that the invoker has"
-					+ " now. The field session shows the values of step items that core keeps for the connector. The"
+			description = "Gives the read form of the connector to each OpenCelium user with the access level view or"
+					+ " higher on it: as the owner, through an ACL entry, or through the permission rule tenant"
+					+ " admin. The value of each protected item is ****. The values and the missing items follow the"
+					+ " items that the invoker has now. The field session shows whether core keeps a valid value of a"
+					+ " step item for the connector, and when the first of these values ends; it holds no value. The"
 					+ " header ETag is the revision number of the connector, for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the connector. The header ETag is its revision"
 			+ " number.",

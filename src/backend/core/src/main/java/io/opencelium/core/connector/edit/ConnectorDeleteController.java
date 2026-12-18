@@ -67,7 +67,8 @@ class ConnectorDeleteController {
 	@Operation(summary = "Delete a connector",
 			description = "Deletes 1 connector and then each secret of its protected values from the secret storage, and"
 					+ " each secret of the kept values of its connector session, which the delete ends with the connector."
-					+ " It needs the access level delete on the connector, which the owner and the tenant admin have."
+					+ " It needs the access level delete on the connector: as the owner, through an ACL entry of delete or"
+					+ " admin, or through the permission rule tenant admin."
 					+ " The request has no header If-Match. A secret that core cannot delete stays in the secret"
 					+ " storage, and no connector names it. The delete is complete then, and core writes 1 warning to"
 					+ " the application log with the connector key and the number of such secrets.")
