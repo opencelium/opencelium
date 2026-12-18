@@ -24,7 +24,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Hand test:** 1. As the admin, make a second admin and log in as it. 2. Lock the second admin. 3. Refresh its session: expect 401. 4. Lock the first admin: expect 409 `last-admin`. 5. Look at the log: 1 line for each change.
 - **Size:** approximately 300 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): reset the password and the TOTP data of a user
 - **Criteria:** US-06, US-07

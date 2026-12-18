@@ -17,6 +17,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserService;
+import io.opencelium.core.user.UserSessions;
 
 /**
  * Starts, refreshes and ends the sessions of the OpenCelium users of the current tenant. A session record holds the
@@ -40,7 +41,7 @@ import io.opencelium.core.user.UserService;
  * correct already.
  */
 @Service
-public final class SessionService {
+public final class SessionService implements UserSessions {
 
 	static final Duration SESSION_LIFETIME = Duration.ofHours(24);
 
@@ -144,6 +145,11 @@ public final class SessionService {
 	 */
 	public void end(Jwt refreshToken) {
 		sessions.delete(refreshToken.getClaimAsString(SessionTokens.SESSION_ID_CLAIM));
+	}
+
+	@Override
+	public void endAll(String userId) {
+		throw new UnsupportedOperationException("Not implemented yet.");
 	}
 
 	/**
