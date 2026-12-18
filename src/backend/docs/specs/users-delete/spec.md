@@ -53,7 +53,7 @@ A challenge record of the OpenCelium user ends with its time limit (TOTP spec).
 3. The TOTP setup and the set of the icon of the sender.
 4. The delete of an OpenCelium user.
 
-A deleted sender gets the status code 401, the same as AU-10. When 2 tenant admins delete each other at the same time, only 1 delete succeeds. Each other request accepts the session JWT until it expires (decision 18).
+A deleted sender gets the status code 401, the same as AU-10. When 2 tenant admins delete each other at the same time, only 1 delete succeeds. Each other request accepts the session JWT until it expires (decision 18). Thus a deleted tenant admin can change each resource for 15 minutes or less. The design accepts this risk, the same as for a logout.
 
 **The username.** After the delete of an OpenCelium user, the username and the email of the deleted OpenCelium user are available again. A new OpenCelium user with that username gets no access of the deleted OpenCelium user, because each ACL entry holds a user ID. A later LDAP login or OIDC login of the same account makes a new OpenCelium user without resources (authentication-ldap spec, authentication-oidc spec).
 
@@ -122,6 +122,4 @@ Decisions 7, 10, 15, 16, 18, 19, 22, 23, 27, 33, 34, 35, 36, 40, 41, 42, 43, 44,
 A new decision is necessary for the delete of an OpenCelium user. It gives the move to a new owner, the order of the writes and the read of the sender. It also gives the kept credentials of a moved connector. The architect agent drafts it.
 
 ## Open questions
-1. A session JWT of a deleted OpenCelium user stays valid for 15 minutes or less (decision 18). In that time, a deleted tenant admin can change each resource, except the requests of USD-09. Is this risk accepted? Assumption until the answer comes: yes, the same as for a logout (assumption).
-2. Does the users spec use the path `/api/users/{id}`? Assumption until the answer comes: yes. If that spec also accepts `me`, `me` names the sender and gets the 400 of USD-07 (assumption).
-3. Must the log line of the delete hold the user ID of the deleted OpenCelium user in place of its username? Assumption until the answer comes: the username, the same as the other log lines (assumption).
+1. Does the users spec use the path `/api/users/{id}`? Assumption until the answer comes: yes. If that spec also accepts `me`, `me` names the sender and gets the 400 of USD-07 (assumption).
