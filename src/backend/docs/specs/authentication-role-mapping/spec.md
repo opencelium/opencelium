@@ -13,6 +13,7 @@ Core gives role mapping to the LDAP login strategy and to the OIDC login strateg
 - At each login of an external OpenCelium user, core sets the roles of the user from its groups.
 - The session of the login has these roles.
 - An admin cannot change the roles of an OpenCelium user that role mapping manages.
+- When a login changes the roles of an OpenCelium user, core writes 1 log line with the user ID and the new roles.
 - No response and no log line shows a group of a person. Core keeps no group of a person.
 
 The cloud mode has no LDAP login strategy and no OIDC login strategy (AL-09, AO-09). Thus it has no role mapping.
@@ -27,7 +28,7 @@ These terms apply in this specification:
 - An LDAP configuration or an OIDC provider has **role mapping** when it has a role map with 1 item or more, and these fields:
   1. The LDAP configuration: the **group search base** and the **group search filter**. They find the groups of an LDAP account. In the filter, `{0}` is the DN of the LDAP account, for example `(member={0})`.
   2. An OIDC provider: the **group claim**. It is the name of the claim of the ID token that holds the groups of the person, for example `groups`.
-- In a criterion about a login, role mapping is the role mapping of the LDAP configuration or of the OIDC provider of that login.
+- In a criterion about a login, role mapping is the role mapping of the LDAP configuration or of the OIDC provider of that login. This also applies to an OpenCelium user with an LDAP link and an OIDC link.
 - A **mapped OpenCelium user** is an external OpenCelium user with a link to an LDAP configuration or an OIDC provider with role mapping. The OIDC providers of an OIDC link are the OIDC providers with the issuer of the link.
 - These rules give the groups of a person:
   1. For LDAP, each group is the DN of an entry that the **group search** finds. The group search uses the bind DN. 2 DNs are the same group when they name the same entry. Upper case and lower case, and the whitespace around a comma, make no difference. A filter character in the DN of the LDAP account has no effect on the group search.
@@ -55,7 +56,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   1. 2 groups with different roles give the 2 roles.
   2. The login removes each other role.
   3. The first login also applies it.
-- **ARM-05** Given role mapping, when a person without a mapped group logs in, then its OpenCelium user must have no role. With 0 groups, core writes 1 warning line with the user ID to the application log.
+- **ARM-05** Given role mapping, when a person without a mapped group logs in, then its OpenCelium user must have only `MEMBER`. With 0 groups, core writes 1 warning line with the user ID to the application log.
 - **ARM-06** Given a login without role mapping, when it starts a session, then the OpenCelium user must keep its roles. These rules apply:
   1. A new external OpenCelium user gets `MEMBER`.
   2. An OpenCelium user with a password always keeps its roles, also at an OIDC login.
@@ -86,6 +87,4 @@ A new decision is necessary for the roles that a login sets, and for the refused
 A new decision is necessary for a field of an item that holds a list of pairs of a group and a role. The architect agent drafts it.
 
 ## Open questions
-1. Must core write a line to the application log when a login changes the roles of an OpenCelium user? Assumption until the answer comes: yes, 1 line with the user ID and the new roles, and no group (assumption).
-2. The email-link option of an OIDC provider can link an ID token to an LDAP OpenCelium user. Which role mapping applies to that user? Assumption until the answer comes: the role mapping of the login strategy of each login (assumption).
-3. Must a person in no group of the role map get no role, or `MEMBER`? Assumption until the answer comes: no role, because the role map gives each role, also `MEMBER` (assumption).
+None.
