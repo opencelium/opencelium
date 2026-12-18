@@ -61,7 +61,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * only when the 2 texts are equal. A person without a mapped group gets only {@code MEMBER}. A claim of another form,
  * also a list with a mapped group and a value that is not a text, or no claim, gives 0 groups: the person gets only
  * {@code MEMBER}, and core writes 1 warning line with the user ID to the application log. An OpenCelium user with a
- * password keeps its roles at an OIDC login, also with role mapping.
+ * password keeps its roles at an OIDC login, also with role mapping, and also when the email-link option links it by
+ * its email. An OpenCelium user without a password that the email-link option links gets the roles of the role map.
  * No response and no log line of a login shows a group of the person.
  * <p>
  * Each case starts with the default admin as the only OpenCelium user, no session, and the OIDC provider {@code kc}
@@ -242,6 +243,48 @@ class OidcRoleMappingLoginTest {
 		assertThat(storedRoles(bob)).as("the stored roles").containsExactlyInAnyOrderElementsOf(roles);
 	}
 
+	/** The email of the OpenCelium user comes from the fixture, as an admin sets it, and not from the user itself. */
+	@Test
+	void callbackKeepsTheRolesOfAnOpenCeliumUserWithAPasswordWhenTheEmailLinkLinksItAtAProviderWithRoleMapping() {
+		String email = newName("bob") + "@example.com";
+		String bob = UserFixture.aUser(newName("bob"), UUID.randomUUID().toString())
+			.withEmail(email)
+			.withRoles("MEMBER")
+			.storeIn(tenantRunner, documents)
+			.id();
+		turnOnTheEmailLinkOption();
+		String subject = newSubject();
+
+		MvcTestResult me = LoginRequests.me(mvc, oidcLogin(subject, verifiedEmailAndGroups(email, admins)));
+
+		assertThat(userIdOf(me)).as("the OpenCelium user of the login").isEqualTo(bob);
+		assertThat(storedOidcLinks(bob)).as("the stored OIDC links")
+			.contains(new UserDocument.OidcLink(ISSUER_URL, subject));
+		assertThat(sessionRolesOf(me)).as("the roles of the session JWT").containsExactly("MEMBER");
+		assertThat(storedRoles(bob)).as("the stored roles").containsExactly("MEMBER");
+	}
+
+	/** The email of the OpenCelium user comes from the fixture, as an admin sets it, and not from the user itself. */
+	@Test
+	void callbackGivesTheMappedRolesToAnOpenCeliumUserWithoutAPasswordWhenTheEmailLinkLinksIt() {
+		String email = newName("dana") + "@example.com";
+		String dana = UserFixture.aUserWithoutPassword(newName("dana"))
+			.withEmail(email)
+			.withRoles("MEMBER")
+			.storeIn(tenantRunner, documents)
+			.id();
+		turnOnTheEmailLinkOption();
+		String subject = newSubject();
+
+		MvcTestResult me = LoginRequests.me(mvc, oidcLogin(subject, verifiedEmailAndGroups(email, admins)));
+
+		assertThat(userIdOf(me)).as("the OpenCelium user of the login").isEqualTo(dana);
+		assertThat(storedOidcLinks(dana)).as("the stored OIDC links")
+			.contains(new UserDocument.OidcLink(ISSUER_URL, subject));
+		assertThat(sessionRolesOf(me)).as("the roles of the session JWT").containsExactly("ADMIN");
+		assertThat(storedRoles(dana)).as("the stored roles").containsExactly("ADMIN");
+	}
+
 	/**
 	 * The name of each case and the claims of an ID token that give 0 groups: no group claim, and a group claim of a
 	 * form other than a text or a list of texts.
@@ -321,6 +364,24 @@ class OidcRoleMappingLoginTest {
 			.doesNotContainIgnoringCase(visitors);
 	}
 
+	/**
+	 * Saves the OIDC provider of the case again with its role mapping and the email-link option on; the case has no
+	 * session of the save.
+	 */
+	private void turnOnTheEmailLinkOption() {
+		Map<String, Object> provider = withRoleMapping(
+				OidcLoginRequests.provider(PROVIDER_ID, ISSUER_URL, CLIENT_ID, clientSecret));
+		provider.put("email-link", true);
+		OidcLoginRequests.saveProviderItems(mvc, List.of(provider));
+		mongo.getCollection("sessions").deleteMany(new Document());
+	}
+
+	private List<UserDocument.OidcLink> storedOidcLinks(String userId) {
+		UserDocument stored = mongo.findById(userId, UserDocument.class);
+		assertThat(stored).as("the stored OpenCelium user").isNotNull();
+		return stored.oidcLinks();
+	}
+
 	/** Replaces the stored roles of the OpenCelium user, as an older login or an admin left them. */
 	private void setStoredRoles(String userId, Set<String> roles) {
 		mongo.updateFirst(new Query(where("_id").is(userId)), new Update().set("roles", List.copyOf(roles)),
@@ -331,6 +392,11 @@ class OidcRoleMappingLoginTest {
 		UserDocument stored = mongo.findById(userId, UserDocument.class);
 		assertThat(stored).as("the stored OpenCelium user").isNotNull();
 		return List.copyOf(stored.roles());
+	}
+
+	/** The claims of an ID token with the email, which the IdP verified, and the group claim as a list of the groups. */
+	private static Map<String, Object> verifiedEmailAndGroups(String email, String... groups) {
+		return Map.of("email", email, "email_verified", true, GROUP_CLAIM, Arrays.asList(groups));
 	}
 
 	/** The claims of an ID token with the group claim as a list of the groups. */

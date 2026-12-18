@@ -166,6 +166,7 @@ final class UserAdminService {
 			}
 			case UserChangeResult.NotFound _ -> new ChangeResult.NotFound();
 			case UserChangeResult.EmailTaken _ -> new ChangeResult.EmailTaken();
+			case UserChangeResult.RolesSetByLogin _ -> new ChangeResult.RolesSetByLogin();
 			case UserChangeResult.LastAdmin _ -> new ChangeResult.LastAdmin();
 		};
 	}

@@ -26,6 +26,14 @@ public sealed interface UserChangeResult {
 	}
 
 	/**
+	 * The change names roles that differ from the stored roles, and the OpenCelium user has no password and a link to an
+	 * LDAP directory or to an IdP with role mapping: its next login sets its roles again. The store changed nothing.
+	 */
+	record RolesSetByLogin() implements UserChangeResult {
+
+	}
+
+	/**
 	 * The change would leave the tenant without an unlocked OpenCelium user with the role {@code ADMIN}. The store undid
 	 * the change as far as it can: the lock state and the roles come back, and a field keeps a newer write, or the
 	 * email of the change when another user took the old email.

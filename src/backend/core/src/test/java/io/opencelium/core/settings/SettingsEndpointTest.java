@@ -69,11 +69,11 @@ class SettingsEndpointTest {
 	/** The fields of an item of the LDAP configuration, in the order of a read. */
 	private static final List<String> LDAP_FIELDS = List.of("id", "server-urls", "bind-dn", "bind-password",
 			"user-search-base", "user-search-filter", "username-attribute", "email-attribute", "plain-ldap",
-			"timeout-seconds");
+			"timeout-seconds", "group-search-base", "group-search-filter", "role-map");
 
 	/** The fields of an OIDC provider, in the order of a read. */
 	private static final List<String> OIDC_FIELDS = List.of("id", "display-name", "issuer-url", "client-id",
-			"client-secret", "email-link");
+			"client-secret", "email-link", "group-claim", "role-map");
 
 	/** The JSON parser of the templates; it keeps the order of the fields of an object. */
 	private static final JsonMapper JSON = JsonMapper.builder().build();

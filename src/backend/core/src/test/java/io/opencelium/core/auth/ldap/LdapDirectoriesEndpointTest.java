@@ -69,8 +69,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * items or less, each with a group and a role. Core keeps them, and a read shows them. Core refuses a group search
  * base or filter alone, a group search base that is not a DN, a group search filter that is not a filter or has no
  * {@code {0}}, a role map without a group search and a group search without a role map, a group that is not a DN, a
- * role other than {@code ADMIN} or {@code MEMBER}, and a role map with more than 50 items. A refused change keeps the
- * stored LDAP configuration and sends no bind.
+ * role other than {@code ADMIN} or {@code MEMBER}, and a role map with more than 50 items. A group search base or a
+ * group with a bad escape or a bad {@code #} value is no DN: it gets the same 400 response, and neither the response
+ * nor the log shows it. A refused change keeps the stored LDAP configuration and sends no bind.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -779,6 +780,51 @@ class LdapDirectoriesEndpointTest {
 	}
 
 	@Test
+	void patchGivesInvalidSettingsAndKeepsTheStoredRoleMappingWhenTheGroupSearchBaseHasABadEscapeOrABadHexValue(
+			CapturedOutput output) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, validRoleMapping())).as("the save of the LDAP configuration with role mapping")
+			.hasStatusOk();
+		List<Document> before = storedDirectories();
+		directory.forgetRequests();
+		String marker = newMarker();
+		int start = output.getAll().length();
+
+		for (String base : dnsWithABadEscapeOrABadHexValue(marker)) {
+			MvcTestResult change = save(admin, with(validRoleMapping(), "group-search-base", base));
+
+			assertInvalidLdapConfiguration(change, "the group search base " + base);
+			assertThat(LoginRequests.bodyOf(change)).as("the response to %s", base).doesNotContain(marker);
+		}
+		assertThat(directory.binds()).as("the binds of the refused changes").isEmpty();
+		assertThat(storedDirectories()).as("the stored LDAP configuration").isEqualTo(before);
+		assertThat(output.getAll().substring(start)).as("the log of the refused changes").doesNotContain(marker);
+	}
+
+	@Test
+	void patchGivesInvalidSettingsAndKeepsTheStoredRoleMappingWhenAGroupOfTheRoleMapHasABadEscapeOrABadHexValue(
+			CapturedOutput output) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(save(admin, validRoleMapping())).as("the save of the LDAP configuration with role mapping")
+			.hasStatusOk();
+		List<Document> before = storedDirectories();
+		directory.forgetRequests();
+		String marker = newMarker();
+		int start = output.getAll().length();
+
+		for (String group : dnsWithABadEscapeOrABadHexValue(marker)) {
+			MvcTestResult change = save(admin,
+					with(validRoleMapping(), "role-map", List.of(roleMapItem(group, "ADMIN"))));
+
+			assertInvalidLdapConfiguration(change, "the group " + group);
+			assertThat(LoginRequests.bodyOf(change)).as("the response to %s", group).doesNotContain(marker);
+		}
+		assertThat(directory.binds()).as("the binds of the refused changes").isEmpty();
+		assertThat(storedDirectories()).as("the stored LDAP configuration").isEqualTo(before);
+		assertThat(output.getAll().substring(start)).as("the log of the refused changes").doesNotContain(marker);
+	}
+
+	@Test
 	void patchGivesInvalidSettingsAndKeepsTheStoredRoleMapWhenTheRoleMapHas51Items() {
 		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
 		assertThat(save(admin, with(validRoleMapping(), "role-map", roleMapOf(50))))
@@ -854,6 +900,20 @@ class LdapDirectoriesEndpointTest {
 		return IntStream.range(0, items)
 			.mapToObj(index -> roleMapItem("cn=group-" + index + "," + GROUPS_DN, "MEMBER"))
 			.toList();
+	}
+
+	/**
+	 * 2 texts with the form of a DN that are no DN: a backslash that is followed neither by a special character nor by
+	 * 2 hexadecimal digits, and a value with {@code #} that is not followed by hexadecimal digits. Each holds the
+	 * marker, so that a log line or a response with the text is found.
+	 */
+	private static List<String> dnsWithABadEscapeOrABadHexValue(String marker) {
+		return List.of("cn=a\\zz" + marker + "," + GROUPS_DN, "cn=#zz" + marker + "," + GROUPS_DN);
+	}
+
+	/** A new random text of letters, which occurs nowhere else in the log. */
+	private static String newMarker() {
+		return "m" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
 	}
 
 	private static Map<String, Object> without(Map<String, Object> directory, String field) {

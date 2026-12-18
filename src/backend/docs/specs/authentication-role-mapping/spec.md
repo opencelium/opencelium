@@ -31,7 +31,7 @@ These terms apply in this specification:
 - In a criterion about a login, role mapping is the role mapping of the LDAP configuration or of the OIDC provider of that login. This also applies to an OpenCelium user with an LDAP link and an OIDC link.
 - A **mapped OpenCelium user** is an external OpenCelium user with a link to an LDAP configuration or an OIDC provider with role mapping. The OIDC providers of an OIDC link are the OIDC providers with the issuer of the link.
 - These rules give the groups of a person:
-  1. For LDAP, each group is the DN of an entry that the **group search** finds. The group search uses the bind DN. 2 DNs are the same group when they name the same entry. Upper case and lower case, and the whitespace around a comma, make no difference. A filter character in the DN of the LDAP account has no effect on the group search.
+  1. For LDAP, each group is the DN of an entry that the **group search** finds. The group search uses the bind DN. 2 DNs are the same group when they name the same entry. Upper case and lower case of the letters A to Z, and the whitespace around a comma, make no difference. Each other letter must be equal. A filter character in the DN of the LDAP account has no effect on the group search.
   2. For OIDC, each text of the group claim is a group, when the claim is a text or a list of texts. A claim of another form, or no claim, gives no group. 2 groups are the same only when the 2 texts are equal.
 - The time limit of an LDAP login for the LDAP servers also applies to the group search.
 
@@ -64,7 +64,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 ### The management of the roles
 
-- **ARM-08** Given a mapped OpenCelium user, when an admin changes its roles, then the response must have the status code 409. A change of the email or of the lock state stays possible.
+- **ARM-08** Given a mapped OpenCelium user, when an admin changes its roles, then the response must have the status code 409. Roles equal to the stored roles are no change of the roles. A change of the email or of the lock state stays possible.
 - **ARM-09** Given the last admin rule, when role mapping removes `ADMIN` from the last admin, then that admin must keep `ADMIN`. Core writes 1 warning line with the user ID to the application log.
 
 ## Out of scope

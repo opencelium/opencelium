@@ -54,10 +54,11 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * A group search binds with the bind DN and the bind password, and searches below the group search base with the
  * group search filter. It gives the DN of each group whose filter finds the DN of the LDAP account, and no group when
  * none does. The DN of the LDAP account is a value in the filter and never a part of the filter: a DN with the special
- * characters of an LDAP filter finds exactly the groups of that LDAP account. A refused bind of the bind DN and an
- * error result of the search give {@link GroupSearchResult.Refused}. No server URL that answers gives
- * {@link GroupSearchResult.NoServer}, also at the end of the total wait, which limits the group search as it limits
- * the other requests of a login. A server that never answers moves the group search to the next server URL.
+ * characters of an LDAP filter finds exactly the groups of that LDAP account. A refused bind of the bind DN, an
+ * error result of the search and a search that the server ends at its size limit give
+ * {@link GroupSearchResult.Refused}. No server URL that answers gives {@link GroupSearchResult.NoServer}, also at the
+ * end of the total wait, which limits the group search as it limits the other requests of a login. A server that never
+ * answers moves the group search to the next server URL.
  */
 class LdapClientTest {
 
@@ -675,6 +676,27 @@ class LdapClientTest {
 
 		assertThat(groupsOf(result)).as("the groups of the LDAP account with the special DN")
 			.containsExactly(FakeLdapDirectory.normalizedDn(operators));
+	}
+
+	/**
+	 * A server that ends the group search at its size limit gives only a part of the groups. A part can lack a group of
+	 * a role, so the result holds no group at all.
+	 */
+	@Test
+	void searchGroupsGivesRefusedWhenTheServerEndsTheGroupSearchAtItsSizeLimit() {
+		FakeLdapDirectory directory = FakeLdapDirectory.withMaxSizeLimit(BIND_DN, bindPassword, 2);
+		servers.add(directory);
+		String jdoe = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		directory.addGroup("admins", jdoe);
+		directory.addGroup("staff", jdoe);
+		directory.addGroup("operators", jdoe);
+
+		GroupSearchResult result = searchGroups(List.of(directory.url()), bindPassword, jdoe);
+
+		assertThat(result).isInstanceOf(GroupSearchResult.Refused.class);
+		assertThat(directory.searches()).as("the searches at the LDAP directory")
+			.extracting(Search::base)
+			.containsExactly(FakeLdapDirectory.normalizedDn(FakeLdapDirectory.GROUPS_DN));
 	}
 
 	@Test

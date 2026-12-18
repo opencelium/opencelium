@@ -34,6 +34,11 @@ public record UserChange(boolean changesEmail, String email, Set<String> roles, 
 		return new UserChange(false, null, roles, locked);
 	}
 
+	/** The same change without the roles: the roles keep their value. */
+	public UserChange withoutRoles() {
+		return new UserChange(changesEmail, email, null, locked);
+	}
+
 	/** Without the email: an email names a person. */
 	@Override
 	public String toString() {

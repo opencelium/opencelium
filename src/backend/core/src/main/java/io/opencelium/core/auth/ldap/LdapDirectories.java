@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import io.opencelium.core.auth.rolemap.RoleMap;
 import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.settings.SettingList;
 import io.opencelium.core.settings.SettingList.ItemField;
@@ -26,6 +27,10 @@ import io.opencelium.core.settings.SettingType;
  * <li>The server URLs do not mix {@code ldap} and {@code ldaps}.</li>
  * <li>The user search filter contains {@code {0}}, the place of the username: without it, the search finds the same
  * LDAP accounts for each name of a login.</li>
+ * <li>Role mapping is all or nothing: the group search base, the group search filter and the role map are all there or
+ * all absent. The group search base is a DN, the group search filter is an LDAP filter that contains {@code {0}}, the
+ * place of the DN of the LDAP account, and the role map has at least 1 item whose group is a DN and whose role is
+ * {@code ADMIN} or {@code MEMBER}.</li>
  * <li>The deployment mode is the self-host mode: the cloud mode has no LDAP login strategy, so it refuses each LDAP
  * configuration.</li>
  * </ul>
@@ -55,6 +60,10 @@ final class LdapDirectories implements SettingRule {
 
 	static final String TIMEOUT_SECONDS = "timeout-seconds";
 
+	static final String GROUP_SEARCH_BASE = "group-search-base";
+
+	static final String GROUP_SEARCH_FILTER = "group-search-filter";
+
 	/** The timeout of an LDAP server for 1 answer when an item does not give one, in whole seconds. */
 	static final int DEFAULT_TIMEOUT_SECONDS = 5;
 
@@ -79,10 +88,24 @@ final class LdapDirectories implements SettingRule {
 			+ " search filter is not valid. Correct the LDAP configuration.";
 
 	/**
+	 * The warning in the application log at each LDAP login whose group search an LDAP server refuses: it refuses the
+	 * bind DN or the password of the bind, or it answers the group search with an error, or it stops the search at its
+	 * limit of entries, or the group search base or the group search filter is not valid for it. The login fails with the
+	 * response of a wrong name or password, and no OpenCelium user is made or changed, so this warning is how the admin
+	 * learns of the fault. The login strategy adds the directory ID of the LDAP configuration to it. It is 1 line and
+	 * holds no group, no DN, no name and no other value of the configuration or of the login.
+	 */
+	static final String GROUP_SEARCH_WARNING = "An LDAP server refused the bind DN or answered the group search with an"
+			+ " error, or the group search base or the group search filter is not valid. The login failed. Correct the"
+			+ " LDAP configuration.";
+
+	/**
 	 * The form of the LDAP configuration. The plain-LDAP option is off and the timeout is 5 seconds when an item does
 	 * not give them. The bind password is the secret field, and it belongs to the server URLs: a bind password that an
 	 * item keeps goes only to a server URL that it was given for. The number of server URLs has no fixed limit. Each
-	 * field except the bind password has the example of a corporate directory with 1 {@code ldaps} server URL.
+	 * field except the bind password has the example of a corporate directory with 1 {@code ldaps} server URL. The
+	 * group search base, the group search filter and the role map are optional, have no default and come last: an item
+	 * without them has no role mapping.
 	 */
 	static final SettingList ITEMS = new SettingList(List.of(
 			new ItemField(ID, SettingType.TEXT, null, 1, 40).withExample("corp"),
@@ -96,7 +119,10 @@ final class LdapDirectories implements SettingRule {
 			new ItemField(EMAIL_ATTRIBUTE, SettingType.TEXT, null, 1, 255).withExample("mail"),
 			new ItemField(PLAIN_LDAP, SettingType.BOOLEAN, false, 0, 0).withExample(false),
 			new ItemField(TIMEOUT_SECONDS, SettingType.INTEGER, DEFAULT_TIMEOUT_SECONDS, 1, 30)
-				.withExample(DEFAULT_TIMEOUT_SECONDS)),
+				.withExample(DEFAULT_TIMEOUT_SECONDS),
+			ItemField.optional(GROUP_SEARCH_BASE, SettingType.TEXT, 1, 1024).withExample("ou=groups,dc=example,dc=com"),
+			ItemField.optional(GROUP_SEARCH_FILTER, SettingType.TEXT, 1, 1024).withExample("(member={0})"),
+			RoleMap.field("cn=admins,ou=groups,dc=example,dc=com")),
 			ID, BIND_PASSWORD, SERVER_URLS);
 
 	private static final String LDAP = "ldap";
@@ -126,7 +152,34 @@ final class LdapDirectories implements SettingRule {
 		}
 		return directories.stream()
 			.allMatch(directory -> directory instanceof Map<?, ?> fields && hasValidServerUrls(fields)
-					&& hasUsernamePlaceholder(fields));
+					&& hasUsernamePlaceholder(fields) && hasValidRoleMapping(fields));
+	}
+
+	/**
+	 * Whether an item has the whole role mapping or none of it. The 3 fields are optional in the form of the list, so
+	 * the rule is the place that ties them together: a group search without a role map finds groups that give no role,
+	 * and a role map without a group search never meets a group.
+	 */
+	private static boolean hasValidRoleMapping(Map<?, ?> directory) {
+		Object base = directory.get(GROUP_SEARCH_BASE);
+		Object filter = directory.get(GROUP_SEARCH_FILTER);
+		Object roleMap = directory.get(RoleMap.FIELD);
+		if (base == null && filter == null && roleMap == null) {
+			return true;
+		}
+		return base instanceof String baseDn && GroupDns.isDn(baseDn) && filter instanceof String groupFilter
+				&& groupFilter.contains(GroupSearch.ACCOUNT_DN_PLACEHOLDER) && LdapFilterSyntax.isFilter(groupFilter)
+				&& RoleMap.isValid(roleMap, GroupDns::isDn);
+	}
+
+	/**
+	 * @param item an item of the stored LDAP configurations, as the settings service reads it
+	 * @return {@code true} when the item has role mapping: the group search base, the group search filter and at least 1
+	 *         item of the role map
+	 */
+	static boolean hasRoleMapping(Map<String, Object> item) {
+		return item.get(GROUP_SEARCH_BASE) instanceof String && item.get(GROUP_SEARCH_FILTER) instanceof String
+				&& !RoleMap.of(item.get(RoleMap.FIELD)).items().isEmpty();
 	}
 
 	/**

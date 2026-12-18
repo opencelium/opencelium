@@ -128,7 +128,7 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	 * @param bindPassword the password of the bind that the server accepts
 	 */
 	public FakeLdapDirectory(String bindDn, String bindPassword) {
-		this(bindDn, bindPassword, false);
+		this(bindDn, bindPassword, false, 0);
 	}
 
 	/**
@@ -142,10 +142,28 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	 * @return the started server; its server URL has {@code ldaps}
 	 */
 	public static FakeLdapDirectory withLdaps(String bindDn, String bindPassword) {
-		return new FakeLdapDirectory(bindDn, bindPassword, true);
+		return new FakeLdapDirectory(bindDn, bindPassword, true, 0);
 	}
 
-	private FakeLdapDirectory(String bindDn, String bindPassword, boolean ldaps) {
+	/**
+	 * Starts the server with plain LDAP on a free port and a size limit of its own, as an LDAP directory with a limit
+	 * for each search: a search that finds more entries gets the first entries up to the limit and then the result
+	 * "size limit exceeded", whatever size limit the client asks for.
+	 *
+	 * @param bindDn       the DN of the bind that the server accepts
+	 * @param bindPassword the password of the bind that the server accepts
+	 * @param maxSizeLimit the largest number of entries of the answer to 1 search, 1 or more
+	 * @return the started server
+	 */
+	public static FakeLdapDirectory withMaxSizeLimit(String bindDn, String bindPassword, int maxSizeLimit) {
+		if (maxSizeLimit < 1) {
+			throw new IllegalArgumentException("The size limit of the server is 1 entry or more.");
+		}
+		return new FakeLdapDirectory(bindDn, bindPassword, false, maxSizeLimit);
+	}
+
+	/** @param maxSizeLimit the size limit of the server, or 0 for no limit */
+	private FakeLdapDirectory(String bindDn, String bindPassword, boolean ldaps, int maxSizeLimit) {
 		Objects.requireNonNull(bindDn, "bindDn");
 		Objects.requireNonNull(bindPassword, "bindPassword");
 		scheme = ldaps ? "ldaps" : "ldap";
@@ -156,6 +174,9 @@ public final class FakeLdapDirectory implements AutoCloseable {
 			config.setListenerConfigs(ldaps ? ldapsListener(address)
 					: InMemoryListenerConfig.createLDAPConfig(scheme, address, 0, null));
 			config.setAuthenticationRequiredOperationTypes(OperationType.SEARCH);
+			if (maxSizeLimit > 0) {
+				config.setMaxSizeLimit(maxSizeLimit);
+			}
 			config.addInMemoryOperationInterceptor(new RequestRecorder());
 			server = new InMemoryDirectoryServer(config);
 			server.add(new Entry(BASE_DN, new Attribute("objectClass", "top", "domain"),

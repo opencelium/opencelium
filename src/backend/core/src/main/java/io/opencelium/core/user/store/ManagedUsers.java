@@ -14,6 +14,8 @@ import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.NoCurrentTenantException;
+import io.opencelium.core.user.RoleMappingLinks;
+import io.opencelium.core.user.UserAccount;
 
 /**
  * The entry of the store part for the other parts of the user feature, the admin part and the directory part. It gives
@@ -45,10 +47,19 @@ public final class ManagedUsers {
 
 	private final Clock clock;
 
-	ManagedUsers(UserRepository users, CurrentTenant currentTenant, Clock clock) {
+	private final List<RoleMappingLinks> roleMappingLinks;
+
+	/**
+	 * @param roleMappingLinks the implementations of the contract of role mapping, each for the links of its own kind;
+	 *                         the authentication gives 1 for the LDAP links and 1 for the OIDC links in each deployment
+	 *                         mode
+	 */
+	ManagedUsers(UserRepository users, CurrentTenant currentTenant, Clock clock,
+			List<RoleMappingLinks> roleMappingLinks) {
 		this.users = users;
 		this.currentTenant = currentTenant;
 		this.clock = clock;
+		this.roleMappingLinks = List.copyOf(roleMappingLinks);
 	}
 
 	/**
@@ -130,6 +141,11 @@ public final class ManagedUsers {
 	 * the lock state and the roles of the last admin rule come first in this. Of 2 such changes at the same time, 1 or 2
 	 * are refused, and the tenant never stays without an unlocked admin. The store writes 1 warning to the application
 	 * log for each such change, which says what the undo did; it names the user ID and no other data of the user.
+	 * <p>
+	 * The roles of a mapped OpenCelium user are no field of the change: an OpenCelium user without a password, with a link
+	 * whose role mapping exists, gets its roles from each login. A change with roles that differ from the stored roles, as
+	 * a set, gives {@link UserChangeResult.RolesSetByLogin} and writes nothing. Roles that equal the stored roles are no
+	 * change of the roles, so the store writes the other fields of the change.
 	 *
 	 * @param id the user ID of the OpenCelium user; a text that is no user ID of the current tenant gives
 	 *           {@link UserChangeResult.NotFound}
@@ -142,24 +158,31 @@ public final class ManagedUsers {
 					: new UserChangeResult.NotFound();
 		}
 		UserChange toWrite = change;
-		if (change.email() != null) {
+		boolean checksRoles = change.roles() != null;
+		if (change.email() != null || checksRoles) {
 			Optional<UserDocument> stored = users.findById(id);
 			if (stored.isEmpty()) {
 				return new UserChangeResult.NotFound();
 			}
-			if (change.email().equals(stored.get().email())) {
-				// The same email again is no change of the email: the mark of an email that the user set itself stays,
-				// so that an edit that sends each field again does not make the email link trust that email.
-				toWrite = change.withoutEmail();
-				if (toWrite.isEmpty()) {
-					return new UserChangeResult.Changed(ManagedUser.of(stored.get()));
+			if (checksRoles && hasRolesSetByLogin(stored.get())) {
+				if (!change.roles().equals(stored.get().roles())) {
+					return new UserChangeResult.RolesSetByLogin();
 				}
+				toWrite = toWrite.withoutRoles();
 			}
-			else {
+			if (change.email() != null) {
+				if (change.email().equals(stored.get().email())) {
+					// The same email again is no change of the email: the mark of an email that the user set itself
+					// stays, so that an edit that sends each field again does not make the email link trust that email.
+					toWrite = toWrite.withoutEmail();
+				}
 				// The user ID of the stored user: the text of the caller can be the same ID in another letter case.
-				if (heldByAnotherUser(users, stored.get().id(), change.email())) {
+				else if (heldByAnotherUser(users, stored.get().id(), change.email())) {
 					return new UserChangeResult.EmailTaken();
 				}
+			}
+			if (toWrite.isEmpty()) {
+				return new UserChangeResult.Changed(ManagedUser.of(stored.get()));
 			}
 		}
 		Optional<UserDocument> written;
@@ -175,13 +198,46 @@ public final class ManagedUsers {
 			return new UserChangeResult.NotFound();
 		}
 		UserDocument before = written.get();
-		UserDocument after = before.changedBy(toWrite);
-		if (isUnlockedAdmin(before) && !isUnlockedAdmin(after) && users.countUnlockedWithRole(Roles.ADMIN) == 0) {
-			log.warn("The change of the OpenCelium user " + before.id() + " would leave the tenant without an unlocked"
-					+ " admin. The store " + undo(toWrite, before) + ".");
+		if (undoWhenLastAdminLeft(before, toWrite, "The change of the OpenCelium user " + before.id())) {
 			return new UserChangeResult.LastAdmin();
 		}
-		return new UserChangeResult.Changed(ManagedUser.of(after));
+		return new UserChangeResult.Changed(ManagedUser.of(before.changedBy(toWrite)));
+	}
+
+	/**
+	 * The last admin rule after a write that the caller already made: when the write took an unlocked admin its role
+	 * {@code ADMIN} or its unlocked state, and no unlocked admin of the tenant is left, the store writes the values of
+	 * the user before the write back, and writes 1 warning to the application log. The warning names the cause that the
+	 * caller gives, which holds the user ID, says what the undo did, and holds no other data of the user. The classes of
+	 * the store that write the roles at a login use it, so that the rule has 1 place.
+	 *
+	 * @param before  the user as it was before the write
+	 * @param written the change that the write made
+	 * @param cause   the start of the warning: what the write was, with the user ID
+	 * @return {@code true} when the rule refused the write and the store undid it as far as it can
+	 */
+	boolean undoWhenLastAdminLeft(UserDocument before, UserChange written, String cause) {
+		UserDocument after = before.changedBy(written);
+		if (isUnlockedAdmin(before) && !isUnlockedAdmin(after) && users.countUnlockedWithRole(Roles.ADMIN) == 0) {
+			log.warn(cause + " would leave the tenant without an unlocked admin. The store " + undo(written, before)
+					+ ".");
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Whether a login sets the roles of the user: the user has no password in core, and its LDAP link or one of its OIDC
+	 * links has role mapping. A user with a password keeps the roles that an admin gave it.
+	 */
+	private boolean hasRolesSetByLogin(UserDocument user) {
+		if (user.passwordHash() != null) {
+			return false;
+		}
+		UserAccount.LdapLink ldapLink = user.ldapLink() == null ? null
+				: new UserAccount.LdapLink(user.ldapLink().directoryId(), user.ldapLink().dn());
+		List<String> issuers = user.oidcLinks().stream().map(UserDocument.OidcLink::issuer).toList();
+		return roleMappingLinks.stream().anyMatch(links -> links.hasRoleMapping(ldapLink, issuers));
 	}
 
 	/**

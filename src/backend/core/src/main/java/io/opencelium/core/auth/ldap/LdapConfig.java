@@ -11,6 +11,7 @@ import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.settings.SettingType;
 import io.opencelium.core.user.LdapUserService;
+import io.opencelium.core.user.RoleMappingLinks;
 
 /**
  * The LDAP login strategy: the LDAP client, the login strategy itself and the installation setting of the LDAP
@@ -38,6 +39,12 @@ class LdapConfig {
 		var rule = new LdapDirectoriesBindRule(new LdapDirectories(properties.deploymentMode()), client, secrets);
 		return new SettingDefinition(LdapDirectories.KEY, SettingType.LIST, List.of(), 0, MAX_DIRECTORIES,
 				LdapDirectories.ITEMS, rule);
+	}
+
+	/** Tells the user feature which LDAP links have role mapping, so that an admin cannot change their roles. */
+	@Bean
+	RoleMappingLinks ldapRoleMappingLinks(SettingReader settings) {
+		return new LdapRoleMappingLinks(settings);
 	}
 
 	/**

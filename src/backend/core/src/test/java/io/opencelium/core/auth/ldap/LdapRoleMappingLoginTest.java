@@ -46,9 +46,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * group gets only {@code MEMBER}, and with 0 groups core writes 1 warning line with the user ID to the application log.
  * The session JWT of the login has the stored roles.
  * <p>
- * A group of the role map is the group of the LDAP directory with the same entry: upper case and lower case, and the
- * whitespace around a comma, make no difference. A DN of an LDAP account with the special characters of an LDAP filter
- * finds the groups of that LDAP account. When a login changes the roles of an OpenCelium user, core writes 1 log line
+ * A group of the role map is the group of the LDAP directory with the same entry: upper case and lower case of the
+ * ASCII letters, and the whitespace around a comma, make no difference; a lookalike non-ASCII letter does. A DN of an
+ * LDAP account with the special characters of an LDAP filter finds the groups of that LDAP account. When a login
+ * changes the roles of an OpenCelium user, core writes 1 log line
  * with the user ID and the new roles. No response and no log line of a login shows a group of the person, and neither
  * the stored user document nor a stored session holds one.
  * <p>
@@ -182,6 +183,21 @@ class LdapRoleMappingLoginTest {
 
 		assertThat(sessionRolesOf(me)).as("the roles of the session JWT").containsExactly("ADMIN");
 		assertThat(storedRoles(userIdOf(me))).as("the stored roles").containsExactly("ADMIN");
+	}
+
+	/**
+	 * The group differs from the group that the role map maps to {@code ADMIN} only in the dotless i (U+0131), which a
+	 * case conversion of Java turns into an ASCII letter. For the LDAP directory it is another group.
+	 */
+	@Test
+	void loginGivesOnlyMemberWhenTheGroupOfThePersonDiffersFromTheMappedGroupInALookalikeLetter() {
+		Account jdoe = newAccount();
+		directory.addGroup("adm\u0131ns" + adminsCn.substring("admins".length()), jdoe.dn());
+
+		MvcTestResult me = LoginRequests.me(mvc, logIn(jdoe));
+
+		assertThat(sessionRolesOf(me)).as("the roles of the session JWT").containsExactly("MEMBER");
+		assertThat(storedRoles(userIdOf(me))).as("the stored roles").containsExactly("MEMBER");
 	}
 
 	@Test

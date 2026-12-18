@@ -15,6 +15,16 @@ sealed interface GroupSearchResult {
 	 */
 	record Groups(List<String> dns) implements GroupSearchResult {
 
+		public Groups {
+			dns = List.copyOf(dns);
+		}
+
+		/** Without the DNs: the DN of a group names a group of a person. */
+		@Override
+		public String toString() {
+			return "Groups[count=" + dns.size() + "]";
+		}
+
 	}
 
 	/**

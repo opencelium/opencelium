@@ -253,7 +253,32 @@ final class LdapClient {
 	 */
 	GroupSearchResult searchGroups(List<String> serverUrls, Duration timeout, Duration totalWait, String bindDn,
 			byte[] bindPassword, GroupSearch search, String accountDn) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		long start = System.nanoTime();
+		if (bindPassword.length == 0) {
+			return new GroupSearchResult.Refused();
+		}
+		LdapName base;
+		try {
+			base = new LdapName(search.base());
+		}
+		catch (InvalidNameException ex) {
+			return new GroupSearchResult.Refused();
+		}
+		String filter = search.filter()
+			.replace(GroupSearch.ACCOUNT_DN_PLACEHOLDER, LdapEncoder.filterEncode(accountDn));
+		Duration requestsWait = timeout.multipliedBy(REQUESTS_OF_A_SEARCH);
+		for (String serverUrl : serverUrls) {
+			long wait = waitAtNextServer(requestsWait, totalWait, start);
+			if (wait <= 0) {
+				break;
+			}
+			GroupSearchResult result = guarded(() -> groupsOnce(serverUrl, timeout, bindDn, bindPassword, base, filter),
+					wait, new GroupSearchResult.NoServer());
+			if (!(result instanceof GroupSearchResult.NoServer) || Thread.currentThread().isInterrupted()) {
+				return result;
+			}
+		}
+		return new GroupSearchResult.NoServer();
 	}
 
 	/**
@@ -347,6 +372,65 @@ final class LdapClient {
 		finally {
 			close(context);
 		}
+	}
+
+	/**
+	 * 1 bind with the bind DN and 1 group search at 1 server URL, on a new connection that the search closes again.
+	 *
+	 * @param base   the group search base as a DN; the search only reads it
+	 * @param filter the group search filter with the encoded DN of the LDAP account in place of {@code {0}}
+	 */
+	private static GroupSearchResult groupsOnce(String serverUrl, Duration timeout, String bindDn,
+			byte[] bindPassword, LdapName base, String filter) {
+		DirContext context;
+		try {
+			context = new InitialDirContext(environment(serverUrl, timeout, bindDn, bindPassword));
+		}
+		catch (NamingException ex) {
+			return isAnswerOfTheServer(ex) ? new GroupSearchResult.Refused() : new GroupSearchResult.NoServer();
+		}
+		try {
+			return new GroupSearchResult.Groups(groupDnsOf(context, base, filter));
+		}
+		catch (SizeLimitExceededException | InvalidSearchFilterException ex) {
+			// A server that stops the search at its limit gives only some groups, and the roles of some groups are not
+			// the roles of the person. A filter that the provider cannot parse is a fault of the LDAP configuration.
+			return new GroupSearchResult.Refused();
+		}
+		catch (NamingException ex) {
+			return isAnswerOfTheServer(ex) ? new GroupSearchResult.Refused() : new GroupSearchResult.NoServer();
+		}
+		finally {
+			close(context);
+		}
+	}
+
+	/**
+	 * The DN of each entry that the group search finds on a bound connection. The search asks for no attribute.
+	 *
+	 * @throws SizeLimitExceededException   when the server stops the search at its limit of entries
+	 * @throws InvalidSearchFilterException when the provider cannot parse the group search filter
+	 * @throws NamingException              when the server answers the search with an error, or gives no answer
+	 */
+	private static List<String> groupDnsOf(DirContext context, LdapName base, String filter) throws NamingException {
+		SearchControls controls = new SearchControls();
+		controls.setSearchScope(SearchControls.SUBTREE_SCOPE);
+		controls.setReturningAttributes(new String[0]);
+		List<String> dns = new ArrayList<>();
+		NamingEnumeration<javax.naming.directory.SearchResult> results = context.search(base, filter, controls);
+		try {
+			while (results.hasMore()) {
+				dns.add(results.next().getNameInNamespace());
+			}
+		}
+		catch (PartialResultException ex) {
+			// A referral to another server ends the results: the client follows no referral, so that the password
+			// goes only to the server URL of the request.
+		}
+		finally {
+			close(results);
+		}
+		return dns;
 	}
 
 	/**

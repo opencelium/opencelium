@@ -157,8 +157,10 @@ class UserAdminController {
 					+ " names only the fields that change: a field that it does not name keeps its value, and a body"
 					+ " without a field that core reads changes nothing, so the response has the user data as they are."
 					+ " The username never changes. The email null removes the email; core keeps an email in lower"
-					+ " case. The roles replace the stored roles. A lock ends each session of the OpenCelium user, so"
-					+ " that its refresh token gives no new tokens, also after an unlock; its session JWT stays valid"
+					+ " case. The roles replace the stored roles, except for an OpenCelium user without a password whose"
+					+ " LDAP configuration or OIDC provider has role mapping: its login sets its roles from the groups of"
+					+ " its person, so a change of its roles gets 409. A lock ends each session of the OpenCelium user,"
+					+ " so that its refresh token gives no new tokens, also after an unlock; its session JWT stays valid"
 					+ " until it expires, except for the requests of this endpoint group. A changed role applies to the"
 					+ " session JWT of the OpenCelium user at its next refresh. The tenant always keeps 1 unlocked"
 					+ " OpenCelium user with the role ADMIN, also when 2 changes come at the same time: core keeps no"
@@ -184,10 +186,13 @@ class UserAdminController {
 	@ApiResponse(responseCode = "404", description = "user-not-found: the tenant has no OpenCelium user with the user"
 			+ " ID, also when the text is no user ID. An OpenCelium user of another tenant is such a user.")
 	@ApiResponse(responseCode = "409", description = "email-taken: another OpenCelium user of the tenant has the email as"
-			+ " its email in any letter case, or as its username. last-admin: the change would leave the tenant without"
-			+ " an unlocked OpenCelium user with the role ADMIN, because it locks the last such user or removes its role"
-			+ " ADMIN. Core undoes the change: the lock state and the roles come back. Only another change of the same"
-			+ " OpenCelium user at the same time can keep its own values.")
+			+ " its email in any letter case, or as its username. mapped-roles: the roles of the body differ from the"
+			+ " stored roles of an OpenCelium user without a password whose LDAP configuration or OIDC provider has role"
+			+ " mapping, so that its next login sets its roles again; core changes nothing, and a change of the email or"
+			+ " of the lock state, or roles that equal the stored roles in any order, stays possible. last-admin: the"
+			+ " change would leave the tenant without an unlocked OpenCelium user with the role ADMIN, because it locks"
+			+ " the last such user or removes its role ADMIN. Core undoes the change: the lock state and the roles come"
+			+ " back. Only another change of the same OpenCelium user at the same time can keep its own values.")
 	ResponseEntity<?> change(
 			@Parameter(description = "The user ID of the OpenCelium user to change.") @PathVariable String id,
 			@Parameter(hidden = true) InputStream body, @Parameter(hidden = true) Authentication sender) {
@@ -200,6 +205,7 @@ class UserAdminController {
 			case ChangeResult.Invalid invalid -> UserAdminError.INVALID_USER.responseWithErrors(invalid.errors());
 			case ChangeResult.NotFound _ -> UserAdminError.USER_NOT_FOUND.response();
 			case ChangeResult.EmailTaken _ -> UserAdminError.EMAIL_TAKEN.response();
+			case ChangeResult.RolesSetByLogin _ -> UserAdminError.MAPPED_ROLES.response();
 			case ChangeResult.LastAdmin _ -> UserAdminError.LAST_ADMIN.response();
 		};
 	}

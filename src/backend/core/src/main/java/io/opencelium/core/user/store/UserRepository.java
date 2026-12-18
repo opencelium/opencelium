@@ -402,6 +402,20 @@ class UserRepository {
 	}
 
 	/**
+	 * Writes the roles of a user that has no password, in 1 conditional update that writes no other field, and gives the
+	 * user as it was before the write, from the same operation of the database. A user with a password keeps its roles:
+	 * the condition does not match it, also when it got the password after the caller read it.
+	 *
+	 * @return the user before the write; nothing when the current tenant has no user with this ID, or the user has a
+	 *         password
+	 */
+	Optional<UserDocument> replaceRolesOfUserWithoutPassword(String id, Set<String> roles) {
+		return documents.findAndModify(UserDocument.class,
+				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.PASSWORD_HASH).is(null)),
+				new Update().set(UserDocument.ROLES, sorted(roles)));
+	}
+
+	/**
 	 * Writes the values of the user before a change back to the fields that the change wrote, in 1 conditional update,
 	 * with the mark of an email that the user set itself when the change wrote the email:
 	 * each of these fields must still hold the value that the change wrote. A field that another write changed since then

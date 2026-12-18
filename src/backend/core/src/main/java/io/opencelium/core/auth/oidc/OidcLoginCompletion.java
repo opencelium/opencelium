@@ -15,6 +15,7 @@ import io.opencelium.core.config.DeploymentMode;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.EmailTakenException;
+import io.opencelium.core.user.MappedRoles;
 import io.opencelium.core.user.OidcIdentity;
 import io.opencelium.core.user.OidcUserService;
 import io.opencelium.core.user.UserAccount;
@@ -42,6 +43,8 @@ import io.opencelium.core.user.UserLockedException;
  * <li>A new OpenCelium user with the verified email of the ID token must not take the email of another OpenCelium user:
  * else {@code email-taken}.</li>
  * </ol>
+ * An OIDC provider with role mapping also gives the roles of the groups of the ID token to the user feature, which sets
+ * the roles of the OpenCelium user; the session of the login has the roles that the OpenCelium user has after that.
  * Each refusal writes 1 line to the log with the code and a fixed reason. The line names the provider ID only after the
  * check of its form, and it never has the state, the code, a token, the nonce, the PKCE verifier, the client secret or a
  * part of an answer of the IdP. Core reads the client secret from the secret provider just before the token request,
@@ -141,9 +144,18 @@ class OidcLoginCompletion {
 		var request = new OidcTokenRequest(providerId, document, provider.clientId(), redirectUri,
 				login.get().codeVerifier(), login.get().nonce());
 		OidcIdentity identity;
+		MappedRoles roles = null;
 		byte[] clientSecret = secrets.read(provider.clientSecret());
 		try {
-			identity = idTokens.exchange(request, code, clientSecret);
+			if (provider.hasRoleMapping()) {
+				CheckedIdToken checked = idTokens.exchange(request, code, clientSecret, provider.groupClaim());
+				identity = checked.identity();
+				roles = new MappedRoles(provider.roleMap().rolesOf(checked.groups(), String::equals),
+						checked.groups().isEmpty());
+			}
+			else {
+				identity = idTokens.exchange(request, code, clientSecret);
+			}
 		}
 		catch (IdpErrorException ex) {
 			return refuse(OidcLoginError.IDP_ERROR, ex.getMessage());
@@ -156,8 +168,7 @@ class OidcLoginCompletion {
 		}
 		UserAccount user;
 		try {
-			user = provider.emailLink() ? users.findOrCreateByOidcLinkOrEmail(providerId, identity)
-					: users.findOrCreateByOidcLink(providerId, identity);
+			user = userOf(provider, providerId, identity, roles);
 		}
 		catch (UserLockedException ex) {
 			return refuse(OidcLoginError.USER_LOCKED,
@@ -171,6 +182,19 @@ class OidcLoginCompletion {
 		var authenticated = new AuthenticatedUser(user.id(), user.tenantId(), user.roles());
 		return new OidcLoginOutcome.LoginCode(
 				sessions.startForLoginCode(authenticated, login.get().loginVerifierHash()));
+	}
+
+	/**
+	 * The OpenCelium user of the ID token. A provider with role mapping gives the roles of the groups of the person, so
+	 * that the user feature sets them; a provider without it gives none, and the user keeps its roles.
+	 */
+	private UserAccount userOf(OidcProvider provider, String providerId, OidcIdentity identity, MappedRoles roles) {
+		if (roles == null) {
+			return provider.emailLink() ? users.findOrCreateByOidcLinkOrEmail(providerId, identity)
+					: users.findOrCreateByOidcLink(providerId, identity);
+		}
+		return provider.emailLink() ? users.findOrCreateByOidcLinkOrEmail(providerId, identity, roles)
+				: users.findOrCreateByOidcLink(providerId, identity, roles);
 	}
 
 	/** The refusal of the answer and the line of the log. The reason is a fixed text, or the message of an error. */
