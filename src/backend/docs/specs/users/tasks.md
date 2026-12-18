@@ -30,4 +30,4 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Hand test:** 1. Log in 2 times as a local OpenCelium user. 2. Change the password with a wrong current password: expect 400. 3. Change it with the correct one: expect 204. 4. Refresh the 2 sessions: the other session gets 401, the own session gets 200.
 - **Size:** approximately 250 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work

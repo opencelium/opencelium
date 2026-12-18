@@ -25,10 +25,25 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@value #ROLES}, {@value #LOCKED}, {@value #TOTP_ON}, {@value #LOGIN_STRATEGY} and {@value #ICON}. The fields
  * {@value #ID}, {@value #USERNAME}, {@value #EMAIL}, {@value #ROLES}, {@value #TOTP_ON} and {@value #ICON} have the
  * names that the read of the current OpenCelium user gives to the same data.
+ * <p>
+ * It also gives the 2 changes of the own account of the sender: the change of its password and the change of its
+ * email, each with the current password of the sender and its session JWT as the bearer token.
  */
 public final class UserRequests {
 
 	public static final String PATH = "/api/users";
+
+	/** The change of the own password of the sender. */
+	public static final String OWN_PASSWORD_PATH = PATH + "/me/password";
+
+	/** The change of the own email of the sender. */
+	public static final String OWN_EMAIL_PATH = PATH + "/me/email";
+
+	/** The current password of the sender, in the body of a change of its own password or of its own email. */
+	public static final String CURRENT_PASSWORD = "currentPassword";
+
+	/** The new password, in the body of a change of the own password. */
+	public static final String NEW_PASSWORD = "newPassword";
 
 	/** The user ID. */
 	public static final String ID = "id";
@@ -124,6 +139,64 @@ public final class UserRequests {
 	public static MvcTestResult resetTotp(MockMvcTester mvc, String sessionJwt, String userId) {
 		return mvc.delete().uri(PATH + "/{id}/totp", userId)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A change of the own password of the sender: a {@code PUT} request to {@value #OWN_PASSWORD_PATH} with the body of
+	 * {@link #ownPasswordBody}, the media type {@code application/json}, and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult changeOwnPassword(MockMvcTester mvc, String sessionJwt, String currentPassword,
+			String newPassword) {
+		return changeOwnPasswordWithBody(mvc, sessionJwt, ownPasswordBody(currentPassword, newPassword));
+	}
+
+	/**
+	 * A change of the own password with the text as the body, also a text that is not JSON, with the media type
+	 * {@code application/json} and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult changeOwnPasswordWithBody(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.put().uri(OWN_PASSWORD_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * The JSON body of a change of the own password, with the fields {@value #CURRENT_PASSWORD} and
+	 * {@value #NEW_PASSWORD}. A JSON escape keeps each character of the values.
+	 */
+	public static String ownPasswordBody(String currentPassword, String newPassword) {
+		ObjectNode body = JSON.createObjectNode();
+		body.put(CURRENT_PASSWORD, currentPassword);
+		body.put(NEW_PASSWORD, newPassword);
+		return JSON.writeValueAsString(body);
+	}
+
+	/**
+	 * A change of the own email of the sender: a {@code PUT} request to {@value #OWN_EMAIL_PATH} with the body of
+	 * {@link #ownEmailBody}, the media type {@code application/json}, and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult changeOwnEmail(MockMvcTester mvc, String sessionJwt, String currentPassword,
+			String email) {
+		return changeOwnEmailWithBody(mvc, sessionJwt, ownEmailBody(currentPassword, email));
+	}
+
+	/**
+	 * A change of the own email with the text as the body, also a text that is not JSON, with the media type
+	 * {@code application/json} and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult changeOwnEmailWithBody(MockMvcTester mvc, String sessionJwt, String body) {
+		return mvc.put().uri(OWN_EMAIL_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * The JSON body of a change of the own email, with the fields {@value #CURRENT_PASSWORD} and {@value #EMAIL}. A
+	 * JSON escape keeps each character of the values.
+	 */
+	public static String ownEmailBody(String currentPassword, String email) {
+		ObjectNode body = JSON.createObjectNode();
+		body.put(CURRENT_PASSWORD, currentPassword);
+		body.put(EMAIL, email);
+		return JSON.writeValueAsString(body);
 	}
 
 	/**
