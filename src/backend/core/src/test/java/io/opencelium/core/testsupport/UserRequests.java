@@ -16,9 +16,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the management of the OpenCelium users for a full-application test with MockMvc: the list of the
- * OpenCelium users, the make and the change of an OpenCelium user, each with the session JWT of the sender as the
- * bearer token, the body of a make, and the fields of the user data and of the generated password in a response. The
- * body of a make has the field {@value #USERNAME}, and as options the fields {@value #EMAIL} and {@value #ROLES}.
+ * OpenCelium users, the make and the change of an OpenCelium user, the reset of its password and the reset of its TOTP
+ * data, each with the session JWT of the sender as the bearer token, the body of a make, and the fields of the user
+ * data and of the generated password in a response. The body of a make has the field {@value #USERNAME}, and as
+ * options the fields {@value #EMAIL} and {@value #ROLES}.
  * <p>
  * The user data of an OpenCelium user has the fields {@value #ID}, {@value #USERNAME}, {@value #EMAIL},
  * {@value #ROLES}, {@value #LOCKED}, {@value #TOTP_ON}, {@value #LOGIN_STRATEGY} and {@value #ICON}. The fields
@@ -103,6 +104,29 @@ public final class UserRequests {
 	}
 
 	/**
+	 * A reset of the password of an OpenCelium user: a {@code POST} request to
+	 * {@value #PATH}{@code /<user ID>/password-reset} without a body, with the session JWT as the bearer token. The
+	 * response of a successful reset has the new generated password in the field {@value #PASSWORD}.
+	 *
+	 * @param userId the user ID of the OpenCelium user, also a text that is no user ID
+	 */
+	public static MvcTestResult resetPassword(MockMvcTester mvc, String sessionJwt, String userId) {
+		return mvc.post().uri(PATH + "/{id}/password-reset", userId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A reset of the TOTP data of an OpenCelium user: a {@code DELETE} request to {@value #PATH}{@code /<user ID>/totp}
+	 * with the session JWT as the bearer token.
+	 *
+	 * @param userId the user ID of the OpenCelium user, also a text that is no user ID
+	 */
+	public static MvcTestResult resetTotp(MockMvcTester mvc, String sessionJwt, String userId) {
+		return mvc.delete().uri(PATH + "/{id}/totp", userId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
 	 * The JSON body of a make with the username and the email and no roles, so that the new OpenCelium user gets the
 	 * default role. A JSON escape keeps each character of the values.
 	 *
@@ -151,7 +175,10 @@ public final class UserRequests {
 		return (String) id;
 	}
 
-	/** The value of the field {@value #PASSWORD} in the response of a make: the generated password as a JSON text. */
+	/**
+	 * The value of the field {@value #PASSWORD} in the response of a make or of a password reset: the generated password
+	 * as a JSON text.
+	 */
 	public static String passwordOf(MvcTestResult make) {
 		assertThat(make).as("a response with a generated password").bodyJson().hasPath("$." + PASSWORD);
 		Object password = JsonPath.read(LoginRequests.bodyOf(make), "$." + PASSWORD);

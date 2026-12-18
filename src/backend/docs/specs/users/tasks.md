@@ -27,7 +27,7 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Hand test:** 1. Log in as a local OpenCelium user with TOTP on. 2. As the admin, reset its password and its TOTP data. 3. Refresh the old session: expect 401. 4. Log in with the new password: expect the 2 tokens and no TOTP challenge.
 - **Size:** approximately 200 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): change the own password and email
 - **Criteria:** US-08
