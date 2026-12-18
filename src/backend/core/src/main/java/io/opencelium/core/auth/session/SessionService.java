@@ -36,6 +36,8 @@ import io.opencelium.core.user.UserSessions;
  * the end of the session.</li>
  * <li>A logout ends the session. Its session JWT stays valid until it expires, because a session JWT is valid without
  * a read of the database.</li>
+ * <li>The user feature ends each session of 1 OpenCelium user, for example after a lock. The session JWT of such a
+ * session stays valid until it expires, as after a logout.</li>
  * </ul>
  * The service gets each refresh token from the decoder of its type, so the signature, the type and the expiry are
  * correct already.
@@ -147,9 +149,13 @@ public final class SessionService implements UserSessions {
 		sessions.delete(refreshToken.getClaimAsString(SessionTokens.SESSION_ID_CLAIM));
 	}
 
+	/**
+	 * Deletes each session record of the user in the current tenant, so that no refresh token of such a session gives
+	 * new tokens, also after the user is unlocked. A session record of another tenant stays, also with the same user ID.
+	 */
 	@Override
 	public void endAll(String userId) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		sessions.deleteAllOfUser(userId);
 	}
 
 	/**

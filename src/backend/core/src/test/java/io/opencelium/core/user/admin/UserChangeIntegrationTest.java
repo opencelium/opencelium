@@ -208,6 +208,20 @@ class UserChangeIntegrationTest {
 	}
 
 	@Test
+	void changeGivesStatus200WhenTheUserIdIsInUpperCaseAndTheEmailIsTheOwnEmailOfTheUser() {
+		LoggedInUser admin = logInANewAdmin();
+		String email = newEmail();
+		Account user = storeAccount("mia", email, Roles.MEMBER);
+
+		MvcTestResult change = UserRequests.change(mvc, admin.sessionJwt(), user.id().toUpperCase(Locale.ROOT),
+				fields(EMAIL, email, LOCKED, true));
+
+		assertThat(change).hasStatusOk();
+		assertThat(UserRequests.fieldsOf(change)).as("the user data of the response").containsEntry(ID, user.id());
+		assertThat(storedUser(user).locked()).as("the stored lock state").isTrue();
+	}
+
+	@Test
 	void changeGivesStatus200WhenTheEmailIsTheOwnUsernameOfTheUser() {
 		LoggedInUser admin = logInANewAdmin();
 		String usernameThatIsAnEmail = newEmail();

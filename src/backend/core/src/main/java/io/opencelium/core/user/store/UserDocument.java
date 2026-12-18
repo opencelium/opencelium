@@ -3,6 +3,7 @@ package io.opencelium.core.user.store;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.naming.InvalidNameException;
@@ -135,6 +136,27 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	/** Whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup. */
 	public boolean isTotpOn() {
 		return totp != null && totp.state() == TotpState.ON;
+	}
+
+	/**
+	 * The user as it is after the change: each field that the change writes has the new value, and each other field
+	 * stays.
+	 */
+	UserDocument changedBy(UserChange change) {
+		return new UserDocument(id, tenantId, username, change.changesEmail() ? change.email() : email, passwordHash,
+				change.roles() != null ? change.roles() : roles, change.locked() != null ? change.locked() : locked,
+				createdAt, oidcLinks, totp, ldapLink);
+	}
+
+	/**
+	 * The part of the change that this user still holds: each field that the change names stays in the result only when
+	 * the user has the value of the change in that field. A field that another write changed since is not in the result.
+	 */
+	UserChange stillHeldFrom(UserChange change) {
+		boolean email = change.changesEmail() && Objects.equals(this.email, change.email());
+		Set<String> heldRoles = change.roles() != null && change.roles().equals(roles) ? change.roles() : null;
+		Boolean heldLocked = change.locked() != null && change.locked() == locked ? change.locked() : null;
+		return new UserChange(email, email ? change.email() : null, heldRoles, heldLocked);
 	}
 
 	/** The user as the API of the users gives it to another feature. */

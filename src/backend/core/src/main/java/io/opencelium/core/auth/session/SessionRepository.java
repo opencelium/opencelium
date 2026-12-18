@@ -64,4 +64,9 @@ class SessionRepository {
 		documents.delete(SessionRecord.class, where(SessionRecord.ID).is(sessionId));
 	}
 
+	/** Deletes each session of the user in 1 delete; a user without a session is no error. */
+	void deleteAllOfUser(String userId) {
+		documents.delete(SessionRecord.class, where(SessionRecord.USER_ID).is(userId));
+	}
+
 }
