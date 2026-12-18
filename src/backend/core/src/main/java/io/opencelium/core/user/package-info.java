@@ -37,6 +37,17 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other. The
  * authentication uses this feature, so this feature never uses the authentication; it declares {@code UserSessions},
  * and the authentication implements it.
+ * <p>
+ * <b>The own account:</b> an OpenCelium user changes its own password and its own email with 2 operations of
+ * {@code UserService}, {@code changeOwnPassword} and {@code changeOwnEmail}. The owner of the user document does the
+ * checks and the write: the user exists, it keeps its password in core only (a password hash, no link to an LDAP
+ * directory or to an IdP), it is not locked, the current password is its password, and for an email, no other user
+ * has it as its email or as its username. The write is 1 conditional update that applies only to a user that is still
+ * local, and it writes only the password hash or only the email in lower case. The new password follows
+ * {@code PasswordRules}, and the new email has the form of {@code EmailForm}; the caller examines both first. The
+ * endpoints are in the part {@code account} of the authentication, because the end of the other sessions after a new
+ * password keeps the session of the request, which only the principal of the authentication names: the service there
+ * ends the sessions through {@code UserSessions.endAllExcept}.
  */
 @ApplicationModule(allowedDependencies = { "authz", "config", "config::mongo", "icon", "tenant" })
 package io.opencelium.core.user;

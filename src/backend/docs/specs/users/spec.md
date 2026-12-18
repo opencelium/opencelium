@@ -27,7 +27,7 @@ These terms apply in this specification:
 - A role is not an access level. An access level gives a permission on 1 resource (decision 41).
 - The **last admin** rule: the tenant always keeps 1 unlocked OpenCelium user with the role `ADMIN`, also when 2 changes come at the same time.
 - For each request of an admin in this feature, core reads the sender from the database. A deleted sender gets the status code 401. A locked sender or a sender without `ADMIN` gets 403. Thus a lock and a removed role `ADMIN` apply to these requests before the next refresh, the 1 exception to US-05 rule 2.
-- When core **ends each session** of an OpenCelium user, it also ends each local login of that OpenCelium user that waits for a TOTP code.
+- When core **ends each session** of an OpenCelium user, it also ends each local login of that OpenCelium user that waits for a TOTP code. This rule also applies when core ends each session except the session of the request.
 - A username or an email is **in use** when another OpenCelium user has it as a username or as an email.
 - A **username** has 1 to 100 characters, and no whitespace or control character.
 - The **password rules**: a password has 12 characters or more, and 72 bytes or less in UTF-8.
@@ -64,7 +64,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 - **US-08** Given a local OpenCelium user, when it changes its password or email, then core must ask for the current password. These rules apply:
   1. A new password follows the password rules and ends other sessions.
-  2. Core refuses it with an LDAP or OIDC link, or in the cloud mode.
+  2. Core refuses it for a locked OpenCelium user, with an LDAP or OIDC link, or in the cloud mode.
 
 ### The short user list
 

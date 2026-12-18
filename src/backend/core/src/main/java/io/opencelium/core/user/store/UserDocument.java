@@ -133,6 +133,16 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		return passwordHash != null && oidcLinks.isEmpty();
 	}
 
+	/**
+	 * Whether core alone keeps the credentials of the user: it has a password hash, and no OIDC link and no LDAP link.
+	 * In contrast to {@link #isLocal()}, an LDAP link makes the user not local, also when it has a password hash. The
+	 * conditional updates of {@link UserRepository} for the own account apply this condition, and 2 more: the user is not
+	 * locked, and it still has the password hash that the caller compared.
+	 */
+	boolean isLocalWithoutLinks() {
+		return passwordHash != null && oidcLinks.isEmpty() && ldapLink == null;
+	}
+
 	/** Whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup. */
 	public boolean isTotpOn() {
 		return totp != null && totp.state() == TotpState.ON;

@@ -20,6 +20,7 @@ import io.opencelium.core.authz.Roles;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.tenant.NoCurrentTenantException;
+import io.opencelium.core.user.EmailForm;
 import io.opencelium.core.user.UserSessions;
 import io.opencelium.core.user.store.ManagedUser;
 import io.opencelium.core.user.store.ManagedUsers;
@@ -347,7 +348,7 @@ final class UserAdminService {
 
 	/** @return the email, or {@code null} after an error for the field {@value MakeCommand#EMAIL} */
 	private static String checkedEmail(String email, List<FieldError> errors) {
-		if (!hasEmailForm(email)) {
+		if (!EmailForm.hasForm(email)) {
 			errors.add(new FieldError(MakeCommand.EMAIL, FieldProblem.WRONG_FORM));
 			return null;
 		}
@@ -364,16 +365,6 @@ final class UserAdminService {
 			return null;
 		}
 		return Set.copyOf(roles);
-	}
-
-	/**
-	 * The form of an email: 1 character {@code @} with at least 1 character before it and 1 after it, and no whitespace
-	 * and no control character. The make does not examine more: only a message to the address shows that it exists.
-	 */
-	private static boolean hasEmailForm(String email) {
-		int at = email.indexOf('@');
-		return at > 0 && at < email.length() - 1 && email.indexOf('@', at + 1) < 0 && email.codePoints()
-			.noneMatch(codePoint -> Username.isWhitespace(codePoint) || Character.isISOControl(codePoint));
 	}
 
 }

@@ -1,5 +1,6 @@
 package io.opencelium.core.user;
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -27,7 +28,34 @@ public final class PasswordRules {
 	 * @throws NullPointerException when there is no password
 	 */
 	public static Optional<PasswordProblem> problemOf(char[] password) {
-		throw new UnsupportedOperationException("Not implemented yet.");
+		Objects.requireNonNull(password, "password");
+		int characters = 0;
+		int bytes = 0;
+		int index = 0;
+		while (index < password.length) {
+			int codePoint = Character.codePointAt(password, index);
+			index += Character.charCount(codePoint);
+			characters++;
+			bytes += utf8Length(codePoint);
+		}
+		if (characters < MIN_CHARACTERS) {
+			return Optional.of(PasswordProblem.TOO_SHORT);
+		}
+		return bytes > MAX_UTF8_BYTES ? Optional.of(PasswordProblem.TOO_LONG) : Optional.empty();
+	}
+
+	/**
+	 * The bytes that UTF-8 needs for the code point. An unpaired surrogate is no character that UTF-8 can write, and it
+	 * counts as 3 bytes, so that the count of such a password is never lower than the bytes that the hash reads.
+	 */
+	private static int utf8Length(int codePoint) {
+		if (codePoint < 0x80) {
+			return 1;
+		}
+		if (codePoint < 0x800) {
+			return 2;
+		}
+		return codePoint < 0x10000 ? 3 : 4;
 	}
 
 }

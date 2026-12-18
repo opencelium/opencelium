@@ -69,4 +69,13 @@ class SessionRepository {
 		documents.delete(SessionRecord.class, where(SessionRecord.USER_ID).is(userId));
 	}
 
+	/**
+	 * Deletes each session of the user except the kept one in 1 delete; the index on the tenant and the user serves it.
+	 * A user without another session is no error.
+	 */
+	void deleteAllOfUserExcept(String userId, String keptSessionId) {
+		documents.delete(SessionRecord.class,
+				where(SessionRecord.USER_ID).is(userId).and(SessionRecord.ID).ne(keptSessionId));
+	}
+
 }
