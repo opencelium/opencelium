@@ -1,6 +1,7 @@
 package io.opencelium.core.user.store;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -301,6 +302,21 @@ class UserRepository {
 			usernames.put(fields.get(UserDocument.ID).toString(), fields.getString(UserDocument.USERNAME));
 		}
 		return usernames;
+	}
+
+	/**
+	 * Reads only the ID and the username of each user of the current tenant, in 1 query, so that the other fields of
+	 * the users, for example the password hash and the email, stay in the database.
+	 *
+	 * @return the user ID and the username of each user of the current tenant, in no defined order
+	 */
+	List<NamedUser> findAllNamed() {
+		List<NamedUser> users = new ArrayList<>();
+		for (Document fields : documents.findFields(UserDocument.class, new Criteria(), Sort.unsorted(),
+				UserDocument.USERNAME)) {
+			users.add(new NamedUser(fields.get(UserDocument.ID).toString(), fields.getString(UserDocument.USERNAME)));
+		}
+		return users;
 	}
 
 	/**
