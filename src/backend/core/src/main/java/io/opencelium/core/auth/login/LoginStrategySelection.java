@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.security.authentication.AccountStatusUserDetailsChecker;
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -29,8 +30,10 @@ import io.opencelium.core.user.LdapUser;
  * the time of the answer does not show which names belong to LDAP OpenCelium users.</li>
  * </ul>
  * Each other user gets only the local login strategy: a wrong password is refused, and the LDAP login strategy gets no
- * attempt. A successful LDAP login gives the OpenCelium user of the LDAP login strategy in the form of the local login:
- * its ID, its tenant and its roles.
+ * attempt. A user without a password hash in its login, a user that logs in through an OIDC provider, gets the refusal
+ * of a wrong password after the compare with the fixed hash of the selection, so that the time of the answer does not
+ * show which names belong to such users either. A successful LDAP login gives the OpenCelium user of the LDAP login
+ * strategy in the form of the local login: its ID, its tenant and its roles.
  * <p>
  * The local login strategy is the password provider of Spring Security. It examines the lock of the user after the
  * password, so that only the correct password learns that the user is locked. The selection does the same for a user
@@ -39,7 +42,10 @@ import io.opencelium.core.user.LdapUser;
  */
 final class LoginStrategySelection implements AuthenticationProvider {
 
-	/** The text of the fixed hash of the LDAP-link path; the selection ignores the result of the compare with it. */
+	/**
+	 * The text of the fixed hash of the paths that the password provider ends before its compare; the selection ignores
+	 * the result of the compare with it.
+	 */
 	private static final String FIXED_HASH_TEXT = "ldap-link-timing";
 
 	private final AuthenticationProvider localLoginStrategy;
@@ -48,7 +54,7 @@ final class LoginStrategySelection implements AuthenticationProvider {
 
 	private final PasswordEncoder passwordEncoder;
 
-	/** The fixed hash of the LDAP-link path, encoded at its first use, as the password provider encodes its own. */
+	/** The fixed hash of the selection, encoded at its first use, as the password provider encodes its own. */
 	private volatile String fixedHash;
 
 	/**
@@ -69,8 +75,9 @@ final class LoginStrategySelection implements AuthenticationProvider {
 	 * error of a user that the local login strategy cannot read.
 	 *
 	 * @return the login of the local login strategy, or of the LDAP login strategy with a {@link LoginUser} principal
-	 * @throws LockedException       when the user with an LDAP link is locked and the LDAP password is correct
-	 * @throws IllegalStateException when the LDAP login strategy gives no OpenCelium user
+	 * @throws LockedException         when the user with an LDAP link is locked and the LDAP password is correct
+	 * @throws BadCredentialsException when the user has no LDAP link and no password hash in its login
+	 * @throws IllegalStateException   when the LDAP login strategy gives no OpenCelium user
 	 */
 	@Override
 	public Authentication authenticate(Authentication attempt) {
@@ -84,6 +91,10 @@ final class LoginStrategySelection implements AuthenticationProvider {
 			compareWithTheFixedHash(attempt);
 			return ldapLogin(attempt, linked.user());
 		}
+		catch (NoPasswordHash noPasswordHash) {
+			compareWithTheFixedHash(attempt);
+			throw new BadCredentialsException("The password is not correct.");
+		}
 	}
 
 	@Override
@@ -93,7 +104,7 @@ final class LoginStrategySelection implements AuthenticationProvider {
 
 	/**
 	 * Compares the password with the fixed hash, as the password provider does for a name without a user: the password
-	 * provider compares the password of a user with an LDAP link with no hash, which ends at once.
+	 * provider stops before its compare for a user with an LDAP link and for a user without a password hash.
 	 */
 	private void compareWithTheFixedHash(Authentication attempt) {
 		if (attempt.getCredentials() == null) {
@@ -142,9 +153,25 @@ final class LoginStrategySelection implements AuthenticationProvider {
 			if (user instanceof LoginUser loginUser && loginUser.ldapLinkDn() != null) {
 				throw new LdapLinkFound(loginUser);
 			}
+			// A compare with no hash ends at once: the selection compares with its fixed hash instead.
+			if (user.getPassword() == null) {
+				throw new NoPasswordHash();
+			}
 		});
 		provider.setPostAuthenticationChecks(new AccountStatusUserDetailsChecker());
 		return provider;
+	}
+
+	/**
+	 * The user of the name has no LDAP link and no password hash in its login, so no password logs it in. The selection
+	 * catches it, so it never leaves the login strategies.
+	 */
+	private static final class NoPasswordHash extends AuthenticationException {
+
+		NoPasswordHash() {
+			super("The OpenCelium user of the name has no password hash.");
+		}
+
 	}
 
 	/**

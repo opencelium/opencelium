@@ -81,7 +81,9 @@ class StoredOidcUserService implements OidcUserService {
 		var link = new UserDocument.OidcLink(identity.issuer(), identity.subject());
 		Optional<UserDocument> withEmail = email == null ? Optional.empty() : users.findByEmail(email);
 		if (withEmail.isPresent()) {
-			if (!emailLink) {
+			// An email that the user set itself is not proof that the person of the ID token is that user, so the
+			// email link does not use it, and the new user cannot have the email of another user either.
+			if (!emailLink || withEmail.get().emailSetByUser()) {
 				throw new EmailTakenException();
 			}
 			return addOidcLink(requireUnlocked(withEmail.get()), email, link);

@@ -39,14 +39,18 @@ public interface OidcUserService {
 	 * IdP verified the email of the ID token, the user with that email, compared without a difference between upper case
 	 * and lower case, is the user of the login. It gets the OIDC link, so that the next login of the account finds it by
 	 * the link, and a link that it has already stays. Its roles stay as they are, and a user with the role ADMIN is such
-	 * a user too.
+	 * a user too. An email that the user set itself, with the change of its own email, gives no user: nobody examined
+	 * that the user owns it. The new user then needs the email of another user, so the lookup refuses the login.
 	 * <p>
-	 * The link is added by 1 conditional update, so that a user locked after the lookup, or with another email after
-	 * the lookup, does not get it.
+	 * The link is added by 1 conditional update, so that a user locked after the lookup, with another email after the
+	 * lookup, or with an email that it set itself after the lookup, does not get it.
 	 *
 	 * @param providerId the provider ID of the OIDC provider of the login, for the username
 	 * @param identity   the claims of the checked ID token
-	 * @throws UserLockedException   when the user with the OIDC link, or the user with the email, is locked
+	 * @throws UserLockedException   when the user with the OIDC link, or the user with the email from an admin, an IdP
+	 *                               or an LDAP directory, is locked
+	 * @throws EmailTakenException   when the user with the verified email of the ID token set that email itself, or when
+	 *                               the new user needs the email and another user has it
 	 * @throws IllegalStateException when the logins that run at the same time change the users on each attempt, so that
 	 *                               the lookup finds no user and makes none
 	 */

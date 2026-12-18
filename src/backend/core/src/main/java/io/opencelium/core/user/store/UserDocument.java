@@ -36,8 +36,10 @@ import io.opencelium.core.user.UserAccount;
  *                  ({@link UserIndexes}). The link keeps its DN in the form of {@link #standardDn}, so that each
  *                  writer keeps it in the form that a login compares.
  * @param emailSetByUser whether the user set its email itself, with the change of its own email; false when an admin,
- *                  an IdP or an LDAP directory gave the email, and for a document without the field. Nobody examined
- *                  that the user owns such an email, so the email link of an OIDC login does not trust it.
+ *                  an IdP or an LDAP directory gave the email. Nobody examined that the user owns such an email, so the
+ *                  email link of an OIDC login does not trust it. Never {@code null}: the constructor turns a missing
+ *                  value into false, so that a document from the time before the field reads as a document whose email
+ *                  the user did not set itself.
  */
 @Document(UserDocument.COLLECTION)
 public record UserDocument(@Id String id, String tenantId, String username, String email, String passwordHash,
@@ -111,6 +113,7 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		email = lowerCaseEmail(email);
 		roles = roles == null ? Set.of() : Set.copyOf(roles);
 		oidcLinks = oidcLinks == null ? List.of() : List.copyOf(oidcLinks);
+		emailSetByUser = Boolean.TRUE.equals(emailSetByUser);
 	}
 
 	/** A user without an OIDC link. */
@@ -162,12 +165,12 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 
 	/**
 	 * The user as it is after the change: each field that the change writes has the new value, and each other field
-	 * stays.
+	 * stays. A new email from the change is an email that the user did not set itself.
 	 */
 	UserDocument changedBy(UserChange change) {
 		return new UserDocument(id, tenantId, username, change.changesEmail() ? change.email() : email, passwordHash,
 				change.roles() != null ? change.roles() : roles, change.locked() != null ? change.locked() : locked,
-				createdAt, oidcLinks, totp, ldapLink);
+				createdAt, oidcLinks, totp, ldapLink, change.changesEmail() ? Boolean.FALSE : emailSetByUser);
 	}
 
 	/**

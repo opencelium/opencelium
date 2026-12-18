@@ -113,7 +113,8 @@ public final class ManagedUsers {
 	/**
 	 * Changes the email, the roles and the lock state of an OpenCelium user of the current tenant: it writes only the
 	 * fields that the change names, in 1 conditional update, and the other fields keep their values. A change without a
-	 * field writes nothing and gives the user as it is.
+	 * field writes nothing and gives the user as it is. An email that the user holds already, in any letter case, is no
+	 * change of the email: the store does not write it, so that an email that the user set itself keeps its mark.
 	 * <p>
 	 * The new email must not be the email of another user in any letter case, and not the username of another user: the
 	 * same rule as the make. The email or the username of the changed user itself is no reason to refuse. A change that
@@ -140,19 +141,30 @@ public final class ManagedUsers {
 			return user.isPresent() ? new UserChangeResult.Changed(ManagedUser.of(user.get()))
 					: new UserChangeResult.NotFound();
 		}
+		UserChange toWrite = change;
 		if (change.email() != null) {
 			Optional<UserDocument> stored = users.findById(id);
 			if (stored.isEmpty()) {
 				return new UserChangeResult.NotFound();
 			}
-			// The user ID of the stored user: the text of the caller can be the same ID in another letter case.
-			if (heldByAnotherUser(users, stored.get().id(), change.email())) {
-				return new UserChangeResult.EmailTaken();
+			if (change.email().equals(stored.get().email())) {
+				// The same email again is no change of the email: the mark of an email that the user set itself stays,
+				// so that an edit that sends each field again does not make the email link trust that email.
+				toWrite = change.withoutEmail();
+				if (toWrite.isEmpty()) {
+					return new UserChangeResult.Changed(ManagedUser.of(stored.get()));
+				}
+			}
+			else {
+				// The user ID of the stored user: the text of the caller can be the same ID in another letter case.
+				if (heldByAnotherUser(users, stored.get().id(), change.email())) {
+					return new UserChangeResult.EmailTaken();
+				}
 			}
 		}
 		Optional<UserDocument> written;
 		try {
-			written = users.changeFields(id, change);
+			written = users.changeFields(id, toWrite);
 		}
 		catch (DuplicateKeyException ex) {
 			// The change writes no username and no link, so only the index of the emails refuses it: another write took
@@ -163,10 +175,10 @@ public final class ManagedUsers {
 			return new UserChangeResult.NotFound();
 		}
 		UserDocument before = written.get();
-		UserDocument after = before.changedBy(change);
+		UserDocument after = before.changedBy(toWrite);
 		if (isUnlockedAdmin(before) && !isUnlockedAdmin(after) && users.countUnlockedWithRole(Roles.ADMIN) == 0) {
 			log.warn("The change of the OpenCelium user " + before.id() + " would leave the tenant without an unlocked"
-					+ " admin. The store " + undo(change, before) + ".");
+					+ " admin. The store " + undo(toWrite, before) + ".");
 			return new UserChangeResult.LastAdmin();
 		}
 		return new UserChangeResult.Changed(ManagedUser.of(after));

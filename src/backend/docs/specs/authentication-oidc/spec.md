@@ -25,6 +25,7 @@ These terms apply in this specification:
 - The **ID token** is the JWT that the IdP gives to core after a login at the IdP. Its claims `iss` and `sub` identify the account of the person at the IdP.
 - An **OIDC link** connects 1 pair of `iss` and `sub` to 1 OpenCelium user. Core makes it at the first OIDC login of the pair.
 - The **email-link option** of an OIDC provider lets core link an ID token to an OpenCelium user with the same email.
+- An email that an OpenCelium user **set itself** is an email from the change of its own email. When an admin changes that email later, the new email is not an email that the OpenCelium user set itself.
 - A **login code** is a value that core gives to the browser after an OIDC login. The HTTP client exchanges it for the session JWT and the refresh token.
 - A **login verifier** is a random value of the HTTP client. It binds a login code to the HTTP client that started the login. It has 43 to 128 characters. Its characters are the letters A to Z and a to z, the digits, `-`, `.`, `_` and `~`.
 - The **login options** are the list of the OIDC providers that the login page shows.
@@ -55,9 +56,10 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 - **AO-07** Given a correct ID token, when core looks for its OpenCelium user, then core must apply these rules:
   1. An OIDC link gives it.
-  2. Else, with the email-link option and `email_verified` true, the email gives it.
+  2. Else, with the email-link option and `email_verified` true, the email gives it. An email that the OpenCelium user set itself does not give it.
   3. Else core makes it. It gets the email only with `email_verified` true.
 - **AO-08** Given a locked OpenCelium user, when the person logs in through an OIDC provider, then core must start no session. The same applies when core must make a new OpenCelium user with the email of another OpenCelium user.
+- **AO-10** Given an OpenCelium user with an OIDC link, when the person logs in with the local login strategy, then core must start no session. Core refuses the login as a login with a wrong password, also when the OpenCelium user had a password before it got the link.
 
 ### The deployment mode
 
@@ -86,6 +88,5 @@ A new decision is necessary for the form of a setting with a list of items and a
 1. Which username does a new OpenCelium user get? Assumption until the answer comes: the email of the ID token, when `email_verified` is true. Else, the provider ID, a hyphen and the `sub`. If that username exists, core adds a hyphen and a number (assumption).
 2. Where does the browser go after an OIDC login? Assumption until the answer comes: the frontend and core have 1 origin behind 1 proxy. Core redirects to the fixed path `/login/oidc` of that origin, and no request parameter changes the target (assumption).
 3. What occurs to the OIDC links when an admin deletes an OIDC provider? Assumption until the answer comes: the links stop, and the OpenCelium users stay (assumption).
-4. Can an OpenCelium user that core made at an OIDC login also use the local login strategy? Assumption until the answer comes: no, because the user has no password until the user-management feature sets one (assumption).
-5. Must core limit the IdP accounts that get a new OpenCelium user, for example by the domain of the email? Assumption until the answer comes: no, because the admin limits the accounts at the IdP (assumption). A new OpenCelium user has the role `MEMBER`.
-6. Can the email-link option link an ID token to an OpenCelium user with the role `ADMIN`? Assumption until the answer comes: yes, because the option is off by default and needs `email_verified` true (assumption).
+4. Must core limit the IdP accounts that get a new OpenCelium user, for example by the domain of the email? Assumption until the answer comes: no, because the admin limits the accounts at the IdP (assumption). A new OpenCelium user has the role `MEMBER`.
+5. Can the email-link option link an ID token to an OpenCelium user with the role `ADMIN`? Assumption until the answer comes: yes, because the option is off by default and needs `email_verified` true (assumption).
