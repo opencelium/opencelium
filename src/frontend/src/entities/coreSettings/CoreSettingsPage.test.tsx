@@ -74,6 +74,35 @@ describe('Core settings', () => {
         fireEvent.click(screen.getByTestId('settings-save'))
         expect(await screen.findByText('settings.discoveryFailed')).toBeInTheDocument()
     })
+    it('shows the OIDC template examples as placeholders and adds providers with the template defaults', async () => {
+        const fields = {
+            id: { default: null, example: 'keycloak' },
+            'display-name': { default: null, example: 'Keycloak' },
+            'issuer-url': { default: null, example: 'https://login.example.com/realms/main' },
+            'client-id': { default: null, example: 'opencelium' },
+            'client-secret': { default: 'never-prefilled', example: null },
+            'email-link': { default: true, example: false },
+        }
+        vi.mocked(coreRequest).mockImplementation(async url => url === '/settings/templates' ? { oidc: { providers: { 'max-items': null, fields } } } : settings)
+        render(<CoreSettingsPage />)
+        expect(await screen.findByTestId('oidc.providers[0].id')).toHaveAttribute('placeholder', 'keycloak')
+        expect(screen.getByTestId('oidc.providers[0].display-name')).toHaveAttribute('placeholder', 'Keycloak')
+        expect(screen.getByTestId('oidc.providers[0].issuer-url')).toHaveAttribute('placeholder', 'https://login.example.com/realms/main')
+        expect(screen.getByTestId('oidc.providers[0].client-id')).toHaveAttribute('placeholder', 'opencelium')
+        expect(screen.getByTestId('oidc.providers[0].client-secret')).not.toHaveAttribute('placeholder')
+        fireEvent.click(screen.getByTestId('provider-add'))
+        expect(screen.getByTestId('oidc.providers[1].id')).toHaveValue('')
+        expect(screen.getByTestId('oidc.providers[1].client-secret')).toHaveValue('')
+        expect(screen.getByTestId('provider-1-email-link')).toBeChecked()
+    })
+    it('keeps OIDC providers editable without a warning when the templates cannot be loaded', async () => {
+        vi.mocked(coreRequest).mockImplementation(async url => { if (url === '/settings/templates') throw new Error('Offline'); return settings })
+        render(<CoreSettingsPage />)
+        expect(await screen.findByTestId('oidc.providers[0].id')).not.toHaveAttribute('placeholder')
+        expect(screen.queryByTestId('ldap-templates-error')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByTestId('provider-add'))
+        expect(screen.getByTestId('provider-1-email-link')).not.toBeChecked()
+    })
     it('shows backend validation on the named field', async () => {
         render(<CoreSettingsPage />)
         fireEvent.change(await screen.findByTestId('broker.port'), { target: { value: '0' } })

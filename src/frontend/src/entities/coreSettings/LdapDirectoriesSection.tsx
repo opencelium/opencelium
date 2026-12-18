@@ -1,6 +1,6 @@
 import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Space, Typography } from 'antd'
 import { useTranslation } from 'react-i18next'
-import { ldapLimitReached, ldapTextFields, newLdapDirectory } from './ldapSettings'
+import { exampleText, ldapLimitReached, ldapTextFields, newLdapDirectory } from './ldapSettings'
 import type { LdapDirectory, LdapField, LdapTemplate } from './ldapSettings'
 
 type Props = {
@@ -14,10 +14,7 @@ type Props = {
 export function LdapDirectoriesSection({ directories, originals, template, errors, disabled, onChange }: Props) {
     const { t } = useTranslation('auth')
     const update = (index: number, key: LdapField, value: unknown) => onChange(directories.map((item, i) => i === index ? { ...item, [key]: value } : item))
-    const placeholder = (key: LdapField) => {
-        const example = template.fields[key]?.example
-        return example == null ? undefined : Array.isArray(example) ? example.join('\n') : String(example)
-    }
+    const placeholder = (key: LdapField) => exampleText(template.fields[key])
     const maxItems = template['max-items']
     const limitReached = ldapLimitReached(directories.length, maxItems)
     const fieldError = (path: string) => errors[path] ?? errors[path.replace(/\[(\d+)\]/g, '.$1')]
