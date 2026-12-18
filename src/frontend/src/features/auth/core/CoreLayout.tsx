@@ -14,6 +14,7 @@ export default function CoreLayout() {
     return <Layout style={{ minHeight: '100vh' }}>
         <Space style={{ padding: 24, justifyContent: 'space-between', width: '100%' }}>
             <Typography.Title level={4}>OpenCelium</Typography.Title>
+            <Link data-testid="core-invokers-link" to="/invokers">{t('invokers.title')}</Link>
             {normalizedUser?.roles.includes('ADMIN') && <><Link data-testid="core-settings-link" to="/settings">{t('settings.title')}</Link><CommandPalette /></>}
             <Space>
                 <LanguageToggle testId="core-language" />

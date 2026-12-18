@@ -31,6 +31,8 @@ import CoreProfilePage from '@features/auth/core/profile/CoreProfilePage'
 import CoreLayout from '@features/auth/core/CoreLayout'
 import OidcCallback from '@features/auth/core/Oidc'
 import CoreSettingsPage from '@entities/coreSettings/CoreSettingsPage'
+const CoreInvokersPage = lazy(() => import('@entities/coreInvokers/CoreInvokersPage'))
+const CoreInvokerDetailPage = lazy(() => import('@entities/coreInvokers/CoreInvokerDetailPage'))
 
 export function getRoutes(): RouteConfig[] {
     if (runtimeConfig.authBackend === 'core') return [
@@ -42,6 +44,8 @@ export function getRoutes(): RouteConfig[] {
             { path: '/', element: <CoreSettingsPage/> },
             { path: '/settings', element: <CoreSettingsPage/> },
             { path: '/profile', element: <CoreProfilePage/> },
+            { path: '/invokers', element: <CoreInvokersPage/> },
+            { path: '/invokers/:key', element: <CoreInvokerDetailPage/> },
             { path: '*', element: <NotFoundPage/> },
         ] }] },
     ]
