@@ -18,7 +18,7 @@ DELETE /api/users/5f3a9c
 - Without `newOwner`, the sender of the request is the new owner.
 - The new owner is an OpenCelium user of the current tenant. A locked OpenCelium user can be the new owner.
 - An unknown user ID in the path gets the status code 404.
-- An unknown new owner, the deleted OpenCelium user as new owner and a delete of the sender get the status code 400. Core then changes nothing.
+- An unknown new owner, the deleted OpenCelium user as new owner and a delete of the sender get the status code 400. The path `/api/users/me` names the sender. Core then changes nothing.
 - A deleted sender gets the status code 401 (USD-09). Thus each tenant keeps 1 tenant admin or more.
 - A successful delete gets the status code 204.
 - Each delete writes 1 application log line with the usernames of the deleted OpenCelium user, the new owner and the sender.
@@ -122,4 +122,4 @@ Decisions 7, 10, 15, 16, 18, 19, 22, 23, 27, 33, 34, 35, 36, 40, 41, 42, 43, 44,
 A new decision is necessary for the delete of an OpenCelium user. It gives the move to a new owner, the order of the writes and the read of the sender. It also gives the kept credentials of a moved connector. The architect agent drafts it.
 
 ## Open questions
-1. Does the users spec use the path `/api/users/{id}`? Assumption until the answer comes: yes. If that spec also accepts `me`, `me` names the sender and gets the 400 of USD-07 (assumption).
+None.
