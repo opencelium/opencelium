@@ -159,6 +159,15 @@ public final class SessionService {
 	}
 
 	/**
+	 * Deletes each session record of the user in the current tenant except the record of the kept session, so that the
+	 * kept session still refreshes and no other session of the user does. A record of another tenant stays. This method
+	 * does not end the TOTP challenges of the user, as {@link #endAll} does not.
+	 */
+	public void endAllExcept(String userId, String keptSessionId) {
+		sessions.deleteAllOfUserExcept(userId, keptSessionId);
+	}
+
+	/**
 	 * Inserts the record of a new session of the user, with a random ID and token ID, that ends
 	 * {@link #SESSION_LIFETIME} after now.
 	 *

@@ -4,6 +4,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
+import io.opencelium.core.user.PasswordRules;
+
 /**
  * The error responses of the authentication endpoints, and the response to a refused permission for each endpoint.
  * Each has the problem-details form of RFC 9457 with the extra field {@value #CODE_FIELD}: the HTTP client reads the
@@ -41,7 +43,8 @@ public enum AuthError {
 
 	/**
 	 * A locked OpenCelium user with the correct password. At the end of a login with a TOTP challenge, a locked user gets
-	 * it only with a correct TOTP code that core did not accept before.
+	 * it only with a correct TOTP code that core did not accept before. A locked user that changes its own password or
+	 * email gets it before core compares the current password.
 	 */
 	USER_LOCKED("user-locked", HttpStatus.FORBIDDEN, "The OpenCelium user is locked."),
 
@@ -70,7 +73,8 @@ public enum AuthError {
 	 * A refresh of a session that does not exist any more: it reached its end, the user logged out, an old refresh
 	 * token came again, or the user is locked or deleted. Also an exchange of a login code that was used already, or
 	 * for a user that is locked or deleted, and a request for the current user, a start of the TOTP setup, a
-	 * confirmation of it or an end of TOTP whose user is deleted. The HTTP client logs in again.
+	 * confirmation of it, an end of TOTP, or a change of the own password or email whose user is deleted. The HTTP
+	 * client logs in again.
 	 */
 	SESSION_ENDED("session-ended", HttpStatus.UNAUTHORIZED, "The session ended. Log in again."),
 
@@ -181,7 +185,60 @@ public enum AuthError {
 	 */
 	BAD_DISABLE_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
 			"The body must be JSON with a password and a code of at most " + AuthError.MAX_LENGTH
-					+ " characters each.");
+					+ " characters each."),
+
+	/**
+	 * A change of the own password or of the own email with a current password that is not the password of the user. The
+	 * data of the user stays. The status code is 400 and not 401, because 401 means a session JWT that is not valid.
+	 */
+	INVALID_CURRENT_PASSWORD("invalid-credentials", HttpStatus.BAD_REQUEST, "The current password is not correct."),
+
+	/**
+	 * A change of the own password with a new password that breaks a password rule: fewer than
+	 * {@value PasswordRules#MIN_CHARACTERS} characters, or more than {@value PasswordRules#MAX_UTF8_BYTES} bytes in
+	 * UTF-8. The text names no password.
+	 */
+	INVALID_PASSWORD("invalid-password", HttpStatus.BAD_REQUEST,
+			"The new password must have " + PasswordRules.MIN_CHARACTERS + " characters or more, and at most "
+					+ PasswordRules.MAX_UTF8_BYTES + " bytes in UTF-8."),
+
+	/**
+	 * A change of the own email with a text that has not the form of an email. The text names no email.
+	 */
+	INVALID_EMAIL("invalid-email", HttpStatus.BAD_REQUEST,
+			"The email must have 1 '@' with a character before it and after it, and no whitespace and no control"
+					+ " character."),
+
+	/**
+	 * A change of the own password or of the own email for an OpenCelium user whose password and email core does not
+	 * keep alone: a user with an LDAP link or an OIDC link, a user without a password in core, and each user in the
+	 * cloud mode, where the Service Portal holds them.
+	 */
+	NOT_LOCAL_USER("not-local-user", HttpStatus.CONFLICT,
+			"Core does not keep the password and the email of this OpenCelium user, so it cannot change them."),
+
+	/**
+	 * A change of the own email to an email that another OpenCelium user has as its email, in any letter case, or as its
+	 * username. The data of the user stays. The text names no email.
+	 */
+	OWN_EMAIL_TAKEN("email-taken", HttpStatus.CONFLICT,
+			"Another OpenCelium user has this email as its email or as its username."),
+
+	/**
+	 * A body of the change of the own password that is not JSON, that lacks the current password or the new password,
+	 * or that has a password that is too long.
+	 */
+	BAD_OWN_PASSWORD_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
+			"The body must be JSON with a current password and a new password of at most " + AuthError.MAX_LENGTH
+					+ " characters each."),
+
+	/**
+	 * A body of the change of the own email that is not JSON, that lacks the current password or the email, or that has
+	 * a current password that is too long.
+	 */
+	BAD_OWN_EMAIL_REQUEST("bad-request", HttpStatus.BAD_REQUEST,
+			"The body must be JSON with a current password of at most " + AuthError.MAX_LENGTH
+					+ " characters and an email.");
 
 	/**
 	 * The longest value that a body of an authentication endpoint takes for a name, a password, a TOTP challenge or a

@@ -23,11 +23,4 @@ Before task 1, the refactoring of plan decision 1 is merged as its own PR, outsi
 - **Criteria:** US-06, US-07. **Status:** done
 
 ## Task 6: feat(core): change the own password and email
-- **Criteria:** US-08
-- **Read:** plan: Modules and packages, Interfaces and contracts, decisions 2, 3; architecture: 3.4, decisions 18, 21
-- **Function:** A local OpenCelium user changes its own password or email with its current password. A new password ends the other sessions of that OpenCelium user.
-- **Tests:** PasswordRulesTest (unit), OwnAccountIntegrationTest (full application)
-- **Hand test:** 1. Log in 2 times as a local OpenCelium user. 2. Change the password with a wrong current password: expect 400. 3. Change it with the correct one: expect 204. 4. Refresh the 2 sessions: the other session gets 401, the own session gets 200.
-- **Size:** approximately 250 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** US-08. **Status:** done

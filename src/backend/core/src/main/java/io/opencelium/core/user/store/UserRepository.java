@@ -459,11 +459,42 @@ class UserRepository {
 	 *         local
 	 */
 	Optional<UserDocument> replacePasswordHashIfLocal(String id, String passwordHash) {
-		return documents.findAndModify(UserDocument.class,
-				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.PASSWORD_HASH).ne(null),
-						where(UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER).exists(false),
-						where(UserDocument.LDAP_LINK).is(null)),
+		return documents.findAndModify(UserDocument.class, localUser(id),
 				new Update().set(UserDocument.PASSWORD_HASH, passwordHash));
+	}
+
+	/**
+	 * Replaces the password hash of the user for the user who changes its own password, in 1 conditional update: the
+	 * user must still be local (a password hash, no OIDC link, no LDAP link), must not be locked, and must still have
+	 * the password hash that the caller compared the current password with. It writes no other field. Thus a request
+	 * that compared the old password cannot write after an admin replaced the password or locked the user since the
+	 * read, and the condition and the write are 1 operation of the database. In contrast to
+	 * {@link #replacePasswordHashIfLocal}, which the reset of an admin uses, it refuses a locked user.
+	 *
+	 * @param comparedHash the password hash that the caller compared the current password with
+	 * @param passwordHash the new password hash
+	 * @return 1 if the current tenant has the user and it is local, not locked and still has the compared password hash,
+	 *         else 0
+	 */
+	long replaceOwnPasswordHash(String id, String comparedHash, String passwordHash) {
+		return documents.update(UserDocument.class, ownAccount(id, comparedHash),
+				new Update().set(UserDocument.PASSWORD_HASH, passwordHash));
+	}
+
+	/**
+	 * Replaces the email of the user for the user who changes its own email, in 1 conditional update with the condition
+	 * of {@link #replaceOwnPasswordHash}: the user must still be local, must not be locked, and must still have the
+	 * password hash that the caller compared the current password with. It writes no other field.
+	 *
+	 * @param comparedHash the password hash that the caller compared the current password with
+	 * @param email        the new email in the form of {@link UserDocument#lowerCaseEmail}
+	 * @return 1 if the current tenant has the user and it is local, not locked and still has the compared password hash,
+	 *         also when it held the email already, else 0
+	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the email
+	 */
+	long replaceOwnEmail(String id, String comparedHash, String email) {
+		return documents.update(UserDocument.class, ownAccount(id, comparedHash),
+				new Update().set(UserDocument.EMAIL, email));
 	}
 
 	/**
@@ -479,6 +510,23 @@ class UserRepository {
 		return documents.findAndModify(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.TOTP).ne(null)),
 				new Update().unset(UserDocument.TOTP));
+	}
+
+	/** The condition of the user with this ID that is local: it has a password hash, no OIDC link and no LDAP link. */
+	private static Criteria localUser(String id) {
+		return new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.PASSWORD_HASH).ne(null),
+				where(UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER).exists(false),
+				where(UserDocument.LDAP_LINK).is(null));
+	}
+
+	/**
+	 * The condition of the user with this ID for a change of its own account: it is local, it is not locked, and it has
+	 * exactly the password hash that the caller compared the current password with. A user document without the lock
+	 * state counts as not locked, as the count of the unlocked users does.
+	 */
+	private static Criteria ownAccount(String id, String comparedHash) {
+		return new Criteria().andOperator(localUser(id), where(UserDocument.LOCKED).ne(true),
+				where(UserDocument.PASSWORD_HASH).is(comparedHash));
 	}
 
 	/**

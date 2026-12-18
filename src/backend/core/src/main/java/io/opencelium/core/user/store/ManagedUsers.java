@@ -146,7 +146,7 @@ public final class ManagedUsers {
 				return new UserChangeResult.NotFound();
 			}
 			// The user ID of the stored user: the text of the caller can be the same ID in another letter case.
-			if (heldByAnotherUser(stored.get().id(), change.email())) {
+			if (heldByAnotherUser(users, stored.get().id(), change.email())) {
 				return new UserChangeResult.EmailTaken();
 			}
 		}
@@ -261,11 +261,17 @@ public final class ManagedUsers {
 	}
 
 	/**
+	 * The rule of the email that the change of an OpenCelium user and the change of the own email share: a user other
+	 * than the one with this user ID must not have the text as its email, in any letter case, or as its username. A
+	 * login reads a name as a username before it reads it as an email, so a username that is the email of another user
+	 * would take the login of that user by email.
+	 *
+	 * @param users  the repository that holds the users
 	 * @param userId the user ID of the user that gets the email, as the stored user has it
 	 * @param email  the email in lower case
 	 * @return whether a user other than this one has the text as its email, or as its username
 	 */
-	private boolean heldByAnotherUser(String userId, String email) {
+	static boolean heldByAnotherUser(UserRepository users, String userId, String email) {
 		return users.findIdsByUsernameOrEmail(email, email).stream().anyMatch(holder -> !holder.equals(userId));
 	}
 

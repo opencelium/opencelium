@@ -8,7 +8,7 @@ All code is in `core`, because only core has MongoDB (section 3.1).
 
 | Package | Content |
 |---|---|
-| `core.user` | Only the API for other features: the contracts of the services that `auth`, `setup`, `share`, `invoker` and `connector` use, the values of their operations, the password rules, and the contract of the end of the sessions. |
+| `core.user` | Only the API for other features: the contracts of the services that `auth`, `setup`, `share`, `invoker` and `connector` use, the values of their operations, the password rules, the form of an email, and the contract of the end of the sessions. |
 | `core.user.store` | The user document, the repository with its conditional updates, the implementations of the root contracts, the last admin rule, the stored sender and the access rule of the icons. The LDAP and OIDC services give the role `MEMBER` (US-02). |
 | `core.user.admin` | The endpoints and the service of US-03 to US-07, and the generated password. |
 | `core.user.directory` | The endpoint and the service of the short user list (US-09). |
@@ -63,8 +63,8 @@ The dependencies keep 1 direction (decision 36): `auth` → `user` → `authz`. 
 
 **The contracts.**
 - The stored sender (`core.authz`): the lock state and the roles of 1 OpenCelium user of the current tenant, or no OpenCelium user.
-- The end of the sessions (`core.user`): it ends each session and each TOTP challenge of 1 OpenCelium user, or each session except 1.
-- The password rules are a value type of `core.user`, and the username rules are a value type of `core.user.admin`. Core zeroes each password array after the hash.
+- The end of the sessions (`core.user`): it ends each session and each TOTP challenge of 1 OpenCelium user, or each TOTP challenge and each session except 1.
+- The password rules and the form of an email are checks of `core.user`. The password check examines the array of the caller and makes no copy as a text. The admin part and the own account use the same check of the email form. The username rules are a value type of `core.user.admin`. Core zeroes each password array after the hash.
 
 **The endpoints.** The path part `me` names the sender, the same as in the users-delete spec.
 
