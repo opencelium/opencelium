@@ -43,6 +43,10 @@ enum UserAdminError {
 	LAST_ADMIN(HttpStatus.CONFLICT, "last-admin",
 			"The tenant must keep 1 unlocked OpenCelium user with the role ADMIN."),
 
+	/** The roles of the OpenCelium user come from the groups of its person at each login. */
+	MAPPED_ROLES(HttpStatus.CONFLICT, "mapped-roles",
+			"The login of the OpenCelium user sets its roles from role mapping: an admin cannot change them."),
+
 	/** The OpenCelium user has no password in core, or a link to an LDAP directory or to an IdP: it logs in there. */
 	NOT_LOCAL_USER(HttpStatus.CONFLICT, "not-local-user",
 			"The OpenCelium user has no password in core: it logs in with an LDAP directory or at an IdP.");

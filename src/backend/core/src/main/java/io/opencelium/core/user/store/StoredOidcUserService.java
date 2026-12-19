@@ -2,24 +2,25 @@ package io.opencelium.core.user.store;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
-import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.user.EmailTakenException;
+import io.opencelium.core.user.MappedRoles;
 import io.opencelium.core.user.OidcIdentity;
 import io.opencelium.core.user.OidcUserService;
 import io.opencelium.core.user.UserAccount;
 import io.opencelium.core.user.UserLockedException;
 
 /**
- * The {@link OidcUserService} of the user documents. A new user gets the role {@code MEMBER}; the lookup of a user that
- * exists, also the add of an OIDC link to it, keeps its roles. A lookup that an index refuses, because another login
- * changed the users after the read, reads the users again, at most a fixed number of times.
+ * The {@link OidcUserService} of the user documents. Without role mapping, a new user gets the role {@code MEMBER}, and
+ * the lookup of a user that exists, also the add of an OIDC link to it, keeps its roles. With role mapping,
+ * {@link LoginRoles} sets the roles of the user. A lookup that an index refuses, because another login changed the
+ * users after the read, reads the users again, at most a fixed number of times.
  */
 @Service
 class StoredOidcUserService implements OidcUserService {
@@ -36,27 +37,44 @@ class StoredOidcUserService implements OidcUserService {
 
 	private final Clock clock;
 
-	StoredOidcUserService(UserRepository users, CurrentTenant currentTenant, Clock clock) {
+	private final LoginRoles loginRoles;
+
+	StoredOidcUserService(UserRepository users, CurrentTenant currentTenant, Clock clock, LoginRoles loginRoles) {
 		this.users = users;
 		this.currentTenant = currentTenant;
 		this.clock = clock;
+		this.loginRoles = loginRoles;
 	}
 
 	@Override
 	public UserAccount findOrCreateByOidcLink(String providerId, OidcIdentity identity) {
-		return findOrCreateByOidc(providerId, identity, false);
+		return findOrCreateByOidc(providerId, identity, false, null);
 	}
 
 	@Override
 	public UserAccount findOrCreateByOidcLinkOrEmail(String providerId, OidcIdentity identity) {
-		return findOrCreateByOidc(providerId, identity, true);
+		return findOrCreateByOidc(providerId, identity, true, null);
 	}
 
-	private UserAccount findOrCreateByOidc(String providerId, OidcIdentity identity, boolean emailLink) {
+	@Override
+	public UserAccount findOrCreateByOidcLink(String providerId, OidcIdentity identity, MappedRoles roles) {
+		Objects.requireNonNull(roles, "roles");
+		return findOrCreateByOidc(providerId, identity, false, roles);
+	}
+
+	@Override
+	public UserAccount findOrCreateByOidcLinkOrEmail(String providerId, OidcIdentity identity, MappedRoles roles) {
+		Objects.requireNonNull(roles, "roles");
+		return findOrCreateByOidc(providerId, identity, true, roles);
+	}
+
+	/** @param roles the roles of the role mapping, or {@code null} for a login without role mapping */
+	private UserAccount findOrCreateByOidc(String providerId, OidcIdentity identity, boolean emailLink,
+			MappedRoles roles) {
 		String email = identity.emailVerified() && identity.email() != null && !identity.email().isBlank()
 				? UserDocument.lowerCaseEmail(identity.email()) : null;
 		for (int attempt = 0; attempt < OIDC_USER_ATTEMPTS; attempt++) {
-			Optional<UserDocument> user = findOrCreateByOidcOnce(providerId, identity, email, emailLink);
+			Optional<UserDocument> user = findOrCreateByOidcOnce(providerId, identity, email, emailLink, roles);
 			if (user.isPresent()) {
 				return user.get().toAccount();
 			}
@@ -69,14 +87,15 @@ class StoredOidcUserService implements OidcUserService {
 	 * 1 attempt of the lookup, which reads the users again.
 	 *
 	 * @param email the verified email of the ID token in lower case, or {@code null} when it has none
+	 * @param roles the roles of the role mapping, or {@code null} for a login without role mapping
 	 * @return the user, or nothing when a login that runs at the same time changed the users after a read of this
 	 *         attempt
 	 */
 	private Optional<UserDocument> findOrCreateByOidcOnce(String providerId, OidcIdentity identity, String email,
-			boolean emailLink) {
+			boolean emailLink, MappedRoles roles) {
 		Optional<UserDocument> linked = users.findByOidcLink(identity.issuer(), identity.subject());
 		if (linked.isPresent()) {
-			return Optional.of(requireUnlocked(linked.get()));
+			return loginRoles.applyTo(requireUnlocked(linked.get()), roles);
 		}
 		var link = new UserDocument.OidcLink(identity.issuer(), identity.subject());
 		Optional<UserDocument> withEmail = email == null ? Optional.empty() : users.findByEmail(email);
@@ -86,13 +105,16 @@ class StoredOidcUserService implements OidcUserService {
 			if (!emailLink || withEmail.get().emailSetByUser()) {
 				throw new EmailTakenException();
 			}
-			return addOidcLink(requireUnlocked(withEmail.get()), email, link);
+			Optional<UserDocument> withLink = addOidcLink(requireUnlocked(withEmail.get()), email, link);
+			return withLink.isPresent() ? loginRoles.applyTo(withLink.get(), roles) : withLink;
 		}
 		String username = OidcUsername.of(providerId, identity.subject(), identity.email(), identity.emailVerified(),
 				name -> users.findByUsername(name).isPresent());
 		try {
-			return Optional.of(users.insert(new UserDocument(null, currentTenant.get().value(), username, email, null,
-					Set.of(Roles.MEMBER), false, clock.instant(), List.of(link))));
+			UserDocument made = users.insert(new UserDocument(null, currentTenant.get().value(), username, email, null,
+					LoginRoles.rolesOfNewUser(roles), false, clock.instant(), List.of(link)));
+			loginRoles.logNewUser(made, roles);
+			return Optional.of(made);
 		}
 		catch (DuplicateKeyException ex) {
 			// An index refused the user: the person has a user already, another login took the username or the email

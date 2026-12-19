@@ -16,11 +16,13 @@ import org.springframework.security.core.Authentication;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
+import io.opencelium.core.auth.rolemap.RoleMap;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.user.EmailTakenException;
 import io.opencelium.core.user.LdapIdentity;
 import io.opencelium.core.user.LdapUser;
 import io.opencelium.core.user.LdapUserService;
+import io.opencelium.core.user.MappedRoles;
 import io.opencelium.core.user.UserLockedException;
 import io.opencelium.core.user.UsernameTakenException;
 
@@ -62,8 +64,17 @@ import io.opencelium.core.user.UsernameTakenException;
  * {@link LdapEmailTakenException}. For an OpenCelium user with an LDAP link in the details of the attempt, the selection
  * of the login strategies examines the lock, because it read that user.
  * <p>
- * 1 login waits for the LDAP servers at most a total wait, for the searches of all LDAP configurations and the bind
- * together: each search and the bind get only the rest of the total wait. When the total wait ends before the login
+ * An LDAP configuration with role mapping also gives the roles of the person. After the correct bind, the strategy
+ * searches the groups of the LDAP account with the bind DN of the LDAP configuration, calculates the roles from the
+ * groups and the role map, and gives only the roles to the user feature, which sets them. No group goes past the
+ * strategy. A group search that an LDAP server refuses, for the bind DN or with an error, starts no session and makes no
+ * OpenCelium user: the login gets the refusal of a wrong name or password, and the strategy writes
+ * {@link LdapDirectories#GROUP_SEARCH_WARNING} with the directory ID to the application log. A group search without an
+ * answer of an LDAP server gets {@link LdapUnavailableException}. An LDAP configuration without role mapping does no
+ * group search.
+ * <p>
+ * 1 login waits for the LDAP servers at most a total wait, for the searches of all LDAP configurations, the bind and the
+ * group search together: each search and the bind get only the rest of the total wait. When the total wait ends before the login
  * has its answer, the login gets {@link LdapUnavailableException}. The login endpoint needs no session, so the total
  * wait limits how long 1 request of any person holds a thread of core, whatever the number of LDAP configurations,
  * their server URLs and their timeout.
@@ -168,9 +179,11 @@ public final class LdapLoginStrategy {
 
 	/**
 	 * The bind with the DN of the link at the LDAP configuration of its directory ID. It gets the whole total wait,
-	 * because the login searches nothing.
+	 * because the login searches nothing before it. With role mapping, the group search gets the rest of the total wait,
+	 * and the user feature sets the roles of the OpenCelium user of the link.
 	 */
 	private LdapUser logInLinkedUser(List<Directory> directories, LdapLinkedUser linked, String password) {
+		long start = System.nanoTime();
 		Directory directory = directories.stream()
 			.filter(candidate -> candidate.id().equals(linked.directoryId()))
 			.findFirst()
@@ -181,7 +194,11 @@ public final class LdapLoginStrategy {
 			case BindResult.Refused _ -> throw wrongNameOrPassword();
 			case BindResult.NoServer _ -> throw new LdapUnavailableException();
 		}
-		return linked.user();
+		if (!directory.hasRoleMapping()) {
+			return linked.user();
+		}
+		MappedRoles roles = rolesOf(directory, linked.dn(), restOf(start));
+		return userOf(new LdapIdentity(directory.id(), linked.dn(), linked.user().username(), null), roles);
 	}
 
 	/**
@@ -207,7 +224,7 @@ public final class LdapLoginStrategy {
 					Duration bindWait = totalWait.minusNanos(System.nanoTime() - start);
 					switch (bind(directory, found.account().dn(), password, bindWait)) {
 						case BindResult.Bound _ -> {
-							return userOf(directory, found.account());
+							return userOf(directory, found.account(), restOf(start));
 						}
 						case BindResult.Refused _ -> refused = true;
 						case BindResult.NoServer _ -> throw new LdapUnavailableException();
@@ -225,12 +242,28 @@ public final class LdapLoginStrategy {
 
 	/**
 	 * The LDAP OpenCelium user of the directory ID of the LDAP configuration and the DN of the LDAP account, after the
-	 * bind of the LDAP account.
+	 * bind of the LDAP account. With role mapping, the user feature also sets the roles of the groups of the LDAP
+	 * account.
+	 *
+	 * @param wait the longest wait of the group search for the LDAP servers
 	 */
-	private LdapUser userOf(Directory directory, LdapAccount account) {
+	private LdapUser userOf(Directory directory, LdapAccount account, Duration wait) {
+		var identity = new LdapIdentity(directory.id(), account.dn(), account.username(), account.email());
+		if (!directory.hasRoleMapping()) {
+			return userOf(identity, null);
+		}
+		return userOf(identity, rolesOf(directory, account.dn(), wait));
+	}
+
+	/**
+	 * The LDAP OpenCelium user of the LDAP account.
+	 *
+	 * @param roles the roles of the role mapping, or {@code null} for an LDAP configuration without role mapping
+	 */
+	private LdapUser userOf(LdapIdentity identity, MappedRoles roles) {
 		try {
-			return users.findOrCreateByLdapLink(
-					new LdapIdentity(directory.id(), account.dn(), account.username(), account.email()));
+			return roles == null ? users.findOrCreateByLdapLink(identity)
+					: users.findOrCreateByLdapLink(identity, roles);
 		}
 		catch (UserLockedException ex) {
 			throw new LockedException("The OpenCelium user of the LDAP login is locked.");
@@ -241,6 +274,41 @@ public final class LdapLoginStrategy {
 		catch (EmailTakenException ex) {
 			throw new LdapEmailTakenException();
 		}
+	}
+
+	/**
+	 * The roles of the person of the LDAP account from the groups that the group search finds, with the bind DN and the
+	 * bind password of the LDAP configuration. The groups stay in this method: only the roles leave it.
+	 *
+	 * @param accountDn the DN of the LDAP account whose groups the search finds
+	 * @param wait      the longest wait of the group search for the LDAP servers
+	 * @throws BadCredentialsException  when an LDAP server refuses the group search; the warning names the directory ID
+	 * @throws LdapUnavailableException when no LDAP server answers the group search
+	 */
+	private MappedRoles rolesOf(Directory directory, String accountDn, Duration wait) {
+		byte[] bindPassword = secrets.read(directory.bindPassword());
+		GroupSearchResult result;
+		try {
+			result = client.searchGroups(directory.serverUrls(), directory.timeout(), wait, directory.bindDn(),
+					bindPassword, directory.groupSearch(), accountDn);
+		}
+		finally {
+			Arrays.fill(bindPassword, (byte) 0);
+		}
+		return switch (result) {
+			case GroupSearchResult.Groups groups -> new MappedRoles(
+					directory.roleMap().rolesOf(groups.dns(), GroupDns::sameGroup), groups.dns().isEmpty());
+			case GroupSearchResult.Refused _ -> {
+				log.warn(LdapDirectories.GROUP_SEARCH_WARNING + " Directory ID: " + directory.id());
+				throw wrongNameOrPassword();
+			}
+			case GroupSearchResult.NoServer _ -> throw new LdapUnavailableException();
+		};
+	}
+
+	/** The rest of the total wait of a login that started at the time; it is not positive after the end. */
+	private Duration restOf(long start) {
+		return totalWait.minusNanos(System.nanoTime() - start);
 	}
 
 	/**
@@ -284,9 +352,16 @@ public final class LdapLoginStrategy {
 	 *
 	 * @param id           the directory ID of the LDAP configuration
 	 * @param bindPassword the secret reference of the bind password, never its plaintext
+	 * @param groupSearch  the group search, or {@code null} when the LDAP configuration has no role mapping
+	 * @param roleMap      the role map; without items when the LDAP configuration has no role mapping
 	 */
 	private record Directory(String id, List<String> serverUrls, Duration timeout, String bindDn,
-			SecretReference bindPassword, AccountSearch search) {
+			SecretReference bindPassword, AccountSearch search, GroupSearch groupSearch, RoleMap roleMap) {
+
+		/** Whether the roles of a login come from the groups of the LDAP account. */
+		boolean hasRoleMapping() {
+			return groupSearch != null;
+		}
 
 		/** The values of 1 stored item, in the form of the setting with the defaults of the settings service. */
 		static Directory of(Map<String, Object> item) {
@@ -298,9 +373,14 @@ public final class LdapLoginStrategy {
 					(String) item.get(LdapDirectories.USER_SEARCH_FILTER),
 					(String) item.get(LdapDirectories.USERNAME_ATTRIBUTE),
 					(String) item.get(LdapDirectories.EMAIL_ATTRIBUTE));
+			GroupSearch groupSearch = LdapDirectories.hasRoleMapping(item)
+					? new GroupSearch((String) item.get(LdapDirectories.GROUP_SEARCH_BASE),
+							(String) item.get(LdapDirectories.GROUP_SEARCH_FILTER))
+					: null;
 			return new Directory((String) item.get(LdapDirectories.ID), serverUrls, timeout,
 					(String) item.get(LdapDirectories.BIND_DN),
-					(SecretReference) item.get(LdapDirectories.BIND_PASSWORD), search);
+					(SecretReference) item.get(LdapDirectories.BIND_PASSWORD), search, groupSearch,
+					RoleMap.of(item.get(RoleMap.FIELD)));
 		}
 
 	}

@@ -13,7 +13,9 @@ import org.springframework.http.client.ClientHttpRequestFactory;
 import io.opencelium.core.auth.OpenEndpoint;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.settings.SettingDefinition;
+import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.settings.SettingType;
+import io.opencelium.core.user.RoleMappingLinks;
 
 /**
  * The OIDC login strategy: the installation setting of the OIDC providers, the HTTP client of the calls of core to an
@@ -64,6 +66,12 @@ class OidcConfig {
 		var rule = new OidcProvidersDiscoveryRule(new OidcProviders(properties.deploymentMode()), discovery);
 		return new SettingDefinition(OidcProviders.KEY, SettingType.LIST, List.of(), 0, Integer.MAX_VALUE,
 				OidcProviders.ITEMS, rule);
+	}
+
+	/** Tells the user feature which OIDC links have role mapping, so that an admin cannot change their roles. */
+	@Bean
+	RoleMappingLinks oidcRoleMappingLinks(SettingReader settings) {
+		return new OidcRoleMappingLinks(settings);
 	}
 
 	/** The login page has no session JWT yet when it reads the login options. */

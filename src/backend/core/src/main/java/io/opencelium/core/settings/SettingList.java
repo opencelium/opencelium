@@ -1,6 +1,7 @@
 package io.opencelium.core.settings;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -48,7 +49,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 */
 	public SettingList {
 		fields = List.copyOf(fields);
-		if (!hasField(fields, idField, SettingType.TEXT) || isTextList(fields, idField)) {
+		if (!hasField(fields, idField, SettingType.TEXT) || isListField(fields, idField)) {
 			throw new IllegalArgumentException("The ID field of a list setting is not a text field of the list.");
 		}
 		if (fields.stream()
@@ -56,7 +57,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			throw new IllegalArgumentException("A list setting has a secret field that is not its secret field.");
 		}
 		if (secretField != null && !(hasField(fields, secretField, SettingType.SECRET)
-				&& hasField(fields, addressField, SettingType.TEXT))) {
+				&& hasField(fields, addressField, SettingType.TEXT) && !isSubItemList(fields, addressField))) {
 			throw new IllegalArgumentException("The secret field of a list setting is not a secret field,"
 					+ " or its address field is not a text field.");
 		}
@@ -169,10 +170,33 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 					}
 				}
 				else if (value != null || field.defaultValue() != null) {
-					shownItem.put(field.name(), value != null ? value : field.defaultValue());
+					shownItem.put(field.name(), value != null ? shownValue(field, value) : field.defaultValue());
 				}
 			}
 			shown.add(shownItem);
+		}
+		return shown;
+	}
+
+	/**
+	 * The value of a field as an item shows it. A list of sub-items shows each sub-item as a map with exactly the text
+	 * fields of the field, in their order, so that a stored subdocument leaves no other field to a reader.
+	 */
+	private static Object shownValue(ItemField field, Object value) {
+		if (field.subItems() == null || !(value instanceof List<?> subItems)) {
+			return value;
+		}
+		List<Map<String, Object>> shown = new ArrayList<>();
+		for (Object subItem : subItems) {
+			if (subItem instanceof Map<?, ?> stored) {
+				Map<String, Object> shownSubItem = new LinkedHashMap<>();
+				for (String name : field.subItems().fields()) {
+					if (stored.containsKey(name)) {
+						shownSubItem.put(name, stored.get(name));
+					}
+				}
+				shown.add(shownSubItem);
+			}
 		}
 		return shown;
 	}
@@ -293,8 +317,13 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		return fields.stream().anyMatch(field -> field.name().equals(name) && field.type() == type);
 	}
 
-	private static boolean isTextList(List<ItemField> fields, String name) {
-		return fields.stream().anyMatch(field -> field.name().equals(name) && field.isTextList());
+	/** Whether the field of the name holds a list of texts or a list of sub-items. */
+	private static boolean isListField(List<ItemField> fields, String name) {
+		return fields.stream().anyMatch(field -> field.name().equals(name) && (field.isTextList() || field.isSubItemList()));
+	}
+
+	private static boolean isSubItemList(List<ItemField> fields, String name) {
+		return fields.stream().anyMatch(field -> field.name().equals(name) && field.isSubItemList());
 	}
 
 	/**
@@ -311,17 +340,20 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 *                     {@code null} when the field has no example; a secret field never has one
 	 * @param optional     {@code true} when an item can leave the field out without a default: the item then has no
 	 *                     value for it
+	 * @param subItems     the form of the sub-items when the field holds a list of sub-items, else {@code null};
+	 *                     {@code min} and {@code max} then bound each text of a sub-item
 	 */
 	public record ItemField(String name, SettingType type, Object defaultValue, int min, int max, TextCount textCount,
-			Object example, boolean optional) {
+			Object example, boolean optional, SubItems subItems) {
 
 		/**
 		 * @throws IllegalArgumentException when the type is {@link SettingType#LIST}, when a list of texts is not of the
 		 *                                  type {@link SettingType#TEXT} or has a default that is not a valid list of
-		 *                                  texts, when a secret field has a default, when an optional field is a secret
-		 *                                  field or has a default, or when the example is not
-		 *                                  {@code null} and the field is a secret field or the example is not a valid
-		 *                                  value of the field; the message names the field and no value
+		 *                                  texts, when a list of sub-items is not of the type {@link SettingType#TEXT},
+		 *                                  is also a list of texts or has a default, when a secret field has a default,
+		 *                                  when an optional field is a secret field or has a default, or when the
+		 *                                  example is not {@code null} and the field is a secret field or the example
+		 *                                  is not a valid value of the field; the message names the field and no value
 		 */
 		public ItemField {
 			Objects.requireNonNull(name, "name");
@@ -331,7 +363,12 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			if (textCount != null && type != SettingType.TEXT) {
 				throw new IllegalArgumentException("A list of texts has the type TEXT.");
 			}
-			if (textCount != null && defaultValue != null && !isValid(type, min, max, textCount, defaultValue)) {
+			if (subItems != null && (type != SettingType.TEXT || textCount != null || defaultValue != null)) {
+				throw new IllegalArgumentException("The list of sub-items " + name
+						+ " has the type TEXT, is no list of texts and has no default.");
+			}
+			if (textCount != null && defaultValue != null
+					&& !isValid(type, min, max, textCount, null, defaultValue)) {
 				throw new IllegalArgumentException("The default of the list of texts " + name
 						+ " is not a valid list of texts of the field.");
 			}
@@ -343,16 +380,28 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 				throw new IllegalArgumentException("The optional field " + name
 						+ " is a secret field or has a default: an item without a value has no value.");
 			}
-			if (example != null && (type == SettingType.SECRET || !isValid(type, min, max, textCount, example))) {
+			if (example != null
+					&& (type == SettingType.SECRET || !isValid(type, min, max, textCount, subItems, example))) {
 				throw new IllegalArgumentException("The example of the field " + name
 						+ " is not a valid value of the field, or the field is a secret field.");
 			}
 			if (defaultValue instanceof List<?> texts) {
 				defaultValue = List.copyOf(texts);
 			}
-			if (example instanceof List<?> texts) {
+			if (subItems != null && example instanceof List<?> examples) {
+				example = examples.stream()
+					.map(subItem -> (Object) Collections.unmodifiableMap(new LinkedHashMap<>((Map<?, ?>) subItem)))
+					.toList();
+			}
+			else if (example instanceof List<?> texts) {
 				example = List.copyOf(texts);
 			}
+		}
+
+		/** A field that is no list of sub-items. */
+		public ItemField(String name, SettingType type, Object defaultValue, int min, int max, TextCount textCount,
+				Object example, boolean optional) {
+			this(name, type, defaultValue, min, max, textCount, example, optional, null);
 		}
 
 		/** A field that is not optional. */
@@ -400,6 +449,40 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		}
 
 		/**
+		 * A field whose value is a list of sub-items, for example the pairs of a group and a role of a role map. Each
+		 * sub-item is a JSON object with exactly the text fields of {@code subFields}, and each text has the rule of
+		 * {@link SettingType#TEXT} with the bounds {@code min} and {@code max}. The number of sub-items is inside
+		 * {@code minCount} and {@code maxCount}. A sub-item has no ID, no secret, no default and no list. The field has
+		 * no default, so each item must give it, unless {@link #asOptional()} makes it optional. It is neither the ID
+		 * field, the secret field nor the address field of a list.
+		 *
+		 * @param name      the name of the field in the JSON form of an item
+		 * @param subFields the names of the text fields of a sub-item
+		 * @param min       the lower bound of the number of characters of each text of a sub-item
+		 * @param max       the upper bound of the number of characters of each text of a sub-item
+		 * @param minCount  the lower bound of the number of sub-items
+		 * @param maxCount  the upper bound of the number of sub-items
+		 * @return the field
+		 * @throws IllegalArgumentException when {@code subFields} has no name or a name twice
+		 */
+		public static ItemField subItemList(String name, List<String> subFields, int min, int max, int minCount,
+				int maxCount) {
+			return new ItemField(name, SettingType.TEXT, null, min, max, null, null, false,
+					new SubItems(subFields, minCount, maxCount));
+		}
+
+		/**
+		 * The same field, which an item can leave out without a default: an item without the field has no value for
+		 * it, and core keeps no value.
+		 *
+		 * @return a copy of this field that is optional
+		 * @throws IllegalArgumentException when the field has a default or is a secret field
+		 */
+		public ItemField asOptional() {
+			return new ItemField(name, type, defaultValue, min, max, textCount, example, true, subItems);
+		}
+
+		/**
 		 * The same field with an example, which a template of the list shows to a client that makes a new item.
 		 *
 		 * @param example a valid value of the field, or {@code null} for no example
@@ -408,7 +491,7 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 		 *                                  the example has not the JSON form of the field or is outside its bounds
 		 */
 		public ItemField withExample(Object example) {
-			return new ItemField(name, type, defaultValue, min, max, textCount, example, optional);
+			return new ItemField(name, type, defaultValue, min, max, textCount, example, optional, subItems);
 		}
 
 		/** @return {@code true} when the field holds a list of texts */
@@ -416,26 +499,45 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 			return textCount != null;
 		}
 
+		/** @return {@code true} when the field holds a list of sub-items */
+		boolean isSubItemList() {
+			return subItems != null;
+		}
+
 		/**
 		 * @param value a value of the field in a change, never {@code null}
 		 * @return {@code true} when the value has the JSON form of the field and is inside its bounds: a text or a
-		 *         number as the type says, or an array of texts with each text and the number of texts inside their
-		 *         bounds
+		 *         number as the type says, an array of texts with each text and the number of texts inside their
+		 *         bounds, or an array of sub-items with the number of sub-items and each text inside their bounds
 		 */
 		boolean validate(Object value) {
-			return isValid(type, min, max, textCount, value);
+			return isValid(type, min, max, textCount, subItems, value);
 		}
 
 		/**
 		 * The rule of {@link #validate}, on the components of a field, so that the constructor can examine the example
 		 * before the record has its fields.
 		 */
-		private static boolean isValid(SettingType type, int min, int max, TextCount textCount, Object value) {
+		private static boolean isValid(SettingType type, int min, int max, TextCount textCount, SubItems subItems,
+				Object value) {
+			if (subItems != null) {
+				return value instanceof List<?> list && list.size() >= subItems.minCount()
+						&& list.size() <= subItems.maxCount()
+						&& list.stream().allMatch(subItem -> isValidSubItem(type, min, max, subItems, subItem));
+			}
 			if (textCount == null) {
 				return type.validate(value, min, max);
 			}
 			return value instanceof List<?> texts && texts.size() >= textCount.min() && texts.size() <= textCount.max()
 					&& texts.stream().allMatch(text -> type.validate(text, min, max));
+		}
+
+		/** A sub-item is a JSON object with exactly the text fields of the list, each inside the bounds. */
+		private static boolean isValidSubItem(SettingType type, int min, int max, SubItems subItems, Object subItem) {
+			return subItem instanceof Map<?, ?> texts && texts.size() == subItems.fields().size()
+					&& subItems.fields()
+						.stream()
+						.allMatch(field -> texts.containsKey(field) && type.validate(texts.get(field), min, max));
 		}
 
 	}
@@ -447,6 +549,25 @@ public record SettingList(List<ItemField> fields, String idField, String secretF
 	 * @param max the upper bound of the number of texts
 	 */
 	public record TextCount(int min, int max) {
+
+	}
+
+	/**
+	 * The form of the sub-items in a field with a list of sub-items.
+	 *
+	 * @param fields   the names of the text fields of each sub-item, in the order of a read
+	 * @param minCount the lower bound of the number of sub-items
+	 * @param maxCount the upper bound of the number of sub-items
+	 * @throws IllegalArgumentException when {@code fields} has no name, or a name twice
+	 */
+	public record SubItems(List<String> fields, int minCount, int maxCount) {
+
+		public SubItems {
+			fields = List.copyOf(fields);
+			if (fields.isEmpty() || new HashSet<>(fields).size() != fields.size()) {
+				throw new IllegalArgumentException("A list of sub-items needs the names of its text fields, each once.");
+			}
+		}
 
 	}
 

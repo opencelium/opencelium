@@ -92,6 +92,25 @@ final class OidcIdTokenCheck {
 	 * @throws InvalidIdTokenException when the ID token has a wrong issuer, audience, signature or nonce, or expired
 	 */
 	OidcIdentity exchange(OidcTokenRequest request, String code, byte[] clientSecret) {
+		return exchange(request, code, clientSecret, null).identity();
+	}
+
+	/**
+	 * The exchange of {@link #exchange(OidcTokenRequest, String, byte[])} that also reads the groups of the person from
+	 * the group claim of the checked ID token. The claim gives groups only in these 2 forms: 1 text is 1 group, and a list
+	 * whose items are all texts is its items. A claim of another form, a list that has an item that is not a text, and a
+	 * missing claim give no group: a list that is only partly valid is no proof of the groups of the person.
+	 *
+	 * @param request      the values of the login
+	 * @param code         the code that the IdP gave at the redirect URI
+	 * @param clientSecret the client secret of core at the IdP; the caller zeroes it after the call
+	 * @param groupClaim   the name of the claim of the groups, or {@code null} when the OIDC provider has no role mapping
+	 * @return the person of the checked ID token and its groups
+	 * @throws IdpErrorException       when the token request or the request of the public keys fails within the limits
+	 *                                 of a call
+	 * @throws InvalidIdTokenException when the ID token has a wrong issuer, audience, signature or nonce, or expired
+	 */
+	CheckedIdToken exchange(OidcTokenRequest request, String code, byte[] clientSecret, String groupClaim) {
 		OidcDiscoveryDocument document = request.document();
 		requireHttps(request.providerId(), document.tokenEndpoint(), "the token endpoint has no HTTPS");
 		requireHttps(request.providerId(), document.jwksUri(), "the address of the public keys has no HTTPS");
@@ -104,7 +123,20 @@ final class OidcIdTokenCheck {
 		Map<String, Object> claims = checked.getClaims();
 		String email = claims.get(StandardClaimNames.EMAIL) instanceof String text ? text : null;
 		boolean emailVerified = Boolean.TRUE.equals(claims.get(StandardClaimNames.EMAIL_VERIFIED));
-		return new OidcIdentity(document.issuer(), subject, email, emailVerified);
+		return new CheckedIdToken(new OidcIdentity(document.issuer(), subject, email, emailVerified),
+				groupsOf(claims, groupClaim));
+	}
+
+	/** The groups of the claim: 1 text, or the items of a list of only texts; else none. */
+	private static List<String> groupsOf(Map<String, Object> claims, String groupClaim) {
+		Object claim = groupClaim == null ? null : claims.get(groupClaim);
+		if (claim instanceof String group) {
+			return List.of(group);
+		}
+		if (claim instanceof List<?> items && items.stream().allMatch(String.class::isInstance)) {
+			return items.stream().map(String.class::cast).toList();
+		}
+		return List.of();
 	}
 
 	private static void requireHttps(String providerId, URI address, String reason) {

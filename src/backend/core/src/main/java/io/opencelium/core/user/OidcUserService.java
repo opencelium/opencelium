@@ -56,4 +56,39 @@ public interface OidcUserService {
 	 */
 	UserAccount findOrCreateByOidcLinkOrEmail(String providerId, OidcIdentity identity);
 
+	/**
+	 * The OpenCelium user of the correct ID token of an OIDC login, in the current tenant, for an OIDC provider with
+	 * role mapping and without the email-link option. The lookup and the refusals are those of
+	 * {@link #findOrCreateByOidcLink(String, OidcIdentity)}, and the roles follow the rules of
+	 * {@link LdapUserService#findOrCreateByLdapLink(LdapIdentity, MappedRoles)}: a new user gets the mapped roles, a
+	 * user without a password gets them instead of its roles, a user with a password keeps its roles, and the last
+	 * admin rule and the log lines apply.
+	 *
+	 * @param providerId the provider ID of the OIDC provider of the login, for the username
+	 * @param identity   the claims of the checked ID token
+	 * @param roles      the roles of the person from the role mapping of the OIDC provider
+	 * @return the OpenCelium user with the roles that it has after the operation
+	 * @throws UserLockedException   when the user with the OIDC link is locked
+	 * @throws EmailTakenException   as in {@link #findOrCreateByOidcLink(String, OidcIdentity)}
+	 * @throws IllegalStateException as in {@link #findOrCreateByOidcLink(String, OidcIdentity)}
+	 */
+	UserAccount findOrCreateByOidcLink(String providerId, OidcIdentity identity, MappedRoles roles);
+
+	/**
+	 * The OpenCelium user of the correct ID token of an OIDC login, in the current tenant, for an OIDC provider with
+	 * role mapping and with the email-link option. The lookup and the refusals are those of
+	 * {@link #findOrCreateByOidcLinkOrEmail(String, OidcIdentity)}, and the roles follow the rules of
+	 * {@link #findOrCreateByOidcLink(String, OidcIdentity, MappedRoles)}, also for a user that gets the OIDC link by its
+	 * email.
+	 *
+	 * @param providerId the provider ID of the OIDC provider of the login, for the username
+	 * @param identity   the claims of the checked ID token
+	 * @param roles      the roles of the person from the role mapping of the OIDC provider
+	 * @return the OpenCelium user with the roles that it has after the operation
+	 * @throws UserLockedException   when the user with the OIDC link, or the user with the email, is locked
+	 * @throws EmailTakenException   as in {@link #findOrCreateByOidcLinkOrEmail(String, OidcIdentity)}
+	 * @throws IllegalStateException as in {@link #findOrCreateByOidcLinkOrEmail(String, OidcIdentity)}
+	 */
+	UserAccount findOrCreateByOidcLinkOrEmail(String providerId, OidcIdentity identity, MappedRoles roles);
+
 }

@@ -12,9 +12,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.TrustManager;
@@ -68,6 +72,14 @@ import com.unboundid.util.ssl.cert.ManageCertificates;
  * so a client must bind with the bind DN before it searches. The fake records each search and counts each request of
  * a client, so that a test sees that a login sent no request; {@link #forgetRequests} forgets the requests that came
  * before, for example the bind of the save of the LDAP configuration.
+ * <p>
+ * The directory also has the entry {@value #GROUPS_DN}. A test adds the groups of its case below it with
+ * {@link #addGroup}: each group is an entry of the object class {@code groupOfNames} with the DN of each of its LDAP
+ * accounts in the attribute {@code member}, so the group search filter {@code (member={0})} finds the groups of an
+ * LDAP account. With {@link #answerEachSearchWith} the server answers each search of a search base with an error
+ * result, as an LDAP directory that refuses the group search for a reason of its own. With
+ * {@link #neverAnswerEachSearchOf} the server gives no answer to a search of a search base, as an LDAP server that
+ * stops answering after the bind of the LDAP account; it holds each such search until {@link #close}.
  */
 public final class FakeLdapDirectory implements AutoCloseable {
 
@@ -76,6 +88,9 @@ public final class FakeLdapDirectory implements AutoCloseable {
 
 	/** The DN of the entry below which {@link #addAccount} adds each LDAP account. */
 	public static final String PEOPLE_DN = "ou=people," + BASE_DN;
+
+	/** The DN of the entry below which {@link #addGroup} adds each group. */
+	public static final String GROUPS_DN = "ou=groups," + BASE_DN;
 
 	private static final byte[] LOOPBACK = { 127, 0, 0, 1 };
 
@@ -95,6 +110,15 @@ public final class FakeLdapDirectory implements AutoCloseable {
 
 	private final AtomicInteger requests = new AtomicInteger();
 
+	/** The fixed answer to each search of a search base, by the normalized DN of the search base. */
+	private final Map<String, ResultCode> searchAnswers = new ConcurrentHashMap<>();
+
+	/** The normalized DN of each search base whose searches get no answer. */
+	private final Set<String> silentSearchBases = ConcurrentHashMap.newKeySet();
+
+	/** Released by {@link #close}, so that no held search outlives the server. */
+	private final CountDownLatch stopped = new CountDownLatch(1);
+
 	private volatile ResultCode bindAnswer;
 
 	/**
@@ -104,7 +128,7 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	 * @param bindPassword the password of the bind that the server accepts
 	 */
 	public FakeLdapDirectory(String bindDn, String bindPassword) {
-		this(bindDn, bindPassword, false);
+		this(bindDn, bindPassword, false, 0);
 	}
 
 	/**
@@ -118,10 +142,28 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	 * @return the started server; its server URL has {@code ldaps}
 	 */
 	public static FakeLdapDirectory withLdaps(String bindDn, String bindPassword) {
-		return new FakeLdapDirectory(bindDn, bindPassword, true);
+		return new FakeLdapDirectory(bindDn, bindPassword, true, 0);
 	}
 
-	private FakeLdapDirectory(String bindDn, String bindPassword, boolean ldaps) {
+	/**
+	 * Starts the server with plain LDAP on a free port and a size limit of its own, as an LDAP directory with a limit
+	 * for each search: a search that finds more entries gets the first entries up to the limit and then the result
+	 * "size limit exceeded", whatever size limit the client asks for.
+	 *
+	 * @param bindDn       the DN of the bind that the server accepts
+	 * @param bindPassword the password of the bind that the server accepts
+	 * @param maxSizeLimit the largest number of entries of the answer to 1 search, 1 or more
+	 * @return the started server
+	 */
+	public static FakeLdapDirectory withMaxSizeLimit(String bindDn, String bindPassword, int maxSizeLimit) {
+		if (maxSizeLimit < 1) {
+			throw new IllegalArgumentException("The size limit of the server is 1 entry or more.");
+		}
+		return new FakeLdapDirectory(bindDn, bindPassword, false, maxSizeLimit);
+	}
+
+	/** @param maxSizeLimit the size limit of the server, or 0 for no limit */
+	private FakeLdapDirectory(String bindDn, String bindPassword, boolean ldaps, int maxSizeLimit) {
 		Objects.requireNonNull(bindDn, "bindDn");
 		Objects.requireNonNull(bindPassword, "bindPassword");
 		scheme = ldaps ? "ldaps" : "ldap";
@@ -132,12 +174,17 @@ public final class FakeLdapDirectory implements AutoCloseable {
 			config.setListenerConfigs(ldaps ? ldapsListener(address)
 					: InMemoryListenerConfig.createLDAPConfig(scheme, address, 0, null));
 			config.setAuthenticationRequiredOperationTypes(OperationType.SEARCH);
+			if (maxSizeLimit > 0) {
+				config.setMaxSizeLimit(maxSizeLimit);
+			}
 			config.addInMemoryOperationInterceptor(new RequestRecorder());
 			server = new InMemoryDirectoryServer(config);
 			server.add(new Entry(BASE_DN, new Attribute("objectClass", "top", "domain"),
 					new Attribute("dc", "example")));
 			server.add(new Entry(PEOPLE_DN, new Attribute("objectClass", "top", "organizationalUnit"),
 					new Attribute("ou", "people")));
+			server.add(new Entry(GROUPS_DN, new Attribute("objectClass", "top", "organizationalUnit"),
+					new Attribute("ou", "groups")));
 			server.startListening();
 		}
 		catch (LDAPException | UnknownHostException ex) {
@@ -183,6 +230,33 @@ public final class FakeLdapDirectory implements AutoCloseable {
 			throw new IllegalArgumentException("The fixed answer to a bind is a result code other than success.");
 		}
 		bindAnswer = resultCode;
+	}
+
+	/**
+	 * From now on, the server answers each search whose search base is the DN with the result code, after it records
+	 * the search. A search of another search base gets its normal answer.
+	 *
+	 * @param baseDn     the search base, for example {@value #GROUPS_DN}; a DN that differs only in upper case and lower
+	 *                   case, or in the spaces around the separators, is the same search base
+	 * @param resultCode a result code other than success, for example {@link ResultCode#UNWILLING_TO_PERFORM}
+	 */
+	public void answerEachSearchWith(String baseDn, ResultCode resultCode) {
+		if (ResultCode.SUCCESS.equals(Objects.requireNonNull(resultCode, "resultCode"))) {
+			throw new IllegalArgumentException("The fixed answer to a search is a result code other than success.");
+		}
+		searchAnswers.put(normalized(baseDn), resultCode);
+	}
+
+	/**
+	 * From now on, the server gives no answer to a search whose search base is the DN: it records the search and holds
+	 * it until {@link #close}, so the client waits until its own timeout. A search of another search base, and each
+	 * bind, gets its normal answer.
+	 *
+	 * @param baseDn the search base, for example {@value #GROUPS_DN}; a DN that differs only in upper case and lower
+	 *               case, or in the spaces around the separators, is the same search base
+	 */
+	public void neverAnswerEachSearchOf(String baseDn) {
+		silentSearchBases.add(normalized(baseDn));
 	}
 
 	/** @return each simple bind that the server got, in the order of their answers */
@@ -269,6 +343,29 @@ public final class FakeLdapDirectory implements AutoCloseable {
 	}
 
 	/**
+	 * Adds a group below {@value #GROUPS_DN}: an entry of the object class {@code groupOfNames} with the DN of each
+	 * LDAP account in the attribute {@code member}.
+	 *
+	 * @param cn        the value of the attribute {@code cn}, the first part of the DN of the group
+	 * @param memberDns the DN of each LDAP account of the group, at least 1, as {@link #addAccount} gives it
+	 * @return the DN of the group
+	 */
+	public String addGroup(String cn, String... memberDns) {
+		if (memberDns.length == 0) {
+			throw new IllegalArgumentException("A group of the object class groupOfNames has 1 member or more.");
+		}
+		try {
+			DN dn = new DN(new RDN("cn", cn), new DN(GROUPS_DN));
+			server.add(new Entry(dn, new Attribute("objectClass", "top", "groupOfNames"), new Attribute("cn", cn),
+					new Attribute("member", memberDns)));
+			return dn.toString();
+		}
+		catch (LDAPException ex) {
+			throw new IllegalStateException("The fake LDAP directory did not add the group.", ex);
+		}
+	}
+
+	/**
 	 * Adds an organizational unit below another entry of the directory.
 	 *
 	 * @param parentDn the DN of the entry above the organizational unit, for example {@value #BASE_DN}
@@ -334,9 +431,13 @@ public final class FakeLdapDirectory implements AutoCloseable {
 		return normalized(dn);
 	}
 
-	/** Stops the server and closes each connection to it. */
+	/**
+	 * Releases each search that {@link #neverAnswerEachSearchOf} holds, then stops the server and closes each
+	 * connection to it.
+	 */
 	@Override
 	public void close() {
+		stopped.countDown();
 		server.shutDown(true);
 	}
 
@@ -440,7 +541,9 @@ public final class FakeLdapDirectory implements AutoCloseable {
 
 	/**
 	 * Counts each request of a client and records each search and each simple bind: a bind that gets the fixed answer
-	 * of {@link #answerEachBindWith} at its request, and each other bind at its result.
+	 * of {@link #answerEachBindWith} at its request, and each other bind at its result. A search of a search base with a
+	 * fixed answer of {@link #answerEachSearchWith} gets that answer after it is recorded, and a search of a search base
+	 * of {@link #neverAnswerEachSearchOf} gets no answer until {@link #close}.
 	 */
 	private final class RequestRecorder extends InMemoryOperationInterceptor {
 
@@ -448,6 +551,14 @@ public final class FakeLdapDirectory implements AutoCloseable {
 		public void processSearchRequest(InMemoryInterceptedSearchRequest request) throws LDAPException {
 			requests.incrementAndGet();
 			searches.add(new Search(normalized(request.getRequest().getBaseDN())));
+			String searchBase = normalized(request.getRequest().getBaseDN());
+			if (silentSearchBases.contains(searchBase)) {
+				holdUntilTheServerStops();
+			}
+			ResultCode answer = searchAnswers.get(searchBase);
+			if (answer != null) {
+				throw new LDAPException(answer);
+			}
 			DN base = new DN(request.getRequest().getBaseDN());
 			for (Referral referral : referrals) {
 				if (base.isAncestorOf(referral.parent(), true)) {
@@ -455,6 +566,20 @@ public final class FakeLdapDirectory implements AutoCloseable {
 							new Control[0]));
 				}
 			}
+		}
+
+		/**
+		 * Holds the search until {@link #close}. The client has stopped its wait by then, so the search ends with
+		 * "unavailable" and never with an answer of the directory.
+		 */
+		private void holdUntilTheServerStops() throws LDAPException {
+			try {
+				stopped.await();
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+			}
+			throw new LDAPException(ResultCode.UNAVAILABLE);
 		}
 
 		@Override

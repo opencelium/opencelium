@@ -41,7 +41,7 @@ The user feature does not use the authentication (decision 36). Thus the user fe
    - (b) Each login writes a mark "roles from role mapping" into the user document, and the change by an admin reads the mark.
    - (c) The user feature reads the 2 settings itself.
 
-   Recommended: (a). With (b), the mark stays after an installation admin removes the role mapping, until the next login of that OpenCelium user. But then an admin must be able to change the roles at once (spec, out of scope). With (c), the user feature knows the form of the settings of the authentication, against decision 24 and design guide rule 2. Part of the record of plan decision 2.
+   Recommended: (a). With (b), the mark stays after an installation admin removes the role mapping, until the next login of that OpenCelium user. But then an admin must be able to change the roles at once (spec, out of scope). With (c), the user feature knows the form of the settings of the authentication, against decision 36 and design guide rule 2. Part of the record of plan decision 2.
 
 ## Interfaces and contracts
 

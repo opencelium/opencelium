@@ -3,6 +3,7 @@ package io.opencelium.core.user.store;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -52,7 +53,7 @@ class ManagedUsersTest {
 	@BeforeEach
 	void makeTheManagedUsers() {
 		managedUsers = new ManagedUsers(repository, currentTenant,
-				Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC));
+				Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC), List.of());
 		lenient().when(currentTenant.get()).thenReturn(TenantId.SELF_HOST);
 	}
 

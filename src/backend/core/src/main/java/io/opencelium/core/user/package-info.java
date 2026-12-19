@@ -35,8 +35,14 @@
  * feature.</li>
  * </ul>
  * The annotation names each other feature that this one can use; the build fails on a use of any other. The
- * authentication uses this feature, so this feature never uses the authentication; it declares {@code UserSessions},
- * and the authentication implements it.
+ * authentication uses this feature, so this feature never uses the authentication; it declares {@code UserSessions}
+ * and {@code RoleMappingLinks}, and the authentication implements them.
+ * <p>
+ * <b>The roles of a login:</b> an LDAP login and an OIDC login with role mapping give {@code MappedRoles}, the roles
+ * that the login strategy calculated from the groups of the person, to the operations of {@code LdapUserService} and
+ * {@code OidcUserService}. No group reaches this feature. The store sets the roles of the OpenCelium user without a
+ * password, applies the last admin rule, and writes the log line. An admin cannot change the roles of such an
+ * OpenCelium user while its link has role mapping, which {@code RoleMappingLinks} tells.
  * <p>
  * <b>The own account:</b> an OpenCelium user changes its own password and its own email with 2 operations of
  * {@code UserService}, {@code changeOwnPassword} and {@code changeOwnEmail}. The owner of the user document does the

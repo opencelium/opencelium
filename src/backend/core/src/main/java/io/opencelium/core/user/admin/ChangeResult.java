@@ -38,6 +38,14 @@ sealed interface ChangeResult {
 	}
 
 	/**
+	 * The change names roles that differ from the stored roles of an OpenCelium user whose roles its login sets from
+	 * role mapping. Core changed nothing.
+	 */
+	record RolesSetByLogin() implements ChangeResult {
+
+	}
+
+	/**
 	 * The change would leave the tenant without an unlocked admin. Core undid the change as far as it can: the lock state
 	 * and the roles come back.
 	 */

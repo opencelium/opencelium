@@ -18,7 +18,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * that the list of the setting accepts.
  * <p>
  * Each field of an OIDC provider except the client secret has an example for the template of the settings API, and an
- * OIDC provider made of the examples passes the rule: a Keycloak provider with an HTTPS issuer URL.
+ * OIDC provider made of the examples passes the rule: a Keycloak provider with an HTTPS issuer URL, with role mapping.
+ * The 2 fields of role mapping come after the other fields.
+ * <p>
+ * Role mapping needs the group claim and a role map together: the rule refuses a role map without a group claim, and a
+ * group claim without a role map. Each role of the role map is {@code ADMIN} or {@code MEMBER}.
  */
 class OidcProvidersTest {
 
@@ -127,8 +131,62 @@ class OidcProvidersTest {
 		expected.put("client-id", "opencelium");
 		expected.put("client-secret", null);
 		expected.put("email-link", false);
+		expected.put("group-claim", "groups");
+		expected.put("role-map", List.of(Map.of("group", "opencelium-admins", "role", "ADMIN")));
 
 		assertThat(examplesOf(OidcProviders.ITEMS)).containsExactlyEntriesOf(expected);
+	}
+
+	@Test
+	void validateRefusesAProviderWhenItHasARoleMapWithoutAGroupClaim() {
+		Map<String, Object> provider = withRoleMapping(provider("kc", ISSUER_URL));
+		provider.remove("group-claim");
+
+		assertThat(selfHost.validate(List.of(provider))).isFalse();
+	}
+
+	@Test
+	void validateRefusesAProviderWhenItHasAGroupClaimWithoutARoleMap() {
+		Map<String, Object> provider = withRoleMapping(provider("kc", ISSUER_URL));
+		provider.remove("role-map");
+
+		assertThat(selfHost.validate(List.of(provider))).isFalse();
+	}
+
+	@Test
+	void validateRefusesAProviderWhenARoleOfTheRoleMapIsNotAdminOrMember() {
+		for (String role : new String[] { "OWNER", "admin", "Member", "ROLE_ADMIN" }) {
+			Map<String, Object> provider = withRoleMapping(provider("kc", ISSUER_URL));
+			provider.put("role-map", List.of(roleMapItem("opencelium-admins", "ADMIN"), roleMapItem("staff", role)));
+
+			assertThat(selfHost.validate(List.of(provider))).as("the role %s", role).isFalse();
+		}
+	}
+
+	@Test
+	void validateRefusesTheListWhenTheSecondProviderHasARoleMapWithoutAGroupClaim() {
+		Map<String, Object> second = withRoleMapping(provider("kc2", "https://login.example.org/tenant-2/v2.0"));
+		second.remove("group-claim");
+
+		assertThat(selfHost.validate(List.of(withRoleMapping(provider("kc", ISSUER_URL)), second))).isFalse();
+	}
+
+	/**
+	 * The OIDC provider with role mapping: the group claim {@code groups}, and a role map that maps 1 group to
+	 * {@code ADMIN} and 1 group to {@code MEMBER}. A group of an IdP is any text.
+	 */
+	private static Map<String, Object> withRoleMapping(Map<String, Object> provider) {
+		provider.put("group-claim", "groups");
+		provider.put("role-map", List.of(roleMapItem("opencelium-admins", "ADMIN"), roleMapItem("staff", "MEMBER")));
+		return provider;
+	}
+
+	/** 1 item of a role map, as the JSON parser gives it. */
+	private static Map<String, Object> roleMapItem(String group, String role) {
+		Map<String, Object> item = new LinkedHashMap<>();
+		item.put("group", group);
+		item.put("role", role);
+		return item;
 	}
 
 	/** The example of each field of the list, by the name of the field, in the order of the fields. */

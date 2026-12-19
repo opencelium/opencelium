@@ -64,7 +64,7 @@ class ManagedUsersChangeTest {
 	@BeforeEach
 	void makeTheManagedUsers() {
 		managedUsers = new ManagedUsers(repository, currentTenant,
-				Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC));
+				Clock.fixed(Instant.parse("2026-12-18T10:00:00Z"), ZoneOffset.UTC), List.of());
 	}
 
 	@Test

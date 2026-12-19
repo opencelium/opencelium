@@ -38,4 +38,29 @@ public interface LdapUserService {
 	 */
 	LdapUser findOrCreateByLdapLink(LdapIdentity identity);
 
+	/**
+	 * The OpenCelium user of the LDAP account of a correct LDAP login, in the current tenant, for an LDAP configuration
+	 * with role mapping. The lookup and the refusals are those of {@link #findOrCreateByLdapLink(LdapIdentity)}, with
+	 * these differences in the roles:
+	 * <ul>
+	 * <li>A new user gets the roles of the role mapping and not only {@code MEMBER}.</li>
+	 * <li>A user that exists, and has no password, gets the roles of the role mapping instead of the roles that it
+	 * had: the roles that the role mapping does not give are removed. A user with a password keeps its roles.</li>
+	 * </ul>
+	 * The last admin rule applies: when the roles would take {@code ADMIN} from the last unlocked user with that role of
+	 * the tenant, that user keeps its roles, and the user that the operation gives has them. The store writes 1 log
+	 * line with the user ID and the new roles when it changes the roles, and 1 warning with the user ID when the person
+	 * has no group, or when the last admin rule keeps the roles. No line holds a group.
+	 *
+	 * @param identity the LDAP account of the login
+	 * @param roles    the roles of the person from the role mapping of the LDAP configuration
+	 * @return the OpenCelium user with the roles that it has after the operation, as the login starts its session
+	 * @throws UserLockedException      when the user with the LDAP link is locked
+	 * @throws UsernameTakenException   as in {@link #findOrCreateByLdapLink(LdapIdentity)}
+	 * @throws EmailTakenException      as in {@link #findOrCreateByLdapLink(LdapIdentity)}
+	 * @throws IllegalArgumentException when the DN of the LDAP account is not a valid DN
+	 * @throws IllegalStateException    as in {@link #findOrCreateByLdapLink(LdapIdentity)}
+	 */
+	LdapUser findOrCreateByLdapLink(LdapIdentity identity, MappedRoles roles);
+
 }

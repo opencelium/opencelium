@@ -29,6 +29,12 @@ public final class LdapRequests {
 	/** The user search filter of the LDAP configuration of the tests, unless a case gives another one. */
 	public static final String UID_FILTER = "(uid={0})";
 
+	/**
+	 * The group search filter of an LDAP configuration with role mapping: it finds each group of the fake LDAP
+	 * directory that has the DN of the LDAP account as a member.
+	 */
+	public static final String MEMBER_FILTER = "(member={0})";
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private LdapRequests() {
@@ -54,6 +60,35 @@ public final class LdapRequests {
 		item.put("username-attribute", "uid");
 		item.put("email-attribute", "mail");
 		item.put("plain-ldap", true);
+		return item;
+	}
+
+	/**
+	 * The LDAP configuration with role mapping: the group search base {@link FakeLdapDirectory#GROUPS_DN}, the group
+	 * search filter {@link #MEMBER_FILTER} and the role map.
+	 *
+	 * @param directory an LDAP configuration of a change, which the method changes
+	 * @param roleMap   the items of the role map, each of {@link #roleMapItem}
+	 * @return the same map, with the 3 fields of role mapping
+	 */
+	@SafeVarargs
+	public static Map<String, Object> withRoleMapping(Map<String, Object> directory, Map<String, Object>... roleMap) {
+		directory.put("group-search-base", FakeLdapDirectory.GROUPS_DN);
+		directory.put("group-search-filter", MEMBER_FILTER);
+		directory.put("role-map", List.of(roleMap));
+		return directory;
+	}
+
+	/**
+	 * 1 item of a role map, of an LDAP configuration or of an OIDC provider.
+	 *
+	 * @param group the group: the DN of a group of the LDAP directory, or a text of the group claim of an IdP
+	 * @param role  the role that the group gives
+	 */
+	public static Map<String, Object> roleMapItem(String group, String role) {
+		Map<String, Object> item = new LinkedHashMap<>();
+		item.put("group", group);
+		item.put("role", role);
 		return item;
 	}
 
