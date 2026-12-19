@@ -50,7 +50,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * LDAP account belongs to another OpenCelium user. A successful first LDAP
  * login, which makes the LDAP OpenCelium user, writes none of these values either. An LDAP server that refuses the bind
  * DN gets the response of a wrong name or password, and the log gets 1 warning line for the admin, without a value of
- * the login and with no value of the LDAP configuration other than its directory ID.
+ * the login and with no value of the LDAP configuration other than its directory ID. A stored user search base that is
+ * not a DN gets the same response and the same warning line, without a request to the LDAP directory: a save refuses
+ * such a base, but an LDAP configuration that was saved before that rule can hold one.
  * <p>
  * The usernames, the emails and the passwords of the cases are new and random, so that their absence in the log means
  * something. Each DN and each email holds the username of its LDAP account, so the log has no DN and no email when it
@@ -171,6 +173,35 @@ class LdapLoginLogTest {
 		assertThat(configurationWarningLines(output)).as("the warnings of the LDAP configuration")
 			.hasSize(1)
 			.allSatisfy(line -> assertThat(line).contains(" WARN "));
+		assertThat(LoginRequests.bodyOf(login)).as("the response")
+			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(hidden.toArray(String[]::new));
+	}
+
+	/**
+	 * The stored user search base has a bad escape, a form that the JDK refuses with another type of error than the
+	 * other forms of a value that is not a DN. The random part of the base shows whether the base reaches the log.
+	 */
+	@Test
+	void loginWritesTheConfigurationWarningWithoutAValueToTheLogWhenTheStoredUserSearchBaseHasABadEscape(
+			CapturedOutput output) {
+		String username = newUsername();
+		String password = newSecret();
+		String dn = directory.addAccount(username, username + "@example.com", password);
+		String basePart = newUsername();
+		String badBase = "ou=" + basePart + "\\zz," + FakeLdapDirectory.BASE_DN;
+		mongo.getCollection("settings").updateOne(new Document("_id", "installation"),
+				new Document("$set", new Document("ldap.directories.0.user-search-base", badBase)));
+		List<String> hidden = new ArrayList<>(List.of(username, password, bindPassword, dn, basePart));
+		hidden.addAll(serverUrlParts());
+
+		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
+
+		LoginRequests.assertProblem(login, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		assertThat(configurationWarningLines(output)).as("the warnings of the LDAP configuration")
+			.hasSize(1)
+			.allSatisfy(line -> assertThat(line).contains(" WARN "));
+		assertThat(directory.searches()).as("the searches at the LDAP directory").isEmpty();
 		assertThat(LoginRequests.bodyOf(login)).as("the response")
 			.doesNotContainIgnoringCase(hidden.toArray(String[]::new));
 		assertThat(output.getAll()).as("the log").doesNotContainIgnoringCase(hidden.toArray(String[]::new));

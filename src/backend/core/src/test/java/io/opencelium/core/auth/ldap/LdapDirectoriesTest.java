@@ -15,9 +15,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The rule of the LDAP login strategy for the LDAP configuration of a change: each server URL uses {@code ldap} or
  * {@code ldaps}, a server URL with {@code ldap} needs the plain-LDAP option, which is off by default, a list of server
- * URLs does not mix {@code ldap} and {@code ldaps}, the user search filter contains {@code {0}}, and the cloud mode
- * has no LDAP configuration. The items of the
- * cases have the form of a change that the list of the setting accepts.
+ * URLs does not mix {@code ldap} and {@code ldaps}, the user search base is a DN, the user search filter contains
+ * {@code {0}}, and the cloud mode has no LDAP configuration. The items of the cases have the form of a change that the
+ * list of the setting accepts.
  * <p>
  * The warning of the save and of the start depends only on whether a server URL has {@code ldap}: a configuration
  * with only {@code ldaps} server URLs gets no warning.
@@ -123,6 +123,32 @@ class LdapDirectoriesTest {
 	void validateRefusesTheServerUrlsWhenTheyHaveLdapAndLdaps() {
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAPS_URL, SECOND_LDAP_URL), true)))).isFalse();
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAP_URL, SECOND_LDAPS_URL), true)))).isFalse();
+	}
+
+	/**
+	 * A user search base that is not a DN finds no LDAP account at each login. The forms with a bad escape or a bad hex
+	 * value are in the list, because the JDK refuses them with another type of error than the other forms.
+	 */
+	@Test
+	void validateRefusesTheConfigurationWhenTheUserSearchBaseIsNotADn() {
+		for (String base : new String[] { "people", "ldap://dir2.example.com/ou=people,dc=example,dc=com",
+				"ou=pe\\zz,dc=example,dc=com", "ou=pe\\2,dc=example,dc=com", "ou=#zz,dc=example,dc=com", "ou=pe\\" }) {
+			Map<String, Object> directory = directory(List.of(LDAPS_URL), false);
+			directory.put("user-search-base", base);
+
+			assertThat(selfHost.validate(List.of(directory))).as("the user search base %s", base).isFalse();
+		}
+	}
+
+	@Test
+	void validateAcceptsAUserSearchBaseWhenAValueHasASlashAnEscapedCommaOrAHexValue() {
+		for (String base : new String[] { "ou=R/D,dc=example,dc=com", "ou=Sales\\, East,dc=example,dc=com",
+				"ou=#04024869,dc=example,dc=com" }) {
+			Map<String, Object> directory = directory(List.of(LDAPS_URL), false);
+			directory.put("user-search-base", base);
+
+			assertThat(selfHost.validate(List.of(directory))).as("the user search base %s", base).isTrue();
+		}
 	}
 
 	/**
