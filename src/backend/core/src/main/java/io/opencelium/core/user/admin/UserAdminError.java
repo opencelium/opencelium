@@ -49,7 +49,18 @@ enum UserAdminError {
 
 	/** The OpenCelium user has no password in core, or a link to an LDAP directory or to an IdP: it logs in there. */
 	NOT_LOCAL_USER(HttpStatus.CONFLICT, "not-local-user",
-			"The OpenCelium user has no password in core: it logs in with an LDAP directory or at an IdP.");
+			"The OpenCelium user has no password in core: it logs in with an LDAP directory or at an IdP."),
+
+	/** An admin deletes itself. */
+	OWN_DELETE(HttpStatus.BAD_REQUEST, "own-delete", "An OpenCelium user cannot delete itself."),
+
+	/**
+	 * The new owner is no OpenCelium user of the tenant, or it is the OpenCelium user that the request deletes, or a
+	 * delete of it has started.
+	 */
+	UNKNOWN_NEW_OWNER(HttpStatus.BAD_REQUEST, "unknown-new-owner",
+			"The new owner must be an OpenCelium user of the tenant that is not deleted and is not the OpenCelium user to"
+					+ " delete.");
 
 	static final String CODE_FIELD = "code";
 

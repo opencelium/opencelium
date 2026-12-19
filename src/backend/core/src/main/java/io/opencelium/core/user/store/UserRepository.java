@@ -83,13 +83,15 @@ class UserRepository {
 	}
 
 	/**
-	 * Adds the OIDC link to a user that is still not locked and still has the email, in 1 conditional update: a user
-	 * locked since the read, or with another email since the read, does not get the link. The user must also have the
-	 * email from an admin, an IdP or an LDAP directory: an email that the user set itself since the read does not give
-	 * the link. A link that the user holds already stays once in the list.
+	 * Adds the OIDC link to a user that is still not locked, has no delete mark and still has the email, in 1 conditional
+	 * update: a user locked since the read, a user whose delete started since the read, or a user with another email since
+	 * the read, does not get the link, so a login that read the user before the mark starts no session after the delete
+	 * ended the sessions. The user must also have the email from an admin, an IdP or an LDAP directory: an email that
+	 * the user set itself since the read does not give the link. A link that the user holds already stays once in the
+	 * list.
 	 *
 	 * @param email the email of the user in the form of {@link UserDocument#lowerCaseEmail}
-	 * @return 1 if the user exists, is not locked, has the email and did not set it itself
+	 * @return 1 if the user exists, is not locked, has no delete mark, has the email and did not set it itself
 	 * @throws org.springframework.dao.DuplicateKeyException when another user of the tenant has the link
 	 */
 	long addOidcLinkIfUnlocked(String id, String email, UserDocument.OidcLink link) {
@@ -97,6 +99,8 @@ class UserRepository {
 				where(UserDocument.ID).is(id)
 					.and(UserDocument.LOCKED)
 					.is(false)
+					.and(UserDocument.DELETE_MARK)
+					.is(null)
 					.and(UserDocument.EMAIL)
 					.is(email)
 					.and(UserDocument.EMAIL_SET_BY_USER)
@@ -124,7 +128,8 @@ class UserRepository {
 							.is(replaced.id()));
 		return documents.update(UserDocument.class,
 				new Criteria().andOperator(where(UserDocument.ID).is(id), where(UserDocument.PASSWORD_HASH).ne(null),
-						where(UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER).exists(false), unchangedTotp),
+						where(UserDocument.OIDC_LINKS + "." + UserDocument.OIDC_ISSUER).exists(false),
+						where(UserDocument.DELETE_MARK).is(null), unchangedTotp),
 				new Update().set(UserDocument.TOTP, new UserDocument.Totp(TotpState.SETUP, secret)));
 	}
 
@@ -295,6 +300,77 @@ class UserRepository {
 	}
 
 	/**
+	 * Reads only the ID and the username of the user with this ID, also a user with the delete mark, so that the other
+	 * fields of the user, for example the password hash, stay in the database. The database compares an ID that is no valid
+	 * ID of the database as a text, so it finds no user for it and raises no error.
+	 *
+	 * @return the user ID and the username; nothing when the current tenant has no user with this ID
+	 */
+	Optional<NamedUser> findNamedById(String id) {
+		return findNamed(where(UserDocument.ID).is(id));
+	}
+
+	/**
+	 * Reads only the ID and the username of the user with this ID, like {@link #findNamedById}, but not a user with the
+	 * delete mark: such a user counts as a deleted user.
+	 *
+	 * @return the user ID and the username; nothing when the current tenant has no user with this ID, or the user has the
+	 *         delete mark
+	 */
+	Optional<NamedUser> findNamedWithoutDeleteMarkById(String id) {
+		return findNamed(where(UserDocument.ID).is(id).and(UserDocument.DELETE_MARK).is(null));
+	}
+
+	private Optional<NamedUser> findNamed(Criteria condition) {
+		List<Document> found = documents.findFields(UserDocument.class, condition, Sort.unsorted(), UserDocument.USERNAME);
+		return found.stream()
+			.findFirst()
+			.map(fields -> new NamedUser(fields.get(UserDocument.ID).toString(), fields.getString(UserDocument.USERNAME)));
+	}
+
+	/**
+	 * Puts the delete mark on a user that has none, in 1 conditional update: of 2 deletes of the same user at the same time,
+	 * only 1 puts its mark, and the mark of a delete that stopped stays.
+	 *
+	 * @param senderId the user ID of the OpenCelium user that deletes the user
+	 * @return 1 if the user exists and had no delete mark, else 0
+	 */
+	long putDeleteMark(String id, String senderId) {
+		return documents.update(UserDocument.class, where(UserDocument.ID).is(id).and(UserDocument.DELETE_MARK).is(null),
+				new Update().set(UserDocument.DELETE_MARK, senderId));
+	}
+
+	/**
+	 * Sets the delete mark of the user to the sender, whatever the user document holds now, also no mark. A refusal of
+	 * another delete that put its mark earlier then removes nothing, because the mark holds another user ID.
+	 *
+	 * @param senderId the user ID of the OpenCelium user that deletes the user
+	 * @return 1 if the user exists, else 0
+	 */
+	long setDeleteMark(String id, String senderId) {
+		return documents.update(UserDocument.class, where(UserDocument.ID).is(id),
+				new Update().set(UserDocument.DELETE_MARK, senderId));
+	}
+
+	/**
+	 * Removes the delete mark that the sender put, in 1 conditional update, and writes no other field: the document is
+	 * the same as before the mark, also with the field order. A mark of another sender stays.
+	 *
+	 * @param senderId the user ID that the mark holds
+	 * @return 1 if the user exists and its delete mark holds this user ID, else 0
+	 */
+	long removeDeleteMark(String id, String senderId) {
+		return documents.update(UserDocument.class,
+				where(UserDocument.ID).is(id).and(UserDocument.DELETE_MARK).is(senderId),
+				new Update().unset(UserDocument.DELETE_MARK));
+	}
+
+	/** Deletes the user document; 1 if the user existed. The caller deletes the data of the user before. */
+	long deleteById(String id) {
+		return documents.delete(UserDocument.class, where(UserDocument.ID).is(id));
+	}
+
+	/**
 	 * Reads only the ID and the username of each user with one of the IDs, in 1 query, so that the other fields of the
 	 * users, for example the password hash, stay in the database. The database compares an ID that is no valid ID of the
 	 * database as a text, so it finds no user for it and raises no error.
@@ -356,13 +432,17 @@ class UserRepository {
 	/**
 	 * Reads only the lock state and the roles of the user with this ID, so that the other fields of the user, for example
 	 * the password hash, stay in the database. A request of an admin reads them, so the read is small. The database
-	 * compares an ID that is no valid ID of the database as a text, so it finds no user for it and raises no error.
+	 * compares an ID that is no valid ID of the database as a text, so it finds no user for it and raises no error. A user
+	 * with the delete mark is a deleted user here, so its requests get the answer to a sender that the database does not
+	 * hold.
 	 *
-	 * @return the lock state and the roles of the user; nothing when the current tenant has no user with this ID
+	 * @return the lock state and the roles of the user; nothing when the current tenant has no user with this ID, or the
+	 *         user has the delete mark
 	 */
 	Optional<StoredSender> findStoredSender(String id) {
-		List<Document> found = documents.findFields(UserDocument.class, where(UserDocument.ID).is(id), Sort.unsorted(),
-				UserDocument.LOCKED, UserDocument.ROLES);
+		List<Document> found = documents.findFields(UserDocument.class,
+				where(UserDocument.ID).is(id).and(UserDocument.DELETE_MARK).is(null), Sort.unsorted(), UserDocument.LOCKED,
+				UserDocument.ROLES);
 		if (found.isEmpty()) {
 			return Optional.empty();
 		}
@@ -452,11 +532,11 @@ class UserRepository {
 
 	/**
 	 * The number of users of the current tenant with the role that are not locked. A user document without the lock
-	 * state counts as not locked, as the read of the stored sender does.
+	 * state counts as not locked, as the read of the stored sender does. A user with the delete mark counts as locked.
 	 */
 	long countUnlockedWithRole(String role) {
 		return documents.count(UserDocument.class,
-				where(UserDocument.ROLES).is(role).and(UserDocument.LOCKED).ne(true));
+				where(UserDocument.ROLES).is(role).and(UserDocument.LOCKED).ne(true).and(UserDocument.DELETE_MARK).is(null));
 	}
 
 	boolean existsWithRole(String role) {

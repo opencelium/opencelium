@@ -21,7 +21,8 @@ import io.opencelium.core.user.UserAccount;
  * The entry of the store part for the other parts of the user feature, the admin part and the directory part. It gives
  * the admin part the data of each OpenCelium user of the current tenant as {@link ManagedUser}, makes a local OpenCelium
  * user, changes the email, the roles and the lock state of an OpenCelium user under the last admin rule, replaces the
- * password of a local OpenCelium user, and removes the TOTP data of an OpenCelium user. It gives the directory part the
+ * password of a local OpenCelium user, removes the TOTP data of an OpenCelium user, and gives the operations of the
+ * delete of an OpenCelium user: the delete mark and the delete of the user document. It gives the directory part the
  * user ID and the username of each OpenCelium user as {@link NamedUser} and nothing else of a user. It gives a part no
  * password hash, no link of an IdP or of an LDAP directory, and no stored type. Of the TOTP data it gives only the
  * secret references of the removal, so that the caller deletes the secrets. Another feature cannot use it, because the
@@ -280,6 +281,88 @@ public final class ManagedUsers {
 		return users.findById(id).isPresent() ? new UserTotpResult.NoTotpData() : new UserTotpResult.NotFound();
 	}
 
+	/**
+	 * Reads the user ID and the username of 1 OpenCelium user of the current tenant, also of an OpenCelium user with a
+	 * delete mark, and nothing else of the user. The user ID of the result is the one that the user document holds, which
+	 * can differ in letter case from the text that the caller gave.
+	 *
+	 * @param id the text of a user ID; a text that is no user ID of the current tenant gives no user
+	 * @return the OpenCelium user; nothing when the current tenant has no OpenCelium user with this ID
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public Optional<NamedUser> findNamed(String id) {
+		return users.findNamedById(id);
+	}
+
+	/**
+	 * Reads the user ID and the username of 1 OpenCelium user of the current tenant, like {@link #findNamed}, but an
+	 * OpenCelium user with a delete mark counts as a deleted user and is not found.
+	 *
+	 * @param id the text of a user ID; a text that is no user ID of the current tenant gives no user
+	 * @return the OpenCelium user; nothing when the current tenant has no OpenCelium user with this ID, or the user has a
+	 *         delete mark
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public Optional<NamedUser> findNamedWithoutDeleteMark(String id) {
+		return users.findNamedWithoutDeleteMarkById(id);
+	}
+
+	/**
+	 * Puts the delete mark on an OpenCelium user of the current tenant, in 1 conditional update. From then on the user
+	 * document counts as a deleted OpenCelium user for the stored sender, for the read of a user by its ID, and for a TOTP
+	 * setup, and as a locked OpenCelium user for a login and for the last admin rule. An OpenCelium user that has the mark
+	 * keeps it, so that a delete that stopped stays visible and a refusal of this delete cannot remove a mark that it did
+	 * not put. A delete that goes on takes the mark with {@link #claimDeleteMark}.
+	 *
+	 * @param id       the user ID of the OpenCelium user, as {@link #findNamed} gives it
+	 * @param senderId the user ID of the OpenCelium user that deletes the user
+	 * @return {@code true} when this call put the mark; {@code false} when the user has the mark already, or the user
+	 *         does not exist
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public boolean markDeleted(String id, String senderId) {
+		return users.putDeleteMark(id, senderId) == 1;
+	}
+
+	/**
+	 * Sets the delete mark of an OpenCelium user of the current tenant to the sender, whatever the user document holds
+	 * now, also no mark. A delete that goes on calls it after its last refusal is behind it, and before it removes data:
+	 * 2 deletes of the same user can share 1 mark, and the refusal of the delete that put the mark must not remove it
+	 * while the other delete removes the data. After this call that refusal finds another user ID in the mark and removes
+	 * nothing. An OpenCelium user that does not exist is no error.
+	 *
+	 * @param id       the user ID of the OpenCelium user, as {@link #findNamed} gives it
+	 * @param senderId the user ID of the OpenCelium user that deletes the user
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public void claimDeleteMark(String id, String senderId) {
+		users.setDeleteMark(id, senderId);
+	}
+
+	/**
+	 * Removes the delete mark that {@link #markDeleted} put for the sender, and writes no other field, so that the user
+	 * document holds exactly the data that it held before the mark. A mark of another sender stays.
+	 *
+	 * @param id       the user ID of the OpenCelium user, as {@link #findNamed} gives it
+	 * @param senderId the user ID that the mark holds
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public void removeDeleteMark(String id, String senderId) {
+		users.removeDeleteMark(id, senderId);
+	}
+
+	/**
+	 * Deletes the user document of an OpenCelium user of the current tenant, with its LDAP link and its OIDC links. The
+	 * caller deletes the other data of the OpenCelium user first, so that a delete that stops leaves the user document
+	 * with its delete mark and a second delete completes it. An OpenCelium user that does not exist is no error.
+	 *
+	 * @param id the user ID of the OpenCelium user, as {@link #findNamed} gives it
+	 * @throws NoCurrentTenantException when no tenant is current
+	 */
+	public void delete(String id) {
+		users.deleteById(id);
+	}
+
 	/** @return the TOTP secret and each unused recovery code of the TOTP data, as the references of their secrets */
 	private static List<SecretReference> secretsOf(UserDocument.Totp totp) {
 		List<SecretReference> secrets = new ArrayList<>(totp.recoveryCodes());
@@ -344,7 +427,7 @@ public final class ManagedUsers {
 	}
 
 	private static boolean isUnlockedAdmin(UserDocument user) {
-		return !user.locked() && user.roles().contains(Roles.ADMIN);
+		return !user.isLoginRefused() && user.roles().contains(Roles.ADMIN);
 	}
 
 	/**

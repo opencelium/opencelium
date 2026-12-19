@@ -16,7 +16,7 @@ DELETE /api/users/5f3a9c
 
 - Only the tenant admin (decision 41) uses the endpoint. Another OpenCelium user gets the status code 403.
 - Without `newOwner`, the sender of the request is the new owner.
-- The new owner is an OpenCelium user of the current tenant. A locked OpenCelium user can be the new owner.
+- The new owner is an OpenCelium user of the current tenant. A locked OpenCelium user can be the new owner. An OpenCelium user whose delete is not complete is not a new owner.
 - An unknown user ID in the path gets the status code 404.
 - An unknown new owner, the deleted OpenCelium user as new owner and a delete of the sender get the status code 400. The path `/api/users/me` names the sender. Core then changes nothing.
 - A deleted sender gets the status code 401 (USD-09). Thus each tenant keeps 1 tenant admin or more.
@@ -31,7 +31,7 @@ DELETE /api/users/5f3a9c
 4. The icon (icons spec).
 5. Each ACL entry for the OpenCelium user. An ACL entry for all OpenCelium users stays.
 
-A challenge record of the OpenCelium user ends with its time limit (TOTP spec).
+Core also deletes each challenge record of the OpenCelium user.
 
 **The move to a new owner.** Each invoker and each connector of the deleted OpenCelium user moves to the new owner:
 
@@ -117,9 +117,9 @@ A deleted sender gets the status code 401, the same as AU-10. When 2 tenant admi
 - The screens of the frontend.
 
 ## Decisions that apply
-Decisions 7, 10, 15, 16, 18, 19, 22, 23, 27, 33, 34, 35, 36, 40, 41, 42, 43, 44, 45, 46, 48, 49 and 54.
+Decisions 7, 10, 15, 16, 18, 19, 22, 23, 27, 33, 34, 35, 36, 40 and 41. Also decisions 42, 43, 44, 45, 46, 48, 49, 50, 52, 54, 55, 56, 59 and 60.
 
-A new decision is necessary for the delete of an OpenCelium user. It gives the move to a new owner, the order of the writes and the read of the sender. It also gives the kept credentials of a moved connector. The architect agent drafts it.
+Decision 60 gives the move to a new owner, the delete mark, the order of the writes and the read of the sender. It also gives the kept credentials of a moved connector.
 
 ## Open questions
 None.

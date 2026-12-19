@@ -181,7 +181,7 @@ class StoredUserService implements UserService {
 
 	@Override
 	public Optional<UserAccount> findById(String id) {
-		return users.findById(id).map(UserDocument::toAccount);
+		return users.findById(id).filter(user -> user.deleteMark() == null).map(UserDocument::toAccount);
 	}
 
 	@Override

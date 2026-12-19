@@ -40,11 +40,15 @@ import io.opencelium.core.user.UserAccount;
  *                  email link of an OIDC login does not trust it. Never {@code null}: the constructor turns a missing
  *                  value into false, so that a document from the time before the field reads as a document whose email
  *                  the user did not set itself.
+ * @param deleteMark the user ID of the OpenCelium user whose delete of this user is running, or {@code null} while no
+ *                  delete runs. A user with the mark counts as a deleted user for the stored sender, for the read of the
+ *                  user by its ID and for a TOTP setup, and as a locked user for a login and for the last admin rule. A
+ *                  delete that stops leaves the mark, so that the user stays locked until a second delete completes it.
  */
 @Document(UserDocument.COLLECTION)
 public record UserDocument(@Id String id, String tenantId, String username, String email, String passwordHash,
 		Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp, LdapLink ldapLink,
-		Boolean emailSetByUser) implements TenantDocument {
+		Boolean emailSetByUser, String deleteMark) implements TenantDocument {
 
 	/** The collection; {@link AdminLookup} reads it with the plain driver, and {@link UserRepository} queries it. */
 	static final String COLLECTION = "users";
@@ -73,6 +77,9 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 
 	/** The field that marks an email that the user set itself. */
 	static final String EMAIL_SET_BY_USER = "emailSetByUser";
+
+	/** The field of the delete mark: the user ID of the OpenCelium user whose delete of this user is running. */
+	static final String DELETE_MARK = "deleteMark";
 
 	/** The field of the directory ID in the LDAP link, below {@link #LDAP_LINK}. */
 	static final String LDAP_DIRECTORY_ID = "directoryId";
@@ -140,6 +147,14 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, totp, ldapLink, false);
 	}
 
+	/** A user without a delete mark. */
+	public UserDocument(String id, String tenantId, String username, String email, String passwordHash,
+			Set<String> roles, boolean locked, Instant createdAt, List<OidcLink> oidcLinks, Totp totp, LdapLink ldapLink,
+			Boolean emailSetByUser) {
+		this(id, tenantId, username, email, passwordHash, roles, locked, createdAt, oidcLinks, totp, ldapLink,
+				emailSetByUser, null);
+	}
+
 	/**
 	 * Whether the user is a local OpenCelium user: it has a password in core, and no OIDC link. A user without a
 	 * password is one that an OIDC login made or that an LDAP login keeps, so it logs in at an IdP or a directory.
@@ -164,13 +179,21 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 	}
 
 	/**
+	 * Whether the user starts no session: it is locked, or a delete of it is running or stopped, which the delete mark
+	 * shows. The stored lock state stays the value of an admin.
+	 */
+	boolean isLoginRefused() {
+		return locked || deleteMark != null;
+	}
+
+	/**
 	 * The user as it is after the change: each field that the change writes has the new value, and each other field
 	 * stays. A new email from the change is an email that the user did not set itself.
 	 */
 	UserDocument changedBy(UserChange change) {
 		return new UserDocument(id, tenantId, username, change.changesEmail() ? change.email() : email, passwordHash,
 				change.roles() != null ? change.roles() : roles, change.locked() != null ? change.locked() : locked,
-				createdAt, oidcLinks, totp, ldapLink, change.changesEmail() ? Boolean.FALSE : emailSetByUser);
+				createdAt, oidcLinks, totp, ldapLink, change.changesEmail() ? Boolean.FALSE : emailSetByUser, deleteMark);
 	}
 
 	/**
@@ -190,8 +213,8 @@ public record UserDocument(@Id String id, String tenantId, String username, Stri
 				ldapLink.dn());
 		UserAccount.Totp accountTotp = totp == null ? null
 				: new UserAccount.Totp(totp.state(), totp.secret(), totp.recoveryCodes());
-		return new UserAccount(id, TenantId.of(tenantId), username, email, passwordHash, roles, locked, isLocal(), link,
-				accountTotp);
+		return new UserAccount(id, TenantId.of(tenantId), username, email, passwordHash, roles, isLoginRefused(), isLocal(),
+				link, accountTotp);
 	}
 
 	/**

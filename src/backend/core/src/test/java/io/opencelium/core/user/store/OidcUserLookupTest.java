@@ -21,6 +21,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -411,6 +412,20 @@ class OidcUserLookupTest {
 
 		assertThat(changed).as("the changed users").isZero();
 		assertThat(userNamed("bob")).as("the locked user").isEqualTo(bobBefore);
+	}
+
+	@Test
+	void addOidcLinkIfUnlockedChangesNoUserWhenTheUserHasTheDeleteMark() {
+		String bob = storeUserWithBobsEmail();
+		mongo.updateFirst(Query.query(where("_id").is(bob)),
+				new Update().set(UserDocument.DELETE_MARK, UUID.randomUUID().toString()),
+				UserDocument.class);
+		Document bobBefore = userNamed("bob");
+
+		long changed = addOidcLink(bob, BOB_EMAIL, newSubject());
+
+		assertThat(changed).as("the changed users").isZero();
+		assertThat(userNamed("bob")).as("the user with the delete mark").isEqualTo(bobBefore);
 	}
 
 	@Test

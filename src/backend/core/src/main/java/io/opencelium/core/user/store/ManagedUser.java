@@ -11,7 +11,7 @@ import java.util.Set;
  * @param username      the username
  * @param email         the email in lower case, or {@code null} when the user has none
  * @param roles         the roles of the user; empty for a user without a role
- * @param locked        whether the user is locked
+ * @param locked        whether the user starts no session: it is locked, or a delete of it is running or stopped
  * @param totpOn        whether the user confirmed a TOTP setup: false without TOTP data and during an unconfirmed setup
  * @param loginStrategy the login strategy of the user
  */
@@ -32,8 +32,8 @@ public record ManagedUser(String id, String username, String email, Set<String> 
 	static ManagedUser of(UserDocument user) {
 		LoginStrategy strategy = user.ldapLink() != null ? LoginStrategy.LDAP
 				: !user.oidcLinks().isEmpty() ? LoginStrategy.OIDC : LoginStrategy.LOCAL;
-		return new ManagedUser(user.id(), user.username(), user.email(), user.roles(), user.locked(), user.isTotpOn(),
-				strategy);
+		return new ManagedUser(user.id(), user.username(), user.email(), user.roles(), user.isLoginRefused(),
+				user.isTotpOn(), strategy);
 	}
 
 	/** Without the username and the email: a username can be an email, and Spring writes a body to the log. */

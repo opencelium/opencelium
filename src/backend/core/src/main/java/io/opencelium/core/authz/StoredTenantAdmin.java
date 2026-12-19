@@ -1,6 +1,8 @@
 package io.opencelium.core.authz;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import io.opencelium.core.config.DeploymentMode;
 
@@ -15,7 +17,7 @@ import io.opencelium.core.config.DeploymentMode;
  * holds, so that each sender that the database does not hold any more gets the answer to a request without a valid
  * token. In the cloud mode nobody passes the rule, and the rule reads nothing.
  */
-final class StoredTenantAdmin {
+public final class StoredTenantAdmin {
 
 	private final DeploymentMode deploymentMode;
 
@@ -44,6 +46,25 @@ final class StoredTenantAdmin {
 		}
 		StoredSender sender = senders.find(authentication.getName()).orElseThrow(UnknownSenderException::new);
 		return tenantAdmin.check(authentication) && !sender.locked() && sender.roles().contains(Roles.ADMIN);
+	}
+
+	/**
+	 * Asks the rule a second time for the login of the current request, from the security context of Spring Security,
+	 * after the method security let the request pass. A service asks here after a write that another request of this
+	 * rule reads, for example the delete mark on the user document of an OpenCelium user: each of 2 such requests at the
+	 * same time writes before it reads, so at most 1 of them passes.
+	 *
+	 * @throws UnknownSenderException when the mode is self-host, the current request has an authenticated login, and
+	 *                                the current tenant has no OpenCelium user with its user ID any more
+	 * @throws org.springframework.security.access.AccessDeniedException when the login of the current request does not
+	 *                                pass the rule for another reason, for example because the stored sender is locked
+	 *                                now, or because the request has no login
+	 */
+	public void require() {
+		if (!check(SecurityContextHolder.getContext().getAuthentication())) {
+			throw new AccessDeniedException("The login of the request does not pass the rule tenant admin with the stored"
+					+ " sender.");
+		}
 	}
 
 }
