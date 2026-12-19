@@ -16,10 +16,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the management of the OpenCelium users for a full-application test with MockMvc: the list of the
- * OpenCelium users, the make and the change of an OpenCelium user, the reset of its password and the reset of its TOTP
- * data, each with the session JWT of the sender as the bearer token, the body of a make, and the fields of the user
- * data and of the generated password in a response. The body of a make has the field {@value #USERNAME}, and as
- * options the fields {@value #EMAIL} and {@value #ROLES}.
+ * OpenCelium users, the make, the change and the delete of an OpenCelium user, the reset of its password and the reset
+ * of its TOTP data, each with the session JWT of the sender as the bearer token, the body of a make, and the fields of
+ * the user data and of the generated password in a response. The body of a make has the field {@value #USERNAME}, and
+ * as options the fields {@value #EMAIL} and {@value #ROLES}. A delete has the user ID of the new owner in the query
+ * parameter {@value #NEW_OWNER} as an option.
  * <p>
  * The user data of an OpenCelium user has the fields {@value #ID}, {@value #USERNAME}, {@value #EMAIL},
  * {@value #ROLES}, {@value #LOCKED}, {@value #TOTP_ON}, {@value #LOGIN_STRATEGY} and {@value #ICON}. The fields
@@ -38,6 +39,12 @@ public final class UserRequests {
 
 	/** The change of the own email of the sender. */
 	public static final String OWN_EMAIL_PATH = PATH + "/me/email";
+
+	/** The text in the path of an OpenCelium user that names the sender of the request in place of its user ID. */
+	public static final String ME = "me";
+
+	/** The query parameter of a delete with the user ID of the new owner. */
+	public static final String NEW_OWNER = "newOwner";
 
 	/** The current password of the sender, in the body of a change of its own password or of its own email. */
 	public static final String CURRENT_PASSWORD = "currentPassword";
@@ -116,6 +123,30 @@ public final class UserRequests {
 	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String userId, String body) {
 		return mvc.patch().uri(PATH + "/{id}", userId).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * A delete of an OpenCelium user without the query parameter {@value #NEW_OWNER}, so that the sender is the new
+	 * owner: a {@code DELETE} request to {@value #PATH}{@code /<user ID>} with the session JWT as the bearer token.
+	 *
+	 * @param userId the user ID of the OpenCelium user to delete, also {@value #ME} and a text that is no user ID
+	 */
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String userId) {
+		return mvc.delete().uri(PATH + "/{id}", userId).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A delete of an OpenCelium user with the user ID of the new owner in the query parameter {@value #NEW_OWNER}: a
+	 * {@code DELETE} request to {@value #PATH}{@code /<user ID>?newOwner=<user ID>} with the session JWT as the bearer
+	 * token.
+	 *
+	 * @param userId     the user ID of the OpenCelium user to delete, also {@value #ME} and a text that is no user ID
+	 * @param newOwnerId the user ID of the new owner, also a text that is no user ID
+	 */
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String userId, String newOwnerId) {
+		return mvc.delete().uri(PATH + "/{id}?" + NEW_OWNER + "={newOwner}", userId, newOwnerId)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
 	}
 
 	/**
