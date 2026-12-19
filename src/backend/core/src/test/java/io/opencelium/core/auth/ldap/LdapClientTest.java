@@ -42,8 +42,10 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * for 0 or more than 1. The username is a value in the filter and never a part of the filter: a username with the
  * special characters of an LDAP filter finds only the LDAP account with exactly that username. An LDAP configuration
  * that does not fit the LDAP directory gives {@link SearchResult.Refused}: a refused bind of the bind DN, without a
- * search, and an error result of the search, for example for a search base that does not exist. No server URL that
- * answers gives {@link SearchResult.NoServer}.
+ * search, and an error result of the search, for example for a search base that does not exist. A search base that is
+ * not a DN also gives {@link SearchResult.Refused}, without a request, and so does a search base with a bad escape or
+ * a bad hex value, for which the JDK gives another type of error than for the other forms. No server URL that answers
+ * gives {@link SearchResult.NoServer}.
  * <p>
  * A bind and a search with a total wait end at about the end of that wait, for all server URLs together. The wait at a
  * server that never answers ends at the timeout or at the end of the total wait, whichever comes first, and a server
@@ -465,6 +467,28 @@ class LdapClientTest {
 		assertThat(result).isInstanceOf(SearchResult.Refused.class);
 		assertThat(directory.requestCount()).as("the requests at the server URL").isZero();
 		assertThat(other.requestCount()).as("the requests at the server of the base").isZero();
+	}
+
+	/**
+	 * A backslash before 2 characters that are not hex digits, a backslash before 1 hex digit, and a {@code #} before a
+	 * value that is not hex: the JDK refuses these forms of a DN with {@link IllegalArgumentException} and not with
+	 * {@link javax.naming.InvalidNameException}.
+	 */
+	@Test
+	void searchGivesRefusedAndSendsNoRequestWhenTheSearchBaseHasABadEscapeOrABadHexValue() {
+		FakeLdapDirectory directory = directory();
+		directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+
+		for (String base : new String[] { "ou=pe\\zz," + FakeLdapDirectory.BASE_DN,
+				"ou=pe\\2," + FakeLdapDirectory.BASE_DN, "ou=#zz," + FakeLdapDirectory.BASE_DN }) {
+			AccountSearch badBase = new AccountSearch(base, "(uid={0})", "uid", "mail");
+
+			SearchResult result = client.search(List.of(directory.url()), TIMEOUT, BIND_DN,
+					bindPassword.getBytes(StandardCharsets.UTF_8), badBase, "jdoe");
+
+			assertThat(result).as("the result with the search base %s", base).isInstanceOf(SearchResult.Refused.class);
+		}
+		assertThat(directory.requestCount()).as("the requests at the LDAP directory").isZero();
 	}
 
 	@Test

@@ -55,6 +55,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   4. A new URL must have the bind password.
   5. The user search filter must contain `{0}` for the username.
   6. The list has 5 LDAP configurations or less, and no 2 have the same directory ID.
+  7. The user search base must be a DN.
 
 ### The login
 

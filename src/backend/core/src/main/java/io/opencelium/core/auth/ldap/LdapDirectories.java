@@ -25,6 +25,7 @@ import io.opencelium.core.settings.SettingType;
  * <li>A server URL with {@code ldap} needs the plain-LDAP option, which is off when the item does not give it: with
  * {@code ldap}, a person on the network can read the bind password and each LDAP password.</li>
  * <li>The server URLs do not mix {@code ldap} and {@code ldaps}.</li>
+ * <li>The user search base is a DN: with another text, the search finds no LDAP account at each login.</li>
  * <li>The user search filter contains {@code {0}}, the place of the username: without it, the search finds the same
  * LDAP accounts for each name of a login.</li>
  * <li>Role mapping is all or nothing: the group search base, the group search filter and the role map are all there or
@@ -152,7 +153,7 @@ final class LdapDirectories implements SettingRule {
 		}
 		return directories.stream()
 			.allMatch(directory -> directory instanceof Map<?, ?> fields && hasValidServerUrls(fields)
-					&& hasUsernamePlaceholder(fields) && hasValidRoleMapping(fields));
+					&& hasDnUserSearchBase(fields) && hasUsernamePlaceholder(fields) && hasValidRoleMapping(fields));
 	}
 
 	/**
@@ -214,6 +215,11 @@ final class LdapDirectories implements SettingRule {
 			return true;
 		}
 		return schemes.equals(Set.of(LDAP)) && Boolean.TRUE.equals(directory.get(PLAIN_LDAP));
+	}
+
+	/** A user search base that is not a DN finds no LDAP account at each login. */
+	private static boolean hasDnUserSearchBase(Map<?, ?> directory) {
+		return directory.get(USER_SEARCH_BASE) instanceof String base && AccountSearch.dnOf(base).isPresent();
 	}
 
 	/** A user search filter without {@code {0}} finds the same LDAP accounts for each name of a login. */

@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -12,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import javax.naming.Context;
-import javax.naming.InvalidNameException;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.PartialResultException;
@@ -49,7 +49,8 @@ import org.springframework.ldap.support.LdapEncoder;
  * server URL. The client gives the search base to the provider as a DN, so that a {@code /} in a value of the DN stays
  * a part of that value. A search base that is not a DN, and a user search filter that the provider cannot parse, are
  * faults of the LDAP configuration and not of a server: they give a refusal, as an error result of the search does,
- * and no further server URL gets a request.
+ * and no further server URL gets a request. A search base with a bad escape or a bad hex value is not a DN either,
+ * although the JDK refuses it with another type of error.
  * <p>
  * A server can accept the TCP connection and then never answer, also during the TLS handshake of {@code ldaps}, or it
  * can send its answer so slowly that each read of the provider gets a byte within the timeout. Thus each request runs
@@ -209,11 +210,8 @@ final class LdapClient {
 		if (bindPassword.length == 0) {
 			return new SearchResult.Refused();
 		}
-		LdapName base;
-		try {
-			base = new LdapName(search.base());
-		}
-		catch (InvalidNameException ex) {
+		Optional<LdapName> base = AccountSearch.dnOf(search.base());
+		if (base.isEmpty()) {
 			return new SearchResult.Refused();
 		}
 		String filter = search.filter().replace(AccountSearch.USERNAME_PLACEHOLDER, LdapEncoder.filterEncode(username));
@@ -224,7 +222,7 @@ final class LdapClient {
 				break;
 			}
 			SearchResult result = guarded(
-					() -> searchOnce(serverUrl, timeout, bindDn, bindPassword, base, search, filter), wait,
+					() -> searchOnce(serverUrl, timeout, bindDn, bindPassword, base.get(), search, filter), wait,
 					new SearchResult.NoServer());
 			if (!(result instanceof SearchResult.NoServer) || Thread.currentThread().isInterrupted()) {
 				return result;
@@ -257,13 +255,11 @@ final class LdapClient {
 		if (bindPassword.length == 0) {
 			return new GroupSearchResult.Refused();
 		}
-		LdapName base;
-		try {
-			base = new LdapName(search.base());
-		}
-		catch (InvalidNameException ex) {
+		Optional<LdapName> parsedBase = AccountSearch.dnOf(search.base());
+		if (parsedBase.isEmpty()) {
 			return new GroupSearchResult.Refused();
 		}
+		LdapName base = parsedBase.get();
 		String filter = search.filter()
 			.replace(GroupSearch.ACCOUNT_DN_PLACEHOLDER, LdapEncoder.filterEncode(accountDn));
 		Duration requestsWait = timeout.multipliedBy(REQUESTS_OF_A_SEARCH);
