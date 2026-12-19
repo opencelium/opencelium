@@ -75,18 +75,22 @@ public interface UserService {
 
 	/**
 	 * The user of the current tenant with exactly this username: {@code Admin} does not find the user {@code admin}.
-	 * The user holds the password hash, for the comparison of a login.
+	 * The user holds the password hash, for the comparison of a login. A user whose delete runs or stopped is found as a
+	 * locked user.
 	 */
 	Optional<UserAccount> findByUsername(String username);
 
 	/**
 	 * The user of the current tenant with this email, compared without a difference between upper case and lower case:
 	 * {@code Alice@Example.com} finds the user with the email {@code alice@example.com}. The user holds the password
-	 * hash, for the comparison of a login.
+	 * hash, for the comparison of a login. A user whose delete runs or stopped is found as a locked user.
 	 */
 	Optional<UserAccount> findByEmail(String email);
 
-	/** The user of the current tenant with this ID. */
+	/**
+	 * The user of the current tenant with this ID. A user whose delete runs or stopped is a deleted user here: nothing is
+	 * found, so that a refresh, a TOTP setup and the set of an icon treat it as a user that the database does not hold.
+	 */
 	Optional<UserAccount> findById(String id);
 
 	/** Whether the current tenant has an admin. */

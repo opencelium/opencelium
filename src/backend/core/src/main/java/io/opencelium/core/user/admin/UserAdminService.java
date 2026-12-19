@@ -14,8 +14,6 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import io.opencelium.common.secret.SecretProvider;
-import io.opencelium.common.secret.SecretReference;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
@@ -58,17 +56,17 @@ final class UserAdminService {
 
 	private final PasswordEncoder passwordEncoder;
 
-	private final SecretProvider secrets;
+	private final RemovedTotpSecrets totpSecrets;
 
 	private final SecureRandom random = new SecureRandom();
 
 	UserAdminService(ManagedUsers users, SubjectIconService icons, UserSessions sessions,
-			PasswordEncoder passwordEncoder, SecretProvider secrets) {
+			PasswordEncoder passwordEncoder, RemovedTotpSecrets totpSecrets) {
 		this.users = users;
 		this.icons = icons;
 		this.sessions = sessions;
 		this.passwordEncoder = passwordEncoder;
-		this.secrets = secrets;
+		this.totpSecrets = totpSecrets;
 	}
 
 	/**
@@ -234,9 +232,7 @@ final class UserAdminService {
 			case UserTotpResult.Removed removed -> {
 				log.info("The OpenCelium user " + adminId + " changed the OpenCelium user " + removed.userId()
 						+ ": totp.");
-				for (SecretReference secret : removed.secrets()) {
-					deleteQuietly(secret, removed.userId());
-				}
+				totpSecrets.deleteAll(removed);
 				yield true;
 			}
 			case UserTotpResult.NoTotpData _ -> true;
@@ -256,20 +252,6 @@ final class UserAdminService {
 			log.warn("The sessions of the OpenCelium user " + userId + " did not end after its password changed;"
 					+ " a second reset of the password ends them.", failure);
 			throw failure;
-		}
-	}
-
-	/**
-	 * Deletes a secret of removed TOTP data. A delete that fails writes a warning with the secret reference and the user
-	 * ID, and no plaintext, and stops nothing.
-	 */
-	private void deleteQuietly(SecretReference secret, String userId) {
-		try {
-			secrets.delete(secret);
-		}
-		catch (RuntimeException failure) {
-			log.warn("The secret " + secret.id() + " of the TOTP data of the OpenCelium user " + userId
-					+ " did not delete; its ciphertext stays without a reference.", failure);
 		}
 	}
 

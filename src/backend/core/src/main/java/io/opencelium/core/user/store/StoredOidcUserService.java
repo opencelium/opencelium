@@ -141,7 +141,7 @@ class StoredOidcUserService implements OidcUserService {
 	}
 
 	private static UserDocument requireUnlocked(UserDocument user) {
-		if (user.locked()) {
+		if (user.isLoginRefused()) {
 			throw new UserLockedException();
 		}
 		return user;

@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonGenerator;
@@ -55,7 +56,9 @@ import io.opencelium.core.user.store.ManagedUser;
  * The reset of a password takes the user ID in the path and no body. It gives the status code 200 and a body with the
  * generated password in the only field {@code password}, with the header {@code Cache-Control: no-store}. As in the
  * make, {@link PasswordSerializer} zeroes the password after Jackson wrote it. The reset of the TOTP data takes the user
- * ID in the path and gives the status code 204 without a body, also for an OpenCelium user without TOTP data.
+ * ID in the path and gives the status code 204 without a body, also for an OpenCelium user without TOTP data. The
+ * delete takes the user ID in the path, {@code me} for the sender, and the user ID of the new owner in the query
+ * parameter {@value #NEW_OWNER}, and gives the status code 204 without a body.
  * <p>
  * The make and the change read their body themselves, and not as a request body of Spring MVC: Spring MVC reads such a
  * body before the method security examines the rule. Thus a sender without the permission gets its answer before core
@@ -67,9 +70,10 @@ import io.opencelium.core.user.store.ManagedUser;
 @RestController
 @StoredTenantAdminOnly
 @Tag(name = "User management", description = "The management of the OpenCelium users of the tenant by an admin: the"
-		+ " list, the make of a local OpenCelium user, the change of the email, the roles and the lock state, and the"
-		+ " reset of the password and of the TOTP data. Each request needs the permission rule tenant admin with the"
-		+ " stored sender: core reads the lock state and the roles of the sender from the database for each request.")
+		+ " list, the make of a local OpenCelium user, the change of the email, the roles and the lock state, the"
+		+ " reset of the password and of the TOTP data, and the delete. Each request needs the permission rule tenant"
+		+ " admin with the stored sender: core reads the lock state and the roles of the sender from the database for"
+		+ " each request.")
 class UserAdminController {
 
 	static final String PATH = ApiPath.PREFIX + "/users";
@@ -80,6 +84,9 @@ class UserAdminController {
 	 */
 	static final int MAX_BODY_BYTES = 8 * 1024;
 
+	/** The query parameter of the delete with the user ID of the new owner. */
+	static final String NEW_OWNER = "newOwner";
+
 	private static final String SENDER_NOT_STORED = " A sender that the database does not hold any more, for example"
 			+ " because the OpenCelium user was deleted after its login, gets the answer to a request without a valid"
 			+ " token: the status code 401 with the header WWW-Authenticate and no body. A sender that is locked, or"
@@ -87,10 +94,13 @@ class UserAdminController {
 
 	private final UserAdminService users;
 
+	private final UserDeleteService deletes;
+
 	private final JsonMapper jsonMapper;
 
-	UserAdminController(UserAdminService users, JsonMapper jsonMapper) {
+	UserAdminController(UserAdminService users, UserDeleteService deletes, JsonMapper jsonMapper) {
 		this.users = users;
+		this.deletes = deletes;
 		this.jsonMapper = jsonMapper;
 	}
 
@@ -271,6 +281,46 @@ class UserAdminController {
 			@Parameter(hidden = true) Authentication sender) {
 		return users.resetTotp(sender.getName(), id) ? ResponseEntity.noContent().build()
 				: UserAdminError.USER_NOT_FOUND.response();
+	}
+
+	@DeleteMapping(PATH + "/{id}")
+	@Operation(summary = "Delete an OpenCelium user",
+			description = "Deletes 1 OpenCelium user of the tenant and gives its invokers and connectors to a new owner. The"
+					+ " new owner is the OpenCelium user of the query parameter " + NEW_OWNER + ", or the sender without"
+					+ " it; a locked OpenCelium user can be the new owner. The path part me names the sender. Core deletes"
+					+ " the user document with its LDAP link and its OIDC links, each session record, the TOTP secret and"
+					+ " the recovery codes, and the icon. A refresh of a session of the deleted OpenCelium user gets 401,"
+					+ " and a local login with its username fails as a login with an unknown username. The username and the"
+					+ " email are free again. Core puts a delete mark on the user document first, which counts the"
+					+ " OpenCelium user as locked, and then it asks the permission rule of the sender a second time, so that"
+					+ " of 2 admins who delete each other at the same time only 1 delete succeeds: the other gets the"
+					+ " answer to a sender that the database does not hold. A delete that the second ask refuses removes"
+					+ " its mark and changes nothing. A delete that stops with an error leaves the user document with its"
+					+ " mark, so that the OpenCelium user stays locked, and a second delete completes it. Core writes 1 line"
+					+ " at the level INFO to the application log for each delete; it holds the usernames of the deleted"
+					+ " OpenCelium user, of the new owner and of the sender." + SENDER_NOT_STORED)
+	@ApiResponse(responseCode = "204", description = "The OpenCelium user is deleted.")
+	@ApiResponse(responseCode = "400", description = "own-delete: the OpenCelium user of the path is the sender, also"
+			+ " with the path part me. unknown-new-owner: the tenant has no OpenCelium user with the user ID of the query"
+			+ " parameter " + NEW_OWNER + ", also when the text is no user ID or the user belongs to another tenant, or the"
+			+ " new owner is the OpenCelium user to delete, or a delete of the new owner has started, so that it counts as"
+			+ " deleted. Core changes nothing.")
+	@ApiResponse(responseCode = "404", description = "user-not-found: the tenant has no OpenCelium user with the user"
+			+ " ID, also when the text is no user ID. An OpenCelium user of another tenant is such a user. Core"
+			+ " changes nothing.")
+	ResponseEntity<?> delete(
+			@Parameter(description = "The user ID of the OpenCelium user to delete, or me for the sender.")
+			@PathVariable String id,
+			@Parameter(description = "The user ID of the new owner of the invokers and the connectors of the deleted"
+					+ " OpenCelium user. Without it, the sender is the new owner.")
+			@RequestParam(name = NEW_OWNER, required = false) String newOwner,
+			@Parameter(hidden = true) Authentication sender) {
+		return switch (deletes.delete(sender.getName(), id, newOwner)) {
+			case DeleteResult.Deleted _ -> ResponseEntity.noContent().build();
+			case DeleteResult.NotFound _ -> UserAdminError.USER_NOT_FOUND.response();
+			case DeleteResult.OwnDelete _ -> UserAdminError.OWN_DELETE.response();
+			case DeleteResult.UnknownNewOwner _ -> UserAdminError.UNKNOWN_NEW_OWNER.response();
+		};
 	}
 
 	/**

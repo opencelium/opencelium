@@ -102,6 +102,9 @@ class UserDeleteRaceIntegrationTest {
 
 	private static final String STORED_LOCKED = "locked";
 
+	/** The field of the delete mark: the user ID of the sender of a delete that has passed the second ask. */
+	private static final String STORED_DELETE_MARK = "deleteMark";
+
 	private static final String USERS = "users";
 
 	private static final String SESSIONS = "sessions";
@@ -124,6 +127,8 @@ class UserDeleteRaceIntegrationTest {
 	private static final String USER_LOCKED = "user-locked";
 
 	private static final String INVALID_CREDENTIALS = "invalid-credentials";
+
+	private static final String UNKNOWN_NEW_OWNER = "unknown-new-owner";
 
 	/** How often a race case sends its 2 requests at the same time, each time with 2 new admins. */
 	private static final int ROUNDS = 10;
@@ -304,6 +309,56 @@ class UserDeleteRaceIntegrationTest {
 	}
 
 	@Test
+	void changeGivesTheUserAsLockedWhenADeleteOfTheUserStoppedBeforeItsEnd() {
+		LoggedInUser admin = logIn(storeAccount("mae", Roles.ADMIN));
+		Account user = storeAccount("ned", Roles.MEMBER);
+		move.stopTheNextMoveOf(user.id());
+		assertStoppedWithAnError(UserRequests.delete(mvc, admin.sessionJwt(), user.id()));
+
+		MvcTestResult change = UserRequests.change(mvc, admin.sessionJwt(), user.id(),
+				UserRequests.jsonBody(Map.of(UserRequests.ROLES, List.of(Roles.ADMIN))));
+
+		assertThat(change).as("the change of the user with the delete mark").hasStatusOk();
+		assertThat(change).bodyJson().extractingPath("$." + LOCKED).as("the lock state in the answer").isEqualTo(true);
+	}
+
+	@Test
+	void deleteReplacesTheDeleteMarkOfAnotherDeleteWhenItPassesTheSecondAskOfTheRule() {
+		LoggedInUser firstAdmin = logIn(storeAccount("rae", Roles.ADMIN));
+		LoggedInUser secondAdmin = logIn(storeAccount("sid", Roles.ADMIN));
+		Account user = storeAccount("tam", Roles.MEMBER);
+		String markOfTheFirstDelete = firstAdmin.userId();
+		mongo.updateFirst(new Query(where("_id").is(user.id())),
+				new Update().set(STORED_DELETE_MARK, markOfTheFirstDelete), UserDocument.class);
+		move.stopTheNextMoveOf(user.id());
+
+		assertStoppedWithAnError(UserRequests.delete(mvc, secondAdmin.sessionJwt(), user.id()));
+
+		assertThat(mongo.findById(user.id(), UserDocument.class)).as("the user document after the stopped delete")
+			.isNotNull()
+			.extracting(UserDocument::deleteMark)
+			.as("the delete mark after the second delete passed the second ask")
+			.isEqualTo(secondAdmin.userId());
+	}
+
+	@Test
+	void deleteGivesStatus400UnknownNewOwnerWhenTheNewOwnerHasTheDeleteMarkOfAStoppedDelete() {
+		LoggedInUser admin = logIn(storeAccount("oli", Roles.ADMIN));
+		Account stopped = storeAccount("pam", Roles.MEMBER);
+		Account user = storeAccount("quy", Roles.MEMBER);
+		move.stopTheNextMoveOf(stopped.id());
+		assertStoppedWithAnError(UserRequests.delete(mvc, admin.sessionJwt(), stopped.id()));
+
+		MvcTestResult delete = UserRequests.delete(mvc, admin.sessionJwt(), user.id(), stopped.id());
+
+		LoginRequests.assertProblem(delete, HttpStatus.BAD_REQUEST, UNKNOWN_NEW_OWNER);
+		assertThat(mongo.findById(user.id(), UserDocument.class)).as("the user document after the refused delete")
+			.isNotNull()
+			.extracting(UserDocument::deleteMark)
+			.isNull();
+	}
+
+	@Test
 	void deleteGivesStatus403AccessDeniedAndRemovesItsDeleteMarkWhenTheSecondAskOfTheRuleRefusesTheSender() {
 		LoggedInUser admin = logIn(storeAccount("mia", Roles.ADMIN));
 		Account user = storeAccount("ned", Roles.MEMBER);
@@ -361,10 +416,11 @@ class UserDeleteRaceIntegrationTest {
 
 	/** The delete stopped with an error: an error left the endpoint, or the response has a status code of 500 or more. */
 	private static void assertStoppedWithAnError(MvcTestResult delete) {
-		assertThat(delete.getUnresolvedException() != null
-				|| delete.getResponse().getStatus() >= HttpStatus.INTERNAL_SERVER_ERROR.value())
-			.as("the delete stopped with an error; the status code is %d", delete.getResponse().getStatus())
-			.isTrue();
+		if (delete.getUnresolvedException() != null) {
+			return;
+		}
+		assertThat(delete.getResponse().getStatus()).as("the status code of the stopped delete")
+			.isGreaterThanOrEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
 	}
 
 	/**

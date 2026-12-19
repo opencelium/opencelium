@@ -86,7 +86,7 @@ class StoredLdapUserService implements LdapUserService {
 			String email, MappedRoles roles) {
 		Optional<UserDocument> linked = users.findByLdapLink(link);
 		if (linked.isPresent()) {
-			if (linked.get().locked()) {
+			if (linked.get().isLoginRefused()) {
 				throw new UserLockedException();
 			}
 			return loginRoles.applyTo(linked.get(), roles);
