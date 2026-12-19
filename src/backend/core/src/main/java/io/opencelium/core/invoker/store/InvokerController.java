@@ -181,7 +181,9 @@ class InvokerController {
 									schema = @Schema(implementation = InvokerApiDocs.InvokerForm.class)) }))
 	@Parameter(name = REPLACE_PARAMETER, in = ParameterIn.QUERY, schema = @Schema(type = "string",
 			allowableValues = REPLACE_VALUE), description = "Only for an upload. With the value true, a file replaces"
-					+ " the invoker of the owner with the same invoker name. Without it, such a file is invalid.")
+					+ " the invoker of the owner with the same invoker name. Without it, core keeps such a file as a new"
+					+ " invoker: the invoker name gets _ and the lowest available number, for example GitHub_2, and the"
+					+ " item of the file has the warning name-in-use.")
 	@ApiResponse(responseCode = "200", description = "The upload result: 1 item for each invoker file.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					array = @ArraySchema(schema = @Schema(implementation = UploadItem.class))))
