@@ -160,9 +160,6 @@ public final class InvokerService implements SharedResource {
 	/** The tries for 1 file: each insert that meets a name of another upload and each replace that loses counts. */
 	private static final int MAX_TRIES = 10;
 
-	/** The first number for a name that the owner uses already. */
-	private static final int FIRST_NUMBER = 2;
-
 	/**
 	 * The source of the invoker keys. The key gives no access and holds no secret, but the next key must not be
 	 * guessable from the last one, so that an invoker key shows nothing about another upload.
@@ -812,7 +809,10 @@ public final class InvokerService implements SharedResource {
 			String nameKey, Set<String> writtenNameKeys) {
 		Invoker model = checked.invoker();
 		boolean inUse = invokers.nameKeyInUse(owner.userId(), nameKey);
-		String name = inUse ? lowestFreeNumberedName(owner, model.name()) : model.name();
+		String name = inUse
+				? InvokerNames.lowestFreeNumbered(model.name(),
+						numberedKey -> invokers.nameKeyInUse(owner.userId(), numberedKey))
+				: model.name();
 		String storedNameKey = inUse ? InvokerNames.nameKey(name) : nameKey;
 		String key = newKey();
 		try {
@@ -836,16 +836,6 @@ public final class InvokerService implements SharedResource {
 		List<InvokerWarning> warnings = new ArrayList<>(conversionWarnings);
 		warnings.add(new InvokerWarning(null, null, WarningCode.NAME_IN_USE));
 		return warnings;
-	}
-
-	private String lowestFreeNumberedName(UserPrincipal owner, String name) {
-		int number = FIRST_NUMBER;
-		String numbered = InvokerNames.numbered(name, number);
-		while (invokers.nameKeyInUse(owner.userId(), InvokerNames.nameKey(numbered))) {
-			number++;
-			numbered = InvokerNames.numbered(name, number);
-		}
-		return numbered;
 	}
 
 	private static String newKey() {

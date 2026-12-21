@@ -1,0 +1,252 @@
+package io.opencelium.core.invoker.store;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+/**
+ * The move of the invokers of a deleted OpenCelium user meets other writes that run at the same time: a write that
+ * takes the numbered name of a moved invoker for the new owner first, a change that raises the revision number of a
+ * moved invoker, and another move of the same invoker. The move then reads the invoker again and tries again, up to 10
+ * tries for 1 invoker. An invoker that the old owner does not own any more needs no further try. After 10 tries the
+ * move stops, and the invoker stays with the old owner, so that a second delete continues it.
+ * <p>
+ * A fake repository holds the invokers in memory with the conditions of the database: a write applies only while the
+ * old owner owns the invoker, a write with a new name only at the revision number that the move read, and the name keys
+ * of 1 owner are unique. Each fake of another write acts right before the write of the move.
+ */
+class InvokerMoveTest {
+
+	/** The number of tries for 1 invoker that stops a move. */
+	private static final int TRIES = 10;
+
+	private static final String OLD_OWNER = "user-b";
+
+	private static final String NEW_OWNER = "user-c";
+
+	@Test
+	void moveGivesTheNextNumberWhenAnotherWriteTakesTheNumberedNameBeforeTheWrite() {
+		MoveRepository invokers = new MoveRepository();
+		invokers.store("c-1", NEW_OWNER, "GitHub", 1);
+		invokers.store("b-1", OLD_OWNER, "GitHub", 1);
+		invokers.takeAtWrite("github_2");
+
+		new InvokerMove(invokers).move(OLD_OWNER, NEW_OWNER);
+
+		assertThat(invokers.row("b-1")).as("the moved invoker")
+			.isEqualTo(new Row("b-1", NEW_OWNER, "GitHub_3", "github_3", 2));
+		assertThat(invokers.removals()).as("the removals of the ACL entries of the old owner").containsExactly(OLD_OWNER);
+	}
+
+	@Test
+	void moveWritesTheNewNameAtTheNextRevisionWhenAChangeRaisesTheRevisionBeforeTheWrite() {
+		MoveRepository invokers = new MoveRepository();
+		invokers.store("c-1", NEW_OWNER, "GitHub", 1);
+		invokers.store("b-1", OLD_OWNER, "GitHub", 1);
+		invokers.raiseRevisionAtWrites(1);
+
+		new InvokerMove(invokers).move(OLD_OWNER, NEW_OWNER);
+
+		assertThat(invokers.row("b-1")).as("the moved invoker")
+			.isEqualTo(new Row("b-1", NEW_OWNER, "GitHub_2", "github_2", 3));
+		assertThat(invokers.writes()).as("the writes of the move").isEqualTo(2);
+	}
+
+	@Test
+	void moveEndsWithoutAnErrorWhenAnotherMoveGivesTheInvokerToTheNewOwnerFirst() {
+		MoveRepository invokers = new MoveRepository();
+		invokers.store("b-1", OLD_OWNER, "Desk", 1);
+		invokers.moveByAnotherCallAtWrite();
+
+		new InvokerMove(invokers).move(OLD_OWNER, NEW_OWNER);
+
+		assertThat(invokers.row("b-1")).as("the moved invoker").isEqualTo(new Row("b-1", NEW_OWNER, "Desk", "desk", 1));
+		assertThat(invokers.writes()).as("the writes of the move").isEqualTo(1);
+		assertThat(invokers.removals()).as("the removals of the ACL entries of the old owner").containsExactly(OLD_OWNER);
+	}
+
+	@Test
+	void moveThrowsIllegalStateExceptionAfter10TriesWhenEachWriteMeetsADuplicateKey() {
+		MoveRepository invokers = new MoveRepository();
+		invokers.store("b-1", OLD_OWNER, "Desk", 1);
+		invokers.failEachWrite();
+		InvokerMove move = new InvokerMove(invokers);
+
+		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> move.move(OLD_OWNER, NEW_OWNER));
+
+		assertThat(invokers.writes()).as("the writes of the move").isEqualTo(TRIES);
+		assertThat(invokers.row("b-1")).as("the invoker that did not move")
+			.isEqualTo(new Row("b-1", OLD_OWNER, "Desk", "desk", 1));
+		assertThat(invokers.removals()).as("the removals of the ACL entries of the old owner").isEmpty();
+	}
+
+	@Test
+	void moveThrowsIllegalArgumentExceptionWhenTheNewOwnerIsTheOldOwner() {
+		MoveRepository invokers = new MoveRepository();
+		invokers.store("b-1", OLD_OWNER, "Desk", 1);
+		InvokerMove move = new InvokerMove(invokers);
+
+		assertThatExceptionOfType(IllegalArgumentException.class).isThrownBy(() -> move.move(OLD_OWNER, OLD_OWNER));
+
+		assertThat(invokers.writes()).as("the writes of the move").isZero();
+		assertThat(invokers.removals()).as("the removals of the ACL entries").isEmpty();
+	}
+
+	/** The fields of a stored invoker that the move reads and writes. */
+	private record Row(String key, String owner, String name, String nameKey, long revision) {
+
+	}
+
+	/**
+	 * The invokers of the tenant in memory, with the conditions of the database. The fakes of other writes act right
+	 * before a write of the move: a write that takes a name key for the new owner, a change that raises the revision
+	 * number, and another move that gives the invoker to the new owner.
+	 */
+	private static final class MoveRepository extends InvokerRepository {
+
+		/** The stored invokers by their invoker key, in the order of the writes. */
+		private final Map<String, Row> rows = new LinkedHashMap<>();
+
+		private final List<String> removals = new ArrayList<>();
+
+		private Set<String> takenAtWrite = Set.of();
+
+		private int raisedRevisions;
+
+		private boolean movedByAnotherCall;
+
+		private boolean failEachWrite;
+
+		private int writes;
+
+		MoveRepository() {
+			super(null, null);
+		}
+
+		void store(String key, String owner, String name, long revision) {
+			rows.put(key, new Row(key, owner, name, InvokerNames.nameKey(name), revision));
+		}
+
+		/** Another write takes the name key for the new owner right before the first write of the move with it. */
+		void takeAtWrite(String nameKey) {
+			takenAtWrite = Set.of(nameKey);
+		}
+
+		/** A change raises the revision number of the invoker right before each of the first writes of the move. */
+		void raiseRevisionAtWrites(int count) {
+			raisedRevisions = count;
+		}
+
+		/** Another move gives the invoker to the new owner right before the first write of the move. */
+		void moveByAnotherCallAtWrite() {
+			movedByAnotherCall = true;
+		}
+
+		/** Each write of the move meets a duplicate key, and nothing changes. */
+		void failEachWrite() {
+			failEachWrite = true;
+		}
+
+		Row row(String key) {
+			return rows.get(key);
+		}
+
+		int writes() {
+			return writes;
+		}
+
+		List<String> removals() {
+			return List.copyOf(removals);
+		}
+
+		@Override
+		List<InvokerNameRevision> findNameRevisionsOfOwner(String ownerId) {
+			return rows.values().stream()
+				.filter(row -> row.owner().equals(ownerId))
+				.sorted(Comparator.comparing(Row::nameKey).thenComparing(Row::key))
+				.map(MoveRepository::fieldsOf)
+				.toList();
+		}
+
+		@Override
+		Optional<InvokerNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+			return Optional.ofNullable(rows.get(key)).filter(row -> row.owner().equals(ownerId))
+				.map(MoveRepository::fieldsOf);
+		}
+
+		@Override
+		boolean nameKeyInUse(String ownerId, String nameKey) {
+			return rows.values().stream().anyMatch(row -> row.owner().equals(ownerId) && row.nameKey().equals(nameKey));
+		}
+
+		@Override
+		boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+			Row row = beforeWrite(key, newOwnerId, rows.get(key).nameKey());
+			return write(row, ownerId, newOwnerId, row.name(), row.nameKey(), row.revision());
+		}
+
+		@Override
+		boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+				String nameKey) {
+			Row row = beforeWrite(key, newOwnerId, nameKey);
+			return row.revision() == revision && write(row, ownerId, newOwnerId, name, nameKey, revision + 1);
+		}
+
+		@Override
+		void removeUserEntries(String userId) {
+			removals.add(userId);
+		}
+
+		/** Counts the write and lets the fakes of other writes act; gives the stored invoker after them. */
+		private Row beforeWrite(String key, String newOwnerId, String nameKey) {
+			writes++;
+			if (failEachWrite) {
+				throw new DuplicateKeyException("The name key is in use.");
+			}
+			if (takenAtWrite.contains(nameKey)) {
+				takenAtWrite = Set.of();
+				store("other-" + writes, newOwnerId, nameKey, 1);
+			}
+			Row row = rows.get(key);
+			if (raisedRevisions > 0) {
+				raisedRevisions--;
+				row = new Row(row.key(), row.owner(), row.name(), row.nameKey(), row.revision() + 1);
+				rows.put(key, row);
+			}
+			if (movedByAnotherCall) {
+				movedByAnotherCall = false;
+				row = new Row(row.key(), newOwnerId, row.name(), row.nameKey(), row.revision());
+				rows.put(key, row);
+			}
+			return row;
+		}
+
+		/** The write with the conditions of the database: the old owner owns it, and the name key is free. */
+		private boolean write(Row row, String ownerId, String newOwnerId, String name, String nameKey, long revision) {
+			if (!row.owner().equals(ownerId)) {
+				return false;
+			}
+			if (nameKeyInUse(newOwnerId, nameKey)) {
+				throw new DuplicateKeyException("The name key is in use.");
+			}
+			rows.put(row.key(), new Row(row.key(), newOwnerId, name, nameKey, revision));
+			return true;
+		}
+
+		private static InvokerNameRevision fieldsOf(Row row) {
+			return new InvokerNameRevision(row.key(), row.name(), row.nameKey(), row.revision());
+		}
+
+	}
+
+}

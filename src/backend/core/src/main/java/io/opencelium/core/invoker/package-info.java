@@ -29,7 +29,9 @@
  * <li>{@code upload}, {@code UploadReader}: reads the invoker files of an upload, XML files or 1 ZIP file.</li>
  * <li>{@code store}, {@code InvokerService}: keeps, makes, lists, reads, replaces and deletes the invokers, and asks
  * the access control for the access level that each operation needs. It also implements the contract of the share
- * feature on the stored owner and ACL entries of the invokers.</li>
+ * feature on the stored owner and ACL entries of the invokers. {@code InvokerMove} of the same part implements the
+ * contract of the user feature for the move of the invokers of a deleted OpenCelium user to a new owner, and for the
+ * removal of the ACL entries for that OpenCelium user.</li>
  * <li>{@code items}, {@code InvokerItems}: gives the items of the config of 1 invoker, with the access, the required
  * flag and the default value of each item, to an OpenCelium user with the access level {@code view}. A second
  * operation gives the same items with the URL of each request of the invoker, from 1 read of the invoker. A third
@@ -57,7 +59,7 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "icon", "settings", "share", "tenant",
-		"user::username-lookup" })
+		"user::owned-resources", "user::username-lookup" })
 package io.opencelium.core.invoker;
 
 import org.springframework.modulith.ApplicationModule;

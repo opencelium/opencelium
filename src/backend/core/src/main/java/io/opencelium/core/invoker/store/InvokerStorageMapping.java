@@ -209,6 +209,14 @@ final class InvokerStorageMapping {
 	}
 
 	/**
+	 * @return the path of the invoker name in the parts of the invoker, for a write of a new name that leaves the other
+	 *         parts as they are: the read of an invoker gives the name of its parts
+	 */
+	static String nameField() {
+		return InvokerDocument.INVOKER + "." + NAME;
+	}
+
+	/**
 	 * @return the path of the stored field that {@link #toConfig} reads: the config in the parts of the invoker, for a
 	 *         read that leaves the operations and the authentication steps in the database
 	 */

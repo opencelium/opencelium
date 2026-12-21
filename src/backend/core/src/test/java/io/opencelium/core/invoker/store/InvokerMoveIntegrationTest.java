@@ -3,9 +3,7 @@ package io.opencelium.core.invoker.store;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.bson.Document;
@@ -289,12 +287,12 @@ class InvokerMoveIntegrationTest {
 	}
 
 	/**
-	 * The user has an invoker with the name of an invoker of the new owner and an invoker with the numbered name. Which
-	 * moved invoker gets which number depends on the order of the move, so the test asserts only that no 2 of the 3
-	 * invoker names of the new owner have the same name key.
+	 * The user has an invoker with the name of an invoker of the new owner and an invoker with the numbered name. The
+	 * invoker with the free name moves first and keeps its name and its revision number, so only the other invoker
+	 * gets a new name: the name with the lowest number that is free after the first move.
 	 */
 	@Test
-	void deleteKeepsEachInvokerNameOfTheNewOwnerUniqueWhenTheUserHasTheNameAndTheNameWithTwoAndTheNewOwnerHasTheName() {
+	void deleteKeepsTheFreeNameAndGivesTheOtherInvokerTheNextNumberWhenTheUserHasTheNameAndTheNameWithTwo() {
 		LoggedInUser admin = logInANewAdmin();
 		LoggedInUser ben = logInANewUser();
 		LoggedInUser carl = logInANewUser();
@@ -304,13 +302,17 @@ class InvokerMoveIntegrationTest {
 
 		assertDeleted(UserRequests.delete(mvc, admin.sessionJwt(), ben.userId(), carl.userId()));
 
-		Map<String, String> names = namesOf(InvokerRequests.list(mvc, carl.sessionJwt()));
-		assertThat(names).as("the invoker keys in the list of the new owner")
-			.containsKeys(carlsKey, bensKey, bensNumberedKey);
-		assertThat(Stream.of(carlsKey, bensKey, bensNumberedKey).map(names::get)
-			.map(name -> name.toLowerCase(Locale.ROOT))
-			.toList()).as("the invoker names of the 3 invokers of the new owner in lower case")
-			.doesNotHaveDuplicates();
+		assertThat(namesOf(InvokerRequests.list(mvc, carl.sessionJwt())))
+			.as("the invoker names in the list of the new owner")
+			.containsEntry(carlsKey, GITHUB)
+			.containsEntry(bensNumberedKey, GITHUB + "_2")
+			.containsEntry(bensKey, GITHUB + "_3");
+		assertThat(InvokerChanges.read(mvc, carl, bensNumberedKey).etag())
+			.as("the header ETag of the moved invoker that keeps its name")
+			.isEqualTo("\"1\"");
+		assertThat(InvokerChanges.read(mvc, carl, bensKey).etag())
+			.as("the header ETag of the moved invoker with the new name")
+			.isEqualTo("\"2\"");
 	}
 
 	/**
