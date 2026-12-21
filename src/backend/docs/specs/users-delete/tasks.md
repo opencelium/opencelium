@@ -16,7 +16,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make OpenCelium users B and C, and upload an invoker `GitHub` as each of them. 2. As B, upload a second invoker and share it with C at Edit. 3. As the admin, delete B with `newOwner` C. 4. As C, list the invokers; expect `GitHub` and `GitHub_2` as owner, and no ACL entry.
 - **Size:** approximately 220 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): move the connectors of a deleted OpenCelium user
 - **Criteria:** USD-03, USD-04, USD-05. This task has the tests of the connectors, also of USD-04 item 3 and USD-05 item 1.
