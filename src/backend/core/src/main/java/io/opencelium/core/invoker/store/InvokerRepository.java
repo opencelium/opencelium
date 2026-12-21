@@ -17,6 +17,8 @@ import org.springframework.stereotype.Repository;
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.StoredAclForm;
+import io.opencelium.core.authz.StoredAclForm.SubjectKind;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -50,6 +52,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the order of the name keys, and the invoker key breaks a tie, so that the list and the download of all invokers have
  * 1 order. The write of the ACL entries replaces the whole list, only when the stored list is still the list that the
  * caller read, and it never changes the revision number. A change of the parts keeps the owner and the ACL entries.
+ * The move of the invokers of a deleted OpenCelium user to a new owner and the removal of the ACL entries for that
+ * OpenCelium user have no condition of the access control either: only the delete of an OpenCelium user calls them,
+ * and its sender has the access level {@code admin} on each invoker of the tenant. A move reaches an invoker only while
+ * the old owner still owns it, so that an invoker never moves 2 times.
  */
 @Repository
 class InvokerRepository {
@@ -433,6 +439,114 @@ class InvokerRepository {
 	long deleteWithAccessByKeys(String userId, Collection<String> keys) {
 		return documents.delete(InvokerDocument.class, new Criteria().andOperator(where(InvokerDocument.ID).in(keys),
 				access.accessCondition(userId, AccessLevel.DELETE)));
+	}
+
+	/**
+	 * Reads only the invoker key, the invoker name, the name key and the revision number of each invoker that the
+	 * OpenCelium user owns, without a condition of the access control, so that the parts of the invokers stay in the
+	 * database. The order is the order of the name keys, and the invoker key breaks a tie.
+	 *
+	 * @param ownerId the ID of the OpenCelium user
+	 * @return the fields of each invoker of the owner, in the order of the name keys; empty when the owner has none
+	 */
+	List<InvokerNameRevision> findNameRevisionsOfOwner(String ownerId) {
+		return documents
+			.findFields(InvokerDocument.class, where(InvokerDocument.OWNER).is(ownerId), BY_NAME,
+					InvokerNameRevision.fields())
+			.stream()
+			.map(InvokerNameRevision::of)
+			.toList();
+	}
+
+	/**
+	 * Reads only the invoker key, the invoker name, the name key and the revision number of the invoker with the key,
+	 * only while the OpenCelium user owns it, without a condition of the access control.
+	 *
+	 * @param ownerId the ID of the OpenCelium user
+	 * @param key     the invoker key
+	 * @return the fields of the invoker; nothing when no invoker of the current tenant has the key or another
+	 *         OpenCelium user owns it
+	 */
+	Optional<InvokerNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+		return documents
+			.findFields(InvokerDocument.class,
+					where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId), Sort.unsorted(),
+					InvokerNameRevision.fields())
+			.stream()
+			.findFirst()
+			.map(InvokerNameRevision::of);
+	}
+
+	/**
+	 * Gives the invoker to the new owner with its invoker name and its revision number, in 1 conditional update: only
+	 * while the old owner owns it. The update also removes the ACL entry for the new owner, and it keeps each other
+	 * ACL entry and the parts.
+	 *
+	 * @param key        the invoker key
+	 * @param ownerId    the ID of the OpenCelium user who owns the invoker
+	 * @param newOwnerId the ID of the new owner
+	 * @return {@code true} when the invoker moved; {@code false} when no invoker of the current tenant has the key or
+	 *         the old owner does not own it any more
+	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
+	 *                                                       has an invoker with its name key; nothing changes
+	 */
+	boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+		return documents.update(InvokerDocument.class,
+				where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId),
+				ownerChange(newOwnerId)) > 0;
+	}
+
+	/**
+	 * Gives the invoker to the new owner with a new invoker name, in 1 conditional update: only while the old owner owns
+	 * it and its stored revision is the revision that the caller read. The update writes the name in the document and
+	 * in the parts, so that a read gives the new name, adds 1 to the revision number, and removes the ACL entry for the
+	 * new owner. It keeps each other ACL entry and each other part.
+	 *
+	 * @param key        the invoker key
+	 * @param ownerId    the ID of the OpenCelium user who owns the invoker
+	 * @param revision   the revision number that the caller read; the invoker gets the next one
+	 * @param newOwnerId the ID of the new owner
+	 * @param name       the new invoker name
+	 * @param nameKey    the name key of the new invoker name
+	 * @return {@code true} when the invoker moved; {@code false} when no invoker of the current tenant has the key, the
+	 *         old owner does not own it any more, or its stored revision is not the revision that the caller read
+	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
+	 *                                                       has an invoker with the new name key; nothing changes
+	 */
+	boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+			String nameKey) {
+		return documents.update(InvokerDocument.class,
+				where(InvokerDocument.ID).is(key)
+					.and(InvokerDocument.OWNER).is(ownerId)
+					.and(InvokerDocument.REVISION).is(revision),
+				ownerChange(newOwnerId).set(InvokerDocument.NAME, name)
+					.set(InvokerDocument.NAME_KEY, nameKey)
+					.set(InvokerDocument.REVISION, revision + 1)
+					.set(InvokerStorageMapping.nameField(), name)) > 0;
+	}
+
+	private static Update ownerChange(String newOwnerId) {
+		return new Update().set(InvokerDocument.OWNER, newOwnerId).pull(InvokerDocument.ACL, userEntry(newOwnerId));
+	}
+
+	/**
+	 * Removes the ACL entry for the OpenCelium user from each invoker of the current tenant that has one, of each owner,
+	 * in 1 update. The entry for each OpenCelium user and the entries of other OpenCelium users stay, and no revision
+	 * number changes. The condition is on the user IDs of the ACL entries, which the index of the ACL entries holds.
+	 *
+	 * @param userId the ID of the OpenCelium user
+	 */
+	void removeUserEntries(String userId) {
+		documents.update(InvokerDocument.class, where(InvokerDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),
+				new Update().pull(InvokerDocument.ACL, userEntry(userId)));
+	}
+
+	/**
+	 * The condition of a removal of the stored ACL entry for 1 OpenCelium user: the database applies it to each entry
+	 * of the list, and an entry with these 2 fields matches whatever its access level is.
+	 */
+	private static Document userEntry(String userId) {
+		return new Document(StoredAclForm.KIND, SubjectKind.USER.stored()).append(StoredAclForm.USER_ID, userId);
 	}
 
 }
