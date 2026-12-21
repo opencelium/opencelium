@@ -224,7 +224,7 @@ How to review:
 
 ## 8. Backend code standards
 
-Why the backend is shaped this way — modules, deployment shapes, recorded design decisions — is documented in [docs/architecture.md](docs/architecture.md): the building blocks in [section 3](docs/architecture.md#3-building-block-view), the decisions in [section 7](docs/architecture.md#7-architecture-decisions). The rules below follow from it.
+Why the backend is shaped this way — modules, deployment shapes, recorded design decisions — is documented in [docs/architecture.md](docs/architecture.md): the building blocks in [section 3](docs/architecture.md#3-building-block-view), the list of decisions in [section 7](docs/architecture.md#7-architecture-decisions), with 1 file for each decision in [docs/decisions/](docs/decisions/). The rules below follow from it.
 
 - Java 25, Spring Boot 4.x, Gradle multi-module. Base package `io.opencelium.<module>`.
 - Respect the module boundaries — the dependency direction is `core`/`worker` → `execution` → `common`, never the reverse:

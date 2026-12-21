@@ -1,0 +1,13 @@
+# 20. A setting and a secret belong to the installation or to 1 tenant. The system DEK encrypts the secrets of the installation
+
+*(Extends decisions 11, 13 and 14.)*
+
+*Why:* Decision 13 gives 1 `settings` collection and 1 secret storage, but it does not say whose they are. In the cloud mode the broker connection is 1 value for all tenants, so it cannot be in the database of 1 tenant. Decision 14 gives a DEK for each tenant, and a secret of the installation has no tenant. The system DEK already encrypts the catalog credentials (decision 11), and it exists from the first start (decision 17). Thus a secret of the installation needs no new key. The data of the installation is not a tenant document ([6.3](../architecture.md#63-tenancy)), so [6.9](../architecture.md#69-build-checks) gets no new exception.
+
+- **The owner of a setting.** The owner of a setting is the installation or 1 tenant. An installation setting applies to the whole installation, and a tenant setting applies to 1 tenant. For each setting, the setting registry tells if it is an installation setting or a tenant setting.
+- **The installation settings.** Core keeps the installation settings in the `settings` collection of the database that the yml file names. An installation setting is data of the installation and not a tenant document. The settings service gives an installation setting to each task, with a current tenant or without one.
+- **The secrets of the installation.** A secret that an installation setting refers to is a secret of the installation, for example the broker password. A secret of the installation is data of the installation and not a tenant document. The system DEK encrypts it, the same as the catalog credentials (decision 11). The secret storage keeps the ciphertext in the database that the yml file names. Its secret reference is a system-scope secret reference.
+- **The tenant settings and the secrets of a tenant.** A tenant setting is a tenant document in the database of its tenant, on the tenant-document access (decisions 15, 16). The DEK of a tenant encrypts the secrets of that tenant (decision 14).
+- **The build rules.** The rule for the tenant documents does not apply to the data of the installation, so [6.9](../architecture.md#69-build-checks) gets no new exception. Code reads each setting only through the settings service (decision 13).
+
+*(Who changes an installation setting in the cloud mode is on the [open decisions](../architecture.md#open-decisions) list. The collection of the secrets of a tenant is in decision 33. The collection of the tenant settings and their access rule are in decision 51.)*

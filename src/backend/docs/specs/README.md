@@ -98,6 +98,6 @@ The light lane is a small feature folder `<feature>-<subject>/` with `spec.md` a
 - A behaviour change and its spec change are in the same PR.
 - A spec and a plan have no status, no date and no commit hash. The task list is the only place with a status.
 - The `_archive` folder holds the plan and the task list of each closed feature. These documents do not change.
-- A decision with an effect on the whole system moves to [architecture.md, section 7](../architecture.md#7-architecture-decisions). The architect agent drafts the record.
+- A decision with an effect on the whole system moves to its own file in [decisions/](../decisions/) and to a row of the table in [architecture.md, section 7](../architecture.md#7-architecture-decisions). The architect agent drafts the record.
 - The Jira ticket carries the summary and a link to `spec.md`. A document does not name a ticket.
 - The documents in this folder are in STE. The rules are in the [writing guide](../writing-guide.md).

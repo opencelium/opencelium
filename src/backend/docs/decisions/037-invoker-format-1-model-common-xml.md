@@ -1,0 +1,14 @@
+# 37. The invoker format has 1 model in `common`, with an XML form for the invoker files and a JSON form for the REST API. 1 building block of `execution` reads each path of an invoker
+
+*(Extends decisions 3 and 19.)*
+
+*Why:* OpenCelium users write invoker files, and the engine evaluates the paths of an uploaded file on shared workers. The reader of a path uses Jayway JsonPath with its dependency json-smart, so it is not in `common`. A worker has no `core`, so the reader is not in `core`. The filter `=~` runs a regular expression of the file without a time limit, so 1 regular expression can use a CPU without an end. A later version can add a feature of the dialect, but a removed feature breaks files. No decision says which change of the format needs a new version.
+
+- **The contract of the format.** The package `common.invoker` holds the invoker model, the description of the format, the XSD file, and the JSON schema. The description is the 1 source of the structure: the check of core uses it, and the build compares the 2 files with it. The XSD file accepts some files that the check refuses.
+- **The fields of a body.** The fields help the workflow editor. They are not a rule for the real data, and a workflow can use other data. In the JSON form, each body also has a sample body. Core makes it from the fields, and the invoker model does not hold it.
+- **The path dialect.** A path of an invoker uses the Jayway dialect of JSONPath, without the filter `=~`. 1 building block of `execution.path` parses each path with Jayway JsonPath and refuses a path outside this dialect. The check and the engine use it (decision 3), and the invoker model holds a path as text.
+- **The version of the format.** A new optional element or attribute keeps the value of `formatVersion`. A change that refuses a valid file, or that changes its meaning, gets a new version. Core converts a file of an earlier version at the check and at the upload. An earlier core refuses a later optional element as an unknown element.
+- **The error codes of the check.** The check result is not an error response (decision 19). The package `core.invoker` keeps its error codes in 1 list, each with 1 fixed message. A code does not change, and the build fails when a change removes a code.
+- **The size limit.** The installation setting `invokers.max-size-mb` gives the largest size of 1 invoker (decisions 13, 20). The package `core.invoker` declares the setting and reads it at each check (decision 24).
+
+*(The relation of the placeholder of an invoker and OCEL is on the [open decisions](../architecture.md#open-decisions) list. The step reference and the exception to the version rule for the text of an item are in decision 38. Paging and the exception to the version rule for the path `header.$.link.NAME` are in decision 39.)*

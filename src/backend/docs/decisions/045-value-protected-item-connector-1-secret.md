@@ -1,0 +1,13 @@
+# 45. Each value of a protected item of a connector is 1 secret of the tenant. A make keeps the secrets before it writes the connector document, and core deletes them when that write is not successful
+
+*(Extends decisions 13, 15, 16, 24, 33 and 40.)*
+
+*Why:* A later change of a connector replaces 1 credential and keeps the others. With 1 secret for all credentials, core must decrypt the other credentials to write them again, but a plaintext is only for its use (decision 13). A list setting and the recovery codes already use 1 secret for each value (decisions 30, 34). A make writes documents of 2 collections, so 1 update of 1 document cannot keep all of them or none (decision 24). With the document first, a second write adds the secret IDs, and each write that changes a resource adds 1 to its revision number (decision 40). A read between these 2 writes also shows a connector without its credentials.
+
+- **1 secret for each value.** Each value of a protected item of a connector is 1 secret of the tenant (decision 33). The connector feature keeps it through the secret provider SPI, with the current tenant as the owner (decision 24).
+- **The connector document.** Each connector is 1 tenant document of the `connectors` collection, on the tenant-document access (decisions 15, 16). It holds the secret ID in place of each such value, and no plaintext (decisions 13, 25). The tenant of the document is the owner of each such secret. Thus the tenant ID of the document and the secret ID give the secret reference (decision 24).
+- **The order of the writes.** A make examines its body and the access to its invoker before the first secret write. It keeps each secret, then 1 write adds the connector document with the secret IDs and the revision number 1 (decision 40). Thus no read shows a connector without its secrets.
+- **A make that stops.** When a secret write is not successful, core deletes each secret of that make and writes no connector document. When the write of the connector document is not successful, core deletes each secret of that make. A connector name in use that the unique index refuses is such a case, also for 2 makes at the same time.
+- **The accepted risk.** If core stops between a secret write and the write of the connector document, a ciphertext without a connector stays in the secret storage. No document names its secret ID, and no API reads it (decision 13). After the delete of the DEK of the tenant, core cannot decrypt it (decision 14). The design accepts this risk.
+
+*(The secrets of a changed connector and of a deleted connector are in decision 46. The items of an invoker for the connector feature are in decision 44.)*
