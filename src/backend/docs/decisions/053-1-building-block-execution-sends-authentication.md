@@ -1,0 +1,21 @@
+# 53. 1 building block of `execution` sends the authentication steps of a request. It asks 1 contract for the kept values, and core implements that contract
+
+*(Extends decisions 3, 9, 13, 37, 38, 49, 50 and 52. Changes the clause of decision 49 on the stored result. Changes the clause of decisions 41, 44 and 49 on an invoker without an access level, for the messages and the list `steps` of a connector test only. Closes a part of the open decision on the relation of the placeholder and OCEL.)*
+
+*Why:* Many external systems give a token only in the response to a first request (decision 38). The connector test and the engine must send the same authentication steps, so their rules are in `execution` (decision 3). A worker has no database, so the building block cannot read a kept value itself (decision 9). A contract gives it the kept values, and it knows no MongoDB and no secret storage. A value of an authentication step comes from an external system, so the address of each request must stay the examined address. An OpenCelium user must also see which authentication step fails, and a reason alone does not name it.
+
+- **The place.** 1 building block of `execution.authentication` sends the authentication steps of 1 request. The connector test and the engine use it (decision 3).
+- **The steps of 1 request.** The block sends only the authentication steps whose step items the request uses, also through a computed item. The step references give the order (decision 38).
+- **The values.** The request client gives the text that the path of each step reference finds in the response of its step (decision 37). The Request Builder replaces the placeholder of a step item with that text, and it makes the value of each computed item. No body leaves the request client.
+- **The addresses.** Before the first request, the Request Builder compares the address of each request with the accepted addresses, with the public values only (decision 50). When 1 address is not an accepted address, the block sends no request. Before each request, the Request Builder also examines the address of the final URL (decision 49).
+- **The secrets.** The block asks for a kept value only after the first comparison. Core decrypts a secret only then (decisions 13, 49).
+- **The limits.** Each authentication step has the limits and the proxy of its connector (decisions 49, 52).
+- **The contract.** The package `common.connector` holds the contract of the kept values, with 2 operations. The first operation gives the valid kept values of 1 connector. For a missing kept value, it sends the authentication steps through the block and keeps the new values. The second operation ends the connector session.
+- **The implementation.** The connector feature of core implements the contract (decision 54). The block gets the implementation with each call, so a worker starts without one.
+- **1 core instance.** In 1 core instance, 2 requests of a connector do not send the same authentication step at the same time. The second request waits and uses the new kept value. 2 core instances can each send the authentication steps.
+- **The status code 401.** A request with a kept value can get the status code 401. Then the block ends the connector session, sends the authentication steps again, and sends the request again 1 time.
+- **The worker.** A worker gets no kept value through this decision, and it keeps none (decision 9).
+- **The messages.** The block gives the reason, the status code and the time of each request, in their order. Each reason of a connector test has 1 fixed message in the code of the connector feature. The stored result holds the message and the step ID of the failed authentication step. It holds no value, no header and no body (decisions 13, 49).
+- **The clause of decisions 41, 44 and 49.** A message and the list `steps` name the requests, the items and the paths of the invoker. A sender without an access level on the invoker also gets these facts, in the test response and in the read. This is a fourth exception to the rule that such an invoker does not exist for the sender. Each endpoint of the invokers keeps that rule.
+
+*(The stored form of the connector session is in decision 54. The way a worker gets a kept value stays on the open decisions list. The addresses that a request of a connector can reach also stay on that list.)*

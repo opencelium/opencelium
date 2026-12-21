@@ -1,0 +1,16 @@
+# 35. Core keeps 1 challenge record for each TOTP challenge, as a tenant document. The user document holds the wrong-code count for the TOTP block
+
+*(Extends decisions 10, 15, 16, 20, 21, 24, 29 and 34. Changes the clause of decision 18 on the 2 tokens in the response to a login, for a local login with TOTP on only.)*
+
+*Why:* After a correct password, core must keep the state of the local login until the HTTP client gives a TOTP code. A server session is against decision 18, and a signed token of a fourth type cannot stop after 1 use without a record. A record in the database lets each core instance complete the local login, and a delete of the record gives the TOTP challenge 1 use. TOTP is only in the self-host mode, which binds `self-host-tenant` on an open endpoint (decision 15), so the record is a tenant document. A count on the challenge record starts again at 0 with each new TOTP challenge, so the user document holds the count. The limit of the wrong codes gives no access, and the self-host mode has 1 tenant, so it is an installation setting (decisions 13, 20).
+
+- **The TOTP challenge.** When TOTP is on, the response to a correct password holds a TOTP challenge and no token (decision 18). The TOTP challenge is a random value. It is not a token, so the 3 security filter chains do not change (decision 28).
+- **The challenge record.** Core keeps 1 challenge record for each TOTP challenge in the `totp_challenges` collection, as a tenant document (decision 16). The record holds the hash of the TOTP challenge, the ID of the OpenCelium user, and the end. The TOTP challenge is not key material, and its hash uses no key (decisions 21, 29).
+- **1 use.** After a correct TOTP code or recovery code, core deletes the record in 1 operation of the tenant-document access (decision 15). Then the session service starts the session (decision 18). Thus a TOTP challenge starts 1 session at most, and each core instance can complete the local login.
+- **The life of a TOTP challenge.** A TTL index deletes the record of a local login that the person does not complete. Core also refuses a TOTP challenge after its end. The time is a fixed value, not a bootstrap value and not a runtime setting (decision 13).
+- **The tenant.** Only a local OpenCelium user of the self-host mode can have TOTP on (decision 10). The open endpoint of the TOTP challenge runs with the current tenant `self-host-tenant` (decisions 15, 29).
+- **The wrong-code count.** The user document holds the wrong-code count and the end of the TOTP block. Thus the count applies to each TOTP challenge of the OpenCelium user and on each core instance. A wrong code in a request that turns off TOTP also counts.
+- **The limit.** The installation setting `totp.max-wrong-codes` gives the limit of the wrong codes (decision 20). The TOTP layer declares the setting definition, and an installation admin changes the setting through the settings API (decisions 22, 24). Core reads the setting through the settings service at each wrong code, and core keeps no copy of the value.
+- **The TOTP block.** At the limit, core refuses each code of that OpenCelium user for a fixed time (decision 13). The open sessions of that OpenCelium user continue (decision 18).
+
+*(The change notifications of the settings service stay on the [open decisions](../architecture.md#open-decisions) list.)*

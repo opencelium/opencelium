@@ -26,7 +26,7 @@ The rules apply in 3 tiers:
 
 - Name a building block by its responsibility, for example *the connection resolver*. Do not name a Java class or interface. A code identifier appears only when it is a contract for an operator or for the build: a property, an environment variable, a jar, a port, a collection, or a package. A product or framework name that marks a selected technology, for example Spring RestClient or Quartz, is a technical name.
 - Do not name Jira tickets in a document, because ticket numbers change and tickets are removed. A ticket links to a decision number or to a section heading of [architecture.md](architecture.md). A story is named by its subject, for example *the authentication story*.
-- "(decision 11)" points to the numbered list in [architecture.md, section 7](architecture.md#7-architecture-decisions). The numbers do not change and are not used again.
+- "(decision 11)" points to the file of decision 11 in [decisions/](decisions/). The table in [architecture.md, section 7](architecture.md#7-architecture-decisions) lists each decision. The numbers do not change and are not used again.
 - An architecture document gives the target design. It does not tell the state of the code, and it has no status markers, dates, or commit hashes. The code and the git history give the state.
 - Give each term 1 meaning. When a word has more than 1 meaning in the project, write its qualifier each time. Examples:
   - *database login* (the MongoDB username and password of core) and *admin login* (the login of an OpenCelium user). A *log* is a different thing.

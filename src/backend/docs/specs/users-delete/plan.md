@@ -104,7 +104,7 @@ Each test that touches MongoDB is a full-application test against the local Mong
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done.
 - The architecture document and the writing guide are updated when the plan changes them.
-- Section 7 has the record of decisions 1 to 4.
+- The folder `docs/decisions/` has the record of decisions 1 to 4.
 - The notes of decisions 40, 41, 42, 46, 50, 55 and 56 cite the new record.
 - Section 3.4 names the delete in the rows "Users", "Access control", "TOTP of the local login", "Invoker storage", "Connector storage" and "Icons".
 - The writing guide has the names "delete mark", "move mark" and "move", and the new definition of "owner".

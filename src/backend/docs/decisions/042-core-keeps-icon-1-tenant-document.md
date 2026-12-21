@@ -1,0 +1,15 @@
+# 42. Core keeps each icon as 1 tenant document of the `icons` collection. 1 icon endpoint gives the icons of each kind of subject, and the feature of each kind gives the access rule
+
+*(Extends decisions 15, 16, 22, 36, 40 and 41. Changes the clause of decision 41 on the writes, for an icon write only.)*
+
+*Why:* An icon in the document of its subject adds the image to each read of that document. A file on a disk is not in the database of its tenant, and another core instance cannot read it (decision 11). An uploaded image can hold personal data, for example a GPS position, and content that attacks a decoder. Thus 1 building block decodes each upload, and core keeps only a new PNG. The access rule of a subject is in the feature of that subject, and a call from the icon feature to each such feature makes a dependency cycle (decision 36).
+
+- **The tenant document.** Each icon is 1 tenant document of the `icons` collection, on the tenant-document access (decisions 15, 16). The document ID holds the kind and the ID of the subject, so the collection needs no new index. Core keeps no icon on a disk, in the document of its subject, or in the data of the installation (decision 20).
+- **The clean copy.** The icon feature decodes each upload in memory and keeps only a new PNG without the metadata of the upload. The limits of an upload are fixed values of the code, not bootstrap values and not runtime settings (decision 13).
+- **The 1 endpoint.** The path of the icon endpoint names the kind and the ID of the subject. The icon endpoint is a protected endpoint, and no URL gives an icon without a session JWT (decision 18). A response with the data of a subject gives the fingerprint of its icon and no URL.
+- **The access rule of a kind.** The icon feature declares 1 access contract, and the feature of each kind implements it. Thus the icon feature uses no feature of a subject (decision 36). Core does not start when a kind has no implementation or 2 implementations. Core examines the access before it reads the upload.
+- **The OpenCelium user.** An OpenCelium user is not a resource with an ACL. The access control has the rule of the icon of an OpenCelium user (decision 22). Only that OpenCelium user sets and removes the icon, and the rule "tenant admin" does not apply (decision 41). Each OpenCelium user of the tenant reads it.
+- **The revision number.** An icon write is not a change of its subject. It keeps the revision number of the subject, and its request has no header `If-Match` (decision 40). The icon write has no access condition, because it is not a write to the document of the subject (decision 41).
+- **The fingerprint.** Core calculates the fingerprint from the kept PNG with a hash without a key. Thus the fingerprint is outside the cryptography rule (decision 21).
+
+*(The icons of a connector and of a workflow are not part of this decision. The icon of a deleted OpenCelium user, and the set of an icon by a deleted sender, are in decision 60. The icon endpoint has no permission rule for a role (decision 55).)*
