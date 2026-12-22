@@ -39,6 +39,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StoredConnectors;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.UserFixture;
 import io.opencelium.core.user.store.UserDocument;
@@ -61,7 +62,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code admin}. An OpenCelium user with an ACL entry has the access level of the entry, also {@code execute}, and
  * with an ACL entry for the user and an ACL entry for all OpenCelium users, the higher of the 2 access levels. The
  * entries are in the order of the connector names, not case-sensitive, and 2 entries with connector names that differ
- * only in upper case and lower case are in the order of the usernames of their owners.
+ * only in upper case and lower case are in the order of the usernames of their owners. The entry of a connector whose
+ * owner does not exist any more has {@code null} in {@code owner}, and comes after an entry with a username.
  * <p>
  * A test gives each ACL entry through the share endpoint of the connector. The default admin of the setup has the role
  * {@code ADMIN} and is the tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}.
@@ -237,6 +239,68 @@ class ConnectorListTest {
 
 		assertEntries("the list of the third OpenCelium user", list, lowerCaseDesk.withAccess(VIEW),
 				upperCaseDesk.withAccess(VIEW));
+	}
+
+	/** The connector with the missing owner is shared with all OpenCelium users, and the lister has an own connector. */
+	@Test
+	void listGivesNullInOwnerOfTheSharedConnectorWhenItsOwnerDoesNotExistAnyMore() throws JSONException {
+		Owner owner = anOwner();
+		Owner lister = anOwner();
+		Listed shared = make(owner, "Desk Lab");
+		share(owner, shared.key(), InvokerRequests.shareWithEveryoneBody(VIEW));
+		Listed own = make(lister, "Desk Prod");
+		StoredConnectors.setMissingOwner(mongo, shared.key());
+
+		MvcTestResult list = ConnectorRequests.list(mvc, lister.sessionJwt());
+
+		assertEntries("the list of the other OpenCelium user", list, shared.withAccess(VIEW).withoutOwner(), own);
+	}
+
+	/**
+	 * The connector {@code Desk} with the missing owner is made first and has the lower connector key, so an order by
+	 * the makes or by the connector key puts it first. Only the rule that an entry without a username comes last puts
+	 * {@code desk} first.
+	 */
+	@Test
+	void listPutsTheConnectorWithoutAnOwnerNameLastWhenTheNamesDifferOnlyInCase() throws JSONException {
+		Owner missing = anOwner();
+		Owner owner = anOwner();
+		List<Listed> keyed = withTheKeysInBinaryOrder(make(missing, "Desk"), make(owner, "desk"));
+		Listed withAMissingOwner = keyed.get(0);
+		Listed withAnOwner = keyed.get(1);
+		share(missing, withAMissingOwner.key(), InvokerRequests.shareWithEveryoneBody(VIEW));
+		share(owner, withAnOwner.key(), InvokerRequests.shareWithEveryoneBody(VIEW));
+		StoredConnectors.setMissingOwner(mongo, withAMissingOwner.key());
+
+		MvcTestResult list = ConnectorRequests.list(mvc, aLister().sessionJwt());
+
+		assertEntries("the list of the third OpenCelium user", list, withAnOwner.withAccess(VIEW),
+				withAMissingOwner.withAccess(VIEW).withoutOwner());
+	}
+
+	/**
+	 * The 2 connectors have no username to order them, so the connector key gives the order. The test stores the
+	 * connector with the lower connector key last, so an order by the stored documents puts it last.
+	 */
+	@Test
+	void listOrdersTheConnectorsWithoutAnOwnerNameByTheKeyWhenTheNamesDifferOnlyInCase() throws JSONException {
+		Owner first = anOwner();
+		Owner second = anOwner();
+		List<Listed> keyed = withTheKeysInBinaryOrder(make(first, "Desk"), make(second, "desk"));
+		Listed lower = keyed.get(0);
+		Listed higher = keyed.get(1);
+		share(first, lower.key(), InvokerRequests.shareWithEveryoneBody(VIEW));
+		share(second, higher.key(), InvokerRequests.shareWithEveryoneBody(VIEW));
+		StoredConnectors.setMissingOwner(mongo, lower.key());
+		StoredConnectors.setMissingOwner(mongo, higher.key());
+		Document stored = mongo.getCollection(CONNECTORS).findOneAndDelete(new Document("_id", lower.key()));
+		assertThat(stored).as("the stored connector with the lower key").isNotNull();
+		mongo.getCollection(CONNECTORS).insertOne(stored);
+
+		MvcTestResult list = ConnectorRequests.list(mvc, aLister().sessionJwt());
+
+		assertEntries("the list of the third OpenCelium user", list, lower.withAccess(VIEW).withoutOwner(),
+				higher.withAccess(VIEW).withoutOwner());
 	}
 
 	/** The owner shares the connector with the lister at {@code execute}: the lister can use it, not change it. */
@@ -486,7 +550,7 @@ class ConnectorListTest {
 	 * @param name        the connector name
 	 * @param description the description, or {@code null}
 	 * @param invoker     the invoker key
-	 * @param owner       the username of the owner
+	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
 	 * @param access      the access level of the OpenCelium user who lists, in lower case
 	 */
 	private record Listed(String key, String name, String description, String invoker, String owner, String access) {
@@ -499,6 +563,11 @@ class ConnectorListTest {
 		/** The same entry for an OpenCelium user who lists with another access level. */
 		Listed withAccess(String level) {
 			return new Listed(key, name, description, invoker, owner, level);
+		}
+
+		/** The same entry for a connector whose owner does not exist any more. */
+		Listed withoutOwner() {
+			return new Listed(key, name, description, invoker, null, access);
 		}
 
 	}

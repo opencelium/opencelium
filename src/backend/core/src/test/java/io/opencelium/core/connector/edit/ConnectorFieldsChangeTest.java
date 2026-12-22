@@ -43,6 +43,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StoredConnectors;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.store.UserDocument;
 
@@ -153,6 +154,23 @@ class ConnectorFieldsChangeTest {
 		JSONAssert.assertEquals(expected, after.body(), JSONCompareMode.STRICT);
 		assertThat(storedConnector(key).get("values")).as("the stored values after the change")
 			.isEqualTo(storedValuesBefore);
+	}
+
+	@Test
+	void changeFieldsGivesTheNewNameAndNullInOwnerWhenTheOwnerDoesNotExistAnyMore() throws JSONException {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String key = make(owner, "Desk Prod");
+		String expected = withField(withField(read(owner.sessionJwt(), key).body(), "name", "Desk Test"), "owner",
+				null);
+		StoredConnectors.setMissingOwner(mongo, key);
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+
+		MvcTestResult change = ConnectorRequests.changeFields(mvc, admin, key, FIRST_ETAG,
+				nameBody("Desk Test"));
+
+		assertThat(change).as("the change of the tenant admin").hasStatusOk();
+		JSONAssert.assertEquals(expected, LoginRequests.bodyOf(change), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(expected, read(admin, key).body(), JSONCompareMode.STRICT);
 	}
 
 	@Test

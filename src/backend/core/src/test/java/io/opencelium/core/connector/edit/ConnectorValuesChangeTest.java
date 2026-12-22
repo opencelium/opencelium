@@ -54,6 +54,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StoredConnectors;
 import io.opencelium.core.testsupport.TenantTasks;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.store.UserDocument;
@@ -451,6 +452,37 @@ class ConnectorValuesChangeTest {
 				.contains(SetupContext.DEFAULT_ADMIN_USERNAME)
 				.containsIgnoringCase("TLS"));
 		assertThat(output.getAll()).as("the log").doesNotContain(newApiKey);
+	}
+
+	/** The change turns off the TLS certificate check, so core writes the warning that names the owner. */
+	@Test
+	void changeValuesGivesNullInOwnerAndWritesTheTlsWarningWhenTheOwnerDoesNotExistAnyMore(CapturedOutput output)
+			throws JSONException {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String key = make(owner, Map.of("apiKey", secretValue(), "team", "blue"));
+		ObjectNode expected = (ObjectNode) JSON
+			.readTree(withValue(read(owner.sessionJwt(), key).body(), "team", "red"));
+		expected.putNull("owner");
+		expected.put("tlsCertificateCheck", false);
+		StoredConnectors.setMissingOwner(mongo, key);
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		String newApiKey = secretValue();
+		ObjectNode body = valuesBody("team", "red", "apiKey", newApiKey);
+		body.put("tlsCertificateCheck", false);
+
+		MvcTestResult change = ConnectorRequests.changeValues(mvc, admin, key, FIRST_ETAG, body.toString());
+
+		assertThat(change).as("the change of the tenant admin").hasStatusOk();
+		JSONAssert.assertEquals(expected.toString(), LoginRequests.bodyOf(change), JSONCompareMode.STRICT);
+		JSONAssert.assertEquals(expected.toString(), read(admin, key).body(), JSONCompareMode.STRICT);
+		assertThat(readSecret(secretIdOf(key, "apiKey"))).as("the value of the new secret").isEqualTo(newApiKey);
+		List<String> warnings = output.getAll().lines()
+			.filter(line -> line.contains(key) && line.contains(" WARN "))
+			.toList();
+		assertThat(warnings).as("the warnings with the connector key").singleElement()
+			.satisfies(line -> assertThat(line).contains("of the OpenCelium user (no longer a user)")
+				.contains(SetupContext.DEFAULT_ADMIN_USERNAME)
+				.doesNotContain(newApiKey));
 	}
 
 	@Test
