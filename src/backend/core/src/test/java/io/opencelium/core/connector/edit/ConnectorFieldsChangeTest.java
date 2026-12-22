@@ -409,6 +409,24 @@ class ConnectorFieldsChangeTest {
 		assertUnchanged(owner.sessionJwt(), key, before);
 	}
 
+	/** 2 header lines have the same meaning as a list in 1 line, and a list names no revision number. */
+	@Test
+	void changeFieldsGivesRevisionMismatchWhenTheRequestHasTheHeaderIfMatchTwoTimes() throws JSONException {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String key = make(owner, "Desk Prod");
+		Read before = read(owner.sessionJwt(), key);
+
+		MvcTestResult change = mvc.patch().uri(ConnectorRequests.PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.sessionJwt())
+			.header(HttpHeaders.IF_MATCH, FIRST_ETAG, SECOND_ETAG)
+			.contentType(ConnectorRequests.MERGE_PATCH_JSON)
+			.content(nameBody("Desk Test"))
+			.exchange();
+
+		LoginRequests.assertProblem(change, HttpStatus.PRECONDITION_FAILED, REVISION_MISMATCH_CODE);
+		JSONAssert.assertEquals(before.body(), read(owner.sessionJwt(), key).body(), JSONCompareMode.STRICT);
+	}
+
 	@Test
 	void changeFieldsGivesRevisionMismatchWhenTheIfMatchIsAnOldRevisionAndTheBodyHasAFieldOutsideTheChange()
 			throws JSONException {

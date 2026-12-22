@@ -77,7 +77,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 
 ### The build rules
 
-- **SS-09** Given a class that breaks a build rule, when the build runs, then the build must fail. The report names the rule and the class. The build rules are the 5 rules of section 6.9, with the 3 exceptions of that section. The new decision on the cryptography rule gives the limit of that rule.
+- **SS-09** Given a class that breaks a build rule, when the build runs, then the build must fail. The report names the rule and the class. The build rules are the 6 rules of section 6.9, with the 3 exceptions of that section. The new decision on the cryptography rule gives the limit of that rule.
 
 ## Out of scope
 - The effect of the broker connection on the transport, and the broker address of the workers. The AMQP transport feature gives them (decision 4). The first feature that dispatches an execution applies the detection rule of decision 4.

@@ -8,7 +8,8 @@ package io.opencelium.core.config;
 public sealed interface IfMatch {
 
 	/**
-	 * @param header the value of the header {@code If-Match}; {@code null} when the request has no such header
+	 * @param header the value of the header {@code If-Match}; {@code null} when the request has no such header. A request
+	 *               with 2 such headers gives 1 text with both, which names no revision number.
 	 * @return the revision number of the header, or the reason why the header names none
 	 */
 	static IfMatch of(String header) {
