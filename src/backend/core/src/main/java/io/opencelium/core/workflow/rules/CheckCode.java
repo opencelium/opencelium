@@ -32,7 +32,24 @@ public enum CheckCode {
 
 	/** A key starts with {@code $oc_} and is not the key of an expression. */
 	UNKNOWN_MARKER("unknown-marker", "A key that starts with " + ExpressionRules.MARKER_START + " can only be "
-			+ ExpressionRules.EXPRESSION + ", the key of an expression.");
+			+ ExpressionRules.EXPRESSION + ", the key of an expression."),
+
+	/** No entry of the order names the node. */
+	NODE_NOT_IN_ORDER("node-not-in-order", "The order has no entry for the node."),
+
+	/** An entry before this one names the same node. */
+	ALIAS_REPEATED("alias-repeated", "The order can name a node only 1 time, and an entry before this one names the"
+			+ " same node."),
+
+	/** The entry names no node of the workflow. Capital letters and small letters are different. */
+	ALIAS_UNKNOWN("alias-unknown", "The workflow has no node with this alias."),
+
+	/** The list holds entries below the last level of the order. */
+	ORDER_TOO_DEEP("order-too-deep", "The order can have at most " + OrderRules.MAX_LEVELS + " levels, and the entries"
+			+ " in this list are below the last one."),
+
+	/** An IF, a LOOP or a branch of a Parallel holds no node. */
+	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
 
 	private final String code;
 

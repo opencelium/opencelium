@@ -35,6 +35,13 @@ final class ValueRules {
 		};
 	}
 
+	/** The rule of a field that permits each list, also an empty one. It does not examine the elements. */
+	static void anyList(JsonPart value, Findings errors) {
+		if (!value.isList()) {
+			errors.add(value, CheckCode.WRONG_TYPE);
+		}
+	}
+
 	/** @return the rule of a field with a list, which the given rule then examines */
 	static BiConsumer<JsonPart, Findings> list(BiConsumer<JsonPart, Findings> rule) {
 		return (value, errors) -> {

@@ -1,6 +1,5 @@
 package io.opencelium.core.workflow.rules;
 
-import java.util.List;
 import java.util.Optional;
 
 import io.opencelium.core.workflow.shared.WorkflowBody;
@@ -9,10 +8,10 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
- * The rules of a workflow: the fields of its body, the fields of each node by the type of the node, and the limits of
- * its draft. The examination names each error of the body, so that 1 response gives all of them: an incorrect part
- * hides no error of another part. The 1 exception is a draft with too many levels, which has only that error, because
- * the other rules go through the levels with recursion.
+ * The rules of a workflow: the fields of its body, the fields of each node by the type of the node, the order of the
+ * nodes, and the limits of its draft. The examination names each error of the body, so that 1 response gives all of
+ * them: an incorrect part hides no error of another part. The 1 exception is a draft with too many levels, which has
+ * only that error, because the other rules go through the levels with recursion.
  */
 public final class WorkflowRules {
 
@@ -20,13 +19,15 @@ public final class WorkflowRules {
 
 	static final String NODES = "nodes";
 
+	static final String ORDER = "order";
+
 	private static final int NAME_MAX_LENGTH = 100;
 
 	private static final int DESCRIPTION_MAX_LENGTH = 1_000;
 
 	private static final FieldTable DRAFT_FIELDS = FieldTable.of(
 			necessary(NODES, ValueRules.object(WorkflowRules::nodes)),
-			necessary("order", ValueRules.list(DraftLimits::examine)),
+			necessary(ORDER, ValueRules.list(OrderRules::examine)),
 			optional("layout", ValueRules.object(DraftLimits::examine)));
 
 	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
@@ -44,9 +45,9 @@ public final class WorkflowRules {
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
 	 */
 	public static CheckResult examine(WorkflowBody body) {
-		Findings errors = new Findings();
-		BODY_FIELDS.examine(JsonPart.of(body), errors);
-		return new CheckResult(errors.toList(), List.of());
+		Findings findings = new Findings();
+		BODY_FIELDS.examine(JsonPart.of(body), findings);
+		return findings.toResult();
 	}
 
 	/** A text of 1 to {@value #NAME_MAX_LENGTH} characters without a control character. */

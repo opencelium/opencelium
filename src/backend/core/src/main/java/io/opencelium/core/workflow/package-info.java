@@ -9,8 +9,8 @@
  * <ul>
  * <li>{@code check}: no entry class for other parts. It reads the body of the request up to the size limit and gives
  * the errors and the warnings of the workflow as the response. It uses {@code rules}.</li>
- * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, and the limits of
- * its draft, each with its code.</li>
+ * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
+ * nodes, and of the limits of the draft, each with its code.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow with its size
  * limit, and the error responses. It uses no other part.

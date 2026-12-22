@@ -60,8 +60,9 @@ class WorkflowCheckController {
 	@PostMapping(PATH)
 	@Operation(summary = "Check a workflow",
 			description = "The body is a workflow, as an HTTP client sends it for a make. The response names each error"
-					+ " of its fields, of the fields of its nodes and of the limits of its draft. A workflow with"
-					+ " errors also gets the status code 200. Core saves nothing.",
+					+ " of its fields, of the fields of its nodes, of the order of its nodes and of the limits of its"
+					+ " draft. It also gives a warning for each if, each loop and each branch of a parallel without a"
+					+ " node. A workflow with errors also gets the status code 200. Core saves nothing.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -150,7 +151,8 @@ class WorkflowCheckController {
 	/**
 	 * The JSON form of 1 error or 1 warning. It never holds a value of the workflow.
 	 *
-	 * @param alias   the alias of the node; not in the JSON form for a part outside the nodes
+	 * @param alias   the alias of the node with the part, or of the node that the entry with the part names; not in the
+	 *                JSON form for each other part
 	 * @param path    the JSON Pointer of the incorrect part
 	 * @param code    the code
 	 * @param message the fixed message of the code
@@ -158,13 +160,16 @@ class WorkflowCheckController {
 	@Schema(name = "WorkflowFinding", description = "1 error or 1 warning of a workflow. It never holds a value of the"
 			+ " workflow.")
 	record Entry(
-			@Schema(description = "Only for a part of a node: the alias of the node.")
+			@Schema(description = "Only for a part of a node, and for an entry of the order that names a node of the"
+					+ " workflow: the alias of the node.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) String alias,
 			@Schema(description = "The JSON Pointer (RFC 6901) of the incorrect part in the body, for example"
 					+ " /draft/nodes/createCI_1/connector. For a missing field, the JSON Pointer that the field would"
 					+ " have.") String path,
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
-					+ " control-character, invalid-value, invalid-alias or unknown-marker.") String code,
+					+ " control-character, invalid-value, invalid-alias, unknown-marker, node-not-in-order,"
+					+ " alias-repeated, alias-unknown, order-too-deep or block-empty. The code block-empty is a"
+					+ " warning, and each other code is an error.") String code,
 			@Schema(description = "The fixed message of the code.") String message) {
 
 		static Entry of(Finding finding) {

@@ -42,21 +42,25 @@ record JsonPart(JsonPart parent, Object step, Object value) {
 
 	/** @return the parts of this object or of this list, in the order of the body; none for each other value */
 	Stream<JsonPart> children() {
-		return switch (value) {
-			case Map<?, ?> object -> object.entrySet()
-				.stream()
-				.map(entry -> new JsonPart(this, entry.getKey(), entry.getValue()));
-			case List<?> list -> IntStream.range(0, list.size()).mapToObj(i -> new JsonPart(this, i, list.get(i)));
-			case null, default -> Stream.empty();
-		};
+		return value instanceof Map<?, ?> object
+				? object.entrySet().stream().map(entry -> new JsonPart(this, entry.getKey(), entry.getValue()))
+				: elements();
+	}
+
+	/** @return the elements of this list, in the order of the body; none for each other value, also for an object */
+	Stream<JsonPart> elements() {
+		return value instanceof List<?> list
+				? IntStream.range(0, list.size()).mapToObj(i -> new JsonPart(this, i, list.get(i))) : Stream.empty();
+	}
+
+	/** @return the parts from the body to this value, without the body and with this value; none for the body itself */
+	List<JsonPart> path() {
+		return Stream.iterate(this, part -> part.parent != null, JsonPart::parent).toList().reversed();
 	}
 
 	/** @return the keys and the indexes from the body to this value; empty for the body itself */
 	List<String> steps() {
-		return Stream.iterate(this, part -> part.parent != null, JsonPart::parent)
-			.map(part -> String.valueOf(part.step))
-			.toList()
-			.reversed();
+		return path().stream().map(part -> String.valueOf(part.step)).toList();
 	}
 
 	/** Only the number of steps: a value can be a credential. */

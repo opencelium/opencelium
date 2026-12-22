@@ -9,14 +9,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFL-02. **Status:** done
 
 ## Task 2: feat(core): check the order of a workflow
-- **Criteria:** WFL-04
-- **Read:** plan: decision 1, Interfaces and contracts (the codes of the check); architecture: 6.1, decision 61
-- **Function:** The check endpoint compares `order` with the nodes and their types. It also gives a warning for an IF, a LOOP or a branch of a Parallel without a node.
-- **Tests:** OrderRulesTest (unit, `core.workflow.rules`); WorkflowCheckIntegrationTest (full application, `core.workflow.check`)
-- **Hand test:** 1. Send the example of the spec without the entry of `request_1` in `order`; expect an error for `request_1`. 2. Write `loop_1` 2 times in `order`; expect an error. 3. Rename `body` of `loop_1` to `then`; expect an error. 4. Send the example with 1 more LOOP and an empty `body`; expect no error and a warning for this LOOP.
-- **Size:** approximately 250 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WFL-04. **Status:** done
 
 ## Task 3: feat(core): make and read a workflow
 - **Criteria:** WFL-01, WFL-02 (the test of the save), WFL-03, WFL-09 (the test of the read)

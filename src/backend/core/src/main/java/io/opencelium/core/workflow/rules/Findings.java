@@ -4,12 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Collects the errors of 1 workflow, {@value #MAX_FINDINGS} or less, and ignores each error after that. It gives each
- * error the alias of its node and the JSON Pointer (RFC 6901) of its part.
+ * Collects the errors and the warnings of 1 workflow, {@value #MAX_FINDINGS} or less of each, and ignores each one
+ * after that. It gives each of them the alias of its node and the JSON Pointer (RFC 6901) of its part.
  * <p>
- * A body can have a few long keys around many small errors, and each JSON Pointer repeats these keys. So the collector
- * also stops when its JSON Pointers have more than {@value #MAX_PATH_CHARACTERS} characters together. Without this
- * limit, a body of a few MB could give a response of 1 GB.
+ * A body can have a few long keys around many small errors, and each JSON Pointer repeats these keys. So the result
+ * takes no more errors and warnings when their JSON Pointers have more than {@value #MAX_PATH_CHARACTERS} characters
+ * together. Without this limit, a body of a few MB could give a response of 1 GB. The errors come first, because only
+ * an error refuses a workflow: a warning never takes the space of an error.
  */
 final class Findings {
 
@@ -17,33 +18,64 @@ final class Findings {
 
 	static final int MAX_PATH_CHARACTERS = 1_000_000;
 
-	/** The number of steps from the body to a node: the draft, the nodes and the alias. */
+	/** The number of steps from the body to a node or to an entry of the order: the draft, its field, and 1 more. */
 	private static final int STEPS_OF_A_NODE = 3;
 
-	private final List<Finding> findings = new ArrayList<>();
+	private final List<Finding> errors = new ArrayList<>();
 
-	private int pathCharacters;
+	private final List<Finding> warnings = new ArrayList<>();
 
+	private int pathCharactersOfTheErrors;
+
+	/** Adds an error, which refuses the workflow. */
 	void add(JsonPart part, CheckCode code) {
-		if (findings.size() >= MAX_FINDINGS || pathCharacters > MAX_PATH_CHARACTERS) {
+		if (errors.size() >= MAX_FINDINGS || pathCharactersOfTheErrors > MAX_PATH_CHARACTERS) {
 			return;
 		}
-		List<String> steps = part.steps();
-		String path = pointer(steps);
-		findings.add(new Finding(aliasOf(steps), path, code));
-		pathCharacters += path.length();
+		Finding error = findingOf(part, code);
+		errors.add(error);
+		pathCharactersOfTheErrors += error.path().length();
 	}
 
-	/** @return the errors in the order in which the rules found them */
-	List<Finding> toList() {
-		return List.copyOf(findings);
+	/** Adds a warning, which does not refuse the workflow. */
+	void addWarning(JsonPart part, CheckCode code) {
+		if (warnings.size() < MAX_FINDINGS) {
+			warnings.add(findingOf(part, code));
+		}
 	}
 
-	/** @return the alias of the node that is or holds the part; {@code null} for a part outside the nodes */
-	private static String aliasOf(List<String> steps) {
-		boolean inANode = steps.size() >= STEPS_OF_A_NODE && steps.get(0).equals(WorkflowRules.DRAFT)
-				&& steps.get(1).equals(WorkflowRules.NODES);
-		return inANode ? steps.get(STEPS_OF_A_NODE - 1) : null;
+	/** @return the errors and the warnings, each in the order in which the rules found them */
+	CheckResult toResult() {
+		List<Finding> warningsWithSpace = new ArrayList<>();
+		int pathCharacters = pathCharactersOfTheErrors;
+		for (Finding warning : warnings) {
+			if (pathCharacters > MAX_PATH_CHARACTERS) {
+				break;
+			}
+			warningsWithSpace.add(warning);
+			pathCharacters += warning.path().length();
+		}
+		return new CheckResult(errors, warningsWithSpace);
+	}
+
+	private static Finding findingOf(JsonPart part, CheckCode code) {
+		return new Finding(aliasOf(part), pointer(part.steps()), code);
+	}
+
+	/**
+	 * @return the alias of the node that is or holds the part, or of the node that the entry of the part in the order
+	 * names; {@code null} for each other part, and for an entry that names no node of the workflow
+	 */
+	private static String aliasOf(JsonPart part) {
+		List<JsonPart> path = part.path();
+		if (path.size() < STEPS_OF_A_NODE || !WorkflowRules.DRAFT.equals(path.getFirst().step())) {
+			return null;
+		}
+		return switch (String.valueOf(path.get(1).step())) {
+			case WorkflowRules.NODES -> String.valueOf(path.get(STEPS_OF_A_NODE - 1).step());
+			case WorkflowRules.ORDER -> OrderRules.aliasOf(part, path.getFirst().at(WorkflowRules.NODES));
+			default -> null;
+		};
 	}
 
 	/** In a JSON Pointer, {@code ~} is {@code ~0} and {@code /} is {@code ~1}, so that a key stays 1 step. */
