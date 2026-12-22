@@ -2,12 +2,14 @@ package io.opencelium.core.secrets;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.HexFormat;
 
 import org.bson.Document;
 import org.bson.types.Binary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -23,11 +25,14 @@ import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.TenantTasks;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.util.Throwables.getStackTrace;
 
 /**
  * The secret storage keeps a secret of the installation as 1 ciphertext in the {@code secrets} collection, gives the
  * value back only through the provider, and deletes it. A secret of a tenant goes to the {@code tenant_secrets}
- * collection instead: the owner of the secret selects its collection.
+ * collection instead: the owner of the secret selects its collection. The read of a stored secret that lacks a field
+ * stops with an exception that holds no byte of the ciphertext, because a log line can show the exception.
  */
 @MongoIntegrationTest
 class MongoSecretStorageTest {
@@ -80,6 +85,21 @@ class MongoSecretStorageTest {
 		SecretReference reference = secrets.store(TenantId.SYSTEM, VALUE.getBytes(StandardCharsets.UTF_8));
 
 		assertThat(new String(secrets.read(reference), StandardCharsets.UTF_8)).isEqualTo(VALUE);
+	}
+
+	/** Spring Data writes the bytes of a document that it cannot read as hexadecimal numbers. */
+	@Test
+	void readStopsWithoutTheCiphertextInTheExceptionWhenTheStoredSecretLacksAField() {
+		SecretReference reference = secrets.store(TenantId.SYSTEM, VALUE.getBytes(StandardCharsets.UTF_8));
+		var stored = new Document("_id", reference.id());
+		byte[] ciphertext = mongo.getCollection("secrets").find(stored).first().get("ciphertext", Binary.class).getData();
+		mongo.getCollection("secrets").updateOne(stored, new Document("$unset", new Document("dekVersion", 1)));
+
+		assertThatExceptionOfType(MappingException.class).isThrownBy(() -> secrets.read(reference))
+			.withMessageContaining("SecretDocument")
+			.withNoCause()
+			.satisfies(failure -> assertThat(getStackTrace(failure))
+				.doesNotContain(HexFormat.of().formatHex(ciphertext)));
 	}
 
 	@Test
