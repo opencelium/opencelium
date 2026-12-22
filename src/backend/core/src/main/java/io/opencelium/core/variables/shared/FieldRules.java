@@ -1,13 +1,15 @@
 package io.opencelium.core.variables.shared;
 
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import io.opencelium.core.tenant.json.StoredJson;
 
 /**
  * The rules of the fields {@code name}, {@code value} and {@code description} of a global variable, applied to a value
- * as the JSON form of a body gives it. Each method adds 1 error to the list when the value breaks a rule.
+ * as the JSON form of a body gives it, and the rule that a global variable has no other field. Each method adds 1 error
+ * to the list for each field that breaks a rule.
  */
 public final class FieldRules {
 
@@ -24,6 +26,8 @@ public final class FieldRules {
 	public static final int VALUE_MAX_DIGITS = StoredJson.MAX_DIGITS;
 
 	public static final int DESCRIPTION_MAX_LENGTH = 1_000;
+
+	private static final Set<String> FIELDS = Set.of(NAME, VALUE, DESCRIPTION);
 
 	private static final Pattern NAME_FORM = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
 
@@ -58,7 +62,7 @@ public final class FieldRules {
 	 * Each JSON value, also {@code null}, in the limits of the database: 100 levels or less, where the value is the
 	 * first level and each object and each list in it is 1 more, only numbers that the database keeps as they are
 	 * (34 digits or less, and an exponent that changes no digit), no text and no key with half of a surrogate pair, and
-	 * no key with the character U+0000. So a read always gives the value of the make.
+	 * no key with the character U+0000. So a read always gives the value as the body gave it.
 	 *
 	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
 	 * @param errors the list that receives the error of a value that breaks a rule
@@ -89,6 +93,18 @@ public final class FieldRules {
 			return refuse(errors, DESCRIPTION, FieldProblem.WRONG_FORM);
 		}
 		return text;
+	}
+
+	/**
+	 * Each field of a body that a global variable does not have breaks this rule, also with a JSON {@code null}.
+	 *
+	 * @param fields the names of the fields of a body
+	 * @param errors the list that receives 1 error for each unknown field, in the order of the names
+	 */
+	public static void unknownFields(Set<String> fields, List<FieldError> errors) {
+		fields.stream()
+			.filter(field -> !FIELDS.contains(field))
+			.forEach(field -> errors.add(new FieldError(field, FieldProblem.UNKNOWN_FIELD)));
 	}
 
 	/** @return {@code null}, the result of a field that breaks a rule */

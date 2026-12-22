@@ -1,8 +1,11 @@
 package io.opencelium.core.variables.edit;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import io.opencelium.core.variables.shared.FieldError;
+import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.GlobalVariableView;
 
@@ -16,13 +19,27 @@ record ChangeBody(GlobalVariableBody body) {
 
 	/**
 	 * Examines the body against the rules of the fields, and puts the fields of the body into the fields of the global
-	 * variable before the change.
+	 * variable before the change. The rules are those of a make, so a JSON {@code null} for the name is a missing name,
+	 * because the name has no default, and for the description it removes the description.
 	 *
 	 * @param current the read form of the global variable before the change
-	 * @return the fields of the global variable after the change, or each field of the body that breaks a rule
+	 * @return the fields of the global variable after the change, or each field of the body that breaks a rule: first
+	 *         the fields of a global variable, then each other field in the order of the body
 	 */
 	Examined examine(GlobalVariableView current) {
-		throw new UnsupportedOperationException("The examination of the body of a change is not implemented.");
+		Map<String, Object> fields = body.fields();
+		List<FieldError> errors = new ArrayList<>();
+		String name = fields.containsKey(FieldRules.NAME) ? FieldRules.name(fields.get(FieldRules.NAME), errors)
+				: current.name();
+		Object value = current.value();
+		if (fields.containsKey(FieldRules.VALUE)) {
+			value = fields.get(FieldRules.VALUE);
+			FieldRules.value(value, errors);
+		}
+		String description = fields.containsKey(FieldRules.DESCRIPTION)
+				? FieldRules.description(fields.get(FieldRules.DESCRIPTION), errors) : current.description();
+		FieldRules.unknownFields(fields.keySet(), errors);
+		return errors.isEmpty() ? new Examined.Accepted(name, value, description) : new Examined.Refused(errors);
 	}
 
 	/** The result of the examination of the body of a change. */
@@ -37,6 +54,12 @@ record ChangeBody(GlobalVariableBody body) {
 		 */
 		record Accepted(String name, Object value, String description) implements Examined {
 
+			/** Without the fields: a log line can show the text of a record. */
+			@Override
+			public String toString() {
+				return "Accepted[]";
+			}
+
 		}
 
 		/**
@@ -45,6 +68,10 @@ record ChangeBody(GlobalVariableBody body) {
 		 * @param errors 1 error for each field that breaks a rule
 		 */
 		record Refused(List<FieldError> errors) implements Examined {
+
+			public Refused {
+				errors = List.copyOf(errors);
+			}
 
 		}
 

@@ -11,8 +11,8 @@ import io.opencelium.core.tenant.TenantDocument;
 /**
  * Creates the index of the collection of the global variables at startup; Spring Data's automatic index creation is
  * off. The names are unique in a tenant, not case-sensitive: the index holds the tenant and the name key, so the
- * database refuses a second global variable with the name of another one, also when 2 makes of the same name run at the
- * same time.
+ * database refuses a second global variable with the name of another one, also when 2 makes or changes to the same name
+ * run at the same time.
  */
 @Component
 class GlobalVariableIndexes implements InitializingBean {

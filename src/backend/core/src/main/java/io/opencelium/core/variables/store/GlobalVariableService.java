@@ -22,10 +22,11 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
+import io.opencelium.core.variables.shared.GlobalVariableFields;
 import io.opencelium.core.variables.shared.GlobalVariableView;
 
 /**
- * The global variables of a tenant: the make, the read and the delete of 1 global variable, and the list.
+ * The global variables of a tenant: the make, the read, the change and the delete of 1 global variable, and the list.
  * <p>
  * A make examines each field of the body, and only a body without an error reaches the database. The unique index of
  * the database decides if the name is in use, so that of 2 makes with the same name at the same time only 1 keeps its
@@ -41,10 +42,13 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
  * each entry, so that a list never shows a global variable that a read refuses. An entry leaves out a large value, so
  * that a list of many global variables stays small.
  * <p>
- * A delete examines the access level in the delete of the database itself, so an ACL entry that another request lowers
- * or removes at the same time never lets a delete pass.
+ * A change and a delete examine the access level in the write of the database itself, so an ACL entry that another
+ * request lowers or removes at the same time never lets one of them pass. The write of a change also examines the
+ * revision number that its caller read, so that of 2 changes of the same revision only 1 stays, and the unique index
+ * decides if the new name is in use.
  * <p>
- * The class and {@link #delete} are public because the part {@code edit} uses them.
+ * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
+ * them.
  */
 @Service
 public class GlobalVariableService {
@@ -122,9 +126,53 @@ public class GlobalVariableService {
 	 * @throws IllegalStateException when a stored ACL entry of the global variable is unreadable
 	 */
 	Optional<GlobalVariableView> read(UserPrincipal reader, String key) {
-		return variables.findWithAccessByKey(reader.userId(), key)
-			.flatMap(stored -> access.require(reader.userId(), ruleOf(stored), AccessLevel.VIEW)
-				.map(level -> viewOf(stored, usernameOf(stored.owner()), level)));
+		return readWithLevel(reader, key, AccessLevel.VIEW);
+	}
+
+	/**
+	 * Reads 1 global variable of the current tenant for a change, with the revision number that {@link #update} takes.
+	 *
+	 * @param sender the OpenCelium user who changes the global variable
+	 * @param key    the global variable key
+	 * @return the read form before the change; nothing when no global variable of the current tenant has the key and
+	 *         when the sender has no access level on it, so that the caller cannot tell the 2 cases apart
+	 * @throws ResourceAccessDeniedException without a key when the access level of the sender is below
+	 *                                       {@link AccessLevel#EDIT}
+	 * @throws IllegalStateException         when a stored ACL entry of the global variable is unreadable
+	 */
+	public Optional<GlobalVariableView> readForChange(UserPrincipal sender, String key) {
+		return readWithLevel(sender, key, AccessLevel.EDIT);
+	}
+
+	/**
+	 * Changes the name, the value and the description of the global variable, and nothing else of it, in 1 conditional
+	 * update: only when the access level of the sender on it contains {@link AccessLevel#EDIT} and the stored revision
+	 * number is the given one. The global variable gets the next revision number. When the update matches nothing, the
+	 * service reads the global variable again, so that the result tells a global variable that is gone or no longer open
+	 * to the sender from one with another revision number.
+	 *
+	 * @param sender   the OpenCelium user who changes the global variable
+	 * @param key      the global variable key
+	 * @param revision the revision number that the caller read
+	 * @param fields   the fields after the change
+	 * @return what the update did; core keeps nothing for each result other than {@link UpdateResult.Updated}
+	 * @throws ResourceAccessDeniedException without a key when the update matched nothing and the access level of the
+	 *                                       sender is below {@link AccessLevel#EDIT} now
+	 */
+	public UpdateResult update(UserPrincipal sender, String key, long revision, GlobalVariableFields fields) {
+		try {
+			Optional<GlobalVariableDocument> before = variables.updateWithAccessByKey(sender.userId(), key, revision,
+					fields);
+			if (before.isPresent()) {
+				return new UpdateResult.Updated(changedViewOf(before.get(), fields, sender));
+			}
+		}
+		catch (DuplicateKeyException inUse) {
+			return new UpdateResult.NameInUse();
+		}
+		// Throws when the access level of the sender dropped below edit after the read.
+		return readForChange(sender, key).isPresent() ? new UpdateResult.RevisionMismatch()
+				: new UpdateResult.NotFound();
 	}
 
 	/**
@@ -174,6 +222,23 @@ public class GlobalVariableService {
 		variables.findWithAccessByKey(sender.userId(), key)
 			.ifPresent(stored -> access.require(sender.userId(), ruleOf(stored), AccessLevel.DELETE));
 		return false;
+	}
+
+	private Optional<GlobalVariableView> readWithLevel(UserPrincipal reader, String key, AccessLevel needed) {
+		return variables.findWithAccessByKey(reader.userId(), key)
+			.flatMap(stored -> access.require(reader.userId(), ruleOf(stored), needed)
+				.map(level -> viewOf(stored, usernameOf(stored.owner()), level)));
+	}
+
+	/**
+	 * The read form after the update, from the document that the update replaced and the new fields. It needs no second
+	 * read, which could show a later change of another request.
+	 */
+	private GlobalVariableView changedViewOf(GlobalVariableDocument before, GlobalVariableFields fields,
+			UserPrincipal sender) {
+		AccessLevel level = access.levelOf(sender.userId(), ruleOf(before)).orElseThrow();
+		return new GlobalVariableView(before.id(), fields.name(), fields.value(), fields.description(),
+				usernameOf(before.owner()), level, before.revision() + 1);
 	}
 
 	/** The entries in the order of the names, with 1 query for the usernames of all owners. */

@@ -22,7 +22,7 @@ import io.opencelium.core.tenant.TenantDocument;
  *                    it holds no field for a JSON {@code null}
  * @param description the description, or {@code null}
  * @param acl         the ACL entries; none while only the owner has access
- * @param revision    the revision number: 1 at the make
+ * @param revision    the revision number: 1 at the make, and 1 more after each change
  */
 @Document(GlobalVariableDocument.COLLECTION)
 record GlobalVariableDocument(@Id String id, String tenantId, String owner, String name, String nameKey,
@@ -33,7 +33,15 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 
 	static final String ID = "_id";
 
+	static final String NAME = "name";
+
 	static final String NAME_KEY = "nameKey";
+
+	static final String VALUE = "value";
+
+	static final String DESCRIPTION = "description";
+
+	static final String REVISION = "revision";
 
 	GlobalVariableDocument {
 		acl = acl == null ? List.of() : List.copyOf(acl);

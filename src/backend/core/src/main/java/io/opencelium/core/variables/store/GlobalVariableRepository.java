@@ -4,11 +4,13 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.variables.shared.GlobalVariableFields;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -16,8 +18,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The collection of the global variables, limited to those of the current tenant: each operation goes through the
  * tenant-document access, so a global variable of another tenant looks like one that does not exist. The read of 1
  * global variable and the read of the list of an OpenCelium user carry a condition of the access control, so the value
- * of a global variable without an access level for the OpenCelium user never leaves the database. The delete carries
- * the condition with the access level that it needs.
+ * of a global variable without an access level for the OpenCelium user never leaves the database. The change and the
+ * delete carry the condition with the access level that each of them needs.
  */
 @Repository
 class GlobalVariableRepository {
@@ -71,6 +73,46 @@ class GlobalVariableRepository {
 	 */
 	List<GlobalVariableDocument> findAll() {
 		return documents.find(GlobalVariableDocument.class, new Criteria());
+	}
+
+	/**
+	 * Replaces the name, the name key, the value and the description, and adds 1 to the revision number, in 1
+	 * conditional update: only when the user has the access level {@link AccessLevel#EDIT} on the global variable and
+	 * its stored revision number is the given one. A value and a description that are {@code null} are removed, as a make
+	 * stores no field for them. The owner, the ACL entries and each other stored field stay. The unique index of the
+	 * tenant refuses the name key of another global variable, so a name in use needs no read before the write.
+	 *
+	 * @param userId   the ID of the OpenCelium user who changes
+	 * @param key      the global variable key
+	 * @param revision the revision number that the caller read; the global variable gets the next one
+	 * @param fields   the fields after the change
+	 * @return the global variable as it was before the update, when it matched the condition and now has the fields;
+	 *         nothing when no global variable of the current tenant has the key, the user has no access level of at least
+	 *         {@code edit} on it, or its stored revision number is not the given one
+	 * @throws org.springframework.dao.DuplicateKeyException when the global variable matches the condition and another
+	 *                                                       global variable of the tenant has the name key
+	 */
+	Optional<GlobalVariableDocument> updateWithAccessByKey(String userId, String key, long revision,
+			GlobalVariableFields fields) {
+		Update change = new Update().set(GlobalVariableDocument.NAME, fields.name())
+			.set(GlobalVariableDocument.NAME_KEY, GlobalVariableDocument.nameKeyOf(fields.name()))
+			.set(GlobalVariableDocument.REVISION, revision + 1);
+		setOrRemove(change, GlobalVariableDocument.VALUE, fields.value());
+		setOrRemove(change, GlobalVariableDocument.DESCRIPTION, fields.description());
+		return documents.findAndModify(GlobalVariableDocument.class,
+				new Criteria().andOperator(where(GlobalVariableDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.EDIT),
+						where(GlobalVariableDocument.REVISION).is(revision)),
+				change);
+	}
+
+	private static void setOrRemove(Update change, String field, Object value) {
+		if (value == null) {
+			change.unset(field);
+		}
+		else {
+			change.set(field, value);
+		}
 	}
 
 	/**
