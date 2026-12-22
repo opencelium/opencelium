@@ -8,3 +8,5 @@
 - The preparation is bounded. LOOP iterations are prepared in windows, only when necessary, not all 50,000 at the start.
 - Visibility: each promise and node carries the execution ID and the node ID into logs and events. The node state (`prepared`, `waiting-on`, `running`, `done`, `failed`) can be examined. This supplies the live WebSocket stream.
 - Testability: engine tests must be able to complete promises in controlled orders, also in the worst orders. The executor and the clock are always injected.
+
+*(The order of the nodes, from which the engine makes the promise graph, is in decision 61. An entry of the order also waits for the entry before it.)*

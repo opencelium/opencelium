@@ -34,7 +34,7 @@ This document tells how the OpenCelium backend is made and why. It gives the tar
 
 ## 1. Introduction
 
-OpenCelium is a platform for API integration and workflow automation, similar to n8n. Users add **invokers**, configure **connectors**, and make **workflows**. A workflow gets data from one API, changes the data, and sends the data to another API. A workflow has 2 flow operators: **IF** for decisions and **LOOP** to do the same steps for each item of a collection. The terms are in the [glossary](#8-glossary).
+OpenCelium is a platform for API integration and workflow automation, similar to n8n. Users add **invokers**, configure **connectors**, and make **workflows**. A workflow gets data from one API, changes the data, and sends the data to another API. A workflow has 3 flow operators. **IF** is for decisions, and **LOOP** does the same steps for each item of a collection. **Parallel** is for branches that execute at the same time. The terms are in the [glossary](#8-glossary).
 
 ## 2. Solution strategy
 
@@ -62,7 +62,7 @@ The architecture keeps these 2 workloads apart. All other structure comes from t
 flowchart TB
     core["core<br/>Spring Boot application<br/>oc-app.jar, port 9090"]
     worker["worker<br/>Spring Boot application<br/>oc-worker.jar, port 9091"]
-    execution["execution<br/>library: engine, nodes, IF, LOOP"]
+    execution["execution<br/>library: engine, nodes, IF, LOOP, Parallel"]
     common["common<br/>library: workflow model, contracts, DTOs"]
     core --> execution
     worker --> execution
@@ -73,7 +73,7 @@ Dependencies point only down. No module depends on `core` or on `worker`. A bloc
 
 | Module | Type | Function |
 |---|---|---|
-| `common` | Library (plain jar) | The shared vocabulary: the workflow model (workflows, nodes, edges) and the invoker and connector descriptors. Also the access-control model (access levels, ACL entries) and the DTOs that core and the workers exchange (execution requests and results). The module has almost no framework dependencies, on purpose. See [3.2](#32-level-2-common). |
+| `common` | Library (plain jar) | The shared vocabulary: the workflow model (the nodes of a workflow and their order) and the invoker and connector descriptors. Also the access-control model (access levels, ACL entries) and the DTOs that core and the workers exchange (execution requests and results). The module has almost no framework dependencies, on purpose. See [3.2](#32-level-2-common). |
 | `execution` | Library (plain jar) | The workflow execution engine, built on promise-based dataflow (decision 8). The module is not an application. Its beans are under `io.opencelium.execution`. The application that embeds the engine scans this package. See [3.3](#33-level-2-execution). |
 | `core` | Spring Boot application, `oc-app.jar`, port 9090 | The management application. Only core uses MongoDB: with one static connection in `self-host` mode, and through the tenant catalog in `cloud` mode (decision 11). See [3.4](#34-level-2-core). |
 | `worker` | Spring Boot application, `oc-worker.jar`, port 9091 | An engine host without state, fully isolated. The worker has no MongoDB access and no persistent state. Local log files are a temporary spool. The only purpose of the worker is to add execution capacity. See [3.5](#35-level-2-worker). |
@@ -86,7 +86,7 @@ The module `common` holds contracts only, with almost no framework dependencies.
 
 | Block | Responsibility | Package |
 |---|---|---|
-| **Workflow model** | The node and edge model, and the node types, with Wait-for-Human. | `common.workflow` |
+| **Workflow model** | The nodes of a workflow by alias, their order as nested lists, and the node types, with Wait-for-Human. The model holds no edge (decision 61). | `common.workflow` |
 | **Descriptors** | The invoker and connector descriptors. The invoker descriptor is the invoker model, with 1 type for each term of the invoker format (decision 37). | `common.invoker`, `common.connector` |
 | **Invoker format** | The description of the invoker format gives each element, each attribute, each type, and each fixed list. The XSD file and the JSON schema of the format come from it (decision 37). | `common.invoker` |
 | **Access-control model** | The access levels View, Execute, Edit, Delete and Admin, with their order. The subject of an ACL entry, and the ACL entry. The access level that the owner and the ACL entries of a resource give to 1 OpenCelium user (decisions 7, 41). | `common.acl` |
@@ -101,9 +101,9 @@ The module `execution` is the engine library. It is identical in the 2 applicati
 
 | Block | Responsibility | Package |
 |---|---|---|
-| **DAG Scheduler** | Data and control dependencies decide the order. Independent nodes and loop iterations execute at the same time. A limit applies for each external system. Writes to the same connector stay in order, if the branch is not marked as parallel-safe. | `execution.engine` |
-| **Workflow Executor** | The promise graph: prepare and execute (decision 8). It executes the nodes and the IF and LOOP operators. | `execution.engine` |
-| **Node types** | Connector operation, raw request, IF, LOOP, and wait. | `execution.node` |
+| **DAG Scheduler** | The order of a workflow and its references give the dependencies between the nodes (decision 61). The branches of a Parallel node execute at the same time, and the rounds of a LOOP can execute as parallel batches. A limit applies for each external system. Writes to the same connector stay in order, if the branch is not marked as parallel-safe. | `execution.engine` |
+| **Workflow Executor** | It makes the promise graph from the order and the references of a workflow (decision 61), with the phases prepare and execute (decision 8). It executes the nodes and the IF, LOOP and Parallel operators. | `execution.engine` |
+| **Node types** | Connector operation, raw request, IF, LOOP, Parallel, and wait. | `execution.node` |
 | **State machine** | The execution states, the checkpoints, and the graph reconstruction (decision 12). | `execution.state` |
 | **Debugger** | Debug sessions, breakpoints, pause and continue. | `execution.debug` |
 | **Request Builder** | It evaluates the OCEL expressions and builds the request. HTTP(S) through Spring RestClient is the first protocol. The design permits other protocols. It gives the address of a request URL, without a secret (decision 50). It makes the prepared request of 1 operation from the values of a connector (decision 49). It puts the value of each step item into the request (decision 53). | `execution.request` |
@@ -226,21 +226,22 @@ The rules (decision 4):
 
 The terms are in the [glossary](#8-glossary). The project keeps the OpenCelium vocabulary on purpose. The domain terms carry team knowledge. Only the legacy code is not permitted (decision 6).
 
-**Node types.** A workflow has 4 types of nodes:
+**Node types.** A workflow has 5 types of nodes (decision 61):
 
 - **Connector-operation node**: one operation of a configured connector.
 - **Raw request node**: a request without an invoker and without a connector. The user specifies the target, the headers, and the body directly. HTTP(S) is the first protocol. The design permits other protocols as plug-ins.
 - **IF node**: a decision. The data goes to one branch or to the other branch.
-- **LOOP node**: the same steps for each item of a collection. The iterations can execute as parallel batches.
+- **LOOP node**: the same steps for each item of a collection. The rounds can execute as parallel batches.
+- **Parallel node**: 2 or more branches that execute at the same time.
 
-A fifth type, the **Wait-for-Human node**, stops the execution until a person answers (decision 12).
+A sixth type, the **Wait-for-Human node**, stops the execution until a person answers (decision 12).
 
-**Workflow graph rules.** A workflow is a true DAG, not a chain:
+**Workflow graph rules.** An OpenCelium user builds a workflow as an order of nodes with nested lists, without edges (decision 61). The engine makes a true DAG, not a chain, from the order and the references:
 
-- **One or more start nodes.** A workflow can have more than one entry point. All start nodes become active when the workflow starts. In the promise model, a start node is a node whose input promises are complete at the start.
-- **Fan-out and parallel paths.** The output of one node can go to more than one branch. The branches execute at the same time. Example: data from one API goes to 4 different APIs at the same time. Branches can come together in one end node. This is an AND-join: the end node waits for all branches. Branches can also go to their own ends without a join.
+- **One or more start nodes.** A workflow starts at the first entry of its order. A Parallel node as the first entry gives more than one start node. All start nodes become active when the workflow starts. In the promise model, a start node is a node whose input promises are complete at the start.
+- **Fan-out and parallel paths.** The branches of a Parallel node execute at the same time. Example: data from one API goes to 4 different APIs at the same time. The entry after the Parallel node is the AND-join: it waits for all branches. A Parallel node without an entry after it has no join, and each branch goes to its own end.
 - **More than one connector.** The nodes of one workflow can belong to different connectors. The engine limits the parallel requests for each external system. Thus parallel execution does not overload one target API.
-- **Parallel LOOP.** The iterations of a LOOP can execute as parallel batches. The degree of parallelism is a setting of each LOOP node, with safe defaults. The limit for each external system also applies.
+- **Parallel LOOP.** The rounds of a LOOP can execute as parallel batches. The degree of parallelism is a setting of each LOOP node, with safe defaults. The limit for each external system also applies.
 - **Raw request node.** The node has its own target, headers, and body, with OCEL templates. It does not depend on an invoker or on a connector. HTTP(S) is the first protocol. The Request Builder permits other protocols.
 
 ### 6.2 Transport SPI and events
@@ -557,6 +558,8 @@ Each decision has its own file in the folder [`decisions/`](decisions/). For a n
 | 58 | [A field of an item of a list setting can hold a list of sub-items. Each sub-item has text fields with fixed names](decisions/058-field-item-list-setting-can-hold.md) |
 | 59 | [With role mapping, the login strategy calculates the roles of a login from the groups, and the user feature writes them. An admin cannot change the roles of a mapped OpenCelium user, and the user feature declares the contract for this check](decisions/059-role-mapping-login-strategy-calculates-roles.md) |
 | 60 | [The delete of an OpenCelium user moves its resources to a new owner through 1 contract of the user feature. The first write of a delete puts a delete mark on the user document](decisions/060-delete-opencelium-user-moves-resources-new.md) |
+| 61 | [A workflow keeps its nodes by alias and their order as nested lists, without edges. The engine makes the promise graph from the order and the references](decisions/061-workflow-keeps-nodes-alias-order-nested.md) |
+| 62 | [The check of a workflow examines Execute on the connector of each new node and each changed node. The check reads the invoker of that connector without an access level on the invoker](decisions/062-check-workflow-examines-execute-connector-node.md) |
 
 ### Open decisions
 
@@ -567,7 +570,7 @@ These decisions are open on purpose. The first feature that needs one closes it:
 - **Job message contract:** the codec interface. JSON first. Protobuf is a possible transport codec, but not the domain model.
 - **Payload encryption and key distribution:** the worker-side key material for encrypted job payloads (preferred option: a separate transport key, see decision 14).
 - **Idempotent job consumption** under at-least-once delivery.
-- **Credential safety of the raw request node:** refer to the secret storage through OCEL instead of plaintext tokens in headers. A raw node has no connector, so it has no connector ACL to use.
+- **Credential safety of the raw request node:** refer to the secret storage through OCEL instead of plaintext tokens in headers. A raw node has no connector, so it has no connector ACL to use. A save refuses a clear-text credential in the URL and in 3 headers of a node, and it examines no other place (decision 62). A reference passes that check, and no decision says that a Global Param can hold a secret (decision 13). The read of a workflow shows each value of a node, also to a new owner after a move (decision 60).
 - **Default parallelism for each LOOP.**
 - **Database-user model for tenants:** one scoped user for each tenant, or one core login for each cluster. The decision changes the pool sizes and the catalog schema (decision 11).
 - **The error response that no feature writes.** Examples: a request to an unknown path, and an error that no feature handles (decision 19). The OpenAPI document does not show such a response (decision 43).
@@ -588,9 +591,9 @@ These decisions are open on purpose. The first feature that needs one closes it:
 |---|---|
 | **Invoker** | The description of an external API: the operations that the API offers. It is the node-type descriptor. |
 | **Connector** | An invoker that is connected to one installation of that API: an endpoint and credentials. Users configure connectors. |
-| **Workflow** | The executable graph of nodes with the IF and LOOP operators. It replaces the OC 5.x term *Connection*. The old integration of 2 connectors is one special case of a workflow. |
+| **Workflow** | The nodes that the engine executes, with their order and the IF, LOOP and Parallel operators. The engine makes a graph from them (decision 61). It replaces the OC 5.x term *Connection*. The old integration of 2 connectors is one special case of a workflow. |
 | **Node** | One step in a workflow. See [6.1 Domain model](#61-domain-model). |
-| **Edge** | A line between 2 nodes in the graph. An edge is not a *Connection* in the legacy sense. |
+| **Edge** | A dependency between 2 nodes in the graph that the engine makes. A workflow holds no edge (decision 61). An edge is not a *Connection* in the legacy sense. |
 | **Deployment shape** | **Monolith**: `oc-app.jar` alone, with the `local` transport. **Distributed**: `oc-app.jar` and N × `oc-worker.jar`, with a broker. Core finds the shape at runtime (decision 4). No configuration value sets it. |
 | **Deployment mode** | `self-host`: one tenant, the default. `cloud`: many tenants behind the Service Portal (decision 11). The mode is a bootstrap value in the yml file. Each shape can operate in each mode. |
 | **Tenant** | One customer whose data is kept apart from the data of all other customers. A self-hosted installation has exactly one tenant. |
