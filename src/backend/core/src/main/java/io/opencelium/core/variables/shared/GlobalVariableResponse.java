@@ -1,5 +1,6 @@
 package io.opencelium.core.variables.shared;
 
+import java.util.List;
 import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -13,8 +14,10 @@ import org.springframework.http.ResponseEntity;
  *
  * @param key         the global variable key
  * @param name        the name
- * @param value       the value, a JSON value
+ * @param value       the value, a JSON value, or the mask for a secret global variable
  * @param description the description, or {@code null}
+ * @param secret      {@code true} for a secret global variable
+ * @param addresses   the addresses of the secret, or {@code null} for a global variable that is not secret
  * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
  * @param access      the access level of the OpenCelium user who reads, in lower case
  */
@@ -23,9 +26,15 @@ import org.springframework.http.ResponseEntity;
 		+ " field with null.")
 public record GlobalVariableResponse(@Schema(description = "The global variable key.") String key,
 		@Schema(description = "The name.") String name,
-		@Schema(description = "The value, any JSON value. A number has each digit that the make or the change gave.")
+		@Schema(description = "The value, any JSON value. A number has each digit that the make or the change gave. The"
+				+ " value of a secret global variable is always " + FieldRules.SECRET_MASK + ".")
 		Object value,
 		@Schema(description = "The description, or null.") String description,
+		@Schema(description = "True for a secret global variable: core keeps its value encrypted, and no response shows"
+				+ " it.") boolean secret,
+		@Schema(description = "The addresses that a request can send the secret to, each 1 time as scheme://host:port,"
+				+ " with the port also when it is the default port, for example https://chat.example.com:443. Null for"
+				+ " a global variable that is not secret.") List<String> addresses,
 		@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
 		String owner,
 		@Schema(description = "The access level of the OpenCelium user who reads: view, execute, edit, delete or"
@@ -42,10 +51,14 @@ public record GlobalVariableResponse(@Schema(description = "The global variable 
 		return ResponseEntity.status(status)
 			.eTag("\"" + variable.revision() + "\"")
 			.body(new GlobalVariableResponse(variable.key(), variable.name(), variable.value(), variable.description(),
-					variable.owner(), variable.access().name().toLowerCase(Locale.ROOT)));
+					variable.secret(), variable.addresses(), variable.owner(),
+					variable.access().name().toLowerCase(Locale.ROOT)));
 	}
 
-	/** Without the name, the value, the description and the owner: Spring writes the body of a response to the log. */
+	/**
+	 * Without the name, the value, the description, the addresses and the owner: Spring writes the body of a response to
+	 * the log.
+	 */
 	@Override
 	public String toString() {
 		return "GlobalVariableResponse[key=" + key + ", access=" + access + "]";

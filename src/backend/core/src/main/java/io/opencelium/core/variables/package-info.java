@@ -11,13 +11,15 @@
  * <ul>
  * <li>{@code store}: the make, the read, the list, the write of a change and the delete, the stored global variables
  * with their index, and the access level that each operation needs. The document keeps the value in the stored form of
- * the name {@code tenant::json}.</li>
+ * the name {@code tenant::json}. The value of a secret global variable is 1 secret of the tenant, and the document keeps
+ * only its secret ID.</li>
  * <li>{@code edit}: the change with the order of its checks, and the endpoints of the change and of the delete. It uses
  * {@code store}.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the reader of the JSON body of a request with its size limit, the
  * rules of the fields of a global variable, the read form and the error responses. It uses no part, and it takes the
- * rules of a number and of a text that the database keeps from the name {@code tenant::json}.
+ * rules of a number and of a text that the database keeps from the name {@code tenant::json}, and the form of an address
+ * from the module {@code execution}, which gives the address of the URL of a request.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

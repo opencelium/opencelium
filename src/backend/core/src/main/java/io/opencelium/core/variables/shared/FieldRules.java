@@ -1,15 +1,17 @@
 package io.opencelium.core.variables.shared;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
 import io.opencelium.core.tenant.json.StoredJson;
 
 /**
- * The rules of the fields {@code name}, {@code value} and {@code description} of a global variable, applied to a value
- * as the JSON form of a body gives it, and the rule that a global variable has no other field. Each method adds 1 error
- * to the list for each field that breaks a rule.
+ * The rules of the fields {@code name}, {@code value}, {@code description} and {@code secret} of a global variable,
+ * applied to a value as the JSON form of a body gives it, and the rule that a global variable has only these fields and
+ * {@code addresses}, whose rules are in {@link AddressRules}. Each method adds 1 error to the list for each field that
+ * breaks a rule.
  */
 public final class FieldRules {
 
@@ -19,6 +21,13 @@ public final class FieldRules {
 
 	public static final String DESCRIPTION = "description";
 
+	public static final String SECRET = "secret";
+
+	public static final String ADDRESSES = "addresses";
+
+	/** The text that each response shows in place of the value of a secret global variable. No secret has this text. */
+	public static final String SECRET_MASK = "****";
+
 	public static final int NAME_MAX_LENGTH = 100;
 
 	public static final int VALUE_MAX_LEVELS = ValueLimits.MAX_LEVELS;
@@ -27,7 +36,7 @@ public final class FieldRules {
 
 	public static final int DESCRIPTION_MAX_LENGTH = 1_000;
 
-	private static final Set<String> FIELDS = Set.of(NAME, VALUE, DESCRIPTION);
+	private static final Set<String> FIELDS = Set.of(NAME, VALUE, DESCRIPTION, SECRET, ADDRESSES);
 
 	private static final Pattern NAME_FORM = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
 
@@ -72,6 +81,33 @@ public final class FieldRules {
 	}
 
 	/**
+	 * The rule of the value for the kind of the global variable. The value of a global variable that is not secret has the
+	 * rule of {@link #value(Object, List)}. The value of a secret one is a text of 1 character or more without half of a
+	 * surrogate pair, which the UTF-8 bytes of the secret cannot keep, and it is not {@value #SECRET_MASK}.
+	 *
+	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
+	 * @param secret {@code true} for a secret global variable
+	 * @param errors the list that receives the error of a value that breaks a rule
+	 */
+	public static void value(Object value, boolean secret, List<FieldError> errors) {
+		if (!secret) {
+			value(value, errors);
+		}
+		else if (!(value instanceof String text)) {
+			refuse(errors, VALUE, FieldProblem.WRONG_TYPE);
+		}
+		else if (text.isEmpty()) {
+			refuse(errors, VALUE, FieldProblem.OUTSIDE_LIMITS);
+		}
+		else if (text.equals(SECRET_MASK)) {
+			refuse(errors, VALUE, FieldProblem.MASK_VALUE);
+		}
+		else if (!StoredJson.keepsText(text)) {
+			refuse(errors, VALUE, FieldProblem.WRONG_FORM);
+		}
+	}
+
+	/**
 	 * A text of at most 1,000 characters without half of a surrogate pair, which the database cannot keep; a character
 	 * is a Unicode code point. A JSON {@code null} is no description.
 	 *
@@ -93,6 +129,25 @@ public final class FieldRules {
 			return refuse(errors, DESCRIPTION, FieldProblem.WRONG_FORM);
 		}
 		return text;
+	}
+
+	/**
+	 * A boolean: {@code true} for a secret global variable. A JSON {@code null} gives the default {@code false}.
+	 *
+	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
+	 * @param errors the list that receives the error of a value that breaks a rule
+	 * @return if the global variable is secret; nothing when the value breaks a rule, because core then does not know
+	 *         which rules the value and the addresses have
+	 */
+	public static Optional<Boolean> secret(Object value, List<FieldError> errors) {
+		return switch (value) {
+			case null -> Optional.of(false);
+			case Boolean secret -> Optional.of(secret);
+			default -> {
+				refuse(errors, SECRET, FieldProblem.WRONG_TYPE);
+				yield Optional.empty();
+			}
+		};
 	}
 
 	/**

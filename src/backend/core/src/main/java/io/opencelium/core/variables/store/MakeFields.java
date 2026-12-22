@@ -3,7 +3,9 @@ package io.opencelium.core.variables.store;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
+import io.opencelium.core.variables.shared.AddressRules;
 import io.opencelium.core.variables.shared.FieldError;
 import io.opencelium.core.variables.shared.FieldProblem;
 import io.opencelium.core.variables.shared.FieldRules;
@@ -16,30 +18,43 @@ import io.opencelium.core.variables.shared.GlobalVariableBody;
  * @param errors      1 error for each field that breaks a rule: first the fields of a global variable, then the fields
  *                    that a global variable does not have, in the order of the body
  * @param name        the name
- * @param value       the value, a JSON value; {@code null} for a JSON {@code null}
+ * @param value       the value, a JSON value; {@code null} for a JSON {@code null}. For a secret global variable, the
+ *                    text of the new secret
  * @param description the description; {@code null} when the body gives none
+ * @param secret      {@code true} for a secret global variable
+ * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
+ *                    {@code null} for a global variable that is not secret
  */
-record MakeFields(List<FieldError> errors, String name, Object value, String description) {
+record MakeFields(List<FieldError> errors, String name, Object value, String description, boolean secret,
+		List<String> addresses) {
 
 	MakeFields {
 		errors = List.copyOf(errors);
 	}
 
-	/** A value that is {@code null} is a correct value, so only a body without the field has no value. */
+	/**
+	 * The field {@code secret} selects the rules of the value and of the addresses, so an incorrect {@code secret} leaves
+	 * these 2 fields without an examination. A value that is {@code null} can be a correct value, so only a body without
+	 * the field has no value.
+	 */
 	static MakeFields examine(GlobalVariableBody body) {
 		Map<String, Object> fields = body.fields();
 		List<FieldError> errors = new ArrayList<>();
 		String name = FieldRules.name(fields.get(FieldRules.NAME), errors);
+		Optional<Boolean> secret = FieldRules.secret(fields.get(FieldRules.SECRET), errors);
 		Object value = fields.get(FieldRules.VALUE);
 		if (fields.containsKey(FieldRules.VALUE)) {
-			FieldRules.value(value, errors);
+			secret.ifPresent(isSecret -> FieldRules.value(value, isSecret, errors));
 		}
 		else {
 			errors.add(new FieldError(FieldRules.VALUE, FieldProblem.MISSING_FIELD));
 		}
 		String description = FieldRules.description(fields.get(FieldRules.DESCRIPTION), errors);
+		List<String> addresses = secret
+			.map(isSecret -> AddressRules.addresses(fields.get(FieldRules.ADDRESSES), isSecret, errors))
+			.orElse(null);
 		FieldRules.unknownFields(fields.keySet(), errors);
-		return new MakeFields(errors, name, value, description);
+		return new MakeFields(errors, name, value, description, secret.orElse(false), addresses);
 	}
 
 	/** Only the number of errors: a log line can show the text of a record. */

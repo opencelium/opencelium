@@ -35,6 +35,7 @@ import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
+import io.opencelium.core.variables.shared.AddressRules;
 import io.opencelium.core.variables.shared.BodyReader;
 import io.opencelium.core.variables.shared.BodyResult;
 import io.opencelium.core.variables.shared.FieldRules;
@@ -80,10 +81,11 @@ class GlobalVariableController {
 	@PostMapping(PATH)
 	@Operation(summary = "Make a global variable",
 			description = "Makes a global variable with a name and a value. The OpenCelium user is its owner, and only"
-					+ " the owner and the tenant admin have access to it. The response is the read form of the new"
-					+ " global variable, with the revision number 1 in the header ETag. A request that breaks a rule keeps"
-					+ " nothing. A sender that was deleted after its login gets the answer to a request without a valid"
-					+ " token.",
+					+ " the owner and the tenant admin have access to it. With secret as true, core keeps the value"
+					+ " encrypted, and each response shows " + FieldRules.SECRET_MASK + " in its place. The response is"
+					+ " the read form of the new global variable, with the revision number 1 in the header ETag. A"
+					+ " request that breaks a rule keeps nothing. A sender that was deleted after its login gets the"
+					+ " answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The global variable, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -94,9 +96,10 @@ class GlobalVariableController {
 					schema = @Schema(implementation = GlobalVariableResponse.class)))
 	@ApiResponse(responseCode = "400", description = "invalid-global-variable: a field of the body breaks a rule. The"
 			+ " field errors names each such field with a problem code: unknown-field, missing-field, wrong-type,"
-			+ " outside-limits, control-character or wrong-form. invalid-global-variable-body: the body is not exactly 1"
-			+ " JSON object, or an object in it has the same key 2 times, or it is above a limit of the JSON reader, for"
-			+ " example " + BodyReader.MAX_PARSER_LEVELS + " levels.",
+			+ " outside-limits, control-character, wrong-form, mask-value or not-permitted."
+			+ " invalid-global-variable-body: the body is not exactly 1 JSON object, or an object in it has the same key"
+			+ " 2 times, or it is above a limit of the JSON reader, for example " + BodyReader.MAX_PARSER_LEVELS
+			+ " levels.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, GlobalVariableErrors.class })))
 	@ApiResponse(responseCode = "409", description = "global-variable-name-in-use: a global variable of the tenant has"
@@ -129,6 +132,7 @@ class GlobalVariableController {
 	@Operation(summary = "Read a global variable",
 			description = "Gives the read form of the global variable to each OpenCelium user with the access level view or"
 					+ " higher on it: as the owner, through an ACL entry, or through the permission rule tenant admin."
+					+ " The value of a secret global variable is " + FieldRules.SECRET_MASK + " for each access level."
 					+ " The header ETag is the revision number of the global variable, for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the global variable. The header ETag is its"
 			+ " revision number.",
@@ -194,6 +198,8 @@ class GlobalVariableController {
 	 * @param value       the JSON text of the value, which goes into the entry as it is; {@code null} for an entry
 	 *                    without the field
 	 * @param description the description, or {@code null}
+	 * @param secret      {@code true} for a secret global variable
+	 * @param addresses   the addresses of the secret, or {@code null} for a global variable that is not secret
 	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
 	 * @param access      the access level of the OpenCelium user who lists, in lower case
 	 */
@@ -205,19 +211,27 @@ class GlobalVariableController {
 			@JsonRawValue @JsonInclude(JsonInclude.Include.NON_NULL)
 			@Schema(description = "The value, any JSON value, also null. The field is missing when the JSON text of the"
 					+ " value has more than " + GlobalVariableService.LISTED_VALUE_MAX_BYTES + " bytes in UTF-8, without"
-					+ " spaces between its parts. The read of the global variable gives each value.") Object value,
+					+ " spaces between its parts. The read of the global variable gives each value. The value of a secret"
+					+ " global variable is always " + FieldRules.SECRET_MASK + ".") Object value,
 			@Schema(description = "The description, or null.") String description,
+			@Schema(description = "True for a secret global variable: core keeps its value encrypted, and no response"
+					+ " shows it.") boolean secret,
+			@Schema(description = "The addresses that a request can send the secret to, each 1 time as"
+					+ " scheme://host:port. Null for a global variable that is not secret.") List<String> addresses,
 			@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
 			String owner,
 			@Schema(description = "The access level of the OpenCelium user who lists: view, execute, edit, delete or"
 					+ " admin.") String access) {
 
 		static ListItem of(GlobalVariableListItem item) {
-			return new ListItem(item.key(), item.name(), item.valueJson(), item.description(), item.owner(),
-					item.access().name().toLowerCase(Locale.ROOT));
+			return new ListItem(item.key(), item.name(), item.valueJson(), item.description(), item.secret(),
+					item.addresses(), item.owner(), item.access().name().toLowerCase(Locale.ROOT));
 		}
 
-		/** Without the name, the value, the description and the owner: Spring writes a response body to the log. */
+		/**
+		 * Without the name, the value, the description, the addresses and the owner: Spring writes a response body to
+		 * the log.
+		 */
 		@Override
 		public String toString() {
 			return "ListItem[key=" + key + ", access=" + access + "]";
@@ -232,6 +246,8 @@ class GlobalVariableController {
 	 * @param name        the name
 	 * @param value       the value
 	 * @param description the description
+	 * @param secret      {@code true} for a secret global variable
+	 * @param addresses   the addresses of the secret
 	 */
 	@Schema(name = "GlobalVariableMake", description = "The body of the make of a global variable. The body has no other"
 			+ " field.")
@@ -241,11 +257,22 @@ class GlobalVariableController {
 			@Schema(description = "The value, any JSON value, also null. It has " + FieldRules.VALUE_MAX_LEVELS
 					+ " levels or less. A number has " + FieldRules.VALUE_MAX_DIGITS + " digits or less and an exponent"
 					+ " that the database keeps without a change of the digits: core refuses 1E+6144. A text and a"
-					+ " key have no half of a surrogate pair, and a key does not hold the character U+0000.",
+					+ " key have no half of a surrogate pair, and a key does not hold the character U+0000. The value of"
+					+ " a secret global variable is a text of 1 character or more, but not " + FieldRules.SECRET_MASK
+					+ ".",
 					requiredMode = Schema.RequiredMode.REQUIRED) Object value,
 			@Schema(description = "A text of " + FieldRules.DESCRIPTION_MAX_LENGTH + " characters or less without half"
 					+ " of a surrogate pair, or null.")
-			String description) {
+			String description,
+			@Schema(description = "True for a secret global variable. Without the field, and with null, the global"
+					+ " variable is not secret.") Boolean secret,
+			@ArraySchema(minItems = 1, maxItems = AddressRules.MAX_ADDRESSES,
+					arraySchema = @Schema(description = "The addresses that a request can send the secret to. They are"
+							+ " necessary for a secret global variable, and not permitted for another one, which can have"
+							+ " null. An address is only the scheme http or https, a host and, optionally, a port, for"
+							+ " example https://chat.example.com. Without a port, the default port of the scheme"
+							+ " applies."))
+			List<String> addresses) {
 
 	}
 

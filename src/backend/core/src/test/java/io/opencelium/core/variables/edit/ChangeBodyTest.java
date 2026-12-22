@@ -178,12 +178,12 @@ class ChangeBodyTest {
 	/** The read form of a global variable that is not secret. */
 	private static GlobalVariableView aView(String key, String name, Object value, String description, String owner,
 			AccessLevel access, long revision) {
-		return new GlobalVariableView(key, name, value, description, owner, access, revision);
+		return new GlobalVariableView(key, name, value, description, false, null, owner, access, revision);
 	}
 
 	/** The examined fields of a global variable that is not secret. */
 	private static Examined.Accepted accepted(String name, Object value, String description) {
-		return new Examined.Accepted(name, value, description);
+		return new Examined.Accepted(name, value, description, false, null);
 	}
 
 	private static Examined examine(Map<String, Object> fields) {

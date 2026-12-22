@@ -286,6 +286,23 @@ class SecretChangeTest {
 	}
 
 	/**
+	 * A client that sends the text of its read back with only {@code secret} changed gives the mask as the value. Core
+	 * must not replace the secret with that text.
+	 */
+	@ParameterizedTest(name = "secret as {0}")
+	@ValueSource(strings = { "false", "null" })
+	void changeNamesTheValueAndKeepsTheSecretWhenTheBodySetsSecretToFalseWithTheMaskAsTheValue(String secretJson) {
+		LoggedInUser owner = logInAMember();
+		SecretVariable variable = makeASecret(owner, ADDRESS);
+		Snapshot before = snapshotOf(variable);
+
+		MvcTestResult change = change(owner, variable, "{ \"secret\": " + secretJson + ", \"value\": \"****\" }");
+
+		assertRefusedOnlyFor(change, "value", "mask-value");
+		assertUnchanged(variable, before);
+	}
+
+	/**
 	 * The new value is an object, which only a global variable that is not secret can have. Without {@code secret},
 	 * {@code null} is the default of the addresses, so the last body can give it.
 	 */

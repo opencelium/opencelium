@@ -13,8 +13,8 @@ public enum FieldProblem {
 	WRONG_TYPE("wrong-type"),
 
 	/**
-	 * The value is outside the limits of the field: a length, the levels, or the digits or the exponent of a number that
-	 * the database does not keep as it is.
+	 * The value is outside the limits of the field: a length, the number of the addresses, the levels, or the digits or
+	 * the exponent of a number that the database does not keep as it is.
 	 */
 	OUTSIDE_LIMITS("outside-limits"),
 
@@ -25,7 +25,16 @@ public enum FieldProblem {
 	 * The text does not have the form of the field, or a text or a key has half of a surrogate pair, which the database
 	 * does not keep.
 	 */
-	WRONG_FORM("wrong-form");
+	WRONG_FORM("wrong-form"),
+
+	/**
+	 * The value of a secret is the mask that a response shows in its place. It comes from a read that the OpenCelium user
+	 * sends back, so core does not take it as the new secret.
+	 */
+	MASK_VALUE("mask-value"),
+
+	/** The global variable is not secret, and only a secret one can have the field with a value. */
+	NOT_PERMITTED("not-permitted");
 
 	private final String code;
 

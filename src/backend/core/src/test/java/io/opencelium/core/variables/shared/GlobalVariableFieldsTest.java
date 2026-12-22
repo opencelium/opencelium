@@ -70,7 +70,7 @@ class GlobalVariableFieldsTest {
 
 	/** The fields of a global variable that is not secret. */
 	private static GlobalVariableFields fieldsOf(String name, Object value, String description) {
-		return new GlobalVariableFields(name, value, description);
+		return new GlobalVariableFields(name, value, description, false, null);
 	}
 
 }
