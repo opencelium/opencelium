@@ -19,7 +19,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. As B, make a connector with a protected value; as C, make a connector with the same name. 2. As the admin, delete B with `newOwner` C. 3. As C, list the connectors; expect the moved connector with the name and `_2`. 4. As C, change a public value without the kept credential; expect the kept-credential refusal. 5. Change it with the kept credential, then change a value without it; expect 200 each time.
 - **Size:** approximately 250 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): refuse a deleted sender at a request that keeps data
 - **Criteria:** USD-09

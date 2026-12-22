@@ -33,6 +33,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <p>
  * A stored value of an item that the invoker no longer has, or that is private now, is no kept credential: the body
  * cannot name it.
+ * <p>
+ * A change whose body gives each kept credential again ends the move mark of a connector that moved to a new owner. A
+ * body that leaves out 1 kept credential does not end it, also when the change changes no value. Each body gives each
+ * kept credential of a connector that has none.
  */
 class KeptCredentialTest {
 
@@ -349,6 +353,63 @@ class KeptCredentialTest {
 				Map.of("url", "https://desk.example.org", "team", "red"), NOT_OWNER, TLS_TURNED_OFF);
 
 		assertThat(missing).as("the kept credentials that the body does not give").isEmpty();
+	}
+
+	@Test
+	void givesEachKeptCredentialIsTrueWhenTheBodyGivesEachOneAsATextOrAsNull() {
+		boolean given = KeptCredential.givesEachKeptCredential(ITEMS, STORED,
+				body("team", "red", "apiKey", secretValue(), "$secret", null));
+
+		assertThat(given).as("the body gives each kept credential").isTrue();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("bodiesThatLeaveOutAKeptCredential")
+	void givesEachKeptCredentialIsFalseWhenTheBodyLeavesOutAKeptCredential(String form, List<InvokerItem> items,
+			Map<String, Object> body) {
+		boolean given = KeptCredential.givesEachKeptCredential(items, STORED, body);
+
+		assertThat(given).as("the body gives each kept credential").isFalse();
+	}
+
+	/**
+	 * With {@link #ITEMS}, the kept credentials are {@code apiKey} and {@code $secret}. The last 2 bodies leave out only
+	 * the item that the invoker changed: the stored text of {@code team}, which was public and is protected now, and the
+	 * secret of {@code $secret}, which was protected and is public now.
+	 */
+	static Stream<Arguments> bodiesThatLeaveOutAKeptCredential() {
+		return Stream.of(arguments("an empty body", ITEMS, body()),
+				arguments("a public value as it is stored", ITEMS, body("team", "blue")),
+				arguments("a new public value", ITEMS, body("team", "red")),
+				arguments("only a text for the required kept credential", ITEMS, body("apiKey", secretValue())),
+				arguments("only null for the optional kept credential", ITEMS, body("$secret", null)),
+				arguments("no value for the stored text of an item that is protected now",
+						List.of(URL, API_KEY, LABEL, protectedNow(TEAM), VERSION, SECRET, AUTHORIZATION),
+						body("apiKey", secretValue(), "$secret", secretValue())),
+				arguments("no value for the secret of an item that is public now",
+						List.of(URL, API_KEY, LABEL, TEAM, VERSION, publicNow(SECRET), AUTHORIZATION),
+						body("team", "red", "apiKey", secretValue())));
+	}
+
+	/** The invoker has no item {@code oldToken} now, and it marks {@code $secret} as private. */
+	@Test
+	void givesEachKeptCredentialIsTrueWhenTheOtherSecretsAreOfItemsThatTheInvokerNoLongerHasOrThatArePrivateNow() {
+		List<InvokerItem> items = List.of(URL, API_KEY, LABEL, TEAM, VERSION, privateNow(SECRET), AUTHORIZATION);
+		StoredValues stored = new StoredValues(TEXTS, Set.of("apiKey", "$secret", "oldToken"));
+
+		boolean given = KeptCredential.givesEachKeptCredential(items, stored, body("apiKey", secretValue()));
+
+		assertThat(given).as("the body gives each kept credential").isTrue();
+	}
+
+	/** The body gives the first protected value of the connector. */
+	@Test
+	void givesEachKeptCredentialIsTrueWhenTheConnectorHasNoKeptCredential() {
+		StoredValues stored = new StoredValues(TEXTS, Set.of());
+
+		boolean given = KeptCredential.givesEachKeptCredential(ITEMS, stored, body("apiKey", secretValue()));
+
+		assertThat(given).as("the body gives each kept credential").isTrue();
 	}
 
 	/**

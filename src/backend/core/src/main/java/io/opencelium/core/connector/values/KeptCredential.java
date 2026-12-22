@@ -76,4 +76,18 @@ final class KeptCredential {
 			.toList();
 	}
 
+	/**
+	 * Tells whether the body of a change gives each kept credential again. Such a change ends the move mark of a
+	 * connector that moved to a new owner: from then on, its owner gives no kept credential again.
+	 *
+	 * @param items  the items that the invoker has now
+	 * @param stored the values that core keeps for the connector before the change
+	 * @param body   the values of the body by item name; a text and {@code null} both give an item again
+	 * @return {@code true} when the body names each kept credential, also when the connector has none; {@code false}
+	 *         when the body leaves out 1 or more, also when the change changes no value
+	 */
+	static boolean givesEachKeptCredential(List<InvokerItem> items, StoredValues stored, Map<String, ?> body) {
+		throw new UnsupportedOperationException();
+	}
+
 }
