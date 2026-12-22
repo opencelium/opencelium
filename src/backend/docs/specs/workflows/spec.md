@@ -4,7 +4,7 @@
 As an OpenCelium user, I want to make, read, change and delete my workflows, so that I can connect my systems.
 
 ## Context
-The invoker is only the start point of a node, so a workflow can send other data. But a workflow with a wrong reference or a broken order cannot run, so core refuses it. Sections 3.4, 6.1, 6.3 and 6.7 of the architecture document apply.
+An invoker only helps an OpenCelium user to fill a node. A workflow with a wrong reference or a broken order cannot run, so core refuses it. Sections 3.4, 6.1, 6.3 and 6.7 of the architecture document apply.
 
 ## Scope
 Each endpoint uses only the workflows of the current tenant (decision 15). A session JWT is sufficient, but the make needs the role `MEMBER` or `ADMIN`.
@@ -29,12 +29,14 @@ A **save** is a make or a change. The make and `PUT` have this body:
     "nodes": {
       "getTickets_1": {
         "type": "operation", "name": "Get tickets", "connector": "6f1c2a", "operation": "getTickets",
-        "request": { "query": { "state": "new" } }
+        "method": "GET", "url": "{url}/tickets",
+        "request": { "query": { "state": "new" }, "header": { "Authorization": "{token}" } }
       },
       "loop_1": { "type": "loop", "items": "{#getTickets_1.rs.body.$.result[*]}", "concurrency": 10 },
       "if_1": { "type": "if", "condition": "{#loop_1.item.$.state} == 'open'" },
       "createCI_1": {
         "type": "operation", "connector": "8b20d4", "operation": "createConfigItem",
+        "method": "POST", "url": "{url}/objects",
         "request": {
           "body": {
             "Title": "Ticket {#loop_1.item.$.id}",
@@ -44,8 +46,9 @@ A **save** is a make or a change. The make and `PUT` have this body:
       },
       "parallel_1": { "type": "parallel" },
       "updateTicket_1": {
-        "type": "operation", "connector": "6f1c2a", "operation": "updateTicket",
-        "request": { "path": { "ticketId": "{#loop_1.item.$.id}" }, "body": { "CI": "{#createCI_1.rs.body.$.id}" } }
+        "type": "operation", "name": "Close ticket", "connector": "6f1c2a", "operation": "updateTicket",
+        "method": "POST", "url": "{url}/tickets/:ticketId/close",
+        "request": { "path": { "ticketId": "{#loop_1.item.$.id}" }, "header": { "Authorization": "{token}" }, "body": { "CI": "{#createCI_1.rs.body.$.id}" } }
       },
       "request_1": {
         "type": "request", "method": "POST", "url": "https://chat.example.com/channels/:channel",
@@ -75,13 +78,15 @@ A **save** is a make or a change. The make and `PUT` have this body:
 
 | `type` | Fields | Fields in `order` |
 |---|---|---|
-| `operation` | `connector` (its key), `operation` (its ID), optional `request` | None |
+| `operation` | `connector` (its key), the fields of `request`, optional `operation` (the ID of an operation of the invoker) | None |
 | `request` | `method`, `url` (`http`, `https` or a reference at the start), optional `protocol` (only `http`), `contentType` (default `application/json`) and `request` | None |
 | `if` | `condition` | `then`, `else` |
 | `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
 | `parallel` | None | `branches`, 2 or more |
 
-A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text can hold references, and a placeholder in it is only text.
+A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text can hold references. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
+
+A draft has 100 levels or less. A number has 34 digits or less. A key does not hold the character U+0000.
 
 An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. Core examines only the references of an expression.
 
@@ -104,21 +109,17 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 1. A field is unknown, missing or incorrect.
 2. `order` breaks its rules or does not agree with the node types.
 3. A reference has a wrong form, an unknown node or a wrong reader.
-4. In a `request` node, `url` and `request.path` have different `:name` parts. Or a query name is a reference or occurs 2 times.
-5. A node has a clear-text credential: a username in `url`, or a header `Authorization`, `Proxy-Authorization` or `Cookie` without a reference.
+4. `url` and `request.path` have different `:name` parts. Or a query name is a reference or occurs 2 times.
+5. A node has a clear-text credential: a username in `url`, or a header `Authorization`, `Proxy-Authorization` or `Cookie` without a reference. In an `operation` node, a placeholder also passes, with each name.
 6. `request.header` has `Content-Type`.
 7. A new or changed node has an unknown connector, or the sender has no `execute` on it.
-8. A new or changed node has an operation that its invoker does not have.
-9. A new or changed node replaces a value that the invoker fills from a `protected` or `private` item, for example `Authorization: {token}`.
 
-Core gives errors 8 and 9 and warnings 1 and 2 only with `execute` on the connector, also without an access level on the invoker.
+Core compares no node with an invoker. Thus the type of a value, a field of a body and the value of `operation` give no error and no warning.
 
 **The warnings.** Core keeps the workflow with a warning in these cases:
 
-1. `request` does not agree with the invoker: a part is unknown, or a required part has no value.
-2. A reference reads a field that the invoker does not describe.
-3. A node without a change has error 7, 8 or 9. A node has a change when a field other than `name` differs from the stored node of its alias.
-4. An IF, a LOOP or a branch of a Parallel holds no node.
+1. A node without a change has error 7. A node has a change when a field other than `name` differs from the stored node of its alias.
+2. An IF, a LOOP or a branch of a Parallel holds no node.
 
 Core keeps the nodes and the order as built, and adds no default value.
 
@@ -126,19 +127,20 @@ Core keeps the nodes and the order as built, and adds no default value.
 
 ```json
 { "code": "...", "warnings": [], "errors": [
-  { "alias": "createCI_1", "path": "/draft/nodes/createCI_1/operation", "code": "...", "message": "..." } ] }
+  { "alias": "createCI_1", "path": "/draft/nodes/createCI_1/connector", "code": "...", "message": "..." } ] }
 ```
 
+- A response has 100 errors or less and 100 warnings or less.
 - A make gets 201 and a change gets 200, with the read form and the header `ETag`.
 - A read gives `key`, `name`, `description`, `owner`, `draft` and the `warnings` for the sender at that time. The list follows the connector list (connectors spec), without `invoker`.
 - The check endpoint takes the body of a make and gives `errors` and `warnings`. With a `key`, it compares the nodes with that workflow.
-- A workflow name in use gets 409. A workflow larger than 5 MB gets 413 (assumption).
+- A workflow name in use gets 409. A workflow larger than 5 MB (assumption), or too large for the database, gets 413.
 - No application log line holds a value of a node.
 
 **The change.** A change follows decision 40 with the header `If-Match`.
 
 - `PUT` and the make ignore `key`, `owner` and `warnings`.
-- `PATCH` takes a JSON Patch (RFC 6902) with `add`, `remove`, `replace`, `move` and `test`, on `/name`, `/description` and `/draft`. Core applies all operations or none, and then examines the full workflow. A failed patch operation gets 409. Another operation, `path` or `from` gets 400.
+- `PATCH` takes a JSON Patch (RFC 6902) with `add`, `remove`, `replace`, `move` and `test`, on `/name`, `/description` and `/draft`. It has 1,000 operations or less. Core applies all operations or none, and then examines the full workflow. A failed patch operation gets 409. More operations, or another operation, `path` or `from`, get 400.
 
 **The access.** Only the owner and the tenant admin have access (decision 41). A delete examines no `If-Match`. Decision 60 gives the move to a new owner, with the name rule of the users-delete spec, and the response to a deleted sender.
 
@@ -154,9 +156,9 @@ Core keeps the nodes and the order as built, and adds no default value.
 - **WFL-02** Given a workflow with 2 errors, when an OpenCelium user saves it, then the response must name the 2 errors.
   1. The status code is 400, and core keeps nothing.
   2. The check endpoint gives the same errors with 200.
-- **WFL-03** Given a request that differs from its invoker, when the owner saves it, then core must keep it.
+- **WFL-03** Given a node that differs from its invoker, when the owner saves it, then core must keep it.
   1. A read gives the same nodes, order and layout.
-  2. `warnings` names each difference.
+  2. The response has no error and no warning for the difference.
 
 ### The errors
 
@@ -167,9 +169,9 @@ Core keeps the nodes and the order as built, and adds no default value.
   1. An unknown alias and another branch give an error.
   2. `item` outside its LOOP gives an error.
   3. A wrong number of round selectors gives an error.
-- **WFL-06** Given a new node with an unknown connector or operation, when the owner saves, then core must refuse the workflow.
+- **WFL-06** Given a new node with an unknown connector, when the owner saves, then core must refuse the workflow.
   1. A connector without `execute` gives only the same error.
-  2. A replaced or clear-text credential gives an error.
+  2. A clear-text credential gives an error.
   3. A node without a change gives a warning.
 
 ### The change, the delete and the access
@@ -194,11 +196,9 @@ Core keeps the nodes and the order as built, and adds no default value.
 - The screens of the frontend, and the workflows of an earlier OpenCelium version.
 
 ## Decisions that apply
-Decisions 3, 7, 8, 13, 15, 18, 19, 22, 23, 37, 38, 40, 41, 43, 44, 46, 48, 50, 55, 56 and 60.
+Decisions 3, 7, 8, 13, 15, 18, 19, 22, 23, 37, 38, 40, 41, 43, 48, 50, 55, 56, 60, 61 and 62.
 
 Error 5 closes a part of the open decision "Credential safety of the raw request node".
-
-New decisions are necessary for the stored form of a workflow and for the access of the check. The architect agent drafts them.
 
 ## Open questions
 1. How does a `request` node get a credential? Assumption until the answer comes: only through a reference (assumption).
