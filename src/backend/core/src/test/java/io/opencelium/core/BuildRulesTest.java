@@ -25,15 +25,20 @@ import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.domain.JavaParameter;
 import com.tngtech.archunit.core.domain.JavaParameterizedType;
 import com.tngtech.archunit.core.domain.JavaType;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.AbstractClassesTransformer;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ClassesTransformer;
+import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.EvaluationResult;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.core.BulkOperations;
@@ -49,6 +54,11 @@ import org.springframework.data.mongodb.core.convert.ReferenceResolver;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.RepositoryDefinition;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import io.opencelium.core.secrets.keys.DekAccess;
 import io.opencelium.core.secrets.keys.DekWrapper;
@@ -62,10 +72,11 @@ import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyP
 import static com.tngtech.archunit.lang.conditions.ArchConditions.haveNameMatching;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.all;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The 5 build rules of core: each rule passes on the classes of core, and fails on a sample class that breaks it; the
+ * The 6 build rules of core: each rule passes on the classes of core, and fails on a sample class that breaks it; the
  * report of a failure names the rule and the class. The samples are in the test package {@code io.opencelium.buildrules}
  * and not in the package of the code that they break: in {@code io.opencelium.core}, the repository scan of Spring
  * Boot would make a bean of the sample repository interface in each full-application test.
@@ -298,6 +309,14 @@ class BuildRulesTest {
 		.orShould()
 		.beAnnotatedWith(RepositoryDefinition.class)
 		.as("Tenant documents only through the tenant-document access");
+
+	/**
+	 * Rule 6: an endpoint method takes each header of the request by its name. Spring writes each argument of the method
+	 * to the log at the level TRACE. An argument with all headers, or an entity with the full request, holds the session
+	 * JWT of the header {@code Authorization}. No method takes that header or the header {@code Cookie} by its name.
+	 */
+	static final ArchRule EACH_HEADER_BY_ITS_NAME = noMethods().should(takeAllHeadersOrACredential())
+		.as("Each request header by its name");
 
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfCoreIsImported() {
@@ -534,6 +553,86 @@ class BuildRulesTest {
 	@Test
 	void tenantDocumentsOnlyThroughTheAccessPassesWhenAClassMakesAnIndex() {
 		TENANT_DOCUMENTS_ONLY_THROUGH_THE_ACCESS.check(sample(SAMPLES + "IndexSample"));
+	}
+
+	@Test
+	void eachHeaderByItsNamePassesWhenTheCodeOfCoreIsImported() {
+		EACH_HEADER_BY_ITS_NAME.check(CORE);
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAnEndpointTakesAllHeaders() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "AllHeadersSample");
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAnEndpointTakesAMapOfTheHeaders() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "HeaderMapSample");
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAnArgumentWithAllHeadersHasAName() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "NamedAllHeadersSample");
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAMapOfTheHeadersHasAName() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "NamedHeaderMapSample");
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAnEndpointTakesAHeaderWithACredential() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "CredentialHeaderSample");
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAnEndpointTakesTheCookies() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "CookieHeaderSample");
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAMethodBeforeAnEndpointTakesTheFullRequest() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "ModelAttributeEntitySample");
+	}
+
+	@Test
+	void eachHeaderByItsNameFailsWhenAnEndpointTakesTheFullRequest() {
+		assertFails(EACH_HEADER_BY_ITS_NAME, SAMPLES + "RequestEntitySample");
+	}
+
+	@Test
+	void eachHeaderByItsNamePassesWhenAnEndpointNamesItsHeaders() {
+		EACH_HEADER_BY_ITS_NAME.check(sample(SAMPLES + "NamedHeaderSample"));
+	}
+
+	/**
+	 * The type of a parameter with {@code @RequestHeader} decides, and not its name: Spring gives a map and
+	 * {@code HttpHeaders} all headers, also when the annotation has a name.
+	 */
+	private static ArchCondition<JavaMethod> takeAllHeadersOrACredential() {
+		return new ArchCondition<>("take all headers of the request or a header with a credential") {
+
+			@Override
+			public void check(JavaMethod method, ConditionEvents events) {
+				for (JavaParameter parameter : method.getParameters()) {
+					JavaClass type = parameter.getRawType();
+					boolean headers = parameter.tryGetAnnotationOfType(RequestHeader.class)
+						.map(header -> type.isAssignableTo(Map.class) || type.isAssignableTo(HttpHeaders.class)
+								|| isCredentialHeader(header.name()) || isCredentialHeader(header.value()))
+						.orElse(false);
+					boolean fullRequest = type.isAssignableTo(HttpEntity.class)
+							&& (method.isMetaAnnotatedWith(RequestMapping.class)
+									|| method.isMetaAnnotatedWith(ModelAttribute.class));
+					events.add(new SimpleConditionEvent(method, headers || fullRequest,
+							parameter.getDescription() + " of " + method.getFullName()));
+				}
+			}
+
+		};
+	}
+
+	private static boolean isCredentialHeader(String name) {
+		return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name) || HttpHeaders.COOKIE.equalsIgnoreCase(name);
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

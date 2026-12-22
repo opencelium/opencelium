@@ -493,6 +493,24 @@ class InvokerPartChangeIntegrationTest {
 			.isEqualTo("The change of client 1.");
 	}
 
+	/** 2 header lines have the same meaning as a list in 1 line, and a list names no revision number. */
+	@Test
+	void patchGivesRevisionMismatchWhenTheRequestHasTheHeaderIfMatchTwoTimes() throws JSONException {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
+
+		MvcTestResult change = mvc.patch().uri(InvokerRequests.PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + owner.sessionJwt())
+			.header(HttpHeaders.IF_MATCH, read.etag(), "\"2\"")
+			.contentType(InvokerRequests.MERGE_PATCH_JSON)
+			.content("{\"name\": \"Desk\"}")
+			.exchange();
+
+		LoginRequests.assertProblem(change, HttpStatus.PRECONDITION_FAILED, "revision-mismatch");
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
 	/**
 	 * A change of the full invoker comes after the read. Core examines the revision number before the body, so the body
 	 * error does not show.
