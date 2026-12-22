@@ -13,7 +13,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Log in and keep the session JWT. 2. Send the example of the spec to `POST /api/workflows/check`; expect no error. 3. Remove `url` from a node and add an unknown field to another node; send it again. 4. Expect 200 with 2 errors, each with its alias and its path. 5. Write 1 alias 2 times in `nodes`; expect 400.
 - **Size:** approximately 900 lines; above 700 lines, the reviewer decides. The model, the JSON reader, the errors and the rules have no use without the check endpoint.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): check the order of a workflow
 - **Criteria:** WFL-04

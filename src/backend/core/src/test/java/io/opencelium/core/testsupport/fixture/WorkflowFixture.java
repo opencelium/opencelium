@@ -1,0 +1,138 @@
+package io.opencelium.core.testsupport.fixture;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The bodies of a workflow for a test: a workflow with each node type, and a workflow with the nodes that a test
+ * gives. A body is a JSON tree, so that a test adds, changes or removes a part before it sends the body with
+ * {@code toString()}.
+ */
+public final class WorkflowFixture {
+
+	/** Keeps each digit of a number, so that a test can give a number that core refuses. */
+	private static final JsonMapper JSON = JsonMapper.builder()
+		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+		.build();
+
+	private static final String EACH_NODE_TYPE = """
+			{
+			  "name": "Sync tickets to CMDB",
+			  "description": "Makes a CI for each open ticket.",
+			  "draft": {
+			    "nodes": {
+			      "getTickets_1": {
+			        "type": "operation", "name": "Get tickets", "connector": "6f1c2a", "operation": "getTickets",
+			        "method": "GET", "url": "{url}/tickets",
+			        "request": { "query": { "state": "new" }, "header": { "Authorization": "{token}" } }
+			      },
+			      "loop_1": { "type": "loop", "items": "{#getTickets_1.rs.body.$.result[*]}", "concurrency": 10 },
+			      "if_1": { "type": "if", "condition": "{#loop_1.item.$.state} == 'open'" },
+			      "createCI_1": {
+			        "type": "operation", "connector": "8b20d4", "operation": "createConfigItem",
+			        "method": "POST", "url": "{url}/objects",
+			        "request": {
+			          "body": {
+			            "Title": "Ticket {#loop_1.item.$.id}",
+			            "Email": { "$oc_expr": "{#loop_1.item.$.email} orElse 'none'" }
+			          }
+			        }
+			      },
+			      "parallel_1": { "type": "parallel" },
+			      "updateTicket_1": {
+			        "type": "operation", "name": "Close ticket", "connector": "6f1c2a", "operation": "updateTicket",
+			        "method": "POST", "url": "{url}/tickets/:ticketId/close",
+			        "request": { "path": { "ticketId": "{#loop_1.item.$.id}" }, "header": { "Authorization": "{token}" },
+			          "body": { "CI": "{#createCI_1.rs.body.$.id}" } }
+			      },
+			      "request_1": {
+			        "type": "request", "method": "POST", "url": "https://chat.example.com/channels/:channel",
+			        "request": { "path": { "channel": "support" }, "body": { "text": "CI {#createCI_1.rs.body.$.id}" } }
+			      }
+			    },
+			    "order": [
+			      { "alias": "getTickets_1" },
+			      { "alias": "loop_1", "body": [
+			        { "alias": "if_1",
+			          "then": [
+			            { "alias": "createCI_1" },
+			            { "alias": "parallel_1",
+			              "branches": [ [ { "alias": "updateTicket_1" } ], [ { "alias": "request_1" } ] ] }
+			          ],
+			          "else": [] }
+			      ] }
+			    ],
+			    "layout": { "getTickets_1": { "x": 80, "y": 120 } }
+			  }
+			}
+			""";
+
+	private static final String FILL = "FILL";
+
+	private WorkflowFixture() {
+	}
+
+	/**
+	 * A correct workflow with each node type in a nested order, and with references, placeholders, an expression and a
+	 * layout.
+	 */
+	public static ObjectNode withEachNodeType() {
+		return (ObjectNode) JSON.readTree(EACH_NODE_TYPE);
+	}
+
+	/** A workflow with 1 node, as {@link #withNodes} makes it. */
+	public static ObjectNode withNode(String alias, String node) {
+		return withNodes(Map.of(alias, node));
+	}
+
+	/**
+	 * A workflow with a name, the nodes, and an order that names each node 1 time at the top level, with the lists
+	 * that the type of the node has in the order. The lists hold no node.
+	 *
+	 * @param nodes the JSON text of each node, by alias; it can break each rule of a node
+	 */
+	public static ObjectNode withNodes(Map<String, String> nodes) {
+		ObjectNode workflow = JSON.createObjectNode();
+		workflow.put("name", "Sync tickets");
+		ObjectNode draft = workflow.putObject("draft");
+		ObjectNode byAlias = draft.putObject("nodes");
+		ArrayNode order = draft.putArray("order");
+		nodes.forEach((alias, text) -> {
+			JsonNode node = JSON.readTree(text);
+			byAlias.set(alias, node);
+			ObjectNode entry = order.addObject().put("alias", alias);
+			switch (node.path("type").asString("")) {
+				case "if" -> {
+					entry.putArray("then");
+					entry.putArray("else");
+				}
+				case "loop" -> entry.putArray("body");
+				case "parallel" -> {
+					ArrayNode branches = entry.putArray("branches");
+					branches.addArray();
+					branches.addArray();
+				}
+				default -> {
+				}
+			}
+		});
+		return workflow;
+	}
+
+	/** A correct workflow whose JSON text has exactly the number of bytes: a long text in the body of 1 request. */
+	public static byte[] ofSize(int bytes) {
+		String workflow = withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
+				  "request": { "body": { "text": "FILL" } } }
+				""").toString();
+		int fill = bytes - (workflow.length() - FILL.length());
+		return workflow.replace(FILL, "x".repeat(fill)).getBytes(StandardCharsets.UTF_8);
+	}
+
+}
