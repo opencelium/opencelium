@@ -32,9 +32,32 @@ record WorkflowForm(
 			@Schema(description = "1 node or more, by alias. An alias has 1 to 100 characters: first a letter, and then"
 					+ " letters, digits, _ and -. The words global and webhook are reserved.",
 					requiredMode = Schema.RequiredMode.REQUIRED) Map<String, NodeForm> nodes,
-			@Schema(description = "The order of the nodes: a list of entries, each with the alias of 1 node.",
-					requiredMode = Schema.RequiredMode.REQUIRED) List<Object> order,
+			@Schema(description = "The order of the nodes: a list of entries, in 20 levels or less. The entries of this"
+					+ " list are the first level, and the entries in a list of an entry are 1 level more. The order"
+					+ " names each node 1 time.", requiredMode = Schema.RequiredMode.REQUIRED) List<EntryForm> order,
 			@Schema(description = "The drawing data of the workflow editor, by alias.") Map<String, Object> layout) {
+
+	}
+
+	/**
+	 * @param alias     the alias of the node
+	 * @param then      the entries of an IF when the condition is true
+	 * @param otherwise the entries of an IF when the condition is false; the name of the field is a Java keyword
+	 * @param body      the entries of a LOOP
+	 * @param branches  the entries of each branch of a Parallel
+	 */
+	@Schema(name = "WorkflowEntry", description = "1 entry of the order. The type of its node gives its other fields: a"
+			+ " field that the type does not have is an error.")
+	record EntryForm(
+			@Schema(description = "The alias of the node.", requiredMode = Schema.RequiredMode.REQUIRED) String alias,
+			@Schema(description = "Necessary for an if node, and only there: the entries for a true condition. The list"
+					+ " can be empty, but an if without an entry in its 2 lists gives a warning.") List<EntryForm> then,
+			@Schema(name = "else", description = "Necessary for an if node, and only there: the entries for a false"
+					+ " condition. The list can be empty.") List<EntryForm> otherwise,
+			@Schema(description = "Necessary for a loop node, and only there: the entries of each round. An empty list"
+					+ " gives a warning.") List<EntryForm> body,
+			@Schema(description = "Necessary for a parallel node, and only there: 2 branches or more, each a list of"
+					+ " entries. An empty branch gives a warning.") List<List<EntryForm>> branches) {
 
 	}
 

@@ -58,6 +58,15 @@ class OrderRulesTest {
 			.containsExactly(new Found("request_1", "/draft/order" + entry + "/alias", "alias-repeated"));
 	}
 
+	/** The place in the body gives the second entry, so the fields of an entry can have each sequence. */
+	@Test
+	void examineGivesAliasRepeatedInThenWhenTheBodyHasElseBeforeThen() {
+		assertThat(errorsOf("""
+				[ { "else": [ { "alias": "request_1" } ], "then": [ { "alias": "request_1" } ], "alias": "if_1" } ]
+				""", "if_1", "request_1"))
+			.containsExactly(new Found("request_1", "/draft/order/0/then/0/alias", "alias-repeated"));
+	}
+
 	@Test
 	void examineGivesAliasRepeatedWhenALoopIsInItsOwnBody() {
 		assertThat(errorsOf("""
@@ -275,6 +284,48 @@ class OrderRulesTest {
 			.containsExactly(new Found("loop_2", "/draft/order/0/body/0/else/0", "block-empty"));
 	}
 
+	/** The error of the list is sufficient. The IF has 1 empty list, and its other list is missing. */
+	@ParameterizedTest(name = "{1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			loop_1     | { "alias": "loop_1" }
+			loop_1     | { "alias": "loop_1", "body": {} }
+			if_1       | { "alias": "if_1", "then": [] }
+			parallel_1 | { "alias": "parallel_1", "branches": {} }
+			""")
+	void examineGivesNoWarningWhenAListOfABlockIsMissingOrIsNoList(String alias, String entry) {
+		CheckResult result = examine("[ " + entry + " ]", alias);
+
+		assertThat(result.errors()).hasSize(1);
+		assertThat(result.warnings()).isEmpty();
+	}
+
+	/** Core cannot compare the order with such nodes, so the only error is the error of the nodes. */
+	@Test
+	void examineGivesOnlyTheErrorOfTheNodesWhenTheNodesAreAList() {
+		CheckResult result = WorkflowRules.examine(WorkflowBody.parse("""
+				{ "name": "Sync tickets", "draft": { "nodes": [ {} ], "order": [ { "alias": "request_1" } ] } }
+				""".getBytes(UTF_8)).orElseThrow());
+
+		assertThat(found(result.errors())).containsExactly(new Found(null, "/draft/nodes", "wrong-type"));
+		assertThat(result.warnings()).isEmpty();
+	}
+
+	/** The key can be very long, and each error of the entry would repeat it. */
+	@Test
+	void examineGivesNoAliasInTheOrderWhenTheKeyOfTheNodeIsNoCorrectAlias() {
+		String key = "a".repeat(101) + "_1";
+		CheckResult result = WorkflowRules.examine(WorkflowBody.parse("""
+				{ "name": "Sync tickets", "draft": {
+				  "nodes": { "KEY": { "type": "loop", "items": "{#webhook.body.$.tickets[*]}" } },
+				  "order": [ { "alias": "KEY", "body": [], "colour": "red" } ] } }
+				""".replace("KEY", key).getBytes(UTF_8)).orElseThrow());
+
+		assertThat(found(result.errors())).containsExactlyInAnyOrder(
+				new Found(key, "/draft/nodes/" + key, "invalid-alias"),
+				new Found(null, "/draft/order/0/colour", "unknown-field"));
+		assertThat(found(result.warnings())).containsExactly(new Found(null, "/draft/order/0", "block-empty"));
+	}
+
 	/** The errors and the warnings have 1 limit each: 100 errors leave space for 100 warnings. */
 	@ParameterizedTest(name = "{0} warnings")
 	@CsvSource({ "99, 99", "100, 100", "101, 100" })
@@ -289,6 +340,25 @@ class OrderRulesTest {
 		assertThat(found(result.errors())).hasSize(findings).allMatch(error -> error.code().equals("unknown-field"));
 		assertThat(found(result.warnings())).hasSize(findings)
 			.allMatch(warning -> warning.code().equals("block-empty"));
+	}
+
+	/**
+	 * The JSON Pointers of the errors and the warnings have 1 limit of 1,000,000 characters together, and the errors
+	 * come first. Each error here has a JSON Pointer of a little more than 40,000 characters, so 25 errors go over the
+	 * limit and no warning has space.
+	 */
+	@Test
+	void examineGivesNoWarningWhenThePathsOfTheErrorsAreAtTheLimit() {
+		String longField = "a".repeat(40_000);
+		String[] aliases = IntStream.range(0, 30).mapToObj(i -> "loop_" + i).toArray(String[]::new);
+		String order = Arrays.stream(aliases)
+			.map(alias -> "{ \"alias\": \"" + alias + "\", \"body\": [], \"" + longField + "\": 1 }")
+			.collect(Collectors.joining(", ", "[ ", " ]"));
+
+		CheckResult result = examine(order, aliases);
+
+		assertThat(result.errors()).hasSize(25);
+		assertThat(result.warnings()).isEmpty();
 	}
 
 	/**

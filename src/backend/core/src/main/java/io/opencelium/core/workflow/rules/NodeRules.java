@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.rules;
 import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -72,6 +73,11 @@ final class NodeRules {
 				.map(FIELDS::get)
 				.ifPresentOrElse(fields -> fields.examine(node, errors),
 						() -> errors.add(type, CheckCode.INVALID_VALUE)));
+	}
+
+	/** @return the type of the node; empty for a node without a correct type, which has an error */
+	static Optional<NodeType> typeOf(JsonPart node) {
+		return node.at(TYPE).value() instanceof String text ? NodeType.of(text) : Optional.empty();
 	}
 
 	private static FieldTable fieldsOf(NodeType type) {
