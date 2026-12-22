@@ -1,7 +1,7 @@
 # Workflows: the plan
 
 ## Approach
-The new core feature `core.workflow` keeps each workflow as 1 tenant document and gives the 7 endpoints of the spec. Each save has the same steps: 1 strict JSON reader, the rules of the check, and 1 conditional write. A `PATCH` first applies its operations to the stored workflow in memory, and then takes the same steps as a `PUT`. The check endpoint and the read use the same rules without a write. `common` gets the workflow model, and `execution` gets the reader of a reference, because the engine uses it too (decision 61). The worker gets no endpoint and no check, so the 2 deployment shapes have the same behaviour.
+The new core feature `core.workflow` keeps each workflow as 1 tenant document and gives the 7 endpoints of the spec. Each save has the same steps: 1 strict JSON reader, the rules of the check, and 1 conditional write. A `PATCH` first applies its operations to the stored workflow in memory, and then takes the same steps as a `PUT`. The check endpoint and the read use the same rules without a write. No part of the feature reads an invoker (decision 62). `common` gets the workflow model, and `execution` gets the reader of a reference (decision 61). The worker gets no endpoint and no check, so the 2 deployment shapes have the same behaviour.
 
 ## Modules and packages
 
@@ -11,15 +11,15 @@ The new core feature `core.workflow` keeps each workflow as 1 tenant document an
 | `execution.reference` | The reader of a reference and of a text with references. The rule for the reader: which nodes and rounds it can read, from the order (error 3). |
 | `core.workflow.shared` | The strict JSON reader and writer, the error responses and the read form. |
 | `core.workflow.rules` | The rules of the errors and the warnings, with their codes (decision 1). The comparison with the stored nodes. |
-| `core.workflow.store` | The document, its index, the make, the read, the list, the delete and the move to a new owner. |
+| `core.workflow.store` | The document with its stored form (decision 3), its index, the make, the read, the list, the delete and the move to a new owner. |
 | `core.workflow.edit` | `PUT` and `PATCH`, the order of their checks, and the JSON Patch (decision 4). |
 | `core.workflow.check` | The check endpoint. |
-| `core.connector.nodes`, `core.invoker.operations` | The 2 published operations (decision 2). |
+| `core.connector.nodes` | The published operation of the connector feature (decision 62). |
 | `core.share.move` | The steps of a move to a new owner, with the name `share::move` (decision 6). |
 
 `execution.reference` is not in `common`, because it uses the path dialect of `execution.path`. The other packages are in `core`, because only core has a REST API and MongoDB. In `core.workflow`, `edit` and `check` use `store`, `store` uses `rules`, and each of them uses `shared`.
 
-The feature declaration names `auth`, `authz`, `config`, `share::move`, `tenant`, `connector::workflows`, `invoker::workflows`, `user::owned-resources` and `user::username-lookup`. No feature uses `core.workflow`, so no cycle occurs (decision 36).
+The feature declaration names `auth`, `authz`, `config`, `share::move`, `tenant`, `connector::workflows`, `user::owned-resources` and `user::username-lookup`. No feature uses `core.workflow`, so no cycle occurs (decision 36).
 
 ## Decisions
 
@@ -29,19 +29,14 @@ The feature declaration names `auth`, `authz`, `config`, `share::move`, `tenant`
 
    Recommended: (a), because the codes and the messages belong to the REST API, and a worker gets only a workflow that core examined. The invoker check has the same split (decision 37).
 
-2. **The path to the facts of an invoker.** Decision 44 limits the published types of the invoker feature to the connector feature. How does the check get the facts for errors 7 to 9 and warnings 1 and 2? Options:
-   - (a) 2 new published operations. The connector feature gives the invoker key of each connector with `execute`. The invoker feature gives the facts of the named operations. The build limits the 2 names to the workflow feature.
-   - (b) Open the name `invoker::connectors` to the workflow feature.
-   - (c) The connector feature reads the facts and gives them to the workflow feature.
+2. **The facts of an invoker.** This is not a choice of the plan: a save reads no invoker (decision 62).
 
-   Recommended: (a), because each feature gives only its own data. Option (b) also opens the default values and the parts of a connector test. Option (c) needs a second copy of the types. Decision 62 records the access rule.
+3. **The stored form of the draft.** The form of MongoDB reserves some keys, but a body can have each key. How does the document hold `nodes`, `order` and `layout`? Options:
+   - (a) The form of MongoDB. A key that is empty, that is `_class`, or that starts with `$` or `%`, gets 1 more `%` at its start. A read removes it.
+   - (b) The form of MongoDB with the keys as they are.
+   - (c) 3 JSON texts, 1 for each part.
 
-3. **The stored form of the draft.** A body key can have a dot, or a `$` at its start. How does the document hold `nodes`, `order` and `layout`? Options:
-   - (a) 3 JSON texts, 1 for each part.
-   - (b) The form of MongoDB, with an escape for these characters in each key.
-   - (c) The form of MongoDB with the keys as they are.
-
-   Recommended: (a), because a read gives each key and each digit again (WFL-03). The form of MongoDB has 3 more limits: 16 MB for a document, 34 digits for a number, and fewer levels than the JSON reader. In that form, 5 MB of JSON with a list of small numbers has 33 MB, so the write of a permitted workflow fails. The cost of (a): MongoDB cannot search in a node. A later feature that searches for the workflows of a connector adds a field. Decision 61 records the form.
+   Recommended: (a), because the workflow stays 1 readable document, and each key comes back. With (b), an update with the key `$set` fails in Spring Data. An object with `$ref` and `$id` comes back as a database reference. The key `_class` can make a Java object of the class that a body names. With (c), the database shows no node. The cost of (a): the limits of MongoDB apply (decision 61). The spec gives them as limits of a draft, so a write does not fail with a status code 500.
 
 4. **The JSON Patch.** Which code applies a JSON Patch? Options:
    - (a) Own code for the 5 operations, on plain JSON values.
@@ -54,19 +49,13 @@ The feature declaration names `auth`, `authz`, `config`, `share::move`, `tenant`
    - (a) The JSON reader refuses the full body with 400, at each depth and for each endpoint.
    - (b) 1 error of the check for each such alias.
 
-   Recommended: (a), the same as for the JSON form of an invoker. Option (b) needs a second reader, and it finds such a key only in `nodes`.
+   Recommended: (a), the same as for the JSON form of an invoker. Option (b) needs a second reader, and it finds such a key only in `nodes`. The same key in 2 different objects is correct.
 
 6. **The move to a new owner.** The invoker feature and the connector feature have the same steps for the names and the tries. Which code moves the workflows? Options:
    - (a) A third copy in `core.workflow.store`.
    - (b) 1 building block in `core.share.move`. Each feature gives it the reads and the writes on its own collection.
 
    Recommended: (b), because a repair in 1 copy does not reach the others. Each feature still implements the contract of decision 60. 1 refactoring PR first moves the 2 present implementations.
-
-7. **The limits of 1 request.** The spec limits no errors or warnings in a response, and no operations in a patch. Options:
-   - (a) The limits go into spec.md before the task list. The invoker check has such a limit (IVF-02).
-   - (b) No limit.
-
-   Recommended: (a). Each item holds its JSON Pointer, so 1 long key with many incorrect references gives a response thousands of times larger than the body. A 5 MB patch that removes the first element of a long list 95,000 times uses 16 s of CPU time.
 
 ## Interfaces and contracts
 
@@ -97,18 +86,15 @@ Each operation names the access level Admin. Thus the access levels of a workflo
 | Error 2 | `node-not-in-order`, `alias-repeated`, `alias-unknown`, `order-too-deep`, and the codes of error 1 for a list of an entry |
 | Error 3 | `invalid-reference`, `reference-unknown-node`, `reference-not-before`, `reference-outside-loop`, `round-selector-count` |
 | Error 4 | `url-parameter-mismatch`, `query-name-reference`, `query-name-repeated` |
-| Errors 5 to 9 | `clear-text-credential`, `content-type-header`, `connector-not-usable`, `operation-unknown`, `credential-replaced` |
-| Warnings 1, 2 | `part-unknown`, `part-missing`, `response-field-unknown` |
-| Warning 3 | The code of error 7, 8 or 9 |
-| Warning 4 | `block-empty` |
+| Errors 5 to 7 | `clear-text-credential`, `content-type-header`, `connector-not-usable` |
+| Warning 1 | The code of error 7 |
+| Warning 2 | `block-empty` |
 
-**The published operations** (decision 2):
-- `connector::workflows`: for the sender and a list of connector keys, the invoker key of each connector with `execute`.
-- `invoker::workflows`: for each invoker key and its operation IDs, the facts of these operations. The facts are the names of the request parts and of the response fields. Each request part has 3 flags: required, with a default value, and filled from a `protected` or `private` item.
+**The published operation.** `connector::workflows` takes the sender and a list of connector keys. It gives the keys of the connectors with `execute`, with 1 query.
 
 **The document.** The collection `workflows` has the owner, the ACL entries, the name and the revision number in the form of the connector document. A unique index on the tenant, the owner and the name in lower case keeps the name rule.
 
-**The settings.** The feature has no runtime setting and no bootstrap property. The size limit is a fixed value of the code, as for the connectors (decision 13). For a `PATCH`, it applies to the body and to the JSON text of the result.
+**The settings.** The feature has no runtime setting and no bootstrap property. The size limit is a fixed value of the code, as for the connectors (decision 13). For a `PATCH`, it applies to the body and to the JSON text of the result. Core also measures the stored form before the write, and a form too large for MongoDB gets the same error.
 
 ## Test strategy
 The model, `execution.reference`, the rules and the JSON Patch get unit tests without Spring. Each test with MongoDB is a full-application test (section 6.8). The fixtures are `MongoIntegrationTest`, `UserFixture`, `UserRequests`, `SessionJwtFixture`, `InvokerRequests`, `InvokerFiles` and `ConnectorRequests`, and new ones for workflows.
@@ -116,11 +102,11 @@ The model, `execution.reference`, the rules and the JSON Patch get unit tests wi
 | Criterion | Test |
 |---|---|
 | WFL-01, WFL-08, WFL-09 | Full application: each endpoint for the owner, another OpenCelium user, the tenant admin and a deleted sender. The move with a name in use. |
-| WFL-02 | Unit: 2 errors of different rules. Full application: the save and the check endpoint give the same errors. |
-| WFL-03 | Unit: each warning. Full application: a read gives the keys `a.b` and `$set`, a number with 40 digits, and more levels than MongoDB accepts. |
-| WFL-04, WFL-05 | Unit: each code of errors 1 to 6, and each row of the reference table. |
-| WFL-06 | Unit: the rules with given facts. Full application: `view`, `execute` and no access on the connector, without access to the invoker. |
-| WFL-07 | Unit: the examples of RFC 6902 for the 5 operations. Full application: 2 changes at the same time, and the order of the status codes. |
+| WFL-02 | Unit: 2 errors of different rules, 101 errors, and 101 warnings. Full application: the save and the check endpoint give the same errors. |
+| WFL-03 | Unit: each warning, and the stored form of each reserved key. Full application: a node with an unknown operation and other fields than its invoker. A read gives the keys `a.b`, `$set`, `$ref` with `$id`, `_class` with the name of a real class, `%` and the empty key again, and the number `1.50`. |
+| WFL-04, WFL-05 | Unit: each code of errors 1 to 6, the limits of a draft, and each row of the reference table. Full application: a draft at each limit. |
+| WFL-06 | Unit: a placeholder and a clear-text credential in each header of error 5. Full application: `view`, `execute` and no access on the connector, without access to the invoker. |
+| WFL-07 | Unit: the examples of RFC 6902 for the 5 operations, and a patch with 1,001 operations. Full application: 2 changes at the same time, and the order of the status codes. |
 | Decision 5 | Full application: a repeated key in `nodes`, in a body and in a patch. |
 | Decision 6 | The present tests of the 2 features pass without a change. |
 
@@ -129,10 +115,12 @@ The model, `execution.reference`, the rules and the JSON Patch get unit tests wi
 | Risk | How the plan handles it |
 |---|---|
 | 1 incorrect node hides the errors of the other nodes. | The JSON reader gives the readable nodes to the rules, and a rule skips only the part that it cannot read. |
-| A patch makes more levels than the JSON reader accepts, and core cannot read the workflow again. | Core writes the result with the depth limit of the reader before the rules. A deeper result gets `invalid-patch`. |
+| A patch makes more levels than a draft can have. | The rules examine the levels of the result before each other rule, without recursion. |
 | `1` and `1.0` are 1 number with 2 texts. | The operation `test` and the comparison of a node compare numbers by value. |
 | A long path overflows the stack of the path reader. | `execution.path` examines the length first. An index in a bracket becomes a number before that. |
-| A workflow names many connectors with large invokers. | Each check does 1 query for the connectors and 1 for the invokers, and reads only the named operations. |
+| A number has few digits but an exponent that MongoDB does not accept. | The rules convert each number as the write does. A refused number gets `outside-limits`. |
+| 5 MB of JSON has 33 MB in the form of MongoDB, for example a long list of small numbers. | Core measures the stored form before the write and gives 413. |
+| The next feature reads the placeholders in another way. | The rules use the reader of a placeholder of `common.invoker`, the same as the Request Builder. |
 | The text of an exception puts a value of a node into a log line. | The log line of an unexpected error has only the class of the exception. No type of the feature shows a value in its text form. |
 | 5 MB of JSON uses many times its size in memory. | Accepted: the invoker check has the same cost with a larger limit. Core does not limit the checks at the same time. |
 
@@ -140,5 +128,5 @@ The model, `execution.reference`, the rules and the JSON Patch get unit tests wi
 - Each criterion of spec.md has a test that passes.
 - `./gradlew build` is green.
 - The hand tests of tasks.md are done.
-- The architecture document and the writing guide are updated when the plan changes them. Section 3.3 names the reader of a reference. Section 3.4 names the workflow feature, the 2 published operations and the steps of the move.
-- A build rule limits `invoker::workflows` and `connector::workflows` to the workflow feature.
+- The architecture document and the writing guide are updated when the plan changes them. Section 3.3 names the reader of a reference. Section 3.4 names the workflow feature, the published operation and the steps of the move.
+- A build rule limits `connector::workflows` to the workflow feature.

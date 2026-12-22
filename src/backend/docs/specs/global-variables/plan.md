@@ -15,11 +15,12 @@ The new core feature `core.variables` keeps each global variable as 1 tenant doc
 | `core.variables.use` | The 2 contracts that the workflow feature implements, with the name `variables::in-use`. |
 | `core.workflow.rules` | The rules for a reference to a global variable, with their codes. |
 | `core.workflow.store` | The names of the used global variables in the workflow document (decision 2), and the implementation of the 2 contracts. |
+| `core.tenant.json` | The stored form of a JSON value in a tenant document (decision 3), with the name `tenant::json`. The workflow feature uses it too. |
 | `execution.request` | The address of the URL of a `request` node. |
 
 The address rule is in `execution`, because the engine must use it at a run (decision 50). The other packages are in `core`, because only core has MongoDB. In `core.variables`, `edit`, `access` and `facts` use `store`. `store` and `edit` use `use`, and each of them uses `shared`.
 
-The feature declaration names `auth`, `authz`, `config`, `share`, `tenant`, `user::owned-resources` and `user::username-lookup`. The workflow feature adds the 2 `variables` names. No cycle occurs (decision 36).
+The feature declaration names `auth`, `authz`, `config`, `share`, `tenant`, `tenant::json`, `user::owned-resources` and `user::username-lookup`. The workflow feature adds the 2 `variables` names. No cycle occurs (decision 36).
 
 ## Decisions
 
@@ -38,17 +39,17 @@ The feature declaration names `auth`, `authz`, `config`, `share`, `tenant`, `use
    Recommended: (a), because 1 write keeps the nodes and the names, so the 2 always agree. Each workflow document has the field from its first write. The field works with each stored form of the nodes. Option (b) can read 5 MB for each workflow. Option (c) needs a write to 2 collections at each save, without a transaction. Candidate for section 7, in the record of decision 1.
 
 3. **The stored form of `value`.** `value` is a JSON value of each type, and no query reads it. Options:
-   - (a) The form of MongoDB, the same as for a value of a node of a workflow.
+   - (a) The form of MongoDB, with the rule for the reserved keys of decision 3 of the workflows plan.
    - (b) 1 JSON text.
 
-   Recommended: (a), because each JSON value in core then has 1 stored form, and a person can read it in the database. MongoDB cannot hold a number with more than 34 digits or a document with more than 100 levels. Thus spec.md gets 1 rule before task 1: core refuses such a value with 400. Option (b) has no such limit, but it is a second form for a rare case. Candidate for section 7, in the record of the resource.
+   Recommended: (a), because each JSON value in core then has 1 stored form, and a person can read it in the database. The 2 features use 1 building block for it. The limits of MongoDB apply, so spec.md gets the limits of a draft (workflows spec) for `value` before task 1. Option (b) has no such limit, but it is a second form. Candidate for section 7, in the record of the resource.
 
 4. **The path check.** Warning 2 needs a path and the value of the global variable. Which paths does core examine, and where? Options:
    - (a) The variables feature examines only a definite path, a path that names 1 place (decision 39). It gives yes or no, and never the value. It decrypts no secret.
    - (b) The variables feature examines each path, with the time limit and the memory limit of a connector test.
    - (c) The variables feature gives the value to the workflow feature.
 
-   Recommended: (a). A path with a wildcard or a filter gives a list, and an empty list is also a value. A definite path costs only its own length, also with many references. Option (b) is expensive for a warning. Option (c) puts values into a second feature.
+   Recommended: (a). A path with a wildcard or a filter gives a list, and an empty list is also a value. A definite path costs only its own length. Option (b) is expensive for a warning. Option (c) puts values into a second feature.
 
 ## Interfaces and contracts
 
@@ -69,7 +70,7 @@ A global variable accepts the 5 access levels, the same as a connector (decision
 
 **The body.** `PATCH` accepts `application/json`, the same as a change of a connector. The reader refuses a key that occurs 2 times in 1 object, as decision 5 of the workflows plan says.
 
-**The error responses.** 2 of them have more fields than `code` (decision 23). The spec gives their content:
+**The error responses.** 2 of them have more fields (decision 23):
 - `global-variable-in-use` (409): `workflows` and `hidden`.
 - `invalid-global-variable` (400): `errors`, with each field that breaks a rule.
 
@@ -104,9 +105,9 @@ It gives no value, no owner and no description. Without `execute`, it gives only
 
 **The secrets.** The writes and the deletes follow the order of decisions 45 and 46. Only a request with `value` writes a secret: a change of `secret` to `true` also adds an address, so it must give `value` (GLV-02). A change of `secret` to `false` removes the addresses. Thus core never moves a stored value into the secret storage. A read decrypts no secret. The rule for a new address applies to each sender, so a moved secret global variable needs no move mark (decision 60).
 
-**The move to a new owner.** The name is unique in the tenant, so a moved global variable keeps its name and its revision number.
+**The move.** The name is unique in the tenant, so a moved global variable keeps its name and its revision number.
 
-**The settings.** The feature has no runtime setting and no bootstrap property. Each limit is a fixed value (decision 13).
+**The settings.** No runtime setting and no bootstrap property. Each limit is a fixed value (decision 13).
 
 ## Test strategy
 The fixtures are `MongoIntegrationTest`, `UserFixture`, `UserRequests`, `SessionJwtFixture`, the workflow fixtures and a new `GlobalVariableRequests`.
@@ -115,7 +116,7 @@ The fixtures are `MongoIntegrationTest`, `UserFixture`, `UserRequests`, `Session
 |---|---|
 | GLV-01 | Full application (section 6.8): the owner, another OpenCelium user, a deleted sender, and 2 makes of 1 name at the same time. |
 | GLV-02 | Full application: each response, the log, the `global_variables` collection and the `tenant_secrets` collection after each write. |
-| GLV-03 | Unit: `null` and a missing field. Full application: the keys `a.b` and `$set`, the limits of decision 3, and the order of the status codes. |
+| GLV-03 | Unit: `null` and a missing field. Full application: the keys `a.b`, `$set` and `_class`, the limits of decision 3, and the order of the status codes. |
 | GLV-04 | Full application: 1 readable and 2 other workflows, with each refused request. |
 | GLV-05, GLV-06 | Unit: each code of the check, with given facts. Full application: the save, the check endpoint and a node without a change. |
 | GLV-07 | Unit: the address of URLs with a reference and a `:name` part at each place. Full application: the 3 errors for the owner. |
