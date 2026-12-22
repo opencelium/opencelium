@@ -4,7 +4,7 @@
 As an OpenCelium user, I want to keep a value under a name, so that all my workflows can use it and I change it in 1 place.
 
 ## Context
-A workflow can hold the reference `{#global.limit}` (workflows spec), but core has no place for that value. A `request` node also has no safe place for its credential. The architecture document names the global variables Global Params. Its sections 3.4, 6.3, 6.4, 6.5 and 6.7 apply.
+A workflow can hold the reference `{#global.limit}` (workflows spec), but core has no place for that value. A `request` node also has no safe place for its credential. Sections 3.4, 6.3, 6.4, 6.5 and 6.7 of the architecture document apply.
 
 ## Scope
 Each endpoint uses only the global variables of the current tenant (decision 15). A session JWT is sufficient, but the make needs the role `MEMBER` or `ADMIN`.

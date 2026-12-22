@@ -12,4 +12,4 @@
 - **The clause of decision 41.** The response shows the sender that a connector uses the invoker, also without an access level on that connector. This is an exception to the rule that such a connector does not exist for the sender (decision 41). Each endpoint of the connectors keeps that rule.
 - **The accepted risk.** A make at the same time as the delete of its invoker can keep a connector without an invoker. The read of that connector shows no value, and its owner can delete it. The design accepts this risk.
 
-*(The delete of a connector that a workflow uses is not part of this decision. A connector name of the owner in a response with the status code 409 is in decision 48.)*
+*(The delete of a connector that a workflow uses is not part of this decision. A connector name of the owner in a response with the status code 409 is in decision 48. The delete of a global variable that a workflow uses is in decision 65.)*

@@ -18,4 +18,4 @@
 - **As built.** Core keeps the nodes and the order as the OpenCelium user built them. Core adds no default value to a node.
 - **The model.** The workflow model of `common` holds the nodes and the order, and it holds no edge.
 
-*(The access to the connector of a node is in decision 62. The released form of a workflow and the workflow snapshot of a job message are not part of this decision. The entry "The relation of the placeholder of an invoker and OCEL" stays on the [open decisions](../architecture.md#open-decisions) list.)*
+*(The access to the connector of a node is in decision 62. The released form of a workflow and the workflow snapshot of a job message are not part of this decision. The field of the workflow document with the names of its global variables is in decision 65. The entry "The relation of the placeholder of an invoker and OCEL" stays on the [open decisions](../architecture.md#open-decisions) list.)*
