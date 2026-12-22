@@ -19,6 +19,7 @@ import io.opencelium.common.acl.AccessRule;
 import io.opencelium.common.acl.AclEntry;
 import io.opencelium.common.acl.AclSubject;
 import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.config.TerminalText;
@@ -32,10 +33,13 @@ import io.opencelium.core.user.UsernameLookup;
  * <p>
  * The read gives the current usernames of the owner and of the OpenCelium users of the entries, read with 1 query, so
  * that no user ID reaches the response. An entry for an OpenCelium user that the current tenant has no longer is left
- * out, because the entry shows only a username and has none to show.
+ * out, because the entry shows only a username and has none to show. A sender that was deleted after its login gets the
+ * answer to a request without a valid token, as for a share.
  * <p>
  * A share examines the request in this order, and the first failure is the result:
  * <ol>
+ * <li>The sender. A sender that was deleted after its login gets the answer to a request without a valid token, the
+ * same for each key, so the answer does not show whether a resource has the key.</li>
  * <li>The key and the access level of the sender. A key that no resource of the tenant has and a resource without an
  * access level give the same result, and an access level below {@code admin} is refused. The service reads no byte of
  * the body before this step is over, so a sender without access learns nothing from the answer to its body.</li>
@@ -77,8 +81,11 @@ public final class ShareService {
 
 	private final UsernameLookup users;
 
-	ShareService(UsernameLookup users) {
+	private final ResourceAccess access;
+
+	ShareService(UsernameLookup users, ResourceAccess access) {
 		this.users = users;
+		this.access = access;
 	}
 
 	/**
@@ -88,8 +95,11 @@ public final class ShareService {
 	 * @return the owner and the entries with usernames; nothing when no resource has the key and when the sender has no
 	 *         access to the resource
 	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@code admin}
+	 * @throws org.springframework.security.core.AuthenticationException when the sender was deleted after its login, the
+	 *                                       same for each key, as {@link ResourceAccess#requireStoredSender} says
 	 */
 	public Optional<AccessView> read(SharedResource resource, UserPrincipal sender, String key) {
+		access.requireStoredSender(sender.userId());
 		return resource.readAcl(sender, key).map(stored -> view(stored.rule()));
 	}
 
@@ -101,11 +111,14 @@ public final class ShareService {
 	 * @return the owner and the ACL entries after the request, the error of the request, or
 	 *         {@link ShareResult.NotFound} for a key that no resource with an access level of the sender has
 	 * @throws ResourceAccessDeniedException when the access level of the sender is below {@code admin}
+	 * @throws org.springframework.security.core.AuthenticationException when the sender was deleted after its login, the
+	 *                                       same for each key, as {@link ResourceAccess#requireStoredSender} says
 	 * @throws IOException                   when the stream of the body cannot be read
 	 * @throws IllegalStateException         when {@value #MAX_ENTRY_TRIES} tries each met another write of the list
 	 */
 	public ShareResult share(SharedResource resource, UserPrincipal sender, String key, InputStream body)
 			throws IOException {
+		access.requireStoredSender(sender.userId());
 		Optional<StoredAcl> stored = resource.readAcl(sender, key);
 		if (stored.isEmpty()) {
 			return new ShareResult.NotFound();

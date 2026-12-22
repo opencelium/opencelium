@@ -55,6 +55,11 @@ class InvokerAccessController {
 
 	private static final String ACCESS_PATH = ApiPath.PREFIX + "/invokers/{key}/access";
 
+	private static final String STORED_SENDER = " Core reads the sender from the database: a sender that the database"
+			+ " does not hold any more, for example because the OpenCelium user was deleted after its login, gets the"
+			+ " answer to a request without a valid token, the status code 401. An admin that is locked, or that has no"
+			+ " role ADMIN in the database, has only the access level of the owner and the ACL entries.";
+
 	private final ShareService shares;
 
 	private final InvokerService invokers;
@@ -66,7 +71,8 @@ class InvokerAccessController {
 
 	@GetMapping(ACCESS_PATH)
 	@Operation(summary = "Read the access of an invoker",
-			description = "Gives the owner and the ACL entries of the invoker. An entry names only a username.")
+			description = "Gives the owner and the ACL entries of the invoker. An entry names only a username."
+					+ STORED_SENDER)
 	@ApiResponse(responseCode = "200", description = "The owner and the ACL entries of the invoker.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = AccessResponse.class)))
@@ -85,7 +91,7 @@ class InvokerAccessController {
 	@Operation(summary = "Change 1 ACL entry of an invoker",
 			description = "Sets the access level of 1 OpenCelium user, or of each OpenCelium user of the tenant, on the"
 					+ " invoker. The level none removes the entry. Core reads the body whatever its media type is, and"
-					+ " only after it examined the access.",
+					+ " only after it examined the access." + STORED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The ACL entry: only the field user or only the field everyone, and the field level.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

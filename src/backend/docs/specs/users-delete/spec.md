@@ -53,7 +53,7 @@ Core also deletes each challenge record of the OpenCelium user.
 3. The TOTP setup and the set of the icon of the sender.
 4. The delete of an OpenCelium user.
 
-A deleted sender gets the status code 401, the same as AU-10. The removal of its icon also gets the status code 401. When 2 tenant admins delete each other at the same time, only 1 delete succeeds. A settings request also reads the sender (settings-and-secrets spec). Each other request accepts the session JWT until it expires (decision 18). Thus a deleted tenant admin can change each resource for 15 minutes or less. The design accepts this risk, the same as for a logout.
+A deleted sender gets the status code 401, the same as AU-10. The removal of its icon also gets the status code 401. When 2 tenant admins delete each other at the same time, only 1 delete succeeds. A settings request also reads the sender (settings-and-secrets spec). A request for the ACL entries of a resource also reads the sender (invokers-access spec, connectors-access spec). Each other request accepts the session JWT until it expires (decision 18). Thus a deleted tenant admin can change each resource, but not its ACL entries, for 15 minutes or less. The design accepts this risk, the same as for a logout.
 
 **The username.** After the delete of an OpenCelium user, the username and the email of the deleted OpenCelium user are available again. A new OpenCelium user with that username gets no access of the deleted OpenCelium user, because each ACL entry holds a user ID. A later LDAP login or OIDC login of the same account makes a new OpenCelium user without resources (authentication-ldap spec, authentication-oidc spec).
 

@@ -61,6 +61,7 @@ GET /api/connectors/6f1c2a/access
 
 - In the self-host mode, an OpenCelium user with the role `ADMIN` passes the rule.
 - In the cloud mode, no OpenCelium user passes the rule.
+- For the 2 access endpoints, core reads the sender from the database. A deleted sender gets the status code 401. A locked sender and a sender without the stored role `ADMIN` get no access level from the rule.
 - `GET /api/connectors?all=true` gives each connector of the tenant to the tenant admin. Another OpenCelium user gets the status code 403.
 
 ## Acceptance criteria

@@ -92,6 +92,10 @@ class UserAdminController {
 			+ " token: the status code 401 with the header WWW-Authenticate and no body. A sender that is locked, or"
 			+ " that has no role ADMIN in the database, gets 403 with the error access-denied.";
 
+	private static final String SENDER_READ_AGAIN = " Core reads the sender again directly before it keeps the"
+			+ " OpenCelium user, so the same applies to a sender that is deleted, locked or without the role ADMIN when"
+			+ " the body arrives.";
+
 	private final UserAdminService users;
 
 	private final UserDeleteService deletes;
@@ -126,7 +130,7 @@ class UserAdminController {
 					+ " has the header Cache-Control: no-store. Without the field roles, the OpenCelium user gets the"
 					+ " role MEMBER. A username or an email that another OpenCelium user of the tenant has as its"
 					+ " username or its email gets 409, and core makes no OpenCelium user. A body of more than "
-					+ MAX_BODY_BYTES + " bytes gets 400." + SENDER_NOT_STORED,
+					+ MAX_BODY_BYTES + " bytes gets 400." + SENDER_NOT_STORED + SENDER_READ_AGAIN,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The new OpenCelium user: the username, and as options the email and the roles.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -178,7 +182,7 @@ class UserAdminController {
 					+ " refuses changes nothing. Core writes 1 line at the level INFO to the application log for each"
 					+ " change; it names the admin and the OpenCelium user by user ID and the changed fields, and it"
 					+ " holds no username and no email. A body of more than " + MAX_BODY_BYTES + " bytes gets 400."
-					+ SENDER_NOT_STORED,
+					+ SENDER_NOT_STORED + SENDER_READ_AGAIN,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields to change: the email, the roles and the lock state, each as an option.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

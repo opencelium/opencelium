@@ -15,6 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.core.authz.Roles;
+import io.opencelium.core.authz.StoredTenantAdmin;
 import io.opencelium.core.icon.IconKind;
 import io.opencelium.core.icon.SubjectIconService;
 import io.opencelium.core.tenant.NoCurrentTenantException;
@@ -31,9 +32,11 @@ import io.opencelium.core.user.store.UserTotpResult;
 
 /**
  * The management of the OpenCelium users of the current tenant by an admin: the list, the make, the change, the reset
- * of a password and the reset of the TOTP data. The permission rule of the endpoint decides who may call it, so this
- * service holds the rules of the data only. It writes 1 log line for each change. The line names the admin and the
- * OpenCelium user by user ID and the changed fields, and holds no username, no email, no password and no password hash.
+ * of a password and the reset of the TOTP data. The permission rule of the endpoint decides who may call it, and this
+ * service holds the rules of the data. The body of a make and of a change can arrive a long time after the endpoint
+ * asked the rule, so the service asks it again directly before it keeps the OpenCelium user. It writes 1 log line for
+ * each change. The line names the admin and the OpenCelium user by user ID and the changed fields, and holds no
+ * username, no email, no password and no password hash.
  */
 @Service
 final class UserAdminService {
@@ -58,15 +61,18 @@ final class UserAdminService {
 
 	private final RemovedTotpSecrets totpSecrets;
 
+	private final StoredTenantAdmin tenantAdmin;
+
 	private final SecureRandom random = new SecureRandom();
 
 	UserAdminService(ManagedUsers users, SubjectIconService icons, UserSessions sessions,
-			PasswordEncoder passwordEncoder, RemovedTotpSecrets totpSecrets) {
+			PasswordEncoder passwordEncoder, RemovedTotpSecrets totpSecrets, StoredTenantAdmin tenantAdmin) {
 		this.users = users;
 		this.icons = icons;
 		this.sessions = sessions;
 		this.passwordEncoder = passwordEncoder;
 		this.totpSecrets = totpSecrets;
+		this.tenantAdmin = tenantAdmin;
 	}
 
 	/**
@@ -93,6 +99,9 @@ final class UserAdminService {
 	 *
 	 * @param adminId the user ID of the admin who makes the OpenCelium user, for the log line
 	 * @throws NoCurrentTenantException when no tenant is current
+	 * @throws org.springframework.security.access.AccessDeniedException when the stored sender is locked now or has no
+	 *                                  role {@code ADMIN} any more; the refusal of a sender that is deleted now is the
+	 *                                  one of {@link StoredTenantAdmin#require}
 	 */
 	MakeResult make(String adminId, MakeCommand command) {
 		List<FieldError> errors = new ArrayList<>();
@@ -105,6 +114,7 @@ final class UserAdminService {
 		GeneratedPassword password = GeneratedPassword.generate(random);
 		try {
 			String hash = passwordEncoder.encode(CharBuffer.wrap(password.characters()));
+			tenantAdmin.require();
 			UserMakeResult stored = users.make(new NewUser(username, email, roles, hash));
 			return switch (stored) {
 				case UserMakeResult.Made made -> {
@@ -142,6 +152,7 @@ final class UserAdminService {
 	 * @param adminId the user ID of the admin who makes the change, for the log line
 	 * @param userId  the user ID of the OpenCelium user to change, also a text that is no user ID
 	 * @throws NoCurrentTenantException when no tenant is current
+	 * @throws org.springframework.security.access.AccessDeniedException as for {@link #make}
 	 */
 	ChangeResult change(String adminId, String userId, ChangeCommand command) {
 		List<FieldError> errors = new ArrayList<>();
@@ -149,6 +160,7 @@ final class UserAdminService {
 		if (!errors.isEmpty()) {
 			return new ChangeResult.Invalid(errors);
 		}
+		tenantAdmin.require();
 		return switch (users.change(userId, change)) {
 			case UserChangeResult.Changed changed -> {
 				ManagedUser user = changed.user();
