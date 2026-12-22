@@ -116,7 +116,8 @@ public record WorkflowForm(
 	 * @param body   the body
 	 */
 	@Schema(name = "WorkflowNodeRequest", description = "The values of a request. Each value is a JSON value, and an"
-			+ " object with only the key $oc_expr and a text is an expression.")
+			+ " object with only the key $oc_expr and a text is an expression. A text can hold references, for example"
+			+ " {#createCI_1.rs.body.$.id} for a value of the response of a node before this node.")
 	record RequestForm(@Schema(description = "The value of each :name part of the URL, by name.")
 			Map<String, Object> path, @Schema(description = "The query parameters, by name.") Map<String, Object> query,
 			@Schema(description = "The headers, by name.") Map<String, Object> header,

@@ -30,6 +30,11 @@ public sealed interface OrderEntry {
 	 */
 	record If(String alias, List<OrderEntry> then, List<OrderEntry> otherwise) implements OrderEntry {
 
+		public If {
+			then = List.copyOf(then);
+			otherwise = List.copyOf(otherwise);
+		}
+
 	}
 
 	/**
@@ -40,6 +45,10 @@ public sealed interface OrderEntry {
 	 */
 	record Loop(String alias, List<OrderEntry> body) implements OrderEntry {
 
+		public Loop {
+			body = List.copyOf(body);
+		}
+
 	}
 
 	/**
@@ -49,6 +58,10 @@ public sealed interface OrderEntry {
 	 * @param branches the entries of each branch
 	 */
 	record Parallel(String alias, List<List<OrderEntry>> branches) implements OrderEntry {
+
+		public Parallel {
+			branches = branches.stream().map(List::copyOf).toList();
+		}
 
 	}
 

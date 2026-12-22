@@ -17,8 +17,9 @@
  * <li>{@code check}: no entry class for other parts. It gives the errors and the warnings of the workflow of a request
  * as the response. It uses {@code rules}.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
- * nodes, and of the limits of the draft, each with its code. It takes the rules of a number and of a text that the
- * database keeps from the name {@code tenant::json}.</li>
+ * nodes, of the references of the nodes, and of the limits of the draft, each with its code. It takes the reader of a
+ * reference from the module {@code execution}, and the rules of a number and of a text that the database keeps from the
+ * name {@code tenant::json}.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow with its size
  * limit, the form of that body in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and

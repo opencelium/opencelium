@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.common.workflow.NodeType;
@@ -22,6 +23,23 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 final class NodeRules {
 
 	private static final String TYPE = "type";
+
+	private static final String URL = "url";
+
+	private static final String CONDITION = "condition";
+
+	private static final String ITEMS = "items";
+
+	/** The field of a node with the values of its request. */
+	private static final String REQUEST_VALUES = "request";
+
+	private static final String PATH = "path";
+
+	private static final String QUERY = "query";
+
+	private static final String HEADER = "header";
+
+	private static final String BODY = "body";
 
 	private static final int NAME_MAX_LENGTH = 100;
 
@@ -47,9 +65,9 @@ final class NodeRules {
 
 	/** The fields of the field {@code request} of a node. The values are any JSON values. */
 	private static final FieldTable REQUEST = FieldTable.of(
-			optional("path", ValueRules.object(NodeRules::anyValue)),
-			optional("query", ValueRules.object(NodeRules::anyValue)),
-			optional("header", ValueRules.object(NodeRules::anyValue)), optional("body", NodeRules::anyValue));
+			optional(PATH, ValueRules.object(NodeRules::anyValue)),
+			optional(QUERY, ValueRules.object(NodeRules::anyValue)),
+			optional(HEADER, ValueRules.object(NodeRules::anyValue)), optional(BODY, NodeRules::anyValue));
 
 	private static final Map<NodeType, FieldTable> FIELDS = Arrays.stream(NodeType.values())
 		.collect(Collectors.toUnmodifiableMap(Function.identity(), NodeRules::fieldsOf));
@@ -80,15 +98,41 @@ final class NodeRules {
 		return node.at(TYPE).value() instanceof String text ? NodeType.of(text) : Optional.empty();
 	}
 
+	/**
+	 * Finds the values that can hold references: the URL, the condition of an IF, the items of a LOOP and each value of
+	 * a request. A field that the type of the node does not have, and a value of another JSON type than its field, have
+	 * an error, so the result leaves them out.
+	 *
+	 * @param node the value of an alias in the nodes of a draft, which can be any JSON value
+	 * @return the values, each a text or a JSON value that holds texts; none for a node without a correct type
+	 */
+	static Stream<JsonPart> partsWithReferences(JsonPart node) {
+		return typeOf(node).stream().flatMap(type -> switch (type) {
+			case OPERATION, REQUEST -> Stream.concat(textAt(URL, node), requestValues(node.at(REQUEST_VALUES)));
+			case IF -> textAt(CONDITION, node);
+			case LOOP -> textAt(ITEMS, node);
+			case PARALLEL -> Stream.empty();
+		});
+	}
+
+	private static Stream<JsonPart> textAt(String field, JsonPart node) {
+		return Stream.of(node.at(field)).filter(part -> part.value() instanceof String);
+	}
+
+	private static Stream<JsonPart> requestValues(JsonPart request) {
+		return Stream.concat(Stream.of(PATH, QUERY, HEADER).map(request::at).filter(JsonPart::isObject),
+				Stream.of(request.at(BODY)));
+	}
+
 	private static FieldTable fieldsOf(NodeType type) {
 		FieldTable each = FieldTable.of(necessary(TYPE, ValueRules::anyText),
 				optional("name", ValueRules.textOfAtMost(NAME_MAX_LENGTH)));
 		return switch (type) {
-			case OPERATION -> withRequestFields(each, necessary("url", NodeRules::urlOfAnOperation))
+			case OPERATION -> withRequestFields(each, necessary(URL, NodeRules::urlOfAnOperation))
 				.with(necessary("connector", ValueRules::anyText), optional("operation", ValueRules::anyText));
-			case REQUEST -> withRequestFields(each, necessary("url", NodeRules::urlOfARequest));
-			case IF -> each.with(necessary("condition", ValueRules::anyText));
-			case LOOP -> each.with(necessary("items", ValueRules::anyText),
+			case REQUEST -> withRequestFields(each, necessary(URL, NodeRules::urlOfARequest));
+			case IF -> each.with(necessary(CONDITION, ValueRules::anyText));
+			case LOOP -> each.with(necessary(ITEMS, ValueRules::anyText),
 					optional("concurrency", NodeRules::concurrency));
 			case PARALLEL -> each;
 		};
@@ -97,7 +141,8 @@ final class NodeRules {
 	/** The fields of a node that sends a request. The 2 types with these fields have different rules for the URL. */
 	private static FieldTable withRequestFields(FieldTable each, Field url) {
 		return each.with(necessary("method", ValueRules::anyText), url, optional("protocol", NodeRules::protocol),
-				optional("contentType", ValueRules::anyText), optional("request", ValueRules.object(REQUEST::examine)));
+				optional("contentType", ValueRules::anyText),
+				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)));
 	}
 
 	private static void urlOfARequest(JsonPart url, Findings errors) {

@@ -1,7 +1,7 @@
 # Workflows: the plan
 
 ## Approach
-The new core feature `core.workflow` keeps each workflow as 1 tenant document and gives the 7 endpoints of the spec. Each save has the same steps: 1 strict JSON reader, the rules of the check, and 1 conditional write. A `PATCH` first applies its operations to the stored workflow in memory, and then takes the same steps as a `PUT`. The check endpoint and the read use the same rules without a write. No part of the feature reads an invoker (decision 62). `common` gets the workflow model, and `execution` gets the reader of a reference (decision 61). The worker gets no endpoint and no check, so the 2 deployment shapes have the same behaviour.
+The new core feature `core.workflow` keeps each workflow as 1 tenant document and gives the 7 endpoints of the spec. Each save has the same steps: 1 strict JSON reader, the rules of the check, and 1 conditional write. A `PATCH` first applies its operations to the stored workflow in memory, and then takes the same steps as a `PUT`. The check endpoint uses the same rules without a write. The read uses only the rules that can give a warning. No part of the feature reads an invoker (decision 62). `common` gets the workflow model, and `execution` gets the reader of a reference (decision 61). The worker gets no endpoint and no check, so the 2 deployment shapes have the same behaviour.
 
 ## Modules and packages
 

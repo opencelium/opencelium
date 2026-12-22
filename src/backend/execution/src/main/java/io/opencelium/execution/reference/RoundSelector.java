@@ -25,6 +25,11 @@ public sealed interface RoundSelector {
 	 */
 	record SameRound(String loop) implements RoundSelector {
 
+		@Override
+		public String toString() {
+			return "SameRound[]";
+		}
+
 	}
 
 }

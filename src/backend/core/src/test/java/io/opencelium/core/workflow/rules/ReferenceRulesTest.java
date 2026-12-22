@@ -158,6 +158,17 @@ class ReferenceRulesTest {
 				new Found("createCI_1", path, "reference-not-before"));
 	}
 
+	/** The JSON Pointer names the text and not the reference, so a second error would be equal to the first. */
+	@Test
+	void examineGivesOneErrorWhen2ReferencesOfATextBreakTheSameRule() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "createCI_1",
+				"\"{#createCI_8.rs.body.$.id} and {#createCI_9.rs.body.$.id}\"");
+
+		assertThat(errorsOf(workflow)).containsExactly(
+				new Found("createCI_1", "/draft/nodes/createCI_1/request/body", "reference-unknown-node"));
+	}
+
 	/** The node has an unknown field, the order names an unknown node, and 2 nodes have an incorrect reference. */
 	@Test
 	void examineGivesTheErrorsOfTheReferencesTooWhenOtherPartsOfTheWorkflowAreIncorrect() {

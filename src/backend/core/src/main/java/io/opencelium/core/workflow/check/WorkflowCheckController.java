@@ -56,9 +56,10 @@ class WorkflowCheckController {
 	@PostMapping(PATH)
 	@Operation(summary = "Check a workflow",
 			description = "The body is a workflow, as an HTTP client sends it for a make. The response names each error"
-					+ " of its fields, of the fields of its nodes, of the order of its nodes and of the limits of its"
-					+ " draft. It also gives a warning for each if, each loop and each branch of a parallel without a"
-					+ " node. A workflow with errors also gets the status code 200. Core saves nothing.",
+					+ " of its fields, of the fields of its nodes, of the order of its nodes, of the references of its"
+					+ " nodes and of the limits of its draft. It also gives a warning for each if, each loop and each"
+					+ " branch of a parallel without a node. A workflow with errors also gets the status code 200. Core"
+					+ " saves nothing.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

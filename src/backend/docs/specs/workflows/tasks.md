@@ -15,14 +15,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFL-01, WFL-02 (the test of the save), WFL-03, WFL-09 (the test of the read). **Status:** done
 
 ## Task 4: feat(core): check the references of a workflow
-- **Criteria:** WFL-05
-- **Read:** plan: Modules and packages, decision 1, Interfaces and contracts, Risks, Definition of done; architecture: 3.3, decisions 37, 38, 61
-- **Function:** The check endpoint and each save examine where a reference points, and which node or round its reader can read.
-- **Tests:** WorkflowReferenceTest, ReaderRuleTest (unit, `execution.reference`); ReferenceRulesTest (unit, `core.workflow.rules`); WorkflowCheckIntegrationTest (full application, `core.workflow.check`)
-- **Hand test:** 1. Send the example of the spec to the check endpoint; expect no error. 2. Change `getTickets_1` in `items` to `getTicket_9`; expect an error for `loop_1`. 3. Refer to `createCI_1` in `getTickets_1`; expect an error. 4. Refer to `{#loop_1.item.$.id}` in a node after the LOOP; expect an error. 5. Make this workflow; expect 400.
-- **Size:** approximately 550 lines. The reader and its rule in `execution` have only this user, so a split leaves a class without a caller.
-- **Depends on:** task 3
-- **Status:** in work
+- **Criteria:** WFL-05. **Status:** done
 
 ## Task 5: feat(core): check the connector and the credentials of a node
 - **Criteria:** WFL-06 (item 3: the test of the read; the test of the change is in task 7)

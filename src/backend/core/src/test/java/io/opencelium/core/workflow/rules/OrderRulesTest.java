@@ -284,6 +284,33 @@ class OrderRulesTest {
 			.containsExactly(new Found("loop_2", "/draft/order/0/body/0/else/0", "block-empty"));
 	}
 
+	/** The read of a stored workflow gives its warnings with this examination, and a check gives the same ones. */
+	@Test
+	void warningsOfGivesTheWarningsOfTheExaminationWhenBlocksHoldNoNode() {
+		WorkflowBody body = bodyOf("""
+				[ { "alias": "loop_1", "body": [] }, { "alias": "if_1", "then": [], "else": [] },
+				  { "alias": "parallel_1", "branches": [ [ { "alias": "request_1" } ], [] ] } ]
+				""", "loop_1", "if_1", "parallel_1", "request_1");
+
+		CheckResult result = WorkflowRules.warningsOf(body);
+
+		assertThat(result.errors()).isEmpty();
+		assertThat(found(result.warnings())).containsExactly(new Found("loop_1", "/draft/order/0", "block-empty"),
+				new Found("if_1", "/draft/order/1", "block-empty"),
+				new Found("parallel_1", "/draft/order/2/branches/1", "block-empty"));
+		assertThat(WorkflowRules.examine(body).warnings()).as("the warnings of the check").isEqualTo(result.warnings());
+	}
+
+	@Test
+	void warningsOfGivesNoWarningWhenEachBlockHoldsANode() {
+		CheckResult result = WorkflowRules.warningsOf(bodyOf("""
+				[ { "alias": "loop_1", "body": [ { "alias": "request_1" } ] } ]
+				""", "loop_1", "request_1"));
+
+		assertThat(result.errors()).isEmpty();
+		assertThat(result.warnings()).isEmpty();
+	}
+
 	/** The error of the list is sufficient. The IF has 1 empty list, and its other list is missing. */
 	@ParameterizedTest(name = "{1}")
 	@CsvSource(delimiter = '|', textBlock = """
@@ -384,12 +411,17 @@ class OrderRulesTest {
 
 	/** @param aliases the aliases of the nodes, each with the type of its node before {@code _} */
 	private static CheckResult examine(String order, String... aliases) {
+		return WorkflowRules.examine(bodyOf(order, aliases));
+	}
+
+	/** @param aliases the aliases of the nodes, each with the type of its node before {@code _} */
+	private static WorkflowBody bodyOf(String order, String... aliases) {
 		String nodes = Arrays.stream(aliases)
 			.map(alias -> "\"" + alias + "\": " + nodeOfType(alias.substring(0, alias.indexOf('_'))))
 			.collect(Collectors.joining(", ", "{ ", " }"));
 		String workflow = "{ \"name\": \"Sync tickets\", \"draft\": { \"nodes\": " + nodes + ", \"order\": " + order
 				+ " } }";
-		return WorkflowRules.examine(WorkflowBody.parse(workflow.getBytes(UTF_8)).orElseThrow());
+		return WorkflowBody.parse(workflow.getBytes(UTF_8)).orElseThrow();
 	}
 
 	/** A node with the necessary fields of its type. A type that core does not have gives no field. */

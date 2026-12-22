@@ -10,7 +10,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import io.opencelium.common.workflow.Alias;
 import io.opencelium.common.workflow.NodeType;
+import io.opencelium.common.workflow.OrderEntry;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 
@@ -70,6 +72,20 @@ final class OrderRules {
 	}
 
 	/**
+	 * Gives the order to a rule that needs only the place of each node. The entries leave out each incorrect part: an
+	 * entry whose node has no known type, with its lists, and each list that the type does not have. A node in such a
+	 * part has no place, so the error of that part gives no second error. An entry of an alias that is already in the
+	 * order stays.
+	 *
+	 * @param list  the order, a list of an entry or a branch; another JSON value has no entries
+	 * @param nodes the nodes of the same draft
+	 * @return the entries of the list with a known node type
+	 */
+	static List<OrderEntry> correctEntries(JsonPart list, JsonPart nodes) {
+		return list.elements().flatMap(entry -> correctEntry(entry, nodes).stream()).toList();
+	}
+
+	/**
 	 * @param part  an entry of the order, or a part of an entry
 	 * @param nodes the nodes of the same draft
 	 * @return the alias of the node that the entry names; {@code null} when the entry names no node of the workflow. A
@@ -85,6 +101,20 @@ final class OrderRules {
 			.map(entry -> entry.at(ALIAS).value() instanceof String alias && nodes.has(alias)
 					&& Alias.isAlias(alias) ? alias : null)
 			.orElse(null);
+	}
+
+	private static Optional<OrderEntry> correctEntry(JsonPart entry, JsonPart nodes) {
+		if (!(entry.at(ALIAS).value() instanceof String alias)) {
+			return Optional.empty();
+		}
+		return NodeRules.typeOf(nodes.at(alias)).map(type -> switch (type) {
+			case OPERATION, REQUEST -> new OrderEntry.Step(alias);
+			case IF -> new OrderEntry.If(alias, correctEntries(entry.at(THEN), nodes),
+					correctEntries(entry.at(ELSE), nodes));
+			case LOOP -> new OrderEntry.Loop(alias, correctEntries(entry.at(BODY), nodes));
+			case PARALLEL -> new OrderEntry.Parallel(alias,
+					entry.at(BRANCHES).elements().map(branch -> correctEntries(branch, nodes)).toList());
+		});
 	}
 
 	/** An entry is an element of a list. The only other elements in the order are the branches of a Parallel. */

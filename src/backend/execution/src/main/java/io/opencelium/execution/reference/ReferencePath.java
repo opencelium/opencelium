@@ -1,6 +1,13 @@
 package io.opencelium.execution.reference;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+import io.opencelium.common.workflow.Alias;
+import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.path.PathSource;
 
 /**
  * The path of a reference: a JSONPath of the path dialect of an invoker, in which a bracket can also hold the number of
@@ -11,5 +18,94 @@ import java.util.List;
  * @param indexLoops the alias of the LOOP of each index in a bracket, in the order of the text
  */
 public record ReferencePath(String text, List<String> indexLoops) {
+
+	private static final String ROOT = "$";
+
+	/** The path of a reference that names no place in its data: it gives the full value. */
+	static final ReferencePath FULL_VALUE = new ReferencePath(ROOT, List.of());
+
+	private static final String INDEX_START = "{#";
+
+	private static final String INDEX_END = ".index}";
+
+	private static final char OPEN_BRACKET = '[';
+
+	private static final char CLOSE_BRACKET = ']';
+
+	/** The number in place of an index: each number of a round has the same form as this one. */
+	private static final char ANY_NUMBER = '0';
+
+	public ReferencePath {
+		Objects.requireNonNull(text, "text");
+		indexLoops = List.copyOf(indexLoops);
+	}
+
+	/**
+	 * Reads a path once, from left to right. A number replaces each index before {@link InvokerPath} examines the path,
+	 * because the path dialect has no index. A path has no other reference: a <code>{#</code> outside a quoted text
+	 * that is no full bracket is a wrong form, also where the dialect reads it as a name.
+	 *
+	 * @param text the path from its {@code $}
+	 * @return the path; empty when the text is outside the path dialect or has an incorrect index
+	 */
+	static Optional<ReferencePath> read(String text) {
+		if (!text.startsWith(ROOT)) {
+			return Optional.empty();
+		}
+		StringBuilder withNumbers = new StringBuilder(text.length());
+		List<String> indexLoops = new ArrayList<>();
+		PathQuotes quotes = new PathQuotes();
+		int i = 0;
+		while (i < text.length()) {
+			char character = text.charAt(i);
+			if (quotes.next(character) || !text.startsWith(INDEX_START, i)) {
+				withNumbers.append(character);
+				i++;
+				continue;
+			}
+			int close = text.indexOf(CLOSE_BRACKET, i);
+			if (close < 0 || text.charAt(i - 1) != OPEN_BRACKET) {
+				return Optional.empty();
+			}
+			Optional<String> loop = loopOfIndex(text.substring(i, close));
+			if (loop.isEmpty()) {
+				return Optional.empty();
+			}
+			indexLoops.add(loop.get());
+			withNumbers.append(ANY_NUMBER);
+			i = close;
+		}
+		return isInTheDialect(withNumbers.toString()) ? Optional.of(new ReferencePath(text, indexLoops))
+				: Optional.empty();
+	}
+
+	/**
+	 * @param text the text in a bracket
+	 * @return the alias of the LOOP when the text is an index, for example <code>{#loop_1.index}</code>; else empty
+	 */
+	static Optional<String> loopOfIndex(String text) {
+		if (!text.startsWith(INDEX_START) || !text.endsWith(INDEX_END)) {
+			return Optional.empty();
+		}
+		return Optional.of(text.substring(INDEX_START.length(), text.length() - INDEX_END.length()))
+			.filter(Alias::isAlias);
+	}
+
+	/** The limit of the length is the same for each part of a request or of a response: the limit of a body path. */
+	private static boolean isInTheDialect(String jsonPath) {
+		try {
+			new InvokerPath(PathSource.BODY, jsonPath);
+			return true;
+		}
+		catch (IllegalArgumentException outsideTheDialect) {
+			return false;
+		}
+	}
+
+	/** Only the number of the indexes: a path can hold a credential, for example in a filter. */
+	@Override
+	public String toString() {
+		return "ReferencePath[indexes=" + indexLoops.size() + "]";
+	}
 
 }

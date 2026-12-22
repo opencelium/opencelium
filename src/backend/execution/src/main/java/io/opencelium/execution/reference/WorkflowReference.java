@@ -25,7 +25,7 @@ public sealed interface WorkflowReference {
 	 * @return the parts of the text in their order; no part for an empty text, and no 2 {@link Text} parts in sequence
 	 */
 	static List<Part> readText(String text) {
-		throw new UnsupportedOperationException();
+		return ReferenceText.read(text);
 	}
 
 	/**
@@ -40,6 +40,15 @@ public sealed interface WorkflowReference {
 	record NodeData(String alias, List<RoundSelector> rounds, NodePart part, ReferencePath path,
 			boolean optional) implements WorkflowReference {
 
+		public NodeData {
+			rounds = List.copyOf(rounds);
+		}
+
+		@Override
+		public String toString() {
+			return "NodeData[part=" + part + ", rounds=" + rounds.size() + ", optional=" + optional + "]";
+		}
+
 	}
 
 	/**
@@ -51,6 +60,11 @@ public sealed interface WorkflowReference {
 	 */
 	record RoundElement(String alias, ReferencePath path, boolean optional) implements WorkflowReference {
 
+		@Override
+		public String toString() {
+			return "RoundElement[optional=" + optional + "]";
+		}
+
 	}
 
 	/**
@@ -60,6 +74,11 @@ public sealed interface WorkflowReference {
 	 * @param optional {@code true} when a missing value is permitted
 	 */
 	record RoundNumber(String alias, boolean optional) implements WorkflowReference {
+
+		@Override
+		public String toString() {
+			return "RoundNumber[optional=" + optional + "]";
+		}
 
 	}
 
@@ -83,6 +102,11 @@ public sealed interface WorkflowReference {
 	 */
 	record GlobalParam(String name, ReferencePath path, boolean optional) implements WorkflowReference {
 
+		@Override
+		public String toString() {
+			return "GlobalParam[optional=" + optional + "]";
+		}
+
 	}
 
 	/** 1 part of a text of a node. */
@@ -96,6 +120,11 @@ public sealed interface WorkflowReference {
 	 * @param text the characters, with <code>{#</code> at each place of <code>{##</code>
 	 */
 	record Text(String text) implements Part {
+
+		@Override
+		public String toString() {
+			return "Text[length=" + text.length() + "]";
+		}
 
 	}
 
