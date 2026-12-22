@@ -4,8 +4,8 @@
  * the users feature implements. It also holds the access control of a resource
  * with an ACL: the access level of the sender, from the owner and the ACL entries of the resource and from the rule
  * "tenant admin", the same access rule as a condition of a query on the stored form of the resource, the names of that
- * stored form, the mapping between the stored form and the access rule with the build of a changed stored list, and
- * the refusal of an access level that is too low.
+ * stored form with the condition that matches the stored entry of 1 OpenCelium user, the mapping between the stored
+ * form and the access rule with the build of a changed stored list, and the refusal of an access level that is too low.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

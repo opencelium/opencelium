@@ -3,6 +3,8 @@ package io.opencelium.core.authz;
 import java.util.Arrays;
 import java.util.Optional;
 
+import org.bson.Document;
+
 import io.opencelium.common.acl.AccessLevel;
 
 /**
@@ -11,7 +13,8 @@ import io.opencelium.common.acl.AccessLevel;
  * kind in {@value #KIND}, the user ID of an entry for 1 OpenCelium user in {@value #USER_ID}, and the access level in
  * {@value #LEVEL} as the text of {@link #storedLevel}. The access control owns the names and the texts, so that its
  * query condition and the code of each feature that reads or writes the entries use 1 set of them, and a resource of
- * another feature has the same stored form.
+ * another feature has the same stored form. For a removal in the database, {@link #userEntry} gives the condition that
+ * matches the entry for 1 OpenCelium user.
  */
 public final class StoredAclForm {
 
@@ -57,6 +60,18 @@ public final class StoredAclForm {
 	 */
 	public static Optional<AccessLevel> levelOfStored(String stored) {
 		return Arrays.stream(AccessLevel.values()).filter(level -> storedLevel(level).equals(stored)).findFirst();
+	}
+
+	/**
+	 * The condition of a removal of the stored ACL entry for 1 OpenCelium user: the database applies it to each entry
+	 * of the list {@value #ACL}, and an entry with these 2 fields matches whatever its access level is. The entry for
+	 * each OpenCelium user and the entries of other OpenCelium users do not match.
+	 *
+	 * @param userId the ID of the OpenCelium user
+	 * @return the fields that the entry must have
+	 */
+	public static Document userEntry(String userId) {
+		return new Document(KIND, SubjectKind.USER.stored()).append(USER_ID, userId);
 	}
 
 	/**

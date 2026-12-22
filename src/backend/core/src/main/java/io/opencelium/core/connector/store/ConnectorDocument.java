@@ -27,7 +27,8 @@ import io.opencelium.core.tenant.TenantDocument;
  *
  * @param id                  the connector key: a random value that is unique in the tenant, does not change and gives
  *                            no access
- * @param owner               the ID of the OpenCelium user who made the connector
+ * @param owner               the ID of the OpenCelium user who owns the connector: the one who made it, or the new
+ *                            owner after a move from a deleted OpenCelium user
  * @param name                the connector name
  * @param nameKey             the connector name in lower case without a locale, the form in which the connector names
  *                            of 1 owner differ
@@ -48,12 +49,17 @@ import io.opencelium.core.tenant.TenantDocument;
  *                            without a kept value, and after a change that removes the result of the last test
  * @param acl                 the ACL entries of the connector; none while only the owner has access
  * @param revision            the revision number: 1 at the make
+ * @param moveMark            {@code true} for a connector that moved from a deleted OpenCelium user to a new owner who
+ *                            did not give its kept credentials: the owner must give them again for a change of a
+ *                            value, as each other OpenCelium user. A change of the values that gives each kept
+ *                            credential again removes the mark. {@code null} for each other connector, also for one
+ *                            from before the field.
  */
 @Document(ConnectorDocument.COLLECTION)
 record ConnectorDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
 		String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy, List<StoredValue> values,
-		List<String> addresses, StoredTest test, StoredSession session, List<org.bson.Document> acl, long revision)
-		implements TenantDocument {
+		List<String> addresses, StoredTest test, StoredSession session, List<org.bson.Document> acl, long revision,
+		Boolean moveMark) implements TenantDocument {
 
 	static final String COLLECTION = "connectors";
 
@@ -87,11 +93,22 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 
 	static final String REVISION = "revision";
 
+	static final String MOVE_MARK = "moveMark";
+
 	@PersistenceCreator
 	ConnectorDocument {
 		values = values == null ? List.of() : List.copyOf(values);
 		addresses = addresses == null ? List.of() : List.copyOf(addresses);
 		acl = acl == null ? List.of() : List.copyOf(acl);
+	}
+
+	/** A connector without the move mark. */
+	ConnectorDocument(String id, String tenantId, String owner, String name, String nameKey, String description,
+			String invoker, int timeoutSeconds, boolean tlsCertificateCheck, StoredProxy proxy,
+			List<StoredValue> values, List<String> addresses, StoredTest test, StoredSession session,
+			List<org.bson.Document> acl, long revision) {
+		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
+				values, addresses, test, session, acl, revision, null);
 	}
 
 	/** A connector without a connector session: the document of a make, and a stored connector without a kept value. */
@@ -101,6 +118,16 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 			long revision) {
 		this(id, tenantId, owner, name, nameKey, description, invoker, timeoutSeconds, tlsCertificateCheck, proxy,
 				values, addresses, test, null, acl, revision);
+	}
+
+	/**
+	 * Whether an OpenCelium user controls the credentials of the connector, so that it gives no kept credential again
+	 * for a change of a value: only the owner does, and only of a connector without the move mark.
+	 *
+	 * @param userId the ID of the OpenCelium user
+	 */
+	boolean credentialsControlledBy(String userId) {
+		return userId.equals(owner) && !Boolean.TRUE.equals(moveMark);
 	}
 
 	/**

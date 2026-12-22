@@ -41,7 +41,7 @@ PUT /api/connectors/6f1c2a/access   {"everyone": true, "level": "view"}
 GET /api/connectors/6f1c2a/access
 ```
 
-**The credentials.** A share gives no credential. A read shows each kept credential as `****` for each access level (connectors spec). An ACL entry gives no exception to the kept-credential rule of the connectors-edit spec. Thus an OpenCelium user with `edit` or `admin` follows that rule, the same as the tenant admin. Only the owner gives no kept credential again.
+**The credentials.** A share gives no credential. A read shows each kept credential as `****` for each access level (connectors spec). An ACL entry gives no exception to the kept-credential rule of the connectors-edit spec. Thus an OpenCelium user with `edit` or `admin` follows that rule, the same as the tenant admin. Only the owner gives no kept credential again. The users-delete spec gives the exception for a moved connector.
 
 **The invoker.** A share of a connector gives no access level on its invoker. An OpenCelium user with `edit` and no access to the invoker can change the fields of the connector. A change of the values then gets the status code 404 that names the invoker key (connectors-edit spec). This 404 comes before 412 and 428. The read of a connector shows the invoker key and the item names of `values` and `missing`, also without access to the invoker.
 

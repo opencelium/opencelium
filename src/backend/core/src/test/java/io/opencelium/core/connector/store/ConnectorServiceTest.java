@@ -418,7 +418,8 @@ class ConnectorServiceTest {
 		willAnswer(call -> {
 			secrets.writes.add(UPDATE);
 			return Optional.of(withSession(connectorWith("Desk Prod", true, storedValues(), REVISION)));
-		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean(), any(), any());
+		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean(), any(), any(), any(),
+				anyBoolean());
 
 		ValuesChangeResult result = service.changeValues(OWNER, CONNECTOR_KEY, REVISION,
 				valuesBody("apiKey", secretValue()), true, false, null);
@@ -1191,7 +1192,8 @@ class ConnectorServiceTest {
 			updates.add(new Update(call.getArgument(0), call.getArgument(1), call.<Long>getArgument(2),
 					call.<List<StoredValue>>getArgument(3), call.<Boolean>getArgument(4)));
 			return matches ? Optional.of(storedConnector(REVISION)) : Optional.empty();
-		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean(), any(), any());
+		}).given(connectors).updateValues(any(), any(), anyLong(), any(), anyBoolean(), any(), any(), any(),
+				anyBoolean());
 	}
 
 	/** The public value of {@code url} and the 2 protected values in the secret storage. */

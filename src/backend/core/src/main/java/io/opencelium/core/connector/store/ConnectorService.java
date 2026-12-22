@@ -117,23 +117,27 @@ import io.opencelium.core.user.UsernameLookup;
  * The change of the values, of the TLS certificate check, of the accepted addresses and of the proxy is complete in 1
  * call. It reads the connector with the access level {@code edit}, compares the revision number, reads the items and
  * the request URLs of the invoker for the sender, and examines the values and the rule of a kept credential before it
- * writes anything. A change of the proxy to another proxy counts for that rule, as the end of the TLS certificate check
- * does, when the sender is not the owner. The accepted addresses stay as they are, unless the change accepts the
- * addresses: then they are the ones that the invoker and the public values after the change give. The proxy stays as it
- * is, unless the change gives one. The writes go in 1 order: each new secret and the new proxy password, then 1
- * conditional update with the access condition and the revision number, which also removes the stored result of the
- * last test and the connector session, then the delete of each secret that the stored values, the stored proxy and the
- * connector session name and the new ones do not keep. So a connector never names a secret that core deleted, and a
- * refused or overtaken change keeps no new secret. A secret write that fails, or an update that matches nothing,
- * deletes the new secrets of the change and no old secret. The update gives the connector as it was before it, from the
- * same operation of the database, so the connector session whose secrets the change deletes is the connector session
- * that the update removed, also when a test wrote a connector session after the read of the change. A delete of an old
- * secret that fails after the update leaves the change kept: the connector no longer names that
- * secret, so core only writes 1 warning with the connector key and the number of secrets that it could not delete,
- * never a secret ID or the text of the failure. A change that turns the TLS certificate check off writes 1 warning
- * after the update, with the connector key, the connector name and the usernames of the owner and of the sender, in the
- * same form as the warning of a make. A change that core stops between the last secret write and the update, for
- * example by a crash, leaves ciphertexts that no connector refers to, as a make does. The change decrypts no secret.
+ * writes anything. The rule applies to each sender who is not the owner, and also to the owner of a connector with the
+ * move mark, which a move from a deleted OpenCelium user puts on the connector. A change that gives each kept
+ * credential again removes the mark in its update. The update also needs the owner of the read, because a move can keep
+ * the revision number: a change that a move overtakes keeps nothing, as after another revision number. A change of the
+ * proxy to another proxy counts for that rule, as the end of the TLS certificate check does. The accepted addresses
+ * stay as they are, unless the change accepts the addresses: then they are the ones that the invoker and the public
+ * values after the change give. The proxy stays as it is, unless the change gives one. The writes go in 1 order: each
+ * new secret and the new proxy password, then 1 conditional update with the access condition and the revision number,
+ * which also removes the stored result of the last test and the connector session, then the delete of each secret that
+ * the stored values, the stored proxy and the connector session name and the new ones do not keep. So a connector never
+ * names a secret that core deleted, and a refused or overtaken change keeps no new secret. A secret write that fails,
+ * or an update that matches nothing, deletes the new secrets of the change and no old secret. The update gives the
+ * connector as it was before it, from the same operation of the database, so the connector session whose secrets the
+ * change deletes is the connector session that the update removed, also when a test wrote a connector session after the
+ * read of the change. A delete of an old secret that fails after the update leaves the change kept: the connector no
+ * longer names that secret, so core only writes 1 warning with the connector key and the number of secrets that it
+ * could not delete, never a secret ID or the text of the failure. A change that turns the TLS certificate check off
+ * writes 1 warning after the update, with the connector key, the connector name and the usernames of the owner and of
+ * the sender, in the same form as the warning of a make. A change that core stops between the last secret write and the
+ * update, for example by a crash, leaves ciphertexts that no connector refers to, as a make does. The change decrypts
+ * no secret.
  * <p>
  * The read for a connector test finds the connector with the access condition and the access level {@code execute}. It
  * gives the stored values, the accepted addresses and the revision number, and no secret ID. It also gives a supplier
@@ -346,7 +350,8 @@ public final class ConnectorService implements SharedResource {
 	 * removes the result of the last test and the connector session, and then deletes each replaced or removed secret,
 	 * also the secrets of the removed connector session. The stored proxy password is a replaced secret, unless the
 	 * change keeps it. The read form of the changed connector shows {@code not-tested} and the session {@code none}. A
-	 * change to another proxy counts for the rule of a kept credential when the sender is not the owner.
+	 * change to another proxy counts for the rule of a kept credential. The rule applies when the sender is not the
+	 * owner, and when the connector has the move mark. A change that gives each kept credential again removes the mark.
 	 *
 	 * @param sender              the OpenCelium user who changes the connector
 	 * @param key                 the connector key
@@ -357,8 +362,7 @@ public final class ConnectorService implements SharedResource {
 	 * @param tlsCertificateCheck the TLS certificate check after the change
 	 * @param acceptAddresses     {@code true} sets the accepted addresses again from the invoker as it is now and the
 	 *                            public values after the change; {@code false} keeps the stored ones. An address that
-	 *                            the connector lacks counts for the rule of a kept credential, when the sender is not
-	 *                            the owner.
+	 *                            the connector lacks counts for the rule of a kept credential.
 	 * @param proxy               the connector proxy after the change, as the rules of the field accepted it;
 	 *                            {@code null} when the change does not give the field, and the proxy stays
 	 * @return what the change did; core keeps nothing for each result other than {@link ValuesChangeResult.Changed}
@@ -379,11 +383,11 @@ public final class ConnectorService implements SharedResource {
 		if (invoker.isEmpty()) {
 			return new ValuesChangeResult.InvokerNotFound(stored.invoker());
 		}
-		boolean owner = sender.userId().equals(stored.owner());
+		boolean controls = stored.credentialsControlledBy(sender.userId());
 		boolean tlsTurnedOff = stored.tlsCertificateCheck() && !tlsCertificateCheck;
 		boolean otherProxy = proxy != null
 				&& ConnectorProxyRules.sendsThroughAnotherProxy(ConnectorDocument.proxyOf(stored.proxy()), proxy);
-		return switch (values.change(invoker.get(), storedValuesOf(stored), stored.addresses(), body, owner,
+		return switch (values.change(invoker.get(), storedValuesOf(stored), stored.addresses(), body, controls,
 				tlsTurnedOff || otherProxy, acceptAddresses)) {
 			case ValueChange.Refused refused -> new ValuesChangeResult.Invalid(refused.errors());
 			case ValueChange.Accepted accepted -> writeChange(sender, stored, invoker.get(), accepted,
@@ -835,7 +839,8 @@ public final class ConnectorService implements SharedResource {
 				changedProxy = storedProxyOf(proxy, storedProxySecretId(stored), sender.tenantId(), written);
 			}
 			before = connectors.updateValues(sender.userId(), stored.id(), stored.revision(), changed,
-					tlsCertificateCheck, accepted.addresses(), changedProxy);
+					tlsCertificateCheck, accepted.addresses(), changedProxy, stored.owner(),
+					accepted.givesEachKeptCredential());
 		}
 		catch (RuntimeException failure) {
 			try {

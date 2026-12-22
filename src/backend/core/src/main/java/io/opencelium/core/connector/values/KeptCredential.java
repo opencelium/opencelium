@@ -1,15 +1,17 @@
 package io.opencelium.core.connector.values;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import io.opencelium.core.invoker.items.InvokerItem;
 import io.opencelium.core.invoker.items.ItemAccess;
 
 /**
- * The rule of a kept credential: a change of a value by an OpenCelium user who is not the owner must give each kept
+ * The rule of a kept credential: a change of a value by an OpenCelium user who does not control the credentials of the
+ * connector must give each kept credential again. Only the owner controls them. The new owner of a connector that moved
+ * from a deleted OpenCelium user did not give them, so it controls them only after a change that gives each kept
  * credential again.
  * <p>
  * A kept credential is a value in the secret storage of a public or a protected item, or a stored text of an item that
@@ -34,7 +36,8 @@ final class KeptCredential {
 	 * @param stored      the values that core keeps for the connector before the change
 	 * @param body        the values of the body by item name; a text and {@code null} both give an item again
 	 * @param publicAfter the text of each public item after the change, by item name
-	 * @param owner       {@code true} when the sender of the change is the owner of the connector
+	 * @param controls    {@code true} when the sender of the change controls the kept credentials, so that it gives
+	 *                    none again: it is the owner of the connector, and the connector has no move mark
 	 * @param reachesMore {@code true} when a kept credential reaches more after the change: the change turns the stored
 	 *                    TLS certificate check off, it sends the requests through another proxy, or it gives an
 	 *                    accepted address that the connector lacks
@@ -42,11 +45,10 @@ final class KeptCredential {
 	 *         when the rule does not apply
 	 */
 	static List<ValueError> missing(List<InvokerItem> items, StoredValues stored, Map<String, ?> body,
-			Map<String, String> publicAfter, boolean owner, boolean reachesMore) {
-		if (owner) {
+			Map<String, String> publicAfter, boolean controls, boolean reachesMore) {
+		if (controls) {
 			return List.of();
 		}
-		List<String> keptCredentials = new ArrayList<>();
 		Map<String, String> publicBefore = new LinkedHashMap<>();
 		boolean secretValueGiven = false;
 		for (InvokerItem item : items) {
@@ -54,13 +56,8 @@ final class KeptCredential {
 			if (item.access() == ItemAccess.PRIVATE) {
 				continue;
 			}
-			boolean storedText = stored.texts().containsKey(name);
-			boolean keptCredential = stored.secretItems().contains(name)
-					|| item.access() == ItemAccess.PROTECTED && storedText;
-			if (keptCredential) {
-				keptCredentials.add(name);
-			}
-			else if (storedText) {
+			boolean keptCredential = isKeptCredential(item, stored);
+			if (!keptCredential && stored.texts().containsKey(name)) {
 				publicBefore.put(name, stored.texts().get(name));
 			}
 			if (body.containsKey(name) && (keptCredential || item.access() == ItemAccess.PROTECTED)) {
@@ -70,10 +67,41 @@ final class KeptCredential {
 		if (publicBefore.equals(publicAfter) && !reachesMore && !secretValueGiven) {
 			return List.of();
 		}
-		return keptCredentials.stream()
-			.filter(name -> !body.containsKey(name))
-			.map(name -> new ValueError(name, ValueProblem.KEPT_CREDENTIAL))
-			.toList();
+		return notGiven(items, stored, body).map(name -> new ValueError(name, ValueProblem.KEPT_CREDENTIAL)).toList();
+	}
+
+	/**
+	 * Tells whether the body of a change gives each kept credential again. Such a change ends the move mark of a
+	 * connector that moved to a new owner: from then on, its owner gives no kept credential again.
+	 *
+	 * @param items  the items that the invoker has now
+	 * @param stored the values that core keeps for the connector before the change
+	 * @param body   the values of the body by item name; a text and {@code null} both give an item again
+	 * @return {@code true} when the body names each kept credential, also when the connector has none; {@code false}
+	 *         when the body leaves out 1 or more, also when the change changes no value
+	 */
+	static boolean givesEachKeptCredential(List<InvokerItem> items, StoredValues stored, Map<String, ?> body) {
+		return notGiven(items, stored, body).findAny().isEmpty();
+	}
+
+	/** The name of each kept credential that the body does not give, in the order of the invoker. */
+	private static Stream<String> notGiven(List<InvokerItem> items, StoredValues stored, Map<String, ?> body) {
+		return items.stream()
+			.filter(item -> isKeptCredential(item, stored))
+			.map(InvokerItem::name)
+			.filter(name -> !body.containsKey(name));
+	}
+
+	/**
+	 * Tells whether the stored value of the item is a kept credential: a value in the secret storage of an item that is
+	 * not private now, or a stored text of an item that is protected now.
+	 */
+	private static boolean isKeptCredential(InvokerItem item, StoredValues stored) {
+		return switch (item.access()) {
+			case PRIVATE -> false;
+			case PROTECTED -> stored.secretItems().contains(item.name()) || stored.texts().containsKey(item.name());
+			case PUBLIC -> stored.secretItems().contains(item.name());
+		};
 	}
 
 }
