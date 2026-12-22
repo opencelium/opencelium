@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.mongodb.client.FindIterable;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.convert.QueryMapper;
@@ -46,6 +47,11 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * of the template write each query and each change with its values at the level DEBUG, and a value of a tenant
  * document can be a username, an email or a credential. A new document goes through the template, which writes only
  * the field names.
+ * <p>
+ * A stored document that lacks fields or has fields of the wrong type is damaged. An operation that gives whole
+ * documents then throws a {@link MappingException} that names only the document type and the kind of the failure, and
+ * no stored value. A change and a delete that give the document are already in the database at that moment: only the
+ * result is missing.
  * <p>
  * The read of whole documents gives each matching document as its type. The change of 1 document in 1 operation also
  * gives the document as it was before the change, like the delete of 1 document gives the deleted document. The read of
@@ -309,8 +315,21 @@ public final class TenantDocuments {
 			return queries.getMappedSort(query.getSortObject(), entityOf(type));
 		}
 
+		/**
+		 * Makes the object of a document that the database gave. Nothing but the form of the stored document can stop
+		 * this step, so each exception of it means a damaged document.
+		 *
+		 * @throws MappingException when the document lacks fields or has fields of the wrong type
+		 */
 		<T> T read(Class<T> type, Document document) {
-			return template.getConverter().read(type, document);
+			try {
+				return template.getConverter().read(type, document);
+			}
+			catch (RuntimeException failure) {
+				// Not the text or the cause: they can quote each value of the document, for example a password hash.
+				throw new MappingException("A stored " + type.getSimpleName() + " is damaged: it lacks fields or has"
+						+ " fields of the wrong type (" + failure.getClass().getSimpleName() + ").");
+			}
 		}
 
 		private MongoPersistentEntity<?> entityOf(Class<?> type) {

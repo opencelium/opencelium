@@ -61,6 +61,7 @@ import static io.opencelium.core.testsupport.UserRequests.ROLES;
 import static io.opencelium.core.testsupport.UserRequests.TOTP_ON;
 import static io.opencelium.core.testsupport.UserRequests.USERNAME;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.util.Throwables.getStackTrace;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
@@ -79,6 +80,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * contract. A field without a value, for example the email of an OpenCelium user without an email, is in the item with
  * {@code null}. Each case starts with the default admin as the only OpenCelium user and without an icon, and stores its
  * own OpenCelium users; a test changes a stored user through its user document, as a change of an admin leaves it.
+ * <p>
+ * A stored user that lacks a field stops the list with an error that holds no password hash, because the servlet
+ * container writes the error with each cause to the log.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -287,6 +291,20 @@ class UserListIntegrationTest {
 			.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
 					values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
 		assertThat(list).bodyText().isEmpty();
+	}
+
+	@Test
+	void listStopsWithoutThePasswordHashInTheErrorWhenAStoredUserLacksAField() {
+		LoggedInUser admin = logInANewUser(newUsername("admin"), Roles.ADMIN);
+		UserDocument damaged = UserFixture.aUser("greta", newPassword()).storeIn(tenantRunner, documents);
+		changeStoredUser(damaged.id(), new Update().unset(STORED_LOCKED));
+
+		MvcTestResult list = UserRequests.list(mvc, admin.sessionJwt());
+
+		assertThat(list).hasFailed();
+		assertThat(getStackTrace(list.getUnresolvedException())).as("the error with each cause")
+			.contains("UserDocument")
+			.doesNotContain(damaged.passwordHash());
 	}
 
 	/**

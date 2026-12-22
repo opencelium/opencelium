@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -12,11 +13,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -34,6 +37,8 @@ import io.opencelium.core.testsupport.fixture.TestDocument;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.util.Throwables.getStackTrace;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
@@ -44,6 +49,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The
  * change of 1 document in 1 operation gives the document as it was before the change, only for a document of the
  * current tenant, and it refuses the changes that the change of many documents refuses.
+ * <p>
+ * A stored document that lacks a field or has a field of the wrong type is damaged. Each operation that gives a whole
+ * document then stops with an exception that names the document type and holds no stored value, also not in a cause,
+ * because a log line can show the exception with each cause.
  */
 @MongoIntegrationTest
 class TenantDocumentsTest {
@@ -54,6 +63,9 @@ class TenantDocumentsTest {
 	private static final String OWN = TenantId.SELF_HOST.value();
 
 	private static final String OTHER = "other";
+
+	/** A stored value that no exception can hold. */
+	private static final String MARKER = "TenantDamageMarker4Kx";
 
 	@TempDir
 	static Path dataDir;
@@ -449,6 +461,45 @@ class TenantDocumentsTest {
 			.findAndModify(TestDocument.class, refusedByTheServer, new Update().set(TestDocument.NUMBER, 7)));
 	}
 
+	/** Without the number, Spring Data cannot make the document, and the text of its exception lists each other value. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("operationsThatGiveAWholeDocument")
+	void operationStopsWithoutAStoredValueInTheExceptionWhenTheDocumentLacksAField(String operation,
+			Function<TenantDocuments, Object> call) {
+		store(OWN, MARKER);
+		damage(new Document("$unset", new Document(TestDocument.NUMBER, 1)));
+
+		assertThatExceptionOfType(MappingException.class)
+			.isThrownBy(() -> asSelfHost(() -> call.apply(documents)))
+			.withMessageContaining("TestDocument")
+			.withNoCause()
+			.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(MARKER));
+	}
+
+	static Stream<Arguments> operationsThatGiveAWholeDocument() {
+		Function<TenantDocuments, Object> findOne = access -> access.findOne(TestDocument.class, new Criteria());
+		Function<TenantDocuments, Object> find = access -> access.find(TestDocument.class, new Criteria());
+		Function<TenantDocuments, Object> findAndModify = access -> access.findAndModify(TestDocument.class,
+				new Criteria(), new Update().set(TestDocument.NAME, "new"));
+		Function<TenantDocuments, Object> findAndDelete = access -> access.findAndDelete(TestDocument.class,
+				new Criteria());
+		return Stream.of(arguments("findOne", findOne), arguments("find", find),
+				arguments("findAndModify", findAndModify), arguments("findAndDelete", findAndDelete));
+	}
+
+	/** The text of the exception of a conversion repeats the value that has the wrong type. */
+	@Test
+	void findOneStopsWithoutAStoredValueInTheExceptionWhenAFieldHasTheWrongType() {
+		store(OWN, "a");
+		damage(new Document("$set", new Document(TestDocument.NUMBER, MARKER)));
+
+		assertThatExceptionOfType(MappingException.class)
+			.isThrownBy(() -> asSelfHost(() -> documents.findOne(TestDocument.class, new Criteria())))
+			.withMessageContaining("TestDocument")
+			.withNoCause()
+			.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(MARKER));
+	}
+
 	private <T> T asSelfHost(Supplier<T> step) {
 		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, step);
 	}
@@ -460,6 +511,12 @@ class TenantDocumentsTest {
 	/** Writes with the plain template, without the access: the test data of 2 tenants. */
 	private void store(String tenantId, String name) {
 		mongo.insert(TestDocument.of(tenantId, name));
+	}
+
+	/** Changes the only stored document in the database itself, so that it does not have the form of its type any more. */
+	private void damage(Document change) {
+		long changed = mongo.getCollection(TestDocument.COLLECTION).updateOne(new Document(), change).getModifiedCount();
+		assertThat(changed).as("the damaged document").isEqualTo(1L);
 	}
 
 	/** Reads with the plain template, without the access. */
