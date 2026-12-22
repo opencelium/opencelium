@@ -276,7 +276,7 @@ class GlobalVariableChangeTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
-	/** The fields {@code workflows}, {@code secret} and {@code addresses} are unknown, because core does not use them. */
+	/** The field {@code workflows} is unknown, because core does not use it. */
 	static Stream<Arguments> fieldsThatBreakARule() {
 		return Stream.of(
 				arguments("a name that is null", "name", "missing-field", "{ \"name\": null, \"value\": \"MARKER\" }"),
@@ -298,9 +298,6 @@ class GlobalVariableChangeTest {
 						"{ \"value\": \"Sales\", \"colour\": \"MARKER\" }"),
 				arguments("a workflow limit", "workflows", "unknown-field",
 						"{ \"value\": \"MARKER\", \"workflows\": [ \"4d1e90\" ] }"),
-				arguments("the field secret", "secret", "unknown-field", "{ \"value\": \"MARKER\", \"secret\": true }"),
-				arguments("addresses", "addresses", "unknown-field",
-						"{ \"value\": \"MARKER\", \"addresses\": [ \"https://chat.example.com\" ] }"),
 				arguments("an owner", "owner", "unknown-field", "{ \"value\": \"MARKER\", \"owner\": \"bob\" }"));
 	}
 

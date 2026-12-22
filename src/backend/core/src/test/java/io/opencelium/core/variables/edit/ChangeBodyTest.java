@@ -25,61 +25,61 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * The body of a change of a global variable: {@code name}, {@code value} and {@code description}, with the rules of the
- * fields of a make. Only the fields of the body change: a field that the body does not have stays as it is. A
- * {@code null} is the new value for {@code value}, it removes the description, and it breaks the rule of the name,
- * because a name is necessary and has no default. Each other field is an unknown field, also with {@code null}. The
- * examination names each field that breaks a rule. The text of the examined fields shows none of them, because no log
- * line can hold a value of a global variable.
+ * The body of a change of a global variable that is not secret: {@code name}, {@code value} and {@code description},
+ * with the rules of the fields of a make. Only the fields of the body change: a field that the body does not have stays
+ * as it is. A {@code null} is the new value for {@code value}, it removes the description, and it breaks the rule of
+ * the name, because a name is necessary and has no default. A field that a global variable does not have is an unknown
+ * field, also with {@code null}. The examination names each field that breaks a rule. The text of the examined fields
+ * shows none of them, because no log line can hold a value of a global variable.
  */
 class ChangeBodyTest {
 
 	/** The global variable before the change: each field has a value that no change of the tests gives. */
-	private static final GlobalVariableView CURRENT = new GlobalVariableView("6f1c2a", "defaultTeam", "Support",
+	private static final GlobalVariableView CURRENT = aView("6f1c2a", "defaultTeam", "Support",
 			"The team of a new ticket.", "alice", AccessLevel.ADMIN, 3);
 
 	@Test
 	void examineGivesTheNewValueAndKeepsTheNameAndTheDescriptionWhenTheBodyHasOnlyTheValue() {
 		assertThat(examine(Map.of("value", "Sales")))
-			.isEqualTo(new Examined.Accepted("defaultTeam", "Sales", "The team of a new ticket."));
+			.isEqualTo(accepted("defaultTeam", "Sales", "The team of a new ticket."));
 	}
 
 	@Test
 	void examineGivesTheNewNameAndKeepsTheValueAndTheDescriptionWhenTheBodyHasOnlyTheName() {
 		assertThat(examine(Map.of("name", "firstTeam")))
-			.isEqualTo(new Examined.Accepted("firstTeam", "Support", "The team of a new ticket."));
+			.isEqualTo(accepted("firstTeam", "Support", "The team of a new ticket."));
 	}
 
 	@Test
 	void examineGivesTheNewDescriptionAndKeepsTheNameAndTheValueWhenTheBodyHasOnlyTheDescription() {
 		assertThat(examine(Map.of("description", "The team of the tests.")))
-			.isEqualTo(new Examined.Accepted("defaultTeam", "Support", "The team of the tests."));
+			.isEqualTo(accepted("defaultTeam", "Support", "The team of the tests."));
 	}
 
 	@Test
 	void examineGivesEachNewFieldWhenTheBodyHasEachField() {
 		assertThat(examine(Map.of("name", "firstTeam", "value", "Sales", "description", "The team of the tests.")))
-			.isEqualTo(new Examined.Accepted("firstTeam", "Sales", "The team of the tests."));
+			.isEqualTo(accepted("firstTeam", "Sales", "The team of the tests."));
 	}
 
 	/** A body without the field {@code value} keeps the value, so the 2 bodies give 2 results. */
 	@Test
 	void examineGivesTheValueNullWhenTheBodyGivesNullForTheValue() {
 		assertThat(examine(field("value", null)))
-			.isEqualTo(new Examined.Accepted("defaultTeam", null, "The team of a new ticket."));
+			.isEqualTo(accepted("defaultTeam", null, "The team of a new ticket."));
 	}
 
 	@Test
 	void examineGivesNoDescriptionWhenTheBodyGivesNullForTheDescription() {
 		assertThat(examine(field("description", null)))
-			.isEqualTo(new Examined.Accepted("defaultTeam", "Support", null));
+			.isEqualTo(accepted("defaultTeam", "Support", null));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("jsonValues")
 	void examineGivesTheNewValueAsItIsWhenTheValueIsAJsonValueInTheLimits(String form, Object value) {
 		assertThat(examine(Map.of("value", value)))
-			.isEqualTo(new Examined.Accepted("defaultTeam", value, "The team of a new ticket."));
+			.isEqualTo(accepted("defaultTeam", value, "The team of a new ticket."));
 	}
 
 	static Stream<Arguments> jsonValues() {
@@ -100,7 +100,7 @@ class ChangeBodyTest {
 		String description = "\uD83D\uDE00".repeat(1_000);
 
 		assertThat(examine(Map.of("name", name, "description", description)))
-			.isEqualTo(new Examined.Accepted(name, "Support", description));
+			.isEqualTo(accepted(name, "Support", description));
 	}
 
 	/** Each body also has a correct new value, which does not make the body correct. */
@@ -117,8 +117,6 @@ class ChangeBodyTest {
 	static Stream<Arguments> otherFields() {
 		return Stream.of(arguments("a workflow limit", "workflows", List.of("4d1e90")),
 				arguments("a workflow limit that is null", "workflows", null),
-				arguments("the field secret", "secret", true),
-				arguments("addresses", "addresses", List.of("https://chat.example.com")),
 				arguments("a global variable key", "key", "9b3e07"), arguments("an owner", "owner", "bob"),
 				arguments("an access level", "access", "admin"), arguments("a misspelled field", "valeu", "Sales"),
 				arguments("a name in upper case", "NAME", "firstTeam"));
@@ -170,11 +168,22 @@ class ChangeBodyTest {
 		String value = "Value-" + UUID.randomUUID();
 		String description = "Description-" + UUID.randomUUID();
 
-		String text = new Examined.Accepted(name, Map.of("text", value), description).toString();
+		String text = accepted(name, Map.of("text", value), description).toString();
 
 		assertThat(text).as("the text of the examined fields").doesNotContain(name)
 			.doesNotContain(value)
 			.doesNotContain(description);
+	}
+
+	/** The read form of a global variable that is not secret. */
+	private static GlobalVariableView aView(String key, String name, Object value, String description, String owner,
+			AccessLevel access, long revision) {
+		return new GlobalVariableView(key, name, value, description, false, null, owner, access, revision);
+	}
+
+	/** The examined fields of a global variable that is not secret. */
+	private static Examined.Accepted accepted(String name, Object value, String description) {
+		return new Examined.Accepted(name, value, description, false, null);
 	}
 
 	private static Examined examine(Map<String, Object> fields) {

@@ -30,11 +30,12 @@ import io.opencelium.core.variables.store.UpdateResult;
  * tag of a revision number, or another revision number.</li>
  * <li>The media type of the body, its size and its JSON form. The service reads the body only after the first 2 steps,
  * so a body that core refuses never hides that the sender has no access or an old revision number.</li>
- * <li>The fields of the body: 1 field or more, and each with the rules of a make.</li>
+ * <li>The fields of the body: 1 field or more, and each with the rules of a make. A new address of a secret and a change
+ * of {@code secret} must also give the value.</li>
  * <li>The conditional write of {@link GlobalVariableService}, which keeps the change only when the sender still has the
  * access level, the stored revision number is still the one of the first step, and no other global variable of the
  * tenant has the name. A client can hold back its body, so the access and the revision number can change before this
- * step.</li>
+ * step. A new secret goes into the secret storage only in this step, and a refused write leaves none behind.</li>
  * </ol>
  * The result and the log hold no value of the body.
  */
@@ -99,7 +100,7 @@ final class GlobalVariableChangeService {
 	private ChangeResult keep(UserPrincipal sender, GlobalVariableView current,
 			ChangeBody.Examined.Accepted accepted) {
 		GlobalVariableFields fields = new GlobalVariableFields(accepted.name(), accepted.value(),
-				accepted.description());
+				accepted.description(), accepted.secret(), accepted.addresses());
 		return switch (variables.update(sender, current.key(), current.revision(), fields)) {
 			case UpdateResult.Updated updated -> new ChangeResult.Changed(updated.variable());
 			case UpdateResult.NameInUse _ -> new ChangeResult.Refused(GlobalVariableError.NAME_IN_USE);

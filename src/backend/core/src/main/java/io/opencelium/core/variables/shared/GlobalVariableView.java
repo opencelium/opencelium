@@ -1,5 +1,6 @@
 package io.opencelium.core.variables.shared;
 
+import java.util.List;
 import java.util.Objects;
 
 import io.opencelium.common.acl.AccessLevel;
@@ -9,20 +10,28 @@ import io.opencelium.common.acl.AccessLevel;
  *
  * @param key         the global variable key
  * @param name        the name
- * @param value       the value, a JSON value; {@code null} for a JSON {@code null}
+ * @param value       the value, a JSON value; {@code null} for a JSON {@code null}, and always
+ *                    {@value FieldRules#SECRET_MASK} for a secret global variable
  * @param description the description, or {@code null}
+ * @param secret      {@code true} for a secret global variable
+ * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
+ *                    {@code null} for a global variable that is not secret
  * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
  * @param access      the access level of the OpenCelium user who reads
  * @param revision    the revision number
  */
-public record GlobalVariableView(String key, String name, Object value, String description, String owner,
-		AccessLevel access, long revision) {
+public record GlobalVariableView(String key, String name, Object value, String description, boolean secret,
+		List<String> addresses, String owner, AccessLevel access, long revision) {
 
 	public GlobalVariableView {
+		addresses = addresses == null ? null : List.copyOf(addresses);
 		Objects.requireNonNull(access, "access");
 	}
 
-	/** Without the name, the value, the description and the owner: a log line can show the text of a record. */
+	/**
+	 * Without the name, the value, the description, the addresses and the owner: a log line can show the text of a
+	 * record.
+	 */
 	@Override
 	public String toString() {
 		return "GlobalVariableView[key=" + key + ", access=" + access + ", revision=" + revision + "]";

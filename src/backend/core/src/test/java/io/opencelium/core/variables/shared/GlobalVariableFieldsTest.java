@@ -23,7 +23,7 @@ class GlobalVariableFieldsTest {
 
 	@Test
 	void constructorKeepsTheFieldsWhenEachFieldObeysItsRule() {
-		GlobalVariableFields fields = new GlobalVariableFields("defaultTeam", Map.of("team", "Support"), "A team.");
+		GlobalVariableFields fields = fieldsOf("defaultTeam", Map.of("team", "Support"), "A team.");
 
 		assertThat(fields.name()).isEqualTo("defaultTeam");
 		assertThat(fields.value()).isEqualTo(Map.of("team", "Support"));
@@ -32,7 +32,7 @@ class GlobalVariableFieldsTest {
 
 	@Test
 	void constructorKeepsNullWhenTheValueAndTheDescriptionAreNull() {
-		GlobalVariableFields fields = new GlobalVariableFields("defaultTeam", null, null);
+		GlobalVariableFields fields = fieldsOf("defaultTeam", null, null);
 
 		assertThat(fields.value()).isNull();
 		assertThat(fields.description()).isNull();
@@ -43,7 +43,7 @@ class GlobalVariableFieldsTest {
 	void constructorNamesTheFieldsAndNoValueWhenAFieldBreaksItsRule(String form, String name, Object value,
 			String description, String message) {
 		assertThatExceptionOfType(IllegalArgumentException.class)
-			.isThrownBy(() -> new GlobalVariableFields(name, value, description))
+			.isThrownBy(() -> fieldsOf(name, value, description))
 			.withMessage(message);
 	}
 
@@ -63,9 +63,14 @@ class GlobalVariableFieldsTest {
 
 	@Test
 	void toStringShowsNoFieldWhenTheFieldsHaveValues() {
-		String text = new GlobalVariableFields("name" + MARKER, List.of(MARKER), MARKER).toString();
+		String text = fieldsOf("name" + MARKER, List.of(MARKER), MARKER).toString();
 
 		assertThat(text).doesNotContain(MARKER);
+	}
+
+	/** The fields of a global variable that is not secret. */
+	private static GlobalVariableFields fieldsOf(String name, Object value, String description) {
+		return new GlobalVariableFields(name, value, description, false, null);
 	}
 
 }

@@ -19,15 +19,19 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param name        the name
  * @param nameKey     the name in lower case, the form in which the names of a tenant differ
  * @param value       the value, a JSON value; the database holds it in the stored form of {@link StoredValueForm}, and
- *                    it holds no field for a JSON {@code null}
+ *                    it holds no field for a JSON {@code null} and for a secret global variable
+ * @param secretId    the ID of the secret of the tenant that is the value of a secret global variable; {@code null} for
+ *                    one that is not secret, whose document has no such field
+ * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
+ *                    {@code null} for a global variable that is not secret, whose document has no such field
  * @param description the description, or {@code null}
  * @param acl         the ACL entries; none while only the owner has access
  * @param revision    the revision number: 1 at the make, and 1 more after each change
  */
 @Document(GlobalVariableDocument.COLLECTION)
 record GlobalVariableDocument(@Id String id, String tenantId, String owner, String name, String nameKey,
-		@ValueConverter(StoredValueForm.class) Object value, String description, List<org.bson.Document> acl,
-		long revision) implements TenantDocument {
+		@ValueConverter(StoredValueForm.class) Object value, String secretId, List<String> addresses,
+		String description, List<org.bson.Document> acl, long revision) implements TenantDocument {
 
 	static final String COLLECTION = "global_variables";
 
@@ -39,11 +43,16 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 
 	static final String VALUE = "value";
 
+	static final String SECRET_ID = "secretId";
+
+	static final String ADDRESSES = "addresses";
+
 	static final String DESCRIPTION = "description";
 
 	static final String REVISION = "revision";
 
 	GlobalVariableDocument {
+		addresses = addresses == null ? null : List.copyOf(addresses);
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
@@ -55,7 +64,15 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 		return name.toLowerCase(Locale.ROOT);
 	}
 
-	/** Without the name, the value, the description and the ACL entries: a log line can show the text of a record. */
+	/** @return {@code true} for a secret global variable: its value is in the secret storage */
+	boolean hasSecret() {
+		return secretId != null;
+	}
+
+	/**
+	 * Without the name, the value, the secret ID, the addresses, the description and the ACL entries: a log line can show
+	 * the text of a record.
+	 */
 	@Override
 	public String toString() {
 		return "GlobalVariableDocument[id=" + id + ", tenantId=" + tenantId + ", owner=" + owner + ", revision="

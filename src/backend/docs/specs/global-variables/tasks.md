@@ -18,14 +18,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-03. **Status:** done
 
 ## Task 4: feat(core): keep a secret global variable in the secret storage
-- **Criteria:** GLV-02
-- **Read:** plan: Interfaces and contracts; architecture: 6.4, 6.5, decisions 13, 33, 45, 46, 64
-- **Function:** A global variable with `secret` and `addresses` keeps its value in the secret storage. Each response shows `****`.
-- **Tests:** SecretGlobalVariableTest (full application, `core.variables.store`); SecretChangeTest (full application, `core.variables.edit`); AddressRulesTest (unit, `core.variables.shared`)
-- **Hand test:** 1. Make a secret global variable with 1 address; expect `****` in the response. 2. Look in `global_variables`; expect no value. 3. Add an address without `value`; expect 400. 4. Send the address with `value`; expect 200. 5. Search the application log for the 2 values; expect no result.
-- **Size:** approximately 450 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** GLV-02. **Status:** done
 
 ## Task 5: feat(core): share a global variable and move it to a new owner
 - **Criteria:** GLV-08 (items 1 to 3; task 6 tests the save of a workflow), GLV-09

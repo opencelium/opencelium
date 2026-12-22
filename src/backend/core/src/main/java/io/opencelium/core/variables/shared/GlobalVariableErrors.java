@@ -31,7 +31,7 @@ public record GlobalVariableErrors(@Schema(description = "Only in the error inva
 			+ " a value of the body.")
 	public record Entry(@Schema(description = "The name of the field, as the body gives it.") String field,
 			@Schema(description = "The problem code: unknown-field, missing-field, wrong-type, outside-limits,"
-					+ " control-character or wrong-form.") String problem) {
+					+ " control-character, wrong-form, mask-value or not-permitted.") String problem) {
 
 		private static Entry of(FieldError error) {
 			return new Entry(error.field(), error.problem().code());

@@ -21,6 +21,7 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.GlobalVariableFields;
 import io.opencelium.core.variables.shared.GlobalVariableView;
@@ -31,6 +32,13 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
  * A make examines each field of the body, and only a body without an error reaches the database. The unique index of
  * the database decides if the name is in use, so that of 2 makes with the same name at the same time only 1 keeps its
  * global variable.
+ * <p>
+ * The value of a secret global variable is 1 secret of the tenant, and the document holds only its secret ID. No
+ * operation decrypts a secret, and each read form shows the mask. A write keeps a new secret before the document that
+ * names it. It deletes a new secret when the write of the document keeps nothing or fails, a replaced or removed secret
+ * after the change, and the secret of a deleted global variable after the delete. When core stops between 2 of these
+ * steps, or the delete of a secret fails, a secret without a global variable stays in the secret storage, and nothing
+ * reads it.
  * <p>
  * A read finds the global variable with the access condition of the access control, and then asks the access control
  * for the access level, which the read form shows. A key that no global variable of the current tenant has and a global
@@ -71,6 +79,8 @@ public class GlobalVariableService {
 
 	private final GlobalVariableRepository variables;
 
+	private final GlobalVariableSecrets secrets;
+
 	private final UsernameLookup users;
 
 	private final ResourceAccess access;
@@ -78,16 +88,18 @@ public class GlobalVariableService {
 	private final JsonMapper json;
 
 	/** @param json the JSON writer of the responses, so that a list gives a value in the same form as a read */
-	GlobalVariableService(GlobalVariableRepository variables, UsernameLookup users, ResourceAccess access,
-			JsonMapper json) {
+	GlobalVariableService(GlobalVariableRepository variables, GlobalVariableSecrets secrets, UsernameLookup users,
+			ResourceAccess access, JsonMapper json) {
 		this.variables = variables;
+		this.secrets = secrets;
 		this.users = users;
 		this.access = access;
 		this.json = json;
 	}
 
 	/**
-	 * Makes a new global variable without an ACL entry.
+	 * Makes a new global variable without an ACL entry. For a secret one, the value goes into the secret storage before
+	 * the document that names it, and it is deleted again when the write of the document keeps nothing.
 	 *
 	 * @param owner the OpenCelium user who makes the global variable; its owner
 	 * @param body  the body of the make, not examined yet
@@ -103,14 +115,24 @@ public class GlobalVariableService {
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
-		GlobalVariableDocument variable = new GlobalVariableDocument(newKey(), owner.tenantId().value(), owner.userId(),
-				fields.name(), GlobalVariableDocument.nameKeyOf(fields.name()), fields.value(), fields.description(),
-				List.of(), FIRST_REVISION);
+		String key = newKey();
+		String secretId = fields.secret() ? secrets.keep(owner.tenantId(), (String) fields.value()) : null;
+		GlobalVariableDocument variable = new GlobalVariableDocument(key, owner.tenantId().value(), owner.userId(),
+				fields.name(), GlobalVariableDocument.nameKeyOf(fields.name()),
+				fields.secret() ? null : fields.value(), secretId, fields.addresses(), fields.description(), List.of(),
+				FIRST_REVISION);
+		boolean kept = false;
 		try {
 			variables.insert(variable);
+			kept = true;
 		}
 		catch (DuplicateKeyException inUse) {
 			return new MakeResult.NameInUse();
+		}
+		finally {
+			if (!kept) {
+				secrets.delete(owner.tenantId(), key, secretId);
+			}
 		}
 		AccessLevel level = access.levelOf(owner.userId(), ruleOf(variable)).orElseThrow();
 		return new MakeResult.Made(viewOf(variable, username, level));
@@ -145,34 +167,48 @@ public class GlobalVariableService {
 	}
 
 	/**
-	 * Changes the name, the value and the description of the global variable, and nothing else of it, in 1 conditional
-	 * update: only when the access level of the sender on it contains {@link AccessLevel#EDIT} and the stored revision
-	 * number is the given one. The global variable gets the next revision number. When the update matches nothing, the
-	 * service reads the global variable again, so that the result tells a global variable that is gone or no longer open
-	 * to the sender from one with another revision number.
+	 * Changes the name, the value, the description, {@code secret} and the addresses of the global variable, and nothing
+	 * else of it, in 1 conditional update: only when the access level of the sender on it contains
+	 * {@link AccessLevel#EDIT} and the stored revision number is the given one. The global variable gets the next
+	 * revision number. When the update matches nothing, the service reads the global variable again, so that the result
+	 * tells a global variable that is gone or no longer open to the sender from one with another revision number.
+	 * <p>
+	 * A new secret goes into the secret storage before the update, and it is deleted again when the update keeps nothing.
+	 * After the update, the service deletes the secret that the global variable does not name any more.
 	 *
 	 * @param sender   the OpenCelium user who changes the global variable
 	 * @param key      the global variable key
 	 * @param revision the revision number that the caller read
-	 * @param fields   the fields after the change
+	 * @param fields   the fields after the change, which the caller examined against the global variable with the revision
+	 *                 number; they keep the stored secret only when the global variable is secret already
 	 * @return what the update did; core keeps nothing for each result other than {@link UpdateResult.Updated}
 	 * @throws ResourceAccessDeniedException without a key when the update matched nothing and the access level of the
 	 *                                       sender is below {@link AccessLevel#EDIT} now
 	 */
 	public UpdateResult update(UserPrincipal sender, String key, long revision, GlobalVariableFields fields) {
+		boolean hasNewSecret = fields.secret() && !fields.keepsSecret();
+		String newSecretId = hasNewSecret ? secrets.keep(sender.tenantId(), (String) fields.value()) : null;
+		Optional<GlobalVariableDocument> before = Optional.empty();
 		try {
-			Optional<GlobalVariableDocument> before = variables.updateWithAccessByKey(sender.userId(), key, revision,
-					fields);
-			if (before.isPresent()) {
-				return new UpdateResult.Updated(changedViewOf(before.get(), fields, sender));
-			}
+			before = variables.updateWithAccessByKey(sender.userId(), key, revision, fields, newSecretId);
 		}
 		catch (DuplicateKeyException inUse) {
 			return new UpdateResult.NameInUse();
 		}
-		// Throws when the access level of the sender dropped below edit after the read.
-		return readForChange(sender, key).isPresent() ? new UpdateResult.RevisionMismatch()
-				: new UpdateResult.NotFound();
+		finally {
+			if (before.isEmpty()) {
+				secrets.delete(sender.tenantId(), key, newSecretId);
+			}
+		}
+		if (before.isEmpty()) {
+			// Throws when the access level of the sender dropped below edit after the read.
+			return readForChange(sender, key).isPresent() ? new UpdateResult.RevisionMismatch()
+					: new UpdateResult.NotFound();
+		}
+		if (!fields.keepsSecret()) {
+			secrets.delete(sender.tenantId(), key, before.get().secretId());
+		}
+		return new UpdateResult.Updated(changedViewOf(before.get(), fields, sender));
 	}
 
 	/**
@@ -202,9 +238,10 @@ public class GlobalVariableService {
 	}
 
 	/**
-	 * Deletes 1 global variable of the current tenant. The sender needs the access level {@link AccessLevel#DELETE} on
-	 * it. When the delete of the database matches nothing, the service reads the global variable with the access
-	 * condition, to tell a global variable that is gone or not open to the sender from an access level that is too low.
+	 * Deletes 1 global variable of the current tenant, and then its secret. The sender needs the access level
+	 * {@link AccessLevel#DELETE} on it. When the delete of the database matches nothing, the service reads the global
+	 * variable with the access condition, to tell a global variable that is gone or not open to the sender from an access
+	 * level that is too low.
 	 *
 	 * @param sender the OpenCelium user who deletes
 	 * @param key    the global variable key
@@ -215,7 +252,9 @@ public class GlobalVariableService {
 	 *                                       {@link AccessLevel#DELETE}; the service deletes nothing
 	 */
 	public boolean delete(UserPrincipal sender, String key) {
-		if (variables.deleteWithAccessByKey(sender.userId(), key)) {
+		Optional<GlobalVariableDocument> deleted = variables.deleteWithAccessByKey(sender.userId(), key);
+		if (deleted.isPresent()) {
+			secrets.delete(sender.tenantId(), key, deleted.get().secretId());
 			return true;
 		}
 		// Throws when the access level of the sender on the global variable is below delete.
@@ -237,8 +276,9 @@ public class GlobalVariableService {
 	private GlobalVariableView changedViewOf(GlobalVariableDocument before, GlobalVariableFields fields,
 			UserPrincipal sender) {
 		AccessLevel level = access.levelOf(sender.userId(), ruleOf(before)).orElseThrow();
-		return new GlobalVariableView(before.id(), fields.name(), fields.value(), fields.description(),
-				usernameOf(before.owner()), level, before.revision() + 1);
+		return new GlobalVariableView(before.id(), fields.name(), shownValueOf(fields.secret(), fields.value()),
+				fields.description(), fields.secret(), fields.addresses(), usernameOf(before.owner()), level,
+				before.revision() + 1);
 	}
 
 	/** The entries in the order of the names, with 1 query for the usernames of all owners. */
@@ -249,14 +289,15 @@ public class GlobalVariableService {
 			.sorted(Comparator.comparing(GlobalVariableDocument::nameKey))
 			.flatMap(stored -> access.levelOf(reader.userId(), ruleOf(stored))
 				.map(level -> new GlobalVariableListItem(stored.id(), stored.name(), listedValueOf(stored),
-						stored.description(), usernames.get(stored.owner()), level))
+						stored.description(), stored.hasSecret(), stored.addresses(), usernames.get(stored.owner()),
+						level))
 				.stream())
 			.toList();
 	}
 
 	/** @return the JSON text of the value; {@code null} when it is too large for a list */
 	private String listedValueOf(GlobalVariableDocument stored) {
-		String valueJson = json.writeValueAsString(stored.value());
+		String valueJson = json.writeValueAsString(shownValueOf(stored.hasSecret(), stored.value()));
 		return valueJson.getBytes(StandardCharsets.UTF_8).length > LISTED_VALUE_MAX_BYTES ? null : valueJson;
 	}
 
@@ -270,8 +311,13 @@ public class GlobalVariableService {
 	}
 
 	private static GlobalVariableView viewOf(GlobalVariableDocument stored, String username, AccessLevel level) {
-		return new GlobalVariableView(stored.id(), stored.name(), stored.value(), stored.description(), username, level,
-				stored.revision());
+		return new GlobalVariableView(stored.id(), stored.name(), shownValueOf(stored.hasSecret(), stored.value()),
+				stored.description(), stored.hasSecret(), stored.addresses(), username, level, stored.revision());
+	}
+
+	/** @return the value as each response shows it: the mask for a secret */
+	private static Object shownValueOf(boolean secret, Object value) {
+		return secret ? FieldRules.SECRET_MASK : value;
 	}
 
 	private static String newKey() {
