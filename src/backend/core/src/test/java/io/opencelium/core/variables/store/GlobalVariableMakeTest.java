@@ -233,6 +233,9 @@ class GlobalVariableMakeTest {
 				arguments("a number in the value that is too large for the database", "value", "outside-limits",
 						change(body -> body.set("value",
 								GlobalVariableRequests.json("[ " + body.get("value") + ", 1E+7000 ]")))),
+				arguments("a number in the value that the database changes", "value", "outside-limits",
+						change(body -> body.set("value",
+								GlobalVariableRequests.json("[ " + body.get("value") + ", 1E+6144 ]")))),
 				arguments("a key with the character U+0000 in the value", "value", "control-character",
 						change(body -> body.set("value",
 								GlobalVariableRequests.json("{ \"a\\u0000b\": " + body.get("value") + " }")))),
@@ -247,6 +250,22 @@ class GlobalVariableMakeTest {
 				arguments("the field secret", "secret", "unknown-field", change(body -> body.put("secret", true))),
 				arguments("addresses", "addresses", "unknown-field", change(body -> body.set("addresses",
 						GlobalVariableRequests.json("[ \"https://chat.example.com\" ]")))));
+	}
+
+	/** UTF-8 has no form for half of a surrogate pair, so only a JSON escape can put one into a body. */
+	@Test
+	void makeNamesTheValueAndTheDescriptionAndKeepsNothingWhenTheyHaveHalfOfASurrogatePair() {
+		LoggedInUser sender = logInAMember();
+		String body = """
+				{ "name": "%s", "value": { "a": "x\\ud83d" }, "description": "\\ude00" }
+				""".formatted(GlobalVariableRequests.aName());
+
+		MvcTestResult make = GlobalVariableRequests.make(mvc, sender.sessionJwt(), body);
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, INVALID_FIELDS);
+		assertThat(errorsOf(make)).as("the errors")
+			.containsExactly(error("value", "wrong-form"), error("description", "wrong-form"));
+		assertThat(variablesOf(sender)).as("the global variables of the sender").isZero();
 	}
 
 	@Test

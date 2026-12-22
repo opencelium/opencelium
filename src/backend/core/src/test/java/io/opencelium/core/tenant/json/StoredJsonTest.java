@@ -1,14 +1,18 @@
 package io.opencelium.core.tenant.json;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.bson.Document;
 import org.bson.RawBsonDocument;
 import org.bson.codecs.DocumentCodec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
@@ -16,6 +20,8 @@ import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The stored form of a JSON value in a tenant document. Each JSON value comes back from the database as it was, with
@@ -43,7 +49,8 @@ class StoredJsonTest {
 	/** The largest number of an {@code int} and of a {@code long} are 2147483647 and 9223372036854775807. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "0", "42", "-7", "2147483648", "9223372036854775807", "9223372036854775808", "1.5", "1.50",
-			"0.1", "1234567890123456789012345678901234", "-1.234567890123456789012345678901234", "1E+400" })
+			"0.1", "1234567890123456789012345678901234", "-1.234567890123456789012345678901234", "1E+400",
+			"1E+6111", "1E-6176" })
 	void fromStoredGivesEachDigitWhenTheDatabaseKeepsANumber(String number) {
 		assertThat(throughTheDatabase("{ \"list\": [ " + number + " ] }"))
 			.isEqualTo(JSON.readTree("{ \"list\": [ " + number + " ] }"));
@@ -76,6 +83,25 @@ class StoredJsonTest {
 	@ValueSource(strings = { "max", "a.b", "a$b", "a%", "_id", "_Class", "_class2", "team name" })
 	void toStoredKeepsTheKeyWhenTheDatabaseDoesNotReserveIt(String key) {
 		assertThat(storedKeysOf(key)).containsExactly(key);
+	}
+
+	/** A log line can show the text of an exception and of its cause, so the 2 of them hold no part of the value. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("valuesThatTheDatabaseChanges")
+	void toStoredRefusesTheValueWithoutItsTextWhenTheDatabaseCannotKeepItAsItIs(String form, Object value,
+			String part) {
+		assertThatExceptionOfType(IllegalArgumentException.class)
+			.isThrownBy(() -> StoredJson.toStored(Map.of("outer", List.of(value))))
+			.withNoCause()
+			.satisfies(refused -> assertThat(refused.getMessage()).doesNotContain(part));
+	}
+
+	static Stream<Arguments> valuesThatTheDatabaseChanges() {
+		return Stream.of(arguments("an exponent that is too large", new BigDecimal("1E+7000"), "7000"),
+				arguments("a number that gets more digits", new BigDecimal("1E+6144"), "6144"),
+				arguments("a number of 35 digits", new BigDecimal("12345678901234567890123456789012345"), "12345"),
+				arguments("half of a surrogate pair in a text", "Marker\uD83D", "Marker"),
+				arguments("half of a surrogate pair in a key", Map.of("Marker\uD83D", 1), "Marker"));
 	}
 
 	/** The object with the key is in a list in an object, so the test also examines the depth of the rule. */

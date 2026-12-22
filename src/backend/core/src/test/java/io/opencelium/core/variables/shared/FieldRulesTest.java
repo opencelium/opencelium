@@ -89,7 +89,11 @@ class FieldRulesTest {
 				arguments("true", true), arguments("an integer", 42), arguments("a long", 3_000_000_000L),
 				arguments("an integer of 34 digits", new BigInteger("1234567890123456789012345678901234")),
 				arguments("a negative number of 34 digits", new BigDecimal("-1.234567890123456789012345678901234")),
-				arguments("an exponent of 400", new BigDecimal("1E+400")), arguments("an empty list", List.of()),
+				arguments("an exponent of 400", new BigDecimal("1E+400")),
+				arguments("the largest exponent for 1 digit", new BigDecimal("1E+6111")),
+				arguments("the smallest exponent", new BigDecimal("1E-6176")),
+				arguments("a full surrogate pair in a text and in a key", Map.of("\uD83D\uDE00", "\uD83D\uDE00")),
+				arguments("an empty list", List.of()),
 				arguments("an empty object", Map.of()), arguments("an object with null", withNull),
 				arguments("keys with a meaning for the database",
 						Map.of("a.b", 1, "$set", 2, "_class", "x", "", 3, "%", 4)),
@@ -106,7 +110,11 @@ class FieldRulesTest {
 		assertThat(errors).containsExactly(new FieldError("value", problem));
 	}
 
-	/** The database keeps a number with an exponent from -6176 to 6144, so it cannot keep each number with few digits. */
+	/**
+	 * The database cannot keep each number with few digits: it refuses an exponent, or it changes the digits. It also
+	 * changes half of a surrogate pair into another character. A read must give the value of the make, so core refuses
+	 * these values.
+	 */
 	static Stream<Arguments> valuesOutsideTheLimits() {
 		BigInteger digits35 = new BigInteger("12345678901234567890123456789012345");
 		return Stream.of(arguments("101 lists", lists(101), FieldProblem.OUTSIDE_LIMITS),
@@ -118,6 +126,17 @@ class FieldRulesTest {
 				arguments("a number that is too large", new BigDecimal("1E+7000"), FieldProblem.OUTSIDE_LIMITS),
 				arguments("a number that is too small", new BigDecimal("-1E-7000"), FieldProblem.OUTSIDE_LIMITS),
 				arguments("a very large exponent", new BigDecimal("1E+999999999"), FieldProblem.OUTSIDE_LIMITS),
+				arguments("a number that gets more digits in the database", new BigDecimal("1E+6144"),
+						FieldProblem.OUTSIDE_LIMITS),
+				arguments("a number that loses a digit in the database", new BigDecimal("10E-6177"),
+						FieldProblem.OUTSIDE_LIMITS),
+				arguments("a zero that gets another exponent in the database", new BigDecimal("0E+7000"),
+						FieldProblem.OUTSIDE_LIMITS),
+				arguments("half of a surrogate pair in a text", "a\uD83D", FieldProblem.WRONG_FORM),
+				arguments("the 2 halves of a surrogate pair in the wrong order", "\uDE00\uD83D",
+						FieldProblem.WRONG_FORM),
+				arguments("half of a surrogate pair in a key in a list", List.of(Map.of("\uD83D", 1)),
+						FieldProblem.WRONG_FORM),
 				arguments("35 digits in a list in an object", Map.of("a", List.of(1, digits35)),
 						FieldProblem.OUTSIDE_LIMITS),
 				arguments("the character U+0000 in a key", Map.of("a\0b", 1), FieldProblem.CONTROL_CHARACTER),
@@ -157,6 +176,7 @@ class FieldRulesTest {
 
 	static Stream<Arguments> incorrectDescriptions() {
 		return Stream.of(arguments("1,001 characters", "d".repeat(1_001), FieldProblem.OUTSIDE_LIMITS),
+				arguments("half of a surrogate pair", "The team \uD83D", FieldProblem.WRONG_FORM),
 				arguments("a number", 42, FieldProblem.WRONG_TYPE), arguments("a boolean", false, FieldProblem.WRONG_TYPE),
 				arguments("a list", List.of("d"), FieldProblem.WRONG_TYPE),
 				arguments("an object", Map.of(), FieldProblem.WRONG_TYPE));

@@ -1,5 +1,7 @@
 package io.opencelium.core.variables.shared;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -11,5 +13,16 @@ import java.util.Map;
  * @param fields each field of the body, by field name; a JSON {@code null} stays a {@code null} value
  */
 public record GlobalVariableBody(Map<String, Object> fields) {
+
+	/** The record keeps a copy of the fields that nobody can change, with their order and their {@code null} values. */
+	public GlobalVariableBody {
+		fields = Collections.unmodifiableMap(new LinkedHashMap<>(fields));
+	}
+
+	/** Only the number of fields: no name and no value. */
+	@Override
+	public String toString() {
+		return "GlobalVariableBody[fields=" + fields.size() + "]";
+	}
 
 }

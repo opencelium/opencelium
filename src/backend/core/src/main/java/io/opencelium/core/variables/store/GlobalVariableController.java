@@ -1,0 +1,165 @@
+package io.opencelium.core.variables.store;
+
+import java.io.IOException;
+import java.io.InputStream;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RestController;
+
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.MemberOnly;
+import io.opencelium.core.config.ApiDocs;
+import io.opencelium.core.config.ApiPath;
+import io.opencelium.core.config.ApiProblem;
+import io.opencelium.core.variables.shared.BodyReader;
+import io.opencelium.core.variables.shared.BodyResult;
+import io.opencelium.core.variables.shared.FieldRules;
+import io.opencelium.core.variables.shared.GlobalVariableError;
+import io.opencelium.core.variables.shared.GlobalVariableErrors;
+import io.opencelium.core.variables.shared.GlobalVariableResponse;
+
+/**
+ * The endpoints of the make and of the read of a global variable. Each makes 1 call of {@link GlobalVariableService},
+ * which holds the rules, and changes the result into a response. The make needs the permission rule "member", and it
+ * refuses a sender that was deleted after its login as a request without a valid token. For the read, a session JWT is
+ * sufficient.
+ * <p>
+ * An unexpected error of the make gets the error {@code make-failed}. The log line and the response name no value of
+ * the body, because the text of an exception can hold one: the log line holds only the class of the exception. A
+ * connection that fails during the read of the body is no error of the make, so the servlet container handles it.
+ */
+@RestController
+@Tag(name = "Global variables", description = "The values with a name that the workflows of the tenant can use.")
+class GlobalVariableController {
+
+	private static final String PATH = ApiPath.PREFIX + "/global-variables";
+
+	private static final Log log = LogFactory.getLog(GlobalVariableController.class);
+
+	private final GlobalVariableService variables;
+
+	GlobalVariableController(GlobalVariableService variables) {
+		this.variables = variables;
+	}
+
+	/**
+	 * @param mediaType the media type of the body; {@code null} for a request without it
+	 * @param body      the body of the request, which {@link BodyReader} reads up to its size limit
+	 * @throws IOException when the connection to the HTTP client fails during the read of the body
+	 */
+	@MemberOnly
+	@PostMapping(PATH)
+	@Operation(summary = "Make a global variable",
+			description = "Makes a global variable with a name and a value. The OpenCelium user is its owner, and only"
+					+ " the owner and the tenant admin have access to it. The response is the read form of the new"
+					+ " global variable, with the revision number 1 in the header ETag. A request that breaks a rule keeps"
+					+ " nothing. A sender that was deleted after its login gets the answer to a request without a valid"
+					+ " token.",
+			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+					description = "The global variable, at most " + BodyReader.MAX_BYTES + " bytes.",
+					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+							schema = @Schema(implementation = MakeForm.class))))
+	@ApiResponse(responseCode = "201", description = "The read form of the new global variable. The header ETag is its"
+			+ " revision number \"1\".",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = GlobalVariableResponse.class)))
+	@ApiResponse(responseCode = "400", description = "invalid-global-variable: a field of the body breaks a rule. The"
+			+ " field errors names each such field with a problem code: unknown-field, missing-field, wrong-type,"
+			+ " outside-limits, control-character or wrong-form. invalid-global-variable-body: the body is not exactly 1"
+			+ " JSON object, or an object in it has the same key 2 times, or it is above a limit of the JSON reader, for"
+			+ " example " + BodyReader.MAX_PARSER_LEVELS + " levels.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, GlobalVariableErrors.class })))
+	@ApiResponse(responseCode = "409", description = "global-variable-name-in-use: a global variable of the tenant has"
+			+ " the name, also one that the OpenCelium user has no access to. The comparison is not case-sensitive. The"
+			+ " response names no owner.")
+	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + BodyReader.MAX_BYTES
+			+ " bytes.")
+	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the body does not have the media type"
+			+ " application/json.")
+	@ApiResponse(responseCode = "500", description = "make-failed: the make ended with an unexpected error. Core can"
+			+ " have kept the global variable, or not.")
+	ResponseEntity<?> make(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(hidden = true)
+			@RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String mediaType,
+			@Parameter(hidden = true) InputStream body) throws IOException {
+		try {
+			return switch (BodyReader.readRequest(mediaType, body)) {
+				case BodyResult.Refused refused -> refused.error().response();
+				case BodyResult.Read read -> responseOf(variables.make(principal, read.body()));
+			};
+		}
+		catch (RuntimeException failure) {
+			log.error("The make of a global variable failed with an exception of the class "
+					+ failure.getClass().getName() + ".");
+			return GlobalVariableError.MAKE_FAILED.response();
+		}
+	}
+
+	@GetMapping(PATH + "/{key}")
+	@Operation(summary = "Read a global variable",
+			description = "Gives the read form of the global variable to each OpenCelium user with the access level view or"
+					+ " higher on it: as the owner, through an ACL entry, or through the permission rule tenant admin."
+					+ " The header ETag is the revision number of the global variable, for example \"1\".")
+	@ApiResponse(responseCode = "200", description = "The read form of the global variable. The header ETag is its"
+			+ " revision number.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					schema = @Schema(implementation = GlobalVariableResponse.class)))
+	@ApiResponse(responseCode = "404", description = "global-variable-not-found: no global variable has the key, or the"
+			+ " OpenCelium user has no access level on it.")
+	ResponseEntity<?> read(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The global variable key.") @PathVariable String key) {
+		return variables.read(principal, key)
+			.<ResponseEntity<?>>map(found -> GlobalVariableResponse.of(HttpStatus.OK, found))
+			.orElseGet(GlobalVariableError.NOT_FOUND::response);
+	}
+
+	private static ResponseEntity<?> responseOf(MakeResult result) {
+		return switch (result) {
+			case MakeResult.Made made -> GlobalVariableResponse.of(HttpStatus.CREATED, made.variable());
+			case MakeResult.Invalid invalid -> GlobalVariableError.INVALID_FIELDS.responseWithErrors(invalid.errors());
+			case MakeResult.NameInUse _ -> GlobalVariableError.NAME_IN_USE.response();
+		};
+	}
+
+	/**
+	 * The form of the body of a make in the OpenAPI document; the endpoint reads the body as a map, so that it can name
+	 * each incorrect field.
+	 *
+	 * @param name        the name
+	 * @param value       the value
+	 * @param description the description
+	 */
+	@Schema(name = "GlobalVariableMake", description = "The body of the make of a global variable. The body has no other"
+			+ " field.")
+	record MakeForm(@Schema(description = "The name: 1 to " + FieldRules.NAME_MAX_LENGTH + " characters, first an ASCII"
+			+ " letter, and then only ASCII letters, digits, _ and -. It is unique in the tenant, and the comparison is"
+			+ " not case-sensitive.", requiredMode = Schema.RequiredMode.REQUIRED) String name,
+			@Schema(description = "The value, any JSON value, also null. It has " + FieldRules.VALUE_MAX_LEVELS
+					+ " levels or less. A number has " + FieldRules.VALUE_MAX_DIGITS + " digits or less and an exponent"
+					+ " that the database keeps without a change of the digits: core refuses 1E+6144. A text and a"
+					+ " key have no half of a surrogate pair, and a key does not hold the character U+0000.",
+					requiredMode = Schema.RequiredMode.REQUIRED) Object value,
+			@Schema(description = "A text of " + FieldRules.DESCRIPTION_MAX_LENGTH + " characters or less without half"
+					+ " of a surrogate pair, or null.")
+			String description) {
+
+	}
+
+}
