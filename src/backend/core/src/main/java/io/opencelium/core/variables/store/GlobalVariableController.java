@@ -2,9 +2,16 @@ package io.opencelium.core.variables.store;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
+import java.util.Locale;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonRawValue;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -24,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.MemberOnly;
+import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -35,10 +43,12 @@ import io.opencelium.core.variables.shared.GlobalVariableErrors;
 import io.opencelium.core.variables.shared.GlobalVariableResponse;
 
 /**
- * The endpoints of the make and of the read of a global variable. Each makes 1 call of {@link GlobalVariableService},
- * which holds the rules, and changes the result into a response. The make needs the permission rule "member", and it
- * refuses a sender that was deleted after its login as a request without a valid token. For the read, a session JWT is
- * sufficient.
+ * The endpoints of the make and of the read of a global variable, and of the list. Each makes 1 call of
+ * {@link GlobalVariableService}, which holds the rules, and changes the result into a response. The make needs the
+ * permission rule "member", and it refuses a sender that was deleted after its login as a request without a valid
+ * token. For the read and the list, a session JWT is sufficient. The query parameter {@code all} of the list with the
+ * only value {@code true} gives the tenant admin each global variable of the tenant, and another OpenCelium user gets
+ * the status code 403.
  * <p>
  * An unexpected error of the make gets the error {@code make-failed}. The log line and the response name no value of
  * the body, because the text of an exception can hold one: the log line holds only the class of the exception. A
@@ -49,6 +59,9 @@ import io.opencelium.core.variables.shared.GlobalVariableResponse;
 class GlobalVariableController {
 
 	private static final String PATH = ApiPath.PREFIX + "/global-variables";
+
+	/** The query parameter of the list of each global variable of the tenant, with its only value. */
+	private static final String ALL_VARIABLES = "all=true";
 
 	private static final Log log = LogFactory.getLog(GlobalVariableController.class);
 
@@ -130,12 +143,86 @@ class GlobalVariableController {
 			.orElseGet(GlobalVariableError.NOT_FOUND::response);
 	}
 
+	@GetMapping(PATH)
+	@Operation(summary = "List the global variables",
+			description = "A JSON array without pages, in the order of the names, not case-sensitive: 1 entry for each"
+					+ " global variable that the OpenCelium user owns, and for each global variable with an ACL entry for"
+					+ " the user or for each OpenCelium user. The tenant admin gets only the global variables that it owns"
+					+ " or that are shared with it, and the query parameter all=true gives it each global variable of the"
+					+ " tenant. An entry has the fields of the read, but no field value when the JSON text of the value"
+					+ " has more than " + GlobalVariableService.LISTED_VALUE_MAX_BYTES + " bytes.")
+	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
+			description = "With the value true: the list of each global variable of the tenant, in the same form. Only"
+					+ " for the permission rule tenant admin, and another OpenCelium user gets 403 with the error"
+					+ " access-denied. The field access of each entry is then the access level of the tenant admin.")
+	@ApiResponse(responseCode = "200", description = "The global variables; an empty array when the OpenCelium user has"
+			+ " none.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = ListItem.class))))
+	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
+			+ " user does not pass the permission rule tenant admin.")
+	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
+		return variables.list(principal).stream().map(ListItem::of).toList();
+	}
+
+	/**
+	 * The list of each global variable of the current tenant, in the form of {@link #list}, for the tenant admin only:
+	 * the method security refuses another OpenCelium user with the status code 403. Only the query parameter {@code all}
+	 * with the value {@code true} selects this list; without it, the tenant admin gets {@link #list}.
+	 */
+	@TenantAdminOnly
+	@GetMapping(path = PATH, params = ALL_VARIABLES)
+	@Hidden
+	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
+		return variables.listAll(principal).stream().map(ListItem::of).toList();
+	}
+
 	private static ResponseEntity<?> responseOf(MakeResult result) {
 		return switch (result) {
 			case MakeResult.Made made -> GlobalVariableResponse.of(HttpStatus.CREATED, made.variable());
 			case MakeResult.Invalid invalid -> GlobalVariableError.INVALID_FIELDS.responseWithErrors(invalid.errors());
 			case MakeResult.NameInUse _ -> GlobalVariableError.NAME_IN_USE.response();
 		};
+	}
+
+	/**
+	 * The JSON form of an entry of the list. Each field is in the entry, also a field with {@code null}, but not a value
+	 * that is too large for a list.
+	 *
+	 * @param key         the global variable key
+	 * @param name        the name
+	 * @param value       the JSON text of the value, which goes into the entry as it is; {@code null} for an entry
+	 *                    without the field
+	 * @param description the description, or {@code null}
+	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
+	 * @param access      the access level of the OpenCelium user who lists, in lower case
+	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	@Schema(name = "GlobalVariableListItem", description = "A global variable of the list. Each field is in the entry,"
+			+ " also a field with null, but not a value that is too large for the list.")
+	record ListItem(@Schema(description = "The global variable key.") String key,
+			@Schema(description = "The name.") String name,
+			@JsonRawValue @JsonInclude(JsonInclude.Include.NON_NULL)
+			@Schema(description = "The value, any JSON value, also null. The field is missing when the JSON text of the"
+					+ " value has more than " + GlobalVariableService.LISTED_VALUE_MAX_BYTES + " bytes in UTF-8, without"
+					+ " spaces between its parts. The read of the global variable gives each value.") Object value,
+			@Schema(description = "The description, or null.") String description,
+			@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
+			String owner,
+			@Schema(description = "The access level of the OpenCelium user who lists: view, execute, edit, delete or"
+					+ " admin.") String access) {
+
+		static ListItem of(GlobalVariableListItem item) {
+			return new ListItem(item.key(), item.name(), item.valueJson(), item.description(), item.owner(),
+					item.access().name().toLowerCase(Locale.ROOT));
+		}
+
+		/** Without the name, the value, the description and the owner: Spring writes a response body to the log. */
+		@Override
+		public String toString() {
+			return "ListItem[key=" + key + ", access=" + access + "]";
+		}
+
 	}
 
 	/**

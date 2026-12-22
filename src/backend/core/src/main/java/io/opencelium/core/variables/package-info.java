@@ -4,12 +4,15 @@
  * <p>
  * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
  * <p>
- * <b>Endpoints:</b> {@code store.GlobalVariableController}: the make and the read of a global variable.
+ * <b>Endpoints:</b> {@code store.GlobalVariableController}: the make and the read of a global variable, and the list.
+ * {@code edit.GlobalVariableEditController}: the delete of a global variable.
  * <p>
  * <b>Parts</b>:
  * <ul>
- * <li>{@code store}: the make and the read, the stored global variables with their index, and the access level that
- * each operation needs. The document keeps the value in the stored form of the name {@code tenant::json}.</li>
+ * <li>{@code store}: the make, the read, the list and the delete, the stored global variables with their index, and the
+ * access level that each operation needs. The document keeps the value in the stored form of the name
+ * {@code tenant::json}.</li>
+ * <li>{@code edit}: the endpoint of the delete, which uses {@code store}.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the reader of the JSON body of a request with its size limit, the
  * rules of the fields of a global variable, the read form and the error responses. It uses no part, and it takes the

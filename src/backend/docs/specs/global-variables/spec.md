@@ -40,7 +40,7 @@ Each limit is a fixed value. The sender must have access to each new workflow ke
 
 **A secret global variable.** Its value is a text with 1 character or more, but not `****`. Core keeps it in the secret storage of the tenant (decision 33). Each response shows `****`, and no application log line holds a value of a global variable. An address with `http` is permitted (assumption).
 
-**The read.** It gives each field of the make, `key`, `owner` (the username) and `access` (the access level of the sender), with the header `ETag`. Core makes the key. The list has the same fields, in the order of the names, without pages. It leaves out a `value` larger than 1 KB (assumption). `all=true` follows the connectors-access spec.
+**The read.** It gives each field of the make, `key`, `owner` (username) and `access` (the access level of the sender), with the header `ETag`. Core makes the key. The list has the same fields, in name order (not case-sensitive), without pages. It leaves out a `value` larger than 1,024 bytes of JSON (assumption). `all=true` follows the connectors-access spec.
 
 **The change.** It follows decision 40 with the header `If-Match`. The body has 1 field of the make or more. `null` gives the default of a field, but for `value` it is the new value. These changes must also give `value`:
 

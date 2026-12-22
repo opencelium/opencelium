@@ -328,8 +328,8 @@ class GlobalVariableListTest {
 			assertThat(response).as("the list").hasStatusOk();
 			assertThat(LoginRequests.bodyOf(response)).as("the response of the list").contains(marker);
 		}
-		assertThat(output.getAll().lines()).as("the log lines of Spring at the level TRACE")
-			.anyMatch(line -> line.contains(" TRACE ") && line.contains("o.s."));
+		assertThat(output.getAll().lines()).as("the TRACE log lines of the writer of the response body")
+			.anyMatch(line -> line.contains(" TRACE ") && line.contains("RequestResponseBodyMethodProcessor"));
 		assertThat(output.getAll()).as("the log").doesNotContain(marker)
 			.doesNotContainIgnoringCase(Bytes.asHexadecimalNumbers(marker))
 			.doesNotContain(Bytes.asDecimalNumbers(marker));
