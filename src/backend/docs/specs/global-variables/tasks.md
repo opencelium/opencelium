@@ -25,7 +25,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. Make a secret global variable with 1 address; expect `****` in the response. 2. Look in `global_variables`; expect no value. 3. Add an address without `value`; expect 400. 4. Send the address with `value`; expect 200. 5. Search the application log for the 2 values; expect no result.
 - **Size:** approximately 450 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): share a global variable and move it to a new owner
 - **Criteria:** GLV-08 (items 1 to 3; task 6 tests the save of a workflow), GLV-09

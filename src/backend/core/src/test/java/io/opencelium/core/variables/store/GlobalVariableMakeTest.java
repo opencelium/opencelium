@@ -139,6 +139,8 @@ class GlobalVariableMakeTest {
 				  "name": "%s",
 				  "value": "Support",
 				  "description": "The team of a new ticket.",
+				  "secret": false,
+				  "addresses": null,
 				  "owner": "%s",
 				  "access": "admin"
 				}
@@ -212,7 +214,7 @@ class GlobalVariableMakeTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
-	/** The fields {@code workflows}, {@code secret} and {@code addresses} are unknown, because core does not use them. */
+	/** The field {@code workflows} is unknown, because core does not use it. */
 	static Stream<Arguments> fieldsThatBreakARule() {
 		return Stream.of(arguments("no name", "name", "missing-field", change(body -> body.remove("name"))),
 				arguments("a name that is null", "name", "missing-field", change(body -> body.putNull("name"))),
@@ -245,10 +247,7 @@ class GlobalVariableMakeTest {
 				arguments("a field with another name", "colour", "unknown-field",
 						change(body -> body.put("colour", "red"))),
 				arguments("a workflow limit", "workflows", "unknown-field",
-						change(body -> body.set("workflows", GlobalVariableRequests.json("[ \"4d1e90\" ]")))),
-				arguments("the field secret", "secret", "unknown-field", change(body -> body.put("secret", true))),
-				arguments("addresses", "addresses", "unknown-field", change(body -> body.set("addresses",
-						GlobalVariableRequests.json("[ \"https://chat.example.com\" ]")))));
+						change(body -> body.set("workflows", GlobalVariableRequests.json("[ \"4d1e90\" ]")))));
 	}
 
 	/** UTF-8 has no form for half of a surrogate pair, so only a JSON escape can put one into a body. */

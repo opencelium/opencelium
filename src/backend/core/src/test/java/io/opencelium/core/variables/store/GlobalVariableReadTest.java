@@ -42,8 +42,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * An OpenCelium user reads 1 global variable with {@code GET /api/global-variables/{key}}. The owner and the tenant
- * admin get the status code 200 with the key, the name, the value, the description or {@code null}, the username of
- * the owner in {@code owner}, and the access level of the reader in {@code access}. The header {@code ETag} gives the
+ * admin get the status code 200 with the key, the name, the value, the description or {@code null}, {@code secret} as
+ * {@code false} and {@code addresses} as {@code null} for a global variable that is not secret, the username of the
+ * owner in {@code owner}, and the access level of the reader in {@code access}. The header {@code ETag} gives the
  * revision number as a strong entity tag. The value is the JSON value of the make, with each key and each digit of a
  * number. A session JWT is sufficient, also without a role.
  * <p>
@@ -236,6 +237,8 @@ class GlobalVariableReadTest {
 				  "name": "%s",
 				  "value": "Support",
 				  "description": %s,
+				  "secret": false,
+				  "addresses": null,
 				  "owner": "%s",
 				  "access": "admin"
 				}

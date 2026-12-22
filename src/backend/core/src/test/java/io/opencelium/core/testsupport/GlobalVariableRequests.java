@@ -14,14 +14,16 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list, the
- * change and the delete of a global variable, the body of a make, which a test changes field by field, the key of a make
- * that core kept, and the value in a response with each digit of a number.
+ * change and the delete of a global variable, the body of a make of a global variable and of a secret global variable,
+ * which a test changes field by field, the key of a make that core kept, and the value in a response with each digit of
+ * a number.
  */
 public final class GlobalVariableRequests {
 
@@ -116,6 +118,25 @@ public final class GlobalVariableRequests {
 		ObjectNode body = JSON.createObjectNode();
 		body.put("name", name);
 		body.set("value", json(valueJson));
+		return body;
+	}
+
+	/**
+	 * The body of a make of a secret global variable with the necessary fields, which a test can change as the one of
+	 * {@link #body}.
+	 *
+	 * @param value     the secret, a text without quotes
+	 * @param addresses the addresses of the secret, for example {@code https://chat.example.com}
+	 */
+	public static ObjectNode secretBody(String name, String value, String... addresses) {
+		ObjectNode body = JSON.createObjectNode();
+		body.put("name", name);
+		body.put("value", value);
+		body.put("secret", true);
+		ArrayNode list = body.putArray("addresses");
+		for (String address : addresses) {
+			list.add(address);
+		}
 		return body;
 	}
 
