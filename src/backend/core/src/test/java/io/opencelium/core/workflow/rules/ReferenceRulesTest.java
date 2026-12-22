@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -212,6 +213,27 @@ class ReferenceRulesTest {
 
 		assertThat(errorsOf(workflow)).containsExactly(
 				new Found("createCI_1", "/draft/nodes/createCI_1/request/body", "outside-limits"));
+	}
+
+	/**
+	 * The path reader needs many seconds for the wrong paths of a body of almost 5 MB. The examination stops in a text
+	 * at the first one, and in the workflow when the result has 100 errors, so it needs a small part of a second.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("wrongPathsOfAlmost5Megabytes")
+	@Timeout(value = 4, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void examineStopsInAShortTimeWhenAlmost5MegabytesOfReferencesHaveAWrongPath(String form, String body, int errors) {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "createCI_1", "[".repeat(90) + body + "]".repeat(90));
+
+		assertThat(errorsOf(workflow)).hasSize(errors).allMatch(error -> error.code().equals("invalid-reference"));
+	}
+
+	static Stream<Arguments> wrongPathsOfAlmost5Megabytes() {
+		String wrong = "{#webhook.body.$x}";
+		return Stream.of(arguments("1 text", "\"" + wrong.repeat(260_000) + "\"", 1),
+				arguments("many texts", Collections.nCopies(230_000, "\"" + wrong + "\"").toString()
+					.replace(", ", ","), 100));
 	}
 
 	/** Text that is no reference can hold each character of a filter. */

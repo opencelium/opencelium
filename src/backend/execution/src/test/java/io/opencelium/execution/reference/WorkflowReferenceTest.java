@@ -1,5 +1,6 @@
 package io.opencelium.execution.reference;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -55,7 +56,7 @@ class WorkflowReferenceTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("references")
 	void readTextGivesTheReferenceWhenTheTextIsOneReference(String text, WorkflowReference reference) {
-		assertEquals(List.of(new Found(reference)), WorkflowReference.readText(text));
+		assertEquals(List.of(new Found(reference)), partsOf(text));
 	}
 
 	static Stream<Arguments> references() {
@@ -88,7 +89,7 @@ class WorkflowReferenceTest {
 			List<RoundSelector> rounds) {
 		assertEquals(
 				List.of(new Found(new NodeData("createCI_1", rounds, NodePart.RESPONSE_BODY, path("$.id"), false))),
-				WorkflowReference.readText("{#createCI_1" + selectors + ".rs.body.$.id}"));
+				partsOf("{#createCI_1" + selectors + ".rs.body.$.id}"));
 	}
 
 	static Stream<Arguments> roundSelectors() {
@@ -102,7 +103,7 @@ class WorkflowReferenceTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("pathsWithAnIndex")
 	void readTextGivesTheLoopOfEachIndexWhenABracketOfThePathHoldsAnIndex(String text, WorkflowReference reference) {
-		assertEquals(List.of(new Found(reference)), WorkflowReference.readText(text));
+		assertEquals(List.of(new Found(reference)), partsOf(text));
 	}
 
 	static Stream<Arguments> pathsWithAnIndex() {
@@ -127,7 +128,7 @@ class WorkflowReferenceTest {
 	@MethodSource("optionalReferences")
 	void readTextGivesAnOptionalReferenceWhenTheReferenceEndsWithAQuestionMark(String text,
 			WorkflowReference reference) {
-		assertEquals(List.of(new Found(reference)), WorkflowReference.readText(text));
+		assertEquals(List.of(new Found(reference)), partsOf(text));
 	}
 
 	static Stream<Arguments> optionalReferences() {
@@ -146,7 +147,7 @@ class WorkflowReferenceTest {
 	@ValueSource(strings = { "$['id?']", "$[?(@.state)]", "$[?(@.state == '?')].id" })
 	void readTextGivesNoOptionalReferenceWhenAQuestionMarkIsInsideThePath(String path) {
 		assertEquals(List.of(new Found(nodeData(NodePart.RESPONSE_BODY, path))),
-				WorkflowReference.readText("{#createCI_1.rs.body." + path + "}"));
+				partsOf("{#createCI_1.rs.body." + path + "}"));
 	}
 
 	/** Only the end of the reference decides these results: the path dialect permits each path. */
@@ -155,10 +156,13 @@ class WorkflowReferenceTest {
 			"$[?(@.a == {\"b\":1})]", "$['it\\'s}']", "$.it's" })
 	void readTextGivesThePathWithItsBracesWhenABraceOfThePathIsQuotedOrClosesABraceOfThePath(String path) {
 		assertEquals(List.of(new Found(nodeData(NodePart.RESPONSE_BODY, path)), new Text(" open")),
-				WorkflowReference.readText("{#createCI_1.rs.body." + path + "} open"));
+				partsOf("{#createCI_1.rs.body." + path + "} open"));
 	}
 
-	/** A filter has 1 condition more than it has {@code &&} and {@code ||}. */
+	/**
+	 * A filter has 1 condition more than it has {@code &&} and {@code ||}. The count takes these characters in a quoted
+	 * text too, so that it is never too low.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', textBlock = """
 			{#loop_1.index}                                              | 0
@@ -169,13 +173,15 @@ class WorkflowReferenceTest {
 			{#createCI_1.rs.body.$[ ?(@.a)][?(@.b)]}                     | 2
 			{#createCI_1.rs.body.$[?(@.a && @.b OR !@.c)]}               | 3
 			{#createCI_1.rs.body.$[?(@.a[?(@.b)])]}                      | 2
+			{#createCI_1.rs.body.$['id?']}                               | 1
+			{#createCI_1.rs.body.$[?(@.a == '? && OR')]}                 | 4
 			{#loop_1.item.$[?(@.a && @.b)]}                              | 2
 			{#webhook.body.$[?(@.a)]}                                    | 1
 			{#global.teams.$[?(@.a)][{#loop_1.index}]}                   | 1
 			""")
 	void filterConditionsGivesTheNumberOfTheConditionsInEachFilterOfThePath(String form, int conditions) {
 		String text = form.replace("OR", "||");
-		assertEquals(List.of(conditions), WorkflowReference.readText(text)
+		assertEquals(List.of(conditions), partsOf(text)
 			.stream()
 			.map(part -> ((Found) part).reference().filterConditions())
 			.toList());
@@ -184,7 +190,7 @@ class WorkflowReferenceTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("textsWithReferences")
 	void readTextGivesTheTextAroundTheReferencesWhenATextHoldsReferences(String text, List<Part> parts) {
-		assertEquals(parts, WorkflowReference.readText(text));
+		assertEquals(parts, partsOf(text));
 	}
 
 	static Stream<Arguments> textsWithReferences() {
@@ -204,18 +210,18 @@ class WorkflowReferenceTest {
 	@ValueSource(strings = { "open", " ", "{token}", "Basic {token}", "#loop_1.index", "{ #loop_1.index}", "{", "}{",
 			"{\"a\": {\"b\": 1}}", "createCI_1.rs.body.$.id" })
 	void readTextGivesOneTextWhenTheTextHoldsNoReference(String text) {
-		assertEquals(List.of(new Text(text)), WorkflowReference.readText(text));
+		assertEquals(List.of(new Text(text)), partsOf(text));
 	}
 
 	@Test
 	void readTextGivesNoPartWhenTheTextIsEmpty() {
-		assertEquals(List.of(), WorkflowReference.readText(""));
+		assertEquals(List.of(), partsOf(""));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("textsWithTheEscape")
 	void readTextGivesTheStartOfAReferenceAsTextWhenASecondNumberSignFollowsIt(String text, List<Part> parts) {
-		assertEquals(parts, WorkflowReference.readText(text));
+		assertEquals(parts, partsOf(text));
 	}
 
 	static Stream<Arguments> textsWithTheEscape() {
@@ -242,7 +248,7 @@ class WorkflowReferenceTest {
 			// A path without its start.
 			"{#createCI_1.rs.body}", "{#createCI_1.rs.body.id}", "{#loop_1.item}" })
 	void readTextGivesIncorrectWhenTheReferenceHasAWrongForm(String text) {
-		assertEquals(List.of(new Incorrect()), WorkflowReference.readText(text));
+		assertEquals(List.of(new Incorrect()), partsOf(text));
 	}
 
 	/** The last row is 1 larger than the largest number that an index of a path can have. */
@@ -252,7 +258,7 @@ class WorkflowReferenceTest {
 			"[2147483648]" })
 	void readTextGivesIncorrectWhenARoundSelectorHasAWrongForm(String selector) {
 		assertEquals(List.of(new Incorrect()),
-				WorkflowReference.readText("{#createCI_1" + selector + ".rs.body.$.id}"));
+				partsOf("{#createCI_1" + selector + ".rs.body.$.id}"));
 	}
 
 	/** Only a node with a request or a response has a value for each round. */
@@ -260,14 +266,14 @@ class WorkflowReferenceTest {
 	@ValueSource(strings = { "{#loop_1[*].item.$.id}", "{#loop_1[0].index}", "{#webhook[0].body.$.id}",
 			"{#global[0].limit}" })
 	void readTextGivesIncorrectWhenOtherDataThanTheDataOfANodeHasARoundSelector(String text) {
-		assertEquals(List.of(new Incorrect()), WorkflowReference.readText(text));
+		assertEquals(List.of(new Incorrect()), partsOf(text));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "$x", "$.", "$.result[", "$.a b", "$.id ", "$[?(@.a =~ /x/)]", "$['=~']", "$[?(@.a ==)]",
 			"$.result[{#loop_1.item.$.id}]", "$.result[{#global.limit}]", "$.result[{#loop_1}]" })
 	void readTextGivesIncorrectWhenThePathIsOutsideThePathDialect(String path) {
-		assertEquals(List.of(new Incorrect()), WorkflowReference.readText("{#createCI_1.rs.body." + path + "}"));
+		assertEquals(List.of(new Incorrect()), partsOf("{#createCI_1.rs.body." + path + "}"));
 	}
 
 	/** The limit is the limit of an invoker: 500 characters, from {@code body.$}. */
@@ -277,14 +283,14 @@ class WorkflowReferenceTest {
 		String path501 = "$['" + "a".repeat(501 - "body.$['']".length()) + "']";
 
 		assertEquals(List.of(new Found(nodeData(NodePart.RESPONSE_BODY, path500))),
-				WorkflowReference.readText("{#createCI_1.rs.body." + path500 + "}"));
-		assertEquals(List.of(new Incorrect()), WorkflowReference.readText("{#createCI_1.rs.body." + path501 + "}"));
+				partsOf("{#createCI_1.rs.body." + path500 + "}"));
+		assertEquals(List.of(new Incorrect()), partsOf("{#createCI_1.rs.body." + path501 + "}"));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("textsWithAnIncorrectReference")
 	void readTextContinuesAfterTheReferenceWhenAReferenceIsIncorrect(String text, List<Part> parts) {
-		assertEquals(parts, WorkflowReference.readText(text));
+		assertEquals(parts, partsOf(text));
 	}
 
 	static Stream<Arguments> textsWithAnIncorrectReference() {
@@ -301,7 +307,7 @@ class WorkflowReferenceTest {
 			"{#createCI_1[{#loop_1.index}.rs.body.$.id" })
 	void readTextGivesIncorrectForTheRestOfTheTextWhenAReferenceHasNoClosingBrace(String reference) {
 		assertEquals(List.of(new Text("Ticket "), new Incorrect()),
-				WorkflowReference.readText("Ticket " + reference));
+				partsOf("Ticket " + reference));
 	}
 
 	/**
@@ -312,7 +318,7 @@ class WorkflowReferenceTest {
 	@MethodSource("incorrectTextsOf1Megabyte")
 	@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 	void readTextGivesIncorrectInAShortTimeWhenAnIncorrectReferenceHas1Megabyte(String form, String text) {
-		assertEquals(List.of(new Incorrect()), WorkflowReference.readText(text));
+		assertEquals(List.of(new Incorrect()), partsOf(text));
 	}
 
 	static Stream<Arguments> incorrectTextsOf1Megabyte() {
@@ -330,7 +336,7 @@ class WorkflowReferenceTest {
 		String braces = "{".repeat(MEGABYTE) + " ";
 
 		assertEquals(List.of(new Text(braces), new Found(new RoundNumber("loop_1", false))),
-				WorkflowReference.readText(braces + "{#loop_1.index}"));
+				partsOf(braces + "{#loop_1.index}"));
 	}
 
 	/**
@@ -351,7 +357,7 @@ class WorkflowReferenceTest {
 				new RoundElement(marker, path("$.id"), false), new RoundNumber(marker, false),
 				new GlobalParam(marker, path("$"), false));
 
-		List<Part> parts = WorkflowReference.readText("""
+		List<Part> parts = partsOf("""
 				Bearer MARKER {#MARKER}{#webhook.body.$[?(@.key == 'MARKER')]}{#MARKER.rs.body.$.id}\
 				{#createCI_1[{#MARKER.index}].rs.body.$[{#MARKER.index}]}{#MARKER.item.$.id}{#MARKER.index}\
 				{#global.MARKER}""".replace("MARKER", marker));
@@ -362,6 +368,13 @@ class WorkflowReferenceTest {
 			.flatMap(List::stream)
 			.map(value -> () -> assertFalse(value.toString().contains(marker),
 					"the text form of " + value.getClass().getSimpleName() + " holds a part of the text")));
+	}
+
+	/** Each part of the text, in the order of the iterator. */
+	private static List<Part> partsOf(String text) {
+		List<Part> parts = new ArrayList<>();
+		WorkflowReference.readText(text).forEach(parts::add);
+		return parts;
 	}
 
 	/** A part of the request or of the response of {@code createCI_1}, without a round selector. */

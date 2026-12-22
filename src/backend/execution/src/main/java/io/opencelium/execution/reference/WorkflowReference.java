@@ -18,19 +18,27 @@ public sealed interface WorkflowReference {
 
 	/** @return the number of conditions in the filters of the path; 0 for a reference without a path */
 	default int filterConditions() {
-		throw new UnsupportedOperationException();
+		return switch (this) {
+			case NodeData data -> data.path().filterConditions();
+			case RoundElement element -> element.path().filterConditions();
+			case RoundNumber _ -> 0;
+			case StartData data -> data.path().filterConditions();
+			case GlobalParam param -> param.path().filterConditions();
+		};
 	}
 
 	/**
 	 * Reads a text of a node. <code>{##</code> gives the text <code>{#</code>, and each other <code>{#</code> starts a
 	 * reference. A reference ends at the brace that closes its opening brace, and a brace in a quoted text of its path
 	 * does not count. A reference without that brace has a wrong form and ends at the end of the text.
+	 * <p>
+	 * An iterator reads 1 part at a time, so a caller that stops early does not pay for the rest of the text.
 	 *
 	 * @param text a text of a node, for example a URL, a condition or a value of a request
 	 * @return the parts of the text in their order; no part for an empty text, and no 2 {@link Text} parts in sequence
 	 */
-	static List<Part> readText(String text) {
-		return ReferenceText.read(text);
+	static Iterable<Part> readText(String text) {
+		return () -> new ReferenceText(text);
 	}
 
 	/**

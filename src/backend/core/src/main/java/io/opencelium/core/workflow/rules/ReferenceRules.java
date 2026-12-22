@@ -18,12 +18,22 @@ import io.opencelium.execution.reference.WorkflowReference.Text;
  * <p>
  * A text gives each code 1 time, also when many of its references break the same rule: the JSON Pointer of the error
  * names the text and not the reference, so a second error would be equal to the first.
+ * <p>
+ * The reader of a path needs much more time for a condition of a filter, and for a path with a wrong form, than for
+ * other text. A workflow of a few MB has space for hundreds of thousands of them, so these rules stop early: in a text
+ * at the first wrong form, and in the workflow when its conditions are over the limit or when no more error has space.
  */
 final class ReferenceRules {
+
+	/** The largest number of conditions in the filters of all references of a workflow together. */
+	static final int MAX_FILTER_CONDITIONS = 1_000;
 
 	private final ReaderRule readerRule;
 
 	private final Findings errors;
+
+	/** The conditions in the filters of the references that the rules have read. */
+	private int filterConditions;
 
 	private ReferenceRules(ReaderRule readerRule, Findings errors) {
 		this.readerRule = readerRule;
@@ -52,6 +62,9 @@ final class ReferenceRules {
 	 * @param reader the alias of the node with the value
 	 */
 	private void texts(String reader, JsonPart value) {
+		if (filterConditions > MAX_FILTER_CONDITIONS || errors.isFull()) {
+			return;
+		}
 		if (value.value() instanceof String text) {
 			codesOf(reader, text).forEach(code -> errors.add(value, code));
 		}
@@ -66,9 +79,18 @@ final class ReferenceRules {
 			switch (part) {
 				case Text _ -> {
 				}
-				case Incorrect _ -> codes.add(CheckCode.INVALID_REFERENCE);
-				case Found found -> readerRule.examine(reader, found.reference())
-					.forEach(error -> codes.add(codeOf(error)));
+				case Incorrect _ -> {
+					codes.add(CheckCode.INVALID_REFERENCE);
+					return codes;
+				}
+				case Found found -> {
+					filterConditions += found.reference().filterConditions();
+					if (filterConditions > MAX_FILTER_CONDITIONS) {
+						codes.add(CheckCode.OUTSIDE_LIMITS);
+						return codes;
+					}
+					readerRule.examine(reader, found.reference()).forEach(error -> codes.add(codeOf(error)));
+				}
 			}
 		}
 		return codes;

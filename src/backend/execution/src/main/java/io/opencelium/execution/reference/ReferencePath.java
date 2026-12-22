@@ -32,6 +32,12 @@ public record ReferencePath(String text, List<String> indexLoops) {
 
 	private static final char CLOSE_BRACKET = ']';
 
+	private static final char FILTER_START = '?';
+
+	private static final String AND = "&&";
+
+	private static final String OR = "||";
+
 	/** The number in place of an index: each number of a round has the same form as this one. */
 	private static final char ANY_NUMBER = '0';
 
@@ -100,6 +106,26 @@ public record ReferencePath(String text, List<String> indexLoops) {
 		catch (IllegalArgumentException outsideTheDialect) {
 			return false;
 		}
+	}
+
+	/**
+	 * Counts the conditions in the filters of the path. A {@code ?} starts the first condition of a filter, and
+	 * {@code &&} and {@code ||} each start 1 more. A quoted text that holds these characters counts too: Jayway reads
+	 * the filter, and a count that sees the end of a quoted text at another place than Jayway could miss conditions.
+	 */
+	int filterConditions() {
+		int conditions = 0;
+		for (int i = 0; i < text.length(); i++) {
+			char character = text.charAt(i);
+			if (character == FILTER_START) {
+				conditions++;
+			}
+			else if (text.startsWith(AND, i) || text.startsWith(OR, i)) {
+				conditions++;
+				i++;
+			}
+		}
+		return conditions;
 	}
 
 	/** Only the number of the indexes: a path can hold a credential, for example in a filter. */

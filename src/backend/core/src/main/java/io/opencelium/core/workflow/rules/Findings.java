@@ -29,12 +29,17 @@ final class Findings {
 
 	/** Adds an error, which refuses the workflow. */
 	void add(JsonPart part, CheckCode code) {
-		if (errors.size() >= MAX_FINDINGS || pathCharactersOfTheErrors > MAX_PATH_CHARACTERS) {
+		if (isFull()) {
 			return;
 		}
 		Finding error = findingOf(part, code);
 		errors.add(error);
 		pathCharactersOfTheErrors += error.path().length();
+	}
+
+	/** @return {@code true} when the result takes no more errors, so that a rule has no reason to look for more */
+	boolean isFull() {
+		return errors.size() >= MAX_FINDINGS || pathCharactersOfTheErrors > MAX_PATH_CHARACTERS;
 	}
 
 	/** Adds a warning, which does not refuse the workflow. */

@@ -18,11 +18,12 @@ public enum CheckCode {
 	WRONG_TYPE("wrong-type", "The JSON type of the value is not the type of the field."),
 
 	/**
-	 * The value is outside a limit: a length, a number, a count, the digits or the exponent of a number, or the levels of
-	 * the draft.
+	 * The value is outside a limit: a length, a number, a count, the digits or the exponent of a number, the levels of the
+	 * draft, or the filter conditions of all references together.
 	 */
 	OUTSIDE_LIMITS("outside-limits", "The value is outside a limit: its length, its number, its count, the digits or"
-			+ " the exponent of a number, or the levels of the draft."),
+			+ " the exponent of a number, the levels of the draft, or the filter conditions of all references"
+			+ " together."),
 
 	/** A text or a key has a control character that it must not have. */
 	CONTROL_CHARACTER("control-character", "The text or the key has a control character that it must not have."),

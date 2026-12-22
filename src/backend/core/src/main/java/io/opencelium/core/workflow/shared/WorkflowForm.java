@@ -30,7 +30,8 @@ public record WorkflowForm(
 	 */
 	@Schema(name = "WorkflowDraft", description = "The nodes, their order and the layout, in 100 levels or less. A"
 			+ " number has 34 digits or less and an exponent that the database keeps without a change: core refuses"
-			+ " 1E+6144. A text and a key have no half of a surrogate pair, and a key does not hold the character U+0000.")
+			+ " 1E+6144. A text and a key have no half of a surrogate pair, and a key does not hold the character U+0000."
+			+ " The references have 1000 filter conditions or less together: each ?, && and || in their paths counts.")
 	record DraftForm(
 			@Schema(description = "1 node or more, by alias. An alias has 1 to 100 characters: first a letter, and then"
 					+ " letters, digits, _ and -. The words global and webhook are reserved.",

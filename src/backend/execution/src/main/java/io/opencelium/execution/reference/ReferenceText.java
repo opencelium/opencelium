@@ -1,8 +1,7 @@
 package io.opencelium.execution.reference;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
+import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 import io.opencelium.execution.reference.WorkflowReference.Found;
 import io.opencelium.execution.reference.WorkflowReference.Incorrect;
@@ -13,7 +12,7 @@ import io.opencelium.execution.reference.WorkflowReference.Text;
  * Finds the start and the end of each reference in a text of a node, and gives the text around the references. It reads
  * each character once, because a reference without its end takes the rest of the text.
  */
-final class ReferenceText {
+final class ReferenceText implements Iterator<Part> {
 
 	private static final String START = "{#";
 
@@ -27,44 +26,55 @@ final class ReferenceText {
 	/** The first character of a path. No text before the path of a correct reference has it. */
 	private static final char PATH_START = '$';
 
-	private ReferenceText() {
+	private final String text;
+
+	/** The index of the first character that is in no part yet. */
+	private int position;
+
+	/** @param text a text of a node, as {@link WorkflowReference#readText(String)} describes it */
+	ReferenceText(String text) {
+		this.text = text;
 	}
 
-	/** Does the work of {@link WorkflowReference#readText(String)}. */
-	static List<Part> read(String text) {
-		List<Part> parts = new ArrayList<>();
+	@Override
+	public boolean hasNext() {
+		return position < text.length();
+	}
+
+	@Override
+	public Part next() {
+		if (!hasNext()) {
+			throw new NoSuchElementException();
+		}
 		StringBuilder plain = new StringBuilder();
-		int i = 0;
-		while (i < text.length()) {
-			int start = text.indexOf(START, i);
+		while (hasNext()) {
+			int start = text.indexOf(START, position);
 			if (start < 0) {
-				plain.append(text, i, text.length());
+				plain.append(text, position, text.length());
+				position = text.length();
 				break;
 			}
-			plain.append(text, i, start);
+			plain.append(text, position, start);
+			position = start;
 			int inside = start + START.length();
-			if (inside < text.length() && text.charAt(inside) == ESCAPE) {
-				plain.append(START);
-				i = inside + 1;
-				continue;
+			if (inside == text.length() || text.charAt(inside) != ESCAPE) {
+				return plain.isEmpty() ? reference(inside) : new Text(plain.toString());
 			}
-			addText(plain, parts);
-			int close = closingBrace(text, inside);
-			Optional<WorkflowReference> reference = close < 0 ? Optional.empty()
-					: ReferenceForm.read(text.substring(inside, close));
-			parts.add(reference.<Part>map(Found::new).orElseGet(Incorrect::new));
-			i = close < 0 ? text.length() : close + 1;
+			plain.append(START);
+			position = inside + 1;
 		}
-		addText(plain, parts);
-		return List.copyOf(parts);
+		return new Text(plain.toString());
 	}
 
-	/** Adds the text before a reference or before the end, and starts the next text. */
-	private static void addText(StringBuilder plain, List<Part> parts) {
-		if (!plain.isEmpty()) {
-			parts.add(new Text(plain.toString()));
-			plain.setLength(0);
+	/** @param inside the index of the first character after the start of the reference */
+	private Part reference(int inside) {
+		int close = closingBrace(text, inside);
+		if (close < 0) {
+			position = text.length();
+			return new Incorrect();
 		}
+		position = close + 1;
+		return ReferenceForm.read(text.substring(inside, close)).<Part>map(Found::new).orElseGet(Incorrect::new);
 	}
 
 	/**
