@@ -16,7 +16,7 @@ import java.util.Objects;
  * @param timeoutSeconds      the time limit of 1 request to the external system
  * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate of the external system
  * @param proxy               the proxy of the connector; it holds no proxy password
- * @param owner               the username of the owner
+ * @param owner               the username of the owner, or {@code null} when the owner does not exist any more
  * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port} and each 1

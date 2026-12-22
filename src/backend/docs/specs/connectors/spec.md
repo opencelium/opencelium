@@ -53,13 +53,13 @@ A 400 response has the problem-details form with the field `code` (decision 19).
 **The read.** `GET /api/connectors/{key}` gives these fields:
 
 1. `key`, `name`, `description` (or `null`), `invoker`, `timeoutSeconds` and `tlsCertificateCheck`.
-2. `owner`: the username of the owner.
+2. `owner`: the username of the owner, or `null` when the owner is deleted.
 3. `values`: each stored value of a `public` or `protected` item of the invoker, by item name. The value is `****` when the secret storage holds it, or when the invoker marks its item as `protected`.
 4. `missing`: the name of each required item of the invoker without a value, or an empty list.
 
 The header `ETag` gives the revision number. A make gives the revision number 1, and its response also has the header `ETag`.
 
-**The list.** `GET /api/connectors` gives the connectors that the OpenCelium user can see, without pages (connectors-access spec). A list entry has `key`, `name`, `description` (or `null`), `invoker` and `owner`. The order is by connector name, not case-sensitive, then by the username of the owner.
+**The list.** `GET /api/connectors` gives the connectors that the OpenCelium user can see, without pages (connectors-access spec). A list entry has `key`, `name`, `description` (or `null`), `invoker` and `owner`. The order is by connector name, not case-sensitive, then by the username of the owner. An entry with `null` in `owner` comes last.
 
 ## Acceptance criteria
 
@@ -98,6 +98,7 @@ The header `ETag` gives the revision number. A make gives the revision number 1,
 - **CON-09** Given 2 owners without shares, when 1 owner lists the connectors, then each list entry must belong to that owner.
   1. Each list entry has the fields of the scope.
   2. The order is by connector name, not case-sensitive.
+  3. The field `owner` is `null` for a connector of a deleted owner.
 
 ## Out of scope
 - The change and the delete of a connector, and the effect of a change or a delete of the invoker on its connectors (connectors-edit spec).
