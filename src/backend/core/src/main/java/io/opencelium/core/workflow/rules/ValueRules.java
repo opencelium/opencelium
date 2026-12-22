@@ -3,16 +3,18 @@ package io.opencelium.core.workflow.rules;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
+import io.opencelium.core.tenant.json.StoredJson;
+
 /**
- * The rules that many fields of a workflow share: the JSON type of a value, and the length of a text. A JSON
- * {@code null} is a value of another type than a text, an object and a list.
+ * The rules that many fields of a workflow share: the JSON type of a value, and the characters and the length of a
+ * text. A JSON {@code null} is a value of another type than a text, an object and a list.
  */
 final class ValueRules {
 
 	private ValueRules() {
 	}
 
-	/** The rule of a field that permits each text, also an empty one. */
+	/** The rule of a field that permits each text that the database keeps as it is, also an empty one. */
 	static void anyText(JsonPart value, Findings errors) {
 		text(value, errors);
 	}
@@ -54,8 +56,27 @@ final class ValueRules {
 		};
 	}
 
-	/** @return the text of the value; empty for a value of another type, which gets an error */
+	/**
+	 * A text that the database keeps as it is: a text with half of a surrogate pair is an invalid value.
+	 *
+	 * @return the text of the value; empty for a value of another type and for a text that the database changes, which
+	 *         each get 1 error
+	 */
 	static Optional<String> text(JsonPart value, Findings errors) {
+		Optional<String> text = textType(value, errors);
+		if (text.isPresent() && !StoredJson.keepsText(text.get())) {
+			errors.add(value, CheckCode.INVALID_VALUE);
+			return Optional.empty();
+		}
+		return text;
+	}
+
+	/**
+	 * Only the JSON type, for a text whose characters another rule examines.
+	 *
+	 * @return the text of the value; empty for a value of another type, which gets an error
+	 */
+	static Optional<String> textType(JsonPart value, Findings errors) {
 		if (value.value() instanceof String text) {
 			return Optional.of(text);
 		}

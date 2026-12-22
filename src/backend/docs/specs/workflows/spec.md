@@ -86,7 +86,7 @@ A **save** is a make or a change. The make and `PUT` have this body:
 
 A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text can hold references. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
 
-A draft has 100 levels or less. A number has 34 digits or less. A key does not hold the character U+0000.
+A draft has 100 levels or less. A number has 34 digits or less, and an exponent that the database keeps without a change. A text and a key have no half of a surrogate pair. A key does not hold the character U+0000.
 
 An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. Core examines only the references of an expression.
 

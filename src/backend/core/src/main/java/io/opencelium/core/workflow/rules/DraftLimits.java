@@ -1,24 +1,21 @@
 package io.opencelium.core.workflow.rules;
 
-import java.math.BigDecimal;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.Optional;
 
-import org.bson.types.Decimal128;
+import io.opencelium.core.tenant.json.StoredJson;
 
 /**
- * The limits of a draft, which come from the form that the database keeps: the levels, the digits and the exponent of a
- * number, and the character U+0000 in a key.
+ * The limits of a draft, which come from the form that the database keeps: the levels, each number and each text that
+ * the database keeps as it is, and the character U+0000 in a key. {@link StoredJson} has the rules of a number and of a
+ * text, next to the write that they protect.
  */
 final class DraftLimits {
 
 	/** The largest number of levels: the draft is the first level, and each object and each list in it is 1 more. */
 	static final int MAX_LEVELS = 100;
-
-	/** The largest number of digits of a number. */
-	static final int MAX_DIGITS = 34;
 
 	private static final char NUL = '\0';
 
@@ -52,42 +49,31 @@ final class DraftLimits {
 	}
 
 	/**
-	 * Names each number that the database cannot keep and each key with the character U+0000, in the value and at each
-	 * depth in it. The levels of the draft are in their limit, so the recursion has a limit too.
+	 * Names each number, each text and each key that the database does not keep as it is, in the value and at each depth
+	 * in it. The levels of the draft are in their limit, so the recursion has a limit too.
 	 *
 	 * @param value any JSON value of a draft
 	 */
 	static void examine(JsonPart value, Findings errors) {
-		if (value.value() instanceof Number number && !isInLimits(number)) {
-			errors.add(value, CheckCode.OUTSIDE_LIMITS);
+		switch (value.value()) {
+			case Number number when !StoredJson.keepsNumber(number) -> errors.add(value, CheckCode.OUTSIDE_LIMITS);
+			case String text when !StoredJson.keepsText(text) -> errors.add(value, CheckCode.INVALID_VALUE);
+			case null, default -> value.children().forEach(child -> {
+				if (child.step() instanceof String key) {
+					examineKey(key, child, errors);
+				}
+				examine(child, errors);
+			});
 		}
-		value.children().forEach(child -> {
-			if (child.step() instanceof String key && key.indexOf(NUL) >= 0) {
-				errors.add(child, CheckCode.CONTROL_CHARACTER);
-			}
-			examine(child, errors);
-		});
 	}
 
-	/**
-	 * A number has {@value #MAX_DIGITS} digits or less, and an exponent that the decimal type of the database has. The
-	 * conversion to that type throws an exception for each other exponent. It accepts more digits when the last ones
-	 * are zeros, but it drops these zeros, so the digits have their own limit.
-	 */
-	private static boolean isInLimits(Number number) {
-		if (number instanceof Integer || number instanceof Long) {
-			return true;
+	/** The database keeps the character U+0000 in a text, but not in a key. */
+	private static void examineKey(String key, JsonPart child, Findings errors) {
+		if (key.indexOf(NUL) >= 0) {
+			errors.add(child, CheckCode.CONTROL_CHARACTER);
 		}
-		try {
-			BigDecimal decimal = number instanceof BigDecimal exact ? exact : new BigDecimal(number.toString());
-			if (decimal.precision() > MAX_DIGITS) {
-				return false;
-			}
-			new Decimal128(decimal);
-			return true;
-		}
-		catch (NumberFormatException refused) {
-			return false;
+		else if (!StoredJson.keepsText(key)) {
+			errors.add(child, CheckCode.INVALID_VALUE);
 		}
 	}
 

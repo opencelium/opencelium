@@ -19,7 +19,7 @@ The new core feature `core.workflow` keeps each workflow as 1 tenant document an
 
 `execution.reference` is not in `common`, because it uses the path dialect of `execution.path`. The other packages are in `core`, because only core has a REST API and MongoDB. In `core.workflow`, `edit` and `check` use `store`, `store` uses `rules`, and each of them uses `shared`.
 
-The feature declaration names `auth`, `authz`, `config`, `share::move`, `tenant`, `connector::workflows`, `user::owned-resources` and `user::username-lookup`. No feature uses `core.workflow`, so no cycle occurs (decision 36).
+The feature declaration names `auth`, `authz`, `config`, `share::move`, `tenant`, `tenant::json`, `connector::workflows`, `user::owned-resources` and `user::username-lookup`. No feature uses `core.workflow`, so no cycle occurs (decision 36).
 
 ## Decisions
 

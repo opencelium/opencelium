@@ -4,15 +4,19 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
@@ -52,6 +56,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class WorkflowReadIntegrationTest {
 
 	private static final String WORKFLOWS = "workflows";
@@ -273,6 +278,24 @@ class WorkflowReadIntegrationTest {
 
 		LoginRequests.assertProblem(readOfTheOwner, HttpStatus.NOT_FOUND, NOT_FOUND);
 		LoginRequests.assertProblem(readOfTheAdmin, HttpStatus.NOT_FOUND, NOT_FOUND);
+	}
+
+	/**
+	 * A text in place of the list {@code order} makes the stored workflow unreadable. The text of the exception of Spring
+	 * Data then holds the nodes, so neither the response nor the log can show that text.
+	 */
+	@Test
+	void readGivesStatus500WithoutAValueInTheResponseAndInTheLogWhenTheStoredWorkflowIsDamaged(CapturedOutput output) {
+		LoggedInUser owner = aMember();
+		String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
+		String key = make(owner, WorkflowFixture.withRequestBody("{ \"text\": \"" + marker + "\" }"));
+		setInTheStoredWorkflow(key, "order", "no list");
+
+		MvcTestResult read = WorkflowRequests.read(mvc, owner.sessionJwt(), key);
+
+		LoginRequests.assertProblem(read, HttpStatus.INTERNAL_SERVER_ERROR, "read-failed");
+		assertThat(read).bodyText().doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
 	/** Makes the workflow of the owner, which core must keep, and gives its key. */

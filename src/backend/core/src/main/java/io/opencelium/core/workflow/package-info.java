@@ -1,23 +1,33 @@
 /**
- * The workflows: the check of a workflow without a save.
+ * The workflows: the make and the read of a workflow, and the check of a workflow without a save. A workflow is a
+ * resource with an ACL, and its name is unique for its owner. Only the owner and the tenant admin have access to it.
  * <p>
  * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
  * <p>
- * <b>Endpoints:</b> {@code check.WorkflowCheckController}: the check of 1 workflow, which keeps nothing.
- * <p>
+ * <b>Endpoints:</b>
+ * <ul>
+ * <li>{@code store.WorkflowController}: the make and the read of 1 workflow.</li>
+ * <li>{@code check.WorkflowCheckController}: the check of 1 workflow, which keeps nothing.</li>
+ * </ul>
  * <b>Parts</b>, each with the entry class that the other parts use:
  * <ul>
- * <li>{@code check}: no entry class for other parts. It reads the body of the request up to the size limit and gives
- * the errors and the warnings of the workflow as the response. It uses {@code rules}.</li>
+ * <li>{@code store}: no entry class for other parts. It has the make and the read, the stored workflows with their
+ * index, and the access level that each operation needs. The document keeps the nodes, the order and the layout in the
+ * stored form of the name {@code tenant::json}. It uses {@code rules}.</li>
+ * <li>{@code check}: no entry class for other parts. It gives the errors and the warnings of the workflow of a request
+ * as the response. It uses {@code rules}.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
- * nodes, and of the limits of the draft, each with its code.</li>
+ * nodes, and of the limits of the draft, each with its code. It takes the rules of a number and of a text that the
+ * database keeps from the name {@code tenant::json}.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow with its size
- * limit, and the error responses. It uses no other part.
+ * limit, the form of that body in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and
+ * the error responses. It uses no other part.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "config" })
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "tenant", "tenant::json",
+		"user::username-lookup" })
 package io.opencelium.core.workflow;
 
 import org.springframework.modulith.ApplicationModule;

@@ -495,9 +495,7 @@ class WorkflowMakeIntegrationTest {
 			setRuleOfTheCollection(new Document());
 		}
 
-		assertThat(make).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-			.hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
-		assertThat(make).bodyJson().hasPath("$.code");
+		LoginRequests.assertProblem(make, HttpStatus.INTERNAL_SERVER_ERROR, "make-failed");
 		assertThat(make).bodyText().doesNotContain(marker);
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 		assertThat(workflowsOf(sender)).as("the workflows of the sender").isZero();
