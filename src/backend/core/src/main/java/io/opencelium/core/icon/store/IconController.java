@@ -34,7 +34,9 @@ import io.opencelium.core.icon.image.IconImages;
  * stream of the request itself, and the service reads the stream only after it examined the access. A kind that is
  * unknown, a subject that does not exist, a subject without access and a subject without an icon get the same error
  * {@code icon-not-found}, with the status code 404. A refused permission leaves the methods as an exception, and the
- * access-denied handler of the security chain answers it with the status code 403.
+ * access-denied handler of the security chain answers it with the status code 403. A sender that was deleted after its
+ * login and that changes the icon of an OpenCelium user also leaves the methods as an exception, and the security chain
+ * answers it as a request without a valid token, with the status code 401.
  * <p>
  * The read gives the PNG with the media type {@code image/png} and the fingerprint as a strong entity tag, so a client
  * that holds the fingerprint reads the icon with a conditional request. The response has no header {@code Cache-Control}
@@ -56,6 +58,9 @@ final class IconController {
 	 */
 	private static final String PNG_DESCRIPTION = "icon";
 
+	private static final String DELETED_SENDER = " A sender that was deleted after its login and that changes the icon of"
+			+ " an OpenCelium user gets the answer to a request without a valid token.";
+
 	private final IconService icons;
 
 	IconController(IconService icons) {
@@ -73,7 +78,7 @@ final class IconController {
 	@Operation(summary = "Set the icon of a subject",
 			description = "The body is a PNG or a JPEG image. Core keeps a clean PNG copy of it, without the metadata"
 					+ " of the file, and gives its fingerprint. An upload that core refuses keeps nothing, and the old"
-					+ " icon stays.",
+					+ " icon stays." + DELETED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The image, with at most " + IconService.MAX_UPLOAD_BYTES + " bytes and a width and a"
 							+ " height of at most " + IconImages.MAX_UPLOAD_PIXELS + " pixels.",
@@ -138,7 +143,7 @@ final class IconController {
 	@DeleteMapping(PATH)
 	@Operation(summary = "Remove the icon of a subject",
 			description = "Removes the icon, so that the subject has none. The removal of an icon that does not exist"
-					+ " is no error.")
+					+ " is no error." + DELETED_SENDER)
 	@ApiResponse(responseCode = "204", description = "The subject has no icon, also when it had none before.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user reads the subject but cannot"
 			+ " change its icon, for example the icon of another OpenCelium user, or an invoker with an access level"

@@ -46,8 +46,8 @@ class AuthzConfig {
 	}
 
 	@Bean(MEMBER)
-	Member member() {
-		return new Member();
+	Member member(OpenCeliumProperties properties, StoredSenders senders) {
+		return new Member(properties.deploymentMode(), senders);
 	}
 
 	/** The permission rule of each endpoint in the OpenAPI document, only when the API documentation is on. */

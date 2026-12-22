@@ -9,7 +9,8 @@ import io.opencelium.core.authz.StoredSenders;
 
 /**
  * The {@link StoredSenders} of the user documents: it reads the lock state and the roles of 1 user of the current
- * tenant, and nothing else of the user, for the permission rule that must see a lock or a removed role at once.
+ * tenant, and nothing else of the user, for the permission rules that must see a lock, a removed role or a deleted user
+ * at once.
  */
 @Service
 final class StoredSenderLookup implements StoredSenders {

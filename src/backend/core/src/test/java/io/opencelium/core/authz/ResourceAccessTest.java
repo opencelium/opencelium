@@ -3,6 +3,7 @@ package io.opencelium.core.authz;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -48,6 +49,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * A resource that belongs to 1 OpenCelium user, for example the icon of an OpenCelium user, has no ACL: only that
  * OpenCelium user changes it. Another OpenCelium user gets the access-denied exception without a key, also the tenant
  * admin.
+ * <p>
+ * A request that keeps data for its sender needs a sender that the database still holds. In the self-host mode, a
+ * sender that the database does not hold any more gets the authentication error of a deleted sender, which the security
+ * filter chain answers with 401. A sender that is locked and has no role passes, and the cloud mode reads no stored
+ * sender. The stored senders are a fake of the contract, which holds each sender unless a case gives another one.
  */
 class ResourceAccessTest {
 
@@ -60,7 +66,10 @@ class ResourceAccessTest {
 	/** The authority that the authentication gives an OpenCelium user with the role {@code ADMIN}. */
 	private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
 
-	private final ResourceAccess access = new ResourceAccess(new TenantAdmin(DeploymentMode.SELF_HOST));
+	/** The database holds each sender as an OpenCelium user that is not locked and has no role. */
+	private static final StoredSenders EACH_USER_IS_STORED = userId -> Optional.of(new StoredSender(false, Set.of()));
+
+	private final ResourceAccess access = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, EACH_USER_IS_STORED);
 
 	@AfterEach
 	void clearTheLogin() {
@@ -228,7 +237,7 @@ class ResourceAccessTest {
 	@MethodSource("levelCases")
 	void levelOfGivesTheLevelOfTheOwnerAndTheEntriesWhenTheLoginHasTheAdminRoleInTheCloudMode(String description,
 			AccessRule rule, String userId, Optional<AccessLevel> expected) {
-		ResourceAccess cloud = new ResourceAccess(new TenantAdmin(DeploymentMode.CLOUD));
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, EACH_USER_IS_STORED);
 		logIn(userId, ADMIN_AUTHORITY);
 
 		assertThat(cloud.levelOf(userId, rule)).as(description).isEqualTo(expected);
@@ -236,7 +245,7 @@ class ResourceAccessTest {
 
 	@Test
 	void requireGivesNothingWhenTheLoginHasTheAdminRoleInTheCloudModeAndNoEntryNamesTheUser() {
-		ResourceAccess cloud = new ResourceAccess(new TenantAdmin(DeploymentMode.CLOUD));
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, EACH_USER_IS_STORED);
 		logIn(CARL, ADMIN_AUTHORITY);
 
 		assertThat(cloud.require(CARL, rule(), AccessLevel.VIEW)).as("an operation that needs view").isEmpty();
@@ -274,6 +283,43 @@ class ResourceAccessTest {
 
 		assertThatThrownBy(() -> access.requireSelf(CARL, ANNA))
 			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+	}
+
+	@Test
+	void requireStoredSenderThrowsUnknownSenderExceptionWhenTheTenantHasNoStoredUserWithTheUserId() {
+		StoredSender ben = new StoredSender(false, Set.of(Roles.MEMBER));
+		ResourceAccess onlyBenIsStored = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> BEN.equals(userId) ? Optional.of(ben) : Optional.empty());
+		logIn(ANNA, ADMIN_AUTHORITY);
+
+		assertThatThrownBy(() -> onlyBenIsStored.requireStoredSender(ANNA))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+	}
+
+	@Test
+	void requireStoredSenderPassesWhenTheTenantHoldsTheSender() {
+		logIn(ANNA);
+
+		assertThatCode(() -> access.requireStoredSender(ANNA)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireStoredSenderPassesWhenTheStoredSenderIsLockedAndHasNoRole() {
+		ResourceAccess eachUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(true, Set.of())));
+		logIn(ANNA);
+
+		assertThatCode(() -> eachUserIsLocked.requireStoredSender(ANNA)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireStoredSenderPassesWithoutAReadOfTheStoredSenderWhenTheModeIsCloud() {
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, userId -> {
+			throw new AssertionError("The cloud mode reads no stored sender.");
+		});
+		logIn(ANNA);
+
+		assertThatCode(() -> cloud.requireStoredSender(ANNA)).doesNotThrowAnyException();
 	}
 
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */

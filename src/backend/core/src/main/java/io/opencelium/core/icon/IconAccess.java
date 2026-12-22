@@ -23,6 +23,10 @@ public interface IconAccess {
 	 *                                                                   low for the operation; the access control
 	 *                                                                   refuses it, and the access-denied handler
 	 *                                                                   writes the response
+	 * @throws org.springframework.security.core.AuthenticationException when the OpenCelium user was deleted after its
+	 *                                                                   login and the kind refuses such a sender; the
+	 *                                                                   security filter chain answers it as a request
+	 *                                                                   without a valid token
 	 */
 	Optional<String> subjectOf(String userId, String id, IconOperation operation);
 

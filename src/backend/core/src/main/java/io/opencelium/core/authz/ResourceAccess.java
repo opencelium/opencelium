@@ -13,16 +13,18 @@ import org.springframework.stereotype.Component;
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.authz.StoredAclForm.SubjectKind;
+import io.opencelium.core.config.DeploymentMode;
+import io.opencelium.core.config.OpenCeliumProperties;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * The access control of a resource with an ACL, and of a resource that only its own OpenCelium user changes
- * ({@link #requireSelf}). The service of a feature reads the owner and the ACL entries of the
- * resource 1 time, gives them here with the access level that its operation needs, and holds no copy of the access
- * rule. Without an access level the resource does not exist for the OpenCelium user, so the feature gives the error
- * of an unknown key. An access level that is too low is refused here, and the access-denied handler writes the
- * response. The refusal of a request on 1 resource names no key.
+ * ({@link #requireSelf}, and {@link #requireStoredSender} for a sender that was deleted after its login). The service of
+ * a feature reads the owner and the ACL entries of the resource 1 time, gives them here with the access level that its
+ * operation needs, and holds no copy of the access rule. Without an access level the resource does not exist for the
+ * OpenCelium user, so the feature gives the error of an unknown key. An access level that is too low is refused here,
+ * and the access-denied handler writes the response. The refusal of a request on 1 resource names no key.
  * <p>
  * The access rule has 2 forms here: the access level of 1 OpenCelium user on 1 resource, which {@link #levelOf} and
  * {@link #require} give from the owner and the ACL entries that a feature read, and the condition of a query that
@@ -43,12 +45,20 @@ public final class ResourceAccess {
 
 	private final TenantAdmin tenantAdmin;
 
+	private final DeploymentMode deploymentMode;
+
+	private final StoredSenders senders;
+
 	/**
 	 * @param tenantAdmin the rule "tenant admin", which gives the OpenCelium user of the current request the access level
 	 *                    admin on each resource of the tenant
+	 * @param properties  the deployment mode of the installation
+	 * @param senders     the stored senders of the current tenant, which hold no deleted OpenCelium user
 	 */
-	ResourceAccess(TenantAdmin tenantAdmin) {
+	ResourceAccess(TenantAdmin tenantAdmin, OpenCeliumProperties properties, StoredSenders senders) {
 		this.tenantAdmin = tenantAdmin;
+		this.deploymentMode = properties.deploymentMode();
+		this.senders = senders;
 	}
 
 	/**
@@ -82,6 +92,24 @@ public final class ResourceAccess {
 	public void requireSelf(String userId, String subjectUserId) {
 		if (userId == null || !userId.equals(subjectUserId)) {
 			throw new ResourceAccessDeniedException();
+		}
+	}
+
+	/**
+	 * Refuses a deleted sender at a request that keeps data for the sender, for example the change of the icon of an
+	 * OpenCelium user: a session JWT stays valid after the delete of its OpenCelium user. The stored lock state and the
+	 * stored roles of the sender have no effect. In the cloud mode core deletes no OpenCelium user, so it reads no stored
+	 * sender, and each sender passes.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request; the caller gives it, because the
+	 *               authentication uses this feature
+	 * @throws UnknownSenderException when the mode is self-host and the current tenant has no OpenCelium user with this
+	 *                                user ID any more, the same as for the rule "member"; the security filter chain
+	 *                                answers it as a request without a valid token
+	 */
+	public void requireStoredSender(String userId) {
+		if (deploymentMode == DeploymentMode.SELF_HOST && senders.find(userId).isEmpty()) {
+			throw new UnknownSenderException();
 		}
 	}
 
