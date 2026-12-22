@@ -1,0 +1,99 @@
+package io.opencelium.core.testsupport;
+
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
+import java.util.concurrent.ThreadLocalRandom;
+
+import com.jayway.jsonpath.JsonPath;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.cfg.JsonNodeFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The requests of the global variables for a full-application test with MockMvc: the make and the read of a global
+ * variable, the body of a make, which a test changes field by field, the key of a make that core kept, and the value in
+ * a response with each digit of a number.
+ */
+public final class GlobalVariableRequests {
+
+	public static final String PATH = "/api/global-variables";
+
+	/** The collection with 1 tenant document for each global variable. */
+	public static final String COLLECTION = "global_variables";
+
+	private static final JsonMapper JSON = JsonMapper.builder()
+		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+		.disable(JsonNodeFeature.STRIP_TRAILING_BIGDECIMAL_ZEROES)
+		.build();
+
+	private GlobalVariableRequests() {
+	}
+
+	/**
+	 * A make of a global variable: a {@code POST} request to {@value #PATH} with the text as the body, the media type
+	 * {@code application/json}, and the session JWT as the bearer token.
+	 */
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, String body) {
+		return make(mvc, sessionJwt, MediaType.APPLICATION_JSON, body);
+	}
+
+	/** A make as {@link #make(MockMvcTester, String, String)} sends it, with another media type. */
+	public static MvcTestResult make(MockMvcTester mvc, String sessionJwt, MediaType mediaType, String body) {
+		return mvc.post().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).contentType(mediaType)
+			.content(body.getBytes(StandardCharsets.UTF_8)).exchange();
+	}
+
+	/** A read of the global variable with the key, with the session JWT as the bearer token. */
+	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * The body of a make with the necessary fields. A test adds, changes or removes a field before it sends the body
+	 * with {@code toString()}.
+	 *
+	 * @param valueJson the JSON text of the value, for example {@code "Support"} with the quotes
+	 */
+	public static ObjectNode body(String name, String valueJson) {
+		ObjectNode body = JSON.createObjectNode();
+		body.put("name", name);
+		body.set("value", json(valueJson));
+		return body;
+	}
+
+	/** A JSON text as a tree that keeps each digit of a number, so that 1.5 and 1.50 are not equal. */
+	public static JsonNode json(String text) {
+		return JSON.readTree(text);
+	}
+
+	/** A name that no other test uses, with upper case and lower case: a name is unique in the tenant. */
+	public static String aName() {
+		return "Team-" + HexFormat.of().toHexDigits(ThreadLocalRandom.current().nextLong());
+	}
+
+	/** The key in the body of a make that core kept: the status code is 201. */
+	public static String keyOf(MvcTestResult make) {
+		assertThat(make).as("the make of the global variable").hasStatus(HttpStatus.CREATED);
+		String key = JsonPath.read(LoginRequests.bodyOf(make), "$.key");
+		assertThat(key).as("the key of the global variable").isNotBlank();
+		return key;
+	}
+
+	/** The field {@code value} of a response, which must have the field, also for a JSON {@code null}. */
+	public static JsonNode valueOf(MvcTestResult response) {
+		JsonNode body = json(LoginRequests.bodyOf(response));
+		assertThat(body.has("value")).as("the response has the field value").isTrue();
+		return body.get("value");
+	}
+
+}

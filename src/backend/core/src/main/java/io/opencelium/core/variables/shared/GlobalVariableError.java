@@ -1,0 +1,95 @@
+package io.opencelium.core.variables.shared;
+
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+
+/**
+ * The error responses of the endpoints of the global variables. Each has the problem-details form of RFC 9457 with the
+ * extra field {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a
+ * response never repeats a value of the body. The error {@code invalid-global-variable} has the more field
+ * {@value #ERRORS_FIELD}, with 1 entry for each field that breaks a rule.
+ */
+public enum GlobalVariableError {
+
+	/** The body is larger than {@value BodyReader#MAX_BYTES} bytes. */
+	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
+			"The body of a request to a global variable must have at most " + BodyReader.MAX_BYTES + " bytes."),
+
+	/** The media type of the body is not {@code application/json}. */
+	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
+			"The body must be JSON with the media type application/json."),
+
+	/**
+	 * The strict reader refuses the body: it is not JSON, it is another JSON value than 1 object, it is empty, it has
+	 * text after the object, an object in it repeats a key, or it has too many levels for the JSON parser.
+	 */
+	INVALID_BODY(HttpStatus.BAD_REQUEST, "invalid-global-variable-body",
+			"The body of a request to a global variable must be exactly 1 JSON object that core can read, and no object"
+					+ " in it can have the same key 2 times."),
+
+	/** A field of the body breaks a rule. The field {@value #ERRORS_FIELD} lists each such field. */
+	INVALID_FIELDS(HttpStatus.BAD_REQUEST, "invalid-global-variable",
+			"The global variable breaks a rule. The field errors lists each field that breaks one."),
+
+	/**
+	 * No global variable of the current tenant has the key, or the OpenCelium user has no access level on the global
+	 * variable. The 2 cases give this same response, so that it does not show that the global variable exists.
+	 */
+	NOT_FOUND(HttpStatus.NOT_FOUND, "global-variable-not-found",
+			"No global variable of the OpenCelium user has this key."),
+
+	/**
+	 * A global variable of the current tenant has the name, also one without an access level for the OpenCelium user:
+	 * a workflow names a global variable only by its name. The response names no owner and no key.
+	 */
+	NAME_IN_USE(HttpStatus.CONFLICT, "global-variable-name-in-use",
+			"A global variable with this name exists. The comparison is not case-sensitive."),
+
+	/**
+	 * A make ended with an unexpected error. The text says nothing of the cause, because the text of an exception can
+	 * hold a value of the body.
+	 */
+	MAKE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "make-failed", "The make of the global variable failed.");
+
+	static final String CODE_FIELD = "code";
+
+	static final String ERRORS_FIELD = "errors";
+
+	private final HttpStatus status;
+
+	private final String code;
+
+	private final String detail;
+
+	GlobalVariableError(HttpStatus status, String code, String detail) {
+		this.status = status;
+		this.code = code;
+		this.detail = detail;
+	}
+
+	/** The response with a new problem detail: a problem detail is mutable, so no response shares one. */
+	public ResponseEntity<ProblemDetail> response() {
+		return ResponseEntity.status(status).body(problem());
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #ERRORS_FIELD}.
+	 *
+	 * @param errors the fields that break a rule
+	 */
+	public ResponseEntity<ProblemDetail> responseWithErrors(List<FieldError> errors) {
+		ProblemDetail problem = problem();
+		problem.setProperty(ERRORS_FIELD, GlobalVariableErrors.of(errors).errors());
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	private ProblemDetail problem() {
+		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+		problem.setProperty(CODE_FIELD, code);
+		return problem;
+	}
+
+}

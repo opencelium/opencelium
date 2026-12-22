@@ -1,0 +1,24 @@
+/**
+ * The global variables: a value with a name that the workflows of a tenant can use. A global variable is a resource
+ * with an ACL, and its name is unique in the tenant.
+ * <p>
+ * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
+ * <p>
+ * <b>Endpoints:</b> {@code store.GlobalVariableController}: the make and the read of a global variable.
+ * <p>
+ * <b>Parts</b>:
+ * <ul>
+ * <li>{@code store}: the make and the read, the stored global variables with their index, and the access level that
+ * each operation needs. The document keeps the value in the stored form of the name {@code tenant::json}.</li>
+ * </ul>
+ * <b>Shared by the parts:</b> {@code shared} holds the reader of the JSON body of a request with its size limit, the
+ * rules of the fields of a global variable, the read form and the error responses. It uses no part, and it takes the
+ * rules of a number and of a text that the database keeps from the name {@code tenant::json}.
+ * <p>
+ * The annotation names each other feature that this one can use; the build fails on a use of any other.
+ */
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "tenant", "tenant::json",
+		"user::username-lookup" })
+package io.opencelium.core.variables;
+
+import org.springframework.modulith.ApplicationModule;

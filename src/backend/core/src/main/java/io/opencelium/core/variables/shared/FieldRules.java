@@ -1,0 +1,100 @@
+package io.opencelium.core.variables.shared;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+import io.opencelium.core.tenant.json.StoredJson;
+
+/**
+ * The rules of the fields {@code name}, {@code value} and {@code description} of a global variable, applied to a value
+ * as the JSON form of a body gives it. Each method adds 1 error to the list when the value breaks a rule.
+ */
+public final class FieldRules {
+
+	public static final String NAME = "name";
+
+	public static final String VALUE = "value";
+
+	public static final String DESCRIPTION = "description";
+
+	public static final int NAME_MAX_LENGTH = 100;
+
+	public static final int VALUE_MAX_LEVELS = ValueLimits.MAX_LEVELS;
+
+	public static final int VALUE_MAX_DIGITS = StoredJson.MAX_DIGITS;
+
+	public static final int DESCRIPTION_MAX_LENGTH = 1_000;
+
+	private static final Pattern NAME_FORM = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
+
+	private FieldRules() {
+	}
+
+	/**
+	 * The form of an ID of an invoker: 1 to 100 characters, an ASCII letter first, and then only ASCII letters, digits,
+	 * {@code _} and {@code -}. A JSON {@code null} is a missing name, because a global variable always has one.
+	 *
+	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
+	 * @param errors the list that receives the error of a value that breaks a rule
+	 * @return the name; {@code null} when it breaks a rule
+	 */
+	public static String name(Object value, List<FieldError> errors) {
+		if (value == null) {
+			return refuse(errors, NAME, FieldProblem.MISSING_FIELD);
+		}
+		if (!(value instanceof String text)) {
+			return refuse(errors, NAME, FieldProblem.WRONG_TYPE);
+		}
+		if (text.isEmpty() || text.codePointCount(0, text.length()) > NAME_MAX_LENGTH) {
+			return refuse(errors, NAME, FieldProblem.OUTSIDE_LIMITS);
+		}
+		if (!NAME_FORM.matcher(text).matches()) {
+			return refuse(errors, NAME, FieldProblem.WRONG_FORM);
+		}
+		return text;
+	}
+
+	/**
+	 * Each JSON value, also {@code null}, in the limits of the database: 100 levels or less, where the value is the
+	 * first level and each object and each list in it is 1 more, only numbers that the database keeps as they are
+	 * (34 digits or less, and an exponent that changes no digit), no text and no key with half of a surrogate pair, and
+	 * no key with the character U+0000. So a read always gives the value of the make.
+	 *
+	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
+	 * @param errors the list that receives the error of a value that breaks a rule
+	 */
+	public static void value(Object value, List<FieldError> errors) {
+		ValueLimits.firstProblem(value).ifPresent(problem -> refuse(errors, VALUE, problem));
+	}
+
+	/**
+	 * A text of at most 1,000 characters without half of a surrogate pair, which the database cannot keep; a character
+	 * is a Unicode code point. A JSON {@code null} is no description.
+	 *
+	 * @param value  the JSON form of the value; {@code null} for a JSON {@code null}
+	 * @param errors the list that receives the error of a value that breaks a rule
+	 * @return the description; {@code null} when there is none or when the value breaks a rule
+	 */
+	public static String description(Object value, List<FieldError> errors) {
+		if (value == null) {
+			return null;
+		}
+		if (!(value instanceof String text)) {
+			return refuse(errors, DESCRIPTION, FieldProblem.WRONG_TYPE);
+		}
+		if (text.codePointCount(0, text.length()) > DESCRIPTION_MAX_LENGTH) {
+			return refuse(errors, DESCRIPTION, FieldProblem.OUTSIDE_LIMITS);
+		}
+		if (!StoredJson.keepsText(text)) {
+			return refuse(errors, DESCRIPTION, FieldProblem.WRONG_FORM);
+		}
+		return text;
+	}
+
+	/** @return {@code null}, the result of a field that breaks a rule */
+	private static String refuse(List<FieldError> errors, String field, FieldProblem problem) {
+		errors.add(new FieldError(field, problem));
+		return null;
+	}
+
+}
