@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.security.core.Authentication;
@@ -39,24 +40,36 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the login must be the user ID that the caller gives. For the access level of any other OpenCelium user, and without
  * a login, the access rule is the owner and the ACL entries only. The condition {@link #listCondition} leaves the rule
  * out, for the list of the resources that an OpenCelium user owns or that are shared with the user.
+ * <p>
+ * Only an operation on the ACL entries needs the access level admin, and an ACL entry stays after the session JWT of its
+ * sender expires. Thus, for an operation that needs admin, the rule "tenant admin" also reads the stored sender
+ * ({@link StoredTenantAdmin}): a sender that is locked or that has no role {@code ADMIN} in the database has only the
+ * access level from the owner and the ACL entries, and a sender that the database does not hold any more is refused. An
+ * operation that needs a lower access level accepts the roles of the session JWT until it expires.
  */
 @Component
 public final class ResourceAccess {
 
 	private final TenantAdmin tenantAdmin;
 
+	private final StoredTenantAdmin storedTenantAdmin;
+
 	private final DeploymentMode deploymentMode;
 
 	private final StoredSenders senders;
 
 	/**
-	 * @param tenantAdmin the rule "tenant admin", which gives the OpenCelium user of the current request the access level
-	 *                    admin on each resource of the tenant
-	 * @param properties  the deployment mode of the installation
-	 * @param senders     the stored senders of the current tenant, which hold no deleted OpenCelium user
+	 * @param tenantAdmin       the rule "tenant admin", which gives the OpenCelium user of the current request the
+	 *                          access level admin on each resource of the tenant
+	 * @param storedTenantAdmin the rule "tenant admin" with the stored sender, for an operation that needs the access
+	 *                          level admin
+	 * @param properties        the deployment mode of the installation
+	 * @param senders           the stored senders of the current tenant, which hold no deleted OpenCelium user
 	 */
-	ResourceAccess(TenantAdmin tenantAdmin, OpenCeliumProperties properties, StoredSenders senders) {
+	ResourceAccess(TenantAdmin tenantAdmin, StoredTenantAdmin storedTenantAdmin, OpenCeliumProperties properties,
+			StoredSenders senders) {
 		this.tenantAdmin = tenantAdmin;
+		this.storedTenantAdmin = storedTenantAdmin;
 		this.deploymentMode = properties.deploymentMode();
 		this.senders = senders;
 	}
@@ -70,9 +83,14 @@ public final class ResourceAccess {
 	 *         OpenCelium user has no access to the resource
 	 * @throws ResourceAccessDeniedException without a key when the access level of the OpenCelium user is below the
 	 *                                       needed access level
+	 * @throws UnknownSenderException        when the operation needs the access level admin, the mode is self-host, and
+	 *                                       the current tenant has no OpenCelium user with the user ID of the login any
+	 *                                       more; the security filter chain answers it as a request without a valid
+	 *                                       token
 	 */
 	public Optional<AccessLevel> require(String userId, AccessRule rule, AccessLevel needed) {
-		Optional<AccessLevel> level = levelOf(userId, rule);
+		Optional<AccessLevel> level = passesTenantAdmin(userId, needed) ? Optional.of(AccessLevel.ADMIN)
+				: rule.levelOf(userId);
 		if (level.isPresent() && !level.get().contains(needed)) {
 			throw new ResourceAccessDeniedException();
 		}
@@ -97,7 +115,8 @@ public final class ResourceAccess {
 
 	/**
 	 * Refuses a deleted sender at a request that keeps data for the sender, for example the change of the icon of an
-	 * OpenCelium user: a session JWT stays valid after the delete of its OpenCelium user. The stored lock state and the
+	 * OpenCelium user, and at a request for the ACL entries of a resource, before the feature looks for the key: a
+	 * session JWT stays valid after the delete of its OpenCelium user. The stored lock state and the
 	 * stored roles of the sender have no effect. In the cloud mode core deletes no OpenCelium user, so it reads no stored
 	 * sender, and each sender passes.
 	 *
@@ -145,7 +164,7 @@ public final class ResourceAccess {
 
 	/**
 	 * The access rule as the condition of a conditional write on the stored form of a resource, for an operation that
-	 * needs an access level. It matches the resources on which {@link #levelOf} gives an access level that contains the
+	 * needs an access level. It matches the resources on which {@link #require} gives an access level that contains the
 	 * needed one: the resources that the OpenCelium user owns, each resource with an ACL entry for that user or for each
 	 * OpenCelium user of the tenant whose access level contains the needed one, and for the tenant admin each resource.
 	 * The database examines the access level in the write itself, so an ACL entry that another write lowers or removes
@@ -155,11 +174,12 @@ public final class ResourceAccess {
 	 * @param userId the ID of the OpenCelium user; the caller gives it, because the authentication uses this feature
 	 * @param needed the access level that the operation needs
 	 * @return the condition of the query
+	 * @throws UnknownSenderException as for {@link #require}
 	 */
 	public Criteria accessCondition(String userId, AccessLevel needed) {
 		Objects.requireNonNull(userId, "userId");
 		Objects.requireNonNull(needed, "needed");
-		if (passesTenantAdmin(userId)) {
+		if (passesTenantAdmin(userId, needed)) {
 			return new Criteria();
 		}
 		List<String> containing = Arrays.stream(AccessLevel.values())
@@ -196,8 +216,17 @@ public final class ResourceAccess {
 	 *         OpenCelium user with this ID; {@code false} for another OpenCelium user and without a login
 	 */
 	private boolean passesTenantAdmin(String userId) {
+		return passes(tenantAdmin::check, userId);
+	}
+
+	/** The rule "tenant admin" for an operation: with the stored sender when the operation needs the access level admin. */
+	private boolean passesTenantAdmin(String userId, AccessLevel needed) {
+		return needed == AccessLevel.ADMIN ? passes(storedTenantAdmin::check, userId) : passesTenantAdmin(userId);
+	}
+
+	private static boolean passes(Predicate<Authentication> rule, String userId) {
 		Authentication login = SecurityContextHolder.getContext().getAuthentication();
-		return tenantAdmin.check(login) && userId != null && userId.equals(login.getName());
+		return login != null && userId != null && userId.equals(login.getName()) && rule.test(login);
 	}
 
 }

@@ -7,11 +7,12 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import io.opencelium.core.config.DeploymentMode;
 
 /**
- * The permission rule "tenant admin" with the stored sender, for the management of the OpenCelium users of a tenant and
- * for the tenant settings. The session JWT of the request must have the role {@code ADMIN}, the condition of the rule
- * {@link TenantAdmin}, and the database of the current tenant must still hold the sender as an admin that is not locked
- * ({@link StoredAdmin} examines the 2 conditions). Thus a delete, a lock and a removed role {@code ADMIN} apply to these
- * requests at once, before the next refresh. In the cloud mode nobody passes the rule, and the rule reads nothing.
+ * The permission rule "tenant admin" with the stored sender, for the management of the OpenCelium users of a tenant,
+ * for the tenant settings and for the ACL entries of a resource ({@link ResourceAccess}). The session JWT of the
+ * request must have the role {@code ADMIN}, the condition of the rule {@link TenantAdmin}, and the database of the
+ * current tenant must still hold the sender as an admin that is not locked ({@link StoredAdmin} examines the 2
+ * conditions). Thus a delete, a lock and a removed role {@code ADMIN} apply to these requests at once, before the next
+ * refresh. In the cloud mode nobody passes the rule, and the rule reads nothing.
  */
 public final class StoredTenantAdmin {
 
@@ -36,9 +37,11 @@ public final class StoredTenantAdmin {
 
 	/**
 	 * Asks the rule a second time for the login of the current request, from the security context of Spring Security,
-	 * after the method security let the request pass. A service asks here after a write that another request of this
-	 * rule reads, for example the delete mark on the user document of an OpenCelium user: each of 2 such requests at the
-	 * same time writes before it reads, so at most 1 of them passes.
+	 * after the method security let the request pass. A service asks here directly before a write that stays after the
+	 * session JWT expires, for example the make of an OpenCelium user: the body of the request can arrive a long time
+	 * after the method security ran. A service also asks here after a write that another request of this rule reads, for
+	 * example the delete mark on the user document of an OpenCelium user: each of 2 such requests at the same time writes
+	 * before it reads, so at most 1 of them passes.
 	 *
 	 * @throws UnknownSenderException when the mode is self-host, the current request has an authenticated login, and
 	 *                                the current tenant has no OpenCelium user with its user ID any more

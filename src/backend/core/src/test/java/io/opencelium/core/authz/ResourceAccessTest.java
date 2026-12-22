@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import org.bson.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -46,6 +47,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * level of the owner and the ACL entries only. The tests put the login of the request into the security context of
  * Spring Security, as the authentication does for a request, and clear it after each test.
  * <p>
+ * For an operation that needs Admin, the rule "tenant admin" also needs the sender in the database, because an ACL entry
+ * stays after the session JWT of the sender expires. A stored sender that is locked or that has no role {@code ADMIN}
+ * gets the access level of the owner and the ACL entries only, and a sender that the database does not hold any more
+ * gets the authentication error of a deleted sender. An operation that needs a lower access level, and the cloud mode,
+ * read no stored sender. The same applies to the condition of a conditional write.
+ * <p>
  * A resource that belongs to 1 OpenCelium user, for example the icon of an OpenCelium user, has no ACL: only that
  * OpenCelium user changes it. Another OpenCelium user gets the access-denied exception without a key, also the tenant
  * admin.
@@ -66,8 +73,15 @@ class ResourceAccessTest {
 	/** The authority that the authentication gives an OpenCelium user with the role {@code ADMIN}. */
 	private static final String ADMIN_AUTHORITY = "ROLE_ADMIN";
 
-	/** The database holds each sender as an OpenCelium user that is not locked and has no role. */
-	private static final StoredSenders EACH_USER_IS_STORED = userId -> Optional.of(new StoredSender(false, Set.of()));
+	/** The database holds each sender as an admin that is not locked. */
+	private static final StoredSenders EACH_USER_IS_STORED = userId -> Optional
+		.of(new StoredSender(false, Set.of(Roles.ADMIN)));
+
+	private static final StoredSenders NO_USER_IS_STORED = userId -> Optional.empty();
+
+	private static final StoredSenders NO_READ = userId -> {
+		throw new AssertionError("The access control read the stored sender.");
+	};
 
 	private final ResourceAccess access = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, EACH_USER_IS_STORED);
 
@@ -190,6 +204,78 @@ class ResourceAccessTest {
 		logIn(CARL, ADMIN_AUTHORITY);
 
 		assertThat(access.require(CARL, rule, AccessLevel.ADMIN)).as(description).contains(AccessLevel.ADMIN);
+	}
+
+	/** The 2 stored senders that do not pass the rule "tenant admin" any more: locked, and without the role. */
+	static Stream<StoredSender> sendersWhoLostTheRule() {
+		return Stream.of(new StoredSender(true, Set.of(Roles.ADMIN)), new StoredSender(false, Set.of(Roles.MEMBER)));
+	}
+
+	@ParameterizedTest
+	@MethodSource("sendersWhoLostTheRule")
+	void requireGivesTheLevelOfTheOwnerAndTheEntriesWhenTheStoredSenderLostTheRuleAndTheOperationNeedsAdmin(
+			StoredSender stored) {
+		ResourceAccess lost = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, userId -> Optional.of(stored));
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(lost.require(CARL, rule(), AccessLevel.ADMIN)).as("no ACL entry").isEmpty();
+		assertThat(lost.require(CARL, rule(userEntry(CARL, AccessLevel.ADMIN)), AccessLevel.ADMIN)).as("an entry admin")
+			.contains(AccessLevel.ADMIN);
+		assertThat(lost.require(CARL, new AccessRule(CARL, List.of()), AccessLevel.ADMIN)).as("the owner")
+			.contains(AccessLevel.ADMIN);
+		AccessRule view = rule(everyoneEntry(AccessLevel.VIEW));
+		assertThatThrownBy(() -> lost.require(CARL, view, AccessLevel.ADMIN)).as("an entry view for each user")
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class);
+	}
+
+	@ParameterizedTest
+	@MethodSource("sendersWhoLostTheRule")
+	void accessConditionNamesTheOwnerAndTheEntriesWhenTheStoredSenderLostTheRuleAndTheWriteNeedsAdmin(
+			StoredSender stored) {
+		ResourceAccess lost = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, userId -> Optional.of(stored));
+		Document conditionWithoutTheRole = lost.accessCondition(CARL, AccessLevel.ADMIN).getCriteriaObject();
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(lost.accessCondition(CARL, AccessLevel.ADMIN).getCriteriaObject()).isNotEmpty()
+			.isEqualTo(conditionWithoutTheRole);
+	}
+
+	@Test
+	void accessConditionMatchesEachResourceWhenTheStoredSenderIsAnAdminAndTheWriteNeedsAdmin() {
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(access.accessCondition(CARL, AccessLevel.ADMIN).getCriteriaObject()).isEmpty();
+	}
+
+	@Test
+	void requireAndAccessConditionThrowUnknownSenderExceptionWhenTheSenderIsDeletedAndTheOperationNeedsAdmin() {
+		ResourceAccess deleted = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, NO_USER_IS_STORED);
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatThrownBy(() -> deleted.require(CARL, rule(), AccessLevel.ADMIN))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+		assertThatThrownBy(() -> deleted.accessCondition(CARL, AccessLevel.ADMIN))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+	}
+
+	/** An operation on the content accepts the session JWT until it expires, so it needs no read of the sender. */
+	@ParameterizedTest
+	@EnumSource(value = AccessLevel.class, names = "ADMIN", mode = EnumSource.Mode.EXCLUDE)
+	void requireAndAccessConditionReadNoStoredSenderWhenTheOperationNeedsLessThanAdmin(AccessLevel needed) {
+		ResourceAccess withoutARead = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, NO_READ);
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(withoutARead.require(CARL, rule(), needed)).contains(AccessLevel.ADMIN);
+		assertThat(withoutARead.accessCondition(CARL, needed).getCriteriaObject()).isEmpty();
+	}
+
+	@Test
+	void requireAndAccessConditionReadNoStoredSenderWhenTheModeIsCloudAndTheOperationNeedsAdmin() {
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, NO_READ);
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThat(cloud.require(CARL, rule(), AccessLevel.ADMIN)).isEmpty();
+		assertThat(cloud.accessCondition(CARL, AccessLevel.ADMIN).getCriteriaObject()).isNotEmpty();
 	}
 
 	/**

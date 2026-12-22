@@ -23,7 +23,7 @@ public final class ResourceAccessFixture {
 	 * @return the access control of the deployment mode
 	 */
 	public static ResourceAccess of(DeploymentMode mode, StoredSenders senders) {
-		return new ResourceAccess(new TenantAdmin(mode),
+		return new ResourceAccess(new TenantAdmin(mode), new StoredTenantAdmin(mode, senders),
 				new OpenCeliumProperties(mode, Path.of("data"), Optional.empty()), senders);
 	}
 

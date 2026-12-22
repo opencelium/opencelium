@@ -69,6 +69,7 @@ The response to the 2 access endpoints has the status code 200 and this form. An
 
 - In the self-host mode, an OpenCelium user with the role `ADMIN` passes the rule.
 - In the cloud mode, no OpenCelium user passes the rule.
+- For the 2 access endpoints, core reads the sender from the database. A deleted sender gets the status code 401. A locked sender and a sender without the stored role `ADMIN` get no access level from the rule.
 - `GET /api/invokers?all=true` gives each invoker of the tenant to the tenant admin. Another OpenCelium user gets the status code 403.
 - The download with `{"all": true}` gives the invokers of the list without `all=true`.
 
