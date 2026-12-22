@@ -1,0 +1,271 @@
+package io.opencelium.core.workflow.check;
+
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import com.jayway.jsonpath.JsonPath;
+import org.assertj.core.api.InstanceOfAssertFactories;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/**
+ * The check endpoint takes the body of a make and answers with the status code 200 and the lists {@code errors} and
+ * {@code warnings}. An error has the alias of its node, its JSON Pointer in the body, its code and the fixed message
+ * of the code. The endpoint names each error of 1 request, 100 or less, and core keeps nothing. A session JWT is
+ * sufficient, also without a role.
+ * <p>
+ * A body that is not 1 JSON object, and a body with a key that occurs 2 times in 1 object, get the status code 400. A
+ * body larger than 5 MB, where 1 MB is 1,048,576 bytes, gets 413, and another media type than JSON gets 415. No log line and no response holds a value of a node.
+ */
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
+class WorkflowCheckIntegrationTest {
+
+	/** The largest body: 5 MB. */
+	private static final int LIMIT_BYTES = 5_242_880;
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, WorkflowCheckIntegrationTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	MongoTemplate mongo;
+
+	@Autowired
+	TenantRunner tenantRunner;
+
+	@Autowired
+	TenantDocuments documents;
+
+	@Test
+	void checkGivesNoErrorAndNoWarningAndKeepsNothingWhenTheWorkflowHasEachNodeType() {
+		String sessionJwt = sessionJwtOfAMember();
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwt, WorkflowFixture.withEachNodeType().toString());
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(errorsOf(check)).isEmpty();
+		assertThat(check).bodyJson().extractingPath("$.warnings").asArray().isEmpty();
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	@Test
+	void checkGivesStatus200WithTheTwoErrorsAndKeepsNothingWhenTwoNodesAreIncorrect() {
+		String sessionJwt = sessionJwtOfAMember();
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("request_1", "{ \"type\": \"request\", \"method\": \"GET\" }");
+		nodes.put("parallel_1", "{ \"type\": \"parallel\", \"colour\": \"red\" }");
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwt, WorkflowFixture.withNodes(nodes).toString());
+
+		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(errorsOf(check)).extracting(error -> error.get("alias"), error -> error.get("path"),
+				error -> error.get("code"))
+			.containsExactlyInAnyOrder(tuple("request_1", "/draft/nodes/request_1/url", "missing-field"),
+					tuple("parallel_1", "/draft/nodes/parallel_1/colour", "unknown-field"));
+		assertThat(errorsOf(check)).extracting(error -> (String) error.get("message"))
+			.allSatisfy(message -> assertThat(message).isNotBlank())
+			.doesNotHaveDuplicates();
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	@Test
+	void checkGivesAnErrorWithoutAnAliasWhenTheErrorIsOutsideTheNodes() {
+		ObjectNode workflow = WorkflowFixture.withNode("parallel_1", "{ \"type\": \"parallel\" }");
+		workflow.remove("name");
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).singleElement(InstanceOfAssertFactories.map(String.class, Object.class))
+			.containsOnlyKeys("path", "code", "message")
+			.containsEntry("path", "/name")
+			.containsEntry("code", "missing-field");
+	}
+
+	/** A media type with a character set is also JSON. */
+	@Test
+	void checkGivesStatus415WhenTheMediaTypeIsNotJson() {
+		String sessionJwt = sessionJwtOfAMember();
+		String body = WorkflowFixture.withNode("parallel_1", "{ \"type\": \"parallel\" }").toString();
+
+		LoginRequests.assertProblem(checkWithMediaType(sessionJwt, "text/plain", body),
+				HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
+		assertThat(checkWithMediaType(sessionJwt, "application/json;charset=UTF-8", body)).hasStatusOk();
+	}
+
+	@Test
+	void checkGives100ErrorsWhen101NodesAreIncorrect() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		for (int i = 0; i < 101; i++) {
+			nodes.put("parallel_" + i, "{ \"type\": \"parallel\", \"colour\": \"red\" }");
+		}
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(),
+				WorkflowFixture.withNodes(nodes).toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).hasSize(100);
+	}
+
+	/** Each incorrect value is the marker, and each node breaks the same rule, so the 2 messages are equal. */
+	@Test
+	void checkShowsNoValueInTheResponseAndInTheLogWhenNodesWithValuesAreIncorrect(CapturedOutput output) {
+		String marker = marker();
+		String node = """
+				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets", "colour": "MARKER",
+				  "request": { "header": { "X-Api-Key": "MARKER" }, "body": { "text": "MARKER" } } }
+				""".replace("MARKER", marker);
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("request_1", node);
+		nodes.put("request_2", node);
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(),
+				WorkflowFixture.withNodes(nodes).toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).hasSize(2)
+			.allSatisfy(error -> assertThat(error).containsEntry("code", "unknown-field"))
+			.extracting(error -> error.get("message"))
+			.containsOnly(errorsOf(check).getFirst().get("message"));
+		assertThat(check).bodyText().doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("bodiesThatCoreRefuses")
+	void checkGivesStatus400WhenTheBodyRepeatsAKeyOrIsNoJsonObject(String form, String body) {
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), body);
+
+		LoginRequests.assertProblem(check, HttpStatus.BAD_REQUEST, "invalid-workflow-body");
+	}
+
+	static Stream<Arguments> bodiesThatCoreRefuses() {
+		String workflow = WorkflowFixture.withNode("parallel_1", "{ \"type\": \"parallel\" }").toString();
+		String node = "\"parallel_1\":{\"type\":\"parallel\"}";
+		return Stream.of(arguments("an alias 2 times in nodes", workflow.replace(node, node + "," + node)),
+				arguments("a key 2 times in the body of a request",
+						WorkflowFixture.withNode("request_1", """
+								{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+								  "request": { "body": { "first": "a", "second": "b" } } }
+								""").toString().replace("second", "first")),
+				arguments("a list", "[" + workflow + "]"), arguments("no JSON", "nodes"), arguments("no body", ""),
+				arguments("a text after the object", workflow + " x"));
+	}
+
+	/** The marker is a text without quotes, so the JSON parser stops at it. */
+	@Test
+	void checkShowsNoValueInTheResponseAndInTheLogWhenTheBodyIsNoJson(CapturedOutput output) {
+		String marker = marker();
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(),
+				"{ \"name\": \"A\", \"draft\": { \"nodes\": { \"request_1\": { \"url\": " + marker + " } } } }");
+
+		LoginRequests.assertProblem(check, HttpStatus.BAD_REQUEST, "invalid-workflow-body");
+		assertThat(check).bodyText().doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	@Test
+	void checkGivesNoErrorWhenTheBodyHas5Mb() {
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), WorkflowFixture.ofSize(LIMIT_BYTES));
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).isEmpty();
+	}
+
+	@Test
+	void checkGivesStatus413WhenTheBodyIsOneByteLargerThan5Mb() {
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(),
+				WorkflowFixture.ofSize(LIMIT_BYTES + 1));
+
+		LoginRequests.assertProblem(check, HttpStatus.CONTENT_TOO_LARGE, "body-too-large");
+	}
+
+	@Test
+	void checkNeedsASessionJwtAndNoRoleWhenAnOpenCeliumUserSendsAWorkflow() {
+		String body = WorkflowFixture.withNode("parallel_1", "{ \"type\": \"parallel\" }").toString();
+		String withoutARole = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents).sessionJwt();
+
+		MvcTestResult check = WorkflowRequests.check(mvc, withoutARole, body);
+		MvcTestResult withoutASession = mvc.post().uri(WorkflowRequests.CHECK_PATH)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).isEmpty();
+		assertThat(withoutASession).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	private String sessionJwtOfAMember() {
+		return LoginRequests.logInANewUser(mvc, tenantRunner, documents).sessionJwt();
+	}
+
+	private MvcTestResult checkWithMediaType(String sessionJwt, String mediaType, String body) {
+		return mvc.post().uri(WorkflowRequests.CHECK_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body).exchange();
+	}
+
+	private static List<Map<String, Object>> errorsOf(MvcTestResult check) {
+		assertThat(check).bodyJson().extractingPath("$.errors").asArray();
+		return JsonPath.read(LoginRequests.bodyOf(check), "$.errors");
+	}
+
+	/** The number of documents of each collection of the database, by the name of the collection. */
+	private Map<String, Long> documentsOfEachCollection() {
+		Map<String, Long> counts = new TreeMap<>();
+		for (String collection : mongo.getCollectionNames()) {
+			counts.put(collection, mongo.getCollection(collection).countDocuments());
+		}
+		return counts;
+	}
+
+	/** A text that occurs in no other place. */
+	private static String marker() {
+		return "Marker" + UUID.randomUUID().toString().replace("-", "");
+	}
+
+}
