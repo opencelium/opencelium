@@ -36,6 +36,7 @@ import io.opencelium.core.testsupport.fixture.ImageFiles;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.util.Throwables.getStackTrace;
 
 /**
  * The owner of an invoker reads it with {@code GET /api/invokers/{key}}, and the response is the JSON form of its file
@@ -45,7 +46,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the read keeps the revision number in the header {@code ETag}. After the removal of the icon it is {@code null}
  * again. An invoker key that no invoker has gives the status code 404 and the error {@code invoker-not-found}. An
  * invoker of another owner gives the same response as an invoker key that no invoker has, so that the response does not
- * show that the invoker exists.
+ * show that the invoker exists. A stored invoker with parts of the wrong type stops the read with an error that holds no
+ * stored value, because the servlet container writes the error with each cause to the log.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -190,6 +192,26 @@ class InvokerReadIntegrationTest {
 		assertThat(readOfAnother.getResponse().getContentType()).as("the media type")
 			.isEqualTo(readOfUnknown.getResponse().getContentType());
 		assertThat(LoginRequests.bodyOf(readOfAnother)).as("the body").isEqualTo(LoginRequests.bodyOf(readOfUnknown));
+	}
+
+	/** A text takes the place of the parts of the stored invoker. */
+	@Test
+	void readStopsWithoutAStoredValueInTheErrorWhenTheStoredInvokerIsDamaged() {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = uploadExample(owner);
+		String marker = "InvokerDamageMarker8Wv";
+		long changed = mongo.getCollection(COLLECTION)
+			.updateOne(new Document(InvokerDocument.ID, key),
+					new Document("$set", new Document(InvokerDocument.INVOKER, marker)))
+			.getModifiedCount();
+		assertThat(changed).as("the damaged invoker").isEqualTo(1L);
+
+		MvcTestResult read = InvokerRequests.read(mvc, owner.sessionJwt(), key);
+
+		assertThat(read).hasFailed();
+		assertThat(getStackTrace(read.getUnresolvedException())).as("the error with each cause")
+			.contains("InvokerDocument")
+			.doesNotContain(marker);
 	}
 
 	/** Uploads the example file for the owner and gives its invoker key. */
