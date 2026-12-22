@@ -19,9 +19,9 @@ import tools.jackson.databind.node.ObjectNode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list and the
- * delete of a global variable, the body of a make, which a test changes field by field, the key of a make that core
- * kept, and the value in a response with each digit of a number.
+ * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list, the
+ * change and the delete of a global variable, the body of a make, which a test changes field by field, the key of a make
+ * that core kept, and the value in a response with each digit of a number.
  */
 public final class GlobalVariableRequests {
 
@@ -69,6 +69,32 @@ public final class GlobalVariableRequests {
 	/** A list as {@link #list} sends it, with the query {@code all=true} of the tenant admin. */
 	public static MvcTestResult listAll(MockMvcTester mvc, String sessionJwt) {
 		return mvc.get().uri(PATH + "?all=true").header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A change of the global variable with the key: a {@code PATCH} request with the text as the body, the media type
+	 * {@code application/json}, and the session JWT as the bearer token.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, for example {@code "1"} with the quotes; {@code null}
+	 *                for a request without the header
+	 */
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch, String body) {
+		return change(mvc, sessionJwt, key, ifMatch, MediaType.APPLICATION_JSON, body);
+	}
+
+	/**
+	 * A change as {@link #change(MockMvcTester, String, String, String, String)} sends it, with another media type.
+	 */
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			MediaType mediaType, String body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.patch().uri(PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(mediaType)
+			.content(body.getBytes(StandardCharsets.UTF_8));
+		if (ifMatch != null) {
+			request.header(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		return request.exchange();
 	}
 
 	/**

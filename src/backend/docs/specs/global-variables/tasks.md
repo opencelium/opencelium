@@ -22,7 +22,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. Read a global variable and keep its `ETag`. 2. Send a new `value` with that `If-Match`; expect 200. 3. Send it again with the old `ETag`; expect 412. 4. Send it without `If-Match`; expect 428. 5. Read it; expect the new value and the old description.
 - **Size:** approximately 450 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): keep a secret global variable in the secret storage
 - **Criteria:** GLV-02
