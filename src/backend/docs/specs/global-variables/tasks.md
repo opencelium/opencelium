@@ -21,14 +21,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-02. **Status:** done
 
 ## Task 5: feat(core): share a global variable and move it to a new owner
-- **Criteria:** GLV-08 (items 1 to 3; task 6 tests the save of a workflow), GLV-09
-- **Read:** plan: Modules and packages, Interfaces and contracts; architecture: 3.4, 6.7, decisions 41, 48, 60, 63
-- **Function:** The owner gives an access level to another OpenCelium user or to each OpenCelium user of the tenant. The delete of an OpenCelium user gives its global variables to the new owner.
-- **Tests:** GlobalVariableAccessTest, GlobalVariableShareRaceTest (full application, `core.variables.access`); GlobalVariableMoveTest (full application, `core.variables.store`)
-- **Hand test:** 1. As A, share a global variable with B and the level `execute`. 2. As B, send the list; expect `execute` in `access`. 3. As B, send a change; expect 403. 4. As the tenant admin, delete A with C as the new owner. 5. As C, read the global variable; expect 200 and the same value.
-- **Size:** approximately 400 lines
-- **Depends on:** tasks 2, 3
-- **Status:** in work
+- **Criteria:** GLV-08 (items 1 to 3), GLV-09. **Status:** done
 
 ## Task 6: feat(core): check the global variables at the save of a workflow
 - **Criteria:** GLV-05, GLV-08 (the save with `execute`)

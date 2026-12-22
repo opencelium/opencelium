@@ -3,12 +3,17 @@ package io.opencelium.core.variables.store;
 import java.util.List;
 import java.util.Optional;
 
+import org.bson.Document;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.StoredAclForm;
+import io.opencelium.core.authz.StoredAclMapping;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.variables.shared.GlobalVariableFields;
 
@@ -20,6 +25,14 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * global variable and the read of the list of an OpenCelium user carry a condition of the access control, so the value
  * of a global variable without an access level for the OpenCelium user never leaves the database. The change and the
  * delete carry the condition with the access level that each of them needs.
+ * <p>
+ * The read of the ACL entries has no condition of the access control. It gives only the owner and the ACL entries, and
+ * the service examines the access level on them. The write of the ACL entries carries the condition with the access level
+ * {@code admin}, and it replaces the list only while the stored list is still the one that the caller read.
+ * <p>
+ * The move of the global variables of a deleted OpenCelium user to a new owner and the removal of the ACL entries for
+ * that OpenCelium user have no condition of the access control either: only the delete of an OpenCelium user calls them,
+ * and its sender has the access level {@code admin} on each global variable of the tenant.
  */
 @Repository
 class GlobalVariableRepository {
@@ -136,6 +149,76 @@ class GlobalVariableRepository {
 		return documents.findAndDelete(GlobalVariableDocument.class,
 				new Criteria().andOperator(where(GlobalVariableDocument.ID).is(key),
 						access.accessCondition(userId, AccessLevel.DELETE)));
+	}
+
+	/**
+	 * Reads only the owner and the ACL entries, so that the value of the global variable stays in the database, and keeps
+	 * the ACL entries as the database stores them, for {@link #replaceAcl}. The read has no condition of the access
+	 * control: the caller examines the access level.
+	 *
+	 * @param key the global variable key
+	 * @return the owner and the ACL entries as the model and as stored; nothing for a key that no global variable of the
+	 *         current tenant has
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
+	 */
+	Optional<StoredAcl> findStoredAccessByKey(String key) {
+		return documents
+			.findFields(GlobalVariableDocument.class, where(GlobalVariableDocument.ID).is(key), Sort.unsorted(),
+					StoredAclMapping.fields())
+			.stream()
+			.findFirst()
+			.map(StoredAcl::of);
+	}
+
+	/**
+	 * Replaces the list of ACL entries in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#ADMIN} on the global variable and the stored list is equal to the list that the caller read, in
+	 * each entry, each field and the order. So a write that changed the list in between, or an access level of the user
+	 * that dropped, makes the update match nothing. It never changes the revision number.
+	 *
+	 * @param userId   the ID of the OpenCelium user who changes the list
+	 * @param key      the global variable key
+	 * @param expected the stored entries that the caller read; empty for a global variable with no entry, also one that
+	 *                 has no stored list
+	 * @param entries  the new stored entries
+	 * @return {@code true} when the list is replaced; {@code false} when no global variable of the current tenant has the
+	 *         key, the user has no access level {@code admin} on it, or the stored list is not the expected one
+	 */
+	boolean replaceAcl(String userId, String key, List<Document> expected, List<Document> entries) {
+		Criteria unchanged = expected.isEmpty()
+				? new Criteria().orOperator(where(StoredAclForm.ACL).is(List.of()), where(StoredAclForm.ACL).is(null))
+				: where(StoredAclForm.ACL).is(expected);
+		return documents.update(GlobalVariableDocument.class,
+				new Criteria().andOperator(where(GlobalVariableDocument.ID).is(key),
+						access.accessCondition(userId, AccessLevel.ADMIN), unchanged),
+				new Update().set(StoredAclForm.ACL, entries)) > 0;
+	}
+
+	/**
+	 * Gives each global variable that the old owner owns to the new owner, and removes the ACL entry for the new owner
+	 * from it. Each global variable changes in 1 operation of the database, and it keeps each other field. No name can be
+	 * in use, because the unique index holds the tenant and the name key, and not the owner.
+	 *
+	 * @param ownerId    the ID of the OpenCelium user who owns the global variables
+	 * @param newOwnerId the ID of the new owner
+	 */
+	void moveToOwner(String ownerId, String newOwnerId) {
+		documents.update(GlobalVariableDocument.class, where(StoredAclForm.OWNER).is(ownerId),
+				new Update().set(StoredAclForm.OWNER, newOwnerId)
+					.pull(StoredAclForm.ACL, StoredAclForm.userEntry(newOwnerId)));
+	}
+
+	/**
+	 * Removes the ACL entry for the OpenCelium user from each global variable of the current tenant that has one, of each
+	 * owner. The entry for each OpenCelium user and the entries of other OpenCelium users stay, and no revision number
+	 * changes.
+	 *
+	 * @param userId the ID of the OpenCelium user
+	 */
+	void removeUserEntries(String userId) {
+		documents.update(GlobalVariableDocument.class,
+				where(StoredAclForm.ACL + "." + StoredAclForm.USER_ID).is(userId),
+				new Update().pull(StoredAclForm.ACL, StoredAclForm.userEntry(userId)));
 	}
 
 }

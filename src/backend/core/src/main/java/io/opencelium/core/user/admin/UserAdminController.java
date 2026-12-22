@@ -289,7 +289,8 @@ class UserAdminController {
 
 	@DeleteMapping(PATH + "/{id}")
 	@Operation(summary = "Delete an OpenCelium user",
-			description = "Deletes 1 OpenCelium user of the tenant and gives its invokers and connectors to a new owner. The"
+			description = "Deletes 1 OpenCelium user of the tenant and gives its invokers, connectors and global variables"
+					+ " to a new owner. The"
 					+ " new owner is the OpenCelium user of the query parameter " + NEW_OWNER + ", or the sender without"
 					+ " it; a locked OpenCelium user can be the new owner. The path part me names the sender. Core deletes"
 					+ " the user document with its LDAP link and its OIDC links, each session record, the TOTP secret and"
@@ -315,8 +316,8 @@ class UserAdminController {
 	ResponseEntity<?> delete(
 			@Parameter(description = "The user ID of the OpenCelium user to delete, or me for the sender.")
 			@PathVariable String id,
-			@Parameter(description = "The user ID of the new owner of the invokers and the connectors of the deleted"
-					+ " OpenCelium user. Without it, the sender is the new owner.")
+			@Parameter(description = "The user ID of the new owner of the invokers, the connectors and the global"
+					+ " variables of the deleted OpenCelium user. Without it, the sender is the new owner.")
 			@RequestParam(name = NEW_OWNER, required = false) String newOwner,
 			@Parameter(hidden = true) Authentication sender) {
 		return switch (deletes.delete(sender.getName(), id, newOwner)) {
