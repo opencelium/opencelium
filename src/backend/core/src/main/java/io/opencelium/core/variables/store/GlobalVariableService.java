@@ -1,25 +1,31 @@
 package io.opencelium.core.variables.store;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.GlobalVariableView;
 
 /**
- * The global variables of a tenant: the make and the read of 1 global variable.
+ * The global variables of a tenant: the make, the read and the delete of 1 global variable, and the list.
  * <p>
  * A make examines each field of the body, and only a body without an error reaches the database. The unique index of
  * the database decides if the name is in use, so that of 2 makes with the same name at the same time only 1 keeps its
@@ -28,9 +34,23 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
  * A read finds the global variable with the access condition of the access control, and then asks the access control
  * for the access level, which the read form shows. A key that no global variable of the current tenant has and a global
  * variable without an access level for the reader give the same result.
+ * <p>
+ * A list finds the global variables with the list condition of the access control: those that the OpenCelium user owns
+ * and those with an ACL entry for it or for each OpenCelium user. The tenant admin gets this list too, and the list of
+ * each global variable of the tenant is {@link #listAll}. Both lists ask the access control for the access level of
+ * each entry, so that a list never shows a global variable that a read refuses. An entry leaves out a large value, so
+ * that a list of many global variables stays small.
+ * <p>
+ * A delete examines the access level in the delete of the database itself, so an ACL entry that another request lowers
+ * or removes at the same time never lets a delete pass.
+ * <p>
+ * The class and {@link #delete} are public because the part {@code edit} uses them.
  */
 @Service
-class GlobalVariableService {
+public class GlobalVariableService {
+
+	/** The largest size of a value in a list, in bytes of its JSON text: 1 KB. */
+	static final int LISTED_VALUE_MAX_BYTES = 1_024;
 
 	private static final long FIRST_REVISION = 1;
 
@@ -51,10 +71,15 @@ class GlobalVariableService {
 
 	private final ResourceAccess access;
 
-	GlobalVariableService(GlobalVariableRepository variables, UsernameLookup users, ResourceAccess access) {
+	private final JsonMapper json;
+
+	/** @param json the JSON writer of the responses, so that a list gives a value in the same form as a read */
+	GlobalVariableService(GlobalVariableRepository variables, UsernameLookup users, ResourceAccess access,
+			JsonMapper json) {
 		this.variables = variables;
 		this.users = users;
 		this.access = access;
+		this.json = json;
 	}
 
 	/**
@@ -100,6 +125,74 @@ class GlobalVariableService {
 		return variables.findWithAccessByKey(reader.userId(), key)
 			.flatMap(stored -> access.require(reader.userId(), ruleOf(stored), AccessLevel.VIEW)
 				.map(level -> viewOf(stored, usernameOf(stored.owner()), level)));
+	}
+
+	/**
+	 * Lists the global variables of the OpenCelium user: those that it owns, and those with an ACL entry for it or for
+	 * each OpenCelium user. The tenant admin gets this list too, and not each global variable of the tenant, see
+	 * {@link #listAll}. The order is the order of the names, not case-sensitive.
+	 *
+	 * @param reader the OpenCelium user who lists
+	 * @return the entries of the list; empty when the OpenCelium user has no global variable
+	 * @throws IllegalStateException when a stored ACL entry of a global variable of the list is unreadable
+	 */
+	List<GlobalVariableListItem> list(UserPrincipal reader) {
+		return itemsOf(reader, variables.findListed(reader.userId()));
+	}
+
+	/**
+	 * Lists each global variable of the current tenant, of each owner, for the tenant admin, in the order and with the
+	 * entries of {@link #list}. The endpoint lets no other OpenCelium user call it, and the access control would give
+	 * another user no entry for a global variable without an access level.
+	 *
+	 * @param reader the tenant admin who lists
+	 * @return the entries for the global variables of the current tenant; empty when the tenant has none
+	 * @throws IllegalStateException when a stored ACL entry of a global variable of the tenant is unreadable
+	 */
+	List<GlobalVariableListItem> listAll(UserPrincipal reader) {
+		return itemsOf(reader, variables.findAll());
+	}
+
+	/**
+	 * Deletes 1 global variable of the current tenant. The sender needs the access level {@link AccessLevel#DELETE} on
+	 * it. When the delete of the database matches nothing, the service reads the global variable with the access
+	 * condition, to tell a global variable that is gone or not open to the sender from an access level that is too low.
+	 *
+	 * @param sender the OpenCelium user who deletes
+	 * @param key    the global variable key
+	 * @return {@code true} when the global variable is deleted; {@code false} when no global variable of the current
+	 *         tenant has the key and when the sender has no access level on it, so that the caller cannot tell the 2
+	 *         cases apart
+	 * @throws ResourceAccessDeniedException without a key when the access level of the sender is below
+	 *                                       {@link AccessLevel#DELETE}; the service deletes nothing
+	 */
+	public boolean delete(UserPrincipal sender, String key) {
+		if (variables.deleteWithAccessByKey(sender.userId(), key)) {
+			return true;
+		}
+		// Throws when the access level of the sender on the global variable is below delete.
+		variables.findWithAccessByKey(sender.userId(), key)
+			.ifPresent(stored -> access.require(sender.userId(), ruleOf(stored), AccessLevel.DELETE));
+		return false;
+	}
+
+	/** The entries in the order of the names, with 1 query for the usernames of all owners. */
+	private List<GlobalVariableListItem> itemsOf(UserPrincipal reader, List<GlobalVariableDocument> found) {
+		Map<String, String> usernames = users
+			.usernamesOf(found.stream().map(GlobalVariableDocument::owner).collect(Collectors.toSet()));
+		return found.stream()
+			.sorted(Comparator.comparing(GlobalVariableDocument::nameKey))
+			.flatMap(stored -> access.levelOf(reader.userId(), ruleOf(stored))
+				.map(level -> new GlobalVariableListItem(stored.id(), stored.name(), listedValueOf(stored),
+						stored.description(), usernames.get(stored.owner()), level))
+				.stream())
+			.toList();
+	}
+
+	/** @return the JSON text of the value; {@code null} when it is too large for a list */
+	private String listedValueOf(GlobalVariableDocument stored) {
+		String valueJson = json.writeValueAsString(stored.value());
+		return valueJson.getBytes(StandardCharsets.UTF_8).length > LISTED_VALUE_MAX_BYTES ? null : valueJson;
 	}
 
 	private static AccessRule ruleOf(GlobalVariableDocument stored) {

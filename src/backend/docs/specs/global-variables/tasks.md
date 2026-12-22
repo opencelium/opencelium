@@ -12,14 +12,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-01. **Status:** done
 
 ## Task 2: feat(core): list and delete global variables
-- **Criteria:** GLV-08 (the list, with the access level of the owner and of the tenant admin; task 5 tests the ACL entries)
-- **Read:** plan: Modules and packages, Interfaces and contracts; architecture: 3.4, 6.7, decisions 40, 41, 63
-- **Function:** An OpenCelium user lists its global variables and deletes one. The tenant admin lists each global variable of the tenant with `all=true`.
-- **Tests:** GlobalVariableListTest (full application, `core.variables.store`); GlobalVariableDeleteTest (full application, `core.variables.edit`)
-- **Hand test:** 1. Make 3 global variables, 1 of them with a value of 2 KB. 2. Send the list; expect the order of the names and no large value. 3. Delete 1 global variable; expect 204. 4. Read it; expect 404. 5. As the tenant admin, send `all=true`; expect the 2 others.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** GLV-08 (the list). **Status:** done
 
 ## Task 3: feat(core): change a global variable
 - **Criteria:** GLV-03

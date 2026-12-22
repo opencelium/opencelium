@@ -1,8 +1,14 @@
 package io.opencelium.core.testsupport;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.HexFormat;
+import java.util.StringJoiner;
 
-/** A search for a byte sequence, for a test that looks for a plaintext in stored bytes. */
+/**
+ * A search for a byte sequence, for a test that looks for a plaintext in stored bytes, and the forms in which Spring
+ * writes bytes to the log, for a test that looks for a plaintext in the log.
+ */
 public final class Bytes {
 
 	private Bytes() {
@@ -16,6 +22,20 @@ public final class Bytes {
 			}
 		}
 		return false;
+	}
+
+	/** The UTF-8 bytes of the text as Spring 7 writes a body of bytes to the log, for example {@code 7b22}. */
+	public static String asHexadecimalNumbers(String text) {
+		return HexFormat.of().formatHex(text.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/** The UTF-8 bytes of the text as Spring 6 writes a body of bytes to the log, for example {@code 123, 34}. */
+	public static String asDecimalNumbers(String text) {
+		StringJoiner numbers = new StringJoiner(", ");
+		for (byte next : text.getBytes(StandardCharsets.UTF_8)) {
+			numbers.add(String.valueOf(next));
+		}
+		return numbers.toString();
 	}
 
 }

@@ -19,9 +19,9 @@ import tools.jackson.databind.node.ObjectNode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The requests of the global variables for a full-application test with MockMvc: the make and the read of a global
- * variable, the body of a make, which a test changes field by field, the key of a make that core kept, and the value in
- * a response with each digit of a number.
+ * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list and the
+ * delete of a global variable, the body of a make, which a test changes field by field, the key of a make that core
+ * kept, and the value in a response with each digit of a number.
  */
 public final class GlobalVariableRequests {
 
@@ -55,6 +55,28 @@ public final class GlobalVariableRequests {
 	/** A read of the global variable with the key, with the session JWT as the bearer token. */
 	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A list of the global variables: a {@code GET} request to {@value #PATH} without a query, with the session JWT as
+	 * the bearer token.
+	 */
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/** A list as {@link #list} sends it, with the query {@code all=true} of the tenant admin. */
+	public static MvcTestResult listAll(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH + "?all=true").header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A delete of the global variable with the key, with the session JWT as the bearer token and without the header
+	 * {@code If-Match}.
+	 */
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
 	}
 

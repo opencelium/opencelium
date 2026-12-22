@@ -2,11 +2,9 @@ package io.opencelium.core.variables.store;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.StringJoiner;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
@@ -50,6 +48,7 @@ import tools.jackson.databind.node.ObjectNode;
 import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.Bytes;
 import io.opencelium.core.testsupport.GlobalVariableRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -497,8 +496,8 @@ class GlobalVariableMakeTest {
 		assertThat(output.getAll().lines()).as("the log lines of Spring at the level TRACE")
 			.anyMatch(line -> line.contains(" TRACE ") && line.contains("o.s."));
 		assertThat(output.getAll()).as("the log").doesNotContain(marker)
-			.doesNotContainIgnoringCase(asHexadecimalNumbers(marker))
-			.doesNotContain(asDecimalNumbers(marker));
+			.doesNotContainIgnoringCase(Bytes.asHexadecimalNumbers(marker))
+			.doesNotContain(Bytes.asDecimalNumbers(marker));
 	}
 
 	private LoggedInUser logInAMember() {
@@ -544,20 +543,6 @@ class GlobalVariableMakeTest {
 	/** An entry of {@code errors}: the name of the field and the problem code, and no other field. */
 	private static Map<String, Object> error(String field, String problem) {
 		return Map.of("field", field, "problem", problem);
-	}
-
-	/** The UTF-8 bytes of the text as Spring 7 writes a body of bytes to the log, for example {@code 7b22}. */
-	private static String asHexadecimalNumbers(String text) {
-		return HexFormat.of().formatHex(text.getBytes(StandardCharsets.UTF_8));
-	}
-
-	/** The UTF-8 bytes of the text as Spring 6 writes a body of bytes to the log, for example {@code 123, 34}. */
-	private static String asDecimalNumbers(String text) {
-		StringJoiner numbers = new StringJoiner(", ");
-		for (byte next : text.getBytes(StandardCharsets.UTF_8)) {
-			numbers.add(String.valueOf(next));
-		}
-		return numbers.toString();
 	}
 
 	/** The JSON value in lists; the outer list is the first level. */
