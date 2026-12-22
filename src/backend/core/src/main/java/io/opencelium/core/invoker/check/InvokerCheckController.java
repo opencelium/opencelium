@@ -59,8 +59,9 @@ class InvokerCheckController {
 	}
 
 	/**
-	 * @param headers the headers of the request: the media type and the length of the body
-	 * @param body    the body of the request, the invoker file
+	 * @param contentType   the media type of the body; {@code null} for a request without it
+	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
+	 * @param body          the body of the request, the invoker file
 	 */
 	@PostMapping(PATH)
 	@Operation(summary = "Check an invoker file",
@@ -81,13 +82,15 @@ class InvokerCheckController {
 	@ApiResponse(responseCode = "415", description = "unsupported-media-type: the media type is not application/xml or"
 			+ " text/xml.")
 	@ApiResponse(responseCode = "500", description = "check-failed: the check ended with an unexpected error.")
-	public ResponseEntity<?> check(@Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+	public ResponseEntity<?> check(
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_LENGTH, required = false) Long contentLength,
 			@Parameter(hidden = true) InputStream body) throws IOException {
-		if (!isXml(headers)) {
+		if (!isXml(contentType)) {
 			return InvokerError.UNSUPPORTED_MEDIA_TYPE.response();
 		}
 		long limit = checks.maxFileBytes();
-		if (headers.getContentLength() > limit) {
+		if (contentLength != null && contentLength > limit) {
 			return InvokerError.INVOKER_TOO_LARGE.response();
 		}
 		byte[] file = body.readNBytes(Math.toIntExact(limit + 1));
@@ -109,9 +112,9 @@ class InvokerCheckController {
 	}
 
 	/** A media type with a parameter, for example a character set, is also XML. A media type that is not valid is not. */
-	private static boolean isXml(HttpHeaders headers) {
+	private static boolean isXml(String contentType) {
 		try {
-			MediaType type = headers.getContentType();
+			MediaType type = contentType == null ? null : MediaType.parseMediaType(contentType);
 			return MediaType.APPLICATION_XML.equalsTypeAndSubtype(type) || MediaType.TEXT_XML.equalsTypeAndSubtype(type);
 		}
 		catch (InvalidMediaTypeException ex) {

@@ -450,15 +450,16 @@ The intended result: most product logic (the graph walk, IF, LOOP, data mapping)
 
 ### 6.9 Build checks
 
-ArchUnit rules make these 5 rules build failures. Decisions 21, 25, 29, 33, 34 and 51 give the limits of the rules.
+ArchUnit rules make these 6 rules build failures. Decisions 21, 25, 29, 33, 34 and 51 give the limits of the rules.
 
 1. No class uses `@Value`.
 2. Only `core.secrets` uses key material for cryptography (decision 21). Only `core.secrets` calculates a TOTP code with a TOTP secret (decision 34).
 3. A `@Document` class has no plaintext field with a secret word in its name (decision 25).
 4. Only the settings service reads and writes the `settings` collection and the `tenant_settings` collection (decision 51).
 5. A class reads and writes a tenant document only through the tenant-document access of `core.tenant` (decisions 15, 25).
+6. An endpoint method takes each request header by its name, never all headers or the full request, and never the header `Authorization` or `Cookie`. Spring writes each argument to the log at the level TRACE, and the header `Authorization` holds the session JWT.
 
-Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database.
+Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rule 6 applies to `core` only, because only `core` has a REST API.
 
 The rule for the tenant documents does not apply to the data of the installation (decision 20). These building blocks are outside the rule:
 

@@ -159,15 +159,17 @@ class InvokerEditController {
 			+ " the invoker again to see whether core kept the change.")
 	ResponseEntity<?> change(@AuthenticationPrincipal UserPrincipal principal, 
 			@Parameter(description = "The invoker key.") @PathVariable String key,
-			@Parameter(hidden = true) @RequestHeader HttpHeaders headers, @Parameter(hidden = true) InputStream body) {
-		return answer(() -> changes.change(principal, key, ifMatch(headers),
-				hasMediaType(headers, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
+			@Parameter(hidden = true) InputStream body) {
+		return answer(() -> changes.change(principal, key, IfMatch.of(ifMatch),
+				hasMediaType(contentType, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
 	}
 
 	/**
 	 * The change of 1 operation: the path names the operation ID, and the body is the JSON form of the operation. The
 	 * response body is the JSON form of the changed operation. The method follows the rules of
-	 * {@link #change(UserPrincipal, String, HttpHeaders, InputStream)}.
+	 * {@link #change(UserPrincipal, String, String, String, InputStream)}.
 	 */
 	@PutMapping(OPERATION_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change an operation of an invoker",
@@ -208,15 +210,17 @@ class InvokerEditController {
 	ResponseEntity<?> changeOperation(@AuthenticationPrincipal UserPrincipal principal, 
 			@Parameter(description = "The invoker key.") @PathVariable String key,
 			@Parameter(description = "The operation ID.") @PathVariable("id") String operationId,
-			@Parameter(hidden = true) @RequestHeader HttpHeaders headers, @Parameter(hidden = true) InputStream body) {
-		return answer(() -> changes.changeOperation(principal, key, operationId, ifMatch(headers),
-				hasMediaType(headers, MediaType.APPLICATION_JSON), body),
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
+			@Parameter(hidden = true) InputStream body) {
+		return answer(() -> changes.changeOperation(principal, key, operationId, IfMatch.of(ifMatch),
+				hasMediaType(contentType, MediaType.APPLICATION_JSON), body),
 				invoker -> InvokerJsonForm.of(operationOf(invoker, operationId)));
 	}
 
 	/**
 	 * The change of some parts: the body is a JSON merge patch of the name, the description, the hint, the license text
-	 * and the tags. The method follows the rules of {@link #change(UserPrincipal, String, HttpHeaders, InputStream)}.
+	 * and the tags. The method follows the rules of {@link #change(UserPrincipal, String, String, String, InputStream)}.
 	 */
 	@PatchMapping(KEY_PATH)
 	@io.swagger.v3.oas.annotations.Operation(summary = "Change some parts of an invoker",
@@ -260,9 +264,11 @@ class InvokerEditController {
 			+ " the invoker again to see whether core kept the change.")
 	ResponseEntity<?> patch(@AuthenticationPrincipal UserPrincipal principal, 
 			@Parameter(description = "The invoker key.") @PathVariable String key,
-			@Parameter(hidden = true) @RequestHeader HttpHeaders headers, @Parameter(hidden = true) InputStream body) {
-		return answer(() -> changes.patch(principal, key, ifMatch(headers),
-				hasMediaType(headers, MERGE_PATCH_JSON, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
+			@Parameter(hidden = true) InputStream body) {
+		return answer(() -> changes.patch(principal, key, IfMatch.of(ifMatch),
+				hasMediaType(contentType, MERGE_PATCH_JSON, MediaType.APPLICATION_JSON), body), InvokerJsonForm::of);
 	}
 
 	/**
@@ -327,19 +333,13 @@ class InvokerEditController {
 			.orElseThrow();
 	}
 
-	/** The header {@code If-Match} as 1 value: a request with 2 header lines has the same meaning as a list in 1 line. */
-	private static IfMatch ifMatch(HttpHeaders headers) {
-		List<String> values = headers.get(HttpHeaders.IF_MATCH);
-		return IfMatch.of(values == null ? null : String.join(", ", values));
-	}
-
 	/**
 	 * A media type with a parameter, for example a character set, has the same type and subtype. A media type that is
 	 * not valid has none of the accepted ones.
 	 */
-	private static boolean hasMediaType(HttpHeaders headers, MediaType... accepted) {
+	private static boolean hasMediaType(String contentType, MediaType... accepted) {
 		try {
-			MediaType type = headers.getContentType();
+			MediaType type = contentType == null ? null : MediaType.parseMediaType(contentType);
 			return Arrays.stream(accepted).anyMatch(each -> each.equalsTypeAndSubtype(type));
 		}
 		catch (InvalidMediaTypeException ex) {

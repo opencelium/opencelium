@@ -129,12 +129,13 @@ class ConnectorEditController {
 			+ " header is *.")
 	ResponseEntity<?> changeFields(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The connector key.") @PathVariable String key,
-			@Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestBody FieldsChangeBody body) {
-		if (!hasBodyType(headers)) {
+		if (!hasBodyType(contentType)) {
 			return ConnectorError.UNSUPPORTED_MEDIA_TYPE.response();
 		}
-		return respond(changes.changeFields(principal, key, ifMatch(headers), body));
+		return respond(changes.changeFields(principal, key, IfMatch.of(ifMatch), body));
 	}
 
 	/**
@@ -212,12 +213,13 @@ class ConnectorEditController {
 			+ " header is *.")
 	ResponseEntity<?> changeValues(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The connector key.") @PathVariable String key,
-			@Parameter(hidden = true) @RequestHeader HttpHeaders headers,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+			@Parameter(hidden = true) @RequestHeader(name = HttpHeaders.CONTENT_TYPE, required = false) String contentType,
 			@Parameter(hidden = true) @RequestBody ValuesChangeBody body) {
-		if (!hasBodyType(headers)) {
+		if (!hasBodyType(contentType)) {
 			return ConnectorError.UNSUPPORTED_MEDIA_TYPE.response();
 		}
-		return respond(changes.changeValues(principal, key, ifMatch(headers), body));
+		return respond(changes.changeValues(principal, key, IfMatch.of(ifMatch), body));
 	}
 
 	private static ResponseEntity<?> respond(ChangeResult result) {
@@ -242,20 +244,14 @@ class ConnectorEditController {
 	 * A media type with a parameter, for example a character set, has the same type and subtype. A media type that is
 	 * not valid has none of the accepted ones.
 	 */
-	private static boolean hasBodyType(HttpHeaders headers) {
+	private static boolean hasBodyType(String contentType) {
 		try {
-			MediaType type = headers.getContentType();
+			MediaType type = contentType == null ? null : MediaType.parseMediaType(contentType);
 			return BODY_TYPES.stream().anyMatch(accepted -> accepted.equalsTypeAndSubtype(type));
 		}
 		catch (InvalidMediaTypeException invalid) {
 			return false;
 		}
-	}
-
-	/** The header {@code If-Match} as 1 value: 2 header lines have the same meaning as a list in 1 line. */
-	private static IfMatch ifMatch(HttpHeaders headers) {
-		List<String> values = headers.get(HttpHeaders.IF_MATCH);
-		return IfMatch.of(values == null ? null : String.join(", ", values));
 	}
 
 	/** Spring keeps a value that starts and ends with a quote as it is, so the header gets exactly this text. */
