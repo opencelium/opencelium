@@ -12,6 +12,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggerConfiguration;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -21,6 +22,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.web.method.HandlerMethod;
 
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -44,6 +46,9 @@ class SessionJwtTraceLogIntegrationTest {
 
 	private static final String SPRING_WEB = "org.springframework.web";
 
+	/** The logger of the arguments. The configuration of core keeps it at INFO, also when its parent is at TRACE. */
+	private static final String ARGUMENTS = HandlerMethod.class.getName();
+
 	@TempDir
 	static Path dataDir;
 
@@ -63,15 +68,21 @@ class SessionJwtTraceLogIntegrationTest {
 
 	private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
 
+	private LogLevel configuredLevel;
+
 	@BeforeEach
 	void logTheArguments() {
+		LoggerConfiguration configuration = logging.getLoggerConfiguration(ARGUMENTS);
+		configuredLevel = configuration == null ? null : configuration.getConfiguredLevel();
 		logging.setLogLevel(SPRING_WEB, LogLevel.TRACE);
+		logging.setLogLevel(ARGUMENTS, LogLevel.TRACE);
 	}
 
 	/** The log level belongs to the JVM, so it must not stay for the next test class. */
 	@AfterEach
 	void logAsBefore() {
 		logging.setLogLevel(SPRING_WEB, null);
+		logging.setLogLevel(ARGUMENTS, configuredLevel);
 	}
 
 	@ParameterizedTest(name = "{0} {1}")

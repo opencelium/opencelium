@@ -116,5 +116,5 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
 1. Which settings does the first version of the settings API give? Assumption until the answer comes: only the broker connection, which has no effect until the AMQP transport feature (assumption).
 2. In the cloud mode, who changes an installation setting? Assumption until the answer comes: no OpenCelium user can change it through the settings API, and a later operator feature gives a path (assumption).
 3. Can an OpenCelium user without the admin role read the settings? Assumption until the answer comes: no, only an admin can read them (assumption).
-4. Does the rule of SS-07 for the application log apply at each log level? Assumption until the answer comes: the rule applies at the default log level INFO. At the log level DEBUG, a library can write the body of a request (assumption).
+4. Does the rule of SS-07 for the application log apply at each log level? Assumption until the answer comes: the rule applies at the default log level INFO. At a lower log level, core keeps the known loggers quiet that write a value of a request body, a refused request header or the URL of a request (assumption).
 5. Is the broker username a secret? Assumption until the answer comes: no, only the broker password gives access, so only the password is a secret setting (assumption).
