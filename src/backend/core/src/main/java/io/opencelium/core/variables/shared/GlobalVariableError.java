@@ -24,11 +24,12 @@ public enum GlobalVariableError {
 
 	/**
 	 * The strict reader refuses the body: it is not JSON, it is another JSON value than 1 object, it is empty, it has
-	 * text after the object, an object in it repeats a key, or it has too many levels for the JSON parser.
+	 * text after the object, an object in it repeats a key, or it has too many levels for the JSON parser. Also the body
+	 * of a change without a field.
 	 */
 	INVALID_BODY(HttpStatus.BAD_REQUEST, "invalid-global-variable-body",
 			"The body of a request to a global variable must be exactly 1 JSON object that core can read, and no object"
-					+ " in it can have the same key 2 times."),
+					+ " in it can have the same key 2 times. The body of a change has 1 field or more."),
 
 	/** A field of the body breaks a rule. The field {@value #ERRORS_FIELD} lists each such field. */
 	INVALID_FIELDS(HttpStatus.BAD_REQUEST, "invalid-global-variable",
@@ -47,6 +48,27 @@ public enum GlobalVariableError {
 	 */
 	NAME_IN_USE(HttpStatus.CONFLICT, "global-variable-name-in-use",
 			"A global variable with this name exists. The comparison is not case-sensitive."),
+
+	/** A change has no header {@code If-Match}, or the header is {@code *}. */
+	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
+			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
+					+ " The value * is not permitted. Read the global variable to get its revision number."),
+
+	/**
+	 * The header {@code If-Match} of a change is not the revision number of the global variable: another revision
+	 * number, a weak entity tag, or an entity tag that is no revision number. Another write changed the global variable,
+	 * or the header is wrong. The global variable is not changed.
+	 */
+	REVISION_MISMATCH(HttpStatus.PRECONDITION_FAILED, "revision-mismatch",
+			"The header If-Match is not the revision number of the global variable. Read the global variable again."),
+
+	/**
+	 * A change ended with an unexpected error. The text says nothing of the cause, because the text of an exception can
+	 * hold a value of the body. The change can be kept or not, so the HTTP client reads the global variable again.
+	 */
+	CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "change-failed",
+			"The change of the global variable failed. Read the global variable again to see whether core kept the"
+					+ " change."),
 
 	/**
 	 * A make ended with an unexpected error. The text says nothing of the cause, because the text of an exception can

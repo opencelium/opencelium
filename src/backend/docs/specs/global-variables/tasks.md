@@ -15,14 +15,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-08 (the list). **Status:** done
 
 ## Task 3: feat(core): change a global variable
-- **Criteria:** GLV-03
-- **Read:** plan: Interfaces and contracts; architecture: 3.4, decisions 23, 40, 63
-- **Function:** The owner changes 1 field or more of a global variable with the revision number of its last read. The other fields stay the same.
-- **Tests:** GlobalVariableChangeTest (full application, `core.variables.edit`); ChangeBodyTest (unit, `core.variables.edit`)
-- **Hand test:** 1. Read a global variable and keep its `ETag`. 2. Send a new `value` with that `If-Match`; expect 200. 3. Send it again with the old `ETag`; expect 412. 4. Send it without `If-Match`; expect 428. 5. Read it; expect the new value and the old description.
-- **Size:** approximately 450 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** GLV-03. **Status:** done
 
 ## Task 4: feat(core): keep a secret global variable in the secret storage
 - **Criteria:** GLV-02

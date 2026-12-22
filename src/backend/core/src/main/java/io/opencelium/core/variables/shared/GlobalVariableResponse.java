@@ -23,7 +23,8 @@ import org.springframework.http.ResponseEntity;
 		+ " field with null.")
 public record GlobalVariableResponse(@Schema(description = "The global variable key.") String key,
 		@Schema(description = "The name.") String name,
-		@Schema(description = "The value, any JSON value. A number has each digit that the make gave.") Object value,
+		@Schema(description = "The value, any JSON value. A number has each digit that the make or the change gave.")
+		Object value,
 		@Schema(description = "The description, or null.") String description,
 		@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
 		String owner,

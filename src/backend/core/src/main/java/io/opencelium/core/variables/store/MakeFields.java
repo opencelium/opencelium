@@ -3,7 +3,6 @@ package io.opencelium.core.variables.store;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import io.opencelium.core.variables.shared.FieldError;
 import io.opencelium.core.variables.shared.FieldProblem;
@@ -22,8 +21,6 @@ import io.opencelium.core.variables.shared.GlobalVariableBody;
  */
 record MakeFields(List<FieldError> errors, String name, Object value, String description) {
 
-	private static final Set<String> FIELDS = Set.of(FieldRules.NAME, FieldRules.VALUE, FieldRules.DESCRIPTION);
-
 	MakeFields {
 		errors = List.copyOf(errors);
 	}
@@ -41,10 +38,7 @@ record MakeFields(List<FieldError> errors, String name, Object value, String des
 			errors.add(new FieldError(FieldRules.VALUE, FieldProblem.MISSING_FIELD));
 		}
 		String description = FieldRules.description(fields.get(FieldRules.DESCRIPTION), errors);
-		fields.keySet()
-			.stream()
-			.filter(field -> !FIELDS.contains(field))
-			.forEach(field -> errors.add(new FieldError(field, FieldProblem.UNKNOWN_FIELD)));
+		FieldRules.unknownFields(fields.keySet(), errors);
 		return new MakeFields(errors, name, value, description);
 	}
 
