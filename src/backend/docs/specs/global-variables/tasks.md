@@ -16,7 +16,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. Send the make with the name `defaultTeam` and the value `Support`; expect 201. 2. Read it; expect the value and the header `ETag`. 3. Read it as another OpenCelium user; expect 404. 4. As that OpenCelium user, send the make with the name `DEFAULTTEAM`; expect 409.
 - **Size:** approximately 900 lines; above 700 lines, the reviewer decides. The document, the index, the stored form of a JSON value, the errors and the API descriptions have no use without the 2 endpoints.
 - **Depends on:** task 4 of users-delete, for the deleted sender only. If `core.workflow.store` has the stored form already, a refactoring PR first moves it to `core.tenant.json`.
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): list and delete global variables
 - **Criteria:** GLV-08 (the list, with the access level of the owner and of the tenant admin; task 5 tests the ACL entries)
