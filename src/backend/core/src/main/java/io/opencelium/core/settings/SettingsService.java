@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -244,6 +245,10 @@ final class SettingsService implements SettingReader {
 	 *                                  setting key is unknown or a value is not valid; it names each such group or
 	 *                                  key in the order of the keys
 	 */
+	List<SettingValue> change(Map<String, Object> groups, Supplier<Set<SettingOwner>> permitted) {
+		return change(groups, permitted.get());
+	}
+
 	List<SettingValue> change(Map<String, Object> groups, Set<SettingOwner> owners) {
 		List<SettingError> errors = new ArrayList<>();
 		Map<String, Object> sorted = new TreeMap<>(settingsOf(groups, errors));

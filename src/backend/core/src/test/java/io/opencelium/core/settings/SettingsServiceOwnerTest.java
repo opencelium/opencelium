@@ -1,9 +1,12 @@
 package io.opencelium.core.settings;
 
 import java.util.EnumSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,13 +22,17 @@ import io.opencelium.core.tenant.CurrentTenant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
  * The settings service gives and changes only the settings of the owners that the caller names: the owners whose
  * permission rule the OpenCelium user of the request passes. A change of a setting of another owner is refused before
- * the service reads a database value or keeps a secret. In the self-host mode the 2 permission rules accept the same
+ * the service reads a database value or keeps a secret. The checks of the values can take a long time, so the service
+ * asks the caller for the permitted owners again directly before the change, and it refuses a change of an owner that
+ * is no longer permitted before it keeps a secret. In the self-host mode the 2 permission rules accept the same
  * OpenCelium users, so a request through the settings API cannot name 1 owner only; these cases call the service.
  */
 class SettingsServiceOwnerTest {
@@ -68,7 +75,7 @@ class SettingsServiceOwnerTest {
 		Map<String, Object> change = Map.of("team", Map.of("colour", "crimson"));
 
 		assertThatExceptionOfType(AccessDeniedException.class)
-			.isThrownBy(() -> settings.change(change, EnumSet.of(SettingOwner.INSTALLATION)));
+			.isThrownBy(() -> settings.change(change, () -> EnumSet.of(SettingOwner.INSTALLATION)));
 
 		verifyNoInteractions(repository, tenantRepository, secrets);
 	}
@@ -78,7 +85,7 @@ class SettingsServiceOwnerTest {
 		Map<String, Object> change = Map.of("broker", Map.of("port", 5673));
 
 		assertThatExceptionOfType(AccessDeniedException.class)
-			.isThrownBy(() -> settings.change(change, EnumSet.of(SettingOwner.TENANT)));
+			.isThrownBy(() -> settings.change(change, () -> EnumSet.of(SettingOwner.TENANT)));
 
 		verifyNoInteractions(repository, tenantRepository, secrets);
 	}
@@ -88,9 +95,24 @@ class SettingsServiceOwnerTest {
 		Map<String, Object> change = Map.of("broker", Map.of("port", 5673), "team", Map.of("colour", "crimson"));
 
 		assertThatExceptionOfType(MixedOwnersException.class)
-			.isThrownBy(() -> settings.change(change, EnumSet.allOf(SettingOwner.class)));
+			.isThrownBy(() -> settings.change(change, () -> EnumSet.allOf(SettingOwner.class)));
 
 		verifyNoInteractions(repository, tenantRepository, secrets);
+	}
+
+	@Test
+	void changeThrowsAccessDeniedExceptionAndKeepsNothingWhenTheOwnerIsNoLongerPermittedAfterTheChecksOfTheValues() {
+		Map<String, Object> change = Map.of("remote", Map.of("accounts", List
+			.of(Map.of("id", "a", "address", "https://a.example.com", "password", "Pw-" + UUID.randomUUID()))));
+		Iterator<Set<SettingOwner>> permitted = List
+			.<Set<SettingOwner>>of(EnumSet.allOf(SettingOwner.class), EnumSet.noneOf(SettingOwner.class))
+			.iterator();
+
+		assertThatExceptionOfType(AccessDeniedException.class)
+			.isThrownBy(() -> settings.change(change, permitted::next));
+
+		verify(repository, only()).installationValues();
+		verifyNoInteractions(tenantRepository, secrets);
 	}
 
 	@Test

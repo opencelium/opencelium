@@ -124,6 +124,24 @@ class ApiDocsTest {
 	}
 
 	@Test
+	void theOpenApiDocumentNamesEachOfTheTwoPermissionRulesOfTheSettings() {
+		JsonNode settings = document().path("paths").path("/api/settings");
+
+		for (String method : List.of("get", "patch")) {
+			JsonNode operation = settings.path(method);
+			List<String> rules = new ArrayList<>();
+			for (JsonNode requirement : operation.path("security")) {
+				requirement.path("sessionJwt").forEach(rule -> rules.add(rule.asString()));
+			}
+
+			assertThat(rules).as("the permission rules of " + method + " /api/settings")
+				.containsExactly("installation admin", "tenant admin with the stored sender");
+			assertThat(operation.path("description").asString()).as("the description of " + method + " /api/settings")
+				.contains("Permission rule: tenant admin with the stored sender.");
+		}
+	}
+
+	@Test
 	void theOpenApiDocumentNamesThePermissionRuleMemberOfEachMakeOfAnInvokerOrAConnector() {
 		JsonNode paths = document().path("paths");
 

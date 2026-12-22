@@ -13,8 +13,19 @@ public final class InstallationAdmin {
 
 	private final DeploymentMode deploymentMode;
 
+	private final StoredSenders senders;
+
 	public InstallationAdmin(DeploymentMode deploymentMode) {
+		this(deploymentMode, null);
+	}
+
+	/**
+	 * @param deploymentMode the deployment mode of the installation
+	 * @param senders        the stored lock state and roles of the sender of a request
+	 */
+	InstallationAdmin(DeploymentMode deploymentMode, StoredSenders senders) {
 		this.deploymentMode = deploymentMode;
+		this.senders = senders;
 	}
 
 	/** @return {@code true} when the login of the request passes the rule */
