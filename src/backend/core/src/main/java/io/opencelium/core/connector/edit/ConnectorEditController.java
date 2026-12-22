@@ -163,8 +163,10 @@ class ConnectorEditController {
 					+ " requests through another proxy: a change to inherit from another mode, a change to own from"
 					+ " another mode, or another proxy URL. A public value counts when its text changes; a protected"
 					+ " value, or a value in the secret storage, counts each time the body gives it. The proxy"
-					+ " password is not a kept credential. The owner gives none again. A change that turns the TLS"
-					+ " certificate check off writes 1 line to the application log. Each change removes the result of"
+					+ " password is not a kept credential. The owner gives none again, except for a connector that it"
+					+ " got at the delete of another OpenCelium user: the owner then gives each kept credential again"
+					+ " too, until 1 change of the values gave each of them. A change that turns the TLS certificate"
+					+ " check off writes 1 line to the application log. Each change removes the result of"
 					+ " the last test of the connector and ends its connector session, which deletes the secrets of its"
 					+ " kept values. The response is the read form of the changed connector.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,

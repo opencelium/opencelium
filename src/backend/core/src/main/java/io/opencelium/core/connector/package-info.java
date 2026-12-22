@@ -31,7 +31,10 @@
  * as it was before it, so the change deletes the secrets of the connector session that it removed. It also gives the
  * invoker feature the invoker keys that the connectors use, through the contract of the name
  * {@code invoker::in-use}. It also gives the share service the owner and the ACL
- * entries of a connector, and replaces them, through the contract of the feature {@code share}.</li>
+ * entries of a connector, and replaces them, through the contract of the feature {@code share}. {@code ConnectorMove}
+ * implements the contract of the name {@code user::owned-resources}: it gives the connectors of a deleted OpenCelium
+ * user to a new owner with a move mark, and removes the ACL entries for that OpenCelium user. A change of the values
+ * that gives each kept credential again removes the move mark.</li>
  * <li>{@code edit}: the endpoints of the change of the fields and of the values, the body of each change and the order
  * of its checks: the connector and the access level, the invoker for the values, the revision number, and the body.
  * It also has the endpoints of the delete of 1 connector and of a list, and the body of the delete of a list.</li>
@@ -52,10 +55,10 @@
  * keeps nothing when the steps end without an outcome of the request, and it ends the values that it kept when the test
  * request gives no outcome.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
- * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, the
- * values and the missing items of a read, from the items of the invoker, and the accepted addresses of a connector,
- * from the request URLs of the invoker and the public values: the make sets them, and a change of the values sets them
- * again only when it accepts them.</li>
+ * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, and
+ * which applies to the owner only for a connector with the move mark, the values and the missing items of a read, from
+ * the items of the invoker, and the accepted addresses of a connector, from the request URLs of the invoker and the
+ * public values: the make sets them, and a change of the values sets them again only when it accepts them.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the error responses, the field errors of a body with their problem
  * codes, the rules of the name, the description and the time limit of a connector with the value type of these 3
@@ -68,7 +71,7 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "proxy", "share", "tenant",
-		"user::username-lookup", "invoker::connectors", "invoker::in-use" })
+		"user::owned-resources", "user::username-lookup", "invoker::connectors", "invoker::in-use" })
 package io.opencelium.core.connector;
 
 import org.springframework.modulith.ApplicationModule;

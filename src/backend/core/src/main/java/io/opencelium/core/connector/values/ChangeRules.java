@@ -19,7 +19,7 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * keeps its value. A value in the secret storage stays there, also when the invoker marks its item as public now. A new
  * text follows the access that its item has now, and the old secret of that item is not kept. The stored text of an item
  * that is protected now moves into the secret storage. A stored value of an item that the invoker no longer has, or that
- * is private now, is in no part of the result.
+ * is private now, is in no part of the result. The result also tells whether the body gives each kept credential again.
  */
 final class ChangeRules {
 
@@ -78,7 +78,9 @@ final class ChangeRules {
 			}
 		}
 		errors.addAll(missing);
-		return errors.isEmpty() ? new ValueChange.Accepted(publicValues, newSecrets, keptSecrets, List.of())
+		return errors.isEmpty()
+				? new ValueChange.Accepted(publicValues, newSecrets, keptSecrets, List.of(),
+						KeptCredential.givesEachKeptCredential(items, stored, body))
 				: new ValueChange.Refused(errors);
 	}
 

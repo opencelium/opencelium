@@ -14,6 +14,7 @@ import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.core.authz.ResourceAccess;
+import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.share.StoredAcl;
@@ -35,10 +36,12 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The change of the fields and the change of the values are each 1 conditional update with the access condition and the
  * revision number, so a change that another write overtakes matches nothing. Each gives the connector as it was before
  * its update, from the same operation of the database, so that the caller knows the connector session that its update
- * removed. The change of the values always removes the stored result of the last test and the stored connector session
- * in that update, and it replaces the proxy when the change gives one. The change of the fields removes both when the
- * caller says that the time limit changes, so that no result and no kept value outlives the values, the proxy or the
- * time limit that it came from.
+ * removed. The change of the values also needs the owner that the caller read: the rule of a kept credential depends on
+ * the owner, and a move to a new owner can keep the revision number, so the revision number alone would let a change
+ * pass that was examined for the old owner. The change of the values always removes the stored result of the last test
+ * and the stored connector session in that update, and it replaces the proxy when the change gives one. The change of
+ * the fields removes both when the caller says that the time limit changes, so that no result and no kept value
+ * outlives the values, the proxy or the time limit that it came from.
  * <p>
  * The delete reads and deletes 1 connector in 1 operation with the access condition and the access level
  * {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its secret IDs. The search
@@ -55,6 +58,13 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the caller read or wrote, compared as the document that {@link ConnectorDocument.StoredSession#toDocument()} gives,
  * as the write of the ACL entries does for its list. The read of the connector for a test that needs the stored
  * connector session carries the same access condition.
+ * <p>
+ * The move of the connectors of a deleted OpenCelium user to a new owner and the removal of the ACL entries for that
+ * OpenCelium user have no condition of the access control: only the delete of an OpenCelium user calls them, and its
+ * sender has the access level {@code admin} on each connector of the tenant. A move reaches a connector only while the
+ * old owner still owns it, so that a connector never moves 2 times, and it puts the move mark on the connector in the
+ * same update. Only a change of the values that gives each kept credential again removes the mark; each other write
+ * keeps it.
  */
 @Repository
 class ConnectorRepository {
@@ -126,8 +136,9 @@ class ConnectorRepository {
 	/**
 	 * Replaces the values, the TLS certificate check and the accepted addresses, and the proxy when the caller gives
 	 * one, removes the result of the last test and the connector session, and adds 1 to the revision number, in 1
-	 * conditional update: only when the user has the access level {@link AccessLevel#EDIT} on the connector and its
-	 * stored revision number is the given one.
+	 * conditional update: only when the user has the access level {@link AccessLevel#EDIT} on the connector, its owner
+	 * is the given one and its stored revision number is the given one. With {@code endsMoveMark} the update also
+	 * removes the move mark.
 	 *
 	 * @param userId              the ID of the OpenCelium user who changes
 	 * @param key                 the connector key
@@ -137,13 +148,16 @@ class ConnectorRepository {
 	 * @param addresses           the accepted addresses after the change, each as {@code scheme://host:port}
 	 * @param proxy               the proxy after the change; {@code null} keeps the stored proxy, and the update does
 	 *                            not set the field
+	 * @param owner               the ID of the owner that the caller read, for which it examined the kept credentials
+	 * @param endsMoveMark        {@code true} when the change gives each kept credential again
 	 * @return the connector as it was before the update, when a connector matched the condition and now has the values;
 	 *         nothing when no connector of the current tenant has the key, the user has no access level of at least
-	 *         {@code edit} on it, or its stored revision number is not the given one
+	 *         {@code edit} on it, the connector moved to another owner, or its stored revision number is not the given
+	 *         one
 	 */
 	Optional<ConnectorDocument> updateValues(String userId, String key, long revision,
 			List<ConnectorDocument.StoredValue> values, boolean tlsCertificateCheck, List<String> addresses,
-			ConnectorDocument.StoredProxy proxy) {
+			ConnectorDocument.StoredProxy proxy, String owner, boolean endsMoveMark) {
 		Update change = new Update().set(ConnectorDocument.VALUES, values)
 			.set(ConnectorDocument.TLS_CERTIFICATE_CHECK, tlsCertificateCheck)
 			.set(ConnectorDocument.ADDRESSES, addresses)
@@ -153,9 +167,12 @@ class ConnectorRepository {
 		if (proxy != null) {
 			change.set(ConnectorDocument.PROXY, proxy);
 		}
+		if (endsMoveMark) {
+			change.unset(ConnectorDocument.MOVE_MARK);
+		}
 		return documents.findAndModify(ConnectorDocument.class,
 				new Criteria().andOperator(where(ConnectorDocument.ID).is(key),
-						access.accessCondition(userId, AccessLevel.EDIT),
+						access.accessCondition(userId, AccessLevel.EDIT), where(ConnectorDocument.OWNER).is(owner),
 						where(ConnectorDocument.REVISION).is(revision)),
 				change);
 	}
@@ -398,6 +415,119 @@ class ConnectorRepository {
 			.stream()
 			.map(ConnectorSummary::of)
 			.toList();
+	}
+
+	/**
+	 * @param ownerId the ID of the OpenCelium user
+	 * @param nameKey the name key of a connector name
+	 * @return {@code true} when a connector of the owner has the name key
+	 */
+	boolean nameKeyInUse(String ownerId, String nameKey) {
+		return documents.count(ConnectorDocument.class,
+				where(ConnectorDocument.OWNER).is(ownerId).and(ConnectorDocument.NAME_KEY).is(nameKey)) > 0;
+	}
+
+	/**
+	 * Reads only the connector key, the connector name, the name key and the revision number of each connector that the
+	 * OpenCelium user owns, without a condition of the access control, so that the values of the connectors stay in the
+	 * database.
+	 *
+	 * @param ownerId the ID of the OpenCelium user
+	 * @return the fields of each connector of the owner, in the order of the name keys; empty when the owner has none
+	 */
+	List<ConnectorNameRevision> findNameRevisionsOfOwner(String ownerId) {
+		return documents
+			.findFields(ConnectorDocument.class, where(ConnectorDocument.OWNER).is(ownerId), BY_NAME_KEY,
+					ConnectorNameRevision.fields())
+			.stream()
+			.map(ConnectorNameRevision::of)
+			.toList();
+	}
+
+	/**
+	 * Reads only the connector key, the connector name, the name key and the revision number of the connector with the
+	 * key, only while the OpenCelium user owns it, without a condition of the access control.
+	 *
+	 * @param ownerId the ID of the OpenCelium user
+	 * @param key     the connector key
+	 * @return the fields of the connector; nothing when no connector of the current tenant has the key or another
+	 *         OpenCelium user owns it
+	 */
+	Optional<ConnectorNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+		return documents
+			.findFields(ConnectorDocument.class,
+					where(ConnectorDocument.ID).is(key).and(ConnectorDocument.OWNER).is(ownerId), Sort.unsorted(),
+					ConnectorNameRevision.fields())
+			.stream()
+			.findFirst()
+			.map(ConnectorNameRevision::of);
+	}
+
+	/**
+	 * Gives the connector to the new owner with its connector name and its revision number, in 1 conditional update:
+	 * only while the old owner owns it. The update also puts the move mark on the connector and removes the ACL entry
+	 * for the new owner. It keeps each other ACL entry and each other field.
+	 *
+	 * @param key        the connector key
+	 * @param ownerId    the ID of the OpenCelium user who owns the connector
+	 * @param newOwnerId the ID of the new owner
+	 * @return {@code true} when the connector moved; {@code false} when no connector of the current tenant has the key
+	 *         or the old owner does not own it any more
+	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
+	 *                                                       has a connector with its name key; nothing changes
+	 */
+	boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+		return documents.update(ConnectorDocument.class,
+				where(ConnectorDocument.ID).is(key).and(ConnectorDocument.OWNER).is(ownerId),
+				ownerChange(newOwnerId)) > 0;
+	}
+
+	/**
+	 * Gives the connector to the new owner with a new connector name, in 1 conditional update: only while the old owner
+	 * owns it and its stored revision number is the one that the caller read. The update also adds 1 to the revision
+	 * number, puts the move mark on the connector and removes the ACL entry for the new owner. It keeps each other ACL
+	 * entry and each other field.
+	 *
+	 * @param key        the connector key
+	 * @param ownerId    the ID of the OpenCelium user who owns the connector
+	 * @param revision   the revision number that the caller read; the connector gets the next one
+	 * @param newOwnerId the ID of the new owner
+	 * @param name       the new connector name
+	 * @param nameKey    the name key of the new connector name
+	 * @return {@code true} when the connector moved; {@code false} when no connector of the current tenant has the key,
+	 *         the old owner does not own it any more, or its stored revision number is not the one that the caller read
+	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
+	 *                                                       has a connector with the new name key; nothing changes
+	 */
+	boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+			String nameKey) {
+		return documents.update(ConnectorDocument.class,
+				where(ConnectorDocument.ID).is(key)
+					.and(ConnectorDocument.OWNER).is(ownerId)
+					.and(ConnectorDocument.REVISION).is(revision),
+				ownerChange(newOwnerId).set(ConnectorDocument.NAME, name)
+					.set(ConnectorDocument.NAME_KEY, nameKey)
+					.set(ConnectorDocument.REVISION, revision + 1)) > 0;
+	}
+
+	private static Update ownerChange(String newOwnerId) {
+		return new Update().set(ConnectorDocument.OWNER, newOwnerId)
+			.set(ConnectorDocument.MOVE_MARK, true)
+			.pull(ConnectorDocument.ACL, StoredAclForm.userEntry(newOwnerId));
+	}
+
+	/**
+	 * Removes the ACL entry for the OpenCelium user from each connector of the current tenant that has one, of each
+	 * owner, in 1 update. The entry for each OpenCelium user and the entries of other OpenCelium users stay, and no
+	 * revision number changes. The condition is on the user IDs of the ACL entries, which the index of the ACL entries
+	 * holds.
+	 *
+	 * @param userId the ID of the OpenCelium user
+	 */
+	void removeUserEntries(String userId) {
+		documents.update(ConnectorDocument.class,
+				where(ConnectorDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),
+				new Update().pull(ConnectorDocument.ACL, StoredAclForm.userEntry(userId)));
 	}
 
 }

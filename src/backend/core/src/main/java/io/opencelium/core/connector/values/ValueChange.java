@@ -22,9 +22,12 @@ public sealed interface ValueChange {
 	 *                     {@code scheme://host:port}: the stored ones, or the ones that the invoker and the public
 	 *                     values give now when the change accepts them. The merge of the body into the stored values
 	 *                     leaves the list empty, and {@link ConnectorValues#change} sets it.
+	 * @param givesEachKeptCredential {@code true} when the body gives each kept credential of the connector again, as a
+	 *                     text or as {@code null}, also when the connector has none; such a change ends the move mark
+	 *                     of the connector
 	 */
 	record Accepted(Map<String, String> publicValues, Map<String, String> newSecrets, Set<String> keptSecrets,
-			List<String> addresses) implements ValueChange {
+			List<String> addresses, boolean givesEachKeptCredential) implements ValueChange {
 
 		public Accepted {
 			publicValues = Collections.unmodifiableMap(new LinkedHashMap<>(publicValues));
@@ -38,14 +41,18 @@ public sealed interface ValueChange {
 		 * @return the same change with the accepted addresses
 		 */
 		Accepted withAddresses(List<String> newAddresses) {
-			return new Accepted(publicValues, newSecrets, keptSecrets, newAddresses);
+			return new Accepted(publicValues, newSecrets, keptSecrets, newAddresses, givesEachKeptCredential);
 		}
 
-		/** Only the counts: a new secret is a credential, a public value can be an address, and a log line can show it. */
+		/**
+		 * Only the counts of the values: a new secret is a credential, a public value can be an address, and a log line
+		 * can show it.
+		 */
 		@Override
 		public String toString() {
 			return "Accepted[publicValues=" + publicValues.size() + ", newSecrets=" + newSecrets.size()
-					+ ", keptSecrets=" + keptSecrets.size() + ", addresses=" + addresses.size() + "]";
+					+ ", keptSecrets=" + keptSecrets.size() + ", addresses=" + addresses.size()
+					+ ", givesEachKeptCredential=" + givesEachKeptCredential + "]";
 		}
 
 	}

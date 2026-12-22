@@ -33,7 +33,7 @@ Each endpoint of this feature reads and writes only the connectors of the curren
 4. A change that gives a new accepted address (connectors-test spec) must also give each kept credential again.
 5. A change of the proxy to `inherit` or `own`, or a new proxy URL (proxy spec), must also give each kept credential again.
 
-The owner controls the credentials, so the owner gives none again. Thus a change by another OpenCelium user gives a kept credential no new address and no connection without the TLS certificate check.
+The owner controls the credentials, so the owner gives none again. Thus a change by another OpenCelium user gives a kept credential no new address and no connection without the TLS certificate check. The users-delete spec gives the exception for a moved connector.
 
 **The revision number.** The 2 change endpoints follow decision 40, with the header `If-Match`. A change without `If-Match`, or with `*`, gets the status code 428. An old revision number gets 412.
 

@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** USD-03, USD-04, USD-05. **Status:** done
 
 ## Task 3: feat(core): move the connectors of a deleted OpenCelium user
-- **Criteria:** USD-03, USD-04, USD-05. This task has the tests of the connectors, also of USD-04 item 3 and USD-05 item 1.
-- **Read:** plan: decisions 1, 3, 5, Interfaces and contracts; architecture: decisions 41, 44, 45, 46, 48, 50, 52, 54
-- **Function:** After a delete, the new owner owns each connector of the deleted OpenCelium user, with its test result and its connector session. The new owner must give each kept credential again before a change of a value.
-- **Tests:** ConnectorMoveIntegrationTest (full application, `core.connector.store`); ChangeRulesTest (unit, `core.connector.values`); ConnectorNamesTest (unit, `core.connector.store`)
-- **Hand test:** 1. As B, make a connector with a protected value; as C, make a connector with the same name. 2. As the admin, delete B with `newOwner` C. 3. As C, list the connectors; expect the moved connector with the name and `_2`. 4. As C, change a public value without the kept credential; expect the kept-credential refusal. 5. Change it with the kept credential, then change a value without it; expect 200 each time.
-- **Size:** approximately 250 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** USD-03, USD-04, USD-05. **Status:** done
 
 ## Task 4: feat(core): refuse a deleted sender at a request that keeps data
 - **Criteria:** USD-09

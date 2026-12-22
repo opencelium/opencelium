@@ -27,16 +27,17 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * required item without a value.
  * <p>
  * A change of the values merges the body into the stored values and applies the value rules to all values after the
- * merge. It then applies the rule of a kept credential, so a change by an OpenCelium user who is not the owner cannot
- * keep a credential for a new address or for a new proxy. The result says where core keeps each value, and it gives no
- * secret ID.
+ * merge. It then applies the rule of a kept credential, so a change by an OpenCelium user who does not control the
+ * credentials of the connector cannot keep a credential for a new address or for a new proxy. The owner controls them,
+ * except for a connector with the move mark. The result says where core keeps each value and whether the change gives
+ * each kept credential again, and it gives no secret ID.
  * <p>
  * The same class gives the accepted addresses of a connector, from the requests of its invoker and the public values
  * that core keeps. The make sets the accepted addresses. A change of the values keeps the stored ones, or sets them
  * again from the invoker as it is now and the public values after the change when the change accepts them. For an
- * OpenCelium user who is not the owner, an address that the stored ones lack counts for the rule of a kept credential
- * as a change of the values does. The class also gives the config that a request of the connector uses, so that the
- * request sees the same public items as the accepted addresses.
+ * OpenCelium user who does not control the credentials, an address that the stored ones lack counts for the rule of a
+ * kept credential as a change of the values does. The class also gives the config that a request of the connector uses,
+ * so that the request sees the same public items as the accepted addresses.
  */
 @Component
 public final class ConnectorValues {
@@ -127,7 +128,8 @@ public final class ConnectorValues {
 	 * @param storedAddresses the accepted addresses that the connector has before the change
 	 * @param body            the values of the body by item name, as the JSON form gives them: a {@link String} for a
 	 *                        text, {@code null} to remove the value, and each other value breaks a rule
-	 * @param owner           {@code true} when the sender of the change is the owner of the connector
+	 * @param controls        {@code true} when the sender of the change controls the kept credentials, so that it gives
+	 *                        none again: it is the owner of the connector, and the connector has no move mark
 	 * @param reachesMore     {@code true} when the change makes a kept credential reach more than before, outside the
 	 *                        values and the addresses: the stored TLS certificate check is on and the change turns it
 	 *                        off, or the change sends the requests through another proxy
@@ -135,7 +137,7 @@ public final class ConnectorValues {
 	 * @return the place of each value and the accepted addresses after the change, or each item that breaks a rule
 	 */
 	public ValueChange change(InvokerParts invoker, StoredValues stored, List<String> storedAddresses,
-			Map<String, ?> body, boolean owner, boolean reachesMore, boolean acceptAddresses) {
+			Map<String, ?> body, boolean controls, boolean reachesMore, boolean acceptAddresses) {
 		ValueChange applied = ChangeRules.apply(invoker.items(), stored, body);
 		if (!(applied instanceof ValueChange.Accepted accepted)) {
 			return applied;
@@ -143,8 +145,8 @@ public final class ConnectorValues {
 		List<String> addresses = acceptAddresses ? AcceptedAddresses.of(invoker, accepted.publicValues(),
 				secretItemsOf(accepted)) : storedAddresses;
 		boolean reaches = reachesMore || AcceptedAddresses.isNew(storedAddresses, addresses);
-		List<ValueError> missing = KeptCredential.missing(invoker.items(), stored, body, accepted.publicValues(), owner,
-				reaches);
+		List<ValueError> missing = KeptCredential.missing(invoker.items(), stored, body, accepted.publicValues(),
+				controls, reaches);
 		return missing.isEmpty() ? accepted.withAddresses(addresses) : new ValueChange.Refused(missing);
 	}
 

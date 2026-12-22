@@ -18,7 +18,6 @@ import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclForm;
-import io.opencelium.core.authz.StoredAclForm.SubjectKind;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -526,7 +525,8 @@ class InvokerRepository {
 	}
 
 	private static Update ownerChange(String newOwnerId) {
-		return new Update().set(InvokerDocument.OWNER, newOwnerId).pull(InvokerDocument.ACL, userEntry(newOwnerId));
+		return new Update().set(InvokerDocument.OWNER, newOwnerId).pull(InvokerDocument.ACL,
+				StoredAclForm.userEntry(newOwnerId));
 	}
 
 	/**
@@ -538,15 +538,7 @@ class InvokerRepository {
 	 */
 	void removeUserEntries(String userId) {
 		documents.update(InvokerDocument.class, where(InvokerDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),
-				new Update().pull(InvokerDocument.ACL, userEntry(userId)));
-	}
-
-	/**
-	 * The condition of a removal of the stored ACL entry for 1 OpenCelium user: the database applies it to each entry
-	 * of the list, and an entry with these 2 fields matches whatever its access level is.
-	 */
-	private static Document userEntry(String userId) {
-		return new Document(StoredAclForm.KIND, SubjectKind.USER.stored()).append(StoredAclForm.USER_ID, userId);
+				new Update().pull(InvokerDocument.ACL, StoredAclForm.userEntry(userId)));
 	}
 
 }
