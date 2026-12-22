@@ -1,0 +1,116 @@
+package io.opencelium.execution.reference;
+
+import java.util.List;
+
+/**
+ * 1 reference in a text of a workflow, for example <code>{#createCI_1.rs.body.$.id}</code>. A reference names the data
+ * that the text gets at a run, and each kind of data has its own record. {@link ReaderRule} says which node can read
+ * the data.
+ * <p>
+ * A text comes from the request of an HTTP client and can be megabytes long, so the reader reads it once, from left to
+ * right, and without recursion. A text of a node can be a credential, so no type of this package shows a part of the
+ * text in its text form.
+ */
+public sealed interface WorkflowReference {
+
+	/** @return {@code true} when a missing value is permitted: the reference ends with {@code ?} */
+	boolean optional();
+
+	/**
+	 * Reads a text of a node. <code>{##</code> gives the text <code>{#</code>, and each other <code>{#</code> starts a
+	 * reference. A reference ends at the brace that closes its opening brace, and a brace in a quoted text of its path
+	 * does not count. A reference without that brace has a wrong form and ends at the end of the text.
+	 *
+	 * @param text a text of a node, for example a URL, a condition or a value of a request
+	 * @return the parts of the text in their order; no part for an empty text, and no 2 {@link Text} parts in sequence
+	 */
+	static List<Part> readText(String text) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * A part of the request or of the response of a node.
+	 *
+	 * @param alias    the alias of the node
+	 * @param rounds   the round selectors, from the outer LOOP to the inner LOOP
+	 * @param part     the part of the request or of the response
+	 * @param path     the place in the part; {@code $} for {@link NodePart#RESPONSE_STATUS}
+	 * @param optional {@code true} when a missing value is permitted
+	 */
+	record NodeData(String alias, List<RoundSelector> rounds, NodePart part, ReferencePath path,
+			boolean optional) implements WorkflowReference {
+
+	}
+
+	/**
+	 * The element of the current round of a LOOP, for example <code>{#loop_1.item.$.id}</code>.
+	 *
+	 * @param alias    the alias of the LOOP
+	 * @param path     the place in the element
+	 * @param optional {@code true} when a missing value is permitted
+	 */
+	record RoundElement(String alias, ReferencePath path, boolean optional) implements WorkflowReference {
+
+	}
+
+	/**
+	 * The number of the current round of a LOOP, for example <code>{#loop_1.index}</code>.
+	 *
+	 * @param alias    the alias of the LOOP
+	 * @param optional {@code true} when a missing value is permitted
+	 */
+	record RoundNumber(String alias, boolean optional) implements WorkflowReference {
+
+	}
+
+	/**
+	 * A part of the start data of the workflow, for example <code>{#webhook.body.$.id}</code>.
+	 *
+	 * @param part     the part of the start data
+	 * @param path     the place in the part
+	 * @param optional {@code true} when a missing value is permitted
+	 */
+	record StartData(StartPart part, ReferencePath path, boolean optional) implements WorkflowReference {
+
+	}
+
+	/**
+	 * A Global Param, for example <code>{#global.limit}</code> or <code>{#global.limit.$.max}</code>.
+	 *
+	 * @param name     the name of the Global Param
+	 * @param path     the place in its value; {@code $} when the reference has no path
+	 * @param optional {@code true} when a missing value is permitted
+	 */
+	record GlobalParam(String name, ReferencePath path, boolean optional) implements WorkflowReference {
+
+	}
+
+	/** 1 part of a text of a node. */
+	sealed interface Part permits Text, Found, Incorrect {
+
+	}
+
+	/**
+	 * The text before, between or after the references.
+	 *
+	 * @param text the characters, with <code>{#</code> at each place of <code>{##</code>
+	 */
+	record Text(String text) implements Part {
+
+	}
+
+	/**
+	 * 1 correct reference.
+	 *
+	 * @param reference the data that the reference names
+	 */
+	record Found(WorkflowReference reference) implements Part {
+
+	}
+
+	/** 1 reference with a wrong form. It holds no part of the text. */
+	record Incorrect() implements Part {
+
+	}
+
+}

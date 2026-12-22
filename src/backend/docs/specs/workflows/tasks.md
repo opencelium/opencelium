@@ -22,7 +22,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Send the example of the spec to the check endpoint; expect no error. 2. Change `getTickets_1` in `items` to `getTicket_9`; expect an error for `loop_1`. 3. Refer to `createCI_1` in `getTickets_1`; expect an error. 4. Refer to `{#loop_1.item.$.id}` in a node after the LOOP; expect an error. 5. Make this workflow; expect 400.
 - **Size:** approximately 550 lines. The reader and its rule in `execution` have only this user, so a split leaves a class without a caller.
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(core): check the connector and the credentials of a node
 - **Criteria:** WFL-06 (item 3: the test of the read; the test of the change is in task 7)

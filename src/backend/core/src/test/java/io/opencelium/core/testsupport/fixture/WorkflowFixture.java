@@ -10,9 +10,9 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The bodies of a workflow for a test: a workflow with each node type, and a workflow with the nodes that a test
- * gives. A body is a JSON tree, so that a test adds, changes or removes a part before it sends the body with
- * {@code toString()}.
+ * The bodies of a workflow for a test: a workflow with each node type, a workflow with a raw request at each place of an
+ * order, and a workflow with the nodes that a test gives. A body is a JSON tree, so that a test adds, changes or
+ * removes a part before it sends the body with {@code toString()}.
  */
 public final class WorkflowFixture {
 
@@ -73,6 +73,35 @@ public final class WorkflowFixture {
 			}
 			""";
 
+	private static final String EACH_BLOCK = """
+			{
+			  "name": "Sync tickets",
+			  "draft": {
+			    "nodes": {
+			      "getTickets_1": { "type": "request", "method": "GET", "url": "https://api.example.com/tickets",
+			        "request": { "query": { "state": "new" } } },
+			      "loop_1": { "type": "loop", "items": "{#getTickets_1.rs.body.$.result[*]}" },
+			      "if_1": { "type": "if", "condition": "{#loop_1.item.$.state} == 'open'" },
+			      "createCI_1": { "type": "request", "method": "POST", "url": "https://api.example.com/objects" },
+			      "skipTicket_1": { "type": "request", "method": "POST", "url": "https://api.example.com/skipped" },
+			      "parallel_1": { "type": "parallel" },
+			      "notify_1": { "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
+			        "request": { "body": { "text": "CI {#createCI_1.rs.body.$.id}" } } },
+			      "closeTicket_1": { "type": "request", "method": "POST", "url": "https://api.example.com/closed" },
+			      "sendReport_1": { "type": "request", "method": "POST", "url": "https://mail.example.com/reports" }
+			    },
+			    "order": [
+			      { "alias": "getTickets_1" },
+			      { "alias": "loop_1", "body": [
+			        { "alias": "if_1", "then": [ { "alias": "createCI_1" } ], "else": [ { "alias": "skipTicket_1" } ] },
+			        { "alias": "parallel_1", "branches": [ [ { "alias": "notify_1" } ], [ { "alias": "closeTicket_1" } ] ] }
+			      ] },
+			      { "alias": "sendReport_1" }
+			    ]
+			  }
+			}
+			""";
+
 	private static final String FILL = "FILL";
 
 	private WorkflowFixture() {
@@ -99,6 +128,25 @@ public final class WorkflowFixture {
 			}
 		}
 		return workflow;
+	}
+
+	/**
+	 * A correct workflow with a raw request at each place of an order: {@code getTickets_1} before the LOOP
+	 * {@code loop_1}, {@code createCI_1} in {@code then} and {@code skipTicket_1} in {@code else} of an IF in the LOOP,
+	 * {@code notify_1} and {@code closeTicket_1} in the 2 branches of a Parallel in the LOOP, and {@code sendReport_1}
+	 * after the LOOP.
+	 */
+	public static ObjectNode withEachBlock() {
+		return (ObjectNode) JSON.readTree(EACH_BLOCK);
+	}
+
+	/**
+	 * Gives a raw request or a connector operation of a workflow a request with only the body.
+	 *
+	 * @param body the body as JSON text, for example a text in quotes
+	 */
+	public static void setRequestBody(ObjectNode workflow, String alias, String body) {
+		((ObjectNode) workflow.at("/draft/nodes/" + alias)).putObject("request").set("body", JSON.readTree(body));
 	}
 
 	/**
