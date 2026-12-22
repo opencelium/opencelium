@@ -12,9 +12,9 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-01
 - **Read:** plan: Modules and packages, decision 3, Interfaces and contracts; architecture: 3.4, 6.3, 6.7, decisions 40, 41, 55, 63
 - **Function:** An OpenCelium user makes a global variable with a name, a value and a description, and reads it again. Another OpenCelium user gets 404.
-- **Tests:** GlobalVariableMakeTest, GlobalVariableReadTest (full application, `core.variables.store`); FieldRulesTest, BodyReaderTest (unit, `core.variables.shared`)
+- **Tests:** GlobalVariableMakeTest, GlobalVariableReadTest (full application, `core.variables.store`); FieldRulesTest, BodyReaderTest (unit, `core.variables.shared`); StoredJsonTest (unit, `core.tenant.json`)
 - **Hand test:** 1. Send the make with the name `defaultTeam` and the value `Support`; expect 201. 2. Read it; expect the value and the header `ETag`. 3. Read it as another OpenCelium user; expect 404. 4. As that OpenCelium user, send the make with the name `DEFAULTTEAM`; expect 409.
-- **Size:** approximately 800 lines; above 700 lines, the reviewer decides. The document, the index, the errors and the API descriptions have no use without the 2 endpoints.
+- **Size:** approximately 900 lines; above 700 lines, the reviewer decides. The document, the index, the stored form of a JSON value, the errors and the API descriptions have no use without the 2 endpoints.
 - **Depends on:** task 4 of users-delete, for the deleted sender only
 - **Status:** open
 
