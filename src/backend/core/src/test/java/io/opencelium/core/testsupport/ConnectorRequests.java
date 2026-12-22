@@ -3,6 +3,7 @@ package io.opencelium.core.testsupport;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.jayway.jsonpath.JsonPath;
@@ -14,14 +15,17 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
+import io.opencelium.core.testsupport.fixture.InvokerFiles;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the connectors for a test with MockMvc: the make, the read, the change of the fields and the change
  * of the values of a connector, the delete of 1 connector and of a list, the list of the connectors, also with a query
  * such as {@value #ALL_QUERY}, the read and the change of the ACL entries of a connector, the test of a connector, the
- * body of a make, which a test changes field by field, the field {@code proxy} of a body, and the connector key of a
- * make that core kept.
+ * body of a make, which a test changes field by field, the field {@code proxy} of a body, the connector key of a make
+ * that core kept, and a new connector for a test of another feature.
  */
 public final class ConnectorRequests {
 
@@ -226,6 +230,18 @@ public final class ConnectorRequests {
 			proxy.put("password", password);
 		}
 		return proxy;
+	}
+
+	/**
+	 * Uploads {@link InvokerFiles#connectorExample()} for the OpenCelium user and makes a connector of the user from
+	 * it, for a test that only needs a connector. A user can have the invoker and the connector 1 time.
+	 *
+	 * @return the connector key
+	 */
+	public static String makeWithANewInvoker(MockMvcTester mvc, LoggedInUser user) {
+		String invokerKey = InvokerChanges.upload(mvc, user, "connector-desk.xml", InvokerFiles.connectorExample());
+		return keyOf(make(mvc, user.sessionJwt(),
+				body("Desk Prod", invokerKey, Map.of("apiKey", "Key-" + UUID.randomUUID())).toString()));
 	}
 
 	/** The connector key in the body of a make that core kept: the status code is 201. */

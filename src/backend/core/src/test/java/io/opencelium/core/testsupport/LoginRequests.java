@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.jayway.jsonpath.JsonPath;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -327,6 +328,13 @@ public final class LoginRequests {
 		MvcTestResult login = logIn(mvc, username, password);
 		assertThat(login).as("the login of the user %s", username).hasStatusOk();
 		return new LoggedInUser(user.id(), sessionJwtOf(login));
+	}
+
+	/** The username of the stored OpenCelium user, as core gives it in the field {@code owner} of a resource. */
+	public static String usernameOf(MongoTemplate mongo, LoggedInUser user) {
+		UserDocument stored = mongo.findById(user.userId(), UserDocument.class);
+		assertThat(stored).as("the stored user").isNotNull();
+		return stored.username();
 	}
 
 	/**

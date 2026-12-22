@@ -86,6 +86,33 @@ public final class WorkflowFixture {
 		return (ObjectNode) JSON.readTree(EACH_NODE_TYPE);
 	}
 
+	/**
+	 * The workflow of {@link #withEachNodeType()} with a connector that exists in each connector-operation node.
+	 *
+	 * @param connectorKey the key of a connector that the sender of the workflow can use
+	 */
+	public static ObjectNode withEachNodeType(String connectorKey) {
+		ObjectNode workflow = withEachNodeType();
+		for (JsonNode node : workflow.at("/draft/nodes")) {
+			if (node.has("connector")) {
+				((ObjectNode) node).put("connector", connectorKey);
+			}
+		}
+		return workflow;
+	}
+
+	/**
+	 * The JSON text of a correct workflow with the node {@code request_1}, a raw request with the body.
+	 *
+	 * @param body the JSON text of the body of the request, which is in the workflow with exactly these characters
+	 */
+	public static String withRequestBody(String body) {
+		return withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "body": "FILL" } }
+				""").toString().replace("\"" + FILL + "\"", body);
+	}
+
 	/** A workflow with 1 node, as {@link #withNodes} makes it. */
 	public static ObjectNode withNode(String alias, String node) {
 		return withNodes(Map.of(alias, node));
