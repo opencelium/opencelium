@@ -16,6 +16,11 @@ public sealed interface WorkflowReference {
 	/** @return {@code true} when a missing value is permitted: the reference ends with {@code ?} */
 	boolean optional();
 
+	/** @return the number of conditions in the filters of the path; 0 for a reference without a path */
+	default int filterConditions() {
+		throw new UnsupportedOperationException();
+	}
+
 	/**
 	 * Reads a text of a node. <code>{##</code> gives the text <code>{#</code>, and each other <code>{#</code> starts a
 	 * reference. A reference ends at the brace that closes its opening brace, and a brace in a quoted text of its path

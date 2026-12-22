@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -155,6 +156,29 @@ class WorkflowReferenceTest {
 	void readTextGivesThePathWithItsBracesWhenABraceOfThePathIsQuotedOrClosesABraceOfThePath(String path) {
 		assertEquals(List.of(new Found(nodeData(NodePart.RESPONSE_BODY, path)), new Text(" open")),
 				WorkflowReference.readText("{#createCI_1.rs.body." + path + "} open"));
+	}
+
+	/** A filter has 1 condition more than it has {@code &&} and {@code ||}. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			{#loop_1.index}                                              | 0
+			{#createCI_1.rs.status?}                                     | 0
+			{#createCI_1.rs.body.$.id?}                                  | 0
+			{#createCI_1.rs.body.$[?(@.a)]}                              | 1
+			{#createCI_1.rq.body.$[?(@.a == 1)].id?}                     | 1
+			{#createCI_1.rs.body.$[ ?(@.a)][?(@.b)]}                     | 2
+			{#createCI_1.rs.body.$[?(@.a && @.b OR !@.c)]}               | 3
+			{#createCI_1.rs.body.$[?(@.a[?(@.b)])]}                      | 2
+			{#loop_1.item.$[?(@.a && @.b)]}                              | 2
+			{#webhook.body.$[?(@.a)]}                                    | 1
+			{#global.teams.$[?(@.a)][{#loop_1.index}]}                   | 1
+			""")
+	void filterConditionsGivesTheNumberOfTheConditionsInEachFilterOfThePath(String form, int conditions) {
+		String text = form.replace("OR", "||");
+		assertEquals(List.of(conditions), WorkflowReference.readText(text)
+			.stream()
+			.map(part -> ((Found) part).reference().filterConditions())
+			.toList());
 	}
 
 	@ParameterizedTest(name = "{0}")

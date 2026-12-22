@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.rules;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -31,7 +32,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>{@code round-selector-count}: not 1 round selector for each LOOP that is around the node only.</li>
  * </ul>
  * An incorrect part of the workflow hides no error of a reference in another part, and it gives no second error at the
- * reference.
+ * reference. The examination of a text stops at a reference with a wrong form.
+ * <p>
+ * The references of a workflow have 1,000 filter conditions or less together. The first text over the limit gets
+ * {@code outside-limits}, and the examination of the references stops there.
  * <p>
  * Most tests start with the correct workflow of {@link WorkflowFixture#withEachBlock()} and add references, so that the
  * workflow has exactly the errors of these references.
@@ -169,6 +173,56 @@ class ReferenceRulesTest {
 				new Found("createCI_1", "/draft/nodes/createCI_1/request/body", "reference-unknown-node"));
 	}
 
+	/** The reader of a text stops there, so that a text with many wrong forms costs the time of 1 only. */
+	@Test
+	void examineGivesOnlyTheErrorsBeforeTheWrongFormWhenATextHoldsAReferenceWithAWrongForm() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "createCI_1",
+				"\"{#createCI_9.rs.body.$.id} {#webhook.body.$x} {#sendReport_1.rs.body.$.id}\"");
+
+		String path = "/draft/nodes/createCI_1/request/body";
+		assertThat(errorsOf(workflow)).containsExactlyInAnyOrder(
+				new Found("createCI_1", path, "reference-unknown-node"),
+				new Found("createCI_1", path, "invalid-reference"));
+	}
+
+	/** Each text has 10 conditions, and the 100 texts are in 2 nodes, because the limit applies to the workflow. */
+	@Test
+	void examineGivesNoErrorWhenTheReferencesOfAWorkflowHave1000FilterConditions() {
+		assertThat(errorsOf(withFilterConditions(50, 50))).isEmpty();
+	}
+
+	/** The text after the text that is over the limit has an unknown node, and the examination does not come to it. */
+	@Test
+	void examineGivesOutsideLimitsAtTheFirstTextOverTheLimitWhenTheReferencesHaveMoreThan1000FilterConditions() {
+		ObjectNode workflow = withFilterConditions(50, 50);
+		((ArrayNode) workflow.at("/draft/nodes/request_2/request/body")).add("{#webhook.body.$[?(@.id)]}")
+			.add("{#createCI_9.rs.body.$.id}");
+
+		assertThat(errorsOf(workflow))
+			.containsExactly(new Found("request_2", "/draft/nodes/request_2/request/body/50", "outside-limits"));
+	}
+
+	/** 1 filter can have many conditions, so the limit counts the conditions and not the filters. */
+	@Test
+	void examineGivesOutsideLimitsWhen1TextHasMoreThan1000FilterConditions() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "createCI_1",
+				"\"" + "{#webhook.body.$[?(@.a && @.b)]}".repeat(501) + "\"");
+
+		assertThat(errorsOf(workflow)).containsExactly(
+				new Found("createCI_1", "/draft/nodes/createCI_1/request/body", "outside-limits"));
+	}
+
+	/** Text that is no reference can hold each character of a filter. */
+	@Test
+	void examineGivesNoErrorWhenATextWithoutAReferenceHasMoreThan1000QuestionMarks() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "createCI_1", "\"" + "[?(@.a && @.b)] ".repeat(1_001) + "\"");
+
+		assertThat(errorsOf(workflow)).isEmpty();
+	}
+
 	/** The node has an unknown field, the order names an unknown node, and 2 nodes have an incorrect reference. */
 	@Test
 	void examineGivesTheErrorsOfTheReferencesTooWhenOtherPartsOfTheWorkflowAreIncorrect() {
@@ -212,6 +266,20 @@ class ReferenceRulesTest {
 		assertThat(errorsOf(workflow)).containsExactlyInAnyOrder(new Found(null, "/draft/order", "wrong-type"),
 				new Found("createCI_1", "/draft/nodes/createCI_1/request/body", "reference-unknown-node"),
 				new Found("sendReport_1", "/draft/nodes/sendReport_1/request/body", "invalid-reference"));
+	}
+
+	/** The nodes {@code request_1} and {@code request_2} with a list of texts, each with 1 reference of 10 conditions. */
+	private static ObjectNode withFilterConditions(int textsOfTheFirst, int textsOfTheSecond) {
+		String text = "\"{#webhook.body.$" + "[?(@.a && @.b == 1)]".repeat(5) + "}\"";
+		String node = "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://api.example.com\" }";
+		ObjectNode workflow = WorkflowFixture.withNode("request_1", node);
+		((ObjectNode) workflow.at("/draft/nodes")).set("request_2", workflow.at("/draft/nodes/request_1").deepCopy());
+		((ArrayNode) workflow.at("/draft/order")).addObject().put("alias", "request_2");
+		WorkflowFixture.setRequestBody(workflow, "request_1",
+				Collections.nCopies(textsOfTheFirst, text).toString());
+		WorkflowFixture.setRequestBody(workflow, "request_2",
+				Collections.nCopies(textsOfTheSecond, text).toString());
+		return workflow;
 	}
 
 	private static List<Found> errorsOf(ObjectNode workflow) {
