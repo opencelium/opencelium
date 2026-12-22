@@ -19,7 +19,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. Make 3 global variables, 1 of them with a value of 2 KB. 2. Send the list; expect the order of the names and no large value. 3. Delete 1 global variable; expect 204. 4. Read it; expect 404. 5. As the tenant admin, send `all=true`; expect the 2 others.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): change a global variable
 - **Criteria:** GLV-03
