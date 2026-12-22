@@ -431,10 +431,10 @@ class UserRepository {
 
 	/**
 	 * Reads only the lock state and the roles of the user with this ID, so that the other fields of the user, for example
-	 * the password hash, stay in the database. A request of an admin reads them, so the read is small. The database
-	 * compares an ID that is no valid ID of the database as a text, so it finds no user for it and raises no error. A user
-	 * with the delete mark is a deleted user here, so its requests get the answer to a sender that the database does not
-	 * hold.
+	 * the password hash, stay in the database. Each request of a permission rule with the stored sender reads them, so
+	 * the read is small. The database compares an ID that is no valid ID of the database as a text, so it finds no user
+	 * for it and raises no error. A user with the delete mark is a deleted user here, so its requests get the answer to a
+	 * sender that the database does not hold.
 	 *
 	 * @return the lock state and the roles of the user; nothing when the current tenant has no user with this ID, or the
 	 *         user has the delete mark

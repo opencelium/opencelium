@@ -15,7 +15,8 @@ import io.opencelium.core.user.UserService;
  * The access rule of the icons of the OpenCelium users. Each OpenCelium user of the tenant reads the icon of each
  * other, and only the OpenCelium user itself sets and removes its icon. The path names the OpenCelium user by its user
  * ID, or by {@code me} for the sender. A user ID that no OpenCelium user of the current tenant has is unknown, also the
- * user ID of an OpenCelium user of another tenant.
+ * user ID of an OpenCelium user of another tenant. A sender that was deleted after its login changes no icon: in the
+ * self-host mode the access control refuses the set and the removal as a request without a valid token.
  */
 @Component
 final class UserIconAccess implements IconAccess {
@@ -29,7 +30,8 @@ final class UserIconAccess implements IconAccess {
 
 	/**
 	 * @param users  finds the OpenCelium user of a user ID in the current tenant
-	 * @param access the access control, which refuses the change of the icon of another OpenCelium user
+	 * @param access the access control, which refuses the change of an icon by a deleted sender, and the change of the
+	 *               icon of another OpenCelium user
 	 */
 	UserIconAccess(UserService users, ResourceAccess access) {
 		this.users = users;
@@ -47,12 +49,16 @@ final class UserIconAccess implements IconAccess {
 	 * is.
 	 * <p>
 	 * The sender must still be an OpenCelium user of the current tenant: a session JWT outlives the deletion of its
-	 * OpenCelium user, and such a login must neither keep an icon nor read the icons of the others. The change of the
-	 * icon of another OpenCelium user is refused only for an OpenCelium user that exists, so that an unknown user ID
-	 * gives the same answer for a read and a change.
+	 * OpenCelium user, and such a login must neither keep an icon nor read the icons of the others. For a change, the
+	 * access control examines the sender first, so a deleted sender gets the same refusal for each path. For a read, a
+	 * deleted sender finds no subject. The change of the icon of another OpenCelium user is refused only for an
+	 * OpenCelium user that exists, so that an unknown user ID gives the same answer for a read and a change.
 	 */
 	@Override
 	public Optional<String> subjectOf(String userId, String id, IconOperation operation) {
+		if (operation == IconOperation.CHANGE) {
+			access.requireStoredSender(userId);
+		}
 		Optional<UserAccount> sender = users.findById(userId);
 		if (sender.isEmpty()) {
 			return Optional.empty();

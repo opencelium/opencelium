@@ -16,7 +16,8 @@ import io.opencelium.core.icon.image.IconImages;
  * The icons of the subjects of the current tenant for an OpenCelium user: the set, the read and the removal of the
  * icon of 1 subject. The feature of the kind of a subject gives the access rule ({@link IconAccess}), and this service
  * asks it before it reads 1 byte of an upload: a request without access gets the same answer whatever its body is. The
- * access rule can refuse a request with an access-denied exception, which leaves the service as it is.
+ * access rule can refuse a request with an access-denied exception, or with an authentication exception for a sender
+ * that was deleted after its login. Each of them leaves the service as it is.
  * <p>
  * The set keeps only the clean copy that {@link IconImages} makes, as 1 document for each subject. A refused upload
  * keeps nothing, so the old icon stays. The operations that an endpoint calls name the kind by its path segment, and an
@@ -56,6 +57,8 @@ final class IconService {
 	 * @param id     the ID of the subject in the path of the request
 	 * @param upload the body of the request, which the service reads only after the access rule allowed the request
 	 * @throws org.springframework.security.access.AccessDeniedException when the access of the OpenCelium user is too low
+	 * @throws org.springframework.security.core.AuthenticationException when the sender was deleted after its login and
+	 *                                                                   the access rule of the kind refuses it
 	 */
 	SetResult set(String userId, String kind, String id, IconUpload upload) {
 		Optional<String> documentId = documentIdOf(userId, kind, id, IconOperation.CHANGE);
@@ -93,6 +96,8 @@ final class IconService {
 	 * @return {@code true} when the subject exists for the OpenCelium user, with or without an icon; {@code false} when
 	 *         the kind is unknown or the subject does not exist or has no access for the OpenCelium user
 	 * @throws org.springframework.security.access.AccessDeniedException when the access of the OpenCelium user is too low
+	 * @throws org.springframework.security.core.AuthenticationException when the sender was deleted after its login and
+	 *                                                                   the access rule of the kind refuses it
 	 */
 	boolean remove(String userId, String kind, String id) {
 		Optional<String> documentId = documentIdOf(userId, kind, id, IconOperation.CHANGE);

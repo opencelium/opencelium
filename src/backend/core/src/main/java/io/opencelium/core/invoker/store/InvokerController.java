@@ -66,7 +66,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * the rules, and changes the result into a response. A session JWT is sufficient, except for the upload and the make:
  * they need the permission rule "member", which an OpenCelium user with the role {@code MEMBER} or the role
  * {@code ADMIN} passes. An OpenCelium user without a role gets the status code 403 and the error
- * {@code access-denied}, and core keeps no invoker. This includes an upload with the query parameter
+ * {@code access-denied}, and a sender that was deleted after its login gets the answer to a request without a valid
+ * token, the status code 401. In both cases core keeps no invoker. This includes an upload with the query parameter
  * {@code replace}, which can make an invoker.
  * <p>
  * The upload takes a multipart request with XML files or with 1 ZIP file of invoker files. Its response has 1 item for
@@ -170,7 +171,8 @@ class InvokerController {
 					+ " file. A file with errors is no error response: its item gives the errors. An upload that breaks"
 					+ " a limit keeps no invoker. A make is a request with the media type application/json and the JSON"
 					+ " form of 1 invoker. Core checks it and keeps the invoker with the OpenCelium user as its owner"
-					+ " and no ACL entries. The response is the JSON form of the new invoker with its key.",
+					+ " and no ACL entries. The response is the JSON form of the new invoker with its key. A sender"
+					+ " that was deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "For an upload: the invoker files, at most " + MultipartConfig.MAX_REQUEST_MB
 							+ " MB in all. For a make: the JSON form of the invoker. Core does not use the fields key,"

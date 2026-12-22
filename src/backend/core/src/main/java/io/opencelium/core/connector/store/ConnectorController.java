@@ -44,8 +44,9 @@ import io.opencelium.core.connector.shared.TestResultResponse;
  * The endpoints of the connectors of an OpenCelium user. Each endpoint makes 1 call of {@link ConnectorService}, which
  * holds the rules, and changes the result into a response. A session JWT is sufficient, except for the make: it needs
  * the permission rule "member", which an OpenCelium user with the role {@code MEMBER} or the role {@code ADMIN} passes.
- * An OpenCelium user without a role gets the status code 403 and the error {@code access-denied}, and core keeps no
- * connector and no secret.
+ * An OpenCelium user without a role gets the status code 403 and the error {@code access-denied}, and a sender that was
+ * deleted after its login gets the answer to a request without a valid token, the status code 401. In both cases core
+ * keeps no connector and no secret.
  * <p>
  * The read takes the connector key from the path and gives the status code 200, the read form of the connector, and
  * its revision number in the header {@code ETag}. A connector key that no connector has and the key of a connector
@@ -95,7 +96,8 @@ class ConnectorController {
 					+ " public values. The field proxy gives the proxy of the connector: inherit (the global proxy of"
 					+ " the tenant), own or none; a make without it gets inherit. Core keeps the proxy password in the"
 					+ " secret storage. The response is the read form of the new connector, with the revision number 1"
-					+ " in the header ETag. A request that breaks a rule keeps nothing.",
+					+ " in the header ETag. A request that breaks a rule keeps nothing. A sender that was deleted after"
+					+ " its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The connector: the name, the invoker key, the values of the items and the proxy."
 							+ " The body has no other field.",
