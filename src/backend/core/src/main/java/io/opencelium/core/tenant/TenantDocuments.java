@@ -25,6 +25,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.config.mongo.MongoClientFactory;
 import io.opencelium.core.config.mongo.MongoConnection;
 import io.opencelium.core.config.mongo.MongoConnectionResolver;
+import io.opencelium.core.config.mongo.StoredDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -315,21 +316,9 @@ public final class TenantDocuments {
 			return queries.getMappedSort(query.getSortObject(), entityOf(type));
 		}
 
-		/**
-		 * Makes the object of a document that the database gave. Nothing but the form of the stored document can stop
-		 * this step, so each exception of it means a damaged document.
-		 *
-		 * @throws MappingException when the document lacks fields or has fields of the wrong type
-		 */
+		/** @throws MappingException when the document lacks fields or has fields of the wrong type */
 		<T> T read(Class<T> type, Document document) {
-			try {
-				return template.getConverter().read(type, document);
-			}
-			catch (RuntimeException failure) {
-				// Not the text or the cause: they can quote each value of the document, for example a password hash.
-				throw new MappingException("A stored " + type.getSimpleName() + " is damaged: it lacks fields or has"
-						+ " fields of the wrong type (" + failure.getClass().getSimpleName() + ").");
-			}
+			return StoredDocuments.read(template.getConverter(), type, document);
 		}
 
 		private MongoPersistentEntity<?> entityOf(Class<?> type) {

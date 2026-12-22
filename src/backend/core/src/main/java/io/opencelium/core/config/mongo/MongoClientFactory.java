@@ -50,8 +50,8 @@ public final class MongoClientFactory implements AutoCloseable {
 	}
 
 	/**
-	 * The access of core to 1 database of the client. A duplicate-key error from it holds no stored value: the
-	 * server's text quotes the values of the unique index, for example a username or an email.
+	 * The access of core to 1 database of the client. The error of an operation that the server refuses holds no
+	 * stored value: the server's text can quote one, for example a username or an email.
 	 */
 	public static MongoDatabaseFactory databaseFactory(MongoClient client, String databaseName) {
 		var factory = new SimpleMongoClientDatabaseFactory(client, databaseName);

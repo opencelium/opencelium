@@ -2,11 +2,13 @@ package io.opencelium.core.secrets.keys;
 
 import java.util.Arrays;
 
+import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.config.mongo.StoredDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -73,8 +75,8 @@ public final class DekAccess {
 		if (!TenantId.SYSTEM.equals(owner)) {
 			return use(tenantDeks.ofVersion(owner, version), operation);
 		}
-		WrappedDek wrapped = mongo.findOne(Query.query(
-				where(TENANT_ID).is(owner.value()).and(WrappedDek.DEK_VERSION).is(version)), WrappedDek.class);
+		WrappedDek wrapped = storedWrapped(Query.query(
+				where(TENANT_ID).is(owner.value()).and(WrappedDek.DEK_VERSION).is(version)));
 		if (wrapped == null) {
 			throw new IllegalStateException(
 					"No data key of version " + version + " exists for the owner " + owner.value() + ".");
@@ -87,9 +89,15 @@ public final class DekAccess {
 	 * installation: the wrapped DEK of a tenant is read through the tenant-document access.
 	 */
 	WrappedDek newestSystemWrapped() {
-		return mongo.findOne(Query.query(where(TENANT_ID).is(TenantId.SYSTEM.value()))
+		return storedWrapped(Query.query(where(TENANT_ID).is(TenantId.SYSTEM.value()))
 			.with(Sort.by(Sort.Direction.DESC, WrappedDek.DEK_VERSION))
-			.limit(1), WrappedDek.class);
+			.limit(1));
+	}
+
+	/** The first wrapped DEK of the query, or {@code null} when no document matches. */
+	private WrappedDek storedWrapped(Query query) {
+		Document stored = mongo.findOne(query, Document.class, WrappedDek.COLLECTION);
+		return stored == null ? null : StoredDocuments.read(mongo.getConverter(), WrappedDek.class, stored);
 	}
 
 	private <T> T use(WrappedDek wrapped, DekUse<T> operation) {

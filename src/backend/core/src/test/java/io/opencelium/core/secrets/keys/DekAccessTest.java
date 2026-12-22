@@ -3,14 +3,18 @@ package io.opencelium.core.secrets.keys;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
+import org.bson.Document;
+import org.bson.types.Binary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -28,12 +32,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.util.Throwables.getStackTrace;
 
 /**
  * The DEK of an owner is available for 1 operation and is zeroed after it. The system DEK exists from the first start.
  * The DEK of the current tenant is made at its first use, and a use of a DEK version that does not exist stops the
  * operation; an owner that is not the current tenant stops it too. The steps of a tenant run through the tenant runner
- * for the self-host tenant; each test starts without a DEK of a tenant.
+ * for the self-host tenant; each test starts without a DEK of a tenant. A stored system DEK that lacks a field or has a
+ * field of the wrong type stops the operation with an exception that holds no stored value.
  */
 @MongoIntegrationTest
 class DekAccessTest {
@@ -169,6 +175,53 @@ class DekAccessTest {
 				.isThrownBy(() -> dekAccess.use(TENANT, (dekVersion, dek) -> dekVersion));
 
 		assertThat(wrappedDeksOfTheTenant()).as("the DEKs of the tenant").isEmpty();
+	}
+
+	/** Spring Data writes the bytes of a document that it cannot read as hexadecimal numbers. */
+	@Test
+	void useStopsWithoutTheCiphertextInTheExceptionWhenTheSystemDekLacksAField() {
+		Document stored = storedSystemDek();
+		String ciphertext = HexFormat.of().formatHex(stored.get("ciphertext", Binary.class).getData());
+
+		withTheChangedSystemDek(new Document("$unset", new Document(WrappedDek.DEK_VERSION, 1)),
+				() -> assertThatExceptionOfType(MappingException.class)
+					.isThrownBy(() -> dekAccess.use(TenantId.SYSTEM, (dekVersion, dek) -> dekVersion))
+					.withMessageContaining("WrappedDek")
+					.withNoCause()
+					.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(ciphertext)));
+	}
+
+	/** The DEK keeps its version, so that the use of the version finds it. */
+	@Test
+	void useOfAVersionStopsWithoutTheStoredValueInTheExceptionWhenAFieldOfTheSystemDekHasTheWrongType() {
+		String marker = "DekDamageMarker3Rt";
+
+		withTheChangedSystemDek(new Document("$set", new Document("createdAt", marker)),
+				() -> assertThatExceptionOfType(MappingException.class)
+					.isThrownBy(() -> dekAccess.use(TenantId.SYSTEM, 1, (dekVersion, dek) -> dekVersion))
+					.withMessageContaining("WrappedDek")
+					.withNoCause()
+					.satisfies(failure -> assertThat(getStackTrace(failure)).doesNotContain(marker)));
+	}
+
+	/** Puts the system DEK back after the step: the tests of this class share it. */
+	private void withTheChangedSystemDek(Document change, Runnable step) {
+		Document stored = storedSystemDek();
+		var byId = new Document("_id", stored.get("_id"));
+		assertThat(mongo.getCollection(WrappedDek.COLLECTION).updateOne(byId, change).getModifiedCount())
+			.as("the changed system DEK").isEqualTo(1L);
+		try {
+			step.run();
+		}
+		finally {
+			mongo.getCollection(WrappedDek.COLLECTION).replaceOne(byId, stored);
+		}
+	}
+
+	private Document storedSystemDek() {
+		return mongo.getCollection(WrappedDek.COLLECTION)
+			.find(new Document(TENANT_ID, TenantId.SYSTEM.value()))
+			.first();
 	}
 
 	private <T> T inTheTenant(Supplier<T> step) {

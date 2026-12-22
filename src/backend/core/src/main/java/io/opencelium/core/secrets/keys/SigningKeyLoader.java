@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
+import org.bson.Document;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
@@ -15,6 +16,7 @@ import org.springframework.data.mongodb.core.index.Index;
 import org.springframework.data.mongodb.core.query.Query;
 
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.config.mongo.StoredDocuments;
 
 /**
  * Puts the signing key of the installation into memory at the start, after the key canary. On a new installation it
@@ -159,8 +161,11 @@ final class SigningKeyLoader implements SmartInitializingSingleton, AutoCloseabl
 	}
 
 	private EncryptedSigningKey storedSigningKey() {
-		return mongo.findOne(new Query().with(Sort.by(Sort.Direction.DESC, EncryptedSigningKey.VERSION)).limit(1),
-				EncryptedSigningKey.class);
+		Document stored = mongo.findOne(
+				new Query().with(Sort.by(Sort.Direction.DESC, EncryptedSigningKey.VERSION)).limit(1), Document.class,
+				EncryptedSigningKey.COLLECTION);
+		return stored == null ? null
+				: StoredDocuments.read(mongo.getConverter(), EncryptedSigningKey.class, stored);
 	}
 
 	private EncryptedSigningKey newSigningKey(byte[] systemDek) {

@@ -3,6 +3,7 @@ package io.opencelium.core.secrets.keys;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.data.mapping.MappingException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
@@ -192,6 +194,21 @@ class SigningKeyLoaderTest {
 		assertThat(output.toString().substring(firstStartEnd)).contains("APPLICATION FAILED TO START")
 				.contains("is damaged: its iv is not 12 bytes").contains("'" + EncryptedSigningKey.COLLECTION + "'");
 		assertThat(signingKeys()).hasSize(1);
+	}
+
+	/** Spring Data writes the bytes of a document that it cannot read as hexadecimal numbers. */
+	@Test
+	void startStopsWithoutTheCiphertextInTheLogWhenTheStoredSigningKeyLacksItsVersion(CapturedOutput output) {
+		start().close();
+		String ciphertext = HexFormat.of().formatHex(signingKeys().getFirst().ciphertext());
+		mongo.getCollection(EncryptedSigningKey.COLLECTION)
+				.updateOne(new Document(), new Document("$unset", new Document(EncryptedSigningKey.VERSION, 1)));
+		int firstStartEnd = output.toString().length();
+
+		assertThatExceptionOfType(MappingException.class).isThrownBy(this::start);
+
+		assertThat(output.toString().substring(firstStartEnd))
+				.contains("A stored EncryptedSigningKey is damaged").doesNotContain(ciphertext);
 	}
 
 	@Test

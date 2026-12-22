@@ -3,12 +3,14 @@ package io.opencelium.core.secrets;
 import java.time.Clock;
 import java.util.UUID;
 
+import org.bson.Document;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.config.mongo.StoredDocuments;
 import io.opencelium.core.secrets.keys.DekAccess;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -70,10 +72,11 @@ final class MongoSecretStorage implements SecretProvider {
 		if (!isInstallation(reference.owner())) {
 			return tenantSecrets.read(reference);
 		}
-		SecretDocument document = mongo.findOne(of(reference), SecretDocument.class);
-		if (document == null) {
+		Document stored = mongo.findOne(of(reference), Document.class, SecretDocument.COLLECTION);
+		if (stored == null) {
 			throw new IllegalStateException("The secret " + reference + " does not exist.");
 		}
+		SecretDocument document = StoredDocuments.read(mongo.getConverter(), SecretDocument.class, stored);
 		return dekAccess.use(reference.owner(), document.dekVersion(), (dekVersion, dek) -> cipher.decrypt(dek, document));
 	}
 
