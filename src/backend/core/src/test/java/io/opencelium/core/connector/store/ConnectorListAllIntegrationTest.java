@@ -34,6 +34,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StoredConnectors;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.store.UserDocument;
 
@@ -47,7 +48,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The list {@code GET /api/connectors?all=true} gives the tenant admin each connector of the tenant, of each owner and
  * also without an ACL entry, each entry with exactly the fields of a list entry: the username of its owner in
  * {@code owner}, {@code admin} in {@code access}, and {@code not-tested} in {@code test} for a connector without a
- * test. Another OpenCelium user gets the status code 403 with {@code access-denied}, also with its own connectors and
+ * test. The entry of a connector whose owner does not exist any more has {@code null} in {@code owner}. Another
+ * OpenCelium user gets the status code 403 with {@code access-denied}, also with its own connectors and
  * with an ACL entry {@code admin} on a connector of another owner. Without {@code all=true}, the list of the tenant
  * admin has its own connectors and the connectors that are shared with it, each with {@code admin}, also a connector
  * with an ACL entry {@code view} for it.
@@ -126,6 +128,19 @@ class ConnectorListAllIntegrationTest {
 
 		assertEntries("the list with all=true of the tenant admin", list, own, sharedWithTheAdmin, unshared,
 				sharedWithEachUser);
+	}
+
+	/** The connector {@code Desk Lab} has an owner that no OpenCelium user has; the owner of {@code Desk Prod} exists. */
+	@Test
+	void listWithAllTrueGivesNullInOwnerOfTheConnectorWhenItsOwnerDoesNotExistAnyMore() throws JSONException {
+		Owner admin = theTenantAdmin();
+		Listed withAMissingOwner = make(anOwner(), "Desk Lab");
+		Listed prod = make(anOwner(), "Desk Prod");
+		StoredConnectors.setMissingOwner(mongo, withAMissingOwner.key());
+
+		MvcTestResult list = ConnectorRequests.listWithQuery(mvc, admin.sessionJwt(), ConnectorRequests.ALL_QUERY);
+
+		assertEntries("the list with all=true of the tenant admin", list, withAMissingOwner.withoutOwner(), prod);
 	}
 
 	/**
@@ -267,9 +282,14 @@ class ConnectorListAllIntegrationTest {
 	 * @param key     the connector key
 	 * @param name    the connector name
 	 * @param invoker the invoker key
-	 * @param owner   the username of the owner
+	 * @param owner   the username of the owner, or {@code null} when the owner does not exist any more
 	 */
 	private record Listed(String key, String name, String invoker, String owner) {
+
+		/** The same entry for a connector whose owner does not exist any more. */
+		Listed withoutOwner() {
+			return new Listed(key, name, invoker, null);
+		}
 
 	}
 

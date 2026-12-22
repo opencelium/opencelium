@@ -18,7 +18,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param timeoutSeconds      the time limit of 1 request to the external system, in seconds
  * @param tlsCertificateCheck {@code false} when the connector does not check the TLS certificate
  * @param proxy               the proxy of the connector, with {@code ****} in place of a kept proxy password
- * @param owner               the username of the owner
+ * @param owner               the username of the owner, or {@code null} when the owner does not exist any more
  * @param values              each stored value by item name, with {@code ****} for a protected item
  * @param missing             the name of each required item without a value
  * @param addresses           the accepted addresses of the connector, each as {@code scheme://host:port}
@@ -38,7 +38,8 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The proxy of the connector: the mode, and for the mode own the proxy URL, the proxy"
 				+ " username and **** in place of a kept proxy password. A connector without a proxy of its own has"
 				+ " the mode inherit.") ProxyResponse proxy,
-		@Schema(description = "The username of the owner.") String owner,
+		@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
+		String owner,
 		@Schema(description = "The stored value of each public or protected item of the invoker, by item name. The"
 				+ " value of a protected item is ****.") Map<String, String> values,
 		@Schema(description = "The name of each required item of the invoker without a value; empty when each"

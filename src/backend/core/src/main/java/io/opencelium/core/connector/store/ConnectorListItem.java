@@ -13,7 +13,8 @@ import io.opencelium.core.connector.shared.TestResult;
  * @param name        the connector name
  * @param description the description, or {@code null} when the connector has none
  * @param invoker     the invoker key
- * @param owner       the current username of the owner of the connector
+ * @param owner       the current username of the owner of the connector, or {@code null} when no user of the current
+ *                    tenant has the ID of the owner
  * @param access      the access level of the OpenCelium user who lists, as a text in lower case, for example
  *                    {@code view}; the owner has {@code admin}
  * @param test        the result of the last test of the connector, while the connector and its invoker are as they
@@ -25,7 +26,7 @@ record ConnectorListItem(String key, String name, String description, String inv
 
 	/**
 	 * @param summary  the connector in the list
-	 * @param username the current username of the owner of the connector
+	 * @param username the current username of the owner of the connector, or {@code null} when it is not known
 	 * @param level    the access level of the OpenCelium user who lists on the connector
 	 * @param test     the result of the last test that the list shows
 	 */

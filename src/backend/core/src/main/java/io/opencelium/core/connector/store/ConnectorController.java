@@ -234,7 +234,7 @@ class ConnectorController {
 	 * @param name        the connector name
 	 * @param description the description, or {@code null}
 	 * @param invoker     the invoker key
-	 * @param owner       the username of the owner
+	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
 	 * @param access      the access level of the OpenCelium user who lists
 	 * @param test        the result of the last test of the connector
 	 */
@@ -245,7 +245,8 @@ class ConnectorController {
 			@Schema(description = "The connector name.") String name,
 			@Schema(description = "The description of the connector, or null.") String description,
 			@Schema(description = "The invoker key.") String invoker,
-			@Schema(description = "The username of the owner.") String owner,
+			@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
+			String owner,
 			@Schema(description = "The access level of the OpenCelium user who lists: view, execute, edit, delete or"
 					+ " admin.") String access,
 			@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"

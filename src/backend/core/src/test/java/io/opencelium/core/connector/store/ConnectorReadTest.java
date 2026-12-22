@@ -38,6 +38,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.StoredConnectors;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.user.store.UserDocument;
 
@@ -53,7 +54,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * for a connector without a test, and the connector session in {@code session}: the status {@code none} with
  * {@code null} as {@code expiresAt} for a connector without a kept value. The value is {@code ****} when the secret
  * storage holds it or when the invoker marks its item as protected, and no read holds a protected value. The header
- * {@code ETag} gives the revision number of the connector as a strong entity tag.
+ * {@code ETag} gives the revision number of the connector as a strong entity tag. The field {@code owner} is
+ * {@code null} when the owner does not exist any more.
  * <p>
  * The read follows the items that the invoker has at the time of the read, also when the owner of the connector no
  * longer has an access level on the invoker. Without an ACL entry, each other OpenCelium user gets the status code 404
@@ -405,6 +407,22 @@ class ConnectorReadTest {
 				""".formatted(key, owner.invokerKey(), owner.username()), LoginRequests.bodyOf(read),
 				JSONCompareMode.STRICT);
 		assertThat(LoginRequests.bodyOf(read)).as("the body of the read").doesNotContain(apiKey);
+	}
+
+	@Test
+	void readGivesNullInOwnerAndEachOtherFieldWhenTheOwnerDoesNotExistAnyMore() throws JSONException {
+		Owner owner = anOwnerWithTheConnectorInvoker();
+		String key = make(owner, owner.invokerKey(), Map.of("apiKey", secretValue()));
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		ObjectNode expected = InvokerChanges.jsonOf(LoginRequests.bodyOf(ConnectorRequests.read(mvc, admin, key)));
+		expected.putNull("owner");
+		StoredConnectors.setMissingOwner(mongo, key);
+
+		MvcTestResult read = ConnectorRequests.read(mvc, admin, key);
+
+		assertThat(read).as("the read of the tenant admin").hasStatusOk();
+		assertThat(read.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly("\"1\"");
+		JSONAssert.assertEquals(expected.toString(), LoginRequests.bodyOf(read), JSONCompareMode.STRICT);
 	}
 
 	/**

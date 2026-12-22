@@ -202,6 +202,9 @@ public final class ConnectorService implements SharedResource {
 
 	private static final Base64.Encoder KEY_FORM = Base64.getUrlEncoder().withoutPadding();
 
+	/** In a log line for the owner of a connector when the tenant has no such OpenCelium user any more. */
+	private static final String GONE_USERNAME = "(no longer a user)";
+
 	private final InvokerItems invokerItems;
 
 	private final ConnectorValues values;
@@ -276,8 +279,7 @@ public final class ConnectorService implements SharedResource {
 	 * @param key    the connector key
 	 * @return the read form with the revision number; nothing when no connector of the current tenant has the key and
 	 *         when the reader has no access level on it, so that the caller cannot tell the 2 cases apart
-	 * @throws IllegalStateException when a stored ACL entry of the connector is unreadable, or its owner is no user of
-	 *                               the current tenant
+	 * @throws IllegalStateException when a stored ACL entry of the connector is unreadable
 	 */
 	Optional<ConnectorView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader.userId(), key, AccessLevel.VIEW).map(this::viewOf);
@@ -294,8 +296,7 @@ public final class ConnectorService implements SharedResource {
 	 *         when the sender has no access level on it, so that the caller cannot tell the 2 cases apart
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
 	 *                                       {@link AccessLevel#EDIT}
-	 * @throws IllegalStateException         when a stored ACL entry of the connector is unreadable, or its owner is no
-	 *                                       user of the current tenant
+	 * @throws IllegalStateException         when a stored ACL entry of the connector is unreadable
 	 */
 	public Optional<ConnectorView> readForChange(UserPrincipal sender, String key) {
 		return findWithLevel(sender.userId(), key, AccessLevel.EDIT).map(this::viewOf);
@@ -608,14 +609,14 @@ public final class ConnectorService implements SharedResource {
 	 * {@link #listAll}. The order is the order of the connector names, not case-sensitive, and then the order of the
 	 * usernames of the owners for connector names that differ only in upper case and lower case. The list reads the
 	 * fields of a list entry of each connector, not its values, and the usernames of the owners with 1 query, so that
-	 * each username is the current one. Each entry has the access level that the access control gives the OpenCelium
-	 * user, and a connector without an access level is no entry, so that the list never shows a connector that a read
-	 * refuses.
+	 * each username is the current one. A connector whose owner is no user of the current tenant is an entry without a
+	 * username, after the entries with a username and the same name. Each entry has the access level that the access
+	 * control gives the OpenCelium user, and a connector without an access level is no entry, so that the list never
+	 * shows a connector that a read refuses.
 	 *
 	 * @param reader the OpenCelium user who lists
 	 * @return the entries of the list; empty when the OpenCelium user has no connector
-	 * @throws IllegalStateException when a stored ACL entry of a connector of the list is unreadable, or the owner of
-	 *                               a connector of the list is no user of the current tenant
+	 * @throws IllegalStateException when a stored ACL entry of a connector of the list is unreadable
 	 */
 	List<ConnectorListItem> list(UserPrincipal reader) {
 		return itemsOf(reader, connectors.findListedSummariesOrderedByNameKey(reader.userId()));
@@ -630,8 +631,7 @@ public final class ConnectorService implements SharedResource {
 	 *
 	 * @param reader the tenant admin who lists
 	 * @return the entries for the connectors of the current tenant; empty when the tenant has none
-	 * @throws IllegalStateException when a stored ACL entry of a connector of the tenant is unreadable, or the owner of
-	 *                               a connector of the tenant is no user of the current tenant
+	 * @throws IllegalStateException when a stored ACL entry of a connector of the tenant is unreadable
 	 */
 	List<ConnectorListItem> listAll(UserPrincipal reader) {
 		return itemsOf(reader, connectors.findSummariesOrderedByNameKey());
@@ -641,7 +641,7 @@ public final class ConnectorService implements SharedResource {
 	 * The entries of a list from the summaries, which the database gives in the order of the name keys: the usernames of
 	 * the owners with 1 query, and the access level of the reader on each connector from the access control. A summary
 	 * without an access level for the reader gives no entry. Entries with 1 name key are in the order of the usernames
-	 * of their owners.
+	 * of their owners. The entries without a username come last, in the order of the connector keys.
 	 */
 	private List<ConnectorListItem> itemsOf(UserPrincipal reader, List<ConnectorSummary> summaries) {
 		if (summaries.isEmpty()) {
@@ -655,7 +655,7 @@ public final class ConnectorService implements SharedResource {
 		Map<String, List<ConnectorListItem>> byNameKey = new LinkedHashMap<>();
 		for (ConnectorSummary summary : summaries) {
 			access.levelOf(reader.userId(), summary.rule()).ifPresent(level -> {
-				String username = ownerUsername(usernames, summary.rule().owner());
+				String username = usernames.get(summary.rule().owner());
 				TestResult shown = shownTest(summary.test(), summary.testedInvokerRevision(),
 						invokerRevisions.get(summary.invoker()));
 				byNameKey.computeIfAbsent(summary.nameKey(), nameKey -> new ArrayList<>())
@@ -664,7 +664,10 @@ public final class ConnectorService implements SharedResource {
 		}
 		return byNameKey.values()
 			.stream()
-			.flatMap(sameNameKey -> sameNameKey.stream().sorted(Comparator.comparing(ConnectorListItem::owner)))
+			.flatMap(sameNameKey -> sameNameKey.stream()
+				.sorted(Comparator.comparing(ConnectorListItem::owner,
+						Comparator.nullsLast(Comparator.<String>naturalOrder()))
+					.thenComparing(ConnectorListItem::key)))
 			.toList();
 	}
 
@@ -685,7 +688,7 @@ public final class ConnectorService implements SharedResource {
 	 * stay as they are.
 	 */
 	private ConnectorView viewOf(ConnectorDocument stored) {
-		String username = ownerUsername(users.usernamesOf(Set.of(stored.owner())), stored.owner());
+		String username = users.usernamesOf(Set.of(stored.owner())).get(stored.owner());
 		StoredValues storedValues = storedValuesOf(stored);
 		ShownValues shown = values.show(invokerItems.itemsForConnectorRead(stored.invoker()), storedValues.texts(),
 				storedValues.secretItems());
@@ -796,19 +799,6 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	/**
-	 * @param usernames the usernames by user ID
-	 * @param ownerId   the ID of the owner of a stored connector
-	 * @throws IllegalStateException when no user of the current tenant has the ID; the text names no stored value
-	 */
-	private static String ownerUsername(Map<String, String> usernames, String ownerId) {
-		String username = usernames.get(ownerId);
-		if (username == null) {
-			throw new IllegalStateException("The owner of the connector is no user of the current tenant.");
-		}
-		return username;
-	}
-
-	/**
 	 * Writes the new secrets, then the connector, and then deletes the old secrets that the connector no longer names.
 	 * The usernames are read before the first write, so a failure of the lookup leaves nothing behind.
 	 *
@@ -817,7 +807,7 @@ public final class ConnectorService implements SharedResource {
 	private ValuesChangeResult writeChange(UserPrincipal sender, ConnectorDocument stored, InvokerParts invoker,
 			ValueChange.Accepted accepted, boolean tlsCertificateCheck, boolean tlsTurnedOff, ProxyChange proxy) {
 		Map<String, String> usernames = users.usernamesOf(Set.copyOf(List.of(stored.owner(), sender.userId())));
-		String ownerUsername = ownerUsername(usernames, stored.owner());
+		String ownerUsername = usernames.get(stored.owner());
 		String senderUsername = usernames.get(sender.userId());
 		if (tlsTurnedOff && senderUsername == null) {
 			throw new IllegalStateException("The sender of the change is no user of the current tenant.");
@@ -860,7 +850,8 @@ public final class ConnectorService implements SharedResource {
 		if (tlsTurnedOff) {
 			log.warn("The OpenCelium user " + TerminalText.printable(senderUsername)
 					+ " turned off the TLS certificate check of the connector " + stored.id() + " with the name \""
-					+ quotable(stored.name()) + "\" of the OpenCelium user " + TerminalText.printable(ownerUsername)
+					+ quotable(stored.name()) + "\" of the OpenCelium user "
+					+ (ownerUsername == null ? GONE_USERNAME : TerminalText.printable(ownerUsername))
 					+ ": it does not check the TLS certificate of the external system now.");
 		}
 		List<String> replaced = replacedSecrets(stored, secretIdsByItem, accepted.keptSecrets(), changedProxy);
