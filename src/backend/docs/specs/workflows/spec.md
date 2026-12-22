@@ -130,7 +130,8 @@ Core keeps the nodes and the order as built, and adds no default value.
   { "alias": "createCI_1", "path": "/draft/nodes/createCI_1/connector", "code": "...", "message": "..." } ] }
 ```
 
-- A response has 100 errors or less and 100 warnings or less.
+- A response has 100 errors or less and 100 warnings or less. It has fewer when their paths have more than 1,000,000 characters together.
+- A body with another media type than JSON gets 415.
 - A make gets 201 and a change gets 200, with the read form and the header `ETag`.
 - A read gives `key`, `name`, `description`, `owner`, `draft` and the `warnings` for the sender at that time. The list follows the connector list (connectors spec), without `invoker`.
 - The check endpoint takes the body of a make and gives `errors` and `warnings`. With a `key`, it compares the nodes with that workflow.
@@ -202,3 +203,4 @@ Error 5 closes a part of the open decision "Credential safety of the raw request
 
 ## Open questions
 1. How does a `request` node get a credential? Assumption until the answer comes: only through a reference (assumption).
+2. Which values can the `method` of a node have? Assumption until the answer comes: each text (assumption).

@@ -3,6 +3,8 @@ package io.opencelium.core.workflow.rules;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -315,6 +317,23 @@ class NodeRulesTest {
 			.allMatch(error -> error.code().equals("missing-field"));
 	}
 
+	/**
+	 * Each JSON Pointer repeats the long key around the errors, so without a limit a body of a few MB gives a response
+	 * that is many times larger. The first error is always in the result.
+	 */
+	@Test
+	void examineGivesFewerErrorsWhenTheirPathsAreVeryLong() {
+		String longKey = "k".repeat(40_000);
+		String unknownMarkers = IntStream.range(0, 100)
+			.mapToObj(i -> "\"$oc_" + i + "\": 1")
+			.collect(Collectors.joining(", ", "{ ", " }"));
+
+		List<Found> errors = errorsOfNode(requestWithBody("{ \"" + longKey + "\": " + unknownMarkers + " }"));
+
+		assertThat(errors).hasSizeBetween(1, 99).allMatch(error -> error.code().equals("unknown-marker"));
+		assertThat(errors.stream().mapToInt(error -> error.path().length()).sum()).isLessThan(1_100_000);
+	}
+
 	/** An object with only the key {@code $oc_expr} and a text is an expression at each depth of a request. */
 	@Test
 	void examineGivesNoErrorWhenARequestHasExpressions() {
@@ -479,9 +498,10 @@ class NodeRulesTest {
 			/draft       | { "name": "A", "draft": null }
 			/draft/nodes | { "name": "A", "draft": { "nodes": null, "order": [] } }
 			/draft/order | { "name": "A", "draft": { "nodes": { "a": { "type": "if", "condition": "true" } }, "order": null } }
+			/draft/layout | { "name": "A", "draft": { "nodes": { "a": { "type": "if", "condition": "true" } }, "order": [ { "alias": "a", "then": [], "else": [] } ], "layout": null } }
 			""")
-	void examineGivesOneErrorAtTheFieldWhenAFieldOfTheWorkflowIsNull(String path, String workflow) {
-		assertThat(errorsOf(workflow)).singleElement().returns(path, Found::path);
+	void examineGivesWrongTypeWhenAFieldOfTheWorkflowIsNull(String path, String workflow) {
+		assertThat(errorsOf(workflow)).containsExactly(new Found(null, path, "wrong-type"));
 	}
 
 	/**

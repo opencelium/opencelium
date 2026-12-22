@@ -6,14 +6,7 @@ A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
 ## Task 1: feat(core): check the nodes of a workflow without a save
-- **Criteria:** WFL-02 (the test of the check endpoint; the save is in task 3)
-- **Read:** plan: Modules and packages, decisions 1, 5, Interfaces and contracts, Risks; architecture: 3.2, 6.1, decisions 19, 23, 43, 61, 62
-- **Function:** The check endpoint examines the fields of each node and the limits of a draft. It names each error of 1 request, and core keeps nothing.
-- **Tests:** WorkflowBodyTest (unit, `core.workflow.shared`); NodeRulesTest (unit, `core.workflow.rules`); WorkflowCheckIntegrationTest (full application, `core.workflow.check`)
-- **Hand test:** 1. Log in and keep the session JWT. 2. Send the example of the spec to `POST /api/workflows/check`; expect no error. 3. Remove `url` from a node and add an unknown field to another node; send it again. 4. Expect 200 with 2 errors, each with its alias and its path. 5. Write 1 alias 2 times in `nodes`; expect 400.
-- **Size:** approximately 900 lines; above 700 lines, the reviewer decides. The model, the JSON reader, the errors and the rules have no use without the check endpoint.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WFL-02. **Status:** done
 
 ## Task 2: feat(core): check the order of a workflow
 - **Criteria:** WFL-04

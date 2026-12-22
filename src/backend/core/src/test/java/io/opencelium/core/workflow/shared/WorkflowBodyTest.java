@@ -99,6 +99,24 @@ class WorkflowBodyTest {
 		assertThat(WorkflowBody.parse(body.getBytes(UTF_8))).isEmpty();
 	}
 
+	/** The parser refuses a body that costs much time or memory: 501 levels, a very long key and a very long number. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("bodiesAboveALimitOfTheParser")
+	void parseGivesNothingWhenTheBodyIsAboveALimitOfTheParser(String limit, String body) {
+		assertThat(WorkflowBody.parse(body.getBytes(UTF_8))).isEmpty();
+	}
+
+	static Stream<Arguments> bodiesAboveALimitOfTheParser() {
+		return Stream.of(arguments("501 levels", "{ \"a\": " + "[".repeat(500) + "]".repeat(500) + " }"),
+				arguments("a key of 60,000 characters", "{ \"" + "k".repeat(60_000) + "\": 1 }"),
+				arguments("a number of 1,001 characters", "{ \"a\": " + "1".repeat(1_001) + " }"));
+	}
+
+	@Test
+	void parseGivesTheBodyWhenItHas500Levels() {
+		assertThat(fieldsOf("{ \"a\": " + "[".repeat(499) + "]".repeat(499) + " }")).containsOnlyKeys("a");
+	}
+
 	@Test
 	void toStringShowsNoValueWhenTheBodyHasValues() {
 		String header = "Key-" + UUID.randomUUID();

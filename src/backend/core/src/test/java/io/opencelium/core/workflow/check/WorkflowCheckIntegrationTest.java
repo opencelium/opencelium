@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -20,12 +21,14 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -46,7 +49,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * sufficient, also without a role.
  * <p>
  * A body that is not 1 JSON object, and a body with a key that occurs 2 times in 1 object, get the status code 400. A
- * body larger than 5 MB, where 1 MB is 1,048,576 bytes, gets 413. No log line and no response holds a value of a node.
+ * body larger than 5 MB, where 1 MB is 1,048,576 bytes, gets 413, and another media type than JSON gets 415. No log line and no response holds a value of a node.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -108,6 +111,31 @@ class WorkflowCheckIntegrationTest {
 			.allSatisfy(message -> assertThat(message).isNotBlank())
 			.doesNotHaveDuplicates();
 		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	@Test
+	void checkGivesAnErrorWithoutAnAliasWhenTheErrorIsOutsideTheNodes() {
+		ObjectNode workflow = WorkflowFixture.withNode("parallel_1", "{ \"type\": \"parallel\" }");
+		workflow.remove("name");
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).singleElement(InstanceOfAssertFactories.map(String.class, Object.class))
+			.containsOnlyKeys("path", "code", "message")
+			.containsEntry("path", "/name")
+			.containsEntry("code", "missing-field");
+	}
+
+	/** A media type with a character set is also JSON. */
+	@Test
+	void checkGivesStatus415WhenTheMediaTypeIsNotJson() {
+		String sessionJwt = sessionJwtOfAMember();
+		String body = WorkflowFixture.withNode("parallel_1", "{ \"type\": \"parallel\" }").toString();
+
+		LoginRequests.assertProblem(checkWithMediaType(sessionJwt, "text/plain", body),
+				HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
+		assertThat(checkWithMediaType(sessionJwt, "application/json;charset=UTF-8", body)).hasStatusOk();
 	}
 
 	@Test
@@ -214,6 +242,11 @@ class WorkflowCheckIntegrationTest {
 
 	private String sessionJwtOfAMember() {
 		return LoginRequests.logInANewUser(mvc, tenantRunner, documents).sessionJwt();
+	}
+
+	private MvcTestResult checkWithMediaType(String sessionJwt, String mediaType, String body) {
+		return mvc.post().uri(WorkflowRequests.CHECK_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body).exchange();
 	}
 
 	private static List<Map<String, Object>> errorsOf(MvcTestResult check) {

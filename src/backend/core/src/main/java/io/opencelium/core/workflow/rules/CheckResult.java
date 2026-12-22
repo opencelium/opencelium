@@ -10,4 +10,9 @@ import java.util.List;
  */
 public record CheckResult(List<Finding> errors, List<Finding> warnings) {
 
+	public CheckResult {
+		errors = List.copyOf(errors);
+		warnings = List.copyOf(warnings);
+	}
+
 }
