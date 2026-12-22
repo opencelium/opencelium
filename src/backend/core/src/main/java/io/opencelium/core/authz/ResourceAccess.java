@@ -45,18 +45,24 @@ public final class ResourceAccess {
 
 	private final TenantAdmin tenantAdmin;
 
+	private final StoredTenantAdmin storedTenantAdmin;
+
 	private final DeploymentMode deploymentMode;
 
 	private final StoredSenders senders;
 
 	/**
-	 * @param tenantAdmin the rule "tenant admin", which gives the OpenCelium user of the current request the access level
-	 *                    admin on each resource of the tenant
-	 * @param properties  the deployment mode of the installation
-	 * @param senders     the stored senders of the current tenant, which hold no deleted OpenCelium user
+	 * @param tenantAdmin       the rule "tenant admin", which gives the OpenCelium user of the current request the
+	 *                          access level admin on each resource of the tenant
+	 * @param storedTenantAdmin the rule "tenant admin" with the stored sender, for an operation that needs the access
+	 *                          level admin
+	 * @param properties        the deployment mode of the installation
+	 * @param senders           the stored senders of the current tenant, which hold no deleted OpenCelium user
 	 */
-	ResourceAccess(TenantAdmin tenantAdmin, OpenCeliumProperties properties, StoredSenders senders) {
+	ResourceAccess(TenantAdmin tenantAdmin, StoredTenantAdmin storedTenantAdmin, OpenCeliumProperties properties,
+			StoredSenders senders) {
 		this.tenantAdmin = tenantAdmin;
+		this.storedTenantAdmin = storedTenantAdmin;
 		this.deploymentMode = properties.deploymentMode();
 		this.senders = senders;
 	}
