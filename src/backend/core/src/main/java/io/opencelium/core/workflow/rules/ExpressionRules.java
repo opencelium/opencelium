@@ -3,7 +3,8 @@ package io.opencelium.core.workflow.rules;
 /**
  * The rules of the expressions in the request of a node. An expression is an object with only the key
  * {@value #EXPRESSION} and a text. Each other key that starts with {@value #MARKER_START} is an error, so that a new
- * marker never gets a second meaning in a stored workflow. The rules do not read the text of an expression.
+ * marker never gets a second meaning in a stored workflow. The rules do not read the text of an expression, and the
+ * limits of the draft examine its characters, as those of each other text of a request.
  */
 final class ExpressionRules {
 
@@ -27,7 +28,7 @@ final class ExpressionRules {
 		boolean isExpression = value.has(EXPRESSION);
 		value.children().forEach(child -> {
 			if (EXPRESSION.equals(child.step())) {
-				ValueRules.anyText(child, errors);
+				ValueRules.textType(child, errors);
 			}
 			else if (child.step() instanceof String key && key.startsWith(MARKER_START)) {
 				errors.add(child, CheckCode.UNKNOWN_MARKER);

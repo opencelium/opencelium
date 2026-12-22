@@ -20,6 +20,7 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -38,6 +39,12 @@ class NodeRulesTest {
 
 	/** A text of 34 digits, the largest number of digits. */
 	private static final String DIGITS_34 = "1234567890123456789012345678901234";
+
+	/**
+	 * The JSON escape of the first half of a surrogate pair. UTF-8 has no form for the character itself, so a test puts
+	 * the escape into the JSON text of a workflow, and never into its JSON tree.
+	 */
+	private static final String HALF_OF_A_PAIR = "\\ud83d";
 
 	@Test
 	void examineGivesNoErrorWhenTheWorkflowHasEachNodeType() {
@@ -165,7 +172,8 @@ class NodeRulesTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "{ \"text\": \"a\" }", "[ \"a\", 1 ]", "\"a\"", "1.50", "true", "null" })
+	@ValueSource(strings = { "{ \"text\": \"a\" }", "[ \"a\", 1 ]", "\"a\"", "1.50", "true", "null",
+			"{ \"\\ud83d\\ude00\": \"\\ud83d\\ude00\" }" })
 	void examineGivesNoErrorWhenTheBodyOfARequestIsAnyJsonValue(String body) {
 		assertThat(errorsOfNode(requestWithBody(body))).isEmpty();
 	}
@@ -411,7 +419,8 @@ class NodeRulesTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { DIGITS_34, "-" + DIGITS_34, "1.234567890123456789012345678901234", "1E+6111", "0", "1.50" })
+	@ValueSource(strings = { DIGITS_34, "-" + DIGITS_34, "1.234567890123456789012345678901234", "1E+6111",
+			"1E-6176", "0", "1.50" })
 	void examineGivesNoErrorWhenANumberHas34DigitsOrLess(String number) {
 		assertThat(errorsOfNode(requestWithBody("{ \"count\": " + number + " }"))).isEmpty();
 	}
@@ -423,6 +432,17 @@ class NodeRulesTest {
 	void examineGivesOutsideLimitsWhenTheDatabaseCannotKeepANumber(String number) {
 		assertThat(errorsOfNode(requestWithBody("{ \"list\": [ 1, " + number + " ] }")))
 			.containsExactly(new Found(ALIAS, NODE + "/request/body/list/1", "outside-limits"));
+	}
+
+	/**
+	 * Each number has 1 or 2 digits, and the database does not refuse it. It only adds or removes zeros at the end, or
+	 * it gives a zero another exponent, so a read would not give the number of the body.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "1E+6144", "1E+6112", "1.0E-6176", "0E+7000" })
+	void examineGivesOutsideLimitsWhenTheDatabaseChangesTheDigitsOrTheExponentOfANumber(String number) {
+		assertThat(errorsOf(WorkflowFixture.withRequestBody("{ \"list\": [ 1, " + number + " ] }")))
+			.containsExactly(new Found("request_1", "/draft/nodes/request_1/request/body/list/1", "outside-limits"));
 	}
 
 	@Test
@@ -446,6 +466,62 @@ class NodeRulesTest {
 	@Test
 	void examineGivesNoErrorWhenATextOfABodyHoldsTheCharacterNul() {
 		assertThat(errorsOfNode(requestWithBody("{ \"text\": \"a\\u0000b\" }"))).isEmpty();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("nodesWithHalfOfASurrogatePair")
+	void examineGivesInvalidValueWhenATextOfANodeHasHalfOfASurrogatePair(String place, String node) {
+		String workflow = WorkflowFixture.withNode(ALIAS, node).toString().replace("HALF", HALF_OF_A_PAIR);
+
+		assertThat(errorsOf(workflow)).containsExactly(new Found(ALIAS, NODE + place, "invalid-value"));
+	}
+
+	static Stream<Arguments> nodesWithHalfOfASurrogatePair() {
+		return Stream.of(arguments("/name", request(", \"name\": \"Send HALF\"")),
+				arguments("/url", nodeWithUrl("request", "https://api.example.com/HALF")),
+				arguments("/contentType", request(", \"contentType\": \"text/HALF\"")),
+				arguments("/condition", "{ \"type\": \"if\", \"condition\": \"1 == 'HALF'\" }"),
+				arguments("/items", "{ \"type\": \"loop\", \"items\": \"['HALF']\" }"),
+				arguments("/request/query/state", request(", \"request\": { \"query\": { \"state\": \"HALF\" } }")),
+				arguments("/request/header/X-Trace",
+						request(", \"request\": { \"header\": { \"X-Trace\": \"HALF\" } }")),
+				arguments("/request/body", requestWithBody("\"HALF\"")),
+				arguments("/request/body/list/1", requestWithBody("{ \"list\": [ \"a\", \"HALF\" ] }")),
+				arguments("/request/body/note/$oc_expr",
+						requestWithBody("{ \"note\": { \"$oc_expr\": \"'HALF'\" } }")));
+	}
+
+	/** Only a first half with the second half directly after it is a character. A text with 2 halves has 1 error. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\\ud83d", "\\ude00", "\\ud83db", "\\ude00\\ud83d" })
+	void examineGivesInvalidValueWhenTheHalvesOfASurrogatePairAreNoCharacter(String text) {
+		assertThat(errorsOf(WorkflowFixture.withRequestBody("{ \"text\": \"a" + text + "\" }")))
+			.containsExactly(new Found("request_1", "/draft/nodes/request_1/request/body/text", "invalid-value"));
+	}
+
+	@Test
+	void examineGivesInvalidValueWhenATextOfTheLayoutHasHalfOfASurrogatePair() {
+		String workflow = WorkflowFixture.withEachNodeType()
+			.toString()
+			.replace("\"x\":80", "\"notes\":[\"" + HALF_OF_A_PAIR + "\"]");
+
+		assertThat(errorsOf(workflow)).singleElement()
+			.returns("/draft/layout/getTickets_1/notes/0", Found::path)
+			.returns("invalid-value", Found::code);
+	}
+
+	/** The JSON reader refuses a body with such a key, but a workflow can also come from another source. */
+	@Test
+	void examineGivesInvalidValueWhenAKeyOfANodeAndAKeyOfTheLayoutHaveHalfOfASurrogatePair() {
+		Map<String, Object> node = Map.of("type", "request", "method", "POST", "url", "https://api.example.com",
+				"request", Map.of("body", List.of(Map.of("a\uD83D", 1))));
+		Map<String, Object> draft = Map.of("nodes", Map.of(ALIAS, node), "order", List.of(Map.of("alias", ALIAS)),
+				"layout", Map.of(ALIAS, Map.of("\uDE00b", 1)));
+
+		assertThat(found(WorkflowRules.examine(new WorkflowBody(Map.of("name", "Keys", "draft", draft)))))
+			.extracting(Found::path, Found::code)
+			.containsExactlyInAnyOrder(tuple(NODE + "/request/body/0/a\uD83D", "invalid-value"),
+					tuple("/draft/layout/" + ALIAS + "/\uDE00b", "invalid-value"));
 	}
 
 	@ParameterizedTest(name = "{1} {2}")
@@ -478,6 +554,9 @@ class NodeRulesTest {
 				arguments("{ \"name\": \"\", " + draft + " }", "/name", "outside-limits"),
 				arguments("{ \"name\": \"" + "a".repeat(101) + "\", " + draft + " }", "/name", "outside-limits"),
 				arguments("{ \"name\": \"a\\tb\", " + draft + " }", "/name", "control-character"),
+				arguments("{ \"name\": \"a" + HALF_OF_A_PAIR + "\", " + draft + " }", "/name", "invalid-value"),
+				arguments("{ \"name\": \"A\", \"description\": \"" + HALF_OF_A_PAIR + "\", " + draft + " }",
+						"/description", "invalid-value"),
 				arguments("{ \"name\": \"A\", \"description\": 5, " + draft + " }", "/description", "wrong-type"),
 				arguments("{ \"name\": \"A\", \"description\": \"" + "a".repeat(1001) + "\", " + draft + " }",
 						"/description", "outside-limits"));

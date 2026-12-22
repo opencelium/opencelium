@@ -12,14 +12,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFL-04. **Status:** done
 
 ## Task 3: feat(core): make and read a workflow
-- **Criteria:** WFL-01, WFL-02 (the test of the save), WFL-03, WFL-09 (the test of the read)
-- **Read:** plan: Modules and packages, decision 3, Interfaces and contracts, Risks, Definition of done; architecture: 3.4, 6.3, decisions 15, 16, 40, 41, 55, 56, 61, 62
-- **Function:** An OpenCelium user makes a workflow and reads it again with each key and each value. A refused save keeps nothing.
-- **Tests:** StoredDraftTest (unit, `core.workflow.store`); WorkflowMakeIntegrationTest, WorkflowReadIntegrationTest (full application, `core.workflow.store`)
-- **Hand test:** 1. Send the example of the spec to `POST /api/workflows`; expect 201 and a workflow key. 2. Read it; expect the same nodes, order and layout. 3. Send the same name again; expect 409. 4. Make a workflow with the body keys `a.b`, `$set` and `_class`; expect the same keys in a read. 5. Read the first workflow as another OpenCelium user; expect 404.
-- **Size:** approximately 800 lines; above 700 lines, the reviewer decides. The document, its stored form, the index and the errors have no use without the 2 endpoints.
-- **Depends on:** task 2; task 4 of users-delete, for the response to a deleted sender
-- **Status:** open
+- **Criteria:** WFL-01, WFL-02 (the test of the save), WFL-03, WFL-09 (the test of the read). **Status:** done
 
 ## Task 4: feat(core): check the references of a workflow
 - **Criteria:** WFL-05

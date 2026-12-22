@@ -15,11 +15,23 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
  */
 public final class WorkflowRules {
 
-	static final String DRAFT = "draft";
+	/** The field of the body with the workflow name. */
+	public static final String NAME = "name";
 
-	static final String NODES = "nodes";
+	/** The field of the body with the description. */
+	public static final String DESCRIPTION = "description";
 
-	static final String ORDER = "order";
+	/** The field of the body with the draft. */
+	public static final String DRAFT = "draft";
+
+	/** The field of the draft with the nodes by alias. */
+	public static final String NODES = "nodes";
+
+	/** The field of the draft with the entries of the order. */
+	public static final String ORDER = "order";
+
+	/** The field of the draft with the drawing data by alias. */
+	public static final String LAYOUT = "layout";
 
 	private static final int NAME_MAX_LENGTH = 100;
 
@@ -28,11 +40,11 @@ public final class WorkflowRules {
 	private static final FieldTable DRAFT_FIELDS = FieldTable.of(
 			necessary(NODES, ValueRules.object(WorkflowRules::nodes)),
 			necessary(ORDER, ValueRules.list(OrderRules::examine)),
-			optional("layout", ValueRules.object(DraftLimits::examine)));
+			optional(LAYOUT, ValueRules.object(DraftLimits::examine)));
 
 	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
-	private static final FieldTable BODY_FIELDS = FieldTable.of(necessary("name", WorkflowRules::name),
-			optional("description", WorkflowRules::description),
+	private static final FieldTable BODY_FIELDS = FieldTable.of(necessary(NAME, WorkflowRules::name),
+			optional(DESCRIPTION, WorkflowRules::description),
 			necessary(DRAFT, ValueRules.object(WorkflowRules::draft)),
 			optional("key", WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
 			optional("warnings", WorkflowRules::ignored));

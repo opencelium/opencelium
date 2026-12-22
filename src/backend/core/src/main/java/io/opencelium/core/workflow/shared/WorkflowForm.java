@@ -1,4 +1,4 @@
-package io.opencelium.core.workflow.check;
+package io.opencelium.core.workflow.shared;
 
 import java.util.List;
 import java.util.Map;
@@ -6,8 +6,8 @@ import java.util.Map;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The form of the body of a workflow in the OpenAPI document. No endpoint reads this type: the check reads the body as
- * a map, so that it can name each incorrect field.
+ * The form of the body of a workflow in the OpenAPI document. No endpoint reads this type: each endpoint reads the body
+ * as a {@link WorkflowBody}, so that core can name each incorrect field.
  *
  * @param name        the workflow name
  * @param description the description
@@ -15,10 +15,12 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @Schema(name = "WorkflowForm", description = "A workflow. The fields key, owner and warnings of a read form have no"
 		+ " effect. The body has no other field.")
-record WorkflowForm(
-		@Schema(description = "The workflow name: 1 to 100 characters without a control character.",
-				requiredMode = Schema.RequiredMode.REQUIRED) String name,
-		@Schema(description = "A text of 1,000 characters or less, or null.") String description,
+public record WorkflowForm(
+		@Schema(description = "The workflow name: 1 to 100 characters without a control character and without half of a"
+				+ " surrogate pair. The workflow names of 1 owner are different, and the comparison is not"
+				+ " case-sensitive.", requiredMode = Schema.RequiredMode.REQUIRED) String name,
+		@Schema(description = "A text of 1,000 characters or less without half of a surrogate pair, or null.")
+		String description,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) DraftForm draft) {
 
 	/**
@@ -27,7 +29,8 @@ record WorkflowForm(
 	 * @param layout the drawing data by alias
 	 */
 	@Schema(name = "WorkflowDraft", description = "The nodes, their order and the layout, in 100 levels or less. A"
-			+ " number has 34 digits or less, and a key does not hold the character U+0000.")
+			+ " number has 34 digits or less and an exponent that the database keeps without a change: core refuses"
+			+ " 1E+6144. A text and a key have no half of a surrogate pair, and a key does not hold the character U+0000.")
 	record DraftForm(
 			@Schema(description = "1 node or more, by alias. An alias has 1 to 100 characters: first a letter, and then"
 					+ " letters, digits, _ and -. The words global and webhook are reserved.",
@@ -35,7 +38,8 @@ record WorkflowForm(
 			@Schema(description = "The order of the nodes: a list of entries, in 20 levels or less. The entries of this"
 					+ " list are the first level, and the entries in a list of an entry are 1 level more. The order"
 					+ " names each node 1 time.", requiredMode = Schema.RequiredMode.REQUIRED) List<EntryForm> order,
-			@Schema(description = "The drawing data of the workflow editor, by alias.") Map<String, Object> layout) {
+			@Schema(description = "The drawing data of the workflow editor, by alias. Core does not keep an entry of an"
+					+ " alias that no node has.") Map<String, Object> layout) {
 
 	}
 

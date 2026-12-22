@@ -2,6 +2,8 @@ package io.opencelium.core.workflow.rules;
 
 import java.util.List;
 
+import io.opencelium.core.workflow.shared.CheckResponse;
+
 /**
  * The result of the examination of 1 workflow.
  *
@@ -13,6 +15,16 @@ public record CheckResult(List<Finding> errors, List<Finding> warnings) {
 	public CheckResult {
 		errors = List.copyOf(errors);
 		warnings = List.copyOf(warnings);
+	}
+
+	/** @return the JSON form of the errors and the warnings, each with its code and the fixed message of the code */
+	public CheckResponse toResponse() {
+		return new CheckResponse(errors.stream().map(CheckResult::entryOf).toList(),
+				warnings.stream().map(CheckResult::entryOf).toList());
+	}
+
+	private static CheckResponse.Entry entryOf(Finding finding) {
+		return new CheckResponse.Entry(finding.alias(), finding.path(), finding.code().code(), finding.code().message());
 	}
 
 }

@@ -111,7 +111,8 @@ class SessionJwtTraceLogIntegrationTest {
 				arguments(HttpMethod.PUT, "/api/invokers/no-key/operations/getTicket", json, "{}"),
 				arguments(HttpMethod.PATCH, "/api/invokers/no-key", mergePatch, "{}"),
 				arguments(HttpMethod.PATCH, "/api/connectors/no-key", mergePatch, "{}"),
-				arguments(HttpMethod.PATCH, "/api/connectors/no-key/values", mergePatch, "{}"));
+				arguments(HttpMethod.PATCH, "/api/connectors/no-key/values", mergePatch, "{}"),
+				arguments(HttpMethod.POST, "/api/workflows", json, "{}"));
 	}
 
 }

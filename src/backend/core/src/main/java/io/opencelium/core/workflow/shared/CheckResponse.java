@@ -1,0 +1,65 @@
+package io.opencelium.core.workflow.shared;
+
+import java.util.List;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/**
+ * The JSON form of the errors and the warnings of a workflow: the body of a check, and the 2 more fields of the error
+ * {@code invalid-workflow}.
+ *
+ * @param errors   the errors of the workflow
+ * @param warnings the warnings of the workflow
+ */
+@Schema(name = "WorkflowCheckResult", description = "The errors and the warnings of a workflow.")
+public record CheckResponse(
+		@Schema(description = "The errors of the workflow, 100 or less. Core refuses a save of a workflow with an"
+				+ " error.") List<Entry> errors,
+		@Schema(description = "The warnings of the workflow, 100 or less. A warning does not refuse a save.")
+		List<Entry> warnings) {
+
+	public CheckResponse {
+		errors = List.copyOf(errors);
+		warnings = List.copyOf(warnings);
+	}
+
+	/** Only the number of entries: Spring writes the body of a response to the log at the level DEBUG. */
+	@Override
+	public String toString() {
+		return "CheckResponse[errors=" + errors.size() + ", warnings=" + warnings.size() + "]";
+	}
+
+	/**
+	 * The JSON form of 1 error or 1 warning. It never holds a value of the workflow.
+	 *
+	 * @param alias   the alias of the node with the part, or of the node that the entry with the part names; not in the
+	 *                JSON form for each other part
+	 * @param path    the JSON Pointer of the incorrect part
+	 * @param code    the code
+	 * @param message the fixed message of the code
+	 */
+	@Schema(name = "WorkflowFinding", description = "1 error or 1 warning of a workflow. It never holds a value of the"
+			+ " workflow.")
+	public record Entry(
+			@Schema(description = "Only for a part of a node, and for an entry of the order that names a node of the"
+					+ " workflow: the alias of the node.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) String alias,
+			@Schema(description = "The JSON Pointer (RFC 6901) of the incorrect part in the body, for example"
+					+ " /draft/nodes/createCI_1/connector. For a missing field, the JSON Pointer that the field would"
+					+ " have.") String path,
+			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
+					+ " control-character, invalid-value, invalid-alias, unknown-marker, node-not-in-order,"
+					+ " alias-repeated, alias-unknown, order-too-deep or block-empty. The code block-empty is a"
+					+ " warning, and each other code is an error.") String code,
+			@Schema(description = "The fixed message of the code.") String message) {
+
+		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */
+		@Override
+		public String toString() {
+			return "Entry[code=" + code + "]";
+		}
+
+	}
+
+}
