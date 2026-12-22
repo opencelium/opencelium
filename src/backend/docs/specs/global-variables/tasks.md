@@ -28,7 +28,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. As A, share a global variable with B and the level `execute`. 2. As B, send the list; expect `execute` in `access`. 3. As B, send a change; expect 403. 4. As the tenant admin, delete A with C as the new owner. 5. As C, read the global variable; expect 200 and the same value.
 - **Size:** approximately 400 lines
 - **Depends on:** tasks 2, 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): check the global variables at the save of a workflow
 - **Criteria:** GLV-05, GLV-08 (the save with `execute`)
