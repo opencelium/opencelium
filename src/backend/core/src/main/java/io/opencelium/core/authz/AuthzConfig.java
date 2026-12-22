@@ -31,8 +31,8 @@ class AuthzConfig {
 	static final String MEMBER = "member";
 
 	@Bean(INSTALLATION_ADMIN)
-	InstallationAdmin installationAdmin(OpenCeliumProperties properties) {
-		return new InstallationAdmin(properties.deploymentMode());
+	InstallationAdmin installationAdmin(OpenCeliumProperties properties, StoredSenders senders) {
+		return new InstallationAdmin(properties.deploymentMode(), senders);
 	}
 
 	@Bean(TENANT_ADMIN)

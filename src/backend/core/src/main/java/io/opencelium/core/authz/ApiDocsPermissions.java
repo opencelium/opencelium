@@ -52,7 +52,7 @@ final class ApiDocsPermissions implements OperationCustomizer {
 	/** The permission rules of the endpoint, in the order that the OpenAPI document names them. */
 	private static List<String> rulesOf(HandlerMethod handlerMethod) {
 		if (has(handlerMethod, InstallationOrTenantAdminOnly.class)) {
-			return List.of(INSTALLATION_ADMIN, TENANT_ADMIN);
+			return List.of(INSTALLATION_ADMIN, STORED_TENANT_ADMIN);
 		}
 		if (has(handlerMethod, InstallationAdminOnly.class)) {
 			return List.of(INSTALLATION_ADMIN);

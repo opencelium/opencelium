@@ -198,10 +198,10 @@ final class SettingsService implements SettingReader {
 	/**
 	 * Changes the installation settings of the map. It needs no current tenant.
 	 *
-	 * @see #change(Map, Set)
+	 * @see #change(Map, Supplier)
 	 */
 	List<SettingValue> change(Map<String, Object> groups) {
-		return change(groups, EnumSet.of(SettingOwner.INSTALLATION));
+		return change(groups, () -> EnumSet.of(SettingOwner.INSTALLATION));
 	}
 
 	/**
@@ -213,6 +213,10 @@ final class SettingsService implements SettingReader {
 	 * that the OpenCelium user of the request may change: a change of a setting of another owner is refused before
 	 * the service reads the database or keeps a secret. A change with settings of 2 owners is refused too, because the
 	 * owners have their own database value and their own secrets.
+	 * <p>
+	 * The rule of a feature can take a long time, and the OpenCelium user of the request can lose its access during
+	 * that time. Thus the service asks for the permitted owners 2 times: before the checks of the values, and again
+	 * directly before it keeps the first secret and changes the settings.
 	 * <p>
 	 * A value is valid when it has the form of the type of the setting, then, for a list, each item without a secret
 	 * keeps the secret of the stored item with the same ID and the same address, and then it passes the rule of the
@@ -235,24 +239,22 @@ final class SettingsService implements SettingReader {
 	 * setting group is an unknown key, and a setting group whose value is not a JSON object is not valid, so that a
 	 * change never resets all the settings of a group at once.
 	 *
-	 * @param groups the setting groups of the change, each with the names of its settings and their new values; a
-	 *               value can be {@code null}
-	 * @param owners the owners whose settings the OpenCelium user of the request may change and read
+	 * @param groups    the setting groups of the change, each with the names of its settings and their new values; a
+	 *                  value can be {@code null}
+	 * @param permitted gives the owners whose settings the OpenCelium user of the request may change and read at the
+	 *                  time of the call; an exception that it throws ends the change, and nothing changes
 	 * @return each declared setting of the owners with its value after the change
-	 * @throws AccessDeniedException    when the change has a setting of an owner that the caller did not name
+	 * @throws AccessDeniedException    when the change has a setting of an owner that is not permitted, before the
+	 *                                  checks of the values or after them; nothing changes
 	 * @throws MixedOwnersException     when the change has settings of more than 1 owner; nothing changes
 	 * @throws InvalidSettingsException when a field is not a setting group, a setting group is not a JSON object, a
 	 *                                  setting key is unknown or a value is not valid; it names each such group or
 	 *                                  key in the order of the keys
 	 */
 	List<SettingValue> change(Map<String, Object> groups, Supplier<Set<SettingOwner>> permitted) {
-		return change(groups, permitted.get());
-	}
-
-	List<SettingValue> change(Map<String, Object> groups, Set<SettingOwner> owners) {
 		List<SettingError> errors = new ArrayList<>();
 		Map<String, Object> sorted = new TreeMap<>(settingsOf(groups, errors));
-		Optional<SettingOwner> owner = ownerOf(sorted.keySet(), owners);
+		Optional<SettingOwner> owner = ownerOf(sorted.keySet(), permitted.get());
 		Document stored = owner.map(this::valuesOf).orElseGet(Document::new);
 		Map<String, Object> values = new LinkedHashMap<>();
 		Map<String, String> newSecrets = new LinkedHashMap<>();
@@ -297,6 +299,9 @@ final class SettingsService implements SettingReader {
 			errors.sort(Comparator.comparing(SettingError::key));
 			throw new InvalidSettingsException(errors);
 		}
+		// The OpenCelium user of the request can lose its access while the rules of the features run.
+		Set<SettingOwner> owners = permitted.get();
+		ownerOf(sorted.keySet(), owners);
 		if (owner.isPresent()) {
 			Document before = changeWithSecrets(owner.get(), values, newSecrets, listChanges, resets);
 			deleteReplacedSecrets(before, values, resets);

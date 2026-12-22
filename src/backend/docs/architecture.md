@@ -312,7 +312,7 @@ Code reads a setting only through the settings service. The API changes a settin
 
 **The 2 owners.** A setting and a secret belong to the installation or to 1 tenant (decision 20). An installation setting applies to the whole installation. It is data of the installation, in the `settings` collection of the database that the yml file names. A tenant setting applies to 1 tenant, and it is in 1 tenant document of the `tenant_settings` collection, in the database of that tenant (decision 51). Each setting definition names the owner of its setting, and the setting registry tells it. A secret of a tenant setting is a secret of that tenant.
 
-The settings API gives the settings of the 2 owners. The rule "installation admin" permits a read and a change of the installation settings (decision 22). The rule "tenant admin" permits a read and a change of the tenant settings of the current tenant (decisions 41, 51). A change gives the settings of 1 owner only.
+The settings API gives the settings of the 2 owners. The rule "installation admin" permits a read and a change of the installation settings (decision 22). The rule "tenant admin" permits a read and a change of the tenant settings of the current tenant (decisions 41, 51). The 2 rules read the stored sender (decision 66). A change gives the settings of 1 owner only.
 
 **Examples.**
 
@@ -564,6 +564,7 @@ Each decision has its own file in the folder [`decisions/`](decisions/). For a n
 | 63 | [A global variable is a resource with an ACL, and its name is unique in its tenant. Core keeps each global variable as 1 tenant document of the `global_variables` collection](decisions/063-global-variable-resource-acl-name-unique.md) |
 | 64 | [The value of a secret global variable is 1 secret of the tenant, and the global variable holds the addresses of that secret. A save of a workflow accepts a secret global variable only in a header of a raw request node](decisions/064-value-secret-global-variable-1-secret.md) |
 | 65 | [The check of a workflow reads the facts of a global variable through 1 published operation of the variables feature. Core does not delete a global variable that a workflow uses, and the workflow feature implements the contract for this check](decisions/065-check-workflow-reads-facts-global-variable.md) |
+| 66 | [The 2 rules of the settings API read the stored sender](decisions/066-2-rules-settings-api-read-stored-sender.md) |
 
 ### Open decisions
 

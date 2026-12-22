@@ -32,7 +32,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import io.opencelium.core.authz.InstallationAdmin;
 import io.opencelium.core.authz.InstallationOrTenantAdminOnly;
-import io.opencelium.core.authz.TenantAdmin;
+import io.opencelium.core.authz.StoredTenantAdmin;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -52,6 +52,11 @@ import io.opencelium.core.settings.SettingsService.SettingValue;
  * the installation settings and the rule of the tenant admin is for the tenant settings: a read and the templates give
  * only the settings of the owners whose rule the OpenCelium user passes, and a change of a setting of another owner is
  * refused with the status code 403.
+ * <p>
+ * A setting can give the role {@code ADMIN} to a new login, so the 2 rules read the sender from the database for each
+ * request. A sender that was locked or that lost the role {@code ADMIN} after its login gets 403, and a deleted sender
+ * gets the answer to a request without a valid token, the status code 401. The checks of a change can take a long
+ * time, so a change asks the 2 rules again directly before core keeps it.
  * <p>
  * A change reads its body itself, and not as a request body of Spring MVC: Spring MVC reads such a body before the
  * method security examines the rule. Thus a user without the permission gets 403 before core reads a byte of the
@@ -86,6 +91,11 @@ class SettingsController {
 	 */
 	static final int MAX_BODY_BYTES = 64 * 1024;
 
+	private static final String STORED_SENDER = " A sender that the database does not hold any more, for example because"
+			+ " the OpenCelium user was deleted after its login, gets the answer to a request without a valid token. A"
+			+ " sender that is locked, or that has no role ADMIN in the database, gets 403 with the error"
+			+ " access-denied.";
+
 	private static final TypeReference<Map<String, Object>> CHANGES = new TypeReference<>() {
 	};
 
@@ -95,10 +105,10 @@ class SettingsController {
 
 	private final InstallationAdmin installationAdmin;
 
-	private final TenantAdmin tenantAdmin;
+	private final StoredTenantAdmin tenantAdmin;
 
 	SettingsController(SettingsService settings, JsonMapper jsonMapper, InstallationAdmin installationAdmin,
-			TenantAdmin tenantAdmin) {
+			StoredTenantAdmin tenantAdmin) {
 		this.settings = settings;
 		this.jsonMapper = jsonMapper;
 		this.installationAdmin = installationAdmin;
@@ -112,7 +122,7 @@ class SettingsController {
 					+ " value has null. A secret setting with a secret shows " + SettingsService.MASK + " instead of"
 					+ " its value. The response has the installation settings when the OpenCelium user passes the"
 					+ " permission rule installation admin, and the settings of the current tenant when the user passes"
-					+ " the permission rule tenant admin.")
+					+ " the permission rule tenant admin." + STORED_SENDER)
 	@ApiResponse(responseCode = "200", description = "The settings, by setting group.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = SettingGroups.class)))
@@ -138,7 +148,7 @@ class SettingsController {
 					+ " {\"directories\": {\"max-items\": 5, \"fields\": {\"plain-ldap\": {\"default\": false,"
 					+ " \"example\": false}}}}}. A setting that is not a list setting, a setting group without a"
 					+ " list setting, and a setting of an owner whose permission rule the OpenCelium user does not"
-					+ " pass, is not in the response.")
+					+ " pass, is not in the response." + STORED_SENDER)
 	@ApiResponse(responseCode = "200", description = "The templates, by setting group.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					schema = @Schema(implementation = SettingTemplates.class)))
@@ -165,7 +175,7 @@ class SettingsController {
 					+ " resets a setting to its default. The change is all or nothing. The response is the read of"
 					+ " the settings after the change. A change gives the settings of 1 owner: installation settings,"
 					+ " which need the permission rule installation admin, or settings of the current tenant, which"
-					+ " need the permission rule tenant admin.",
+					+ " need the permission rule tenant admin." + STORED_SENDER,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The changed settings, by setting group: 1 JSON object of at most " + MAX_BODY_BYTES
 							+ " bytes.",
@@ -184,8 +194,7 @@ class SettingsController {
 					schema = @Schema(allOf = { ApiProblem.class, SettingErrors.class })))
 	public ResponseEntity<Map<String, Map<String, Object>>> change(@Parameter(hidden = true) InputStream body,
 			@Parameter(hidden = true) Authentication sender) throws IOException {
-		Set<SettingOwner> owners = ownersOf(sender);
-		return ResponseEntity.ok(groupsOf(settings.change(changesOf(body), owners)));
+		return ResponseEntity.ok(groupsOf(settings.change(changesOf(body), () -> ownersOf(sender))));
 	}
 
 	/**

@@ -63,7 +63,7 @@ Each criterion has an ID and the form "Given ..., when ..., then ...".
   2. A setting group whose value is not a JSON object gives the problem `invalid-value`. This includes the value `null`. Thus a change cannot reset a full setting group.
   3. The error names a setting of a group by its setting key, for example `broker.port`.
 - **SS-04** Given a setting with a database value, when an admin resets the setting, then core must delete that value. To reset a setting, the request gives the JSON value `null` for the setting in its setting group, for example `{"broker": {"port": null}}`. The next read returns the default. For a secret setting, core also deletes the ciphertext.
-- **SS-05** Given an OpenCelium user without the admin role, when the user sends a settings request, then core must refuse it. The response has the status code 403. A request without a valid session JWT gets the status code 401 (decision 19).
+- **SS-05** Given an OpenCelium user without the admin role, when the user sends a settings request, then core must refuse it. The response has the status code 403. A request without a valid session JWT gets the status code 401 (decision 19). Core reads the sender from the database for each settings request (decision 66). A deleted sender gets the status code 401. A locked sender and a sender without the stored role `ADMIN` get the status code 403.
 - **SS-06** Given the cloud mode, when an OpenCelium user sends a request for an installation setting, then core must refuse it. The response has the status code 403, also for an admin of a tenant (open question 2).
 
 ### The secrets
