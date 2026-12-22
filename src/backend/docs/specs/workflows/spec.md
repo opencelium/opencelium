@@ -1,0 +1,204 @@
+# Workflows
+
+## User story
+As an OpenCelium user, I want to make, read, change and delete my workflows, so that I can connect my systems.
+
+## Context
+The invoker is only the start point of a node, so a workflow can send other data. But a workflow with a wrong reference or a broken order cannot run, so core refuses it. Sections 3.4, 6.1, 6.3 and 6.7 of the architecture document apply.
+
+## Scope
+Each endpoint uses only the workflows of the current tenant (decision 15). A session JWT is sufficient, but the make needs the role `MEMBER` or `ADMIN`.
+
+```http
+POST   /api/workflows          the make
+GET    /api/workflows          the list
+GET    /api/workflows/{key}    the read
+PUT    /api/workflows/{key}    the change of the full workflow
+PATCH  /api/workflows/{key}    the change of some parts
+DELETE /api/workflows/{key}    the delete
+POST   /api/workflows/check    the check without a save
+```
+
+A **save** is a make or a change. The make and `PUT` have this body:
+
+```json
+{
+  "name": "Sync tickets to CMDB",
+  "description": "Makes a CI for each open ticket.",
+  "draft": {
+    "nodes": {
+      "getTickets_1": {
+        "type": "operation", "name": "Get tickets", "connector": "6f1c2a", "operation": "getTickets",
+        "request": { "query": { "state": "new" } }
+      },
+      "loop_1": { "type": "loop", "items": "{#getTickets_1.rs.body.$.result[*]}", "concurrency": 10 },
+      "if_1": { "type": "if", "condition": "{#loop_1.item.$.state} == 'open'" },
+      "createCI_1": {
+        "type": "operation", "connector": "8b20d4", "operation": "createConfigItem",
+        "request": {
+          "body": {
+            "Title": "Ticket {#loop_1.item.$.id}",
+            "Email": { "$oc_expr": "{#loop_1.item.$.email} orElse 'none'" }
+          }
+        }
+      },
+      "parallel_1": { "type": "parallel" },
+      "updateTicket_1": {
+        "type": "operation", "connector": "6f1c2a", "operation": "updateTicket",
+        "request": { "path": { "ticketId": "{#loop_1.item.$.id}" }, "body": { "CI": "{#createCI_1.rs.body.$.id}" } }
+      },
+      "request_1": {
+        "type": "request", "method": "POST", "url": "https://chat.example.com/channels/:channel",
+        "request": { "path": { "channel": "support" }, "body": { "text": "CI {#createCI_1.rs.body.$.id}" } }
+      }
+    },
+    "order": [
+      { "alias": "getTickets_1" },
+      { "alias": "loop_1", "body": [
+        { "alias": "if_1",
+          "then": [
+            { "alias": "createCI_1" },
+            { "alias": "parallel_1", "branches": [ [ { "alias": "updateTicket_1" } ], [ { "alias": "request_1" } ] ] }
+          ],
+          "else": [] }
+      ] }
+    ],
+    "layout": { "getTickets_1": { "x": 80, "y": 120 } }
+  }
+}
+```
+
+- `name` and `description` follow the rules of the connectors spec.
+- `nodes` holds 1 node or more, by alias. An **alias** is an ID of the invoker-format spec, but not `global` or `webhook`.
+- `order` holds each alias 1 time, in 20 levels or less.
+- `layout` is optional and holds drawing data by alias. Core removes the entries of unknown aliases.
+
+| `type` | Fields | Fields in `order` |
+|---|---|---|
+| `operation` | `connector` (its key), `operation` (its ID), optional `request` | None |
+| `request` | `method`, `url` (`http`, `https` or a reference at the start), optional `protocol` (only `http`), `contentType` (default `application/json`) and `request` | None |
+| `if` | `condition` | `then`, `else` |
+| `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
+| `parallel` | None | `branches`, 2 or more |
+
+A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text can hold references, and a placeholder in it is only text.
+
+An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. Core examines only the references of an expression.
+
+**The references.** The **reader** is the node with the reference.
+
+| Reference | Value | Rule for the reader |
+|---|---|---|
+| `{#createCI_1.rs.body.$.id}` | A response part: `status`, `header` or `body` | After that node |
+| `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node: `path`, `query`, `header` or `body` | After that node |
+| `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the round | In that LOOP |
+| `{#createCI_1[*].rs.body.$.id}` | The value of each round | After the LOOP of that node |
+| `{#webhook.body.$.id}`, `{#global.limit}` | Start data (`query`, `header` or `body`), or a Global Param | None |
+
+- "After" is later in `order`, but not in another branch of the same IF or Parallel.
+- A **round selector** is `[*]`, a number (`[-1]` is the last round) or an index, for example `[{#loop_2.index}]`. A reference has 1 round selector for each LOOP around the node that is not around the reader.
+- After `$`, the path rules of the invoker-format spec apply, and a bracket can hold an index. `?` at the end permits a missing value. `{##` gives the text `{#`.
+
+**The errors.** Core refuses a save in these cases:
+
+1. A field is unknown, missing or incorrect.
+2. `order` breaks its rules or does not agree with the node types.
+3. A reference has a wrong form, an unknown node or a wrong reader.
+4. In a `request` node, `url` and `request.path` have different `:name` parts. Or a query name is a reference or occurs 2 times.
+5. A node has a clear-text credential: a username in `url`, or a header `Authorization`, `Proxy-Authorization` or `Cookie` without a reference.
+6. `request.header` has `Content-Type`.
+7. A new or changed node has an unknown connector, or the sender has no `execute` on it.
+8. A new or changed node has an operation that its invoker does not have.
+9. A new or changed node replaces a value that the invoker fills from a `protected` or `private` item, for example `Authorization: {token}`.
+
+Core gives errors 8 and 9 and warnings 1 and 2 only with `execute` on the connector, also without an access level on the invoker.
+
+**The warnings.** Core keeps the workflow with a warning in these cases:
+
+1. `request` does not agree with the invoker: a part is unknown, or a required part has no value.
+2. A reference reads a field that the invoker does not describe.
+3. A node without a change has error 7, 8 or 9. A node has a change when a field other than `name` differs from the stored node of its alias.
+4. An IF, a LOOP or a branch of a Parallel holds no node.
+
+Core keeps the nodes and the order as built, and adds no default value.
+
+**The response.** A refused save gets 400 and the problem-details form (decisions 19, 23). `path` is a JSON Pointer:
+
+```json
+{ "code": "...", "warnings": [], "errors": [
+  { "alias": "createCI_1", "path": "/draft/nodes/createCI_1/operation", "code": "...", "message": "..." } ] }
+```
+
+- A make gets 201 and a change gets 200, with the read form and the header `ETag`.
+- A read gives `key`, `name`, `description`, `owner`, `draft` and the `warnings` for the sender at that time. The list follows the connector list (connectors spec), without `invoker`.
+- The check endpoint takes the body of a make and gives `errors` and `warnings`. With a `key`, it compares the nodes with that workflow.
+- A workflow name in use gets 409. A workflow larger than 5 MB gets 413 (assumption).
+- No application log line holds a value of a node.
+
+**The change.** A change follows decision 40 with the header `If-Match`.
+
+- `PUT` and the make ignore `key`, `owner` and `warnings`.
+- `PATCH` takes a JSON Patch (RFC 6902) with `add`, `remove`, `replace`, `move` and `test`, on `/name`, `/description` and `/draft`. Core applies all operations or none, and then examines the full workflow. A failed patch operation gets 409. Another operation, `path` or `from` gets 400.
+
+**The access.** Only the owner and the tenant admin have access (decision 41). A delete examines no `If-Match`. Decision 60 gives the move to a new owner, with the name rule of the users-delete spec, and the response to a deleted sender.
+
+## Acceptance criteria
+
+### The save
+
+- **WFL-01** Given a valid workflow, when an OpenCelium user makes it, then the status code must be 201.
+  1. The response holds the read form with a new workflow key.
+  2. The sender is the owner.
+  3. A workflow name in use gets 409.
+  4. A deleted sender gets 401.
+- **WFL-02** Given a workflow with 2 errors, when an OpenCelium user saves it, then the response must name the 2 errors.
+  1. The status code is 400, and core keeps nothing.
+  2. The check endpoint gives the same errors with 200.
+- **WFL-03** Given a request that differs from its invoker, when the owner saves it, then core must keep it.
+  1. A read gives the same nodes, order and layout.
+  2. `warnings` names each difference.
+
+### The errors
+
+- **WFL-04** Given a node that is not in `order`, when the owner saves, then core must refuse the workflow.
+  1. An alias that occurs 2 times gives an error.
+  2. `then` in a LOOP entry gives an error.
+- **WFL-05** Given a reference to a later node, when the owner saves, then core must refuse the workflow.
+  1. An unknown alias and another branch give an error.
+  2. `item` outside its LOOP gives an error.
+  3. A wrong number of round selectors gives an error.
+- **WFL-06** Given a new node with an unknown connector or operation, when the owner saves, then core must refuse the workflow.
+  1. A connector without `execute` gives only the same error.
+  2. A replaced or clear-text credential gives an error.
+  3. A node without a change gives a warning.
+
+### The change, the delete and the access
+
+- **WFL-07** Given a stored workflow, when its owner sends a change, then core must keep the full change or nothing.
+  1. `PATCH` changes only the parts of its paths.
+  2. A failed patch operation gets 409.
+  3. An old revision number gets 412, before 409. No `If-Match` gets 428.
+- **WFL-08** Given a workflow, when its owner deletes it, then the status code must be 204.
+  1. A read gets 404.
+- **WFL-09** Given no access to a workflow, when an OpenCelium user uses it, then the status code must be 404.
+  1. An unknown workflow key gives the same response.
+  2. The tenant admin has access.
+  3. After the delete of its owner, the new owner has access.
+
+## Out of scope
+- The other node types, scripts, jumps, and a LOOP over an object.
+- The time limit, the retry, the error handling and the paging of a node.
+- The share, the release, the history, the autosave and the execution of a workflow.
+- A change of `layout` without a new revision number.
+- The delete of a connector in use.
+- The screens of the frontend, and the workflows of an earlier OpenCelium version.
+
+## Decisions that apply
+Decisions 3, 7, 8, 13, 15, 18, 19, 22, 23, 37, 38, 40, 41, 43, 44, 46, 48, 50, 55, 56 and 60.
+
+Error 5 closes a part of the open decision "Credential safety of the raw request node".
+
+New decisions are necessary for the stored form of a workflow and for the access of the check. The architect agent drafts them.
+
+## Open questions
+1. How does a `request` node get a credential? Assumption until the answer comes: only through a reference (assumption).
