@@ -6,10 +6,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -28,6 +30,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.tenant.TenantDocuments;
@@ -45,8 +48,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 /**
  * The check endpoint takes the body of a make and answers with the status code 200 and the lists {@code errors} and
  * {@code warnings}. An error has the alias of its node, its JSON Pointer in the body, its code and the fixed message
- * of the code. The endpoint names each error of 1 request, 100 or less, and core keeps nothing. A session JWT is
- * sufficient, also without a role.
+ * of the code, and a warning has the same form. The endpoint names each error of 1 request, 100 or less, and core
+ * keeps nothing. A session JWT is sufficient, also without a role.
  * <p>
  * A body that is not 1 JSON object, and a body with a key that occurs 2 times in 1 object, get the status code 400. A
  * body larger than 5 MB, where 1 MB is 1,048,576 bytes, gets 413, and another media type than JSON gets 415. No log line and no response holds a value of a node.
@@ -58,6 +61,10 @@ class WorkflowCheckIntegrationTest {
 
 	/** The largest body: 5 MB. */
 	private static final int LIMIT_BYTES = 5_242_880;
+
+	/** An error or a warning without its message: the alias, the JSON Pointer and the code. */
+	private static final Function<Map<String, Object>, Tuple> FINDING = finding -> tuple(finding.get("alias"),
+			finding.get("path"), finding.get("code"));
 
 	@TempDir
 	static Path dataDir;
@@ -125,6 +132,66 @@ class WorkflowCheckIntegrationTest {
 			.containsOnlyKeys("path", "code", "message")
 			.containsEntry("path", "/name")
 			.containsEntry("code", "missing-field");
+	}
+
+	/** Without the entry of the request, its branch holds no node, so the response also has a warning. */
+	@Test
+	void checkGivesTheErrorOfTheNodeAndAWarningWhenTheOrderDoesNotHaveANode() {
+		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		((ArrayNode) workflow.at("/draft/order/1/body/0/then/1/branches/1")).remove(0);
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).extracting(FINDING)
+			.containsExactly(tuple("request_1", "/draft/nodes/request_1", "node-not-in-order"));
+		assertThat(warningsOf(check)).extracting(FINDING)
+			.containsExactly(tuple("parallel_1", "/draft/order/1/body/0/then/1/branches/1", "block-empty"));
+	}
+
+	@Test
+	void checkGivesAnErrorWhenAnAliasOccurs2TimesInTheOrder() {
+		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		((ArrayNode) workflow.at("/draft/order")).addObject().put("alias", "loop_1").putArray("body");
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).extracting(FINDING)
+			.containsExactly(tuple("loop_1", "/draft/order/2/alias", "alias-repeated"));
+	}
+
+	@Test
+	void checkGivesTheErrorsOfTheEntryWhenALoopHasThenAndNoBody() {
+		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		ObjectNode loop = (ObjectNode) workflow.at("/draft/order/1");
+		loop.set("then", loop.remove("body"));
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).extracting(FINDING)
+			.containsExactlyInAnyOrder(tuple("loop_1", "/draft/order/1/then", "unknown-field"),
+					tuple("loop_1", "/draft/order/1/body", "missing-field"));
+	}
+
+	@Test
+	void checkGivesAWarningAndNoErrorWhenALoopHoldsNoNode() {
+		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		((ObjectNode) workflow.at("/draft/nodes")).putObject("loop_2").put("type", "loop")
+			.put("items", "{#getTickets_1.rs.body.$.result[*]}");
+		((ArrayNode) workflow.at("/draft/order")).addObject().put("alias", "loop_2").putArray("body");
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).isEmpty();
+		assertThat(warningsOf(check)).singleElement(InstanceOfAssertFactories.map(String.class, Object.class))
+			.containsOnlyKeys("alias", "path", "code", "message")
+			.containsEntry("alias", "loop_2")
+			.containsEntry("path", "/draft/order/2")
+			.containsEntry("code", "block-empty")
+			.hasEntrySatisfying("message", message -> assertThat((String) message).isNotBlank());
 	}
 
 	/** A media type with a character set is also JSON. */
@@ -252,6 +319,11 @@ class WorkflowCheckIntegrationTest {
 	private static List<Map<String, Object>> errorsOf(MvcTestResult check) {
 		assertThat(check).bodyJson().extractingPath("$.errors").asArray();
 		return JsonPath.read(LoginRequests.bodyOf(check), "$.errors");
+	}
+
+	private static List<Map<String, Object>> warningsOf(MvcTestResult check) {
+		assertThat(check).bodyJson().extractingPath("$.warnings").asArray();
+		return JsonPath.read(LoginRequests.bodyOf(check), "$.warnings");
 	}
 
 	/** The number of documents of each collection of the database, by the name of the collection. */
