@@ -22,4 +22,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make OpenCelium user B with the role `MEMBER`, log in as B, and keep its session JWT. 2. As the admin, delete B. 3. With the session JWT of B, upload an invoker and make a connector; expect 401 each time. 4. With the same session JWT, set its icon and start a TOTP setup; expect 401 each time.
 - **Size:** approximately 150 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work

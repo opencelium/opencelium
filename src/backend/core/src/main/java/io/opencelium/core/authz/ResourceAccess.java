@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,6 +14,8 @@ import org.springframework.stereotype.Component;
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.authz.StoredAclForm.SubjectKind;
+import io.opencelium.core.config.DeploymentMode;
+import io.opencelium.core.config.OpenCeliumProperties;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -43,12 +46,31 @@ public final class ResourceAccess {
 
 	private final TenantAdmin tenantAdmin;
 
+	private final DeploymentMode deploymentMode;
+
+	private final StoredSenders senders;
+
 	/**
 	 * @param tenantAdmin the rule "tenant admin", which gives the OpenCelium user of the current request the access level
 	 *                    admin on each resource of the tenant
 	 */
+	@Autowired
 	ResourceAccess(TenantAdmin tenantAdmin) {
 		this.tenantAdmin = tenantAdmin;
+		this.deploymentMode = null;
+		this.senders = null;
+	}
+
+	/**
+	 * @param tenantAdmin the rule "tenant admin", which gives the OpenCelium user of the current request the access level
+	 *                    admin on each resource of the tenant
+	 * @param properties  the deployment mode of the installation
+	 * @param senders     the stored state of the sender of a request
+	 */
+	ResourceAccess(TenantAdmin tenantAdmin, OpenCeliumProperties properties, StoredSenders senders) {
+		this.tenantAdmin = tenantAdmin;
+		this.deploymentMode = properties.deploymentMode();
+		this.senders = senders;
 	}
 
 	/**
@@ -83,6 +105,21 @@ public final class ResourceAccess {
 		if (userId == null || !userId.equals(subjectUserId)) {
 			throw new ResourceAccessDeniedException();
 		}
+	}
+
+	/**
+	 * Refuses a deleted sender at a request that keeps data for the sender, for example the change of the icon of an
+	 * OpenCelium user: a session JWT stays valid after the delete of its OpenCelium user. The stored lock state and the
+	 * stored roles of the sender have no effect. In the cloud mode it reads no stored sender, and each sender passes.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request; the caller gives it, because the
+	 *               authentication uses this feature
+	 * @throws UnknownSenderException when the mode is self-host and the current tenant has no OpenCelium user with this
+	 *                                user ID any more, the same as for the rule "tenant admin" with the stored sender;
+	 *                                the security filter chain answers it as a request without a valid token
+	 */
+	public void requireStoredSender(String userId) {
+		throw new UnsupportedOperationException("The refusal of a deleted sender does not exist yet.");
 	}
 
 	/**
