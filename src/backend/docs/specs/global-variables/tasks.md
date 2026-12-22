@@ -15,7 +15,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Tests:** GlobalVariableMakeTest, GlobalVariableReadTest (full application, `core.variables.store`); FieldRulesTest, BodyReaderTest (unit, `core.variables.shared`); StoredJsonTest (unit, `core.tenant.json`)
 - **Hand test:** 1. Send the make with the name `defaultTeam` and the value `Support`; expect 201. 2. Read it; expect the value and the header `ETag`. 3. Read it as another OpenCelium user; expect 404. 4. As that OpenCelium user, send the make with the name `DEFAULTTEAM`; expect 409.
 - **Size:** approximately 900 lines; above 700 lines, the reviewer decides. The document, the index, the stored form of a JSON value, the errors and the API descriptions have no use without the 2 endpoints.
-- **Depends on:** task 4 of users-delete, for the deleted sender only
+- **Depends on:** task 4 of users-delete, for the deleted sender only. If `core.workflow.store` has the stored form already, a refactoring PR first moves it to `core.tenant.json`.
 - **Status:** open
 
 ## Task 2: feat(core): list and delete global variables
@@ -65,17 +65,17 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Tests:** GlobalVariableFactsTest (full application, `core.variables.facts`); GlobalVariableRulesTest (unit, `core.workflow.rules`); WorkflowGlobalVariableTest (full application, `core.workflow`); FeatureBoundariesTest (unit, `core`)
 - **Hand test:** 1. Make the global variable `limit` with the value `{"max": 5}`. 2. Save a workflow with `{#global.limit.$.max}`; expect 201 and no warning. 3. Save it with `{#global.limit.$.min}`; expect a warning. 4. Save it with `{#global.unknown}`; expect 400. 5. As another OpenCelium user, save the first workflow; expect the same error as in step 4.
 - **Size:** approximately 450 lines
-- **Depends on:** tasks 4, 5; the save and the check endpoint of the workflows feature
+- **Depends on:** tasks 4, 5; tasks 4 and 7 of workflows
 - **Status:** open
 
 ## Task 7: feat(core): refuse a change that breaks a workflow
 - **Criteria:** GLV-04, GLV-06
 - **Read:** plan: decisions 1, 2, Interfaces and contracts, Risks; architecture: 3.4, decisions 23, 36, 47, 61, 63, 65
-- **Function:** Core refuses the delete, a new name and a new workflow limit of a global variable when a workflow then has an incorrect reference. The field `workflows` limits a global variable to some workflows.
+- **Function:** Core refuses the delete, a new name and a new workflow limit of a global variable when a workflow then has an incorrect reference. The field `workflows` limits a global variable to some workflows. Each save of a workflow writes the names of its global variables, so an older workflow needs 1 new save.
 - **Tests:** GlobalVariableInUseTest, WorkflowLimitTest (full application, `core.variables.edit`); WorkflowUseTest (full application, `core.workflow.store`); GlobalVariableRulesTest (unit, `core.workflow.rules`)
 - **Hand test:** 1. Save workflow W with `{#global.limit}`. 2. Delete `limit`; expect 409 with W in the response. 3. Set `workflows` to the workflow key of W; expect 200. 4. Save another workflow with `{#global.limit}`; expect 400. 5. Delete W, then delete `limit`; expect 204 each time.
 - **Size:** approximately 500 lines
-- **Depends on:** task 6; the field with the names of the global variables, which each save of the workflows feature writes (decision 65)
+- **Depends on:** task 6; task 6 of workflows, for the delete of a workflow
 - **Status:** open
 
 ## Task 8: feat(core): use a secret global variable in the header of a request node
@@ -85,5 +85,5 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Tests:** RequestNodeAddressTest (unit, `execution.request`); SecretPlaceRulesTest (unit, `core.workflow.rules`); WorkflowSecretTest (full application, `core.workflow`)
 - **Hand test:** 1. Make the secret `chatToken` with the address `https://chat.example.com`. 2. Save a `request` node to that address with `Bearer {#global.chatToken}` in `Authorization`; expect 201. 3. Change the host of the node; expect 400. 4. Move the reference to the body; expect 400. 5. Read that header with `rq` in a later node; expect 400.
 - **Size:** approximately 400 lines
-- **Depends on:** tasks 4, 6
+- **Depends on:** tasks 4, 6; task 5 of workflows
 - **Status:** open

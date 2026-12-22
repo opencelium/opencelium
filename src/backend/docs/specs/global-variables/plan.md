@@ -42,7 +42,7 @@ The feature declaration names `auth`, `authz`, `config`, `share`, `tenant`, `ten
    - (a) The form of MongoDB, with the rule for the reserved keys of decision 3 of the workflows plan.
    - (b) 1 JSON text.
 
-   Recommended: (a), because each JSON value in core then has 1 stored form, and a person can read it in the database. The 2 features use 1 building block for it. The limits of MongoDB apply, so spec.md gets the limits of a draft (workflows spec) for `value` before task 1. Option (b) has no such limit, but it is a second form. Candidate for section 7, in the record of the resource.
+   Recommended: (a), because each JSON value in core then has 1 stored form, and a person can read it in the database. The 2 features use 1 building block for it. The limits of MongoDB apply, and the spec gives them as limits of `value`. Option (b) has no such limit, but it is a second form. Candidate for section 7, in the record of the resource.
 
 4. **The path check.** Warning 2 needs a path and the value of the global variable. Which paths does core examine, and where? Options:
    - (a) The variables feature examines only a definite path, a path that names 1 place (decision 39). It gives yes or no, and never the value. It decrypts no secret.

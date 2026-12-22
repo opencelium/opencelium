@@ -30,7 +30,7 @@ Then only its owner and the tenant admin can use the global variable, in each wo
 | Field | Value | Default |
 |---|---|---|
 | `name` | An ID of the invoker-format spec. It is unique in the tenant, not case-sensitive. | Necessary |
-| `value` | A JSON value of each type, also `null` | Necessary |
+| `value` | Each JSON value, also `null`, with the limits of a draft (workflows spec) | Necessary |
 | `description` | A text of 1,000 characters or less | `null` |
 | `workflows` | The **workflow limit**: 1 to 100 workflow keys. Only these workflows can use the global variable. | `null`: each workflow |
 | `secret` | `true` makes a **secret global variable** | `false` |
