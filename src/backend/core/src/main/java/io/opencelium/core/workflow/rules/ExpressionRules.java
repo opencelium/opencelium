@@ -68,6 +68,7 @@ final class ExpressionRules {
 	private static CheckCode codeOf(ExpressionError error) {
 		return switch (error) {
 			case SYNTAX -> CheckCode.INVALID_EXPRESSION;
+			case FUNCTION, PATTERN -> throw new UnsupportedOperationException();
 			case OUTSIDE_LIMITS -> CheckCode.EXPRESSION_OUTSIDE_LIMITS;
 		};
 	}

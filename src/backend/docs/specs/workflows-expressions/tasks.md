@@ -18,7 +18,7 @@ Tasks 3 and 4 change the same rules as task 8 of the global variables, so they s
 - **Hand test:** 1. Save the condition `lower('A') in ['a', 'b']`; expect 201. 2. Use `lowercase('A') == 'a'`; expect `expression-function`. 3. Use `'srv-1' matches 'srv-[0-9]+'`; expect 201. 4. Use the pattern `srv-[0-9`; expect `expression-pattern`. 5. Use `(a{1000}){1000}`; expect `expression-outside-limits`.
 - **Size:** approximately 380 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): ignore references in quoted texts of an expression
 - **Criteria:** WFE-06, WFE-07, WFE-08

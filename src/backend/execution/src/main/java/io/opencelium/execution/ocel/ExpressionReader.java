@@ -100,6 +100,17 @@ public final class ExpressionReader {
 		}
 	}
 
+	/**
+	 * Reads 1 of several expressions whose patterns have their limits together.
+	 *
+	 * @param text   the full text of 1 expression, also a text that is not correct
+	 * @param budget the counter of the patterns, which gets each pattern of the expression
+	 * @return the tree of the expression, or its first error
+	 */
+	public static ExpressionResult read(String text, PatternBudget budget) {
+		throw new UnsupportedOperationException();
+	}
+
 	private Expression fullText() {
 		Expression tree = part(Operator.LAST_LEVEL);
 		if (!isAtTheEnd()) {

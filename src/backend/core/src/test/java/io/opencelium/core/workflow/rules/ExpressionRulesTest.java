@@ -1,5 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -7,10 +9,12 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -23,10 +27,16 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 /**
  * The rules of the expressions of a workflow. The condition of an IF, the items of a LOOP and the text of each
  * {@code $oc_expr} object in a request are expressions. An expression that does not follow the language gives the error
- * {@code invalid-expression}, and an expression with more than 10,000 characters, or with more than 50 parentheses in
- * each other, gives {@code expression-outside-limits}. The error has the JSON Pointer of the text and the position of
- * the first incorrect character, from 0. For too many characters, the position is 0, and for too many parentheses, it
- * is the index of the 51st one. An expression gives 1 of these errors. No other text of a node is an expression.
+ * {@code invalid-expression}. An unknown function and a wrong number of arguments give {@code expression-function}, and
+ * a value after {@code matches} that is not a correct pattern gives {@code expression-pattern}. An expression with more
+ * than 10,000 characters, or with more than 50 parentheses, lists and functions in each other, gives
+ * {@code expression-outside-limits}, and also an expression with a pattern above a limit. The error has the JSON Pointer
+ * of the text and the position of the first incorrect character, from 0. For too many characters, the position is 0, and
+ * for each other limit, it is the start of the part above it. An expression gives 1 of these errors. No other text of a
+ * node is an expression.
+ * <p>
+ * The patterns of a workflow have 1,000 repetitions or less and 10,000 characters or less together, also those of an
+ * incorrect expression. Above one of these limits, the rules examine no more expressions.
  * <p>
  * The error is the same for a new node and for a node without a change. The warnings of a stored workflow name no
  * incorrect expression.
@@ -149,6 +159,139 @@ class ExpressionRulesTest {
 				new Found("request_1", "/draft/nodes/request_1/request/body/2/$oc_expr", INVALID_EXPRESSION, 2));
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			lowercase('A') == 'a'                        | expression-function       | 0
+			{#webhook.body.$.state} == Lower('A')        | expression-function       | 27
+			{#webhook.body.$.state} == lower()           | expression-function       | 27
+			replace('a', 'b') == 'a'                     | expression-function       | 0
+			'srv-1' matches 'srv-[0-9'                   | expression-pattern        | 16
+			'srv-1' !matches '(?!a)'                     | expression-pattern        | 17
+			'srv-1' matches {#webhook.body.$.pattern}    | expression-pattern        | 16
+			'srv-1' matches '(a{1000}){1000}'            | expression-outside-limits | 16
+			['a', 'b'                                    | invalid-expression        | 9
+			""")
+	void examineGivesTheCodeAndTheStartOfThePartWhenAFunctionOrAPatternOfAConditionIsIncorrect(String condition,
+			String code, int position) {
+		assertThat(errorsOf(WorkflowFixture.withNode("if_1", ifWith(condition))))
+			.containsExactly(new Found("if_1", "/draft/nodes/if_1/condition", code, position));
+	}
+
+	@Test
+	void examineGivesOutsideLimitsAtTheStartOfThePatternWhenItIsTooLongOrTooLargeAndExaminesTheNextExpressions() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", ifWith("'a' matches '" + "a".repeat(1_001) + "'"));
+		nodes.put("if_2", ifWith("'a' matches '(" + "a".repeat(600) + "){1000}'"));
+		nodes.put("if_3", ifWith("1 = 2"));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrder(
+				new Found("if_1", "/draft/nodes/if_1/condition", OUTSIDE_LIMITS, 12),
+				new Found("if_2", "/draft/nodes/if_2/condition", OUTSIDE_LIMITS, 12),
+				new Found("if_3", "/draft/nodes/if_3/condition", INVALID_EXPRESSION, 2));
+	}
+
+	@Test
+	void examineGivesNoErrorWhenTheListsTheFunctionsAndThePatternsAreCorrect() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", ifWith("lower('A') in ['a', 'b'] && 'srv-1' matches 'srv-[0-9]+'"));
+		nodes.put("loop_1", "{ \"type\": \"loop\", \"items\": \"split({#webhook.body.$.tags}, ',')\" }");
+		nodes.put("request_1", requestWithBody("{ \"tags\": { \"$oc_expr\": \"[{#webhook.body.$.tag}, 'new', []]\" } }"));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).isEmpty();
+	}
+
+	/** The limit is for 1 workflow, so an examination before does not count. */
+	@Test
+	void examineGivesNoErrorWhenThePatternsOf2ExpressionsHave1000RepetitionsTogether() {
+		ObjectNode workflow = WorkflowFixture.withNodes(nodesWithPatterns("(a{10}){99}", "b{10}"));
+
+		assertThat(errorsOf(workflow)).as("the errors of the first examination").isEmpty();
+		assertThat(errorsOf(workflow)).as("the errors of the second examination").isEmpty();
+	}
+
+	/** The last condition is incorrect, and the examination does not come to it. */
+	@Test
+	void examineGivesOutsideLimitsOnlyAtTheExpressionAboveTheLimitWhenThePatternsHaveMoreThan1000Repetitions() {
+		Map<String, String> nodes = nodesWithPatterns("(a{10}){99}", "b{11}");
+		nodes.put("if_2", ifWith("1 = 2"));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/$oc_expr", OUTSIDE_LIMITS, 12));
+	}
+
+	/** The last pattern has 2 to the power of 64 repetitions, which is 0 in a {@code long}. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("patternsWithMoreThan1000Repetitions")
+	void examineExaminesNoMoreExpressionsWhen1PatternHasMoreThan1000Repetitions(String form, String pattern) {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", ifWith("'a' matches '" + pattern + "'"));
+		nodes.put("if_2", ifWith("1 = 2"));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes)))
+			.containsExactly(new Found("if_1", "/draft/nodes/if_1/condition", OUTSIDE_LIMITS, 12));
+	}
+
+	static Stream<Arguments> patternsWithMoreThan1000Repetitions() {
+		return Stream.of(arguments("1,000,000 repetitions", "(a{1000}){1000}"),
+				arguments("2 to the power of 64 repetitions", "(".repeat(64) + "a" + "){2}".repeat(64)));
+	}
+
+	@Test
+	void examineGivesNoErrorWhenThePatternsOf10ExpressionsHave10000CharactersTogether() {
+		List<String> expressions = Collections.nCopies(10, "'a' matches '" + "a".repeat(1_000) + "'");
+
+		assertThat(errorsOf(withExpressions(expressions))).isEmpty();
+	}
+
+	/** The last expression is incorrect, and the examination does not come to it. */
+	@Test
+	void examineGivesOutsideLimitsOnlyAtTheExpressionAboveTheLimitWhenThePatternsHaveMoreThan10000Characters() {
+		List<String> expressions = new ArrayList<>(
+				Collections.nCopies(10, "'a' matches '" + "a".repeat(1_000) + "'"));
+		expressions.add("'a' matches 'b'");
+		expressions.add("1 = 2");
+
+		assertThat(errorsOf(withExpressions(expressions))).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/10/$oc_expr", OUTSIDE_LIMITS, 12));
+	}
+
+	/**
+	 * The library needs much time for all patterns of the body, and minutes for the ranges. The first 10 patterns are
+	 * inside the limits of a workflow, and the examination stops at the next one. The time limit has much space for a slow
+	 * computer: it only ends a test that would need minutes.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("expensivePatterns")
+	@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void examineStopsAtTheExpressionAboveTheLimitWhenAlmost5MegabytesOfExpressionsHaveExpensivePatterns(String form,
+			String pattern) {
+		String expression = "'a' matches '" + pattern + "'";
+		int expressions = 4_800_000 / ("{'$oc_expr':''}," + expression).getBytes(UTF_8).length;
+
+		assertThat(errorsOf(withExpressions(Collections.nCopies(expressions, expression)))).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/10/$oc_expr", OUTSIDE_LIMITS, 12));
+	}
+
+	/** The result has space for 100 errors, and the limit of the patterns stops the examination before that. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("expensivePatterns")
+	@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void examineCountsThePatternsOfAnIncorrectExpressionWhenTheErrorIsAfterThem(String form, String pattern) {
+		List<Found> errors = errorsOf(
+				withExpressions(Collections.nCopies(120, "'a' matches '" + pattern + "' && 1 = 2")));
+
+		assertThat(errors).hasSize(11);
+		assertThat(errors.subList(0, 10)).allMatch(error -> error.code().equals(INVALID_EXPRESSION));
+		assertThat(errors.getLast()).isEqualTo(
+				new Found("request_1", "/draft/nodes/request_1/request/body/10/$oc_expr", OUTSIDE_LIMITS, 12));
+	}
+
+	/** 10 of the first pattern have 1,000 repetitions, and 10 of the second one have 9,990 characters. */
+	static Stream<Arguments> expensivePatterns() {
+		return Stream.of(arguments("100 repetitions", "(" + "a".repeat(490) + "){100}"),
+				arguments("ranges without a repetition", "(?i)[" + "b-\uFFFF".repeat(331) + "]"));
+	}
+
 	/** A stored workflow can have an expression that an earlier check accepted. */
 	@Test
 	void examineGivesTheErrorAndWarningsOfGivesNothingWhenTheNodeOfAStoredWorkflowHasNoChange() {
@@ -170,6 +313,28 @@ class ExpressionRulesTest {
 
 	private static String ifWith(String condition) {
 		return "{ \"type\": \"if\", \"condition\": \"" + condition + "\" }";
+	}
+
+	/** @param body the JSON text of the body */
+	private static String requestWithBody(String body) {
+		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://api.example.com/tickets\","
+				+ " \"request\": { \"body\": " + body + " } }";
+	}
+
+	/** A workflow with the expressions in the list of 1 body, so that the rules examine them in this order. */
+	private static ObjectNode withExpressions(List<String> expressions) {
+		ObjectNode workflow = WorkflowFixture.withNode("request_1", requestWithBody("[]"));
+		ArrayNode body = (ArrayNode) workflow.at("/draft/nodes/request_1/request/body");
+		expressions.forEach(expression -> body.addObject().put("$oc_expr", expression));
+		return workflow;
+	}
+
+	/** The nodes of a workflow with 2 patterns, the first one in a condition and the second one in a body. */
+	private static Map<String, String> nodesWithPatterns(String first, String second) {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", ifWith("'a' matches '" + first + "'"));
+		nodes.put("request_1", requestWithBody("{ \"$oc_expr\": \"'a' matches '" + second + "'\" }"));
+		return nodes;
 	}
 
 	private static List<Found> errorsOf(ObjectNode workflow) {

@@ -37,7 +37,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 /**
  * An expression has values and operators. A value is a reference <code>{#...}</code>, a placeholder <code>{url}</code>, a
  * text in single quotes, a number in the JSON form, {@code true}, {@code false}, {@code null}, or an expression in
- * parentheses. The operators have 4 levels, and level 1 applies first:
+ * parentheses. A list, a function and the operator {@code matches} have their own test classes. The operators have 4
+ * levels, and level 1 applies first:
  * <ol>
  * <li>{@code orElse}</li>
  * <li>{@code !} before 1 value, the comparisons between 2 values, and {@code exists} and {@code empty} after 1 value.
@@ -353,17 +354,6 @@ class ExpressionReaderTest {
 		assertEquals(ExpressionError.SYNTAX, incorrect.error());
 		assertTrue(incorrect.position() >= first && incorrect.position() <= last,
 				() -> "the position " + incorrect.position() + " is not from " + first + " to " + last);
-	}
-
-	/** The reader has no lists, functions and patterns, so a workflow with one of them is not saved. */
-	@ParameterizedTest(name = "{0}")
-	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-			['a', 'b']      | 0
-			lower('A')      | 0
-			'a' matches 'b' | 4
-			""")
-	void readGivesASyntaxErrorWhenTheExpressionHasAListAFunctionOrAPattern(String text, int position) {
-		assertEquals(new Incorrect(ExpressionError.SYNTAX, position), ExpressionReader.read(text));
 	}
 
 	/** A text of a node can be a credential, and an exception or a log line can show a result. */
