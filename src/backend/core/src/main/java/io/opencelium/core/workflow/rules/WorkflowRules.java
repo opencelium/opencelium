@@ -42,7 +42,8 @@ public final class WorkflowRules {
 	/** The field of the draft with the drawing data by alias. */
 	public static final String LAYOUT = "layout";
 
-	private static final int NAME_MAX_LENGTH = 100;
+	/** The largest number of characters of a workflow name; a character is a Unicode code point. */
+	public static final int NAME_MAX_LENGTH = 100;
 
 	private static final int DESCRIPTION_MAX_LENGTH = 1_000;
 
