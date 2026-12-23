@@ -42,6 +42,8 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StoredGlobalVariables;
 import io.opencelium.core.testsupport.TenantTasks;
+import io.opencelium.core.testsupport.WorkflowRequests;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.execution.reference.ReferencePath;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.Found;
@@ -57,6 +59,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>The sender can use the global variable: it is the owner or the tenant admin, or an ACL entry gives it
  * {@code execute} or a higher access level. A name that no global variable of the tenant has and a global variable
  * without {@code execute} get the same facts. A name is case-sensitive.</li>
+ * <li>The workflow limit permits the workflow: it has the workflow key, or the global variable has no workflow limit. A
+ * make of a workflow has no workflow key, so each workflow limit refuses it. Without {@code execute}, the facts do not
+ * tell that the workflow limit has the workflow.</li>
  * <li>The global variable is secret. The facts tell it also without {@code execute}, and the operation decrypts no
  * secret.</li>
  * <li>The paths that find nothing in the value, only with {@code execute}. The value of a secret global variable is
@@ -64,7 +69,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * with an index, because only a round of a LOOP gives the number of the index.</li>
  * </ul>
  * A test makes each global variable and each ACL entry through the endpoints of the global variables, and calls the
- * operation in the tenant of the self-host mode, as a request of the workflows does.
+ * operation in the tenant of the self-host mode, as a request of the workflows does. A test that gives no workflow key
+ * uses the operation as the make of a workflow does.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -75,10 +81,16 @@ class GlobalVariableFactsTest {
 	private static final String FULL_VALUE = "$";
 
 	/** The facts of a name that no global variable has. */
-	private static final VariableFacts UNKNOWN = new VariableFacts(false, false, Set.of());
+	private static final VariableFacts UNKNOWN = new VariableFacts(false, false, false, Set.of());
 
-	/** The facts of a global variable that is not secret, with {@code execute} and without a path that finds nothing. */
-	private static final VariableFacts USABLE = new VariableFacts(true, false, Set.of());
+	/**
+	 * The facts of a global variable without a workflow limit that is not secret, with {@code execute} and without a path
+	 * that finds nothing.
+	 */
+	private static final VariableFacts USABLE = new VariableFacts(true, true, false, Set.of());
+
+	/** The facts of a global variable that is not secret, with {@code execute}, whose limit does not have the workflow. */
+	private static final VariableFacts OUTSIDE = new VariableFacts(true, false, false, Set.of());
 
 	@TempDir
 	static Path dataDir;
@@ -212,7 +224,7 @@ class GlobalVariableFactsTest {
 		assertThat(deleted).as("the deleted secrets").isEqualTo(1L);
 
 		assertThat(factsOf(owner, Map.of(secret.name(), paths(FULL_VALUE, "$.max")))).containsOnly(
-				Map.entry(secret.name(), new VariableFacts(true, true, paths("$.max"))));
+				Map.entry(secret.name(), new VariableFacts(true, true, true, paths("$.max"))));
 	}
 
 	/** A stored node can keep the name after its sender loses {@code execute}, and its header still holds the secret. */
@@ -223,10 +235,83 @@ class GlobalVariableFactsTest {
 		Made withoutAnEntry = makeSecret(owner);
 		Made withView = makeSecret(owner);
 		share(owner, withView, entryFor(sender, "view"));
-		VariableFacts secretOnly = new VariableFacts(false, true, Set.of());
+		VariableFacts secretOnly = new VariableFacts(false, false, true, Set.of());
 
 		assertThat(factsOf(sender, withoutAnEntry.name(), withView.name()))
 			.containsOnly(Map.entry(withoutAnEntry.name(), secretOnly), Map.entry(withView.name(), secretOnly));
+	}
+
+	/** The sender is not the owner. The last call has no workflow key, as the make of a workflow. */
+	@Test
+	void factsOfGivesInsideLimitOnlyForTheWorkflowOfTheLimitWhenTheSenderHasExecute() {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String inside = makeWorkflow(owner, "Sync tickets");
+		String outside = makeWorkflow(owner, "Close tickets");
+		Made made = make(owner, "5");
+		limitTo(owner, made, inside);
+		share(owner, made, entryFor(sender, "execute"));
+		Map<String, Set<ReferencePath>> names = Map.of(made.name(), paths(FULL_VALUE));
+
+		assertThat(factsForWorkflow(sender, inside, names)).as("the workflow of the limit")
+			.containsOnly(Map.entry(made.name(), USABLE));
+		assertThat(factsForWorkflow(sender, outside, names)).as("another workflow")
+			.containsOnly(Map.entry(made.name(), OUTSIDE));
+		assertThat(factsForWorkflow(sender, null, names)).as("no workflow key")
+			.containsOnly(Map.entry(made.name(), OUTSIDE));
+	}
+
+	@Test
+	void factsOfGivesInsideLimitForAWorkflowKeyAndForNoKeyWhenTheGlobalVariableHasNoLimit() {
+		LoggedInUser owner = aMember();
+		String workflow = makeWorkflow(owner, "Sync tickets");
+		String name = make(owner, "5").name();
+		Map<String, Set<ReferencePath>> names = Map.of(name, paths(FULL_VALUE));
+
+		assertThat(factsForWorkflow(owner, workflow, names)).as("a workflow key")
+			.containsOnly(Map.entry(name, USABLE));
+		assertThat(factsForWorkflow(owner, null, names)).as("no workflow key").containsOnly(Map.entry(name, USABLE));
+	}
+
+	/** The workflow is in each workflow limit, but the sender must not learn it from the facts. */
+	@Test
+	void factsOfGivesNotInsideLimitForTheWorkflowOfTheLimitWhenTheAccessLevelIsBelowExecute() {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String workflow = makeWorkflow(owner, "Sync tickets");
+		Made withoutAnEntry = make(owner, "5");
+		Made withView = make(owner, "5");
+		Made secretWithView = makeSecret(owner);
+		for (Made made : List.of(withoutAnEntry, withView, secretWithView)) {
+			limitTo(owner, made, workflow);
+		}
+		share(owner, withView, entryFor(sender, "view"));
+		share(owner, secretWithView, entryFor(sender, "view"));
+
+		Map<String, VariableFacts> given = factsForWorkflow(sender, workflow,
+				Map.of(withoutAnEntry.name(), paths(FULL_VALUE), withView.name(), paths(FULL_VALUE),
+						secretWithView.name(), paths(FULL_VALUE)));
+
+		assertThat(given).containsOnly(Map.entry(withoutAnEntry.name(), UNKNOWN), Map.entry(withView.name(), UNKNOWN),
+				Map.entry(secretWithView.name(), new VariableFacts(false, false, true, Set.of())));
+	}
+
+	/** The workflow limit hides no other fact from an OpenCelium user who can use the global variable. */
+	@Test
+	void factsOfGivesSecretAndThePathsWithoutAValueWhenTheLimitDoesNotHaveTheWorkflow() {
+		LoggedInUser owner = aMember();
+		String inside = makeWorkflow(owner, "Sync tickets");
+		String outside = makeWorkflow(owner, "Close tickets");
+		Made made = make(owner, "{ \"max\": 5 }");
+		Made secret = makeSecret(owner);
+		limitTo(owner, made, inside);
+		limitTo(owner, secret, inside);
+
+		Map<String, VariableFacts> given = factsForWorkflow(owner, outside,
+				Map.of(made.name(), paths("$.max", "$.min"), secret.name(), paths(FULL_VALUE)));
+
+		assertThat(given).containsOnly(Map.entry(made.name(), new VariableFacts(true, false, false, paths("$.min"))),
+				Map.entry(secret.name(), new VariableFacts(true, false, true, Set.of())));
 	}
 
 	@Test
@@ -238,8 +323,8 @@ class GlobalVariableFactsTest {
 		Map<String, VariableFacts> given = factsOf(owner,
 				Map.of(limit, paths(FULL_VALUE, "$.max", "$.min"), team, paths("$.min", "$.lead.name")));
 
-		assertThat(given).containsOnly(Map.entry(limit, new VariableFacts(true, false, paths("$.min"))),
-				Map.entry(team, new VariableFacts(true, false, paths("$.lead.name"))));
+		assertThat(given).containsOnly(Map.entry(limit, new VariableFacts(true, true, false, paths("$.min"))),
+				Map.entry(team, new VariableFacts(true, true, false, paths("$.lead.name"))));
 	}
 
 	/** The path finds nothing, but the sender cannot learn it: the facts are those of an unknown name. */
@@ -282,7 +367,7 @@ class GlobalVariableFactsTest {
 		String name = make(owner, value).name();
 
 		assertThat(factsOf(owner, Map.of(name, paths(path))))
-			.containsOnly(Map.entry(name, new VariableFacts(true, false, paths(path))));
+			.containsOnly(Map.entry(name, new VariableFacts(true, true, false, paths(path))));
 	}
 
 	/** The value of the second row is a text with the characters of a JSON object, and a text has no keys. */
@@ -321,8 +406,15 @@ class GlobalVariableFactsTest {
 	}
 
 	private Map<String, VariableFacts> factsOf(LoggedInUser sender, Map<String, Set<ReferencePath>> pathsByName) {
+		return factsForWorkflow(sender, null, pathsByName);
+	}
+
+	/** @param workflowKey the key of the workflow of the check; {@code null} for the make of a workflow */
+	private Map<String, VariableFacts> factsForWorkflow(LoggedInUser sender, String workflowKey,
+			Map<String, Set<ReferencePath>> pathsByName) {
 		UserPrincipal principal = new UserPrincipal(sender.userId(), TenantId.SELF_HOST, "session-1", Set.of());
-		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST, () -> facts.factsOf(principal, pathsByName));
+		return TenantTasks.call(tenantRunner, TenantId.SELF_HOST,
+				() -> facts.factsOf(principal, workflowKey, pathsByName));
 	}
 
 	/** Puts the login of the OpenCelium user with the role into the security context, as a request has it. */
@@ -355,6 +447,19 @@ class GlobalVariableFactsTest {
 				GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(), GlobalVariableRequests
 					.secretBody(name, "Key-" + UUID.randomUUID(), "https://chat.example.com")
 					.toString())));
+	}
+
+	/** Makes a workflow without a reference, and gives its workflow key. */
+	private String makeWorkflow(LoggedInUser owner, String name) {
+		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
+				WorkflowFixture.withRequestBody(name, "\"No reference\"")));
+	}
+
+	/** Gives the new global variable, which has the revision number 1, a workflow limit with only the workflow. */
+	private void limitTo(LoggedInUser owner, Made variable, String workflowKey) {
+		assertThat(GlobalVariableRequests.change(mvc, owner.sessionJwt(), variable.key(), "\"1\"",
+				GlobalVariableRequests.limitChange(workflowKey)))
+			.as("the change of the workflow limit").hasStatusOk();
 	}
 
 	private void share(LoggedInUser owner, Made variable, String entry) {

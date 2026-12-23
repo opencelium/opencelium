@@ -68,9 +68,9 @@ class GlobalVariableFieldsTest {
 		assertThat(text).doesNotContain(MARKER);
 	}
 
-	/** The fields of a global variable that is not secret. */
+	/** The fields of a global variable without a workflow limit that is not secret. */
 	private static GlobalVariableFields fieldsOf(String name, Object value, String description) {
-		return new GlobalVariableFields(name, value, description, false, null);
+		return new GlobalVariableFields(name, value, description, null, false, null);
 	}
 
 }

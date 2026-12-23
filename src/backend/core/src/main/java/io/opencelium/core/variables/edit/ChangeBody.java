@@ -47,7 +47,7 @@ record ChangeBody(GlobalVariableBody body) {
 		List<String> addresses = secret.map(isSecret -> addressesAfter(current, isSecret, errors)).orElse(null);
 		Object value = secret.map(isSecret -> valueAfter(current, isSecret, addresses, errors)).orElse(null);
 		FieldRules.unknownFields(fields.keySet(), errors);
-		return errors.isEmpty() ? new Examined.Accepted(name, value, description, secret.orElseThrow(), addresses)
+		return errors.isEmpty() ? new Examined.Accepted(name, value, description, null, secret.orElseThrow(), addresses)
 				: new Examined.Refused(errors);
 	}
 
@@ -106,12 +106,14 @@ record ChangeBody(GlobalVariableBody body) {
 		 * @param value       the value after the change, a JSON value; {@code null} for a JSON {@code null}. For a secret
 		 *                    global variable, the text of the new secret, or {@code null} when the stored secret stays
 		 * @param description the description after the change, or {@code null}
+		 * @param workflows   the workflow limit after the change; {@code null} when each workflow can use the global
+		 *                    variable
 		 * @param secret      {@code true} when the global variable is secret after the change
 		 * @param addresses   the addresses after the change, each as {@code scheme://host:port}; {@code null} for a
 		 *                    global variable that is not secret
 		 */
-		record Accepted(String name, Object value, String description, boolean secret, List<String> addresses)
-				implements Examined {
+		record Accepted(String name, Object value, String description, List<String> workflows, boolean secret,
+				List<String> addresses) implements Examined {
 
 			/** Without the fields: a log line can show the text of a record. */
 			@Override

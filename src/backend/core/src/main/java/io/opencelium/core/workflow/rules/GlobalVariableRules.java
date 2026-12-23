@@ -59,7 +59,7 @@ final class GlobalVariableRules {
 	static Map<String, VariableFacts> eachUsable(Map<String, Set<ReferencePath>> pathsByName) {
 		return pathsByName.keySet()
 			.stream()
-			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(true, false, Set.of())));
+			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(true, true, false, Set.of())));
 	}
 
 	private static void examineText(GlobalVariableText text, Map<String, VariableFacts> factsByName,

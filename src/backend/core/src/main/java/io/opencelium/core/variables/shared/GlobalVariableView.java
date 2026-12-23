@@ -13,6 +13,8 @@ import io.opencelium.common.acl.AccessLevel;
  * @param value       the value, a JSON value; {@code null} for a JSON {@code null}, and always
  *                    {@value FieldRules#SECRET_MASK} for a secret global variable
  * @param description the description, or {@code null}
+ * @param workflows   the workflow limit: the keys of the only workflows that can use the global variable; {@code null}
+ *                    when each workflow can use it
  * @param secret      {@code true} for a secret global variable
  * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
  *                    {@code null} for a global variable that is not secret
@@ -20,8 +22,8 @@ import io.opencelium.common.acl.AccessLevel;
  * @param access      the access level of the OpenCelium user who reads
  * @param revision    the revision number
  */
-public record GlobalVariableView(String key, String name, Object value, String description, boolean secret,
-		List<String> addresses, String owner, AccessLevel access, long revision) {
+public record GlobalVariableView(String key, String name, Object value, String description, List<String> workflows,
+		boolean secret, List<String> addresses, String owner, AccessLevel access, long revision) {
 
 	public GlobalVariableView {
 		addresses = addresses == null ? null : List.copyOf(addresses);

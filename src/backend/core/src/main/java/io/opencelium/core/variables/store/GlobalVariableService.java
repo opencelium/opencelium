@@ -349,8 +349,8 @@ public class GlobalVariableService implements SharedResource {
 			UserPrincipal sender) {
 		AccessLevel level = access.levelOf(sender.userId(), ruleOf(before)).orElseThrow();
 		return new GlobalVariableView(before.id(), fields.name(), shownValueOf(fields.secret(), fields.value()),
-				fields.description(), fields.secret(), fields.addresses(), usernameOf(before.owner()), level,
-				before.revision() + 1);
+				fields.description(), fields.workflows(), fields.secret(), fields.addresses(),
+				usernameOf(before.owner()), level, before.revision() + 1);
 	}
 
 	/** The entries in the order of the names, with 1 query for the usernames of all owners. */
@@ -384,7 +384,7 @@ public class GlobalVariableService implements SharedResource {
 
 	private static GlobalVariableView viewOf(GlobalVariableDocument stored, String username, AccessLevel level) {
 		return new GlobalVariableView(stored.id(), stored.name(), shownValueOf(stored.hasSecret(), stored.value()),
-				stored.description(), stored.hasSecret(), stored.addresses(), username, level, stored.revision());
+				stored.description(), null, stored.hasSecret(), stored.addresses(), username, level, stored.revision());
 	}
 
 	/** @return the value as each response shows it: the mask for a secret */

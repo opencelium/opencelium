@@ -34,7 +34,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. Save workflow W with `{#global.limit}`. 2. Delete `limit`; expect 409 with W in the response. 3. Set `workflows` to the workflow key of W; expect 200. 4. Save another workflow with `{#global.limit}`; expect 400. 5. Delete W, then delete `limit`; expect 204 each time.
 - **Size:** approximately 500 lines
 - **Depends on:** task 6; task 6 of workflows, for the delete of a workflow
-- **Status:** open
+- **Status:** in work
 
 ## Task 8: feat(core): use a secret global variable in the header of a request node
 - **Criteria:** GLV-07

@@ -2,6 +2,8 @@ package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.jayway.jsonpath.JsonPath;
@@ -22,8 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list, the
  * change and the delete of a global variable, the read and the change of its ACL entries, the body of a make of a
- * global variable and of a secret global variable, which a test changes field by field, the key of a make that core
- * kept, and the value in a response with each digit of a number.
+ * global variable, of a secret global variable and of one with a workflow limit, which a test changes field by field,
+ * the key of a make that core kept, the workflow limit in a response, the check of a response that refuses a request
+ * because a workflow uses the global variable, and the value in a response with each digit of a number.
  */
 public final class GlobalVariableRequests {
 
@@ -160,6 +163,31 @@ public final class GlobalVariableRequests {
 		return body;
 	}
 
+	/**
+	 * The body of a make of a global variable with a workflow limit, which a test can change as the one of {@link #body}.
+	 *
+	 * @param valueJson    the JSON text of the value
+	 * @param workflowKeys the workflow keys of the workflow limit
+	 */
+	public static ObjectNode limitedBody(String name, String valueJson, String... workflowKeys) {
+		ObjectNode body = body(name, valueJson);
+		body.set("workflows", workflowLimit(workflowKeys));
+		return body;
+	}
+
+	/** The body of a change that gives only a new workflow limit with these workflow keys. */
+	public static String limitChange(String... workflowKeys) {
+		return JSON.createObjectNode().set("workflows", workflowLimit(workflowKeys)).toString();
+	}
+
+	private static ArrayNode workflowLimit(String... workflowKeys) {
+		ArrayNode keys = JSON.createArrayNode();
+		for (String key : workflowKeys) {
+			keys.add(key);
+		}
+		return keys;
+	}
+
 	/** A JSON text as a tree that keeps each digit of a number, so that 1.5 and 1.50 are not equal. */
 	public static JsonNode json(String text) {
 		return JSON.readTree(text);
@@ -176,6 +204,37 @@ public final class GlobalVariableRequests {
 		String key = JsonPath.read(LoginRequests.bodyOf(make), "$.key");
 		assertThat(key).as("the key of the global variable").isNotBlank();
 		return key;
+	}
+
+	/**
+	 * The workflow limit in the field {@code workflows} of a response, which must have the field.
+	 *
+	 * @return the workflow keys; {@code null} for a JSON {@code null}, which means each workflow
+	 */
+	public static List<String> workflowsOf(MvcTestResult response) {
+		assertThat(response).bodyJson().as("the global variable").hasPath("$.workflows");
+		return JsonPath.read(LoginRequests.bodyOf(response), "$.workflows");
+	}
+
+	/**
+	 * The response refuses a delete or a change of a global variable that a workflow uses: the status code 409, the code
+	 * {@code global-variable-in-use}, exactly the given workflows in any order, each with only its key and its name, and
+	 * the number of the other workflows.
+	 *
+	 * @param namesByKey the workflow names of the workflows that the sender can read, by workflow key
+	 * @param hidden     the number of the workflows that the sender cannot read
+	 */
+	public static void assertInUse(MvcTestResult response, Map<String, String> namesByKey, int hidden) {
+		LoginRequests.assertProblem(response, HttpStatus.CONFLICT, "global-variable-in-use");
+		List<Map<String, String>> expected = namesByKey.entrySet()
+			.stream()
+			.map(workflow -> Map.of("key", workflow.getKey(), "name", workflow.getValue()))
+			.toList();
+		assertThat(response).bodyJson().as("the error response").hasPath("$.workflows").hasPath("$.hidden");
+		String body = LoginRequests.bodyOf(response);
+		assertThat(JsonPath.<List<Map<String, String>>>read(body, "$.workflows")).as("the workflows of the response")
+			.containsExactlyInAnyOrderElementsOf(expected);
+		assertThat(JsonPath.<Integer>read(body, "$.hidden")).as("the number of the other workflows").isEqualTo(hidden);
 	}
 
 	/** The field {@code value} of a response, which must have the field, also for a JSON {@code null}. */

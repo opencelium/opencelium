@@ -100,7 +100,7 @@ final class GlobalVariableChangeService {
 	private ChangeResult keep(UserPrincipal sender, GlobalVariableView current,
 			ChangeBody.Examined.Accepted accepted) {
 		GlobalVariableFields fields = new GlobalVariableFields(accepted.name(), accepted.value(),
-				accepted.description(), accepted.secret(), accepted.addresses());
+				accepted.description(), accepted.workflows(), accepted.secret(), accepted.addresses());
 		return switch (variables.update(sender, current.key(), current.revision(), fields)) {
 			case UpdateResult.Updated updated -> new ChangeResult.Changed(updated.variable());
 			case UpdateResult.NameInUse _ -> new ChangeResult.Refused(GlobalVariableError.NAME_IN_USE);

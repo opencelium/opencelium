@@ -237,6 +237,7 @@ class GlobalVariableReadTest {
 				  "name": "%s",
 				  "value": "Support",
 				  "description": %s,
+				  "workflows": null,
 				  "secret": false,
 				  "addresses": null,
 				  "owner": "%s",
