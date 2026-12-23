@@ -23,6 +23,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.logging.LogLevel;
+import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -61,8 +63,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * log line holds a value of the body of the answer. A path {@code body.$} reads only a JSON body, so a JSON null, a
  * missing field, an XML body and a body with a JSON media type that is no JSON give {@code ok}. A path
  * {@code header.$} reads the headers with names that are not case-sensitive, and a {@code contains} without a path
- * examines the full body, also of a text body. A status code outside {@code 2XX} gives its own reason first: 401 gives
- * {@code auth-failed} with {@code status-code}, also when an error condition would apply.
+ * examines the full body, also of a text body. The message of the result names the path of the condition, also a value
+ * in a filter of the path, but no log line holds that value, also not at the level TRACE of Spring. A status code
+ * outside {@code 2XX} gives its own reason first: 401 gives {@code auth-failed} with {@code status-code}, also when an
+ * error condition would apply.
  * <p>
  * A test operation with a body of each kind, JSON with a nested object and an indexed array, GraphQL, XML, form,
  * multipart and text, gives {@code ok} against a {@code 200} answer, and the external system gets the body with its
@@ -88,6 +92,8 @@ class ConnectorTestConditionTest {
 	private static final String TEST = "$.test";
 
 	private static final String TEAM = "blue";
+
+	private static final String SPRING = "org.springframework";
 
 	private static final String CONTENT_TYPE = "Content-Type";
 
@@ -125,6 +131,12 @@ class ConnectorTestConditionTest {
 	private static final String ERROR_EXISTS = """
 			        <response status="200">
 			          <errorIf path="body.$.error" exists="true"/>
+			        </response>""";
+
+	/** The response 200 is an error when its body has an error of the user, whose name takes the place of {@code %s}. */
+	private static final String USER_ERROR_EXISTS = """
+			        <response status="200">
+			          <errorIf path="body.$.errors[?(@.user == '%s')].code" exists="true"/>
 			        </response>""";
 
 	/** The response 200 is an error when its header {@code X-Desk-State} is {@code locked}. */
@@ -260,6 +272,38 @@ class ConnectorTestConditionTest {
 		assertResult("the test", resultAt(test, "$"), "down", "error-condition", 200);
 		assertResult("the read", resultAt(read(connector), TEST), "down", "error-condition", 200);
 		assertNoResponseAndNoLogHolds(bodyValue, connector, test, output);
+	}
+
+	/**
+	 * Spring writes the body of each response to its log at the level TRACE. The user in the filter occurs in the
+	 * invoker file, in the answer and in the message of the result, and in no other place.
+	 */
+	@Test
+	void theLogHasNoValueOfAFilterWhenTheMessageOfTheTestNamesThePathAndTheLoggerOfSpringIsAtTrace(
+			CapturedOutput output) {
+		String user = "User-" + UUID.randomUUID();
+		LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
+		logging.setLogLevel(SPRING, LogLevel.TRACE);
+		try {
+			Connector connector = aConnectorOf(desk("GET", "", USER_ERROR_EXISTS.formatted(user)));
+			answer(200, JSON_TYPE, "{\"errors\": [{\"user\": \"" + user + "\", \"code\": 7}]}");
+
+			Map<String, Object> test = resultAt(test(connector), "$");
+			Map<String, Object> read = resultAt(read(connector), TEST);
+			MvcTestResult list = ConnectorRequests.list(mvc, connector.owner().sessionJwt());
+
+			assertResult("the test", test, "down", "error-condition", 200);
+			assertThat((String) test.get("message")).as("the message of the test").contains(user);
+			assertThat((String) read.get("message")).as("the message of the read").contains(user);
+			assertThat(LoginRequests.bodyOf(list)).as("the body of the list").contains(user);
+		}
+		finally {
+			// The log level belongs to the JVM, so it must not stay for the next test.
+			logging.setLogLevel(SPRING, null);
+		}
+		assertThat(output.getAll().lines()).as("the log lines of Spring for the body of the test")
+			.anyMatch(line -> line.contains(" TRACE ") && line.contains("Writing [ConnectorTestResponse"));
+		assertThat(output.getAll()).as("the log").doesNotContain(user);
 	}
 
 	/**
