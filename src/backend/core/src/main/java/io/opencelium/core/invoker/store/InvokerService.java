@@ -78,7 +78,9 @@ import io.opencelium.core.user.UsernameLookup;
  * file replaces the invoker of the owner with that name instead, and the invoker keeps its invoker key. An upload
  * replaces only an invoker of its sender, and the invoker keeps its ACL entries. A file of the same upload never
  * replaces an invoker that an earlier file of the upload wrote. The database keeps the names unique when uploads run at
- * the same time: a file that meets a name or a replace of another upload tries again, up to {@value #MAX_TRIES} tries.
+ * the same time. A file whose name the database refuses goes on with the next number, without a limit, or replaces the
+ * invoker that took the name when the upload permits it. A file that meets another write of the invoker that it
+ * replaces tries again, up to {@value #MAX_REPLACE_TRIES} replaces.
  * A download finds each invoker before it gives a result, so that a key that no invoker has for the reader stops it
  * before the response has a byte, and it reads the model of an invoker only when its file is due. The service keeps no
  * copy of a deleted invoker.
@@ -157,8 +159,8 @@ public final class InvokerService implements SharedResource {
 
 	private static final long FIRST_REVISION = 1;
 
-	/** The tries for 1 file: each insert that meets a name of another upload and each replace that loses counts. */
-	private static final int MAX_TRIES = 10;
+	/** The replaces for 1 file: each replace that meets another write of the invoker counts. */
+	private static final int MAX_REPLACE_TRIES = 10;
 
 	/**
 	 * The source of the invoker keys. The key gives no access and holds no secret, but the next key must not be
@@ -200,9 +202,9 @@ public final class InvokerService implements SharedResource {
 	 * @param files   the invoker files in the order of the upload
 	 * @param replace {@code true} permits a file to replace the invoker of the owner with its name key
 	 * @return 1 result for each file, in the same order
-	 * @throws UploadRefusedException with {@link InvokerError#INVOKER_NAME_CONFLICT} when a file meets other uploads
-	 *                                with its name in {@value #MAX_TRIES} tries; the invokers of the files before it
-	 *                                stay
+	 * @throws UploadRefusedException with {@link InvokerError#INVOKER_NAME_CONFLICT} when a file meets other writes of
+	 *                                the invoker that it replaces in {@value #MAX_REPLACE_TRIES} replaces; the invokers
+	 *                                of the files before it stay
 	 */
 	List<UploadResult> upload(UserPrincipal owner, Iterable<InvokerFile> files, boolean replace) {
 		long maxFileBytes = checks.maxFileBytes();
@@ -757,9 +759,14 @@ public final class InvokerService implements SharedResource {
 	}
 
 	/**
-	 * Keeps the invoker of a valid file. Each try reads the state of the owner again, so a try after another upload
-	 * got its name first uses the state that this other upload left. A file replaces only when the upload permits it
-	 * and no earlier file of the upload wrote the name key.
+	 * Keeps the invoker of a valid file. A file replaces only when the upload permits it and no earlier file of the
+	 * upload wrote the name key. When the database refuses the name of such a file, the next try finds the invoker of
+	 * the other upload and replaces it.
+	 * <p>
+	 * A refused insert needs no limit: the index on the names of the owner is the only one that refuses an invoker, so
+	 * each refusal adds a name key to those in use, and the next insert has another name. The file keeps these name
+	 * keys for its next tries. If it looked them up again, it would stay 1 step behind an upload that keeps many files
+	 * with the name, and lose each number to it.
 	 *
 	 * @param writtenNameKeys the name keys that the files of this upload wrote already; a key is added when the file
 	 *                        is kept
@@ -767,14 +774,19 @@ public final class InvokerService implements SharedResource {
 	private UploadResult keep(UserPrincipal owner, String fileName, CheckResult checked, boolean replace,
 			Set<String> writtenNameKeys) {
 		String nameKey = InvokerNames.nameKey(checked.invoker().name());
-		for (int attempt = 1; attempt <= MAX_TRIES; attempt++) {
+		Set<String> usedNameKeys = new HashSet<>();
+		int lostReplaces = 0;
+		while (lostReplaces < MAX_REPLACE_TRIES) {
 			Optional<InvokerDocument> replaced = replace && !writtenNameKeys.contains(nameKey)
 					? invokers.findOfOwnerByNameKey(owner.userId(), nameKey) : Optional.empty();
 			Optional<UploadResult> kept = replaced.isPresent()
 					? tryReplace(owner, fileName, checked, nameKey, replaced.get(), writtenNameKeys)
-					: tryInsert(owner, fileName, checked, nameKey, writtenNameKeys);
+					: tryInsert(owner, fileName, checked, nameKey, writtenNameKeys, usedNameKeys);
 			if (kept.isPresent()) {
 				return kept.get();
+			}
+			if (replaced.isPresent()) {
+				lostReplaces++;
 			}
 		}
 		throw new UploadRefusedException(InvokerError.INVOKER_NAME_CONFLICT);
@@ -803,15 +815,17 @@ public final class InvokerService implements SharedResource {
 	 * Inserts a new invoker with the name of the file, or with the lowest available number when the owner uses the
 	 * name already. The name is the same in the document and in its parts, so that a read gives the stored name.
 	 *
+	 * @param usedNameKeys the name keys that this file found in use; the insert adds each name key that a lookup finds
+	 *                     in use, and the name key that the database refuses
 	 * @return the result; nothing when another upload kept the name between the lookup and the insert
 	 */
 	private Optional<UploadResult> tryInsert(UserPrincipal owner, String fileName, CheckResult checked,
-			String nameKey, Set<String> writtenNameKeys) {
+			String nameKey, Set<String> writtenNameKeys, Set<String> usedNameKeys) {
 		Invoker model = checked.invoker();
-		boolean inUse = invokers.nameKeyInUse(owner.userId(), nameKey);
+		boolean inUse = nameKeyInUse(owner, nameKey, usedNameKeys);
 		String name = inUse
 				? InvokerNames.NUMBERED.lowestFree(model.name(),
-						numberedKey -> invokers.nameKeyInUse(owner.userId(), numberedKey))
+						numberedKey -> nameKeyInUse(owner, numberedKey, usedNameKeys))
 				: model.name();
 		String storedNameKey = inUse ? InvokerNames.nameKey(name) : nameKey;
 		String key = newKey();
@@ -820,11 +834,24 @@ public final class InvokerService implements SharedResource {
 					FIRST_REVISION, List.of(), InvokerStorageMapping.toDocument(model, name)));
 		}
 		catch (DuplicateKeyException duplicate) {
+			usedNameKeys.add(storedNameKey);
 			return Optional.empty();
 		}
 		writtenNameKeys.add(storedNameKey);
 		return Optional.of(new UploadResult.Created(fileName, key, name, checked.converted(),
 				inUse ? withNameInUse(checked.warnings()) : checked.warnings()));
+	}
+
+	/** Asks the database only for a name key that the file did not find in use before, and adds it when it is in use. */
+	private boolean nameKeyInUse(UserPrincipal owner, String nameKey, Set<String> usedNameKeys) {
+		if (usedNameKeys.contains(nameKey)) {
+			return true;
+		}
+		boolean inUse = invokers.nameKeyInUse(owner.userId(), nameKey);
+		if (inUse) {
+			usedNameKeys.add(nameKey);
+		}
+		return inUse;
 	}
 
 	/**

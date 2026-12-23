@@ -220,12 +220,11 @@ public enum InvokerError {
 					+ InvokerConfig.MAX_DELETE_KEYS + " invoker keys."),
 
 	/**
-	 * Other uploads of the owner with the same invoker name ran at the same time, and each try of 1 file met one of
-	 * them: a name that another upload kept, or a replace that another upload made first. The invokers of the files
-	 * before that file stay.
+	 * Other requests changed the invoker that 1 file of an upload replaces at the same time, and each replace of the
+	 * file met one of them. The invokers of the files before that file stay.
 	 */
 	INVOKER_NAME_CONFLICT(HttpStatus.CONFLICT, "invoker-name-conflict",
-			"Other uploads with the same invoker name ran at the same time, so the upload stopped at 1 file."
+			"Other requests changed the invoker that a file replaces at the same time, so the upload stopped at 1 file."
 					+ " The invokers of the files before it are kept."),
 
 	/** The upload ended with an unexpected error. */
