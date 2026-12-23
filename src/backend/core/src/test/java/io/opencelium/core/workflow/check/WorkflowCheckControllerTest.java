@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.check;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Set;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -16,7 +17,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
+import io.opencelium.common.tenant.TenantId;
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.workflow.store.WorkflowService;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * The parts of the check endpoint that a request of a full-application test does not reach: how much of a body that is
@@ -28,13 +34,16 @@ class WorkflowCheckControllerTest {
 	/** The largest body: 5 MB. */
 	private static final int LIMIT_BYTES = 5_242_880;
 
-	private final WorkflowCheckController controller = new WorkflowCheckController();
+	private static final UserPrincipal SENDER = new UserPrincipal("user-1", TenantId.SELF_HOST, "session-1", Set.of());
+
+	/** No test here gets to the workflows: the endpoint refuses each body before that. */
+	private final WorkflowCheckController controller = new WorkflowCheckController(mock(WorkflowService.class));
 
 	@Test
 	void checkReadsNothingWhenTheContentLengthIsAboveTheLimit() throws IOException {
 		InputStream body = new ByteArrayInputStream(new byte[LIMIT_BYTES + 1]);
 
-		ResponseEntity<?> response = controller.check("application/json", LIMIT_BYTES + 1L, body);
+		ResponseEntity<?> response = controller.check(SENDER, "application/json", LIMIT_BYTES + 1L, body);
 
 		assertProblem(response, HttpStatus.CONTENT_TOO_LARGE, "body-too-large");
 		assertThat(body.available()).as("the bytes that the endpoint did not read").isEqualTo(LIMIT_BYTES + 1);
@@ -44,7 +53,7 @@ class WorkflowCheckControllerTest {
 	void checkReadsOneByteMoreThanTheLimitWhenALargerBodyHasNoContentLength() throws IOException {
 		InputStream body = new ByteArrayInputStream(new byte[2 * LIMIT_BYTES]);
 
-		ResponseEntity<?> response = controller.check("application/json", null, body);
+		ResponseEntity<?> response = controller.check(SENDER, "application/json", null, body);
 
 		assertProblem(response, HttpStatus.CONTENT_TOO_LARGE, "body-too-large");
 		assertThat(body.available()).as("the bytes that the endpoint did not read").isEqualTo(LIMIT_BYTES - 1);
@@ -56,7 +65,7 @@ class WorkflowCheckControllerTest {
 	void checkGivesStatus415AndReadsNothingWhenTheMediaTypeIsNotJson(String contentType) throws IOException {
 		InputStream body = new ByteArrayInputStream(new byte[] { '{', '}' });
 
-		ResponseEntity<?> response = controller.check(contentType, 2L, body);
+		ResponseEntity<?> response = controller.check(SENDER, contentType, 2L, body);
 
 		assertProblem(response, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type");
 		assertThat(body.available()).as("the bytes that the endpoint did not read").isEqualTo(2);

@@ -1,21 +1,40 @@
 package io.opencelium.core.workflow.rules;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.execution.reference.ReferencePath;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
  * The rules of a workflow: the fields of its body, the fields of each node by the type of the node, the order of the
- * nodes, the references of the nodes, and the limits of its draft. The examination names each error of the body, so
- * that 1 response gives all of them: an incorrect part hides no error of another part. The 1 exception is a draft with
- * too many levels, which has only that error, because the other rules go through the levels with recursion.
+ * nodes, the request, the references, the connector and the global variables of the nodes, and the limits of its draft.
+ * The examination names each error of the body, so that 1 response gives all of them: an incorrect part hides no error of
+ * another part. The 1 exception is a draft with too many levels, which has only that error, because the other rules go
+ * through the levels with recursion.
+ * <p>
+ * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use and the
+ * facts of the global variables as 2 functions. Their results take part in the same examination, so the limits of the
+ * result apply to all errors and warnings together. For a change, the caller also gives the nodes of the stored workflow,
+ * because the rules of the connector and of the global variables are stricter for a new or changed node than for a node
+ * without a change.
  */
 public final class WorkflowRules {
+
+	/**
+	 * The field of the body with the workflow key. It has no rule, because a read form has it too: only the check of a
+	 * workflow uses it, for the stored workflow that it compares the nodes with.
+	 */
+	public static final String KEY = "key";
 
 	/** The field of the body with the workflow name. */
 	public static final String NAME = "name";
@@ -35,7 +54,8 @@ public final class WorkflowRules {
 	/** The field of the draft with the drawing data by alias. */
 	public static final String LAYOUT = "layout";
 
-	private static final int NAME_MAX_LENGTH = 100;
+	/** The largest number of characters of a workflow name; a character is a Unicode code point. */
+	public static final int NAME_MAX_LENGTH = 100;
 
 	private static final int DESCRIPTION_MAX_LENGTH = 1_000;
 
@@ -44,38 +64,106 @@ public final class WorkflowRules {
 			necessary(ORDER, ValueRules.list(OrderRules::examine)),
 			optional(LAYOUT, ValueRules.object(DraftLimits::examine)));
 
-	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
-	private static final FieldTable BODY_FIELDS = FieldTable.of(necessary(NAME, WorkflowRules::name),
-			optional(DESCRIPTION, WorkflowRules::description),
-			necessary(DRAFT, ValueRules.object(WorkflowRules::draft)),
-			optional("key", WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
-			optional("warnings", WorkflowRules::ignored));
-
 	private WorkflowRules() {
 	}
 
 	/**
+	 * Examines a new workflow without an OpenCelium user, so each connector key and each global variable passes. Only this
+	 * package can call this method and the 2 next ones, so that no endpoint skips a part of the examination by mistake.
+	 *
 	 * @param body the body of a workflow, which can break each rule
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
 	 */
-	public static CheckResult examine(WorkflowBody body) {
-		Findings findings = new Findings();
-		BODY_FIELDS.examine(JsonPart.of(body), findings);
+	static CheckResult examine(WorkflowBody body) {
+		return examine(body, UnaryOperator.identity());
+	}
+
+	/** Examines a new workflow with the connectors of an OpenCelium user, and each global variable passes. */
+	static CheckResult examine(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors) {
+		return examine(body, Map.of(), usableConnectors);
+	}
+
+	/** Examines a workflow with stored nodes and the connectors of an OpenCelium user, and each global variable passes. */
+	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
+			UnaryOperator<Set<String>> usableConnectors) {
+		return examine(body, storedNodes, usableConnectors, GlobalVariableRules::eachUsable);
+	}
+
+	/**
+	 * Examines a workflow for an OpenCelium user, and compares its nodes with the nodes of a stored workflow. A new or
+	 * changed node with a connector or a global variable that the OpenCelium user cannot use is an error, and also one
+	 * with a secret global variable at a place that is not permitted. The same node without a change is a warning, because
+	 * the access and the global variable can change after the save, and that must not stop each later save of the workflow.
+	 * A node has a change when a field other than {@code name} differs from the stored node with the same alias. 2 numbers
+	 * with the same value are equal, also with different digits. A path that finds nothing in the value of a global
+	 * variable is a warning at each node.
+	 *
+	 * @param body             the body of a workflow, which can break each rule
+	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value; empty for a new workflow, so
+	 *                         that each of its nodes is new
+	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use. The
+	 *                         examination calls it 1 time or less: never for a workflow without a readable connector
+	 *                         key, and never when the result has no space for 1 more error.
+	 * @param globalVariables  gives the facts of each name of a global variable for the OpenCelium user, from the names
+	 *                         with the paths of their references. The examination calls it 1 time or less: never for a
+	 *                         workflow without a reference to a global variable, and never when the result has no space
+	 *                         for 1 more error.
+	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
+	 */
+	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
+			UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		Findings findings = new Findings(
+				node -> NodeComparison.isUnchanged(node.value(), storedNodes.get(node.step())));
+		bodyFields(usableConnectors, globalVariables).examine(JsonPart.of(body), findings);
 		return findings.toResult();
 	}
 
 	/**
-	 * Gives the warnings of a stored workflow, the same as {@link #examine}. A stored workflow has passed the
-	 * examination of a save, so this method gives no errors, and it does not examine the references: they give no
-	 * warning, and a small read request must not cost the time of all references of a large workflow.
+	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key and each global variable
+	 * passes. Only this package can call it, for the same reason as {@link #examine(WorkflowBody)}.
 	 *
 	 * @param stored the fields of a workflow that a save has accepted
 	 * @return the warnings of the workflow, and always an empty list of errors
 	 */
-	public static CheckResult warningsOf(WorkflowBody stored) {
-		Findings findings = new Findings();
-		DRAFT_FIELDS.examine(JsonPart.of(stored).at(DRAFT), findings);
+	static CheckResult warningsOf(WorkflowBody stored) {
+		return warningsOf(stored, UnaryOperator.identity(), GlobalVariableRules::eachUsable);
+	}
+
+	/**
+	 * Gives the warnings of a stored workflow for an OpenCelium user: the warnings of an examination, and 1 more for each
+	 * node with a connector that the OpenCelium user cannot use, and for each text with a reference to a global variable
+	 * that breaks a rule. These are no errors here, because the access and the global variable can change after the save. A
+	 * stored workflow has passed the examination of a save, so this method gives no errors. It does not examine the
+	 * requests and the other references: they give no warning, and a small read request must not cost the time of all
+	 * references of a large workflow.
+	 *
+	 * @param stored           the fields of a workflow that a save has accepted
+	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
+	 *                         or less, and never for a workflow without a connector key
+	 * @param globalVariables  gives the facts of each name of a global variable for the OpenCelium user, from the names
+	 *                         with the paths of their references; called 1 time or less, and never for a workflow without
+	 *                         a reference to a global variable
+	 * @return the warnings of the workflow, and always an empty list of errors
+	 */
+	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		Findings findings = new Findings(_ -> true);
+		JsonPart draft = JsonPart.of(stored).at(DRAFT);
+		DRAFT_FIELDS.examine(draft, findings);
+		connectors(draft, usableConnectors, findings);
+		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft), globalVariables, findings);
 		return new CheckResult(List.of(), findings.toResult().warnings());
+	}
+
+	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
+	private static FieldTable bodyFields(UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
+				necessary(DRAFT,
+						ValueRules.object((draft, errors) -> draft(draft, usableConnectors, globalVariables, errors))),
+				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
+				optional("warnings", WorkflowRules::ignored));
 	}
 
 	/** A text of 1 to {@value #NAME_MAX_LENGTH} characters without a control character. */
@@ -97,14 +185,31 @@ public final class WorkflowRules {
 		}
 	}
 
-	private static void draft(JsonPart draft, Findings errors) {
+	/**
+	 * The rules of the request come before the rules of the references, which stop when no more error has space. The
+	 * connectors and the global variables come last, because only they can need a query of the database.
+	 */
+	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings errors) {
 		Optional<JsonPart> tooDeep = DraftLimits.firstPartBelowTheLastLevel(draft);
 		if (tooDeep.isPresent()) {
 			errors.add(tooDeep.get(), CheckCode.OUTSIDE_LIMITS);
 			return;
 		}
 		DRAFT_FIELDS.examine(draft, errors);
-		ReferenceRules.examine(draft, errors);
+		RequestRules.examine(draft, errors);
+		List<GlobalVariableText> globalVariableTexts = ReferenceRules.examine(draft, errors);
+		if (!errors.isFull()) {
+			connectors(draft, usableConnectors, errors);
+		}
+		if (!errors.isFull()) {
+			GlobalVariableRules.examine(globalVariableTexts, globalVariables, errors);
+		}
+	}
+
+	private static void connectors(JsonPart draft, UnaryOperator<Set<String>> usableConnectors, Findings findings) {
+		ConnectorRules.notUsable(draft, usableConnectors)
+			.forEach(connector -> findings.addByChange(connector, CheckCode.CONNECTOR_NOT_USABLE));
 	}
 
 	/** 1 node or more by alias. An incorrect alias does not hide the errors of its node. */

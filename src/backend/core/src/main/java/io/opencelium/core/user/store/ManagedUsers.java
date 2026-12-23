@@ -90,8 +90,8 @@ public final class ManagedUsers {
 	 * Makes a local OpenCelium user in the current tenant that is not locked. The user is new only when no other user of
 	 * the tenant has the username as its username or as its email, and has the email as its email or as its username. A
 	 * login reads a name as a username before it reads it as an email, so a username that is the email of another user
-	 * would take the login of that user by email. The comparison with a username respects upper case and lower case, and
-	 * the comparison with an email does not. A username in use is reported before an email in use.
+	 * would take the login of that user by email. The comparison of 2 usernames respects upper case and lower case, and
+	 * each comparison with an email does not. A username in use is reported before an email in use.
 	 * <p>
 	 * 2 makes at the same time can pass the check with the same username or the same email. The unique indexes of the
 	 * users refuse the second, and the make then checks again, so that it reports the value in use and never fails with
@@ -106,7 +106,7 @@ public final class ManagedUsers {
 			if (inUse(user.username(), UserDocument.lowerCaseEmail(user.username()))) {
 				return new UserMakeResult.UsernameTaken();
 			}
-			if (email != null && inUse(email, email)) {
+			if (email != null && heldByAnotherUser(users, null, email)) {
 				return new UserMakeResult.EmailTaken();
 			}
 			try {
@@ -128,10 +128,10 @@ public final class ManagedUsers {
 	 * field writes nothing and gives the user as it is. An email that the user holds already, in any letter case, is no
 	 * change of the email: the store does not write it, so that an email that the user set itself keeps its mark.
 	 * <p>
-	 * The new email must not be the email of another user in any letter case, and not the username of another user: the
-	 * same rule as the make. The email or the username of the changed user itself is no reason to refuse. A change that
-	 * the check let pass can still meet an index that refuses the email, because another write took it after the check.
-	 * The result is then the email in use, and no error of the index leaves here, because that error holds the value.
+	 * The new email must not be the email or the username of another user, in any letter case: the same rule as the
+	 * make. The email or the username of the changed user itself is no reason to refuse. A change that the check let
+	 * pass can still meet an index that refuses the email, because another write took it after the check. The result is
+	 * then the email in use, and no error of the index leaves here, because that error holds the value.
 	 * <p>
 	 * The last admin rule: the tenant always keeps 1 unlocked user with the role {@code ADMIN}. A change that makes an
 	 * unlocked admin a locked user or a user without the role cannot be checked before the write, because 2 changes at the
@@ -412,18 +412,23 @@ public final class ManagedUsers {
 	}
 
 	/**
-	 * The rule of the email that the change of an OpenCelium user and the change of the own email share: a user other
-	 * than the one with this user ID must not have the text as its email, in any letter case, or as its username. A
-	 * login reads a name as a username before it reads it as an email, so a username that is the email of another user
-	 * would take the login of that user by email.
+	 * The rule of the email that the make of an OpenCelium user, the change of an OpenCelium user and the change of the
+	 * own email share: a user other than the one with this user ID must not have the text as its email or as its
+	 * username, in any letter case. A login reads a name as a username before it reads it as an email, so a username that
+	 * is the email of another user would take the login of that user by email.
+	 * <p>
+	 * The database compares usernames case-sensitively, so this method reads the usernames of the tenant and compares
+	 * them in the form in which core keeps an email.
 	 *
 	 * @param users  the repository that holds the users
-	 * @param userId the user ID of the user that gets the email, as the stored user has it
+	 * @param userId the user ID of the user that gets the email, as the stored user has it; {@code null} for a new user
 	 * @param email  the email in lower case
 	 * @return whether a user other than this one has the text as its email, or as its username
 	 */
 	static boolean heldByAnotherUser(UserRepository users, String userId, String email) {
-		return users.findIdsByUsernameOrEmail(email, email).stream().anyMatch(holder -> !holder.equals(userId));
+		return users.findIdsByUsernameOrEmail(email, email).stream().anyMatch(holder -> !holder.equals(userId))
+				|| users.findAllNamed().stream().anyMatch(user -> !user.id().equals(userId)
+						&& email.equals(UserDocument.lowerCaseEmail(user.username())));
 	}
 
 	private static boolean isUnlockedAdmin(UserDocument user) {

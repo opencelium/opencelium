@@ -1,6 +1,7 @@
 package io.opencelium.core.invoker.store;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,11 +34,14 @@ import static org.mockito.Mockito.mock;
 
 /**
  * The database refuses a second invoker with 1 name key of 1 owner with a duplicate-key error, also when another upload
- * kept the name a moment before. The upload then tries the next free name for the file. After 10 duplicate-key errors
- * for 1 file, the upload stops with the error {@code invoker-name-conflict}, status 409, and gives no upload result.
- * The invokers of the files before that file stay. A file that meets 9 duplicate-key errors gets a name at the 10th
- * try. A replace that meets another replace of the same invoker reads the invoker again and tries again with the next
- * revision; each such try counts toward the same limit of 10 tries for 1 file.
+ * kept the name a moment before. A refused name is in use, so the file goes on with the next number and never looks up
+ * a name again that it found in use. No number of refused names stops the upload.
+ * <p>
+ * A replace that meets another replace of the same invoker reads the invoker again and tries again with the next
+ * revision. After 10 such tries for 1 file, the upload stops with the error {@code invoker-name-conflict}, status 409,
+ * and gives no upload result. The invokers of the files before that file stay. When the database refuses the name of a
+ * file that permits a replace, the next try finds the invoker of the other upload and replaces it. The refused name is
+ * none of the 10 tries.
  * <p>
  * A fake repository plays the other uploads: each insert of a name of the file in the race meets a duplicate-key
  * error, for a given number of tries. With the error, the fake stores the invoker of the other upload with that name
@@ -46,8 +50,11 @@ import static org.mockito.Mockito.mock;
  */
 class InvokerNameConflictTest {
 
-	/** The number of duplicate-key errors for 1 file that stops an upload. */
-	private static final int TRIES = 10;
+	/** The number of lost replaces of 1 file that stops an upload. */
+	private static final int REPLACE_TRIES = 10;
+
+	/** More refused names of 1 file than the lost replaces that stop an upload. */
+	private static final int MANY_REFUSED_NAMES = 25;
 
 	private static final String RACE_NAME = "Conflict Desk";
 
@@ -55,45 +62,56 @@ class InvokerNameConflictTest {
 
 	private static final UserPrincipal OWNER = new UserPrincipal("owner-1", TenantId.SELF_HOST, "session-1", Set.of());
 
-	@Test
-	void uploadThrowsInvokerNameConflictAndKeepsTheFileBeforeWhen10TriesOfAFileMeetADuplicateKey() {
-		RaceRepository invokers = new RaceRepository(Integer.MAX_VALUE, 0);
-		InvokerService service = serviceWith(invokers);
-		List<InvokerFile> files = List.of(file("desk.xml", "Example Desk"), file("conflict.xml", RACE_NAME));
-
-		UploadRefusedException refused = assertThatExceptionOfType(UploadRefusedException.class)
-			.isThrownBy(() -> service.upload(OWNER, files, false))
-			.actual();
-
-		assertThat(refused.error()).as("the error of the upload").isEqualTo(InvokerError.INVOKER_NAME_CONFLICT);
-		ResponseEntity<ProblemDetail> response = refused.error().response();
-		assertThat(response.getStatusCode()).as("the status code").isEqualTo(HttpStatus.CONFLICT);
-		assertThat(response.getBody()).as("the problem detail").isNotNull();
-		assertThat(response.getBody().getProperties()).as("the fields of the problem detail")
-			.containsEntry(InvokerError.CODE_FIELD, "invoker-name-conflict");
-		assertThat(invokers.raceTries()).as("the insert tries of the file in the race").isEqualTo(TRIES);
-		assertThat(invokers.keptNames()).as("the invokers that the upload kept").containsExactly("Example Desk");
-	}
-
 	/**
-	 * The other upload writes each name that the file tries first: the plain name, then the names with the numbers 2
-	 * to 9. The 10th try takes the lowest free name, the name with the number 10.
+	 * The other uploads write each name that the file tries first: the plain name, then the names with the numbers 2 to
+	 * 25. The next try takes the lowest free name, the name with the number 26.
 	 */
 	@Test
-	void uploadKeepsTheFileWithTheNumber10AtThe10thTryWhenTheFirst9TriesOfTheFileMeetADuplicateKey() {
-		RaceRepository invokers = new RaceRepository(TRIES - 1, 0);
+	void uploadKeepsTheFileWithTheNextNumberWhenOtherUploadsTakeManyNamesFirst() {
+		RaceRepository invokers = new RaceRepository(MANY_REFUSED_NAMES, 0);
 		InvokerService service = serviceWith(invokers);
 		List<InvokerFile> files = List.of(file("desk.xml", "Example Desk"), file("conflict.xml", RACE_NAME));
 
 		List<UploadResult> results = service.upload(OWNER, files, false);
 
+		String name = RACE_NAME + "_26";
 		assertThat(results).as("the upload result").hasSize(2);
 		assertThat(results.get(1)).as("the result of the file in the race").isInstanceOfSatisfying(
 				UploadResult.Created.class,
-				created -> assertThat(created.name()).as("the invoker name").isEqualTo(RACE_NAME + "_10"));
-		assertThat(invokers.raceTries()).as("the insert tries of the file in the race").isEqualTo(TRIES);
-		assertThat(invokers.keptNames()).as("the invokers that the upload kept")
-			.containsExactly("Example Desk", RACE_NAME + "_10");
+				created -> assertThat(created.name()).as("the invoker name").isEqualTo(name));
+		assertThat(invokers.raceTries()).as("the insert tries of the file in the race")
+			.isEqualTo(MANY_REFUSED_NAMES + 1);
+		assertThat(invokers.keptNames()).as("the invokers that the upload kept").containsExactly("Example Desk", name);
+	}
+
+	/**
+	 * A file that looks up its earlier names again after each refused name stays behind the upload that took the name,
+	 * and loses the next name to it too.
+	 */
+	@Test
+	void uploadLooksUpEachNameOnceWhenOtherUploadsTakeNamesOfTheFileFirst() {
+		RaceRepository invokers = new RaceRepository(3, 0);
+		InvokerService service = serviceWith(invokers);
+
+		service.upload(OWNER, List.of(file("conflict.xml", RACE_NAME)), false);
+
+		assertThat(invokers.lookedUpNameKeys()).as("the name keys that the upload looked up")
+			.containsExactly(RACE_KEY, RACE_KEY + "_2", RACE_KEY + "_3", RACE_KEY + "_4");
+	}
+
+	/** The insert of the plain name meets the invoker of the other upload, which the file then replaces. */
+	@Test
+	void uploadWithReplaceReplacesTheInvokerOfAnotherUploadWhenThatUploadTakesTheNameFirst() {
+		RaceRepository invokers = new RaceRepository(1, 0);
+		InvokerService service = serviceWith(invokers);
+
+		List<UploadResult> results = service.upload(OWNER, List.of(file("conflict.xml", RACE_NAME)), true);
+
+		assertThat(results).as("the upload result").singleElement()
+			.isInstanceOfSatisfying(UploadResult.Replaced.class,
+					replaced -> assertThat(replaced.name()).as("the invoker name").isEqualTo(RACE_NAME));
+		assertThat(invokers.raceTries()).as("the insert tries of the file").isEqualTo(1);
+		assertThat(invokers.replaceCalls()).as("the replace calls").isEqualTo(1);
 	}
 
 	/**
@@ -122,12 +140,37 @@ class InvokerNameConflictTest {
 			});
 	}
 
-	/** Each replace meets another replace first, so no replace of the upload finds the revision that it read. */
+	/**
+	 * Each replace meets another replace first, so no replace of the upload finds the revision that it read. The file
+	 * before it has a free name.
+	 */
 	@Test
-	void uploadWithReplaceThrowsInvokerNameConflictAfter10ReplaceTriesWhenEachReplaceMeetsAnotherReplace() {
+	void uploadWithReplaceThrowsInvokerNameConflictAndKeepsTheFileBeforeWhen10ReplacesMeetAnotherReplace() {
 		RaceRepository invokers = new RaceRepository(0, Integer.MAX_VALUE);
 		invokers.store(new InvokerDocument("key-1", TenantId.SELF_HOST.value(), OWNER.userId(), RACE_NAME, RACE_KEY, 1,
 				List.of(), new org.bson.Document()));
+		InvokerService service = serviceWith(invokers);
+		List<InvokerFile> files = List.of(file("desk.xml", "Example Desk"), file("conflict.xml", RACE_NAME));
+
+		UploadRefusedException refused = assertThatExceptionOfType(UploadRefusedException.class)
+			.isThrownBy(() -> service.upload(OWNER, files, true))
+			.actual();
+
+		assertThat(refused.error()).as("the error of the upload").isEqualTo(InvokerError.INVOKER_NAME_CONFLICT);
+		ResponseEntity<ProblemDetail> response = refused.error().response();
+		assertThat(response.getStatusCode()).as("the status code").isEqualTo(HttpStatus.CONFLICT);
+		assertThat(response.getBody()).as("the problem detail").isNotNull();
+		assertThat(response.getBody().getProperties()).as("the fields of the problem detail")
+			.containsEntry(InvokerError.CODE_FIELD, "invoker-name-conflict");
+		assertThat(invokers.replaceCalls()).as("the replace calls").isEqualTo(REPLACE_TRIES);
+		assertThat(invokers.raceTries()).as("the insert tries of the file").isZero();
+		assertThat(invokers.keptNames()).as("the invokers that the upload kept").containsExactly("Example Desk");
+	}
+
+	/** The insert of the plain name is refused, and then each replace meets another replace first. */
+	@Test
+	void uploadWithReplaceStillTries10ReplacesWhenTheDatabaseRefusedTheNameFirst() {
+		RaceRepository invokers = new RaceRepository(1, Integer.MAX_VALUE);
 		InvokerService service = serviceWith(invokers);
 		List<InvokerFile> files = List.of(file("conflict.xml", RACE_NAME));
 
@@ -136,8 +179,8 @@ class InvokerNameConflictTest {
 			.actual();
 
 		assertThat(refused.error()).as("the error of the upload").isEqualTo(InvokerError.INVOKER_NAME_CONFLICT);
-		assertThat(invokers.replaceCalls()).as("the replace calls").isEqualTo(TRIES);
-		assertThat(invokers.raceTries()).as("the insert tries of the file").isZero();
+		assertThat(invokers.raceTries()).as("the insert tries of the file").isEqualTo(1);
+		assertThat(invokers.replaceCalls()).as("the replace calls").isEqualTo(REPLACE_TRIES);
 	}
 
 	private static InvokerService serviceWith(InvokerRepository invokers) {
@@ -191,6 +234,9 @@ class InvokerNameConflictTest {
 		/** The invoker keys of the invokers that the upload under test kept with an insert. */
 		private final Set<String> keptByUpload = new HashSet<>();
 
+		/** The name keys that the upload under test looked up, in the order of the lookups. */
+		private final List<String> lookedUpNameKeys = new ArrayList<>();
+
 		private int raceTries;
 
 		private int replaceCalls;
@@ -220,7 +266,7 @@ class InvokerNameConflictTest {
 					throw new DuplicateKeyException("The name key is in use.");
 				}
 			}
-			if (nameKeyInUse(invoker.owner(), invoker.nameKey())) {
+			if (findOfOwnerByNameKey(invoker.owner(), invoker.nameKey()).isPresent()) {
 				throw new DuplicateKeyException("The name key is in use.");
 			}
 			stored.put(invoker.nameKey(), invoker);
@@ -228,7 +274,8 @@ class InvokerNameConflictTest {
 		}
 
 		@Override
-		boolean nameKeyInUse(String ownerId, String nameKey) {
+		public boolean nameKeyInUse(String ownerId, String nameKey) {
+			lookedUpNameKeys.add(nameKey);
 			return findOfOwnerByNameKey(ownerId, nameKey).isPresent();
 		}
 
@@ -262,6 +309,10 @@ class InvokerNameConflictTest {
 		private void raiseRevision(InvokerDocument invoker) {
 			stored.put(invoker.nameKey(), new InvokerDocument(invoker.id(), invoker.tenantId(), invoker.owner(),
 					invoker.name(), invoker.nameKey(), invoker.revision() + 1, invoker.acl(), invoker.invoker()));
+		}
+
+		List<String> lookedUpNameKeys() {
+			return lookedUpNameKeys;
 		}
 
 		int raceTries() {

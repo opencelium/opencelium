@@ -24,20 +24,30 @@ final class NodeRules {
 
 	private static final String TYPE = "type";
 
-	private static final String URL = "url";
+	/** The field of a node with its name, which has no effect on an execution. */
+	static final String NAME = "name";
+
+	/** The field of a node with the URL of its request. */
+	static final String URL = "url";
+
+	/** The field of a connector operation with its connector key. */
+	static final String CONNECTOR = "connector";
 
 	private static final String CONDITION = "condition";
 
 	private static final String ITEMS = "items";
 
 	/** The field of a node with the values of its request. */
-	private static final String REQUEST_VALUES = "request";
+	static final String REQUEST_VALUES = "request";
 
-	private static final String PATH = "path";
+	/** The field of a request with the values of the {@code :name} parts of the URL. */
+	static final String PATH = "path";
 
-	private static final String QUERY = "query";
+	/** The field of a request with the query parameters. */
+	static final String QUERY = "query";
 
-	private static final String HEADER = "header";
+	/** The field of a request with the headers. */
+	static final String HEADER = "header";
 
 	private static final String BODY = "body";
 
@@ -54,10 +64,11 @@ final class NodeRules {
 
 	private static final String HTTPS_START = "https://";
 
-	private static final String REFERENCE_START = "{#";
+	/** The start of each reference in a text. */
+	static final String REFERENCE_START = "{#";
 
 	/** This start gives the text {@value #REFERENCE_START}, so it starts no reference. */
-	private static final String ESCAPED_REFERENCE_START = "{##";
+	static final String ESCAPED_REFERENCE_START = "{##";
 
 	private static final char PLACEHOLDER_OPEN = '{';
 
@@ -115,6 +126,15 @@ final class NodeRules {
 		});
 	}
 
+	/**
+	 * @param part a part of a node that {@link #partsWithReferences} gives
+	 * @return {@code true} when the part is the headers of a raw request
+	 */
+	static boolean isHeaderOfARawRequest(JsonPart part) {
+		return HEADER.equals(part.step())
+				&& typeOf(part.parent().parent()).filter(NodeType.REQUEST::equals).isPresent();
+	}
+
 	private static Stream<JsonPart> textAt(String field, JsonPart node) {
 		return Stream.of(node.at(field)).filter(part -> part.value() instanceof String);
 	}
@@ -126,10 +146,10 @@ final class NodeRules {
 
 	private static FieldTable fieldsOf(NodeType type) {
 		FieldTable each = FieldTable.of(necessary(TYPE, ValueRules::anyText),
-				optional("name", ValueRules.textOfAtMost(NAME_MAX_LENGTH)));
+				optional(NAME, ValueRules.textOfAtMost(NAME_MAX_LENGTH)));
 		return switch (type) {
 			case OPERATION -> withRequestFields(each, necessary(URL, NodeRules::urlOfAnOperation))
-				.with(necessary("connector", ValueRules::anyText), optional("operation", ValueRules::anyText));
+				.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
 			case REQUEST -> withRequestFields(each, necessary(URL, NodeRules::urlOfARequest));
 			case IF -> each.with(necessary(CONDITION, ValueRules::anyText));
 			case LOOP -> each.with(necessary(ITEMS, ValueRules::anyText),

@@ -77,6 +77,55 @@ public enum CheckCode {
 	ROUND_SELECTOR_COUNT("round-selector-count", "A reference in the text must have exactly 1 round selector for each"
 			+ " loop that is around the node of the reference and not around this node."),
 
+	/** The {@code :name} parts of the URL and the names in {@code request.path} are different. */
+	URL_PARAMETER_MISMATCH("url-parameter-mismatch", "The :name parts in the path of the URL and the names in"
+			+ " request.path must be the same."),
+
+	/** The name of a query parameter holds a reference, in the URL or in {@code request.query}. */
+	QUERY_NAME_REFERENCE("query-name-reference", "The name of a query parameter cannot hold a reference. Only its value"
+			+ " can."),
+
+	/** The name of a query parameter occurs 2 times: in the URL, or in the URL and in {@code request.query}. */
+	QUERY_NAME_REPEATED("query-name-repeated", "The name of a query parameter can occur only 1 time in the URL and in"
+			+ " request.query together."),
+
+	/** The URL or a header that carries a credential has a credential that is in the workflow as a readable text. */
+	CLEAR_TEXT_CREDENTIAL("clear-text-credential", "A username or a password in the URL, and each value of the headers"
+			+ " Authorization, Proxy-Authorization and Cookie, must have a reference. In an operation node, it can have a"
+			+ " placeholder."),
+
+	/** The request has the header {@code Content-Type}, which the field {@code contentType} gives. */
+	CONTENT_TYPE_HEADER("content-type-header", "The request cannot have the header Content-Type. The field contentType"
+			+ " of the node gives the media type."),
+
+	/**
+	 * The OpenCelium user cannot use the connector of the node. The 2 cases have 1 message, so that it does not show
+	 * that the connector exists.
+	 */
+	CONNECTOR_NOT_USABLE("connector-not-usable", "No connector has this key, or the OpenCelium user does not have the"
+			+ " access level execute on the connector."),
+
+	/**
+	 * The OpenCelium user cannot use a global variable that a reference names. The 2 cases have 1 message, so that it does
+	 * not show that the global variable exists. The rules give no other code for such a reference, so that no code shows
+	 * that the global variable is secret.
+	 */
+	GLOBAL_VARIABLE_NOT_USABLE("global-variable-not-usable", "A reference in the text names a global variable that does"
+			+ " not exist, or the OpenCelium user does not have the access level execute on it. Capital letters and small"
+			+ " letters are different."),
+
+	/** The path of a reference finds nothing in the value of the global variable. */
+	GLOBAL_VARIABLE_PATH_EMPTY("global-variable-path-empty", "The path of a reference in the text finds nothing in the"
+			+ " value of the global variable."),
+
+	/** A reference names a secret global variable, and the text is in no header of a raw request. */
+	SECRET_NOT_IN_HEADER("secret-not-in-header", "A secret global variable is not permitted at this place. Only a value"
+			+ " in request.header of a request node can hold it."),
+
+	/** A header of a raw request names a secret global variable, and the secret cannot go to the address of the node. */
+	SECRET_ADDRESS_REFUSED("secret-address-refused", "A secret global variable is not permitted for the address of this"
+			+ " node."),
+
 	/** An IF, a LOOP or a branch of a Parallel holds no node. */
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
 

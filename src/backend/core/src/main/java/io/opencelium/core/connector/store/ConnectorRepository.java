@@ -18,6 +18,8 @@ import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.share.StoredAcl;
+import io.opencelium.core.share.move.MovableResources;
+import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -46,10 +48,12 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The delete reads and deletes 1 connector in 1 operation with the access condition and the access level
  * {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its secret IDs. The search
  * for the invoker keys in use has no access condition either: it gives the invoker field of the connectors of each
- * owner and no other field. The read of the ACL entries has no access condition, and it gives only the owner and the ACL
- * entries, because the service examines the access level first. The write of the ACL entries replaces the whole list
- * with the access condition for the access level {@code admin}, only when the stored list is still the list that the
- * caller read, and it never changes the revision number.
+ * owner and no other field. The search for the connector keys that a user can use in a workflow carries the access
+ * condition for the access level {@code execute}, and it gives the connector keys and no other field. The read of the
+ * ACL entries has no access condition, and it gives only the owner and the ACL entries, because the service examines the
+ * access level first. The write of the ACL entries replaces the whole list with the access condition for the access
+ * level {@code admin}, only when the stored list is still the list that the caller read, and it never changes the
+ * revision number.
  * <p>
  * The write of the result of a test, the write of the connector session and the removal of the connector session are
  * each 1 conditional update with the access condition for the access level {@code execute}, and each keeps the revision
@@ -67,13 +71,17 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * keeps it.
  */
 @Repository
-class ConnectorRepository {
+class ConnectorRepository implements MovableResources {
 
 	/**
 	 * The order of the name keys. The name key is in the projection of the list, so the database projects the
 	 * documents before it sorts them, and the sort holds only the small fields of a list entry.
 	 */
 	private static final Sort BY_NAME_KEY = Sort.by(Sort.Order.asc(ConnectorDocument.NAME_KEY));
+
+	/** The stored fields of a {@link NameRevision} without the connector key, which each read gives. */
+	private static final String[] NAME_REVISION_FIELDS = { ConnectorDocument.NAME, ConnectorDocument.NAME_KEY,
+			ConnectorDocument.REVISION };
 
 	private final TenantDocuments documents;
 
@@ -301,6 +309,29 @@ class ConnectorRepository {
 	}
 
 	/**
+	 * Reads only the connector keys of the list on which the user has the access level {@link AccessLevel#EXECUTE}. The
+	 * database examines the access level, so the owner, the ACL entries and each other field stay there.
+	 *
+	 * @param userId the ID of the OpenCelium user who uses the connectors
+	 * @param keys   the connector keys to look for
+	 * @return the keys of the list whose connector gives the user an access level of at least {@code execute}; empty
+	 *         when no connector of the current tenant does
+	 */
+	Set<String> findKeysWithExecuteIn(String userId, Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Set.of();
+		}
+		return documents
+			.findFields(ConnectorDocument.class,
+					new Criteria().andOperator(where(ConnectorDocument.ID).in(keys),
+							access.accessCondition(userId, AccessLevel.EXECUTE)),
+					Sort.unsorted(), ConnectorDocument.ID)
+			.stream()
+			.map(fields -> fields.getString(ConnectorDocument.ID))
+			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	/**
 	 * Reads only the owner and the ACL entries, so that the values of the connector stay in the database, and keeps the
 	 * ACL entries as the database stores them, for {@link #replaceAcl}. The read has no condition on the owner, because
 	 * the access rule of the connector decides who has access: the caller examines it.
@@ -422,7 +453,8 @@ class ConnectorRepository {
 	 * @param nameKey the name key of a connector name
 	 * @return {@code true} when a connector of the owner has the name key
 	 */
-	boolean nameKeyInUse(String ownerId, String nameKey) {
+	@Override
+	public boolean nameKeyInUse(String ownerId, String nameKey) {
 		return documents.count(ConnectorDocument.class,
 				where(ConnectorDocument.OWNER).is(ownerId).and(ConnectorDocument.NAME_KEY).is(nameKey)) > 0;
 	}
@@ -435,12 +467,13 @@ class ConnectorRepository {
 	 * @param ownerId the ID of the OpenCelium user
 	 * @return the fields of each connector of the owner, in the order of the name keys; empty when the owner has none
 	 */
-	List<ConnectorNameRevision> findNameRevisionsOfOwner(String ownerId) {
+	@Override
+	public List<NameRevision> findNameRevisionsOfOwner(String ownerId) {
 		return documents
 			.findFields(ConnectorDocument.class, where(ConnectorDocument.OWNER).is(ownerId), BY_NAME_KEY,
-					ConnectorNameRevision.fields())
+					NAME_REVISION_FIELDS)
 			.stream()
-			.map(ConnectorNameRevision::of)
+			.map(ConnectorRepository::nameRevision)
 			.toList();
 	}
 
@@ -453,14 +486,15 @@ class ConnectorRepository {
 	 * @return the fields of the connector; nothing when no connector of the current tenant has the key or another
 	 *         OpenCelium user owns it
 	 */
-	Optional<ConnectorNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+	@Override
+	public Optional<NameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
 		return documents
 			.findFields(ConnectorDocument.class,
 					where(ConnectorDocument.ID).is(key).and(ConnectorDocument.OWNER).is(ownerId), Sort.unsorted(),
-					ConnectorNameRevision.fields())
+					NAME_REVISION_FIELDS)
 			.stream()
 			.findFirst()
-			.map(ConnectorNameRevision::of);
+			.map(ConnectorRepository::nameRevision);
 	}
 
 	/**
@@ -476,7 +510,8 @@ class ConnectorRepository {
 	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
 	 *                                                       has a connector with its name key; nothing changes
 	 */
-	boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+	@Override
+	public boolean moveToOwner(String key, String ownerId, String newOwnerId) {
 		return documents.update(ConnectorDocument.class,
 				where(ConnectorDocument.ID).is(key).and(ConnectorDocument.OWNER).is(ownerId),
 				ownerChange(newOwnerId)) > 0;
@@ -499,7 +534,8 @@ class ConnectorRepository {
 	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
 	 *                                                       has a connector with the new name key; nothing changes
 	 */
-	boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+	@Override
+	public boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
 			String nameKey) {
 		return documents.update(ConnectorDocument.class,
 				where(ConnectorDocument.ID).is(key)
@@ -524,10 +560,17 @@ class ConnectorRepository {
 	 *
 	 * @param userId the ID of the OpenCelium user
 	 */
-	void removeUserEntries(String userId) {
+	@Override
+	public void removeUserEntries(String userId) {
 		documents.update(ConnectorDocument.class,
 				where(ConnectorDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),
 				new Update().pull(ConnectorDocument.ACL, StoredAclForm.userEntry(userId)));
+	}
+
+	private static NameRevision nameRevision(Document fields) {
+		return new NameRevision(fields.getString(ConnectorDocument.ID), fields.getString(ConnectorDocument.NAME),
+				fields.getString(ConnectorDocument.NAME_KEY),
+				fields.get(ConnectorDocument.REVISION, Number.class).longValue());
 	}
 
 }

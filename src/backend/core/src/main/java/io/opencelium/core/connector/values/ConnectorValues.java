@@ -22,9 +22,11 @@ import io.opencelium.core.invoker.items.ItemAccess;
  * <p>
  * The same class gives the values of the read of a connector, against the items that the invoker has at the time of
  * the read. The read shows the mask for the value of each item that is protected now and for each value in the secret
- * storage, also when the item was public at the make, so that no stored text of an item that the invoker now protects
- * leaves core. It shows no value of an item that is private now or that the invoker no longer has, and it names each
- * required item without a value.
+ * storage, also when the item was public at the make, so that the values of the read hold no stored text of an item
+ * that the invoker now protects. It shows no value of an item that is private now or that the invoker no longer has,
+ * and it names each required item without a value. The accepted addresses are not a part of this rule: an address that
+ * the connector accepted while its items were public stays in the read, also when 1 of them is protected or private now
+ * or the invoker no longer has it, until a change accepts the addresses again.
  * <p>
  * A change of the values merges the body into the stored values and applies the value rules to all values after the
  * merge. It then applies the rule of a kept credential, so a change by an OpenCelium user who does not control the

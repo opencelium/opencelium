@@ -21,8 +21,8 @@ public sealed interface UserMakeResult {
 	}
 
 	/**
-	 * Another OpenCelium user of the tenant has the email as its email in any letter case, or in lower case as its
-	 * username. The store made no user.
+	 * Another OpenCelium user of the tenant has the email as its email or as its username, in any letter case.
+	 * The store made no user.
 	 */
 	record EmailTaken() implements UserMakeResult {
 

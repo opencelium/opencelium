@@ -149,6 +149,31 @@ class LdapGroupSearchFailureTest {
 	}
 
 	/**
+	 * A referral as the answer to the group search is an error result: no group would take the role of the person away
+	 * without a warning.
+	 */
+	@Test
+	void loginGivesInvalidCredentialsStartsNoSessionAndWritesOneWarningWhenTheGroupSearchGetsAReferral(
+			CapturedOutput output) {
+		String username = newUsername();
+		String password = newSecret();
+		String dn = directory.addAccount(username, username + "@example.com", password);
+		directory.addGroup(adminsCn, dn);
+		String referralHost = newUsername() + ".example.com";
+		directory.answerEachSearchWithReferral(FakeLdapDirectory.GROUPS_DN,
+				"ldap://" + referralHost + "/" + FakeLdapDirectory.GROUPS_DN);
+		int start = output.getAll().length();
+
+		MvcTestResult login = LoginRequests.logIn(mvc, username, password);
+
+		LoginRequests.assertProblem(login, HttpStatus.UNAUTHORIZED, "invalid-credentials");
+		assertThat(sessionCount()).as("the stored sessions").isZero();
+		assertOneWarningWithTheDirectoryIdOnly(output.getAll().substring(start), username, password, dn);
+		assertThat(output.getAll().substring(start)).as("the log of the login").doesNotContain(referralHost);
+		assertThat(LoginRequests.bodyOf(login)).as("the response").doesNotContain(referralHost);
+	}
+
+	/**
 	 * The wait of the login has a bound: the timeout of 1 second of the case and a margin for the user search, the
 	 * binds and the request itself. Without a time limit for the group search, the test fails at the bound instead of
 	 * waiting for the end of the held search.

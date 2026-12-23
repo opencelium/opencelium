@@ -58,8 +58,8 @@
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "icon", "settings", "share", "tenant",
-		"user::owned-resources", "user::username-lookup" })
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "icon", "settings", "share", "share::move",
+		"tenant", "user::owned-resources", "user::username-lookup" })
 package io.opencelium.core.invoker;
 
 import org.springframework.modulith.ApplicationModule;

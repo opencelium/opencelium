@@ -442,6 +442,21 @@ class UserMakeIntegrationTest {
 	}
 
 	@Test
+	void makeGivesStatus409EmailTakenAndMakesNoUserWhenAnotherUserHasTheEmailAsItsUsernameWithUpperCase() {
+		LoggedInUser admin = logInANewAdmin();
+		String email = newEmail();
+		storeUser(email.toUpperCase(Locale.ROOT), null);
+		String username = newUsername("vera");
+
+		MvcTestResult make = make(admin, username, email.toUpperCase(Locale.ROOT));
+
+		assertRefusedWithoutAPassword(make, HttpStatus.CONFLICT, EMAIL_TAKEN);
+		assertThat(storedUsersWith(STORED_USERNAME, username)).as("the users with the username of the body")
+			.isEmpty();
+		assertThat(storedUsersWith(STORED_EMAIL, email)).as("the users with the email of the body").isEmpty();
+	}
+
+	@Test
 	void makeGivesStatus201WhenAUserOfAnotherTenantHasTheUsernameAndTheEmail() {
 		LoggedInUser admin = logInANewAdmin();
 		String username = newUsername("wyn");

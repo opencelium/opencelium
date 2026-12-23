@@ -75,11 +75,12 @@ import com.unboundid.util.ssl.cert.ManageCertificates;
  * <p>
  * The directory also has the entry {@value #GROUPS_DN}. A test adds the groups of its case below it with
  * {@link #addGroup}: each group is an entry of the object class {@code groupOfNames} with the DN of each of its LDAP
- * accounts in the attribute {@code member}, so the group search filter {@code (member={0})} finds the groups of an
- * LDAP account. With {@link #answerEachSearchWith} the server answers each search of a search base with an error
- * result, as an LDAP directory that refuses the group search for a reason of its own. With
- * {@link #neverAnswerEachSearchOf} the server gives no answer to a search of a search base, as an LDAP server that
- * stops answering after the bind of the LDAP account; it holds each such search until {@link #close}.
+ * accounts in the attribute {@code member}, so the group search filter {@code (member={0})} finds the groups of an LDAP
+ * account. With {@link #answerEachSearchWith} the server answers each search of a search base with an error result, as
+ * an LDAP directory that refuses the group search for a reason of its own. With {@link #answerEachSearchWithReferral}
+ * the server answers each search of a search base with a referral, as an LDAP directory that does not hold the search
+ * base. With {@link #neverAnswerEachSearchOf} the server gives no answer to a search of a search base, as an LDAP
+ * server that stops answering after the bind of the LDAP account; it holds each such search until {@link #close}.
  */
 public final class FakeLdapDirectory implements AutoCloseable {
 
@@ -112,6 +113,9 @@ public final class FakeLdapDirectory implements AutoCloseable {
 
 	/** The fixed answer to each search of a search base, by the normalized DN of the search base. */
 	private final Map<String, ResultCode> searchAnswers = new ConcurrentHashMap<>();
+
+	/** The LDAP URL of the referral that answers each search of a search base, by the normalized DN of the base. */
+	private final Map<String, String> searchReferrals = new ConcurrentHashMap<>();
 
 	/** The normalized DN of each search base whose searches get no answer. */
 	private final Set<String> silentSearchBases = ConcurrentHashMap.newKeySet();
@@ -245,6 +249,20 @@ public final class FakeLdapDirectory implements AutoCloseable {
 			throw new IllegalArgumentException("The fixed answer to a search is a result code other than success.");
 		}
 		searchAnswers.put(normalized(baseDn), resultCode);
+	}
+
+	/**
+	 * From now on, the server answers each search whose search base is the DN with the result code "referral" and the
+	 * LDAP URL, after it records the search: the server does not hold the search base, and names a server that does.
+	 * The search gives no entry. This is not a search result reference of {@link #addReferral}, which comes with the
+	 * entries of a successful search.
+	 *
+	 * @param baseDn  the search base, for example {@value #GROUPS_DN}; a DN that differs only in upper case and lower
+	 *                case, or in the spaces around the separators, is the same search base
+	 * @param ldapUrl the LDAP URL of the referral, for example the server URL of another fake LDAP directory with a DN
+	 */
+	public void answerEachSearchWithReferral(String baseDn, String ldapUrl) {
+		searchReferrals.put(normalized(baseDn), Objects.requireNonNull(ldapUrl, "ldapUrl"));
 	}
 
 	/**
@@ -541,9 +559,10 @@ public final class FakeLdapDirectory implements AutoCloseable {
 
 	/**
 	 * Counts each request of a client and records each search and each simple bind: a bind that gets the fixed answer
-	 * of {@link #answerEachBindWith} at its request, and each other bind at its result. A search of a search base with a
-	 * fixed answer of {@link #answerEachSearchWith} gets that answer after it is recorded, and a search of a search base
-	 * of {@link #neverAnswerEachSearchOf} gets no answer until {@link #close}.
+	 * of {@link #answerEachBindWith} at its request, and each other bind at its result. A search of a search base with
+	 * a fixed answer of {@link #answerEachSearchWith} or {@link #answerEachSearchWithReferral} gets that answer after
+	 * it is recorded, and a search of a search base of {@link #neverAnswerEachSearchOf} gets no answer until
+	 * {@link #close}.
 	 */
 	private final class RequestRecorder extends InMemoryOperationInterceptor {
 
@@ -558,6 +577,11 @@ public final class FakeLdapDirectory implements AutoCloseable {
 			ResultCode answer = searchAnswers.get(searchBase);
 			if (answer != null) {
 				throw new LDAPException(answer);
+			}
+			String referralUrl = searchReferrals.get(searchBase);
+			if (referralUrl != null) {
+				throw new LDAPException(ResultCode.REFERRAL, "The search base is at another server.", null,
+						new String[] { referralUrl });
 			}
 			DN base = new DN(request.getRequest().getBaseDN());
 			for (Referral referral : referrals) {

@@ -2,10 +2,16 @@ package io.opencelium.core.workflow.store;
 
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -15,28 +21,58 @@ import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclMapping;
+import io.opencelium.core.connector.nodes.UsableConnectors;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.variables.facts.GlobalVariableFacts;
+import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowView;
+import io.opencelium.execution.reference.ReferencePath;
 
 /**
- * The workflows of an OpenCelium user: the make and the read of 1 workflow.
+ * The workflows of an OpenCelium user: the check of a workflow without a save, the make, the read, the replace and the
+ * delete of 1 workflow, and the list.
  * <p>
- * A make examines the body with the rules of the check, and only a workflow without an error reaches the database. Core
- * measures the draft in the form of the database before the write, so a workflow that is too large for a document has
- * its own result and is no error of the database. The unique index of the database decides if the workflow name is in
- * use, so that of 2 makes with the same name at the same time only 1 keeps its workflow. Core keeps the draft as the
- * OpenCelium user built it: it adds no default value, and it only removes the layout of an alias that no node has.
+ * A check, a make and a replace examine the body with the same rules for the sender. The sender needs the access level
+ * {@code execute} on the connector of each node, which the connector feature examines with 1 query for all nodes, and on
+ * each global variable that a node names. The feature of the global variables examines it with 1 query for all names, and
+ * also tells if a global variable is secret and if the path of a reference finds something. A node with another connector
+ * or global variable, and a secret at a place that is not permitted, is an error. The 1 exception is a node without a
+ * change: a replace, and a check of a body with a workflow key, compare the nodes with the stored workflow, and such a
+ * node gives a warning. A path that finds nothing gives a warning at each node.
+ * <p>
+ * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
+ * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
+ * unique index of the database decides if the workflow name is in use, so that of 2 writes with the same name at the
+ * same time only 1 keeps its workflow. Core keeps the draft as the OpenCelium user built it: it adds no default value,
+ * and it only removes the layout of an alias that no node has.
+ * <p>
+ * A replace is 1 conditional update with the access condition for the access level admin and the revision number that
+ * the caller read, so core keeps the full change or nothing. When it matches nothing, a new read of the access tells if
+ * the workflow is gone or another write changed it. The workflow keeps its workflow key, its owner and its ACL entries.
  * <p>
  * A read finds the workflow with the access condition of the access control, and then asks the access control for the
  * access level admin: only the owner and the tenant admin use a workflow. A workflow key that no workflow of the
  * current tenant has and a workflow without access for the reader give the same result. The read calculates the
- * warnings again, because core does not keep them. It does not look for errors, because the save found none.
+ * warnings again, because core does not keep them. A node with a connector or a global variable that the reader cannot use
+ * at the time of the read gives a warning: the access to it can change after the save. The read does not look for errors,
+ * because the save found none.
+ * <p>
+ * A delete needs the access level admin too. It asks the access control with the owner and the ACL entries of the
+ * workflow, and the delete of the database examines the access level again. Both leave the draft in the database.
+ * <p>
+ * The list of an OpenCelium user has the workflows that the user owns, also for the tenant admin. The list of each
+ * workflow of the tenant is {@link #listAll}.
+ * <p>
+ * The operation {@link #check} is public, because the part {@code check} uses it. The operations
+ * {@link #revisionForChange}, {@link #findForChange} and {@link #replace} are public, because the part {@code edit} uses
+ * them. The other operations are for the endpoints of this part.
  */
 @Service
-class WorkflowService {
+public class WorkflowService {
 
 	private static final long FIRST_REVISION = 1;
 
@@ -57,10 +93,40 @@ class WorkflowService {
 
 	private final ResourceAccess access;
 
-	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access) {
+	private final UsableConnectors connectors;
+
+	private final GlobalVariableFacts globalVariables;
+
+	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access,
+			UsableConnectors connectors, GlobalVariableFacts globalVariables) {
 		this.workflows = workflows;
 		this.users = users;
 		this.access = access;
+		this.connectors = connectors;
+		this.globalVariables = globalVariables;
+	}
+
+	/**
+	 * Examines a workflow as a save of the sender does, and keeps nothing. Without a value in the field
+	 * {@value WorkflowRules#KEY} of the body, the examination is that of a make. With one, it is that of a replace of the
+	 * workflow with this workflow key.
+	 *
+	 * @param sender the OpenCelium user who sends the workflow
+	 * @param body   the body of the workflow, not examined yet
+	 * @return the errors and the warnings of the workflow; no error when the save would keep it, apart from its name and
+	 *         its size in the database. Nothing when the value of the field {@value WorkflowRules#KEY} is not the key of a
+	 *         workflow of the current tenant, also when it is no text, and when the sender has no access to the workflow,
+	 *         so that the caller cannot tell these cases apart.
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable that
+	 *                               the body names, is unreadable
+	 */
+	public Optional<CheckResponse> check(UserPrincipal sender, WorkflowBody body) {
+		return switch (body.fields().get(WorkflowRules.KEY)) {
+			case null -> Optional.of(examine(sender, body, Map.of()).toResponse());
+			case String key -> findWithAccess(sender, key)
+				.map(stored -> examine(sender, body, stored.draft().toNodes()).toResponse());
+			default -> Optional.empty();
+		};
 	}
 
 	/**
@@ -69,10 +135,11 @@ class WorkflowService {
 	 * @param owner the OpenCelium user who makes the workflow; its owner
 	 * @param body  the body of the make, not examined yet
 	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
-	 * @throws IllegalStateException when the owner is no user of the current tenant; core keeps nothing
+	 * @throws IllegalStateException when the owner is no user of the current tenant, or when a stored ACL entry or a stored
+	 *                               value of a global variable that the body names is unreadable; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
-		CheckResult check = WorkflowRules.examine(body);
+		CheckResult check = examine(owner, body, Map.of());
 		if (!check.errors().isEmpty()) {
 			return new MakeResult.Invalid(check);
 		}
@@ -104,21 +171,180 @@ class WorkflowService {
 	 * @param key    the workflow key
 	 * @return the read form with the revision number; nothing when no workflow of the current tenant has the key and
 	 *         when the reader has no access to it, so that the caller cannot tell the 2 cases apart
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow is unreadable
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable that
+	 *                               the workflow names, is unreadable
 	 */
 	Optional<WorkflowView> read(UserPrincipal reader, String key) {
-		return workflows.findWithAccessByKey(reader.userId(), key)
-			.filter(stored -> access.require(reader.userId(), ruleOf(stored), AccessLevel.ADMIN).isPresent())
-			.map(stored -> {
-				Map<String, Object> draft = stored.draft().toDraft();
-				CheckResult check = WorkflowRules.warningsOf(new WorkflowBody(
-						Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)));
-				return viewOf(stored, draft, usernameOf(stored.owner()), check);
-			});
+		return findWithAccess(reader, key).map(stored -> {
+			Map<String, Object> draft = stored.draft().toDraft();
+			CheckResult check = WorkflowRules.warningsOf(
+					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
+					usableBy(reader), factsFor(reader));
+			return viewOf(stored, draft, usernameOf(stored.owner()), check);
+		});
 	}
 
-	private static AccessRule ruleOf(WorkflowDocument stored) {
-		return StoredAclMapping.toRule(stored.owner(), stored.acl());
+	/**
+	 * Reads the revision number of 1 workflow of the current tenant for its owner or for the tenant admin, before a
+	 * change. The draft stays in the database, so that a refused change costs no read of a large workflow.
+	 *
+	 * @param sender the OpenCelium user who changes the workflow
+	 * @param key    the workflow key
+	 * @return the stored revision number; nothing when no workflow of the current tenant has the key and when the sender
+	 *         has no access to it, so that the caller cannot tell the 2 cases apart
+	 * @throws IllegalStateException when a stored ACL entry of the workflow is unreadable
+	 */
+	public OptionalLong revisionForChange(UserPrincipal sender, String key) {
+		return findAccessRevision(sender, key).stream().mapToLong(WorkflowAccessRevision::revision).findFirst();
+	}
+
+	/**
+	 * Reads 1 workflow of the current tenant for its owner or for the tenant admin, before a change of some of its parts.
+	 * The result has only the fields that a change can give, so the read calculates no warning and asks for no connector.
+	 *
+	 * @param sender the OpenCelium user who changes the workflow
+	 * @param key    the workflow key
+	 * @return the stored workflow with its revision number; nothing when no workflow of the current tenant has the key and
+	 *         when the sender has no access to it, so that the caller cannot tell the 2 cases apart
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow is unreadable
+	 */
+	public Optional<WorkflowForChange> findForChange(UserPrincipal sender, String key) {
+		return findWithAccess(sender, key).map(stored -> {
+			Map<String, Object> fields = new LinkedHashMap<>();
+			fields.put(WorkflowRules.NAME, stored.name());
+			fields.put(WorkflowRules.DESCRIPTION, stored.description());
+			fields.put(WorkflowRules.DRAFT, stored.draft().toDraft());
+			return new WorkflowForChange(new WorkflowBody(fields), stored.revision());
+		});
+	}
+
+	/**
+	 * Replaces 1 workflow of the current tenant for its owner or for the tenant admin. The examination compares the nodes
+	 * with the stored workflow of the given revision number.
+	 *
+	 * @param sender   the OpenCelium user who changes the workflow
+	 * @param key      the workflow key
+	 * @param revision the revision number that the caller read
+	 * @param body     the body of the change, not examined yet
+	 * @return what the replace did; core keeps nothing for each result other than {@link ReplaceResult.Replaced}
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable that
+	 *                               the body names, is unreadable; core keeps nothing
+	 */
+	public ReplaceResult replace(UserPrincipal sender, String key, long revision, WorkflowBody body) {
+		Optional<WorkflowDocument> found = findWithAccess(sender, key);
+		if (found.isEmpty()) {
+			return new ReplaceResult.NotFound();
+		}
+		WorkflowDocument stored = found.get();
+		if (stored.revision() != revision) {
+			return new ReplaceResult.RevisionMismatch();
+		}
+		CheckResult check = examine(sender, body, stored.draft().toNodes());
+		if (!check.errors().isEmpty()) {
+			return new ReplaceResult.Invalid(check.toResponse());
+		}
+		WorkflowFields fields = WorkflowFields.of(body);
+		StoredDraft draft = StoredDraft.of(fields.draft());
+		if (!draft.fitsIntoADocument()) {
+			return new ReplaceResult.TooLarge();
+		}
+		WorkflowDocument changed = stored.changedTo(fields, draft);
+		try {
+			if (!workflows.replaceWithAccess(sender.userId(), revision, changed)) {
+				return findAccessRevision(sender, key).isPresent() ? new ReplaceResult.RevisionMismatch()
+						: new ReplaceResult.NotFound();
+			}
+		}
+		catch (DuplicateKeyException inUse) {
+			return new ReplaceResult.NameInUse();
+		}
+		return new ReplaceResult.Replaced(viewOf(changed, draft.toDraft(), usernameOf(changed.owner()), check));
+	}
+
+	/**
+	 * Deletes 1 workflow of the current tenant for its owner or for the tenant admin.
+	 *
+	 * @param sender the OpenCelium user who deletes
+	 * @param key    the workflow key
+	 * @return {@code true} when the service deleted the workflow; {@code false} when no workflow of the current tenant
+	 *         has the key and when the sender has no access to it, so that the caller cannot tell the 2 cases apart
+	 * @throws IllegalStateException when a stored ACL entry of the workflow is unreadable
+	 */
+	boolean delete(UserPrincipal sender, String key) {
+		return findAccessRevision(sender, key).isPresent() && workflows.deleteWithAccessByKey(sender.userId(), key);
+	}
+
+	/**
+	 * Lists the workflows that the OpenCelium user owns. The tenant admin gets this list too, and not each workflow of
+	 * the tenant. The order is the order of the workflow names, not case-sensitive, then the order of the usernames of
+	 * the owners. A workflow whose owner is no user of the current tenant has no username, and it comes after the
+	 * workflows with the same name and a username.
+	 *
+	 * @param reader the OpenCelium user who lists
+	 * @return the entries of the list; empty when the OpenCelium user owns no workflow
+	 */
+	List<WorkflowListItem> list(UserPrincipal reader) {
+		return itemsOf(workflows.findSummariesOfOwner(reader.userId()));
+	}
+
+	/**
+	 * Lists each workflow of the current tenant, of each owner, for the tenant admin, in the order of {@link #list}.
+	 * The endpoint lets no other OpenCelium user call it. The read also has the access condition of the access control,
+	 * which matches each workflow for the tenant admin only.
+	 *
+	 * @param reader the tenant admin who lists
+	 * @return the entries for the workflows of the current tenant; empty when the tenant has none
+	 */
+	List<WorkflowListItem> listAll(UserPrincipal reader) {
+		return itemsOf(workflows.findSummariesWithAccess(reader.userId()));
+	}
+
+	/**
+	 * The entries in the order of the list, with 1 query for the usernames of all owners. The workflow key gives a fixed
+	 * order to 2 workflows with the same name and without a username.
+	 */
+	private List<WorkflowListItem> itemsOf(List<WorkflowSummary> summaries) {
+		Map<String, String> usernames = users
+			.usernamesOf(summaries.stream().map(WorkflowSummary::owner).collect(Collectors.toSet()));
+		return summaries.stream()
+			.sorted(Comparator.comparing(WorkflowSummary::nameKey)
+				.thenComparing(summary -> usernames.get(summary.owner()),
+						Comparator.nullsLast(Comparator.naturalOrder()))
+				.thenComparing(WorkflowSummary::key))
+			.map(summary -> WorkflowListItem.of(summary, usernames.get(summary.owner())))
+			.toList();
+	}
+
+	/** @param storedNodes the nodes of the stored workflow by alias; empty for a new workflow */
+	private CheckResult examine(UserPrincipal sender, WorkflowBody body, Map<String, ?> storedNodes) {
+		return WorkflowRules.examine(body, storedNodes, usableBy(sender), factsFor(sender));
+	}
+
+	/** The question of the rules for the connectors that the OpenCelium user can use in a node. */
+	private UnaryOperator<Set<String>> usableBy(UserPrincipal user) {
+		return keys -> connectors.keysWithExecute(user, keys);
+	}
+
+	/** The question of the rules for the facts of the global variables that the nodes name, for the OpenCelium user. */
+	private Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> factsFor(UserPrincipal user) {
+		return pathsByName -> globalVariables.factsOf(user, pathsByName);
+	}
+
+	/** @return the workflow; nothing for an unknown workflow key and for a workflow without access for the user */
+	private Optional<WorkflowDocument> findWithAccess(UserPrincipal user, String key) {
+		return workflows.findWithAccessByKey(user.userId(), key)
+			.filter(stored -> hasAdmin(user, StoredAclMapping.toRule(stored.owner(), stored.acl())));
+	}
+
+	/** The access and the revision number of the workflow that {@link #findWithAccess} finds, without its draft. */
+	private Optional<WorkflowAccessRevision> findAccessRevision(UserPrincipal user, String key) {
+		return workflows.findAccessRevisionWithAccessByKey(user.userId(), key)
+			.filter(stored -> hasAdmin(user, stored.rule()));
+	}
+
+	/** Each operation on 1 workflow needs the access level admin. The access control throws for a lower access level. */
+	private boolean hasAdmin(UserPrincipal user, AccessRule rule) {
+		return access.require(user.userId(), rule, AccessLevel.ADMIN).isPresent();
 	}
 
 	/** @return the current username; {@code null} when the current tenant has no user with the ID */

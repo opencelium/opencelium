@@ -1,5 +1,6 @@
 package io.opencelium.execution.reference;
 
+import java.util.BitSet;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 
@@ -36,6 +37,23 @@ final class ReferenceText implements Iterator<Part> {
 		this.text = text;
 	}
 
+	/** The result of {@link WorkflowReference#positionsIn(String)}, for the references that the iterator finds. */
+	static BitSet positionsIn(String text) {
+		BitSet positions = new BitSet();
+		int start = text.indexOf(START);
+		while (start >= 0) {
+			int inside = start + START.length();
+			int end = inside + 1;
+			if (!isEscaped(text, inside)) {
+				int close = closingBrace(text, inside);
+				end = close < 0 ? text.length() : close + 1;
+				positions.set(start, end);
+			}
+			start = text.indexOf(START, end);
+		}
+		return positions;
+	}
+
 	@Override
 	public boolean hasNext() {
 		return position < text.length();
@@ -57,7 +75,7 @@ final class ReferenceText implements Iterator<Part> {
 			plain.append(text, position, start);
 			position = start;
 			int inside = start + START.length();
-			if (inside == text.length() || text.charAt(inside) != ESCAPE) {
+			if (!isEscaped(text, inside)) {
 				return plain.isEmpty() ? reference(inside) : new Text(plain.toString());
 			}
 			plain.append(START);
@@ -75,6 +93,11 @@ final class ReferenceText implements Iterator<Part> {
 		}
 		position = close + 1;
 		return ReferenceForm.read(text.substring(inside, close)).<Part>map(Found::new).orElseGet(Incorrect::new);
+	}
+
+	/** @param inside the index of the first character after the start of a reference */
+	private static boolean isEscaped(String text, int inside) {
+		return inside < text.length() && text.charAt(inside) == ESCAPE;
 	}
 
 	/**

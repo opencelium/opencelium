@@ -16,7 +16,8 @@ import io.opencelium.core.tenant.TenantDocument;
  * itself, and not of an object in it, so that the draft adds no level to the levels that the database permits.
  *
  * @param id          the workflow key: a random value that is unique in the tenant, does not change and gives no access
- * @param owner       the ID of the OpenCelium user who owns the workflow
+ * @param owner       the ID of the OpenCelium user who owns the workflow: the one who made it, or the new owner after a
+ *                    move from a deleted OpenCelium user
  * @param name        the workflow name
  * @param nameKey     the workflow name in lower case, the form in which the workflow names of 1 owner differ
  * @param description the description, or {@code null}
@@ -25,7 +26,7 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param layout      the drawing data by alias, in the form of {@link StoredDraft}; {@code null} for a draft without a
  *                    layout
  * @param acl         the ACL entries; none while only the owner has access
- * @param revision    the revision number: 1 at the make
+ * @param revision    the revision number: 1 at the make, and 1 more at each change
  */
 @Document(WorkflowDocument.COLLECTION)
 record WorkflowDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
@@ -40,7 +41,21 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 
 	static final String OWNER = StoredAclForm.OWNER;
 
+	static final String NAME = "name";
+
 	static final String NAME_KEY = "nameKey";
+
+	static final String DESCRIPTION = "description";
+
+	static final String NODES = "nodes";
+
+	static final String ORDER = "order";
+
+	static final String LAYOUT = "layout";
+
+	static final String ACL = StoredAclForm.ACL;
+
+	static final String REVISION = "revision";
 
 	WorkflowDocument {
 		acl = acl == null ? List.of() : List.copyOf(acl);
@@ -57,6 +72,17 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 	/** @return the draft of the workflow in its stored form */
 	StoredDraft draft() {
 		return new StoredDraft(nodes, order, layout);
+	}
+
+	/**
+	 * @param fields   the fields of the body of a change, for the name and the description
+	 * @param newDraft the draft of the same body in its stored form
+	 * @return the workflow after the change, with the next revision number; the workflow key, the tenant, the owner and
+	 *         the ACL entries stay
+	 */
+	WorkflowDocument changedTo(WorkflowFields fields, StoredDraft newDraft) {
+		return new WorkflowDocument(id, tenantId, owner, fields.name(), nameKeyOf(fields.name()), fields.description(),
+				newDraft.nodes(), newDraft.order(), newDraft.layout(), acl, revision + 1);
 	}
 
 	/** Without the name, the description, the draft and the ACL entries: a log line can show the text of a record. */

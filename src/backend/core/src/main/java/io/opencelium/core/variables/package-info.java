@@ -1,8 +1,11 @@
 /**
  * The global variables: a value with a name that the workflows of a tenant can use. A global variable is a resource
- * with an ACL, and its name is unique in the tenant.
+ * with an ACL, and its name is unique in the tenant. The feature also gives the workflows the facts of the global
+ * variables that their nodes name.
  * <p>
- * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
+ * <b>API for other features:</b> {@code GlobalVariableFacts} and its result {@code VariableFacts} of the part
+ * {@code facts}, through the name {@code variables::workflows}. Each other type is in a sub-package, which other
+ * features cannot use.
  * <p>
  * <b>Endpoints:</b> {@code store.GlobalVariableController}: the make and the read of a global variable, and the list.
  * {@code edit.GlobalVariableEditController}: the change and the delete of a global variable.
@@ -17,11 +20,17 @@
  * only its secret ID. It also gives the share service the owner and the ACL entries of a global variable, and replaces
  * them, through the contract of the feature {@code share}. {@code GlobalVariableMove} implements the contract of the name
  * {@code user::owned-resources}: it gives the global variables of a deleted OpenCelium user to a new owner, and removes
- * the ACL entries for that OpenCelium user.</li>
+ * the ACL entries for that OpenCelium user. It also gives {@code facts} the global variables that a workflow names, each
+ * with its value only for an OpenCelium user who can use it.</li>
  * <li>{@code edit}: the change with the order of its checks, and the endpoints of the change and of the delete. It uses
  * {@code store}.</li>
  * <li>{@code access}: the endpoints of the access. Each endpoint makes 1 call of the share service, which holds the rules
  * of a share, with the service of {@code store} as the shared resource.</li>
+ * <li>{@code facts}, {@code GlobalVariableFacts}: the facts of the global variables that the nodes of a workflow name,
+ * for the check of the workflow: if the OpenCelium user has the access level {@code execute}, if the global variable is
+ * secret, and the paths that find nothing in its value. It reads them through {@code store}, it examines a path with the
+ * path dialect of the module {@code execution}, and it gives no value, no owner and no description. The name
+ * {@code variables::workflows} opens only its 2 types, to the workflow feature only.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the reader of the JSON body of a request with its size limit, the
  * rules of the fields of a global variable, the read form and the error responses. It uses no part, and it takes the

@@ -120,7 +120,7 @@ The model, `execution.reference`, the rules and the JSON Patch get unit tests wi
 | A long path overflows the stack of the path reader. | `execution.path` examines the length first. An index in a bracket becomes a number before that. |
 | A number has few digits but an exponent that MongoDB does not accept. | The rules convert each number as the write does. A refused number gets `outside-limits`. |
 | 5 MB of JSON has 33 MB in the form of MongoDB, for example a long list of small numbers. | Core measures the stored form before the write and gives 413. |
-| The next feature reads the placeholders in another way. | The rules use the reader of a placeholder of `common.invoker`, the same as the Request Builder. |
+| The next feature reads the placeholders in another way. | The rules use the reader of a placeholder of `common.invoker` and the reader of a URL of `execution.request`, the same as the Request Builder. |
 | The text of an exception puts a value of a node into a log line. | The log line of an unexpected error has only the class of the exception. No type of the feature shows a value in its text form. |
 | The reader of a path needs much time for each filter condition and each wrong form, so a workflow of 5 MB can use a processor for 10 seconds. | The limit of filter conditions of the spec. The rules also stop in a text at the first wrong form, and in the draft when the response has no space for an error. The error of the limit is `outside-limits`. Accepted: 5 MB of paths with functions in functions use a processor for approximately 1 second. |
 | 5 MB of JSON uses many times its size in memory. | Accepted: the invoker check has the same cost with a larger limit. Core does not limit the checks at the same time. |

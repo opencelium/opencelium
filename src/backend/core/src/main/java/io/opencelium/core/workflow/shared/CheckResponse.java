@@ -51,8 +51,13 @@ public record CheckResponse(
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
 					+ " control-character, invalid-value, invalid-alias, unknown-marker, node-not-in-order,"
 					+ " alias-repeated, alias-unknown, order-too-deep, invalid-reference, reference-unknown-node,"
-					+ " reference-not-before, reference-outside-loop, round-selector-count or block-empty. The code"
-					+ " block-empty is a warning, and each other code is an error.") String code,
+					+ " reference-not-before, reference-outside-loop, round-selector-count, url-parameter-mismatch,"
+					+ " query-name-reference, query-name-repeated, clear-text-credential, content-type-header,"
+					+ " connector-not-usable, global-variable-not-usable, global-variable-path-empty, secret-not-in-header,"
+					+ " secret-address-refused or block-empty. The codes block-empty and global-variable-path-empty are"
+					+ " warnings. The codes connector-not-usable, global-variable-not-usable, secret-not-in-header and"
+					+ " secret-address-refused are each an error for a new node and for a changed node, and a warning for a"
+					+ " node without a change and in a read. Each other code is an error.") String code,
 			@Schema(description = "The fixed message of the code.") String message) {
 
 		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */

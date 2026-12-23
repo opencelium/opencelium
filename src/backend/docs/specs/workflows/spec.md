@@ -98,7 +98,7 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 | `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node: `path`, `query`, `header` or `body` | After that node |
 | `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the round | In that LOOP |
 | `{#createCI_1[*].rs.body.$.id}` | The value of each round | After the LOOP of that node |
-| `{#webhook.body.$.id}`, `{#global.limit}` | Start data (`query`, `header` or `body`), or a Global Param | None |
+| `{#webhook.body.$.id}`, `{#global.limit}` | Start data (`query`, `header` or `body`), or a global variable | None |
 
 - "After" is later in `order`, but not in another branch of the same IF or Parallel.
 - A **round selector** is `[*]`, a number (`[-1]` is the last round) or an index, for example `[{#loop_2.index}]`. A reference has 1 round selector for each LOOP around the node that is not around the reader.
@@ -110,8 +110,8 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 1. A field is unknown, missing or incorrect.
 2. `order` breaks its rules or does not agree with the node types.
 3. A reference has a wrong form, an unknown node or a wrong reader. Or the references have too many filter conditions.
-4. `url` and `request.path` have different `:name` parts. Or a query name is a reference or occurs 2 times.
-5. A node has a clear-text credential: a username in `url`, or a header `Authorization`, `Proxy-Authorization` or `Cookie` without a reference. In an `operation` node, a placeholder also passes, with each name.
+4. `url` and `request.path` have different `:name` parts. Or a query name holds a reference or occurs 2 times.
+5. A node has a clear-text credential. This is a username or a password in `url`, or a value of a header `Authorization`, `Proxy-Authorization` or `Cookie`, without a reference. In an `operation` node, a placeholder also passes, with each name.
 6. `request.header` has `Content-Type`.
 7. A new or changed node has an unknown connector, or the sender has no `execute` on it.
 
@@ -203,5 +203,4 @@ Decisions 3, 7, 8, 13, 15, 18, 19, 22, 23, 37, 38, 40, 41, 43, 48, 50, 55, 56, 6
 Error 5 closes a part of the open decision "Credential safety of the raw request node".
 
 ## Open questions
-1. How does a `request` node get a credential? Assumption until the answer comes: only through a reference (assumption).
 2. Which values can the `method` of a node have? Assumption until the answer comes: each text (assumption).

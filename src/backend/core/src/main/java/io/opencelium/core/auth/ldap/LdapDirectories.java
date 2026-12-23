@@ -21,7 +21,9 @@ import io.opencelium.core.settings.SettingType;
  * <p>
  * The rule refuses a list in which the item breaks 1 of these rules:
  * <ul>
- * <li>Each server URL uses {@code ldap} or {@code ldaps} and has a host.</li>
+ * <li>Each server URL uses {@code ldap} or {@code ldaps} and has a host, and after the host only a port and a {@code /}
+ * at the end: the LDAP provider adds the DN of a server URL to the user search base and to the group search base, so
+ * that a search looks at the wrong place.</li>
  * <li>A server URL with {@code ldap} needs the plain-LDAP option, which is off when the item does not give it: with
  * {@code ldap}, a person on the network can read the bind password and each LDAP password.</li>
  * <li>The server URLs do not mix {@code ldap} and {@code ldaps}.</li>
@@ -197,8 +199,8 @@ final class LdapDirectories implements SettingRule {
 	}
 
 	/**
-	 * An item has a valid scheme when all its server URLs have a host and the same scheme: {@code ldaps}, or
-	 * {@code ldap} with the plain-LDAP option on.
+	 * An item has valid server URLs when each of them has only a scheme, a host and a port, and all have the same
+	 * scheme: {@code ldaps}, or {@code ldap} with the plain-LDAP option on.
 	 */
 	private static boolean hasValidServerUrls(Map<?, ?> directory) {
 		if (!(directory.get(SERVER_URLS) instanceof List<?> urls) || urls.isEmpty()) {
@@ -206,7 +208,7 @@ final class LdapDirectories implements SettingRule {
 		}
 		Set<String> schemes = new HashSet<>();
 		for (Object url : urls) {
-			if (!(url instanceof String text) || !hasHost(text) || schemeOf(text) == null) {
+			if (!(url instanceof String text) || !hasOnlyHostAndPort(text) || schemeOf(text) == null) {
 				return false;
 			}
 			schemes.add(schemeOf(text));
@@ -239,9 +241,16 @@ final class LdapDirectories implements SettingRule {
 		}
 	}
 
-	private static boolean hasHost(String text) {
+	/**
+	 * @return {@code true} when the text is a URL with a host and without a user name, a path, a query and a fragment;
+	 *         a path of 1 {@code /} holds no DN, so it is permitted
+	 */
+	private static boolean hasOnlyHostAndPort(String text) {
 		try {
-			return new URI(text).getHost() != null;
+			URI url = new URI(text);
+			return url.getHost() != null && url.getRawUserInfo() == null
+					&& (url.getRawPath().isEmpty() || "/".equals(url.getRawPath())) && url.getRawQuery() == null
+					&& url.getRawFragment() == null;
 		}
 		catch (URISyntaxException ex) {
 			return false;

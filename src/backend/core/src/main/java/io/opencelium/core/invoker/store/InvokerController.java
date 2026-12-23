@@ -202,8 +202,9 @@ class InvokerController {
 			+ " with the JSONPath of its part in the JSON form of the invoker.",
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, InvokerApiDocs.CheckErrors.class })))
-	@ApiResponse(responseCode = "409", description = "invoker-name-conflict: other uploads with the same invoker name"
-			+ " ran at the same time, and the upload stopped at 1 file. The invokers of the files before it are kept."
+	@ApiResponse(responseCode = "409", description = "invoker-name-conflict: with replace=true, other requests"
+			+ " changed the invoker that a file replaces at the same time, and the upload stopped at 1 file. The"
+			+ " invokers of the files before it are kept."
 			+ " invoker-name-in-use: another invoker of the OpenCelium user has the invoker name of a make. The"
 			+ " comparison is not case-sensitive.")
 	@ApiResponse(responseCode = "413", description = "upload-too-large: the upload is larger than "

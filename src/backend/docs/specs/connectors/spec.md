@@ -46,7 +46,7 @@ The response to a make has the status code 201 and the form of a read. Core refu
 | The invoker key is unknown, or the OpenCelium user has no access level on the invoker | 404 |
 | The owner has a connector with that connector name | 409 |
 
-A 400 response has the problem-details form with the field `code` (decision 19). Its field `errors` names each field or item that breaks a rule (decision 23). No response and no application log line holds a value of a `protected` item.
+A 400 response has the problem-details form with the field `code` (decision 19). Its field `errors` names each field or item that breaks a rule (decision 23). No response to a make and no application log line holds a value of a `protected` item.
 
 **The TLS certificate check.** A make with `tlsCertificateCheck` set to `false` writes 1 application log line. The line has the connector key, the connector name and the username of the owner.
 
