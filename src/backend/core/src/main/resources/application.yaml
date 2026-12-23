@@ -37,3 +37,6 @@ logging:
     org.springframework.web.method.HandlerMethod: INFO
     org.springframework.web.servlet.DispatcherServlet: INFO
     org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
+    # Jayway JsonPath writes each value of a filter that it reads, for example an email address, at TRACE, and each
+    # path that it evaluates at DEBUG.
+    com.jayway.jsonpath: INFO

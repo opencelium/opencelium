@@ -10,3 +10,6 @@ server:
 logging:
   level:
     org.apache.hc.client5.http: INFO
+    # Jayway JsonPath writes each value of a filter that it reads, for example an email address, at TRACE, and each
+    # path that it evaluates at DEBUG.
+    com.jayway.jsonpath: INFO
