@@ -1,6 +1,7 @@
 package io.opencelium.core.testsupport;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.http.HttpHeaders;
@@ -16,7 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the workflows for a full-application test with MockMvc: the check of a workflow without a save, the
- * make and the read of a workflow, the workflow key of a make that core kept, and the fields of a body.
+ * make, the read and the delete of a workflow, the list of the workflows, the workflow key of a make that core kept,
+ * the fields of a body, and the entries of a list.
  */
 public final class WorkflowRequests {
 
@@ -30,6 +32,9 @@ public final class WorkflowRequests {
 		.build();
 
 	private static final TypeReference<Map<String, Object>> FIELDS = new TypeReference<>() {
+	};
+
+	private static final TypeReference<List<Map<String, Object>>> ENTRIES = new TypeReference<>() {
 	};
 
 	private WorkflowRequests() {
@@ -74,6 +79,25 @@ public final class WorkflowRequests {
 			.exchange();
 	}
 
+	/** The list of the workflows of the sender, with the session JWT as the bearer token. */
+	public static MvcTestResult list(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/** The list of each workflow of the tenant: {@link #list} with the query {@code all=true}. */
+	public static MvcTestResult listAll(MockMvcTester mvc, String sessionJwt) {
+		return mvc.get().uri(PATH + "?all=true").header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt).exchange();
+	}
+
+	/**
+	 * A delete of the workflow with the workflow key, with the session JWT as the bearer token and without the header
+	 * {@code If-Match}.
+	 */
+	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
 	/** The workflow key in the body of a make that core kept: the status code is 201. */
 	public static String keyOf(MvcTestResult make) {
 		assertThat(make).as("the make of the workflow").hasStatus(HttpStatus.CREATED);
@@ -94,6 +118,17 @@ public final class WorkflowRequests {
 	 */
 	public static Map<String, Object> fieldsOf(String json) {
 		return JSON.readValue(json, FIELDS);
+	}
+
+	/**
+	 * The fields of each entry of a list, in the order of the list. The list must have the status code 200 and the media
+	 * type {@code application/json}, and its body must be a JSON array of objects.
+	 */
+	public static List<Map<String, Object>> entriesOf(MvcTestResult list) {
+		assertThat(list).as("the list of the workflows").hasStatusOk()
+			.hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+		assertThat(list).bodyJson().as("the list of the workflows").extractingPath("$").asArray();
+		return JSON.readValue(LoginRequests.bodyOf(list), ENTRIES);
 	}
 
 }

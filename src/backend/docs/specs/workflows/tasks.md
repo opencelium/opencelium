@@ -28,7 +28,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Make 2 workflows as OpenCelium user B; expect both in the list of B. 2. As the tenant admin, read the list with `all=true`; expect both with their owner. 3. Delete 1 workflow as B; expect 204, then 404 in a read. 4. As the admin, delete B with a new owner; expect the other workflow in the list of the new owner.
 - **Size:** approximately 350 lines
 - **Depends on:** task 3; the refactoring PR of plan decision 6
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): change a full workflow
 - **Criteria:** WFL-06 (item 3: the test of the change), WFL-07 (the test of `PUT`), WFL-09 (the test of `PUT`)
