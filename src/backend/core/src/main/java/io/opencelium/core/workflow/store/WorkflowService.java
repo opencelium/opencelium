@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.store;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,15 +14,19 @@ import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
+import org.bson.Document;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
+import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.nodes.UsableConnectors;
+import io.opencelium.core.share.SharedResource;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.facts.GlobalVariableFacts;
 import io.opencelium.core.variables.facts.VariableFacts;
@@ -69,24 +74,31 @@ import io.opencelium.execution.reference.ReferencePath;
  * refused, also the owner, and a sender who is not the owner must also be a confirmed sender. A check keeps nothing, so
  * it does not ask for the stored sender.
  * <p>
- * A read needs the access level admin, so only the owner and the tenant admin read a workflow. The read calculates the
- * warnings again, because core does not keep them. A node with a connector or a global variable that the reader cannot use
- * at the time of the read gives a warning: the access to it can change after the save. The read does not look for errors,
- * because the save found none.
+ * A read needs the access level view, and the read form shows the access level of the reader. An access level on the
+ * workflow gives none on its connectors and its global variables. The read calculates the warnings again, because core does
+ * not keep them. A node with a connector or a global variable that the reader cannot use at the time of the read gives a
+ * warning: the reader can have access to the workflow only, and the access can change after the save. The read does not
+ * look for errors, because the save found none.
  * <p>
  * A delete needs the access level delete. It asks the access control with the owner and the ACL entries of the workflow,
  * and the delete of the database examines the access level again. When that deletes nothing, a new read of the access
  * tells if the workflow is gone or the access level is too low now. None of these reads the draft.
  * <p>
- * The list of an OpenCelium user has the workflows that the user owns, also for the tenant admin. The list of each
- * workflow of the tenant is {@link #listAll}.
+ * The list of an OpenCelium user has the workflows that the user owns and those with an ACL entry for the user or for each
+ * OpenCelium user, also for the tenant admin. The list of each workflow of the tenant is {@link #listAll}. Both lists ask
+ * the access control for the access level of each entry, so that a list never shows a workflow that a read refuses.
+ * <p>
+ * The service is also the {@link SharedResource} of the workflows: the share service reads and replaces the owner and the
+ * stored ACL entries through it, and each of the 2 operations asks the access control for the access level admin. A
+ * workflow accepts each access level in an ACL entry.
  * <p>
  * The operation {@link #check} is public, because the part {@code check} uses it. The operations
  * {@link #revisionForChange}, {@link #findForChange} and {@link #replace} are public, because the part {@code edit} uses
- * them. The other operations are for the endpoints of this part.
+ * them. The operations of {@link SharedResource} are public, because the part {@code access} gives this service to the
+ * share service. The other operations are for the endpoints of this part.
  */
 @Service
-public class WorkflowService {
+public class WorkflowService implements SharedResource {
 
 	private static final long FIRST_REVISION = 1;
 
@@ -177,28 +189,27 @@ public class WorkflowService {
 		catch (DuplicateKeyException inUse) {
 			return new MakeResult.NameInUse();
 		}
-		return new MakeResult.Made(viewOf(workflow, draft.toDraft(), username, check));
+		return new MakeResult.Made(viewOf(owner, workflow, draft.toDraft(), username, check));
 	}
 
 	/**
-	 * Reads 1 workflow of the current tenant for its owner or for the tenant admin.
+	 * Reads 1 workflow of the current tenant for an OpenCelium user with an access level on it.
 	 *
 	 * @param reader the OpenCelium user who reads
 	 * @param key    the workflow key
-	 * @return the read form with the revision number; nothing when no workflow of the current tenant has the key and
-	 *         when the reader has no access to it, so that the caller cannot tell the 2 cases apart
-	 * @throws ResourceAccessDeniedException when the access level of the reader on the workflow is below
-	 *                                       {@link AccessLevel#ADMIN}
-	 * @throws IllegalStateException         when a stored ACL entry or a stored value of the workflow, or of a global
-	 *                                       variable that the workflow names, is unreadable
+	 * @return the read form with the access level of the reader and the revision number; nothing when no workflow of the
+	 *         current tenant has the key and when the reader has no access to it, so that the caller cannot tell the 2
+	 *         cases apart
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable
+	 *                               that the workflow names, is unreadable
 	 */
 	Optional<WorkflowView> read(UserPrincipal reader, String key) {
-		return findWithLevel(reader, key, AccessLevel.ADMIN).map(stored -> {
+		return findWithLevel(reader, key, AccessLevel.VIEW).map(stored -> {
 			Map<String, Object> draft = stored.draft().toDraft();
 			CheckResult check = WorkflowRules.warningsOf(
 					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
 					usableBy(reader), factsFor(reader, stored.id()));
-			return viewOf(stored, draft, usernameOf(stored.owner()), check);
+			return viewOf(reader, stored, draft, usernameOf(stored.owner()), check);
 		});
 	}
 
@@ -292,7 +303,8 @@ public class WorkflowService {
 		catch (DuplicateKeyException inUse) {
 			return new ReplaceResult.NameInUse();
 		}
-		return new ReplaceResult.Replaced(viewOf(changed, draft.toDraft(), usernameOf(changed.owner()), check));
+		return new ReplaceResult.Replaced(
+				viewOf(sender, changed, draft.toDraft(), usernameOf(changed.owner()), check));
 	}
 
 	/**
@@ -320,16 +332,18 @@ public class WorkflowService {
 	}
 
 	/**
-	 * Lists the workflows that the OpenCelium user owns. The tenant admin gets this list too, and not each workflow of
-	 * the tenant. The order is the order of the workflow names, not case-sensitive, then the order of the usernames of
-	 * the owners. A workflow whose owner is no user of the current tenant has no username, and it comes after the
-	 * workflows with the same name and a username.
+	 * Lists the workflows of the OpenCelium user: those that it owns, and those with an ACL entry for it or for each
+	 * OpenCelium user. The tenant admin gets this list too, and not each workflow of the tenant. The order is the order of
+	 * the workflow names, not case-sensitive, then the order of the usernames of the owners. A workflow whose owner is no
+	 * user of the current tenant has no username, and it comes after the workflows with the same name and a username.
 	 *
 	 * @param reader the OpenCelium user who lists
-	 * @return the entries of the list; empty when the OpenCelium user owns no workflow
+	 * @return the entries of the list, each with the access level of the OpenCelium user; empty when the OpenCelium user
+	 *         has no workflow
+	 * @throws IllegalStateException when a stored ACL entry of a workflow of the list is unreadable
 	 */
 	List<WorkflowListItem> list(UserPrincipal reader) {
-		return itemsOf(workflows.findSummariesOfOwner(reader.userId()));
+		return itemsOf(reader, workflows.findListedSummaries(reader.userId()));
 	}
 
 	/**
@@ -339,24 +353,56 @@ public class WorkflowService {
 	 *
 	 * @param reader the tenant admin who lists
 	 * @return the entries for the workflows of the current tenant; empty when the tenant has none
+	 * @throws IllegalStateException when a stored ACL entry of a workflow of the tenant is unreadable
 	 */
 	List<WorkflowListItem> listAll(UserPrincipal reader) {
-		return itemsOf(workflows.findSummariesWithAccess(reader.userId()));
+		return itemsOf(reader, workflows.findSummariesWithAccess(reader.userId()));
+	}
+
+	/**
+	 * Reads the owner and the stored ACL entries of the workflow, of any owner in the current tenant, for the share service.
+	 * The read asks the access control for the access level {@link AccessLevel#ADMIN} of the sender.
+	 */
+	@Override
+	public Optional<StoredAcl> readAcl(UserPrincipal sender, String key) {
+		return workflows.findStoredAclWithAccessByKey(sender.userId(), key)
+			.filter(stored -> access.require(sender.userId(), stored.rule(), AccessLevel.ADMIN).isPresent());
+	}
+
+	/**
+	 * Replaces the stored ACL entries of the workflow for the share service, with the access condition for the access level
+	 * {@link AccessLevel#ADMIN}, so a sender whose access level drops after the read writes nothing.
+	 */
+	@Override
+	public boolean replaceAcl(UserPrincipal sender, String key, List<Document> expected, List<Document> entries) {
+		return workflows.replaceAcl(sender.userId(), key, expected, entries);
+	}
+
+	@Override
+	public Set<AccessLevel> levels() {
+		return EnumSet.allOf(AccessLevel.class);
+	}
+
+	@Override
+	public String noun() {
+		return "workflow";
 	}
 
 	/**
 	 * The entries in the order of the list, with 1 query for the usernames of all owners. The workflow key gives a fixed
 	 * order to 2 workflows with the same name and without a username.
 	 */
-	private List<WorkflowListItem> itemsOf(List<WorkflowSummary> summaries) {
+	private List<WorkflowListItem> itemsOf(UserPrincipal reader, List<WorkflowSummary> summaries) {
 		Map<String, String> usernames = users
-			.usernamesOf(summaries.stream().map(WorkflowSummary::owner).collect(Collectors.toSet()));
+			.usernamesOf(summaries.stream().map(summary -> summary.rule().owner()).collect(Collectors.toSet()));
 		return summaries.stream()
 			.sorted(Comparator.comparing(WorkflowSummary::nameKey)
-				.thenComparing(summary -> usernames.get(summary.owner()),
+				.thenComparing(summary -> usernames.get(summary.rule().owner()),
 						Comparator.nullsLast(Comparator.naturalOrder()))
 				.thenComparing(WorkflowSummary::key))
-			.map(summary -> WorkflowListItem.of(summary, usernames.get(summary.owner())))
+			.flatMap(summary -> access.levelOf(reader.userId(), summary.rule())
+				.map(level -> WorkflowListItem.of(summary, usernames.get(summary.rule().owner()), level))
+				.stream())
 			.toList();
 	}
 
@@ -394,9 +440,7 @@ public class WorkflowService {
 	 */
 	private Optional<WorkflowDocument> findWithLevel(UserPrincipal user, String key, AccessLevel needed) {
 		return workflows.findWithAccessByKey(user.userId(), key)
-			.filter(stored -> access
-				.require(user.userId(), StoredAclMapping.toRule(stored.owner(), stored.acl()), needed)
-				.isPresent());
+			.filter(stored -> access.require(user.userId(), ruleOf(stored), needed).isPresent());
 	}
 
 	/** The access and the revision number of the workflow that {@link #findWithLevel} finds, without its draft. */
@@ -430,9 +474,19 @@ public class WorkflowService {
 		return users.usernamesOf(Set.of(userId)).get(userId);
 	}
 
-	private static WorkflowView viewOf(WorkflowDocument stored, Map<String, Object> draft, String username,
+	private static AccessRule ruleOf(WorkflowDocument stored) {
+		return StoredAclMapping.toRule(stored.owner(), stored.acl());
+	}
+
+	/**
+	 * The read form for an OpenCelium user whose access level on the workflow the caller examined, or who made the workflow.
+	 *
+	 * @param username the current username of the owner; {@code null} when the current tenant has no user with its ID
+	 */
+	private WorkflowView viewOf(UserPrincipal user, WorkflowDocument stored, Map<String, Object> draft, String username,
 			CheckResult check) {
-		return new WorkflowView(stored.id(), stored.name(), stored.description(), username, draft,
+		AccessLevel level = access.levelOf(user.userId(), ruleOf(stored)).orElseThrow();
+		return new WorkflowView(stored.id(), stored.name(), stored.description(), username, level, draft,
 				check.toResponse().warnings(), stored.revision());
 	}
 

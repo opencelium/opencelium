@@ -145,7 +145,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 - `PUT` and the make ignore `key`, `owner` and `warnings`.
 - `PATCH` takes a JSON Patch (RFC 6902) with `add`, `remove`, `replace`, `move` and `test`, on `/name`, `/description` and `/draft`. It has 1,000 operations or less. Core applies all operations or none, and then examines the full workflow. A failed patch operation gets 409. More operations, or another operation, `path` or `from`, get 400.
 
-**The access.** The workflows-access spec gives the access level for a change, a delete and the check endpoint. It also gives the response to a deleted sender. Only the owner and the tenant admin can read a workflow (decision 41). A delete examines no `If-Match`. Decision 60 gives the move to a new owner, with the name rule of the users-delete spec.
+**The access.** The workflows-access spec gives the access level for each endpoint, the workflows in the list and the field `access`. It also gives the response to a deleted sender. A delete examines no `If-Match`. Decision 60 gives the move to a new owner, with the name rule of the users-delete spec.
 
 ## Acceptance criteria
 

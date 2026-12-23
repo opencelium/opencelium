@@ -12,11 +12,4 @@ Task 1 changes the same rules as the tasks of workflows-expressions. Do not do 2
 - **Criteria:** WFA-03, WFA-04, WFA-05, WFA-06, WFA-08 (the change, the delete and the check). **Status:** done
 
 ## Task 2: feat(core): share a workflow with other OpenCelium users
-- **Criteria:** WFA-01, WFA-02, WFA-03 and WFA-04 (the share), WFA-07, WFA-08 (the read and the access endpoints), WFA-09
-- **Read:** plan: Modules and packages, Interfaces and contracts, decision 3; architecture: 3.4 (share, workflow storage, global variables), decisions 36, 41, 43, 65, 67, 70
-- **Function:** An OpenCelium user shares a workflow through the 2 access endpoints. The read and the list show the shared workflow with the access level. Its key can go into a workflow limit. The task changes the workflows spec and section 3.4.
-- **Tests:** WorkflowAccessControllerTest (slice), WorkflowShareIntegrationTest (full application, `core.workflow.access`); SharedWorkflowReadIntegrationTest, WorkflowLimitAccessIntegrationTest (full application), StoredDraftTest (unit, `core.workflow.store`); AccessEntriesStoredSenderIntegrationTest (full application, `core.authz`)
-- **Hand test:** 1. As the owner, share a workflow with `view`; expect 200 and the ACL entry. 2. As the other OpenCelium user, list the workflows; expect the workflow with `access` as `view`. 3. Change it; expect 403. 4. Add its key to the workflow limit of an own global variable; expect 200. 5. Set `none` as the owner; expect 404 for a read by the other OpenCelium user.
-- **Size:** approximately 420 lines. It is above the target, because the read, the list and the share give 1 function only together.
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WFA-01, WFA-02, WFA-03 and WFA-04 (the share), WFA-07, WFA-08 (the read and the access endpoints), WFA-09. **Status:** done

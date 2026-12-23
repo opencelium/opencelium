@@ -13,8 +13,8 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
 
 /**
  * The facts of the workflows of the current tenant for the feature of the global variables, which asks for them before a
- * write. An OpenCelium user can read the same workflows here as at the endpoints of the workflows: those that it owns,
- * and as the tenant admin each workflow. No fact holds a node or an owner.
+ * write. An OpenCelium user can read the same workflows here as at the endpoints of the workflows: each workflow on which
+ * it has the access level {@code view} or higher. No fact holds a node or an owner.
  */
 @Component
 final class WorkflowFacts implements GlobalVariableUse, WorkflowKeyAccess {

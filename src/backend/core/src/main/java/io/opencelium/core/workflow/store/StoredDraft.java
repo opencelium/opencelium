@@ -25,10 +25,11 @@ record StoredDraft(Document nodes, List<Document> order, Document layout) {
 	private static final int MAX_DOCUMENT_BYTES = 16 * 1024 * 1024;
 
 	/**
-	 * The bytes of a document that a draft leaves free for the other fields of its workflow. The name and the
-	 * description need 10 KB or less, and the rest is for the fields that core adds to a stored workflow.
+	 * The bytes of a document that a draft leaves free for the other fields of its workflow: 1 MB. The name and the
+	 * description need 10 KB or less. The rest is for the fields that core adds to a stored workflow, most of all for the
+	 * ACL entries: no share measures the document, so the space must be sufficient for each later share.
 	 */
-	private static final int BYTES_OF_THE_OTHER_FIELDS = 64 * 1024;
+	private static final int BYTES_OF_THE_OTHER_FIELDS = 1024 * 1024;
 
 	/**
 	 * @param draft the field {@code draft} of the body of a workflow without an error, so the database can keep each

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,6 +88,12 @@ class WorkflowMoveIntegrationTest {
 
 	@Autowired
 	TenantDocuments documents;
+
+	/** Each test starts without a workflow: an ACL entry for everyone shows in the list of each test. */
+	@BeforeEach
+	void removeEachWorkflow() {
+		mongo.getCollection(StoredWorkflows.COLLECTION).deleteMany(new Document());
+	}
 
 	/**
 	 * The first workflow has the revision number 2 before the move, so that a reset to 1 does not pass. The connector of

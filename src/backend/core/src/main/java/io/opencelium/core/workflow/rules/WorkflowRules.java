@@ -205,14 +205,14 @@ public final class WorkflowRules {
 		return findings.toResult(List.of());
 	}
 
-	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
+	/** An HTTP client can send the read form of a workflow as the body, so the last 4 fields have no rule. */
 	private static FieldTable bodyFields(UnaryOperator<Set<String>> usableConnectors,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
 				necessary(DRAFT,
 						ValueRules.object((draft, errors) -> draft(draft, usableConnectors, globalVariables, errors))),
 				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
-				optional("warnings", WorkflowRules::ignored));
+				optional("access", WorkflowRules::ignored), optional("warnings", WorkflowRules::ignored));
 	}
 
 	/** A text of 1 to {@value #NAME_MAX_LENGTH} characters without a control character. */
