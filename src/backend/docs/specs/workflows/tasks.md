@@ -34,4 +34,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Replace `/draft/nodes/getTickets_1/request/query/state` with `PATCH`; expect 200 and only this change in a read. 2. Send a correct operation and then a `test` with a wrong value; expect 409 and no change. 3. Send the operation `copy`; expect 400. 4. Send the header `Content-Type: application/json`; expect 415.
 - **Size:** approximately 450 lines. The JSON Patch code has only this user, so a split leaves a class without a caller.
 - **Depends on:** task 7
-- **Status:** open
+- **Status:** in work

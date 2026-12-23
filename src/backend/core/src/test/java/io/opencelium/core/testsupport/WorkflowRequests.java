@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the workflows for a full-application test with MockMvc: the check of a workflow without a save, the
- * make, the read, the change and the delete of a workflow, the list of the workflows, the workflow key of a make that
+ * make, the read, the 2 changes and the delete of a workflow, the list of the workflows, the workflow key of a make that
  * core kept, the fields of a body, and the entries of a list.
  */
 public final class WorkflowRequests {
@@ -25,6 +25,9 @@ public final class WorkflowRequests {
 	public static final String PATH = "/api/workflows";
 
 	public static final String CHECK_PATH = PATH + "/check";
+
+	/** The media type of a JSON Patch (RFC 6902). */
+	public static final String JSON_PATCH = "application/json-patch+json";
 
 	/** Keeps each digit of a number: 1.50 and 1.5 are 2 different values. */
 	private static final JsonMapper JSON = JsonMapper.builder()
@@ -97,7 +100,32 @@ public final class WorkflowRequests {
 	 */
 	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
 			String mediaType, byte[] body) {
-		MockMvcTester.MockMvcRequestBuilder request = mvc.put().uri(PATH + "/{key}", key)
+		return send(mvc.put(), sessionJwt, key, ifMatch, mediaType, body);
+	}
+
+	/**
+	 * A change of some parts of the workflow with the workflow key: a {@code PATCH} request with the JSON Patch as the
+	 * body, the media type {@value #JSON_PATCH}, and the session JWT as the bearer token.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, as for
+	 *                {@link #change(MockMvcTester, String, String, String, String)}
+	 */
+	public static MvcTestResult patch(MockMvcTester mvc, String sessionJwt, String key, String ifMatch, String patch) {
+		return patch(mvc, sessionJwt, key, ifMatch, JSON_PATCH, patch.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * A change of some parts as {@link #patch(MockMvcTester, String, String, String, String)} sends it, with the text as
+	 * the header {@code Content-Type}, also another media type, and the body as bytes.
+	 */
+	public static MvcTestResult patch(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			String mediaType, byte[] body) {
+		return send(mvc.patch(), sessionJwt, key, ifMatch, mediaType, body);
+	}
+
+	private static MvcTestResult send(MockMvcTester.MockMvcRequestBuilder method, String sessionJwt, String key,
+			String ifMatch, String mediaType, byte[] body) {
+		MockMvcTester.MockMvcRequestBuilder request = method.uri(PATH + "/{key}", key)
 			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.header(HttpHeaders.CONTENT_TYPE, mediaType)
 			.content(body);
