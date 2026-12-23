@@ -133,6 +133,15 @@ public enum CheckCode {
 	SECRET_ADDRESS_REFUSED("secret-address-refused", "A secret global variable is not permitted for the address of this"
 			+ " node."),
 
+	/** A reference reads the headers of the request of a node that has a secret global variable in a header. */
+	SECRET_READ_BY_REFERENCE("secret-read-by-reference", "A reference in the text reads the headers of the request of a"
+			+ " node that has a secret global variable in a header. No reference can read these headers."),
+
+	/** A header that carries a credential names a global variable that is not secret. */
+	CREDENTIAL_NOT_SECRET("credential-not-secret", "A reference in a header Authorization, Proxy-Authorization or"
+			+ " Cookie names a global variable that is not secret. Each OpenCelium user with access to that global variable"
+			+ " can read its value."),
+
 	/** An IF, a LOOP or a branch of a Parallel holds no node. */
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
 

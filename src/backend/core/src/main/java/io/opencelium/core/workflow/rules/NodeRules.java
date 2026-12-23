@@ -128,11 +128,10 @@ final class NodeRules {
 
 	/**
 	 * @param part a part of a node that {@link #partsWithReferences} gives
-	 * @return {@code true} when the part is the headers of a raw request
+	 * @return the node, when the part is the headers of its request; empty for each other part
 	 */
-	static boolean isHeaderOfARawRequest(JsonPart part) {
-		return HEADER.equals(part.step())
-				&& typeOf(part.parent().parent()).filter(NodeType.REQUEST::equals).isPresent();
+	static Optional<JsonPart> nodeWithHeaders(JsonPart part) {
+		return HEADER.equals(part.step()) ? Optional.of(part.parent().parent()) : Optional.empty();
 	}
 
 	private static Stream<JsonPart> textAt(String field, JsonPart node) {

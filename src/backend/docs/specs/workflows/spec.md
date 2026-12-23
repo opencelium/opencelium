@@ -200,7 +200,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 ## Decisions that apply
 Decisions 3, 7, 8, 13, 15, 18, 19, 22, 23, 37, 38, 40, 41, 43, 48, 50, 55, 56, 60, 61 and 62.
 
-Error 5 closes a part of the open decision "Credential safety of the raw request node".
+Error 5 closes a part of the open decision "Credential safety of the raw request node". A `request` node gets its credential from a secret global variable in a header (global-variables spec).
 
 ## Open questions
 2. Which values can the `method` of a node have? Assumption until the answer comes: each text (assumption).

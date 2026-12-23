@@ -75,7 +75,7 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * <p>
  * The check of a workflow reads the global variables that the workflow names with {@link #findForCheck}. That read also
  * finds a global variable without an access level for the OpenCelium user, because the check must know a secret one. It
- * gives a value only to an OpenCelium user with the access level {@code execute}.
+ * gives a value and the addresses of a secret only to an OpenCelium user with the access level {@code execute}.
  * <p>
  * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
  * them, and {@link #findForCheck} is public because the part {@code facts} uses it. The operations of
@@ -363,6 +363,7 @@ public class GlobalVariableService implements SharedResource {
 
 	private static GlobalVariableForCheck forCheck(GlobalVariableSummary stored, String workflowKey, boolean usable) {
 		return new GlobalVariableForCheck(stored.name(), usable, usable && stored.permits(workflowKey), stored.secret(),
+				usable ? stored.addresses() : List.of(),
 				usable ? StoredJson.fromStored(stored.storedValue()) : null);
 	}
 

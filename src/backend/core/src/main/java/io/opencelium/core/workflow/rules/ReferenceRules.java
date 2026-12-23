@@ -7,12 +7,14 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.execution.reference.NodePart;
 import io.opencelium.execution.reference.ReaderError;
 import io.opencelium.execution.reference.ReaderRule;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.Found;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.Incorrect;
+import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.Text;
 
 /**
@@ -27,8 +29,8 @@ import io.opencelium.execution.reference.WorkflowReference.Text;
  * other text. A workflow of a few MB has space for hundreds of thousands of them, so these rules stop early: in a text
  * at the first wrong form, and in the workflow when its conditions are over the limit or when no more error has space.
  * <p>
- * The examination also gives the references to global variables that it read, so that {@link GlobalVariableRules} does
- * not read each text a second time.
+ * The examination also gives the references to global variables and to the headers of a request that it read, so that
+ * {@link GlobalVariableRules} does not read each text a second time.
  */
 final class ReferenceRules {
 
@@ -54,8 +56,9 @@ final class ReferenceRules {
 
 	/**
 	 * @param draft the draft, a JSON object whose nodes and order can break each of their rules
-	 * @return each text with a reference to a global variable, in the order of the body. A reference that the examination
-	 *         does not reach, for example after a wrong form in the same text, is not in the result.
+	 * @return each text with a reference to a global variable or to the headers of a request, in the order of the body. A
+	 *         reference that the examination does not reach, for example after a wrong form in the same text, is not in
+	 *         the result.
 	 */
 	static List<GlobalVariableText> examine(JsonPart draft, Findings errors) {
 		JsonPart nodes = draft.at(WorkflowRules.NODES);
@@ -78,7 +81,8 @@ final class ReferenceRules {
 	 * workflow needs much time.
 	 *
 	 * @param draft the draft of a stored workflow
-	 * @return each text with a reference to a global variable, in the order of the body
+	 * @return each text with a reference to a global variable, in the order of the body, without its references to the
+	 *         headers of a request: they can give only an error, and a stored workflow gives only warnings
 	 */
 	static List<GlobalVariableText> globalVariableTexts(JsonPart draft) {
 		List<GlobalVariableText> found = new ArrayList<>();
@@ -100,14 +104,13 @@ final class ReferenceRules {
 					references.add(reference);
 				}
 			}
-			addText(nodePart, value, references, found);
+			addText(new GlobalVariableText(nodePart, value, references, List.of()), found);
 		}
 	}
 
-	private static void addText(JsonPart nodePart, JsonPart text, List<GlobalParam> references,
-			List<GlobalVariableText> found) {
-		if (!references.isEmpty()) {
-			found.add(new GlobalVariableText(nodePart, text, references));
+	private static void addText(GlobalVariableText text, List<GlobalVariableText> found) {
+		if (!text.references().isEmpty() || !text.headersOf().isEmpty()) {
+			found.add(text);
 		}
 	}
 
@@ -124,16 +127,21 @@ final class ReferenceRules {
 		}
 		if (value.value() instanceof String text) {
 			List<GlobalParam> globalVariables = new ArrayList<>();
-			codesOf(reader, text, globalVariables).forEach(code -> errors.add(value, code));
-			addText(nodePart, value, globalVariables, globalVariableTexts);
+			List<String> headersOf = new ArrayList<>();
+			codesOf(reader, text, globalVariables, headersOf).forEach(code -> errors.add(value, code));
+			addText(new GlobalVariableText(nodePart, value, globalVariables, headersOf), globalVariableTexts);
 		}
 		else {
 			value.children().forEach(child -> texts(reader, nodePart, child));
 		}
 	}
 
-	/** @param globalVariables gets each reference of the text to a global variable */
-	private Set<CheckCode> codesOf(String reader, String text, List<GlobalParam> globalVariables) {
+	/**
+	 * @param globalVariables gets each reference of the text to a global variable
+	 * @param headersOf       gets the alias of the node of each reference of the text to the headers of a request
+	 */
+	private Set<CheckCode> codesOf(String reader, String text, List<GlobalParam> globalVariables,
+			List<String> headersOf) {
 		Set<CheckCode> codes = EnumSet.noneOf(CheckCode.class);
 		for (WorkflowReference.Part part : WorkflowReference.readText(text)) {
 			switch (part) {
@@ -152,6 +160,9 @@ final class ReferenceRules {
 					readerRule.examine(reader, found.reference()).forEach(error -> codes.add(codeOf(error)));
 					if (found.reference() instanceof GlobalParam reference) {
 						globalVariables.add(reference);
+					}
+					else if (found.reference() instanceof NodeData data && data.part() == NodePart.REQUEST_HEADER) {
+						headersOf.add(data.alias());
 					}
 				}
 			}
