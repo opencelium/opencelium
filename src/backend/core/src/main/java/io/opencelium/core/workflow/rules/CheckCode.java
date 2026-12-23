@@ -72,6 +72,15 @@ public enum CheckCode {
 			+ " have at most " + PatternBudget.MAX_REPETITIONS + " repetitions and at most "
 			+ PatternBudget.MAX_CHARACTERS + " characters, and the check reads no more expressions after that."),
 
+	/** An expression is in place of all path parameters, all query parameters or all headers of a request. */
+	EXPRESSION_NOT_PERMITTED("expression-not-permitted", "The full path, query or header of a request cannot be an"
+			+ " expression. An expression can be the value of 1 path parameter, query parameter or header, the full body,"
+			+ " or a value in the body."),
+
+	/** A quoted text of an expression has the start of a reference, also in a pattern. */
+	REFERENCE_IN_QUOTED_TEXT("reference-in-quoted-text", "A quoted text of the expression holds {#, the start of a"
+			+ " reference. A quoted text is only a text, so a run replaces no reference in it."),
+
 	/** No entry of the order names the node. */
 	NODE_NOT_IN_ORDER("node-not-in-order", "The order has no entry for the node."),
 
@@ -121,7 +130,7 @@ public enum CheckCode {
 	/** The URL or a header that carries a credential has a credential that is in the workflow as a readable text. */
 	CLEAR_TEXT_CREDENTIAL("clear-text-credential", "A username or a password in the URL, and each value of the headers"
 			+ " Authorization, Proxy-Authorization and Cookie, must have a reference. In an operation node, it can have a"
-			+ " placeholder."),
+			+ " placeholder. In an expression, a reference or a placeholder in a quoted text does not count."),
 
 	/**
 	 * The OpenCelium user cannot use the connector of the node. The 2 cases have 1 message, so that it does not show

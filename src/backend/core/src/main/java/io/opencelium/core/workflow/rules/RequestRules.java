@@ -17,10 +17,11 @@ import io.opencelium.execution.reference.WorkflowReference;
  * <li>The name of a query parameter holds no reference, and it occurs 1 time in the URL and in {@code request.query}
  * together.</li>
  * <li>The request has no clear-text credential: a username or a password in the URL, or a value of a header that
- * carries a credential, without a reference. In a connector operation a placeholder also passes, with each name.</li>
+ * carries a credential, without a reference. In a connector operation a placeholder also passes, with each name. In an
+ * expression, only a reference or a placeholder outside a quoted text passes.</li>
  * </ul>
- * A header name is not case-sensitive. A part without its JSON type has an error of its own, so these rules leave it
- * out and examine the other parts.
+ * A header name is not case-sensitive. A part without its JSON type, and an expression in place of all path parameters,
+ * query parameters or headers, have an error of their own, so these rules leave them out and examine the other parts.
  * <p>
  * These rules only find the place of a reference, and {@link ReferenceRules} examines its form. So a reference with a
  * wrong form is no clear-text credential, and it has the error of its form. The read of the path of a reference needs
@@ -34,23 +35,29 @@ final class RequestRules {
 	/** {@code true} for a connector operation: only a connector has items, which give a placeholder its value. */
 	private final boolean placeholders;
 
+	private final CorrectExpressions expressions;
+
 	private final Findings errors;
 
-	private RequestRules(boolean placeholders, Findings errors) {
+	private RequestRules(boolean placeholders, CorrectExpressions expressions, Findings errors) {
 		this.placeholders = placeholders;
+		this.expressions = expressions;
 		this.errors = errors;
 	}
 
-	/** @param draft the draft, a JSON object whose nodes can break each of their rules */
-	static void examine(JsonPart draft, Findings errors) {
+	/**
+	 * @param draft       the draft, a JSON object whose nodes can break each of their rules
+	 * @param expressions the correct expressions of the draft
+	 */
+	static void examine(JsonPart draft, CorrectExpressions expressions, Findings errors) {
 		JsonPart nodes = draft.at(WorkflowRules.NODES);
 		if (!nodes.isObject()) {
 			return;
 		}
 		nodes.children().forEach(node -> NodeRules.typeOf(node).ifPresent(type -> {
 			switch (type) {
-				case OPERATION -> new RequestRules(true, errors).node(node);
-				case REQUEST -> new RequestRules(false, errors).node(node);
+				case OPERATION -> new RequestRules(true, expressions, errors).node(node);
+				case REQUEST -> new RequestRules(false, expressions, errors).node(node);
 				case IF, LOOP, PARALLEL -> {
 				}
 			}
@@ -69,8 +76,11 @@ final class RequestRules {
 			if (parts.hasClearTextCredential()) {
 				errors.add(url, CheckCode.CLEAR_TEXT_CREDENTIAL);
 			}
-			if (isMissingOrAnObject(node, NodeRules.REQUEST_VALUES) && isMissingOrAnObject(request, NodeRules.PATH)) {
-				pathNames(url, parts.pathNames(), request.at(NodeRules.PATH));
+			JsonPart path = request.at(NodeRules.PATH);
+			// Only a run would give the names of an expression, so the rules compare none of them with the URL.
+			if (isMissingOrAnObject(node, NodeRules.REQUEST_VALUES) && isMissingOrAnObject(request, NodeRules.PATH)
+					&& !path.has(ExpressionRules.EXPRESSION)) {
+				pathNames(url, parts.pathNames(), path);
 			}
 			queryNamesOfTheUrl = parts.queryNames();
 		}
@@ -83,9 +93,9 @@ final class RequestRules {
 		return !object.has(field) || object.at(field).isObject();
 	}
 
-	/** @return the values of a part of the request; none for a missing part and for a part that is no object */
+	/** @return the values of a part of the request; none for a missing part, for no object and for an expression */
 	static Stream<JsonPart> valuesByName(JsonPart part) {
-		return part.isObject() ? part.children() : Stream.empty();
+		return NodeRules.hasValuesByName(part) ? part.children() : Stream.empty();
 	}
 
 	/** The URL has 1 error for all its names, because the JSON Pointer of the error names no part of the URL. */
@@ -162,6 +172,9 @@ final class RequestRules {
 	}
 
 	private boolean holdsARunValue(JsonPart value) {
+		if (ExpressionRules.EXPRESSION.equals(value.step())) {
+			return expressions.holdsARunValue(value, placeholders);
+		}
 		return value.value() instanceof String text ? !runValuesIn(text).isEmpty()
 				: value.children().anyMatch(this::holdsARunValue);
 	}

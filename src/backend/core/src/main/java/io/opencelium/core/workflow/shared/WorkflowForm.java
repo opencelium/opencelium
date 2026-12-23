@@ -128,11 +128,12 @@ public record WorkflowForm(
 	 * @param body   the body
 	 */
 	@Schema(name = "WorkflowNodeRequest", description = "The values of a request. Each value is a JSON value, and an"
-			+ " object with only the key $oc_expr and a text is an expression. A text can hold references, for example"
-			+ " {#createCI_1.rs.body.$.id} for a value of the response of a node before this node, or {#global.limit} for"
-			+ " the value of a global variable. The OpenCelium user needs the access level execute on the global variable,"
-			+ " and its name is case-sensitive. The workflow limit of the global variable, if it has one, must have the"
-			+ " workflow.")
+			+ " object with only the key $oc_expr and a text is an expression. The full path, query or header cannot be"
+			+ " an expression. A text can hold references, for example {#createCI_1.rs.body.$.id} for a value of the"
+			+ " response of a node before this node, or {#global.limit} for the value of a global variable. In an"
+			+ " expression, a reference in a quoted text is only a text and gives a warning. The OpenCelium user needs the"
+			+ " access level execute on the global variable, and its name is case-sensitive. The workflow limit of the"
+			+ " global variable, if it has one, must have the workflow.")
 	record RequestForm(
 			@Schema(description = "The value of each :name part in the path of the URL, by name. The names here and in"
 					+ " the URL are the same.") Map<String, Object> path,
@@ -141,9 +142,10 @@ public record WorkflowForm(
 			@Schema(description = "The headers, by name. A header Content-Type goes out as it is here. It gives a"
 					+ " warning when the field contentType of the node gives another format. Each value of Authorization,"
 					+ " Proxy-Authorization and Cookie must have a reference, or in an operation node a placeholder, for"
-					+ " example {token}. Only a header of a request node can hold a secret global variable. The address"
-					+ " of the URL of that node must be an address of the secret global variable, and no reference can"
-					+ " read the headers of that node.") Map<String, Object> header,
+					+ " example {token}. In an expression, it must be outside a quoted text. Only a header of a request"
+					+ " node can hold a secret global variable. The address of the URL of that node must be an address of"
+					+ " the secret global variable, and no reference can read the headers of that node.")
+			Map<String, Object> header,
 			@Schema(description = "The body, any JSON value.") Object body) {
 
 	}

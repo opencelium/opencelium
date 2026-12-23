@@ -1,6 +1,7 @@
 package io.opencelium.execution.ocel;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -10,6 +11,40 @@ import java.util.List;
  * An index counts the characters of the full expression from 0. A character is 1 UTF-16 unit.
  */
 public sealed interface Expression {
+
+	/**
+	 * Gives the tree as a list, for a caller that looks for 1 kind of a part at each depth. The pattern of
+	 * {@link Matches} is no part of its own.
+	 *
+	 * @return this part and then each part in it, in the order of the text; a part comes before the parts in it
+	 */
+	default List<Expression> parts() {
+		List<Expression> parts = new ArrayList<>();
+		addPartsTo(parts);
+		return parts;
+	}
+
+	/** The reader limits the parts in each other, so the recursion has a limit too. */
+	private void addPartsTo(List<Expression> parts) {
+		parts.add(this);
+		partsInside().forEach(part -> part.addPartsTo(parts));
+	}
+
+	private List<Expression> partsInside() {
+		return switch (this) {
+			case Reference _, Placeholder _, TextValue _, NumberValue _, FixedWord _ -> List.of();
+			case ListValue(List<Expression> elements) -> elements;
+			case FunctionCall(_, List<Expression> arguments) -> arguments;
+			case OrElse(List<Expression> values) -> values;
+			case Not(Expression value) -> List.of(value);
+			case Comparison(_, Expression left, Expression right) -> List.of(left, right);
+			case Matches(Expression value, _) -> List.of(value);
+			case Exists(Expression value) -> List.of(value);
+			case Empty(Expression value) -> List.of(value);
+			case And(List<Expression> conditions) -> conditions;
+			case Or(List<Expression> conditions) -> conditions;
+		};
+	}
 
 	/**
 	 * A reference, which can also have a wrong form.

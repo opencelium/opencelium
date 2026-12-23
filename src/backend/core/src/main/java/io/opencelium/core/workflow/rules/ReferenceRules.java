@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.rules;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,6 +26,9 @@ import io.opencelium.execution.reference.WorkflowReference.Text;
  * A text gives each code 1 time, also when many of its references break the same rule: the JSON Pointer of the error
  * names the text and not the reference, so a second error would be equal to the first.
  * <p>
+ * In an expression, only a reference outside a quoted text is a reference, and {@link CorrectExpressions} knows these
+ * places. In each other text, a quote has no effect.
+ * <p>
  * The reader of a path needs much more time for a condition of a filter, and for a path with a wrong form, than for
  * other text. A workflow of a few MB has space for hundreds of thousands of them, so these rules stop early: in a text
  * at the first wrong form, and in the workflow when its conditions are over the limit or when no more error has space.
@@ -42,6 +46,8 @@ final class ReferenceRules {
 
 	private final ReaderRule readerRule;
 
+	private final CorrectExpressions expressions;
+
 	private final Findings errors;
 
 	/** The conditions in the filters of the references that the rules have read. */
@@ -49,18 +55,20 @@ final class ReferenceRules {
 
 	private final List<GlobalVariableText> globalVariableTexts = new ArrayList<>();
 
-	private ReferenceRules(ReaderRule readerRule, Findings errors) {
+	private ReferenceRules(ReaderRule readerRule, CorrectExpressions expressions, Findings errors) {
 		this.readerRule = readerRule;
+		this.expressions = expressions;
 		this.errors = errors;
 	}
 
 	/**
-	 * @param draft the draft, a JSON object whose nodes and order can break each of their rules
+	 * @param draft       the draft, a JSON object whose nodes and order can break each of their rules
+	 * @param expressions the correct expressions of the draft
 	 * @return each text with a reference to a global variable or to the headers of a request, in the order of the body. A
 	 *         reference that the examination does not reach, for example after a wrong form in the same text, is not in
 	 *         the result.
 	 */
-	static List<GlobalVariableText> examine(JsonPart draft, Findings errors) {
+	static List<GlobalVariableText> examine(JsonPart draft, CorrectExpressions expressions, Findings errors) {
 		JsonPart nodes = draft.at(WorkflowRules.NODES);
 		if (!nodes.isObject()) {
 			return List.of();
@@ -68,7 +76,7 @@ final class ReferenceRules {
 		Set<String> aliases = nodes.children().map(node -> (String) node.step()).collect(Collectors.toSet());
 		ReaderRule readerRule = ReaderRule.of(aliases,
 				OrderRules.correctEntries(draft.at(WorkflowRules.ORDER), nodes));
-		ReferenceRules rules = new ReferenceRules(readerRule, errors);
+		ReferenceRules rules = new ReferenceRules(readerRule, expressions, errors);
 		nodes.children()
 			.forEach(node -> NodeRules.partsWithReferences(node)
 				.forEach(part -> rules.texts((String) node.step(), part, part)));
@@ -80,32 +88,50 @@ final class ReferenceRules {
 	 * references. It reads only the texts that can have such a reference, because the read of all references of a large
 	 * workflow needs much time.
 	 *
-	 * @param draft the draft of a stored workflow
+	 * @param draft       the draft of a stored workflow
+	 * @param expressions the correct expressions of the draft
 	 * @return each text with a reference to a global variable, in the order of the body, without its references to the
 	 *         headers of a request: they can give only an error, and a stored workflow gives only warnings
 	 */
-	static List<GlobalVariableText> globalVariableTexts(JsonPart draft) {
+	static List<GlobalVariableText> globalVariableTexts(JsonPart draft, CorrectExpressions expressions) {
 		List<GlobalVariableText> found = new ArrayList<>();
 		draft.at(WorkflowRules.NODES)
 			.children()
 			.forEach(node -> NodeRules.partsWithReferences(node)
-				.forEach(part -> addGlobalVariableTexts(part, part, found)));
+				.forEach(part -> addGlobalVariableTexts(part, part, expressions, found)));
 		return found;
 	}
 
-	private static void addGlobalVariableTexts(JsonPart nodePart, JsonPart value, List<GlobalVariableText> found) {
-		if (!(value.value() instanceof String text)) {
-			value.children().forEach(child -> addGlobalVariableTexts(nodePart, child, found));
+	private static void addGlobalVariableTexts(JsonPart nodePart, JsonPart value, CorrectExpressions expressions,
+			List<GlobalVariableText> found) {
+		Optional<String> text = textWithReferences(nodePart, value, expressions);
+		if (text.isEmpty()) {
+			value.children().forEach(child -> addGlobalVariableTexts(nodePart, child, expressions, found));
 		}
-		else if (text.contains(GLOBAL_VARIABLE_START)) {
+		else if (text.get().contains(GLOBAL_VARIABLE_START)) {
 			List<GlobalParam> references = new ArrayList<>();
-			for (WorkflowReference.Part part : WorkflowReference.readText(text)) {
+			for (WorkflowReference.Part part : WorkflowReference.readText(text.get())) {
 				if (part instanceof Found(GlobalParam reference)) {
 					references.add(reference);
 				}
 			}
 			addText(new GlobalVariableText(nodePart, value, references, List.of()), found);
 		}
+	}
+
+	/**
+	 * Gives the text in which the rules look for references. An expression with another JSON type than a text has an error
+	 * of its own, so the rules do not look into it.
+	 *
+	 * @return the full text; for an expression, only its references outside a quoted text; empty for a value that can hold
+	 *         texts at a lower level
+	 */
+	private static Optional<String> textWithReferences(JsonPart nodePart, JsonPart value,
+			CorrectExpressions expressions) {
+		if (NodeRules.isExpression(nodePart, value)) {
+			return Optional.of(expressions.referencesOf(value));
+		}
+		return value.value() instanceof String text ? Optional.of(text) : Optional.empty();
 	}
 
 	private static void addText(GlobalVariableText text, List<GlobalVariableText> found) {
@@ -125,10 +151,11 @@ final class ReferenceRules {
 		if (filterConditions > MAX_FILTER_CONDITIONS || errors.isFull()) {
 			return;
 		}
-		if (value.value() instanceof String text) {
+		Optional<String> text = textWithReferences(nodePart, value, expressions);
+		if (text.isPresent()) {
 			List<GlobalParam> globalVariables = new ArrayList<>();
 			List<String> headersOf = new ArrayList<>();
-			codesOf(reader, text, globalVariables, headersOf).forEach(code -> errors.add(value, code));
+			codesOf(reader, text.get(), globalVariables, headersOf).forEach(code -> errors.add(value, code));
 			addText(new GlobalVariableText(nodePart, value, globalVariables, headersOf), globalVariableTexts);
 		}
 		else {

@@ -133,8 +133,8 @@ public final class WorkflowRules {
 	 * node are such a change. Each other finding at a node without a change stays as for the owner.
 	 * <p>
 	 * A reference that reads the headers of a node with a secret global variable is an error at each node, because it would
-	 * copy the secret. A path that finds nothing in the value of a global variable, and a credential header with a global
-	 * variable that is not secret, are a warning at each node.
+	 * copy the secret. A reference in a quoted text of an expression, a path that finds nothing in the value of a global
+	 * variable, and a credential header with a global variable that is not secret, are a warning at each node.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value
@@ -183,9 +183,10 @@ public final class WorkflowRules {
 	 * node with a connector that the OpenCelium user cannot use, and for each text with a reference to a global variable
 	 * that breaks a rule. These are no errors here, because the access and the global variable can change after the save. A
 	 * stored workflow has passed the examination of a save, so this method gives no errors. Of the requests, it examines
-	 * only the media types. The other rules of a request, the expressions and the other references give no warning, and a
-	 * small read request must not cost the time of all expressions and references of a large workflow. When that save
-	 * accepted an expression that is incorrect now, the next save gives the error.
+	 * only the media types. The other rules of a request and the other references give no warning, and a small read request
+	 * must not cost the time of all references of a large workflow. It reads the expressions, which can have a warning, up
+	 * to the limits of all patterns together. When that save accepted an expression that is incorrect now, the next save
+	 * gives the error.
 	 *
 	 * @param stored           the fields of a workflow that a save has accepted
 	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
@@ -200,9 +201,11 @@ public final class WorkflowRules {
 		Findings findings = Findings.ofAStoredWorkflow();
 		JsonPart draft = JsonPart.of(stored).at(DRAFT);
 		DRAFT_FIELDS.examine(draft, findings);
+		CorrectExpressions expressions = ExpressionRules.examine(draft, findings);
 		connectors(draft, usableConnectors, findings);
-		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft), globalVariables, findings);
+		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft, expressions), globalVariables, findings);
 		ContentTypeRules.examine(draft, findings);
+		ExpressionRules.quotedReferences(expressions, findings);
 		return findings.toResult(List.of());
 	}
 
@@ -236,10 +239,11 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * The rules of the expressions and of the request come before the rules of the references, which stop when no more
-	 * error has space. The connectors and the global variables come after them, because only they can need a query of the
-	 * database. The media types come last: 1 node can have more of their warnings than the result has space for, and
-	 * they must not hide a warning of a connector or of a global variable.
+	 * The rules of the expressions come first, because the rules of the request and of the references use the places that
+	 * they find. The rules of the references come after those of the request, and they stop when no more error has space.
+	 * The connectors and the global variables come after them, because only they can need a query of the database. The
+	 * warnings of the media types and of the quoted texts come last: 1 node can have more of them than the result has
+	 * space for, and they must not hide a warning of a connector or of a global variable.
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings errors) {
@@ -249,9 +253,9 @@ public final class WorkflowRules {
 			return;
 		}
 		DRAFT_FIELDS.examine(draft, errors);
-		ExpressionRules.examine(draft, errors);
-		RequestRules.examine(draft, errors);
-		List<GlobalVariableText> globalVariableTexts = ReferenceRules.examine(draft, errors);
+		CorrectExpressions expressions = ExpressionRules.examine(draft, errors);
+		RequestRules.examine(draft, expressions, errors);
+		List<GlobalVariableText> globalVariableTexts = ReferenceRules.examine(draft, expressions, errors);
 		if (!errors.isFull()) {
 			connectors(draft, usableConnectors, errors);
 		}
@@ -259,6 +263,7 @@ public final class WorkflowRules {
 			GlobalVariableRules.examine(globalVariableTexts, globalVariables, errors);
 		}
 		ContentTypeRules.examine(draft, errors);
+		ExpressionRules.quotedReferences(expressions, errors);
 	}
 
 	private static void connectors(JsonPart draft, UnaryOperator<Set<String>> usableConnectors, Findings findings) {

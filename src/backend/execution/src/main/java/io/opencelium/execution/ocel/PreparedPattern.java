@@ -61,6 +61,16 @@ public final class PreparedPattern {
 		return pattern.matches(text);
 	}
 
+	/**
+	 * Looks at the text of the pattern and compares nothing with it.
+	 *
+	 * @param characters some characters in sequence
+	 * @return {@code true} when the text of the pattern has them, after the change of its escapes
+	 */
+	public boolean contains(String characters) {
+		return pattern.pattern().contains(characters);
+	}
+
 	/** Without the pattern, which the library shows in its text form. */
 	@Override
 	public String toString() {

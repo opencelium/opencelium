@@ -6,7 +6,8 @@ import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 
 /**
  * 1 text of a node with the references that {@link GlobalVariableRules} examines: those to global variables, and those
- * that read the headers of a request, because a header can hold a secret global variable. It has 1 of them or more.
+ * that read the headers of a request, because a header can hold a secret global variable. It has 1 of them or more. A
+ * reference in a quoted text of an expression is only a text, so it is none of them.
  *
  * @param nodePart   the part of the node that is or holds the text, as {@link NodeRules#partsWithReferences} gives it
  * @param text       the text

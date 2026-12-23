@@ -92,7 +92,7 @@ The engine sends a header `Content-Type` as typed. If a request with a body does
 
 A draft has 100 levels or less. A number has 34 digits or less, and an exponent that the database keeps without a change. A text and a key have no half of a surrogate pair. A key does not hold the character U+0000.
 
-An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. Core refuses a save with an incorrect expression (workflows-expressions spec).
+An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. The workflows-expressions spec gives its errors and its warnings, and tells which references and placeholders in it count.
 
 **The references.** The **reader** is the node with the reference.
 
@@ -107,7 +107,7 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 - "After" is later in `order`, but not in another branch of the same IF or Parallel.
 - A **round selector** is `[*]`, a number (`[-1]` is the last round) or an index, for example `[{#loop_2.index}]`. A reference has 1 round selector for each LOOP around the node that is not around the reader.
 - After `$`, the path rules of the invoker-format spec apply, and a bracket can hold an index. `?` at the end permits a missing value. `{##` gives the text `{#`.
-- The references of a draft have 1,000 **filter conditions** or less together (assumption). A filter condition is 1 test in a filter: `[?(@.a == 1 && @.b)]` has 2. Core counts each `?`, `&&` and `||` of a path, also in a quoted text. Core examines no reference after this limit, and no reference in a text after one with a wrong form.
+- The references of a draft have 1,000 **filter conditions** or less together (assumption). A filter condition is 1 test in a filter: `[?(@.a == 1 && @.b)]` has 2. Core counts each `?`, `&&` and `||` of a path, also in a quoted text of the path. Core examines no reference after this limit, and no reference in a text after one with a wrong form.
 
 **The errors.** Core refuses a save in these cases:
 
