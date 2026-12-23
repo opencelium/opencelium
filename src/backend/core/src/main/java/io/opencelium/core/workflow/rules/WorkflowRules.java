@@ -4,10 +4,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.execution.reference.ReferencePath;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
@@ -109,6 +112,23 @@ public final class WorkflowRules {
 	}
 
 	/**
+	 * Examines a workflow for an OpenCelium user as {@link #examine(WorkflowBody, Map, UnaryOperator)} does, and also
+	 * each reference to a global variable.
+	 *
+	 * @param body             the body of a workflow, which can break each rule
+	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value; empty for a new workflow
+	 * @param usableConnectors as for {@link #examine(WorkflowBody, UnaryOperator)}
+	 * @param globalVariables  gives the facts of the names of a set of global variables for the OpenCelium user, each
+	 *                         name with the paths of its references; the examination calls it 1 time or less
+	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
+	 */
+	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
+			UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key passes. Only this
 	 * package can call it, for the same reason as {@link #examine(WorkflowBody)}.
 	 *
@@ -138,6 +158,20 @@ public final class WorkflowRules {
 		ConnectorRules.notUsable(draft, usableConnectors)
 			.forEach(connector -> findings.addWarning(connector, CheckCode.CONNECTOR_NOT_USABLE));
 		return new CheckResult(List.of(), findings.toResult().warnings());
+	}
+
+	/**
+	 * Gives the warnings of a stored workflow for an OpenCelium user as {@link #warningsOf(WorkflowBody, UnaryOperator)}
+	 * does, and also the warnings of each reference to a global variable.
+	 *
+	 * @param stored           the fields of a workflow that a save has accepted
+	 * @param usableConnectors as for {@link #warningsOf(WorkflowBody, UnaryOperator)}
+	 * @param globalVariables  as for {@link #examine(WorkflowBody, Map, UnaryOperator, Function)}
+	 * @return the warnings of the workflow, and always an empty list of errors
+	 */
+	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */

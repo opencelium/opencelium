@@ -39,7 +39,7 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "share::move", "tenant", "tenant::json",
-		"connector::workflows", "user::owned-resources", "user::username-lookup" })
+		"connector::workflows", "user::owned-resources", "user::username-lookup", "variables::workflows" })
 package io.opencelium.core.workflow;
 
 import org.springframework.modulith.ApplicationModule;

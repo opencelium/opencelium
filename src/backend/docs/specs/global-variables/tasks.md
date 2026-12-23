@@ -31,7 +31,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. Make the global variable `limit` with the value `{"max": 5}`. 2. Save a workflow with `{#global.limit.$.max}`; expect 201 and no warning. 3. Save it with `{#global.limit.$.min}`; expect a warning. 4. Save it with `{#global.unknown}`; expect 400. 5. As another OpenCelium user, save the first workflow; expect the same error as in step 4.
 - **Size:** approximately 450 lines
 - **Depends on:** tasks 4, 5; tasks 4 and 7 of workflows
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): refuse a change that breaks a workflow
 - **Criteria:** GLV-04, GLV-06
