@@ -1,6 +1,7 @@
 package io.opencelium.execution.reference;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -12,12 +13,16 @@ import io.opencelium.execution.path.PathSource;
 /**
  * The path of a reference: a JSONPath of the path dialect of an invoker, in which a bracket can also hold the number of
  * the current round of a LOOP, for example <code>$.result[{#loop_1.index}].id</code>.
+ * <p>
+ * An HTTP client can choose many paths with 1 hash code. A {@link java.util.HashSet} still finds a path in a short time,
+ * but only because the paths have an order. A set of {@link java.util.Set#copyOf} does not use the order, so its time
+ * grows with the square of the number of such paths.
  *
  * @param text       the path from its {@code $}, as the reference gives it, without the {@code ?} at the end of the
  *                   reference
  * @param indexLoops the alias of the LOOP of each index in a bracket, in the order of the text
  */
-public record ReferencePath(String text, List<String> indexLoops) {
+public record ReferencePath(String text, List<String> indexLoops) implements Comparable<ReferencePath> {
 
 	private static final String ROOT = "$";
 
@@ -126,6 +131,17 @@ public record ReferencePath(String text, List<String> indexLoops) {
 			}
 		}
 		return conditions;
+	}
+
+	/**
+	 * Compares the texts, and then the aliases of the indexes from the first to the last. The result is 0 only for equal
+	 * paths.
+	 */
+	@Override
+	public int compareTo(ReferencePath other) {
+		int byText = text.compareTo(other.text);
+		return byText != 0 ? byText
+				: Arrays.compare(indexLoops.toArray(String[]::new), other.indexLoops.toArray(String[]::new));
 	}
 
 	/** Only the number of the indexes: a path can hold a credential, for example in a filter. */

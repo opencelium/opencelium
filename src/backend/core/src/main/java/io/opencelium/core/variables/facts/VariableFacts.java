@@ -1,5 +1,7 @@
 package io.opencelium.core.variables.facts;
 
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Set;
 
 import org.springframework.modulith.NamedInterface;
@@ -18,5 +20,10 @@ import io.opencelium.execution.reference.ReferencePath;
  */
 @NamedInterface(name = "workflows", propagate = false)
 public record VariableFacts(boolean usable, boolean secret, Set<ReferencePath> pathsWithoutValue) {
+
+	public VariableFacts {
+		// Not Set.copyOf: an HTTP client can choose many paths with 1 hash code, and only a HashSet stays fast then.
+		pathsWithoutValue = Collections.unmodifiableSet(new HashSet<>(pathsWithoutValue));
+	}
 
 }

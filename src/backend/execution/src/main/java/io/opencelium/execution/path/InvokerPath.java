@@ -1,9 +1,12 @@
 package io.opencelium.execution.path;
 
+import java.util.List;
 import java.util.Objects;
 
+import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.JsonPath;
 import com.jayway.jsonpath.JsonPathException;
+import com.jayway.jsonpath.Option;
 import com.jayway.jsonpath.internal.path.ArrayIndexToken;
 import com.jayway.jsonpath.internal.path.CompiledPath;
 import com.jayway.jsonpath.internal.path.PathCompiler;
@@ -22,7 +25,7 @@ import com.jayway.jsonpath.internal.path.PropertyPathToken;
  * messages of the reader repeat the path, so a refusal of the reader gives a fixed message and no cause.
  * <p>
  * A path in the dialect can name more than 1 place, for example with a wildcard. {@link #isDefinite()} tells if the path
- * names 1 place.
+ * names 1 place, and {@link #findsNothingIn} tells if a JSON value has nothing at that place.
  *
  * @param source   the part of the response that the path reads
  * @param jsonPath the JSONPath after the prefix, from its {@code $}
@@ -51,6 +54,15 @@ public record InvokerPath(PathSource source, String jsonPath) {
 	private static final String TRAILING_BRACKET = "A path does not end with [.";
 
 	private static final String NOT_A_JSON_PATH = "The path is not a JSONPath of the Jayway dialect.";
+
+	/**
+	 * The evaluation gives the places that a path finds, and not their values, so a JSON {@code null} at a place is not
+	 * the same as no place. It gives an empty list for no place. Without this option it throws an exception, whose
+	 * message can hold the full value.
+	 */
+	private static final Configuration PLACES = Configuration.builder()
+		.options(Option.AS_PATH_LIST, Option.SUPPRESS_EXCEPTIONS)
+		.build();
 
 	/**
 	 * @throws NullPointerException     when a component is {@code null}
@@ -130,6 +142,29 @@ public record InvokerPath(PathSource source, String jsonPath) {
 			}
 		}
 		return true;
+	}
+
+	/**
+	 * Tells if the path finds nothing in a JSON value, for example in the value of a global variable. A JSON
+	 * {@code null} at the place of the path is a value. Only a path that names 1 place can find nothing: the result of
+	 * each other path is a value too, for example an empty list. A path that names 1 place goes through no other part of
+	 * the JSON value, so the evaluation needs no time limit and no memory limit.
+	 *
+	 * @param json the JSON value: a {@link java.util.Map} for an object, a {@link List} for an array, a text, a number, a
+	 *             boolean, or {@code null} for a JSON {@code null}
+	 * @return {@code true} when the path names 1 place and the JSON value has no such place; {@code false} when the path
+	 *         finds a value, and for each path that is not definite, as {@link #isDefinite()} says
+	 */
+	public boolean findsNothingIn(Object json) {
+		if (!isDefinite()) {
+			return false;
+		}
+		if (json == null) {
+			// Jayway evaluates no null. A null has no place in it, so only the path of the full value finds it.
+			return !ROOT.equals(jsonPath);
+		}
+		List<?> places = JsonPath.compile(jsonPath).read(json, PLACES);
+		return places.isEmpty();
 	}
 
 	/** @return {@code true} when the step is 1 name or 1 index; a step of an unknown kind names more than 1 place */

@@ -2,6 +2,8 @@ package io.opencelium.core.variables.store;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -25,6 +27,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * global variable and the read of the list of an OpenCelium user carry a condition of the access control, so the value
  * of a global variable without an access level for the OpenCelium user never leaves the database. The change and the
  * delete carry the condition with the access level that each of them needs.
+ * <p>
+ * The read of the global variables that a workflow names has no condition of the access control, because the check of a
+ * workflow must know a secret global variable also without an access level on it. The service examines the access level,
+ * and gives a value only to an OpenCelium user who can use the global variable.
  * <p>
  * The read of the ACL entries has no condition of the access control. It gives only the owner and the ACL entries, and
  * the service examines the access level on them. The write of the ACL entries carries the condition with the access level
@@ -86,6 +92,27 @@ class GlobalVariableRepository {
 	 */
 	List<GlobalVariableDocument> findAll() {
 		return documents.find(GlobalVariableDocument.class, new Criteria());
+	}
+
+	/**
+	 * Reads only a few fields of the global variables with these names, of each owner, without a condition of the access
+	 * control: the caller examines the access level. The query uses the name key, so that the unique index of the names
+	 * finds each global variable, and the comparison of the name itself is case-sensitive.
+	 *
+	 * @param names      the names to look for
+	 * @param withValues {@code true} when the caller also needs the stored values
+	 * @return the summary of each global variable of the current tenant with 1 of the names, in no order
+	 * @throws IllegalStateException when a stored ACL entry of 1 of these global variables is unreadable
+	 */
+	List<GlobalVariableSummary> findSummariesByNames(Set<String> names, boolean withValues) {
+		Set<String> nameKeys = names.stream().map(GlobalVariableDocument::nameKeyOf).collect(Collectors.toSet());
+		return documents
+			.findFields(GlobalVariableDocument.class, where(GlobalVariableDocument.NAME_KEY).in(nameKeys),
+					Sort.unsorted(), GlobalVariableSummary.fields(withValues))
+			.stream()
+			.filter(fields -> names.contains(fields.getString(GlobalVariableDocument.NAME)))
+			.map(GlobalVariableSummary::of)
+			.toList();
 	}
 
 	/**

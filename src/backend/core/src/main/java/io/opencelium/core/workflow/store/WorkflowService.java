@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
@@ -21,20 +22,26 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.nodes.UsableConnectors;
 import io.opencelium.core.user.UsernameLookup;
+import io.opencelium.core.variables.facts.GlobalVariableFacts;
+import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowView;
+import io.opencelium.execution.reference.ReferencePath;
 
 /**
  * The workflows of an OpenCelium user: the check of a workflow without a save, the make, the read, the replace and the
  * delete of 1 workflow, and the list.
  * <p>
  * A check, a make and a replace examine the body with the same rules for the sender. The sender needs the access level
- * {@code execute} on the connector of each node, which the connector feature examines with 1 query for all nodes. A node
- * with another connector is an error. The 1 exception is a node without a change: a replace, and a check of a body
- * with a workflow key, compare the nodes with the stored workflow, and such a node gives a warning.
+ * {@code execute} on the connector of each node, which the connector feature examines with 1 query for all nodes, and on
+ * each global variable that a node names. The feature of the global variables examines it with 1 query for all names, and
+ * also tells if a global variable is secret and if the path of a reference finds something. A node with another connector
+ * or global variable, and a secret at a place that is not permitted, is an error. The 1 exception is a node without a
+ * change: a replace, and a check of a body with a workflow key, compare the nodes with the stored workflow, and such a
+ * node gives a warning. A path that finds nothing gives a warning at each node.
  * <p>
  * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
@@ -49,9 +56,9 @@ import io.opencelium.core.workflow.shared.WorkflowView;
  * A read finds the workflow with the access condition of the access control, and then asks the access control for the
  * access level admin: only the owner and the tenant admin use a workflow. A workflow key that no workflow of the
  * current tenant has and a workflow without access for the reader give the same result. The read calculates the
- * warnings again, because core does not keep them. A node with a connector that the reader cannot use at the time of the
- * read gives a warning: the access to a connector can change after the save. The read does not look for errors, because
- * the save found none.
+ * warnings again, because core does not keep them. A node with a connector or a global variable that the reader cannot use
+ * at the time of the read gives a warning: the access to it can change after the save. The read does not look for errors,
+ * because the save found none.
  * <p>
  * A delete needs the access level admin too. It asks the access control with the owner and the ACL entries of the
  * workflow, and the delete of the database examines the access level again. Both leave the draft in the database.
@@ -87,12 +94,15 @@ public class WorkflowService {
 
 	private final UsableConnectors connectors;
 
+	private final GlobalVariableFacts globalVariables;
+
 	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access,
-			UsableConnectors connectors) {
+			UsableConnectors connectors, GlobalVariableFacts globalVariables) {
 		this.workflows = workflows;
 		this.users = users;
 		this.access = access;
 		this.connectors = connectors;
+		this.globalVariables = globalVariables;
 	}
 
 	/**
@@ -106,13 +116,14 @@ public class WorkflowService {
 	 *         its size in the database. Nothing when the value of the field {@value WorkflowRules#KEY} is not the key of a
 	 *         workflow of the current tenant, also when it is no text, and when the sender has no access to the workflow,
 	 *         so that the caller cannot tell these cases apart.
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow is unreadable
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable that
+	 *                               the body names, is unreadable
 	 */
 	public Optional<CheckResponse> check(UserPrincipal sender, WorkflowBody body) {
 		return switch (body.fields().get(WorkflowRules.KEY)) {
-			case null -> Optional.of(WorkflowRules.examine(body, usableBy(sender)).toResponse());
+			case null -> Optional.of(examine(sender, body, Map.of()).toResponse());
 			case String key -> findWithAccess(sender, key)
-				.map(stored -> WorkflowRules.examine(body, stored.draft().toNodes(), usableBy(sender)).toResponse());
+				.map(stored -> examine(sender, body, stored.draft().toNodes()).toResponse());
 			default -> Optional.empty();
 		};
 	}
@@ -123,10 +134,11 @@ public class WorkflowService {
 	 * @param owner the OpenCelium user who makes the workflow; its owner
 	 * @param body  the body of the make, not examined yet
 	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
-	 * @throws IllegalStateException when the owner is no user of the current tenant; core keeps nothing
+	 * @throws IllegalStateException when the owner is no user of the current tenant, or when a stored ACL entry or a stored
+	 *                               value of a global variable that the body names is unreadable; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
-		CheckResult check = WorkflowRules.examine(body, usableBy(owner));
+		CheckResult check = examine(owner, body, Map.of());
 		if (!check.errors().isEmpty()) {
 			return new MakeResult.Invalid(check);
 		}
@@ -158,14 +170,15 @@ public class WorkflowService {
 	 * @param key    the workflow key
 	 * @return the read form with the revision number; nothing when no workflow of the current tenant has the key and
 	 *         when the reader has no access to it, so that the caller cannot tell the 2 cases apart
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow is unreadable
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable that
+	 *                               the workflow names, is unreadable
 	 */
 	Optional<WorkflowView> read(UserPrincipal reader, String key) {
 		return findWithAccess(reader, key).map(stored -> {
 			Map<String, Object> draft = stored.draft().toDraft();
 			CheckResult check = WorkflowRules.warningsOf(
 					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
-					usableBy(reader));
+					usableBy(reader), factsFor(reader));
 			return viewOf(stored, draft, usernameOf(stored.owner()), check);
 		});
 	}
@@ -193,8 +206,8 @@ public class WorkflowService {
 	 * @param revision the revision number that the caller read
 	 * @param body     the body of the change, not examined yet
 	 * @return what the replace did; core keeps nothing for each result other than {@link ReplaceResult.Replaced}
-	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow is unreadable; core keeps
-	 *                               nothing
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable that
+	 *                               the body names, is unreadable; core keeps nothing
 	 */
 	public ReplaceResult replace(UserPrincipal sender, String key, long revision, WorkflowBody body) {
 		Optional<WorkflowDocument> found = findWithAccess(sender, key);
@@ -205,7 +218,7 @@ public class WorkflowService {
 		if (stored.revision() != revision) {
 			return new ReplaceResult.RevisionMismatch();
 		}
-		CheckResult check = WorkflowRules.examine(body, stored.draft().toNodes(), usableBy(sender));
+		CheckResult check = examine(sender, body, stored.draft().toNodes());
 		if (!check.errors().isEmpty()) {
 			return new ReplaceResult.Invalid(check.toResponse());
 		}
@@ -281,9 +294,19 @@ public class WorkflowService {
 			.toList();
 	}
 
+	/** @param storedNodes the nodes of the stored workflow by alias; empty for a new workflow */
+	private CheckResult examine(UserPrincipal sender, WorkflowBody body, Map<String, ?> storedNodes) {
+		return WorkflowRules.examine(body, storedNodes, usableBy(sender), factsFor(sender));
+	}
+
 	/** The question of the rules for the connectors that the OpenCelium user can use in a node. */
 	private UnaryOperator<Set<String>> usableBy(UserPrincipal user) {
 		return keys -> connectors.keysWithExecute(user, keys);
+	}
+
+	/** The question of the rules for the facts of the global variables that the nodes name, for the OpenCelium user. */
+	private Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> factsFor(UserPrincipal user) {
+		return pathsByName -> globalVariables.factsOf(user, pathsByName);
 	}
 
 	/** @return the workflow; nothing for an unknown workflow key and for a workflow without access for the user */

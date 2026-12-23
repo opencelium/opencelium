@@ -1,5 +1,8 @@
 package io.opencelium.execution.path;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -25,7 +28,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * nesting of brackets and a long chain are refused and do not overflow the stack.
  * <p>
  * A parsed path tells if it is a definite path: a path that names 1 place. A definite path has no wildcard, no deep
- * scan, no filter, no slice, no list of names or indexes and no function.
+ * scan, no filter, no slice, no list of names or indexes and no function. A definite path also tells if a JSON value has
+ * nothing at its place. A JSON {@code null} at the place is a value, and a path that is not definite never finds nothing.
  */
 class InvokerPathTest {
 
@@ -284,6 +288,40 @@ class InvokerPathTest {
 				arguments("a list of indexes in the middle", "body.$.a[0,1].b"),
 				arguments("a function", "body.$.issues.length()"),
 				arguments("a function in a header path", "header.$.total.length()"));
+	}
+
+	@ParameterizedTest(name = "{0} in {1}")
+	@MethodSource("pathsWithAValue")
+	void findsNothingInGivesFalseWhenTheDefinitePathFindsAValue(String text, Object json) {
+		assertFalse(InvokerPath.parse(text).findsNothingIn(json));
+	}
+
+	static Stream<Arguments> pathsWithAValue() {
+		return Stream.of(arguments("body.$", "text"), arguments("body.$", null), arguments("body.$", List.of()),
+				arguments("body.$.a", Map.of("a", 5)), arguments("body.$.a", Collections.singletonMap("a", null)),
+				arguments("body.$[0]", Collections.singletonList(null)), arguments("body.$['a.b']", Map.of("a.b", 1)),
+				arguments("body.$.a[1].b", Map.of("a", List.of(1, Map.of("b", false)))),
+				arguments("body.$.a[-1].b", Map.of("a", List.of(1, Map.of("b", "")))));
+	}
+
+	@ParameterizedTest(name = "{0} in {1}")
+	@MethodSource("pathsWithoutAValue")
+	void findsNothingInGivesTrueWhenTheJsonValueHasNoPlaceForTheDefinitePath(String text, Object json) {
+		assertTrue(InvokerPath.parse(text).findsNothingIn(json));
+	}
+
+	static Stream<Arguments> pathsWithoutAValue() {
+		return Stream.of(arguments("body.$.a", null), arguments("body.$.a", "a"), arguments("body.$.a", List.of("a")),
+				arguments("body.$.a", Map.of("A", 5)), arguments("body.$.a.b", Map.of("a", 5)),
+				arguments("body.$.a.b", Collections.singletonMap("a", null)), arguments("body.$[0]", null),
+				arguments("body.$[0]", Map.of("0", 5)), arguments("body.$[0]", List.of()),
+				arguments("body.$[-2]", List.of(1)), arguments("body.$.a.b", Map.of("a.b", 1)));
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("indefinitePaths")
+	void findsNothingInGivesFalseWhenThePathIsNotDefinite(String form, String text) {
+		assertFalse(InvokerPath.parse(text).findsNothingIn(Map.of("other", 1)));
 	}
 
 	@Test

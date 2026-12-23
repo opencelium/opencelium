@@ -78,11 +78,11 @@ class WorkflowEditController {
 					+ " the form of a make. A description or a layout that the body does not have is removed. The workflow"
 					+ " keeps its key and its owner. Only the owner and the tenant admin have access. Core compares each"
 					+ " node with the stored node of its alias. A node has a change when a field other than its name"
-					+ " differs. The OpenCelium user needs the access level execute on the connector of each new node and"
-					+ " of each changed node. For a node without a change, a missing access level gives only a warning."
-					+ " The response is the read form of the changed workflow, with the next revision number in the header"
-					+ " ETag. Core keeps the full change or nothing. A tenant admin that was deleted after its login gets"
-					+ " the answer to a request without a valid token.",
+					+ " differs. The OpenCelium user needs the access level execute on the connector and on the global"
+					+ " variables of each new node and of each changed node. For a node without a change, a missing access"
+					+ " level gives only a warning. The response is the read form of the changed workflow, with the next"
+					+ " revision number in the header ETag. Core keeps the full change or nothing. A tenant admin that was"
+					+ " deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The full workflow after the change, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

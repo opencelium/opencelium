@@ -64,7 +64,8 @@ final class NodeRules {
 
 	private static final String HTTPS_START = "https://";
 
-	private static final String REFERENCE_START = "{#";
+	/** The start of each reference in a text. */
+	static final String REFERENCE_START = "{#";
 
 	/** This start gives the text {@value #REFERENCE_START}, so it starts no reference. */
 	static final String ESCAPED_REFERENCE_START = "{##";
@@ -123,6 +124,15 @@ final class NodeRules {
 			case LOOP -> textAt(ITEMS, node);
 			case PARALLEL -> Stream.empty();
 		});
+	}
+
+	/**
+	 * @param part a part of a node that {@link #partsWithReferences} gives
+	 * @return {@code true} when the part is the headers of a raw request
+	 */
+	static boolean isHeaderOfARawRequest(JsonPart part) {
+		return HEADER.equals(part.step())
+				&& typeOf(part.parent().parent()).filter(NodeType.REQUEST::equals).isPresent();
 	}
 
 	private static Stream<JsonPart> textAt(String field, JsonPart node) {

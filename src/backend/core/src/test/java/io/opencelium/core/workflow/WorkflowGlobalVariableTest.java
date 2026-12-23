@@ -6,11 +6,15 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.assertj.core.groups.Tuple;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -71,6 +75,9 @@ class WorkflowGlobalVariableTest {
 	private static final String FIRST_ETAG = "\"1\"";
 
 	private static final String SECOND_ETAG = "\"2\"";
+
+	/** Much more than a check with 5 MB of references needs, and less than it needs when its time grows with the square. */
+	private static final int TIME_LIMIT_SECONDS = 10;
 
 	@TempDir
 	static Path dataDir;
@@ -342,6 +349,42 @@ class WorkflowGlobalVariableTest {
 	}
 
 	/**
+	 * An HTTP client can choose the names so that all of them have 1 hash code. The time for 100,000 of them must not grow
+	 * with the square of their number, because then 1 request keeps core busy for a long time.
+	 */
+	@Test
+	@Timeout(value = TIME_LIMIT_SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void checkGivesTheErrorInAShortTimeWhen100000UnknownNamesHaveOneHashCode() {
+		LoggedInUser sender = aMember();
+		String references = textsWithOneHashCode(100_000).map(name -> "{#global." + name + "}")
+			.collect(Collectors.joining());
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(),
+				WorkflowFixture.withRequestBody("\"" + references + "\""));
+
+		assertThat(check).hasStatusOk();
+		assertThat(findings(errorsOf(check))).containsExactly(notUsable("request_1"));
+	}
+
+	/** The paths of 1 name can have 1 hash code too, and here each path finds nothing in the value. */
+	@Test
+	@Timeout(value = TIME_LIMIT_SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void checkGivesTheWarningInAShortTimeWhen60000PathsHaveOneHashCode() {
+		LoggedInUser sender = aMember();
+		String name = makeVariable(sender, "{ \"max\": 5 }").name();
+		String references = textsWithOneHashCode(60_000).map(key -> "{#global." + name + ".$." + key + "}")
+			.collect(Collectors.joining());
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(),
+				WorkflowFixture.withRequestBody("\"" + references + "\""));
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).as("the errors").isEmpty();
+		assertThat(findings(warningsOf(check)))
+			.containsExactly(tuple("request_1", "/draft/nodes/request_1/request/body", PATH_EMPTY));
+	}
+
+	/**
 	 * Core must refuse the make with 1 error at the JSON Pointer, give the same error in a check, and keep nothing.
 	 *
 	 * @return the fields of the error
@@ -398,6 +441,17 @@ class WorkflowGlobalVariableTest {
 		String name = GlobalVariableRequests.aName();
 		return new Made(name, GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(),
 				GlobalVariableRequests.secretBody(name, value, "https://chat.example.com").toString())));
+	}
+
+	/**
+	 * Different texts of 34 letters with 1 hash code: {@code Aa} and {@code BB} have the same one, so each sequence of
+	 * them has it too.
+	 */
+	private static Stream<String> textsWithOneHashCode(int count) {
+		return IntStream.range(0, count)
+			.mapToObj(number -> IntStream.range(0, 17)
+				.mapToObj(bit -> (number >> bit & 1) == 0 ? "Aa" : "BB")
+				.collect(Collectors.joining()));
 	}
 
 	/** A text that no other text of a test holds. */
