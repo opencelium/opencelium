@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the workflows for a full-application test with MockMvc: the check of a workflow without a save, the
- * make, the read and the delete of a workflow, the list of the workflows, the workflow key of a make that core kept,
- * the fields of a body, and the entries of a list.
+ * make, the read, the change and the delete of a workflow, the list of the workflows, the workflow key of a make that
+ * core kept, the fields of a body, and the entries of a list.
  */
 public final class WorkflowRequests {
 
@@ -77,6 +77,34 @@ public final class WorkflowRequests {
 	public static MvcTestResult read(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.get().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	/**
+	 * A change of the full workflow with the workflow key: a {@code PUT} request with the text as the body, the media
+	 * type {@code application/json}, and the session JWT as the bearer token.
+	 *
+	 * @param ifMatch the value of the header {@code If-Match}, for example {@code "1"} with the quotes; {@code null}
+	 *                for a request without the header
+	 */
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch, String body) {
+		return change(mvc, sessionJwt, key, ifMatch, MediaType.APPLICATION_JSON_VALUE,
+				body.getBytes(StandardCharsets.UTF_8));
+	}
+
+	/**
+	 * A change of the full workflow as {@link #change(MockMvcTester, String, String, String, String)} sends it, with the
+	 * text as the header {@code Content-Type}, also a media type that is not JSON, and the body as bytes.
+	 */
+	public static MvcTestResult change(MockMvcTester mvc, String sessionJwt, String key, String ifMatch,
+			String mediaType, byte[] body) {
+		MockMvcTester.MockMvcRequestBuilder request = mvc.put().uri(PATH + "/{key}", key)
+			.header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.header(HttpHeaders.CONTENT_TYPE, mediaType)
+			.content(body);
+		if (ifMatch != null) {
+			request.header(HttpHeaders.IF_MATCH, ifMatch);
+		}
+		return request.exchange();
 	}
 
 	/** The list of the workflows of the sender, with the session JWT as the bearer token. */

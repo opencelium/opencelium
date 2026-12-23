@@ -31,7 +31,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Read a workflow. Send it with a new name and its `ETag` to `PUT`; expect 200 and a new `ETag`. 2. Send it again with the old `ETag`; expect 412. Send it without `If-Match`; expect 428. 3. Remove the access of the owner to 1 connector. Change another node; expect 200 and a warning. 4. Change the node of that connector; expect 400.
 - **Size:** approximately 400 lines
 - **Depends on:** task 5
-- **Status:** open
+- **Status:** in work
 
 ## Task 8: feat(core): change parts of a workflow with a JSON Patch
 - **Criteria:** WFL-07 (the test of `PATCH`), WFL-09 (the test of `PATCH`)

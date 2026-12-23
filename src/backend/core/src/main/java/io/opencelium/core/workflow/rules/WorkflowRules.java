@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -80,6 +81,24 @@ public final class WorkflowRules {
 		Findings findings = new Findings();
 		bodyFields(usableConnectors).examine(JsonPart.of(body), findings);
 		return findings.toResult();
+	}
+
+	/**
+	 * Examines a workflow for an OpenCelium user as {@link #examine(WorkflowBody, UnaryOperator)} does, and compares its
+	 * nodes with the nodes of a stored workflow. A new or changed node with a connector that the OpenCelium user cannot
+	 * use is an error. The same node without a change is a warning, because the access to a connector can change after
+	 * the save, and that must not stop each later save of the workflow. A node has a change when a field other than
+	 * {@code name} differs from the stored node with the same alias. 2 numbers with the same value are equal, also with
+	 * different digits.
+	 *
+	 * @param body             the body of a workflow, which can break each rule
+	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value
+	 * @param usableConnectors as for {@link #examine(WorkflowBody, UnaryOperator)}
+	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
+	 */
+	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
+			UnaryOperator<Set<String>> usableConnectors) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**
