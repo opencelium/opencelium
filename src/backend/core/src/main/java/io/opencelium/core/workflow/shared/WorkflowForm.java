@@ -86,7 +86,8 @@ public record WorkflowForm(
 			@Schema(description = "The node type.", requiredMode = Schema.RequiredMode.REQUIRED,
 					allowableValues = { "operation", "request", "if", "loop", "parallel" }) String type,
 			@Schema(description = "The name of the node, a text of 100 characters or less.") String name,
-			@Schema(description = "Necessary in an operation node, and only there: the connector key.")
+			@Schema(description = "Necessary in an operation node, and only there: the connector key. The OpenCelium user"
+					+ " needs the access level execute on the connector.")
 			String connector,
 			@Schema(description = "Only in an operation node: the ID of the operation of the invoker that the node"
 					+ " comes from. Core does not examine it.") String operation,
@@ -94,7 +95,8 @@ public record WorkflowForm(
 					+ " method.") String method,
 			@Schema(description = "Necessary in an operation node and in a request node, and only there: the URL. It"
 					+ " starts with http://, with https:// or with a reference, and in an operation node also with a"
-					+ " placeholder.") String url,
+					+ " placeholder. A username and a password in it must each have a reference, or in an operation node a"
+					+ " placeholder. The name of a query parameter in it holds no reference.") String url,
 			@Schema(description = "Only in an operation node and in a request node: the protocol.",
 					allowableValues = "http") String protocol,
 			@Schema(description = "Only in an operation node and in a request node: the media type of the body of the"
@@ -119,9 +121,14 @@ public record WorkflowForm(
 	@Schema(name = "WorkflowNodeRequest", description = "The values of a request. Each value is a JSON value, and an"
 			+ " object with only the key $oc_expr and a text is an expression. A text can hold references, for example"
 			+ " {#createCI_1.rs.body.$.id} for a value of the response of a node before this node.")
-	record RequestForm(@Schema(description = "The value of each :name part of the URL, by name.")
-			Map<String, Object> path, @Schema(description = "The query parameters, by name.") Map<String, Object> query,
-			@Schema(description = "The headers, by name.") Map<String, Object> header,
+	record RequestForm(
+			@Schema(description = "The value of each :name part in the path of the URL, by name. The names here and in"
+					+ " the URL are the same.") Map<String, Object> path,
+			@Schema(description = "The query parameters, by name. A name holds no reference, and it is not in the query"
+					+ " string of the URL.") Map<String, Object> query,
+			@Schema(description = "The headers, by name, without Content-Type. Each value of Authorization,"
+					+ " Proxy-Authorization and Cookie must have a reference, or in an operation node a placeholder, for"
+					+ " example {token}.") Map<String, Object> header,
 			@Schema(description = "The body, any JSON value.") Object body) {
 
 	}

@@ -15,28 +15,39 @@ import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclMapping;
+import io.opencelium.core.connector.nodes.UsableConnectors;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowView;
 
 /**
- * The workflows of an OpenCelium user: the make and the read of 1 workflow.
+ * The workflows of an OpenCelium user: the check of a workflow without a save, and the make and the read of 1 workflow.
  * <p>
- * A make examines the body with the rules of the check, and only a workflow without an error reaches the database. Core
- * measures the draft in the form of the database before the write, so a workflow that is too large for a document has
- * its own result and is no error of the database. The unique index of the database decides if the workflow name is in
- * use, so that of 2 makes with the same name at the same time only 1 keeps its workflow. Core keeps the draft as the
- * OpenCelium user built it: it adds no default value, and it only removes the layout of an alias that no node has.
+ * A check and a make examine the body with the same rules for the sender. The sender needs the access level
+ * {@code execute} on the connector of each node, which the connector feature examines with 1 query for all nodes. A node
+ * with another connector is an error.
+ * <p>
+ * A make keeps only a workflow without an error. Core measures the draft in the form of the database before the write,
+ * so a workflow that is too large for a document has its own result and is no error of the database. The unique index
+ * of the database decides if the workflow name is in use, so that of 2 makes with the same name at the same time only 1
+ * keeps its workflow. Core keeps the draft as the OpenCelium user built it: it adds no default value, and it only
+ * removes the layout of an alias that no node has.
  * <p>
  * A read finds the workflow with the access condition of the access control, and then asks the access control for the
  * access level admin: only the owner and the tenant admin use a workflow. A workflow key that no workflow of the
  * current tenant has and a workflow without access for the reader give the same result. The read calculates the
- * warnings again, because core does not keep them. It does not look for errors, because the save found none.
+ * warnings again, because core does not keep them. A node with a connector that the reader cannot use at the time of the
+ * read gives a warning: the access to a connector can change after the save. The read does not look for errors, because
+ * the save found none.
+ * <p>
+ * The operation {@link #check} is public, because the part {@code check} uses it. The other operations are for the
+ * endpoints of this part.
  */
 @Service
-class WorkflowService {
+public class WorkflowService {
 
 	private static final long FIRST_REVISION = 1;
 
@@ -57,10 +68,26 @@ class WorkflowService {
 
 	private final ResourceAccess access;
 
-	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access) {
+	private final UsableConnectors connectors;
+
+	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access,
+			UsableConnectors connectors) {
 		this.workflows = workflows;
 		this.users = users;
 		this.access = access;
+		this.connectors = connectors;
+	}
+
+	/**
+	 * Examines a workflow as a make of the sender does, and keeps nothing.
+	 *
+	 * @param sender the OpenCelium user who sends the workflow
+	 * @param body   the body of the workflow, not examined yet
+	 * @return the errors and the warnings of the workflow; no error when a make would keep it, apart from its name and
+	 *         its size in the database
+	 */
+	public CheckResponse check(UserPrincipal sender, WorkflowBody body) {
+		return examine(sender, body).toResponse();
 	}
 
 	/**
@@ -72,7 +99,7 @@ class WorkflowService {
 	 * @throws IllegalStateException when the owner is no user of the current tenant; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
-		CheckResult check = WorkflowRules.examine(body);
+		CheckResult check = examine(owner, body);
 		if (!check.errors().isEmpty()) {
 			return new MakeResult.Invalid(check);
 		}
@@ -111,10 +138,15 @@ class WorkflowService {
 			.filter(stored -> access.require(reader.userId(), ruleOf(stored), AccessLevel.ADMIN).isPresent())
 			.map(stored -> {
 				Map<String, Object> draft = stored.draft().toDraft();
-				CheckResult check = WorkflowRules.warningsOf(new WorkflowBody(
-						Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)));
+				CheckResult check = WorkflowRules.warningsOf(
+						new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
+						keys -> connectors.keysWithExecute(reader, keys));
 				return viewOf(stored, draft, usernameOf(stored.owner()), check);
 			});
+	}
+
+	private CheckResult examine(UserPrincipal sender, WorkflowBody body) {
+		return WorkflowRules.examine(body, keys -> connectors.keysWithExecute(sender, keys));
 	}
 
 	private static AccessRule ruleOf(WorkflowDocument stored) {

@@ -1,6 +1,7 @@
 package io.opencelium.common.invoker;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -29,7 +30,8 @@ import java.util.function.Function;
  * without a list and without an exception, and the static {@link #forEachName(String, Consumer)} gives the item names
  * 1 at a time without a list: a reader of many texts, for example a check of a file, uses these 2 and not the
  * constructor and not {@link #names()}. The static {@link #replacePlaceholders(String, Function)} builds the text with
- * the values of the items, as a request of a connector needs it.
+ * the values of the items, as a request of a connector needs it. The static {@link #positionsIn(String)} finds the
+ * placeholders of a text that can also hold other braces, for example a header of a node of a workflow.
  *
  * @param text the text as the file gives it
  */
@@ -200,6 +202,39 @@ public record PlaceholderText(String text) {
 			}
 		}
 		return plain.toString();
+	}
+
+	/**
+	 * Finds the placeholders of a text in which each other brace is plain text, for example a header of a node of a
+	 * workflow. A text of an invoker file with an opening brace that starts no correct placeholder is incorrect; here
+	 * the reader goes past that brace and continues. Each other rule is the one of {@link #examine(String, Set)}, also
+	 * the rule of an escape. The reader goes from left to right and reads each character a fixed number of times.
+	 *
+	 * @param text a text that can hold placeholders
+	 * @return the index of each character of each placeholder, with its 2 braces; empty when the text has no
+	 *         placeholder
+	 */
+	public static BitSet positionsIn(String text) {
+		Objects.requireNonNull(text, "text");
+		BitSet positions = new BitSet();
+		int length = text.length();
+		int i = 0;
+		while (i < length) {
+			char character = text.charAt(i);
+			if (character == ESCAPE && i + 1 < length && isEscapable(text.charAt(i + 1))) {
+				i += 2;
+				continue;
+			}
+			int close = character == OPEN ? closingBrace(text, i) : -1;
+			if (close >= 0 && isItemName(text, i + 1, close)) {
+				positions.set(i, close + 1);
+				i = close + 1;
+			}
+			else {
+				i++;
+			}
+		}
+		return positions;
 	}
 
 	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */

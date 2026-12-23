@@ -77,6 +77,34 @@ public enum CheckCode {
 	ROUND_SELECTOR_COUNT("round-selector-count", "A reference in the text must have exactly 1 round selector for each"
 			+ " loop that is around the node of the reference and not around this node."),
 
+	/** The {@code :name} parts of the URL and the names in {@code request.path} are different. */
+	URL_PARAMETER_MISMATCH("url-parameter-mismatch", "The :name parts in the path of the URL and the names in"
+			+ " request.path must be the same."),
+
+	/** The name of a query parameter holds a reference, in the URL or in {@code request.query}. */
+	QUERY_NAME_REFERENCE("query-name-reference", "The name of a query parameter cannot hold a reference. Only its value"
+			+ " can."),
+
+	/** The name of a query parameter occurs 2 times: in the URL, or in the URL and in {@code request.query}. */
+	QUERY_NAME_REPEATED("query-name-repeated", "The name of a query parameter can occur only 1 time in the URL and in"
+			+ " request.query together."),
+
+	/** The URL or a header that carries a credential has a credential that is in the workflow as a readable text. */
+	CLEAR_TEXT_CREDENTIAL("clear-text-credential", "A username or a password in the URL, and each value of the headers"
+			+ " Authorization, Proxy-Authorization and Cookie, must have a reference. In an operation node, it can have a"
+			+ " placeholder."),
+
+	/** The request has the header {@code Content-Type}, which the field {@code contentType} gives. */
+	CONTENT_TYPE_HEADER("content-type-header", "The request cannot have the header Content-Type. The field contentType"
+			+ " of the node gives the media type."),
+
+	/**
+	 * The OpenCelium user cannot use the connector of the node. The 2 cases have 1 message, so that it does not show
+	 * that the connector exists.
+	 */
+	CONNECTOR_NOT_USABLE("connector-not-usable", "No connector has this key, or the OpenCelium user does not have the"
+			+ " access level execute on the connector."),
+
 	/** An IF, a LOOP or a branch of a Parallel holds no node. */
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
 

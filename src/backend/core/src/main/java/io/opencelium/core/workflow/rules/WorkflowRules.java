@@ -2,6 +2,8 @@ package io.opencelium.core.workflow.rules;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.core.workflow.shared.WorkflowBody;
@@ -11,9 +13,14 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
  * The rules of a workflow: the fields of its body, the fields of each node by the type of the node, the order of the
- * nodes, the references of the nodes, and the limits of its draft. The examination names each error of the body, so
- * that 1 response gives all of them: an incorrect part hides no error of another part. The 1 exception is a draft with
- * too many levels, which has only that error, because the other rules go through the levels with recursion.
+ * nodes, the request, the references and the connector of the nodes, and the limits of its draft. The examination names
+ * each error of the body, so that 1 response gives all of them: an incorrect part hides no error of another part. The 1
+ * exception is a draft with too many levels, which has only that error, because the other rules go through the levels
+ * with recursion.
+ * <p>
+ * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use as a
+ * function, and its result takes part in the same examination, so the limits of the result apply to all errors and
+ * warnings together.
  */
 public final class WorkflowRules {
 
@@ -44,38 +51,74 @@ public final class WorkflowRules {
 			necessary(ORDER, ValueRules.list(OrderRules::examine)),
 			optional(LAYOUT, ValueRules.object(DraftLimits::examine)));
 
-	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
-	private static final FieldTable BODY_FIELDS = FieldTable.of(necessary(NAME, WorkflowRules::name),
-			optional(DESCRIPTION, WorkflowRules::description),
-			necessary(DRAFT, ValueRules.object(WorkflowRules::draft)),
-			optional("key", WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
-			optional("warnings", WorkflowRules::ignored));
-
 	private WorkflowRules() {
 	}
 
 	/**
+	 * Examines a workflow without an OpenCelium user, so each connector key passes. Only this package can call it, so
+	 * that no endpoint skips the examination of the connectors by mistake.
+	 *
 	 * @param body the body of a workflow, which can break each rule
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
 	 */
-	public static CheckResult examine(WorkflowBody body) {
+	static CheckResult examine(WorkflowBody body) {
+		return examine(body, UnaryOperator.identity());
+	}
+
+	/**
+	 * Examines a workflow for an OpenCelium user. A node with a connector that the OpenCelium user cannot use is an
+	 * error.
+	 *
+	 * @param body             the body of a workflow, which can break each rule
+	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use. The
+	 *                         examination calls it 1 time or less: never for a workflow without a readable connector
+	 *                         key, and never when the result has no space for 1 more error.
+	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
+	 */
+	public static CheckResult examine(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors) {
 		Findings findings = new Findings();
-		BODY_FIELDS.examine(JsonPart.of(body), findings);
+		bodyFields(usableConnectors).examine(JsonPart.of(body), findings);
 		return findings.toResult();
 	}
 
 	/**
-	 * Gives the warnings of a stored workflow, the same as {@link #examine}. A stored workflow has passed the
-	 * examination of a save, so this method gives no errors, and it does not examine the references: they give no
-	 * warning, and a small read request must not cost the time of all references of a large workflow.
+	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key passes. Only this
+	 * package can call it, for the same reason as {@link #examine(WorkflowBody)}.
 	 *
 	 * @param stored the fields of a workflow that a save has accepted
 	 * @return the warnings of the workflow, and always an empty list of errors
 	 */
-	public static CheckResult warningsOf(WorkflowBody stored) {
+	static CheckResult warningsOf(WorkflowBody stored) {
+		return warningsOf(stored, UnaryOperator.identity());
+	}
+
+	/**
+	 * Gives the warnings of a stored workflow for an OpenCelium user: the warnings of an examination, and 1 more for
+	 * each node with a connector that the OpenCelium user cannot use. This is no error here, because the access to a
+	 * connector can change after the save. A stored workflow has passed the examination of a save, so this method gives
+	 * no errors, and it does not examine the requests and the references: they give no warning, and a small read request
+	 * must not cost the time of all references of a large workflow.
+	 *
+	 * @param stored           the fields of a workflow that a save has accepted
+	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
+	 *                         or less, and never for a workflow without a connector key
+	 * @return the warnings of the workflow, and always an empty list of errors
+	 */
+	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors) {
 		Findings findings = new Findings();
-		DRAFT_FIELDS.examine(JsonPart.of(stored).at(DRAFT), findings);
+		JsonPart draft = JsonPart.of(stored).at(DRAFT);
+		DRAFT_FIELDS.examine(draft, findings);
+		ConnectorRules.notUsable(draft, usableConnectors)
+			.forEach(connector -> findings.addWarning(connector, CheckCode.CONNECTOR_NOT_USABLE));
 		return new CheckResult(List.of(), findings.toResult().warnings());
+	}
+
+	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
+	private static FieldTable bodyFields(UnaryOperator<Set<String>> usableConnectors) {
+		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
+				necessary(DRAFT, ValueRules.object((draft, errors) -> draft(draft, usableConnectors, errors))),
+				optional("key", WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
+				optional("warnings", WorkflowRules::ignored));
 	}
 
 	/** A text of 1 to {@value #NAME_MAX_LENGTH} characters without a control character. */
@@ -97,14 +140,23 @@ public final class WorkflowRules {
 		}
 	}
 
-	private static void draft(JsonPart draft, Findings errors) {
+	/**
+	 * The rules of the request come before the rules of the references, which stop when no more error has space. The
+	 * connectors come last, because only they can need a query of the database.
+	 */
+	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors, Findings errors) {
 		Optional<JsonPart> tooDeep = DraftLimits.firstPartBelowTheLastLevel(draft);
 		if (tooDeep.isPresent()) {
 			errors.add(tooDeep.get(), CheckCode.OUTSIDE_LIMITS);
 			return;
 		}
 		DRAFT_FIELDS.examine(draft, errors);
+		RequestRules.examine(draft, errors);
 		ReferenceRules.examine(draft, errors);
+		if (!errors.isFull()) {
+			ConnectorRules.notUsable(draft, usableConnectors)
+				.forEach(connector -> errors.add(connector, CheckCode.CONNECTOR_NOT_USABLE));
+		}
 	}
 
 	/** 1 node or more by alias. An incorrect alias does not hide the errors of its node. */

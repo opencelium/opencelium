@@ -18,14 +18,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFL-05. **Status:** done
 
 ## Task 5: feat(core): check the connector and the credentials of a node
-- **Criteria:** WFL-06 (item 3: the test of the read; the test of the change is in task 7)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the published operation), Risks, Definition of done; architecture: 3.4, decisions 36, 41, 48, 62
-- **Function:** A save refuses a node with a connector that the sender cannot use, a clear-text credential and an incorrect request URL. The read gives a warning for such a connector.
-- **Tests:** RequestRulesTest (unit, `core.workflow.rules`); UsableConnectorsIntegrationTest (full application, `core.connector.nodes`); WorkflowConnectorIntegrationTest (full application, `core.workflow.store`); FeatureBoundariesTest (unit, `core`)
-- **Hand test:** 1. Give OpenCelium user B `view` on a connector. As B, make a workflow with it; expect 400. 2. Give B `execute`; expect 201. 3. Set the header `Authorization` to `Bearer abc`; expect an error. Set it to `{token}`; expect no error. 4. Remove the ACL entry of B. As B, read the workflow; expect a warning.
-- **Size:** approximately 400 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** WFL-06 (item 3: the test of the read). **Status:** done
 
 ## Task 6: feat(core): list, delete and move workflows
 - **Criteria:** WFL-08, WFL-09 (the test of the list, the delete and the new owner)

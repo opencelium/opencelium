@@ -339,6 +339,34 @@ class WorkflowReferenceTest {
 				partsOf(braces + "{#loop_1.index}"));
 	}
 
+	/** The second column has a star in place of each character of a reference, also of one with a wrong form. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			{#global.id}                        | ************
+			a {#global.id} b {#x} c             | a ************ b **** c
+			{#a.rs.body.$['a}b']}/x             | *********************/x
+			{#a.rs.body.$[{#loop_1.index}].id}/x | **********************************/x
+			{##global.id} {#global.id}          | {##global.id} ************
+			{token} {#global.id                 | {token} ***********
+			a {#                                | a **
+			{token} abc                         | {token} abc
+			""")
+	void positionsInGivesEachCharacterOfTheReferencesWhenATextHoldsReferences(String text, String marked) {
+		StringBuilder found = new StringBuilder(text);
+		WorkflowReference.positionsIn(text).stream().forEach(i -> found.setCharAt(i, '*'));
+
+		assertEquals(marked, found.toString());
+	}
+
+	/** The reader of a path needs many seconds for these references. */
+	@Test
+	@Timeout(value = 4, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void positionsInGivesEachCharacterInAShortTimeWhenTheTextHas200000WrongPaths() {
+		String text = "{#webhook.body.$x}".repeat(200_000);
+
+		assertEquals(text.length(), WorkflowReference.positionsIn(text).cardinality());
+	}
+
 	/**
 	 * The marker is in each place that a text can give to a result: a text, an incorrect reference, a path, an alias, a
 	 * round selector, an index and the name of a Global Param. The test examines each value alone too, because a value
