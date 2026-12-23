@@ -24,4 +24,4 @@ Tasks 3 and 4 change the same rules as task 8 of the global variables, so they s
 - **Hand test:** 1. Make a connector whose invoker has the public item `url` and the protected item `password`. 2. Save an `operation` node with the expression `{url}` in a header; expect 201. 3. Use `{password}`; expect `placeholder-not-usable`. 4. Use `{unknown}`; expect the same error. 5. Use `{url} == 'a'` as a condition; expect the same error.
 - **Size:** approximately 380 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work

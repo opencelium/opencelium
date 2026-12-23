@@ -1,6 +1,7 @@
 package io.opencelium.core.invoker.items;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,8 @@ import static org.mockito.Mockito.mock;
  * The items for the read of a connector give the name, the access and the required flag of each item of the config of
  * the invoker, in the order of the invoker, and no default value. A private item is never required, and a missing flag
  * {@code required} is {@code false}. A key that no invoker has gives no item.
+ * <p>
+ * The items of a list of invokers have the same form, by invoker key. A key that no invoker has is not in the result.
  * <p>
  * The parts for a connector test give the config in the form of the invoker format: the name and the access of each
  * item, and only for a private item also its {@code encode} and its text, the rule for its value. A public item gives
@@ -61,6 +64,35 @@ class InvokerItemsTest {
 
 		assertThatThrownBy(() -> items.itemsForConnectorRead(INVOKER_KEY))
 			.isExactlyInstanceOf(IllegalStateException.class)
+			.hasMessageNotContaining("hidden");
+	}
+
+	@Test
+	void itemsWithoutAccessLevelGivesTheItemsOfEachInvokerWithoutADefaultValueAndNothingForAnUnknownKey() {
+		List<String> keys = List.of(INVOKER_KEY, "invoker-2", "no-such-invoker");
+		given(invokers.readConfigsWithoutAccessLevel(keys)).willReturn(Map.of(INVOKER_KEY,
+				List.of(new ConfigItem("url", "public", true, null, null, "https://desk.example.com"),
+						new ConfigItem("apiKey", "protected", true, null, null, null),
+						new ConfigItem("token", "private", true, null, null, "computed")),
+				"invoker-2", List.of(new ConfigItem("url", "protected", null, null, null, null))));
+
+		Map<String, List<InvokerItem>> read = items.itemsWithoutAccessLevel(keys);
+
+		assertThat(read).containsOnlyKeys(INVOKER_KEY, "invoker-2");
+		assertThat(read.get(INVOKER_KEY)).containsExactly(new InvokerItem("url", ItemAccess.PUBLIC, true, null),
+				new InvokerItem("apiKey", ItemAccess.PROTECTED, true, null),
+				new InvokerItem("token", ItemAccess.PRIVATE, false, null));
+		assertThat(read.get("invoker-2")).containsExactly(new InvokerItem("url", ItemAccess.PROTECTED, false, null));
+	}
+
+	@Test
+	void itemsWithoutAccessLevelThrowsIllegalStateWhenAnItemOfOneInvokerHasNoKnownAccess() {
+		List<String> keys = List.of(INVOKER_KEY, "invoker-2");
+		given(invokers.readConfigsWithoutAccessLevel(keys))
+			.willReturn(Map.of(INVOKER_KEY, List.of(new ConfigItem("url", "public", null, null, null, null)),
+					"invoker-2", List.of(new ConfigItem("url", "hidden", null, null, null, null))));
+
+		assertThatThrownBy(() -> items.itemsWithoutAccessLevel(keys)).isExactlyInstanceOf(IllegalStateException.class)
 			.hasMessageNotContaining("hidden");
 	}
 

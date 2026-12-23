@@ -334,6 +334,21 @@ public final class InvokerService implements SharedResource {
 	}
 
 	/**
+	 * Reads the configs of the invokers of the current tenant with these invoker keys, without an access level on the
+	 * invoker, for the placeholders in the expressions of a workflow: the sender of a workflow has the access level
+	 * {@code execute} on each connector and can have none on its invoker. The read gives the config of each invoker and no
+	 * other part of it, with 1 query for all keys, and it reads no owner and no ACL entry. The caller must not give the
+	 * result to a request that needs an access level on the invoker.
+	 *
+	 * @param keys the invoker keys
+	 * @return the items of the config of each invoker among the keys, by invoker key and in the order of the invoker; a
+	 *         key that no invoker of the current tenant has is not in the map
+	 */
+	public Map<String, List<ConfigItem>> readConfigsWithoutAccessLevel(Collection<String> keys) {
+		throw new UnsupportedOperationException("not implemented yet");
+	}
+
+	/**
 	 * Reads the parts of 1 invoker of the current tenant that a connector test needs, without an access level on the
 	 * invoker: the sender of a test has the access level {@code execute} on the connector and can have none on its
 	 * invoker. The read gives the config, the authentication steps, the test operation and the revision number, and no

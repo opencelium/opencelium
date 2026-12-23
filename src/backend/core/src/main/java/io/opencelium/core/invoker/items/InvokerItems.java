@@ -83,6 +83,22 @@ public final class InvokerItems {
 	}
 
 	/**
+	 * The items of the invokers with these invoker keys, without an access level on the invoker: the sender of a workflow
+	 * has the access level {@code execute} on a connector and can have none on its invoker. Each item gives only its name,
+	 * its access and its required flag, and no default value, so the result holds no value and no other part of an
+	 * invoker. Only the check of the placeholders in the expressions of a workflow may use it. The read is 1 query for all
+	 * keys.
+	 *
+	 * @param invokerKeys the invoker keys of the connectors
+	 * @return the items of each invoker among the keys, by invoker key and in the order of the invoker; a key that no
+	 *         invoker of the current tenant has is not in the map
+	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has
+	 */
+	public Map<String, List<InvokerItem>> itemsWithoutAccessLevel(Collection<String> invokerKeys) {
+		throw new UnsupportedOperationException("not implemented yet");
+	}
+
+	/**
 	 * The parts of the invoker for a connector test, without an access level on the invoker: the sender of a test has
 	 * the access level {@code execute} on the connector and can have none on its invoker. The result holds the test
 	 * operation with its request and its responses, the authentication steps, the items without default values, the

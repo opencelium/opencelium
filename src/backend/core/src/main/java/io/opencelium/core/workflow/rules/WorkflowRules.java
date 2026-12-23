@@ -118,6 +118,18 @@ public final class WorkflowRules {
 	}
 
 	/**
+	 * Examines a new workflow as {@link #examineNew(WorkflowBody, UnaryOperator, Function)} does, and also the placeholders
+	 * in its expressions.
+	 *
+	 * @param publicItems gives the public items of the connectors of the nodes, called as for a change
+	 */
+	public static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException("not implemented yet");
+	}
+
+	/**
 	 * Examines a change of a stored workflow for the OpenCelium user who sends it, and compares its nodes with the stored
 	 * ones. A new or changed node with a connector or a global variable that the sender cannot use is an error, and also one
 	 * with a global variable whose workflow limit does not have the workflow, and one with a secret global variable at a
@@ -168,6 +180,25 @@ public final class WorkflowRules {
 	}
 
 	/**
+	 * Examines a change of a stored workflow as {@link #examine(WorkflowBody, Map, List, boolean, UnaryOperator, Function)}
+	 * does, and also the placeholders in its expressions. The first placeholder of an expression that names no public item
+	 * of the connector of its node is an error at a new and at a changed node, and a warning at a node without a change, for
+	 * each sender. Each placeholder in an expression of a node without a connector is such a placeholder. A node whose
+	 * connector the sender cannot use gets only the finding of the connector.
+	 *
+	 * @param publicItems gives the names of the public items among the item names in the expressions of the nodes of each
+	 *                    connector, both by connector key; a connector that the sender cannot use is not in the answer. The
+	 *                    examination calls it 1 time or less, and never for a workflow without a placeholder in an
+	 *                    expression.
+	 */
+	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
+			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException("not implemented yet");
+	}
+
+	/**
 	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key and each global variable
 	 * passes. Only this package can call it, for the same reason as {@link #examine(WorkflowBody)}.
 	 *
@@ -207,6 +238,20 @@ public final class WorkflowRules {
 		ContentTypeRules.examine(draft, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
 		return findings.toResult(List.of());
+	}
+
+	/**
+	 * Gives the warnings of a stored workflow for an OpenCelium user as
+	 * {@link #warningsOf(WorkflowBody, UnaryOperator, Function)} does, and 1 more for each expression with a placeholder that
+	 * names no public item of the connector of its node.
+	 *
+	 * @param publicItems gives the public items of the connectors of the nodes for the OpenCelium user, called as for a
+	 *                    change
+	 */
+	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException("not implemented yet");
 	}
 
 	/** An HTTP client can send the read form of a workflow as the body, so the last 4 fields have no rule. */
