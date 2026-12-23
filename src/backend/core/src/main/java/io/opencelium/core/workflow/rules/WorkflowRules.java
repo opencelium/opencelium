@@ -182,10 +182,10 @@ public final class WorkflowRules {
 	 * Gives the warnings of a stored workflow for an OpenCelium user: the warnings of an examination, and 1 more for each
 	 * node with a connector that the OpenCelium user cannot use, and for each text with a reference to a global variable
 	 * that breaks a rule. These are no errors here, because the access and the global variable can change after the save. A
-	 * stored workflow has passed the examination of a save, so this method gives no errors. It does not examine the
-	 * requests, the expressions and the other references: they give no warning, and a small read request must not cost the
-	 * time of all expressions and references of a large workflow. When that save accepted an expression that is incorrect
-	 * now, the next save gives the error.
+	 * stored workflow has passed the examination of a save, so this method gives no errors. Of the requests, it examines
+	 * only the media types. The other rules of a request, the expressions and the other references give no warning, and a
+	 * small read request must not cost the time of all expressions and references of a large workflow. When that save
+	 * accepted an expression that is incorrect now, the next save gives the error.
 	 *
 	 * @param stored           the fields of a workflow that a save has accepted
 	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
@@ -202,6 +202,7 @@ public final class WorkflowRules {
 		DRAFT_FIELDS.examine(draft, findings);
 		connectors(draft, usableConnectors, findings);
 		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft), globalVariables, findings);
+		ContentTypeRules.examine(draft, findings);
 		return findings.toResult(List.of());
 	}
 
@@ -236,8 +237,9 @@ public final class WorkflowRules {
 
 	/**
 	 * The rules of the expressions and of the request come before the rules of the references, which stop when no more
-	 * error has space. The connectors and the global variables come last, because only they can need a query of the
-	 * database.
+	 * error has space. The connectors and the global variables come after them, because only they can need a query of the
+	 * database. The media types come last: 1 node can have more of their warnings than the result has space for, and
+	 * they must not hide a warning of a connector or of a global variable.
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings errors) {
@@ -256,6 +258,7 @@ public final class WorkflowRules {
 		if (!errors.isFull()) {
 			GlobalVariableRules.examine(globalVariableTexts, globalVariables, errors);
 		}
+		ContentTypeRules.examine(draft, errors);
 	}
 
 	private static void connectors(JsonPart draft, UnaryOperator<Set<String>> usableConnectors, Findings findings) {

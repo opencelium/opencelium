@@ -37,6 +37,9 @@ final class NodeRules {
 
 	private static final String ITEMS = "items";
 
+	/** The field of a node with the media type of the body of its request. */
+	static final String CONTENT_TYPE = "contentType";
+
 	/** The field of a node with the values of its request. */
 	static final String REQUEST_VALUES = "request";
 
@@ -160,7 +163,7 @@ final class NodeRules {
 	/** The fields of a node that sends a request. The 2 types with these fields have different rules for the URL. */
 	private static FieldTable withRequestFields(FieldTable each, Field url) {
 		return each.with(necessary("method", ValueRules::anyText), url, optional("protocol", NodeRules::protocol),
-				optional("contentType", ValueRules::anyText),
+				optional(CONTENT_TYPE, ValueRules::anyText),
 				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)));
 	}
 
