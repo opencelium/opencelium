@@ -13,4 +13,16 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "in-use", propagate = false)
 public record UsingWorkflows(List<UsingWorkflow> readable, int hidden) {
 
+	/** The result for a global variable that no workflow uses. */
+	public static final UsingWorkflows NONE = new UsingWorkflows(List.of(), 0);
+
+	public UsingWorkflows {
+		readable = List.copyOf(readable);
+	}
+
+	/** @return {@code true} when no workflow uses the global variable */
+	public boolean isEmpty() {
+		return readable.isEmpty() && hidden == 0;
+	}
+
 }

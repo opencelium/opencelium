@@ -18,12 +18,12 @@ public interface GlobalVariableUse {
 	 * Gives the workflows of the current tenant that name the global variable in a node. The workflows of each owner
 	 * count.
 	 *
-	 * @param sender       the OpenCelium user who changes or deletes the global variable
-	 * @param name         the name of the global variable; the comparison is case-sensitive
-	 * @param workflowKeys the keys of the workflows that do not count: those of a new workflow limit; empty to count each
-	 *                     workflow
+	 * @param sender      the OpenCelium user who changes or deletes the global variable
+	 * @param name        the name of the global variable; the comparison is case-sensitive
+	 * @param withoutKeys the keys of the workflows that do not count: those of a new workflow limit; empty to count each
+	 *                    workflow
 	 * @return each other workflow that uses the global variable: named when the sender can read it, or only counted
 	 */
-	UsingWorkflows workflowsUsing(UserPrincipal sender, String name, Collection<String> workflowKeys);
+	UsingWorkflows workflowsUsing(UserPrincipal sender, String name, Collection<String> withoutKeys);
 
 }

@@ -2,7 +2,10 @@ package io.opencelium.core.variables.edit;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -17,6 +20,9 @@ import io.opencelium.core.variables.shared.GlobalVariableFields;
 import io.opencelium.core.variables.shared.GlobalVariableView;
 import io.opencelium.core.variables.store.GlobalVariableService;
 import io.opencelium.core.variables.store.UpdateResult;
+import io.opencelium.core.variables.use.GlobalVariableUse;
+import io.opencelium.core.variables.use.UsingWorkflows;
+import io.opencelium.core.variables.use.WorkflowKeyAccess;
 
 /**
  * The change of a global variable by an OpenCelium user who has the access level {@code edit} on it: the owner, an
@@ -32,6 +38,11 @@ import io.opencelium.core.variables.store.UpdateResult;
  * so a body that core refuses never hides that the sender has no access or an old revision number.</li>
  * <li>The fields of the body: 1 field or more, and each with the rules of a make. A new address of a secret and a change
  * of {@code secret} must also give the value.</li>
+ * <li>The access of the sender to each new workflow key of the workflow limit. A key that no workflow has and the key of
+ * a workflow without access give the same result. A key that the workflow limit has already needs no access, because
+ * another OpenCelium user can own that workflow, or its owner has deleted it.</li>
+ * <li>The workflows that use the global variable. A new name and a change of {@code secret} break the reference of each of
+ * them, and a new workflow limit breaks the reference of each one that is not in it.</li>
  * <li>The conditional write of {@link GlobalVariableService}, which keeps the change only when the sender still has the
  * access level, the stored revision number is still the one of the first step, and no other global variable of the
  * tenant has the name. A client can hold back its body, so the access and the revision number can change before this
@@ -44,8 +55,15 @@ final class GlobalVariableChangeService {
 
 	private final GlobalVariableService variables;
 
-	GlobalVariableChangeService(GlobalVariableService variables) {
+	private final WorkflowKeyAccess workflowAccess;
+
+	private final GlobalVariableUse use;
+
+	GlobalVariableChangeService(GlobalVariableService variables, WorkflowKeyAccess workflowAccess,
+			GlobalVariableUse use) {
 		this.variables = variables;
+		this.workflowAccess = workflowAccess;
+		this.use = use;
 	}
 
 	/**
@@ -93,8 +111,49 @@ final class GlobalVariableChangeService {
 		}
 		return switch (new ChangeBody(body).examine(current)) {
 			case ChangeBody.Examined.Refused refused -> new ChangeResult.Invalid(refused.errors());
-			case ChangeBody.Examined.Accepted accepted -> keep(sender, current, accepted);
+			case ChangeBody.Examined.Accepted accepted -> examineWorkflowsAndKeep(sender, current, accepted);
 		};
+	}
+
+	private ChangeResult examineWorkflowsAndKeep(UserPrincipal sender, GlobalVariableView current,
+			ChangeBody.Examined.Accepted accepted) {
+		if (!workflowAccess.keysWithoutAccess(sender, newWorkflowKeys(current, accepted)).isEmpty()) {
+			return new ChangeResult.Refused(GlobalVariableError.WORKFLOW_NOT_FOUND);
+		}
+		UsingWorkflows broken = brokenWorkflows(sender, current, accepted);
+		if (!broken.isEmpty()) {
+			return new ChangeResult.InUse(broken);
+		}
+		return keep(sender, current, accepted);
+	}
+
+	/** @return the workflow keys that the change adds to the workflow limit; empty when it adds none */
+	private static Set<String> newWorkflowKeys(GlobalVariableView current, ChangeBody.Examined.Accepted accepted) {
+		Set<String> keys = keysOf(accepted.workflows());
+		keys.removeAll(keysOf(current.workflows()));
+		return keys;
+	}
+
+	/**
+	 * Asks for the use only when the change can break a reference, so that no other change needs the query. A workflow
+	 * limit with the same keys as the stored one is not new, also in another order.
+	 *
+	 * @return the workflows whose reference the change makes incorrect
+	 */
+	private UsingWorkflows brokenWorkflows(UserPrincipal sender, GlobalVariableView current,
+			ChangeBody.Examined.Accepted accepted) {
+		if (!accepted.name().equals(current.name()) || accepted.secret() != current.secret()) {
+			return use.workflowsUsing(sender, current.name(), Set.of());
+		}
+		if (accepted.workflows() != null && !keysOf(accepted.workflows()).equals(keysOf(current.workflows()))) {
+			return use.workflowsUsing(sender, current.name(), accepted.workflows());
+		}
+		return UsingWorkflows.NONE;
+	}
+
+	/** @return a new set with the workflow keys of the workflow limit; empty for a global variable without one */
+	private static Set<String> keysOf(List<String> workflowLimit) {
+		return workflowLimit == null ? new HashSet<>() : new HashSet<>(workflowLimit);
 	}
 
 	private ChangeResult keep(UserPrincipal sender, GlobalVariableView current,

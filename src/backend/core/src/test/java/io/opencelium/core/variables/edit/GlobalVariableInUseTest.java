@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import io.opencelium.common.secret.SecretProvider;
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.GlobalVariableRequests;
@@ -35,6 +36,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StoredGlobalVariables;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -357,6 +359,30 @@ class GlobalVariableInUseTest {
 			assertThat(refused).bodyJson().doesNotHavePath("$.workflows").doesNotHavePath("$.hidden");
 		}
 		GlobalVariableRequests.assertInUse(byTheOwner, Map.of(workflow, "Sync tickets"), 0);
+	}
+
+	/** The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires. */
+	@Test
+	void deleteAndChangeGiveStatus401WithoutABodyAndKeepTheVariableWhenTheTenantAdminWasDeletedAfterItsLogin() {
+		LoggedInUser owner = aMember();
+		LoggedInUser deletedAdmin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		Made variable = makeVariable(owner);
+		makeWorkflow(owner, "Sync tickets", variable);
+		Document before = storage.variable(variable.key());
+		assertThat(UserRequests.delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), deletedAdmin.userId()))
+			.as("the delete of the tenant admin").hasStatus(HttpStatus.NO_CONTENT);
+
+		MvcTestResult delete = GlobalVariableRequests.delete(mvc, deletedAdmin.sessionJwt(), variable.key());
+		MvcTestResult change = GlobalVariableRequests.change(mvc, deletedAdmin.sessionJwt(), variable.key(), FIRST_ETAG,
+				"{ \"name\": \"" + GlobalVariableRequests.aName() + "\" }");
+
+		for (MvcTestResult refused : new MvcTestResult[] { delete, change }) {
+			assertThat(refused).as("the answer to the deleted tenant admin").hasStatus(HttpStatus.UNAUTHORIZED);
+			assertThat(refused.getResponse().getHeaders(HttpHeaders.WWW_AUTHENTICATE))
+				.as("the header WWW-Authenticate").singleElement().asString().startsWith("Bearer");
+			assertThat(refused).bodyText().isEmpty();
+		}
+		assertThat(storage.variable(variable.key())).as("the stored global variable").isEqualTo(before);
 	}
 
 	/** The body gives the name, {@code secret} and the workflow limit as they are, so only the other 2 fields change. */

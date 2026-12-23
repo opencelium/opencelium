@@ -126,7 +126,8 @@ public record WorkflowForm(
 			+ " object with only the key $oc_expr and a text is an expression. A text can hold references, for example"
 			+ " {#createCI_1.rs.body.$.id} for a value of the response of a node before this node, or {#global.limit} for"
 			+ " the value of a global variable. The OpenCelium user needs the access level execute on the global variable,"
-			+ " and its name is case-sensitive.")
+			+ " and its name is case-sensitive. The workflow limit of the global variable, if it has one, must have the"
+			+ " workflow.")
 	record RequestForm(
 			@Schema(description = "The value of each :name part in the path of the URL, by name. The names here and in"
 					+ " the URL are the same.") Map<String, Object> path,

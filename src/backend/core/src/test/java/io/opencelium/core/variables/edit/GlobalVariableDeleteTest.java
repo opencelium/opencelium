@@ -100,6 +100,21 @@ class GlobalVariableDeleteTest {
 		assertGone(owner.sessionJwt(), key);
 	}
 
+	/** The delete is the only way to remove such a global variable, so it must not read the ACL entries as the model. */
+	@Test
+	void deleteGivesNoContentAndTheVariableIsGoneWhenAStoredAclEntryIsUnreadable() {
+		LoggedInUser owner = logInAMember();
+		String key = make(owner, GlobalVariableRequests.aName());
+		mongo.getCollection(GlobalVariableRequests.COLLECTION)
+			.updateOne(new Document("_id", key), new Document("$set",
+					new Document("acl", List.of(new Document("kind", "damaged").append("level", "view")))));
+
+		MvcTestResult delete = GlobalVariableRequests.delete(mvc, owner.sessionJwt(), key);
+
+		assertThat(delete).as("the delete").hasStatus(HttpStatus.NO_CONTENT);
+		assertGone(owner.sessionJwt(), key);
+	}
+
 	/** A new global variable has the revision number 1, so a change with this {@code If-Match} is refused. */
 	@Test
 	void deleteGivesNoContentAndTheVariableIsGoneWhenIfMatchHasAnotherRevisionNumber() {

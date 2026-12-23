@@ -6,8 +6,8 @@ import java.util.stream.Collectors;
 
 /**
  * The fields of a global variable after a change, as its OpenCelium users give them. The constructor examines them with
- * {@link FieldRules} and {@link AddressRules}, so a value of this type never holds a field that breaks a rule, and an
- * operation that takes it can store it as it is.
+ * {@link FieldRules}, {@link WorkflowLimitRules} and {@link AddressRules}, so a value of this type never holds a field
+ * that breaks a rule, and an operation that takes it can store it as it is.
  *
  * @param name        the name
  * @param value       the value, a JSON value; {@code null} for a JSON {@code null}. For a secret global variable, the
@@ -32,6 +32,7 @@ public record GlobalVariableFields(String name, Object value, String description
 			FieldRules.value(value, secret, errors);
 		}
 		FieldRules.description(description, errors);
+		workflows = WorkflowLimitRules.workflows(workflows, errors);
 		addresses = AddressRules.addresses(addresses, secret, errors);
 		if (!errors.isEmpty()) {
 			throw new IllegalArgumentException("A field of a global variable breaks its rule: "

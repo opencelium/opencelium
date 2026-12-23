@@ -27,14 +27,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-05, GLV-08 (the save with `execute`). **Status:** done
 
 ## Task 7: feat(core): refuse a change that breaks a workflow
-- **Criteria:** GLV-04, GLV-06
-- **Read:** plan: decisions 1, 2, Interfaces and contracts, Risks; architecture: 3.4, decisions 23, 36, 47, 61, 63, 65
-- **Function:** Core refuses the delete, a new name and a new workflow limit of a global variable when a workflow then has an incorrect reference. The field `workflows` limits a global variable to some workflows. Each save of a workflow writes the names of its global variables, so an older workflow needs 1 new save.
-- **Tests:** GlobalVariableInUseTest, WorkflowLimitTest (full application, `core.variables.edit`); WorkflowUseTest (full application, `core.workflow.store`); GlobalVariableRulesTest (unit, `core.workflow.rules`)
-- **Hand test:** 1. Save workflow W with `{#global.limit}`. 2. Delete `limit`; expect 409 with W in the response. 3. Set `workflows` to the workflow key of W; expect 200. 4. Save another workflow with `{#global.limit}`; expect 400. 5. Delete W, then delete `limit`; expect 204 each time.
-- **Size:** approximately 500 lines
-- **Depends on:** task 6; task 6 of workflows, for the delete of a workflow
-- **Status:** in work
+- **Criteria:** GLV-04, GLV-06. **Status:** done
 
 ## Task 8: feat(core): use a secret global variable in the header of a request node
 - **Criteria:** GLV-07

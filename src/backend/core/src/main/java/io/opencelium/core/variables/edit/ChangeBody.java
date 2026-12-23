@@ -11,6 +11,7 @@ import io.opencelium.core.variables.shared.FieldProblem;
 import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.GlobalVariableView;
+import io.opencelium.core.variables.shared.WorkflowLimitRules;
 
 /**
  * The body of a change of a global variable: 1 field or more of the fields of a make. A field that the body does not
@@ -27,9 +28,10 @@ record ChangeBody(GlobalVariableBody body) {
 	/**
 	 * Examines the body against the rules of the fields, and puts the fields of the body into the fields of the global
 	 * variable before the change. The rules are those of a make, so a JSON {@code null} for the name is a missing name,
-	 * because the name has no default, and for the description it removes the description. The field {@code secret}
-	 * selects the rules of the value and of the addresses, so an incorrect {@code secret} leaves these 2 fields without an
-	 * examination.
+	 * because the name has no default, and for the description and the workflow limit it removes them. The field
+	 * {@code secret} selects the rules of the value and of the addresses, so an incorrect {@code secret} leaves these 2
+	 * fields without an examination. The examination reads no workflow, so the access to the workflow keys is not a part
+	 * of it.
 	 *
 	 * @param current the read form of the global variable before the change
 	 * @return the fields of the global variable after the change, or each field of the body that breaks a rule: first
@@ -42,12 +44,15 @@ record ChangeBody(GlobalVariableBody body) {
 				: current.name();
 		String description = fields.containsKey(FieldRules.DESCRIPTION)
 				? FieldRules.description(fields.get(FieldRules.DESCRIPTION), errors) : current.description();
+		List<String> workflows = fields.containsKey(FieldRules.WORKFLOWS)
+				? WorkflowLimitRules.workflows(fields.get(FieldRules.WORKFLOWS), errors) : current.workflows();
 		Optional<Boolean> secret = fields.containsKey(FieldRules.SECRET)
 				? FieldRules.secret(fields.get(FieldRules.SECRET), errors) : Optional.of(current.secret());
 		List<String> addresses = secret.map(isSecret -> addressesAfter(current, isSecret, errors)).orElse(null);
 		Object value = secret.map(isSecret -> valueAfter(current, isSecret, addresses, errors)).orElse(null);
 		FieldRules.unknownFields(fields.keySet(), errors);
-		return errors.isEmpty() ? new Examined.Accepted(name, value, description, null, secret.orElseThrow(), addresses)
+		return errors.isEmpty()
+				? new Examined.Accepted(name, value, description, workflows, secret.orElseThrow(), addresses)
 				: new Examined.Refused(errors);
 	}
 

@@ -30,6 +30,9 @@ import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
 import io.opencelium.core.variables.shared.GlobalVariableFields;
 import io.opencelium.core.variables.shared.GlobalVariableView;
+import io.opencelium.core.variables.use.GlobalVariableUse;
+import io.opencelium.core.variables.use.UsingWorkflows;
+import io.opencelium.core.variables.use.WorkflowKeyAccess;
 
 /**
  * The global variables of a tenant: the make, the read, the change and the delete of 1 global variable, and the list.
@@ -59,6 +62,12 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
  * request lowers or removes at the same time never lets one of them pass. The write of a change also examines the
  * revision number that its caller read, so that of 2 changes of the same revision only 1 stays, and the unique index
  * decides if the new name is in use.
+ * <p>
+ * A make with a workflow limit asks {@link WorkflowKeyAccess} for the access of its owner to each workflow of the limit,
+ * before it writes a secret. A delete asks {@link GlobalVariableUse} for the workflows that use the global variable, after
+ * the examination of the access level, and it deletes nothing while there is one. A save of a workflow at the same time
+ * as the delete can keep a reference to the deleted global variable, and the next read of the workflow gives a warning
+ * for it.
  * <p>
  * The service is also the {@link SharedResource} of the global variables: the share service reads and replaces the owner
  * and the stored ACL entries through it, and each of the 2 operations asks the access control for the access level
@@ -99,15 +108,21 @@ public class GlobalVariableService implements SharedResource {
 
 	private final ResourceAccess access;
 
+	private final GlobalVariableUse use;
+
+	private final WorkflowKeyAccess workflowAccess;
+
 	private final JsonMapper json;
 
 	/** @param json the JSON writer of the responses, so that a list gives a value in the same form as a read */
 	GlobalVariableService(GlobalVariableRepository variables, GlobalVariableSecrets secrets, UsernameLookup users,
-			ResourceAccess access, JsonMapper json) {
+			ResourceAccess access, GlobalVariableUse use, WorkflowKeyAccess workflowAccess, JsonMapper json) {
 		this.variables = variables;
 		this.secrets = secrets;
 		this.users = users;
 		this.access = access;
+		this.use = use;
+		this.workflowAccess = workflowAccess;
 		this.json = json;
 	}
 
@@ -129,12 +144,15 @@ public class GlobalVariableService implements SharedResource {
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
+		if (fields.workflows() != null && !workflowAccess.keysWithoutAccess(owner, fields.workflows()).isEmpty()) {
+			return new MakeResult.UnknownWorkflow();
+		}
 		String key = newKey();
 		String secretId = fields.secret() ? secrets.keep(owner.tenantId(), (String) fields.value()) : null;
 		GlobalVariableDocument variable = new GlobalVariableDocument(key, owner.tenantId().value(), owner.userId(),
 				fields.name(), GlobalVariableDocument.nameKeyOf(fields.name()),
-				fields.secret() ? null : fields.value(), secretId, fields.addresses(), fields.description(), List.of(),
-				FIRST_REVISION);
+				fields.secret() ? null : fields.value(), secretId, fields.addresses(), fields.description(),
+				fields.workflows(), List.of(), FIRST_REVISION);
 		boolean kept = false;
 		try {
 			variables.insert(variable);
@@ -181,8 +199,8 @@ public class GlobalVariableService implements SharedResource {
 	}
 
 	/**
-	 * Changes the name, the value, the description, {@code secret} and the addresses of the global variable, and nothing
-	 * else of it, in 1 conditional update: only when the access level of the sender on it contains
+	 * Changes the name, the value, the description, the workflow limit, {@code secret} and the addresses of the global
+	 * variable, and nothing else of it, in 1 conditional update: only when the access level of the sender on it contains
 	 * {@link AccessLevel#EDIT} and the stored revision number is the given one. The global variable gets the next
 	 * revision number. When the update matches nothing, the service reads the global variable again, so that the result
 	 * tells a global variable that is gone or no longer open to the sender from one with another revision number.
@@ -194,7 +212,8 @@ public class GlobalVariableService implements SharedResource {
 	 * @param key      the global variable key
 	 * @param revision the revision number that the caller read
 	 * @param fields   the fields after the change, which the caller examined against the global variable with the revision
-	 *                 number; they keep the stored secret only when the global variable is secret already
+	 *                 number, also for the workflows that use it; they keep the stored secret only when the global variable
+	 *                 is secret already
 	 * @return what the update did; core keeps nothing for each result other than {@link UpdateResult.Updated}
 	 * @throws ResourceAccessDeniedException without a key when the update matched nothing and the access level of the
 	 *                                       sender is below {@link AccessLevel#EDIT} now
@@ -252,47 +271,53 @@ public class GlobalVariableService implements SharedResource {
 	}
 
 	/**
-	 * Deletes 1 global variable of the current tenant, and then its secret. The sender needs the access level
-	 * {@link AccessLevel#DELETE} on it. When the delete of the database matches nothing, the service reads the global
-	 * variable with the access condition, to tell a global variable that is gone or not open to the sender from an access
-	 * level that is too low.
+	 * Deletes 1 global variable of the current tenant that no workflow uses, and then its secret. The sender needs the
+	 * access level {@link AccessLevel#DELETE} on it. The access comes before the use, so that a sender who cannot delete
+	 * the global variable does not learn that a workflow uses it.
 	 *
 	 * @param sender the OpenCelium user who deletes
 	 * @param key    the global variable key
-	 * @return {@code true} when the global variable is deleted; {@code false} when no global variable of the current
-	 *         tenant has the key and when the sender has no access level on it, so that the caller cannot tell the 2
-	 *         cases apart
+	 * @return what the delete did; the service deletes nothing for each result other than {@link DeleteResult.Deleted}
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender is below
 	 *                                       {@link AccessLevel#DELETE}; the service deletes nothing
 	 */
-	public boolean delete(UserPrincipal sender, String key) {
-		Optional<GlobalVariableDocument> deleted = variables.deleteWithAccessByKey(sender.userId(), key);
-		if (deleted.isPresent()) {
-			secrets.delete(sender.tenantId(), key, deleted.get().secretId());
-			return true;
+	public DeleteResult delete(UserPrincipal sender, String key) {
+		Optional<String> name = variables.findNameForDelete(sender.userId(), key);
+		if (name.isPresent()) {
+			UsingWorkflows using = use.workflowsUsing(sender, name.get(), List.of());
+			if (!using.isEmpty()) {
+				return new DeleteResult.InUse(using);
+			}
+			Optional<GlobalVariableDocument> deleted = variables.deleteWithAccessByKey(sender.userId(), key);
+			if (deleted.isPresent()) {
+				secrets.delete(sender.tenantId(), key, deleted.get().secretId());
+				return new DeleteResult.Deleted();
+			}
 		}
 		// Throws when the access level of the sender on the global variable is below delete.
 		variables.findWithAccessByKey(sender.userId(), key)
 			.ifPresent(stored -> access.require(sender.userId(), ruleOf(stored), AccessLevel.DELETE));
-		return false;
+		return new DeleteResult.NotFound();
 	}
 
 	/**
 	 * Reads the global variables of the current tenant with these names, of each owner, for the check of a workflow of an
 	 * OpenCelium user. The read is 1 query for all names, and it decrypts no secret. A name is case-sensitive.
 	 *
-	 * @param user       the OpenCelium user whose access level counts
-	 * @param names      the names in the workflow
-	 * @param withValues {@code true} when the caller needs the values; without them, the values stay in the database
+	 * @param user        the OpenCelium user whose access level counts
+	 * @param workflowKey the key of the workflow, for the workflow limits; {@code null} for a workflow that has no key yet
+	 * @param names       the names in the workflow
+	 * @param withValues  {@code true} when the caller needs the values; without them, the values stay in the database
 	 * @return the global variables with these names; a name that no global variable of the current tenant has gives
 	 *         nothing
 	 * @throws IllegalStateException when a stored ACL entry or a stored value of 1 of these global variables is
 	 *                               unreadable
 	 */
-	public List<GlobalVariableForCheck> findForCheck(UserPrincipal user, Set<String> names, boolean withValues) {
+	public List<GlobalVariableForCheck> findForCheck(UserPrincipal user, String workflowKey, Set<String> names,
+			boolean withValues) {
 		return variables.findSummariesByNames(names, withValues)
 			.stream()
-			.map(stored -> forCheck(stored, canUse(user, stored.rule())))
+			.map(stored -> forCheck(stored, workflowKey, canUse(user, stored.rule())))
 			.toList();
 	}
 
@@ -336,8 +361,8 @@ public class GlobalVariableService implements SharedResource {
 		return access.levelOf(user.userId(), rule).filter(level -> level.contains(AccessLevel.EXECUTE)).isPresent();
 	}
 
-	private static GlobalVariableForCheck forCheck(GlobalVariableSummary stored, boolean usable) {
-		return new GlobalVariableForCheck(stored.name(), usable, stored.secret(),
+	private static GlobalVariableForCheck forCheck(GlobalVariableSummary stored, String workflowKey, boolean usable) {
+		return new GlobalVariableForCheck(stored.name(), usable, usable && stored.permits(workflowKey), stored.secret(),
 				usable ? StoredJson.fromStored(stored.storedValue()) : null);
 	}
 
@@ -361,8 +386,8 @@ public class GlobalVariableService implements SharedResource {
 			.sorted(Comparator.comparing(GlobalVariableDocument::nameKey))
 			.flatMap(stored -> access.levelOf(reader.userId(), ruleOf(stored))
 				.map(level -> new GlobalVariableListItem(stored.id(), stored.name(), listedValueOf(stored),
-						stored.description(), stored.hasSecret(), stored.addresses(), usernames.get(stored.owner()),
-						level))
+						stored.description(), stored.workflows(), stored.hasSecret(), stored.addresses(),
+						usernames.get(stored.owner()), level))
 				.stream())
 			.toList();
 	}
@@ -384,7 +409,8 @@ public class GlobalVariableService implements SharedResource {
 
 	private static GlobalVariableView viewOf(GlobalVariableDocument stored, String username, AccessLevel level) {
 		return new GlobalVariableView(stored.id(), stored.name(), shownValueOf(stored.hasSecret(), stored.value()),
-				stored.description(), null, stored.hasSecret(), stored.addresses(), username, level, stored.revision());
+				stored.description(), stored.workflows(), stored.hasSecret(), stored.addresses(), username, level,
+				stored.revision());
 	}
 
 	/** @return the value as each response shows it: the mask for a secret */

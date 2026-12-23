@@ -1,9 +1,12 @@
 package io.opencelium.core.workflow.store;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
@@ -17,6 +20,7 @@ import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.core.variables.use.UsingWorkflow;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 
@@ -26,9 +30,13 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * workflow carries the access condition of the access control, so the nodes of a workflow without access for the
  * OpenCelium user never leave the database.
  * <p>
- * Only the read of 1 workflow gives its draft. The lists, the read of the access and the revision number, and the reads
- * of the move name the few fields that they need, and the replace and the delete give no document. Thus a draft of some
- * megabytes stays in the database, and a damaged draft stops none of these operations.
+ * Only the read of 1 workflow gives its draft. The lists, the read of the access and the revision number, the reads of
+ * the move and the reads for the global variables name the few fields that they need, and the replace and the delete give
+ * no document. Thus a draft of some megabytes stays in the database, and a damaged draft stops none of these operations.
+ * <p>
+ * The reads for the global variables carry the access condition for the access level {@code admin}, the one of a read of a
+ * workflow, or its opposite. So they give no key and no name of a workflow that the OpenCelium user cannot read, but only
+ * the number of these workflows.
  * <p>
  * The replace and the delete carry the access condition for the access level {@code admin}, so a workflow whose access
  * changed after the examination of the caller stays as it is. The replace also carries the revision number that the
@@ -101,11 +109,12 @@ class WorkflowRepository implements MovableResources {
 	}
 
 	/**
-	 * Replaces the name, the name key, the description, the draft and the revision number of the stored workflow, in 1
-	 * conditional update: only when the user has the access level {@link AccessLevel#ADMIN} on it and its stored revision
-	 * number is the given one. A description or a layout that is {@code null} is removed, as a make stores no field for
-	 * it. The owner and the ACL entries stay as the database has them. The unique index of the owner refuses the name key
-	 * of another workflow, so a name in use needs no read before the write.
+	 * Replaces the name, the name key, the description, the draft, the names of its global variables and the revision
+	 * number of the stored workflow, in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#ADMIN} on it and its stored revision number is the given one. So the nodes and the names of their
+	 * global variables always agree. A description or a layout that is {@code null} is removed, as a make stores no field
+	 * for it. The owner and the ACL entries stay as the database has them. The unique index of the owner refuses the name
+	 * key of another workflow, so a name in use needs no read before the write.
 	 *
 	 * @param userId   the ID of the OpenCelium user who changes
 	 * @param revision the revision number that the caller read
@@ -121,6 +130,7 @@ class WorkflowRepository implements MovableResources {
 			.set(WorkflowDocument.NAME_KEY, changed.nameKey())
 			.set(WorkflowDocument.NODES, asPlainMap(changed.nodes()))
 			.set(WorkflowDocument.ORDER, changed.order())
+			.set(WorkflowDocument.GLOBAL_VARIABLES, changed.globalVariables())
 			.set(WorkflowDocument.REVISION, changed.revision());
 		setOrRemove(change, WorkflowDocument.DESCRIPTION, changed.description());
 		setOrRemove(change, WorkflowDocument.LAYOUT, asPlainMap(changed.layout()));
@@ -185,6 +195,62 @@ class WorkflowRepository implements MovableResources {
 			.stream()
 			.map(WorkflowSummary::of)
 			.toList();
+	}
+
+	/**
+	 * Reads only the workflow key and the workflow name of the workflows that name a global variable and that the user can
+	 * read. The index of the tenant and the names of the global variables serves the read.
+	 *
+	 * @param userId         the ID of the OpenCelium user
+	 * @param globalVariable the name of the global variable; the comparison is case-sensitive
+	 * @param withoutKeys    the keys of the workflows to leave out; empty to leave out none
+	 * @return each such workflow on which the user has the access level {@link AccessLevel#ADMIN}, in no fixed order
+	 */
+	List<UsingWorkflow> findReadableUsing(String userId, String globalVariable, Collection<String> withoutKeys) {
+		return documents
+			.findFields(WorkflowDocument.class,
+					new Criteria().andOperator(using(globalVariable, withoutKeys),
+							access.accessCondition(userId, AccessLevel.ADMIN)),
+					Sort.unsorted(), WorkflowDocument.NAME)
+			.stream()
+			.map(fields -> new UsingWorkflow(fields.getString(WorkflowDocument.ID),
+					fields.getString(WorkflowDocument.NAME)))
+			.toList();
+	}
+
+	/**
+	 * Counts the workflows that {@link #findReadableUsing} leaves out because the user cannot read them. The condition is
+	 * the opposite of its access condition, so the 2 results never count 1 workflow 2 times.
+	 */
+	long countNotReadableUsing(String userId, String globalVariable, Collection<String> withoutKeys) {
+		return documents.count(WorkflowDocument.class, new Criteria().andOperator(using(globalVariable, withoutKeys),
+				new Criteria().norOperator(access.accessCondition(userId, AccessLevel.ADMIN))));
+	}
+
+	private static Criteria using(String globalVariable, Collection<String> withoutKeys) {
+		return where(WorkflowDocument.GLOBAL_VARIABLES).is(globalVariable).and(WorkflowDocument.ID).nin(withoutKeys);
+	}
+
+	/**
+	 * Reads only the workflow keys of the list on which the user has the access level {@link AccessLevel#ADMIN}. The
+	 * database examines the access level, so each other field stays there.
+	 *
+	 * @param userId the ID of the OpenCelium user
+	 * @param keys   the workflow keys to look for
+	 * @return the keys of the list whose workflow the user can read; empty when there is none
+	 */
+	Set<String> findReadableKeysIn(String userId, Collection<String> keys) {
+		if (keys.isEmpty()) {
+			return Set.of();
+		}
+		return documents
+			.findFields(WorkflowDocument.class,
+					new Criteria().andOperator(where(WorkflowDocument.ID).in(keys),
+							access.accessCondition(userId, AccessLevel.ADMIN)),
+					Sort.unsorted(), WorkflowDocument.ID)
+			.stream()
+			.map(fields -> fields.getString(WorkflowDocument.ID))
+			.collect(Collectors.toUnmodifiableSet());
 	}
 
 	@Override

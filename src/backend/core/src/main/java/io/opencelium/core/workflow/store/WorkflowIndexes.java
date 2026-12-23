@@ -9,15 +9,18 @@ import org.springframework.stereotype.Component;
 import io.opencelium.core.tenant.TenantDocument;
 
 /**
- * Creates the index of the workflows collection at startup; Spring Data's automatic index creation is off. The workflow
- * names of 1 owner are unique in a tenant, not case-sensitive: the index holds the tenant, the owner and the name key,
- * so the database refuses a second workflow with the name of a workflow of the owner, also when 2 makes of the same
- * name run at the same time.
+ * Creates the indexes of the workflows collection at startup; Spring Data's automatic index creation is off. The workflow
+ * names of 1 owner are unique in a tenant, not case-sensitive: the first index holds the tenant, the owner and the name
+ * key, so the database refuses a second workflow with the name of a workflow of the owner, also when 2 makes of the same
+ * name run at the same time. The second index holds the tenant and the names of the global variables that the nodes name,
+ * and it is not unique, so that the search for the workflows that use a global variable reads no other workflow.
  */
 @Component
 class WorkflowIndexes implements InitializingBean {
 
 	static final String TENANT_OWNER_NAME_KEY = "tenantId_owner_nameKey_unique";
+
+	static final String TENANT_GLOBAL_VARIABLES = "tenantId_globalVariables";
 
 	private final MongoTemplate mongo;
 
@@ -33,6 +36,10 @@ class WorkflowIndexes implements InitializingBean {
 				.on(WorkflowDocument.NAME_KEY, Sort.Direction.ASC)
 				.unique()
 				.named(TENANT_OWNER_NAME_KEY));
+		mongo.indexOps(WorkflowDocument.class)
+			.createIndex(new Index().on(TenantDocument.TENANT_ID, Sort.Direction.ASC)
+				.on(WorkflowDocument.GLOBAL_VARIABLES, Sort.Direction.ASC)
+				.named(TENANT_GLOBAL_VARIABLES));
 	}
 
 }
