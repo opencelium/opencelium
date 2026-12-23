@@ -73,7 +73,7 @@ The rule of the spec applies when the sender is not the owner, and the order or 
 
 **The tenant admin** is another OpenCelium user too, but has `admin` on each connector and each global variable. Thus only an unknown connector or an unknown global variable refuses its change.
 
-**The stored sender at a change.** The access control gets 1 more operation for decision 4 of this plan. A deleted sender gets 401. A tenant admin of the session JWT that the stored sender does not confirm gets 403, also with an ACL entry. Core asks at the first check and again directly before the write (decision 67). The check endpoint keeps nothing, so it does not ask. No other feature gets a new contract for this.
+**The stored sender at a change.** The access control gets 1 more operation for decision 4 of this plan. A deleted sender gets 401. A tenant admin of the session JWT that the stored sender does not confirm gets 403, also with an ACL entry. The owner only must not be deleted. Core asks at the first check and again directly before the write (decision 67). The check endpoint keeps nothing, so it does not ask. No other feature gets a new contract for this.
 
 **The conditional write of a change** has 1 more condition: the owner of the examination. Without a match, the sender gets 412 when the access level is still sufficient (decision 70).
 

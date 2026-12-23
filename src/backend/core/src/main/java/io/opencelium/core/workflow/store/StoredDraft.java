@@ -49,7 +49,7 @@ record StoredDraft(Document nodes, List<Document> order, Document layout) {
 	Map<String, Object> toDraft() {
 		Map<String, Object> draft = new LinkedHashMap<>();
 		draft.put(WorkflowRules.NODES, StoredJson.fromStored(nodes));
-		draft.put(WorkflowRules.ORDER, StoredJson.fromStored(order));
+		draft.put(WorkflowRules.ORDER, toOrder());
 		if (layout != null) {
 			draft.put(WorkflowRules.LAYOUT, StoredJson.fromStored(layout));
 		}
@@ -64,6 +64,11 @@ record StoredDraft(Document nodes, List<Document> order, Document layout) {
 		Map<String, Object> byAlias = new LinkedHashMap<>();
 		nodes.forEach((alias, node) -> byAlias.put(alias, StoredJson.fromStored(node)));
 		return byAlias;
+	}
+
+	/** @return only the entries of the order, with the keys and the values that {@link #toDraft} gives */
+	List<?> toOrder() {
+		return (List<?>) StoredJson.fromStored(order);
 	}
 
 	/**

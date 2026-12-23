@@ -19,6 +19,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -28,6 +30,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.core.authz.Roles;
 import io.opencelium.core.connector.nodes.UsableConnectors;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
@@ -37,13 +40,18 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StoredWorkflows;
+import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.user.store.UserDocument;
 
+import static io.opencelium.core.testsupport.StoredGlobalVariables.everyoneEntry;
+import static io.opencelium.core.testsupport.StoredGlobalVariables.userEntry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * A change of a workflow at the same time as another write. The write of the change examines the revision number, the
@@ -55,6 +63,12 @@ import static org.mockito.BDDMockito.willAnswer;
  * {@code workflow-name-in-use}.</li>
  * <li>A change of a workflow that another write deletes, or gives to a new owner, gets 404 and
  * {@code workflow-not-found}. A move keeps the revision number, so only the access refuses this change.</li>
+ * <li>A sender who is not the owner needs the access level {@code edit} also at the write: a lower access level gives 403
+ * and {@code access-denied}, and a removed ACL entry gives 404. When the sender keeps {@code edit} and the workflow has a
+ * new owner, the change gets 412 and {@code revision-mismatch}, although the revision number is the same: core examined the
+ * workflow for the old owner.</li>
+ * <li>Core also reads such a sender from the database again: a tenant admin that is locked or loses the role {@code ADMIN}
+ * gets 403, and a deleted sender gets 401. The owner gets 401 too when its delete starts before the write.</li>
  * </ul>
  * Some tests make the other write without a timing race: core asks the connector feature for the usable connectors
  * after it examined the access and the revision number of the request, and before the write. A spy on this question
@@ -204,6 +218,115 @@ class WorkflowChangeRaceIntegrationTest {
 		assertThat(StoredWorkflows.workflow(mongo, key)).as("the workflow of the new owner").isEqualTo(moved);
 	}
 
+	/** The ACL entries of the other write are the only new value in the stored workflow. */
+	@Test
+	void changeGivesAccessDeniedAndKeepsNothingWhenTheEntryOfTheSenderIsLoweredBeforeTheWrite() {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		ObjectNode workflow = anOperationOf(owner);
+		String key = make(owner, workflow);
+		setEntries(key, List.of(userEntry(editor, "edit")));
+		List<Document> lowered = List.of(userEntry(editor, "view"));
+		Document expected = new Document(StoredWorkflows.workflow(mongo, key)).append("acl", lowered);
+		AtomicBoolean otherWrite = beforeTheWrite(() -> setEntries(key, lowered));
+
+		MvcTestResult change = change(editor, key, workflow.put("name", "Sync orders"));
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		LoginRequests.assertProblem(change, HttpStatus.FORBIDDEN, "access-denied");
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(expected);
+	}
+
+	@Test
+	void changeGivesWorkflowNotFoundAndKeepsNothingWhenTheEntryOfTheSenderIsRemovedBeforeTheWrite() {
+		LoggedInUser owner = aMember();
+		LoggedInUser editor = aMember();
+		ObjectNode workflow = anOperationOf(owner);
+		String key = make(owner, workflow);
+		setEntries(key, List.of(userEntry(editor, "edit")));
+		Document expected = new Document(StoredWorkflows.workflow(mongo, key)).append("acl", List.of());
+		AtomicBoolean otherWrite = beforeTheWrite(() -> setEntries(key, List.of()));
+
+		MvcTestResult change = change(editor, key, workflow.put("name", "Sync orders"));
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		LoginRequests.assertProblem(change, HttpStatus.NOT_FOUND, "workflow-not-found");
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(expected);
+	}
+
+	/**
+	 * The ACL entry for all OpenCelium users gives each sender {@code edit} before and after the move, and the move changes
+	 * only the owner. The old owner gets no other result: core examined its change with the rules for the owner.
+	 */
+	@ParameterizedTest(name = "the sender is the old owner: {0}")
+	@ValueSource(booleans = { true, false })
+	void changeGivesRevisionMismatchAndKeepsNothingWhenTheWorkflowGetsANewOwnerBeforeTheWriteAndTheEntryIsEdit(
+			boolean sentByTheOldOwner) {
+		LoggedInUser oldOwner = aMember();
+		LoggedInUser newOwner = aMember();
+		LoggedInUser sender = sentByTheOldOwner ? oldOwner : aMember();
+		ObjectNode workflow = anOperationOf(oldOwner);
+		String key = make(oldOwner, workflow);
+		setEntries(key, List.of(everyoneEntry("edit")));
+		Document moved = new Document(StoredWorkflows.workflow(mongo, key)).append("owner", newOwner.userId());
+		AtomicBoolean otherWrite = beforeTheWrite(
+				() -> StoredWorkflows.setField(mongo, key, "owner", newOwner.userId()));
+
+		MvcTestResult change = change(sender, key, workflow.put("name", "Sync orders"));
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		LoginRequests.assertProblem(change, HttpStatus.PRECONDITION_FAILED, "revision-mismatch");
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the workflow of the new owner").isEqualTo(moved);
+	}
+
+	/** The session JWT of the sender keeps the role {@code ADMIN}, so only the stored sender refuses the write. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{\"locked\": true}", "{\"roles\": [\"MEMBER\"]}" })
+	void changeGivesAccessDeniedAndKeepsNothingWhenTheTenantAdminIsLockedOrLosesItsRoleBeforeTheWrite(
+			String changeOfTheAdmin) {
+		LoggedInUser owner = aMember();
+		LoggedInUser admin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		ObjectNode workflow = anOperationOf(owner);
+		String key = make(owner, workflow);
+		Document before = StoredWorkflows.workflow(mongo, key);
+		AtomicBoolean otherWrite = beforeTheWrite(
+				() -> assertThat(UserRequests.change(mvc, defaultAdmin, admin.userId(), changeOfTheAdmin))
+					.as("the change of the tenant admin")
+					.hasStatusOk());
+
+		MvcTestResult change = change(admin, key, workflow.put("name", "Sync orders"));
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		LoginRequests.assertProblem(change, HttpStatus.FORBIDDEN, "access-denied");
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(before);
+	}
+
+	/** The ACL entry for all OpenCelium users stays after the delete of the sender. */
+	@Test
+	void changeGivesStatus401WithoutABodyAndKeepsNothingWhenTheSenderIsDeletedBeforeTheWriteAndTheEntryIsEdit() {
+		LoggedInUser owner = aMember();
+		LoggedInUser sender = aMember();
+		String defaultAdmin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		ObjectNode workflow = anOperationOf(owner);
+		String key = make(owner, workflow);
+		setEntries(key, List.of(everyoneEntry("edit")));
+		Document before = StoredWorkflows.workflow(mongo, key);
+		AtomicBoolean otherWrite = beforeTheWrite(
+				() -> assertThat(UserRequests.delete(mvc, defaultAdmin, sender.userId())).as("the delete of the sender")
+					.hasStatus(HttpStatus.NO_CONTENT));
+
+		MvcTestResult change = change(sender, key, workflow.put("name", "Sync orders"));
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		assertThat(change).hasStatus(HttpStatus.UNAUTHORIZED)
+			.headers()
+			.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
+					values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
+		assertThat(change).bodyText().isEmpty();
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(before);
+	}
+
 	/**
 	 * Makes the other write 1 time, when core asks for the usable connectors the next time. It runs on another thread,
 	 * so that the login of the change stays as it is.
@@ -268,6 +391,31 @@ class WorkflowChangeRaceIntegrationTest {
 	/** Makes the workflow of the owner, which core must keep, and gives its key. */
 	private String make(LoggedInUser owner, ObjectNode workflow) {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString()));
+	}
+
+	/** The other write is the first write of a delete of the owner, before the move of its workflows. */
+	@Test
+	void changeGivesStatus401WithoutABodyAndKeepsNothingWhenTheOwnerGetsADeleteMarkBeforeTheWrite() {
+		LoggedInUser owner = aMember();
+		ObjectNode workflow = anOperationOf(owner);
+		String key = make(owner, workflow);
+		Document before = StoredWorkflows.workflow(mongo, key);
+		AtomicBoolean otherWrite = beforeTheWrite(
+				() -> assertThat(mongo.updateFirst(new Query(where("_id").is(owner.userId())),
+						new Update().set("deleteMark", "the-sender-of-the-delete"), UserDocument.class)
+					.getModifiedCount()).as("the changed user documents").isEqualTo(1));
+
+		MvcTestResult change = change(owner, key, workflow.put("name", "Sync orders"));
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		assertThat(change).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(change).bodyText().isEmpty();
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(before);
+	}
+
+	/** Replaces the stored ACL entries of the workflow. */
+	private void setEntries(String key, List<Document> entries) {
+		StoredWorkflows.setField(mongo, key, "acl", entries);
 	}
 
 	/** A correct workflow with the name and 1 raw request. */

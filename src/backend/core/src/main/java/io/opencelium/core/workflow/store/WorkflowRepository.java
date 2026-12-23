@@ -38,9 +38,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * workflow, or its opposite. So they give no key and no name of a workflow that the OpenCelium user cannot read, but only
  * the number of these workflows.
  * <p>
- * The replace and the delete carry the access condition for the access level {@code admin}, so a workflow whose access
- * changed after the examination of the caller stays as it is. The replace also carries the revision number that the
- * caller read, so of 2 changes of the same revision number only 1 matches.
+ * The replace carries the access condition for the access level {@code edit}, and the delete the one for the access level
+ * {@code delete}, so a workflow whose access changed after the examination of the caller stays as it is. The replace also
+ * carries the revision number that the caller read, so of 2 changes of the same revision number only 1 matches. A move to
+ * a new owner keeps the revision number, so the replace carries the owner too: the rules for a change depend on it.
  * <p>
  * The move of the workflows of a deleted OpenCelium user to a new owner and the removal of the ACL entries for that
  * OpenCelium user have no condition of the access control: only the delete of an OpenCelium user calls them, and its
@@ -111,17 +112,19 @@ class WorkflowRepository implements MovableResources {
 	/**
 	 * Replaces the name, the name key, the description, the draft, the names of its global variables and the revision
 	 * number of the stored workflow, in 1 conditional update: only when the user has the access level
-	 * {@link AccessLevel#ADMIN} on it and its stored revision number is the given one. So the nodes and the names of their
-	 * global variables always agree. A description or a layout that is {@code null} is removed, as a make stores no field
-	 * for it. The owner and the ACL entries stay as the database has them. The unique index of the owner refuses the name
-	 * key of another workflow, so a name in use needs no read before the write.
+	 * {@link AccessLevel#EDIT} on it, its stored revision number is the given one, and its owner is the owner of the changed
+	 * workflow. So the nodes and the names of their global variables always agree. A description or a layout that is
+	 * {@code null} is removed, as a make stores no field for it. The owner and the ACL entries stay as the database has
+	 * them. The unique index of the owner refuses the name key of another workflow, so a name in use needs no read before
+	 * the write.
 	 *
 	 * @param userId   the ID of the OpenCelium user who changes
 	 * @param revision the revision number that the caller read
-	 * @param changed  the workflow after the change, with the key of the stored workflow and the next revision number
+	 * @param changed  the workflow after the change, with the key and the owner of the stored workflow that the caller
+	 *                 examined, and the next revision number
 	 * @return {@code true} when this call replaced the workflow; {@code false} when no workflow of the current tenant has
-	 *         the key any more, the user does not have the access level {@code admin} on it, or its stored revision number
-	 *         is not the given one
+	 *         the key any more, the access level of the user on it is below {@code edit}, its stored revision number is not
+	 *         the given one, or it has another owner
 	 * @throws org.springframework.dao.DuplicateKeyException when the workflow matches the condition and its owner has
 	 *                                                       another workflow with the name key
 	 */
@@ -136,7 +139,8 @@ class WorkflowRepository implements MovableResources {
 		setOrRemove(change, WorkflowDocument.LAYOUT, asPlainMap(changed.layout()));
 		return documents.update(WorkflowDocument.class,
 				new Criteria().andOperator(where(WorkflowDocument.ID).is(changed.id()),
-						access.accessCondition(userId, AccessLevel.ADMIN), where(WorkflowDocument.REVISION).is(revision)),
+						access.accessCondition(userId, AccessLevel.EDIT), where(WorkflowDocument.OWNER).is(changed.owner()),
+						where(WorkflowDocument.REVISION).is(revision)),
 				change) > 0;
 	}
 
@@ -160,16 +164,16 @@ class WorkflowRepository implements MovableResources {
 	}
 
 	/**
-	 * Deletes the workflow, only when the user has the access level {@link AccessLevel#ADMIN} on it.
+	 * Deletes the workflow, only when the user has the access level {@link AccessLevel#DELETE} on it.
 	 *
 	 * @param userId the ID of the OpenCelium user who deletes
 	 * @param key    the workflow key
 	 * @return {@code true} when this call deleted the workflow; {@code false} when no workflow of the current tenant has
-	 *         the key any more or the user does not have the access level {@code admin} on it
+	 *         the key any more or the access level of the user on it is below {@code delete}
 	 */
 	boolean deleteWithAccessByKey(String userId, String key) {
 		return documents.delete(WorkflowDocument.class, new Criteria().andOperator(where(WorkflowDocument.ID).is(key),
-				access.accessCondition(userId, AccessLevel.ADMIN))) > 0;
+				access.accessCondition(userId, AccessLevel.DELETE))) > 0;
 	}
 
 	/**

@@ -47,12 +47,12 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the workflow, and its owner can use the workflow name again. The other workflows stay as they are. A delete examines
  * no header {@code If-Match}. A session JWT is sufficient, also without a role.
  * <p>
- * Each other OpenCelium user gets the status code 404 and {@code workflow-not-found}, the same response as for a
- * workflow key that no workflow has. A workflow of another tenant also gets 404, also for its owner and for the tenant
- * admin. A tenant admin that was deleted after its login gets the status code 401, because a delete needs the access
- * level admin, and the rule for it reads the stored sender. Core deletes nothing in these cases. The default admin of
- * the setup is a tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}, if a test does not
- * give another role.
+ * Each other OpenCelium user without an access level gets the status code 404 and {@code workflow-not-found}, the same
+ * response as for a workflow key that no workflow has. A workflow of another tenant also gets 404, also for its owner and
+ * for the tenant admin. Core deletes nothing in these cases. A delete does not read the stored sender, so a tenant admin
+ * that was deleted after its login can delete a workflow until its session JWT expires. The default admin of the setup is
+ * a tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}, if a test does not give another
+ * role.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -212,21 +212,17 @@ class WorkflowDeleteIntegrationTest {
 
 	/** The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires. */
 	@Test
-	void deleteGivesStatus401WithoutABodyAndDeletesNothingWhenTheTenantAdminWasDeletedAfterItsLogin() {
-		String key = make(aMember(), "Sync tickets");
-		Document before = StoredWorkflows.workflow(mongo, key);
+	void deleteGivesNoContentAndTheWorkflowIsGoneWhenTheTenantAdminWasDeletedAfterItsLogin() {
+		LoggedInUser owner = aMember();
+		String key = make(owner, "Sync tickets");
 		LoggedInUser admin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
 		DeleteResult deleted = mongo.remove(new Query(where("_id").is(admin.userId())), UserDocument.class);
 		assertThat(deleted.getDeletedCount()).as("the deleted user documents").isEqualTo(1);
 
 		MvcTestResult delete = WorkflowRequests.delete(mvc, admin.sessionJwt(), key);
 
-		assertThat(delete).hasStatus(HttpStatus.UNAUTHORIZED)
-			.headers()
-			.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
-					values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
-		assertThat(delete).bodyText().isEmpty();
-		assertThat(StoredWorkflows.workflow(mongo, key)).as("the workflow after the refused delete").isEqualTo(before);
+		assertThat(delete).as("the delete of the deleted tenant admin").hasStatus(HttpStatus.NO_CONTENT);
+		assertGone(owner, key);
 	}
 
 	/**

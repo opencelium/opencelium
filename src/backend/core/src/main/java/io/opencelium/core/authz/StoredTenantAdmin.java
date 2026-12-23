@@ -8,11 +8,11 @@ import io.opencelium.core.config.DeploymentMode;
 
 /**
  * The permission rule "tenant admin" with the stored sender, for the management of the OpenCelium users of a tenant,
- * for the tenant settings and for the ACL entries of a resource ({@link ResourceAccess}). The session JWT of the
- * request must have the role {@code ADMIN}, the condition of the rule {@link TenantAdmin}, and the database of the
- * current tenant must still hold the sender as an admin that is not locked ({@link StoredAdmin} examines the 2
- * conditions). Thus a delete, a lock and a removed role {@code ADMIN} apply to these requests at once, before the next
- * refresh. In the cloud mode nobody passes the rule, and the rule reads nothing.
+ * for the tenant settings, and for the ACL entries of a resource and a change that needs a confirmed sender
+ * ({@link ResourceAccess}). The session JWT of the request must have the role {@code ADMIN}, the condition of the rule
+ * {@link TenantAdmin}, and the database of the current tenant must still hold the sender as an admin that is not locked
+ * ({@link StoredAdmin} examines the 2 conditions). Thus a delete, a lock and a removed role {@code ADMIN} apply to these
+ * requests at once, before the next refresh. In the cloud mode nobody passes the rule, and the rule reads nothing.
  */
 public final class StoredTenantAdmin {
 

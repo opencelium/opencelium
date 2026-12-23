@@ -20,11 +20,12 @@ import io.opencelium.core.workflow.store.WorkflowForChange;
 import io.opencelium.core.workflow.store.WorkflowService;
 
 /**
- * The change of a full workflow or of some of its parts, by its owner or by the tenant admin. The 2 changes have the same
- * steps, and the first failure of a step is the result:
+ * The change of a full workflow or of some of its parts, by an OpenCelium user with the access level edit. The 2 changes
+ * have the same steps, and the first failure of a step is the result:
  * <ol>
  * <li>The workflow key and the access of the sender. A key that no workflow has and a workflow without access for the
- * sender give the same result.</li>
+ * sender give the same result. The access control refuses an access level that is too low, a sender that was deleted after
+ * its login, and a sender who is not the owner and whose role {@code ADMIN} the database does not confirm.</li>
  * <li>The revision number of the request against the stored one: no revision number, a header that is no strong entity
  * tag of a revision number, or another revision number.</li>
  * <li>The media type of the body, its size and its JSON form. The service reads the body only after the first 2 steps,
@@ -33,10 +34,10 @@ import io.opencelium.core.workflow.store.WorkflowService;
  * the changed workflow as a JSON text. The service reads the workflow after the body, and it examines the access and the
  * revision number of this read before the first operation, so an operation that fails never hides a change of another
  * HTTP client. The size comes before the rules, so that they examine no workflow that is larger than a body can be.</li>
- * <li>The replace of {@link WorkflowService}: the rules of a workflow with the comparison of its nodes with the stored
- * ones, the size of the workflow in the database, and the conditional write. An HTTP client can hold back its body, so
- * the replace examines the access and the revision number again, before the rules and in the write. The write also finds
- * a workflow name in use.</li>
+ * <li>The replace of {@link WorkflowService}: the rules of a workflow with the comparison of its nodes and its order with
+ * the stored ones, the size of the workflow in the database, and the conditional write. An HTTP client can hold back its
+ * body, so the replace examines the access and the revision number again, before the rules and in the write, and the stored
+ * sender directly before the write. The write also finds a new owner and a workflow name in use.</li>
  * </ol>
  * No text of a result holds a value of the body.
  */

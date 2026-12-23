@@ -41,19 +41,21 @@ import io.opencelium.core.workflow.shared.WorkflowResponse;
 /**
  * The endpoints of the change of a workflow: the change of the full workflow, and the change of some parts with a JSON
  * Patch. Each makes 1 call of {@link WorkflowChangeService}, which holds the order of the checks, and changes the result
- * into a response. A session JWT is sufficient. The request has the header {@code If-Match} with the revision number that
- * the HTTP client read.
+ * into a response. A session JWT is sufficient, without a role, and the OpenCelium user needs the access level
+ * {@code edit} on the workflow. The request has the header {@code If-Match} with the revision number that the HTTP client
+ * read.
  * <p>
  * An OpenCelium user without access to the workflow gets the same response as for a key that no workflow has. The
- * security filter chain answers a sender that was deleted after its login and an access level that is too low.
+ * security filter chain answers an access level that is too low, a sender that was deleted after its login, and a sender
+ * who is not the owner and whose role {@code ADMIN} the database does not confirm.
  * <p>
  * An unexpected error of the change gets the error {@code change-failed}. The log line and the response name no value of
  * the workflow, because the text of an exception can hold one: the log line holds only the class of the exception. A
  * connection that fails during the read of the body is no error of the change, so the servlet container handles it.
  */
 @RestController
-@Tag(name = "Workflow changes", description = "The change of a workflow by its owner or by the tenant admin, with the"
-		+ " revision number that the HTTP client read.")
+@Tag(name = "Workflow changes", description = "The change of a workflow. It needs the access level edit on the workflow"
+		+ " and the revision number that the HTTP client read.")
 class WorkflowEditController {
 
 	private static final String KEY_PATH = ApiPath.PREFIX + "/workflows/{key}";
@@ -70,6 +72,13 @@ class WorkflowEditController {
 	private static final String READER_REFUSAL_TEXT = " an object in it has the same key 2 times, or it is above a limit of"
 			+ " the JSON reader: 500 levels, a key of 50,000 bytes in UTF-8, a number of 1,000 characters.";
 
+	private static final String DELETED_SENDER_TEXT = " An OpenCelium user who was deleted after its login, also the owner,"
+			+ " gets the answer to a request without a valid token.";
+
+	private static final String ACCESS_DENIED_TEXT = "access-denied: the OpenCelium user has an access level below edit on"
+			+ " the workflow. Or the OpenCelium user is not the owner and its token has the role ADMIN, but the OpenCelium"
+			+ " user is locked or does not have this role any more.";
+
 	private static final String NOT_FOUND_TEXT = "workflow-not-found: no workflow has the key, or the OpenCelium user has no"
 			+ " access to it.";
 
@@ -78,7 +87,8 @@ class WorkflowEditController {
 			+ " permitted.";
 
 	private static final String REVISION_MISMATCH_TEXT = "revision-mismatch: the header If-Match is not the revision number"
-			+ " of the workflow. Another write changed the workflow, or the header is wrong. Read the workflow again.";
+			+ " of the workflow. Another write changed the workflow, or the header is wrong. Or the workflow got a new owner"
+			+ " during the change, which keeps the revision number. Read the workflow again.";
 
 	private static final String TOO_LARGE_FOR_THE_DATABASE_TEXT = " or the workflow is too large for the database. The"
 			+ " database needs more bytes than the JSON text for some values, for example for a long list of small numbers.";
@@ -98,8 +108,8 @@ class WorkflowEditController {
 	}
 
 	/**
-	 * The status codes come in this order: 404 of the access, 428 and 412 of the revision number, 415, 413 and 400 of the
-	 * body, and then 409 of the name.
+	 * The status codes come in this order: 404 and 403 of the access, 401 and 403 of the stored sender, 428 and 412 of the
+	 * revision number, 415, 413 and 400 of the body, and then 409 of the name.
 	 *
 	 * @param ifMatch       the header {@code If-Match}; {@code null} for a request without it
 	 * @param contentType   the media type of the body; {@code null} for a request without it
@@ -111,15 +121,16 @@ class WorkflowEditController {
 	@Operation(summary = "Change a workflow",
 			description = "Replaces the name, the description and the draft of a workflow with those of the body, which has"
 					+ " the form of a make. A description or a layout that the body does not have is removed. The workflow"
-					+ " keeps its key and its owner. Only the owner and the tenant admin have access. Core compares each"
-					+ " node with the stored node of its alias. A node has a change when a field other than its name"
-					+ " differs. The OpenCelium user needs the access level execute on the connector and on the global"
-					+ " variables of each new node and of each changed node, and the workflow limit of each of these global"
-					+ " variables must have the workflow. For a node without a change, a missing access level or a workflow"
-					+ " limit without the workflow gives only a warning. The response is the read form of the changed"
-					+ " workflow, with the next revision number in the header ETag. Core keeps the full change or nothing."
-					+ " A tenant admin that was deleted after its login gets the answer to a request without a valid"
-					+ " token.",
+					+ " keeps its key, its owner and its ACL entries. The OpenCelium user needs the access level edit on the"
+					+ " workflow. Core compares each node with the stored node of its alias. A node has a change when a"
+					+ " field other than its name differs. The OpenCelium user needs the access level execute on the"
+					+ " connector and on the global variables of each new node and of each changed node, and the workflow"
+					+ " limit of each of these global variables must have the workflow. For a node without a change, a"
+					+ " missing access level or a workflow limit without the workflow gives only a warning. But an"
+					+ " OpenCelium user who is not the owner and who changes the order, or adds, changes or removes a node,"
+					+ " needs the access level execute on the connector and on the global variables of each node, also of a"
+					+ " node without a change. The response is the read form of the changed workflow, with the next revision"
+					+ " number in the header ETag. Core keeps the full change or nothing." + DELETED_SENDER_TEXT,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The full workflow after the change, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -133,6 +144,7 @@ class WorkflowEditController {
 			+ " exactly 1 JSON object, or" + READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class })))
+	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT)
 	@ApiResponse(responseCode = "404", description = NOT_FOUND_TEXT)
 	@ApiResponse(responseCode = "409", description = NAME_IN_USE_TEXT)
 	@ApiResponse(responseCode = "412", description = REVISION_MISMATCH_TEXT)
@@ -168,10 +180,9 @@ class WorkflowEditController {
 					+ " /draft/nodes/createCI_1/request/body. The operations use the read form of the workflow, so a"
 					+ " workflow without a description has the description null. Core applies the operations in their order,"
 					+ " each on the result of the one before it. Then it examines the full workflow with the same rules as"
-					+ " a change of the full workflow. Only the owner and the tenant admin have access. The response is the"
-					+ " read form of the changed workflow, with the next revision number in the header ETag. Core keeps the"
-					+ " change of all operations or nothing. A tenant admin that was deleted after its login gets the"
-					+ " answer to a request without a valid token.",
+					+ " a change of the full workflow. The OpenCelium user needs the access level edit on the workflow. The"
+					+ " response is the read form of the changed workflow, with the next revision number in the header"
+					+ " ETag. Core keeps the change of all operations or nothing." + DELETED_SENDER_TEXT,
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The JSON Patch: a list of at most " + JsonPatch.MAX_OPERATIONS + " operations, at most "
 							+ WorkflowBody.MAX_BYTES + " bytes.",
@@ -190,6 +201,7 @@ class WorkflowEditController {
 			+ " exactly 1 JSON array, or" + READER_REFUSAL_TEXT,
 			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
 					schema = @Schema(allOf = { ApiProblem.class, CheckResponse.class, OperationProblem.class })))
+	@ApiResponse(responseCode = "403", description = ACCESS_DENIED_TEXT)
 	@ApiResponse(responseCode = "404", description = NOT_FOUND_TEXT)
 	@ApiResponse(responseCode = "409", description = "patch-failed: an operation does not agree with the workflow, for"
 			+ " example a remove of a part that the workflow does not have, or a test with another value. The field"

@@ -78,7 +78,8 @@ public enum WorkflowError {
 	/**
 	 * The header {@code If-Match} of a change is not the revision number of the workflow: another revision number, a weak
 	 * entity tag, or an entity tag that is no revision number. Another write changed the workflow, or the header is
-	 * wrong. The workflow is not changed.
+	 * wrong. Also when the workflow got a new owner during the change, which keeps the revision number. The workflow is
+	 * not changed.
 	 */
 	REVISION_MISMATCH(HttpStatus.PRECONDITION_FAILED, "revision-mismatch",
 			"The header If-Match is not the revision number of the workflow. Read the workflow again."),

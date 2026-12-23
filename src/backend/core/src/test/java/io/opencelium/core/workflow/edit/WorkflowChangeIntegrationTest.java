@@ -682,7 +682,7 @@ class WorkflowChangeIntegrationTest {
 
 	/** The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires. */
 	@Test
-	void changeAndCheckGiveStatus401WithoutABodyAndKeepNothingWhenTheTenantAdminWasDeletedAfterItsLogin() {
+	void changeGivesStatus401WithoutABodyAndKeepsNothingWhenTheTenantAdminWasDeletedAfterItsLogin() {
 		String key = make(aMember(), named("Sync tickets"));
 		Document before = StoredWorkflows.workflow(mongo, key);
 		LoggedInUser admin = anAdmin();
@@ -690,15 +690,12 @@ class WorkflowChangeIntegrationTest {
 		assertThat(deleted.getDeletedCount()).as("the deleted user documents").isEqualTo(1);
 
 		MvcTestResult change = change(admin, key, FIRST_ETAG, named("Sync orders"));
-		MvcTestResult check = check(admin, named("Sync orders").put("key", key));
 
-		for (MvcTestResult response : List.of(change, check)) {
-			assertThat(response).hasStatus(HttpStatus.UNAUTHORIZED)
-				.headers()
-				.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
-						values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
-			assertThat(response).bodyText().isEmpty();
-		}
+		assertThat(change).hasStatus(HttpStatus.UNAUTHORIZED)
+			.headers()
+			.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
+					values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
+		assertThat(change).bodyText().isEmpty();
 		assertUnchanged(key, before);
 	}
 

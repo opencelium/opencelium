@@ -42,7 +42,10 @@ public sealed interface ReplaceResult {
 
 	}
 
-	/** The stored revision number is not the one that the caller read: another write changed the workflow. */
+	/**
+	 * The stored revision number is not the one that the caller read: another write changed the workflow. Or the workflow
+	 * got a new owner after the examination, which keeps the revision number: core examined the change for the old owner.
+	 */
 	record RevisionMismatch() implements ReplaceResult {
 
 	}

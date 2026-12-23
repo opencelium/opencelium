@@ -43,7 +43,7 @@ If not, core refuses the change with 400. The response has error 7 of the workfl
 
 A change of only `name`, `description`, `layout` or the `name` of a node does not need this. Core then gives the warnings of the workflows spec.
 
-For each change by another OpenCelium user, core reads the sender from the database. A deleted sender gets 401. A sender who has the role `ADMIN` only in the session JWT gets 403.
+For each change, core reads the sender from the database. A deleted sender gets 401, also a deleted owner. A sender who is not the owner and who has the role `ADMIN` only in the session JWT gets 403.
 
 **The workflow name.** For a change by another OpenCelium user, the workflow names of the owner count. Thus the status code 409 can show that the owner has a workflow with that name, also when the sender cannot read it.
 

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -18,7 +19,8 @@ import java.util.function.Predicate;
  * body has a limit too.
  * <p>
  * Some rules depend on data that can change after a save, for example on an access level. They must not stop each later
- * save of a stored workflow, so {@link #addByChange} makes their finding a warning at a node without a change.
+ * save of a stored workflow, so {@link #addByChange} makes their finding a warning at a node without a change. The rules
+ * of the workflow can name codes that are an error also at such a node.
  */
 final class Findings {
 
@@ -39,6 +41,8 @@ final class Findings {
 
 	private final Predicate<JsonPart> unchanged;
 
+	private final Set<CheckCode> errorsAtEachNode;
+
 	private final boolean takesErrors;
 
 	/**
@@ -47,13 +51,18 @@ final class Findings {
 	 */
 	private final Map<Object, Boolean> unchangedByAlias = new HashMap<>();
 
-	/** @param unchanged tells if a node of the workflow has no change; called 1 time or less for each node */
-	Findings(Predicate<JsonPart> unchanged) {
-		this(unchanged, true);
+	/**
+	 * @param unchanged        tells if a node of the workflow has no change; called 1 time or less for each node
+	 * @param errorsAtEachNode the codes that {@link #addByChange} adds as an error also at a node without a change; empty
+	 *                         when there is none
+	 */
+	Findings(Predicate<JsonPart> unchanged, Set<CheckCode> errorsAtEachNode) {
+		this(unchanged, errorsAtEachNode, true);
 	}
 
-	private Findings(Predicate<JsonPart> unchanged, boolean takesErrors) {
+	private Findings(Predicate<JsonPart> unchanged, Set<CheckCode> errorsAtEachNode, boolean takesErrors) {
 		this.unchanged = unchanged;
+		this.errorsAtEachNode = Set.copyOf(errorsAtEachNode);
 		this.takesErrors = takesErrors;
 	}
 
@@ -62,7 +71,7 @@ final class Findings {
 	 * error, so no rule needs time to look for one.
 	 */
 	static Findings ofAStoredWorkflow() {
-		return new Findings(_ -> true, false);
+		return new Findings(_ -> true, Set.of(), false);
 	}
 
 	/** Adds an error, which refuses the workflow. */
@@ -108,12 +117,13 @@ final class Findings {
 	}
 
 	/**
-	 * Adds an error at a new node and at a changed node, and a warning at a node without a change.
+	 * Adds an error at a new node and at a changed node, and a warning at a node without a change. A code that is an error
+	 * at each node gives an error there too.
 	 *
 	 * @param part a part of a node
 	 */
 	void addByChange(JsonPart part, CheckCode code) {
-		if (isInUnchangedNode(part)) {
+		if (!errorsAtEachNode.contains(code) && isInUnchangedNode(part)) {
 			addWarning(part, code);
 		}
 		else {
