@@ -14,7 +14,7 @@ public record NameRevision(String key, String name, String nameKey, long revisio
 
 	@Override
 	public String toString() {
-		throw new UnsupportedOperationException("not implemented");
+		return "NameRevision[key=" + key + ", revision=" + revision + "]";
 	}
 
 }

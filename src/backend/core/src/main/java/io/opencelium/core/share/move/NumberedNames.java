@@ -9,6 +9,9 @@ import java.util.function.UnaryOperator;
  */
 public final class NumberedNames {
 
+	/** The first number for a name that the owner uses already. */
+	private static final int FIRST_NUMBER = 2;
+
 	private final int maxLength;
 
 	private final UnaryOperator<String> nameKeyOf;
@@ -32,7 +35,13 @@ public final class NumberedNames {
 	 * @return the name with {@code _} and the lowest free number, as {@link #numbered} gives it
 	 */
 	public String lowestFree(String name, Predicate<String> nameKeyInUse) {
-		throw new UnsupportedOperationException("not implemented");
+		int number = FIRST_NUMBER;
+		String numbered = numbered(name, number);
+		while (nameKeyInUse.test(nameKeyOf(numbered))) {
+			number++;
+			numbered = numbered(name, number);
+		}
+		return numbered;
 	}
 
 	/**
@@ -41,12 +50,17 @@ public final class NumberedNames {
 	 * @return the name with {@code _} and the number, cut to the longest name with the number whole
 	 */
 	String numbered(String name, int number) {
-		throw new UnsupportedOperationException("not implemented");
+		String suffix = "_" + number;
+		int room = maxLength - suffix.length();
+		if (name.codePointCount(0, name.length()) <= room) {
+			return name + suffix;
+		}
+		return name.substring(0, name.offsetByCodePoints(0, room)) + suffix;
 	}
 
 	/** @return the name key of the name, as the feature of the resource gives it */
 	String nameKeyOf(String name) {
-		throw new UnsupportedOperationException("not implemented");
+		return nameKeyOf.apply(name);
 	}
 
 }

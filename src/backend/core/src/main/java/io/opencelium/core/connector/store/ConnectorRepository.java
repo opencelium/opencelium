@@ -18,6 +18,8 @@ import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.shared.ConnectorFields;
 import io.opencelium.core.share.StoredAcl;
+import io.opencelium.core.share.move.MovableResources;
+import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -69,13 +71,17 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * keeps it.
  */
 @Repository
-class ConnectorRepository {
+class ConnectorRepository implements MovableResources {
 
 	/**
 	 * The order of the name keys. The name key is in the projection of the list, so the database projects the
 	 * documents before it sorts them, and the sort holds only the small fields of a list entry.
 	 */
 	private static final Sort BY_NAME_KEY = Sort.by(Sort.Order.asc(ConnectorDocument.NAME_KEY));
+
+	/** The stored fields of a {@link NameRevision} without the connector key, which each read gives. */
+	private static final String[] NAME_REVISION_FIELDS = { ConnectorDocument.NAME, ConnectorDocument.NAME_KEY,
+			ConnectorDocument.REVISION };
 
 	private final TenantDocuments documents;
 
@@ -447,7 +453,8 @@ class ConnectorRepository {
 	 * @param nameKey the name key of a connector name
 	 * @return {@code true} when a connector of the owner has the name key
 	 */
-	boolean nameKeyInUse(String ownerId, String nameKey) {
+	@Override
+	public boolean nameKeyInUse(String ownerId, String nameKey) {
 		return documents.count(ConnectorDocument.class,
 				where(ConnectorDocument.OWNER).is(ownerId).and(ConnectorDocument.NAME_KEY).is(nameKey)) > 0;
 	}
@@ -460,12 +467,13 @@ class ConnectorRepository {
 	 * @param ownerId the ID of the OpenCelium user
 	 * @return the fields of each connector of the owner, in the order of the name keys; empty when the owner has none
 	 */
-	List<ConnectorNameRevision> findNameRevisionsOfOwner(String ownerId) {
+	@Override
+	public List<NameRevision> findNameRevisionsOfOwner(String ownerId) {
 		return documents
 			.findFields(ConnectorDocument.class, where(ConnectorDocument.OWNER).is(ownerId), BY_NAME_KEY,
-					ConnectorNameRevision.fields())
+					NAME_REVISION_FIELDS)
 			.stream()
-			.map(ConnectorNameRevision::of)
+			.map(ConnectorRepository::nameRevision)
 			.toList();
 	}
 
@@ -478,14 +486,15 @@ class ConnectorRepository {
 	 * @return the fields of the connector; nothing when no connector of the current tenant has the key or another
 	 *         OpenCelium user owns it
 	 */
-	Optional<ConnectorNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+	@Override
+	public Optional<NameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
 		return documents
 			.findFields(ConnectorDocument.class,
 					where(ConnectorDocument.ID).is(key).and(ConnectorDocument.OWNER).is(ownerId), Sort.unsorted(),
-					ConnectorNameRevision.fields())
+					NAME_REVISION_FIELDS)
 			.stream()
 			.findFirst()
-			.map(ConnectorNameRevision::of);
+			.map(ConnectorRepository::nameRevision);
 	}
 
 	/**
@@ -501,7 +510,8 @@ class ConnectorRepository {
 	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
 	 *                                                       has a connector with its name key; nothing changes
 	 */
-	boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+	@Override
+	public boolean moveToOwner(String key, String ownerId, String newOwnerId) {
 		return documents.update(ConnectorDocument.class,
 				where(ConnectorDocument.ID).is(key).and(ConnectorDocument.OWNER).is(ownerId),
 				ownerChange(newOwnerId)) > 0;
@@ -524,7 +534,8 @@ class ConnectorRepository {
 	 * @throws org.springframework.dao.DuplicateKeyException when the connector matches the condition and the new owner
 	 *                                                       has a connector with the new name key; nothing changes
 	 */
-	boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+	@Override
+	public boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
 			String nameKey) {
 		return documents.update(ConnectorDocument.class,
 				where(ConnectorDocument.ID).is(key)
@@ -549,10 +560,17 @@ class ConnectorRepository {
 	 *
 	 * @param userId the ID of the OpenCelium user
 	 */
-	void removeUserEntries(String userId) {
+	@Override
+	public void removeUserEntries(String userId) {
 		documents.update(ConnectorDocument.class,
 				where(ConnectorDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),
 				new Update().pull(ConnectorDocument.ACL, StoredAclForm.userEntry(userId)));
+	}
+
+	private static NameRevision nameRevision(Document fields) {
+		return new NameRevision(fields.getString(ConnectorDocument.ID), fields.getString(ConnectorDocument.NAME),
+				fields.getString(ConnectorDocument.NAME_KEY),
+				fields.get(ConnectorDocument.REVISION, Number.class).longValue());
 	}
 
 }

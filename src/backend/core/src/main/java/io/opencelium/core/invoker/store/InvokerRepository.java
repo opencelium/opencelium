@@ -20,6 +20,8 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.share.StoredAcl;
+import io.opencelium.core.share.move.MovableResources;
+import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -57,11 +59,15 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the old owner still owns it, so that an invoker never moves 2 times.
  */
 @Repository
-class InvokerRepository {
+class InvokerRepository implements MovableResources {
 
 	/** The order of the name keys, which is the order of the invoker names, not case-sensitive, and the invoker key. */
 	private static final Sort BY_NAME = Sort.by(Sort.Order.asc(InvokerDocument.NAME_KEY),
 			Sort.Order.asc(InvokerDocument.ID));
+
+	/** The stored fields of a {@link NameRevision} without the invoker key, which each read gives. */
+	private static final String[] NAME_REVISION_FIELDS = { InvokerDocument.NAME, InvokerDocument.NAME_KEY,
+			InvokerDocument.REVISION };
 
 	private final TenantDocuments documents;
 
@@ -86,7 +92,8 @@ class InvokerRepository {
 	 * @param nameKey the name key of an invoker name
 	 * @return {@code true} when an invoker of the owner has the name key
 	 */
-	boolean nameKeyInUse(String ownerId, String nameKey) {
+	@Override
+	public boolean nameKeyInUse(String ownerId, String nameKey) {
 		return documents.count(InvokerDocument.class,
 				where(InvokerDocument.OWNER).is(ownerId).and(InvokerDocument.NAME_KEY).is(nameKey)) > 0;
 	}
@@ -448,12 +455,13 @@ class InvokerRepository {
 	 * @param ownerId the ID of the OpenCelium user
 	 * @return the fields of each invoker of the owner, in the order of the name keys; empty when the owner has none
 	 */
-	List<InvokerNameRevision> findNameRevisionsOfOwner(String ownerId) {
+	@Override
+	public List<NameRevision> findNameRevisionsOfOwner(String ownerId) {
 		return documents
 			.findFields(InvokerDocument.class, where(InvokerDocument.OWNER).is(ownerId), BY_NAME,
-					InvokerNameRevision.fields())
+					NAME_REVISION_FIELDS)
 			.stream()
-			.map(InvokerNameRevision::of)
+			.map(InvokerRepository::nameRevision)
 			.toList();
 	}
 
@@ -466,14 +474,15 @@ class InvokerRepository {
 	 * @return the fields of the invoker; nothing when no invoker of the current tenant has the key or another
 	 *         OpenCelium user owns it
 	 */
-	Optional<InvokerNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+	@Override
+	public Optional<NameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
 		return documents
 			.findFields(InvokerDocument.class,
 					where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId), Sort.unsorted(),
-					InvokerNameRevision.fields())
+					NAME_REVISION_FIELDS)
 			.stream()
 			.findFirst()
-			.map(InvokerNameRevision::of);
+			.map(InvokerRepository::nameRevision);
 	}
 
 	/**
@@ -489,7 +498,8 @@ class InvokerRepository {
 	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
 	 *                                                       has an invoker with its name key; nothing changes
 	 */
-	boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+	@Override
+	public boolean moveToOwner(String key, String ownerId, String newOwnerId) {
 		return documents.update(InvokerDocument.class,
 				where(InvokerDocument.ID).is(key).and(InvokerDocument.OWNER).is(ownerId),
 				ownerChange(newOwnerId)) > 0;
@@ -512,7 +522,8 @@ class InvokerRepository {
 	 * @throws org.springframework.dao.DuplicateKeyException when the invoker matches the condition and the new owner
 	 *                                                       has an invoker with the new name key; nothing changes
 	 */
-	boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+	@Override
+	public boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
 			String nameKey) {
 		return documents.update(InvokerDocument.class,
 				where(InvokerDocument.ID).is(key)
@@ -536,9 +547,16 @@ class InvokerRepository {
 	 *
 	 * @param userId the ID of the OpenCelium user
 	 */
-	void removeUserEntries(String userId) {
+	@Override
+	public void removeUserEntries(String userId) {
 		documents.update(InvokerDocument.class, where(InvokerDocument.ACL + "." + StoredAclForm.USER_ID).is(userId),
 				new Update().pull(InvokerDocument.ACL, StoredAclForm.userEntry(userId)));
+	}
+
+	private static NameRevision nameRevision(Document fields) {
+		return new NameRevision(fields.getString(InvokerDocument.ID), fields.getString(InvokerDocument.NAME),
+				fields.getString(InvokerDocument.NAME_KEY),
+				fields.get(InvokerDocument.REVISION, Number.class).longValue());
 	}
 
 }
