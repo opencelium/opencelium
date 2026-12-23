@@ -203,5 +203,4 @@ Decisions 3, 7, 8, 13, 15, 18, 19, 22, 23, 37, 38, 40, 41, 43, 48, 50, 55, 56, 6
 Error 5 closes a part of the open decision "Credential safety of the raw request node".
 
 ## Open questions
-1. How does a `request` node get a credential? Assumption until the answer comes: only through a reference (assumption).
 2. Which values can the `method` of a node have? Assumption until the answer comes: each text (assumption).
