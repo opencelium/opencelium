@@ -18,8 +18,8 @@ public sealed interface UserChangeResult {
 	}
 
 	/**
-	 * Another OpenCelium user of the tenant has the new email as its email in any letter case, or in lower case as its
-	 * username. The store changed nothing.
+	 * Another OpenCelium user of the tenant has the new email as its email or as its username, in any letter case.
+	 * The store changed nothing.
 	 */
 	record EmailTaken() implements UserChangeResult {
 

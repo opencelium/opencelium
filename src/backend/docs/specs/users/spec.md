@@ -28,7 +28,7 @@ These terms apply in this specification:
 - The **last admin** rule: the tenant always keeps 1 unlocked OpenCelium user with the role `ADMIN`, also when 2 changes come at the same time.
 - For each request of an admin in this feature, core reads the sender from the database. A deleted sender gets the status code 401. A locked sender or a sender without `ADMIN` gets 403. Thus a lock and a removed role `ADMIN` apply to these requests before the next refresh. Core reads the sender again directly before it keeps a new OpenCelium user or a change. These requests, the settings requests (settings-and-secrets spec) and the requests for ACL entries (invokers-access spec, connectors-access spec) are the 3 exceptions to US-05 rule 2.
 - When core **ends each session** of an OpenCelium user, it also ends each local login of that OpenCelium user that waits for a TOTP code. This rule also applies when core ends each session except the session of the request.
-- A username or an email is **in use** when another OpenCelium user has it as a username or as an email.
+- A username or an email is **in use** when another OpenCelium user has it as a username or as an email. The comparison of 2 usernames is case-sensitive, and each comparison with an email is not.
 - A **username** has 1 to 100 characters, and no whitespace or control character.
 - The **password rules**: a password has 12 characters or more, and 72 bytes or less in UTF-8.
 - A **generated password** has 20 random characters: the letters A to Z and a to z, and the digits.
