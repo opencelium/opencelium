@@ -9,6 +9,12 @@ public enum ExceededLimit {
 	/** The levels of the body that the path reads: 1,000, a fixed value. The outer object or array is the first level. */
 	LEVELS,
 
+	/**
+	 * The digits of a number in the body that the path reads: 1,000, a fixed value. It is for each number of the body,
+	 * also when the path names another value.
+	 */
+	DIGITS,
+
 	/** The time of the parse of the body and of the walk of the path together, {@link PathLimits#maxPathSeconds()}. */
 	TIME,
 
@@ -16,6 +22,15 @@ public enum ExceededLimit {
 	 * The memory of the parse of the body, or the memory of the walk of the path, {@link PathLimits#maxPathMemoryMb()}.
 	 * Each of the 2 has its own measure. An evaluation whose memory nothing can measure is above this limit too.
 	 */
-	MEMORY
+	MEMORY,
+
+	/**
+	 * A value that a filter of the path compares, with fixed limits: a number, also at the start of a text, has 100
+	 * digits or less. A text in a compared list has 10,000 characters or less when it starts with <code>[</code> or
+	 * <code>{</code>, and 500 or less when it starts with {@code $} or {@code @}. Each list whose elements the filter
+	 * compares has 10,000 elements or less. With {@code contains}, each compared text has 1,000,000 characters or less,
+	 * and 10,000 or less when the right side is a path.
+	 */
+	COMPARISON
 
 }

@@ -1,7 +1,6 @@
 package io.opencelium.execution.testsupport.assertion;
 
 import java.math.BigDecimal;
-import java.math.MathContext;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -16,9 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 public final class JsonAssertions {
 
 	private static final JsonMapper JSON = new JsonMapper();
-
-	/** The digits that the calculating functions of a path keep. */
-	private static final MathContext DIGITS_OF_A_FUNCTION = new MathContext(15);
 
 	private JsonAssertions() {
 	}
@@ -35,17 +31,7 @@ public final class JsonAssertions {
 
 	/** Asserts that the value is a number with the same digits as the literal, also a zero at its end. */
 	public static void assertSameDigits(String expected, Object value) {
-		assertEquals(new BigDecimal(expected), digitsOf(value));
-	}
-
-	/** Asserts that the value is a number, and that its first 15 digits are the digits of the literal. */
-	public static void assertSameFirst15Digits(String expected, Object value) {
-		assertEquals(new BigDecimal(expected).stripTrailingZeros(),
-				digitsOf(value).round(DIGITS_OF_A_FUNCTION).stripTrailingZeros());
-	}
-
-	private static BigDecimal digitsOf(Object value) {
-		return new BigDecimal(assertInstanceOf(Number.class, value).toString());
+		assertEquals(new BigDecimal(expected), new BigDecimal(assertInstanceOf(Number.class, value).toString()));
 	}
 
 }

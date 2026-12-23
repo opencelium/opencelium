@@ -1,5 +1,6 @@
 package io.opencelium.execution.path;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -9,6 +10,7 @@ import com.jayway.jsonpath.JsonPathException;
 import com.jayway.jsonpath.Option;
 import com.jayway.jsonpath.internal.path.ArrayIndexToken;
 import com.jayway.jsonpath.internal.path.CompiledPath;
+import com.jayway.jsonpath.internal.path.FunctionPathToken;
 import com.jayway.jsonpath.internal.path.PathCompiler;
 import com.jayway.jsonpath.internal.path.PathToken;
 import com.jayway.jsonpath.internal.path.PropertyPathToken;
@@ -132,16 +134,17 @@ public record InvokerPath(PathSource source, String jsonPath) {
 	 *         indexes and no function; else {@code false}
 	 */
 	public boolean isDefinite() {
-		// The constructor has accepted this text with the same reader, so the reader gives a path again.
-		if (!(PathCompiler.compile(jsonPath) instanceof CompiledPath compiled)) {
-			return false;
-		}
-		for (PathToken step = compiled.getRoot().getNext(); step != null; step = step.getNext()) {
-			if (!namesOnePlace(step)) {
-				return false;
-			}
-		}
-		return true;
+		return steps().stream().allMatch(InvokerPath::namesOnePlace);
+	}
+
+	/**
+	 * Tells if a step of the path is a function, at its end or before another step, for example {@code $.items.length()}.
+	 * A function in a filter is a part of the filter and no step of the path.
+	 *
+	 * @return {@code true} when the path has a function as a step
+	 */
+	public boolean hasFunction() {
+		return steps().stream().anyMatch(FunctionPathToken.class::isInstance);
 	}
 
 	/**
@@ -165,6 +168,17 @@ public record InvokerPath(PathSource source, String jsonPath) {
 		}
 		List<?> places = JsonPath.compile(jsonPath).read(json, PLACES);
 		return places.isEmpty();
+	}
+
+	/** @return each step after the root, as the reader of Jayway made it */
+	private List<PathToken> steps() {
+		// The constructor has accepted this text with the same reader, so the reader gives a path again.
+		CompiledPath compiled = (CompiledPath) PathCompiler.compile(jsonPath);
+		List<PathToken> steps = new ArrayList<>();
+		for (PathToken step = compiled.getRoot().getNext(); step != null; step = step.getNext()) {
+			steps.add(step);
+		}
+		return steps;
 	}
 
 	/** @return {@code true} when the step is 1 name or 1 index; a step of an unknown kind names more than 1 place */

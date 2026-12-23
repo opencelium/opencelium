@@ -1,5 +1,7 @@
 package io.opencelium.execution.path;
 
+import java.time.Duration;
+
 /**
  * The limits of a run for the evaluation of a path, in the units of the installation settings. A run keeps the limits
  * that it got at its start. The settings give the defaults and the valid values, and this type has no copy of them.
@@ -13,5 +15,22 @@ package io.opencelium.execution.path;
  *                          its own measure with the same limit, so the walk of the path always has the full limit.
  */
 public record PathLimits(int maxResponseSizeMb, int maxPathSeconds, int maxPathMemoryMb) {
+
+	private static final long BYTES_OF_1_MB = 1024L * 1024;
+
+	/** @return {@link #maxResponseSizeMb} in bytes */
+	long maxResponseBytes() {
+		return maxResponseSizeMb * BYTES_OF_1_MB;
+	}
+
+	/** @return {@link #maxPathSeconds} as a time */
+	Duration maxPathTime() {
+		return Duration.ofSeconds(maxPathSeconds);
+	}
+
+	/** @return {@link #maxPathMemoryMb} in bytes */
+	long maxPathMemoryBytes() {
+		return maxPathMemoryMb * BYTES_OF_1_MB;
+	}
 
 }

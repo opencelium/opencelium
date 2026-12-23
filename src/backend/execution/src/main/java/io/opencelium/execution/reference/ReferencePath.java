@@ -12,7 +12,8 @@ import io.opencelium.execution.path.PathSource;
 
 /**
  * The path of a reference: a JSONPath of the path dialect of an invoker, in which a bracket can also hold the number of
- * the current round of a LOOP, for example <code>$.result[{#loop_1.index}].id</code>.
+ * the current round of a LOOP, for example <code>$.result[{#loop_1.index}].id</code>. No step of the path is a function,
+ * for example {@code $.result.length()}: a reference names a value of its data. A filter can have a function.
  * <p>
  * An HTTP client can choose many paths with 1 hash code. A {@link java.util.HashSet} still finds a path in a short time,
  * but only because the paths have an order. A set of {@link java.util.Set#copyOf} does not use the order, so its time
@@ -57,7 +58,7 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 	 * that is no full bracket is a wrong form, also where the dialect reads it as a name.
 	 *
 	 * @param text the path from its {@code $}
-	 * @return the path; empty when the text is outside the path dialect or has an incorrect index
+	 * @return the path; empty when the text is outside the path dialect, has a function as a step or an incorrect index
 	 */
 	static Optional<ReferencePath> read(String text) {
 		if (!text.startsWith(ROOT)) {
@@ -86,8 +87,7 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 			withNumbers.append(ANY_NUMBER);
 			i = close;
 		}
-		return isInTheDialect(withNumbers.toString()) ? Optional.of(new ReferencePath(text, indexLoops))
-				: Optional.empty();
+		return namesAValue(withNumbers.toString()) ? Optional.of(new ReferencePath(text, indexLoops)) : Optional.empty();
 	}
 
 	/**
@@ -103,10 +103,9 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 	}
 
 	/** The limit of the length is the same for each part of a request or of a response: the limit of a body path. */
-	private static boolean isInTheDialect(String jsonPath) {
+	private static boolean namesAValue(String jsonPath) {
 		try {
-			new InvokerPath(PathSource.BODY, jsonPath);
-			return true;
+			return !new InvokerPath(PathSource.BODY, jsonPath).hasFunction();
 		}
 		catch (IllegalArgumentException outsideTheDialect) {
 			return false;

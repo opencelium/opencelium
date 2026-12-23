@@ -4,10 +4,12 @@ import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -23,23 +25,30 @@ import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Response;
 
 /**
- * Evaluates the paths of the error conditions of 1 response, and the value paths that a caller reads from it, on a
- * fixed pool of platform threads, and the caller waits for the result. The pool does 2 things:
+ * Evaluates the paths that a caller reads from 1 response on a fixed pool of platform threads, and the caller waits for
+ * the result. The request operations are {@link #errorConditionApplies} for the paths of the error conditions, and
+ * {@link #valueTexts} for the value paths. {@link #value} gives a run the JSON value of a path. The pool does 2 things:
  * <ul>
  * <li>It bounds the number of evaluations at the same time. An evaluation can use much memory and time, and the caller
  * can be 1 of very many virtual threads. The pool has 1 thread for each processor, and at most as many threads as the
- * heap can hold in evaluations at the same time, which are the half of the heap in memory limits of an evaluation (see
- * {@link #poolSize(int, long)}).</li>
+ * heap can hold in evaluations at the same time, which are the half of the heap in memory limits of an evaluation of a
+ * request operation (see {@link #poolSize(int, long)}). The evaluation of a run has the memory limit of its run.</li>
  * <li>It makes the memory limit work. The JVM measures the memory that a thread allocated only for a platform thread,
  * and not for a virtual thread, so the evaluation must not run on the thread of the caller.</li>
  * </ul>
- * The caller waits for the result until the end of its time limit, and the wait in the queue counts. When the time
- * ends, the caller gets {@link PathTimeLimitException}, and its task leaves the queue or, if it runs, the guard in the
- * thread of the task sees the same time limit and stops the work. When the waiting thread is interrupted, it keeps the
- * interrupt flag set and gets {@link PathTimeLimitException} too: its evaluation does not end. A task that fails with
- * an exception other than {@link PathTimeLimitException} gives an {@link IllegalStateException} with the name of the
- * class of the failure and no cause, so that no part of the response is in it. An {@link Error} goes to the caller as
- * it is.
+ * The caller of a request operation gives a deadline. It waits for the result until then, and the wait in the queue
+ * counts. When the time ends, the caller gets {@link PathTimeLimitException}, and its task leaves the queue or, if it
+ * runs, the guard in the thread of the task sees the same time limit and stops the work. When the waiting thread is
+ * interrupted, it keeps the interrupt flag set and gets {@link PathTimeLimitException} too: its evaluation does not end.
+ * The same is true when {@link #close()} takes the evaluation out of the queue or comes before it.
+ * <p>
+ * The caller of {@link #value} gives the limits of its run. It waits without a deadline, because the time limit starts
+ * with the evaluation, and the guard ends the evaluation at that limit. An interrupt of the waiting thread gives a
+ * {@link CancellationException}, and its task leaves the queue or stops.
+ * <p>
+ * For each operation, a task that fails with another exception gives an {@link IllegalStateException} with the name of
+ * the class of the failure and no cause, so that no part of the response is in it. An {@link Error} goes to the caller
+ * as it is.
  * <p>
  * The pool is a collaborator that the constructor gives, so that a test controls the threads and the measure of the
  * memory. The closing of the bean stops the threads: a bean that implements {@link AutoCloseable} is closed by the
@@ -51,9 +60,13 @@ public final class EvaluationThreads implements AutoCloseable {
 	/** The name of the bean, in the form of the name of {@code RequestBuilder}. */
 	static final String BEAN_NAME = "executionEvaluationThreads";
 
+	private static final String STOPPED = "The evaluation of a path was stopped before its end.";
+
 	private final ExecutorService executor;
 
 	private final LongSupplier allocatedBytes;
+
+	private final LongSupplier nanoTime;
 
 	/**
 	 * The pool of the application: daemon platform threads {@code path-evaluation-N}, as many as {@link #poolSize}
@@ -71,8 +84,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 *                       guard of an evaluation calls it on the thread of the executor
 	 */
 	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes) {
-		this.executor = executor;
-		this.allocatedBytes = allocatedBytes;
+		this(executor, allocatedBytes, System::nanoTime);
 	}
 
 	/**
@@ -83,12 +95,15 @@ public final class EvaluationThreads implements AutoCloseable {
 	 *                       {@link System#nanoTime()} does
 	 */
 	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime) {
-		throw new UnsupportedOperationException();
+		this.executor = executor;
+		this.allocatedBytes = allocatedBytes;
+		this.nanoTime = nanoTime;
 	}
 
 	/**
-	 * The number of threads: the processors, and at most the heap divided by 2 memory limits of an evaluation, so that
-	 * the evaluations at the same time can allocate the half of the heap at most. At least 1.
+	 * The number of threads: the processors, and at most the heap divided by 2 memory limits of an evaluation of a
+	 * request operation, so that these evaluations at the same time can allocate the half of the heap at most. At
+	 * least 1.
 	 *
 	 * @param processors   the number of processors of the JVM
 	 * @param maxHeapBytes the largest size of the heap of the JVM, in bytes
@@ -176,18 +191,48 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param response the received response
 	 * @param limits   the limits of the run
 	 * @return the value, or the reason why the path gives none; no kind and no exception shows a part of the response
-	 * @throws java.util.concurrent.CancellationException when the waiting thread is interrupted, for example because its
-	 *                                                    node is cancelled. The thread keeps its interrupt flag, and the
-	 *                                                    exception has no cause.
+	 * @throws CancellationException when the waiting thread is interrupted, for example because its node is cancelled.
+	 *                               The thread keeps its interrupt flag, and the exception has no cause. Also when
+	 *                               {@link #close()} stops the evaluation, and for each call after it.
 	 */
 	public PathValue value(InvokerPath path, ReceivedResponse response, PathLimits limits) {
-		throw new UnsupportedOperationException();
+		FutureTask<PathValue> task = new FutureTask<>(() -> valueOnThisThread(path, response, limits));
+		start(task);
+		try {
+			return task.get();
+		}
+		catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+			abandon(task);
+			throw new CancellationException(STOPPED);
+		}
+		catch (ExecutionException failure) {
+			throw failureOf(failure.getCause());
+		}
 	}
 
-	/** Stops the threads of the pool, also those that evaluate; the guard of an evaluation does not wait for them. */
+	private PathValue valueOnThisThread(InvokerPath path, ReceivedResponse response, PathLimits limits) {
+		EvaluationGuard guard = new EvaluationGuard(TimeLimit.after(limits.maxPathTime(), nanoTime),
+				limits.maxPathMemoryBytes(), allocatedBytes);
+		PathValue value = new PathValueReader(response, limits.maxResponseBytes(), guard).value(path);
+		if (Thread.currentThread().isInterrupted()) {
+			// The guard ended the evaluation at the interrupt, so its result is not the one of a limit of the run.
+			throw new CancellationException(STOPPED);
+		}
+		return value;
+	}
+
+	/**
+	 * Stops the threads of the pool, also those that evaluate; the guard of an evaluation does not wait for them. An
+	 * evaluation that waits in the queue gets no thread, so its caller does not wait for it either.
+	 */
 	@Override
 	public void close() {
-		executor.shutdownNow();
+		for (Runnable waiting : executor.shutdownNow()) {
+			if (waiting instanceof FutureTask<?> task) {
+				task.cancel(false);
+			}
+		}
 	}
 
 	/**
@@ -201,7 +246,7 @@ public final class EvaluationThreads implements AutoCloseable {
 			throw new PathTimeLimitException();
 		}
 		FutureTask<T> task = new FutureTask<>(() -> evaluation.apply(new EvaluationGuard(timeLimit, allocatedBytes)));
-		executor.execute(task);
+		start(task);
 		try {
 			return task.get(timeLimit.remainingNanos(), TimeUnit.NANOSECONDS);
 		}
@@ -214,12 +259,26 @@ public final class EvaluationThreads implements AutoCloseable {
 			abandon(task);
 			throw new PathTimeLimitException();
 		}
+		catch (CancellationException closed) {
+			// The close took the task out of the queue, or came before the task, so its evaluation does not end.
+			throw new PathTimeLimitException();
+		}
 		catch (ExecutionException failure) {
 			throw failureOf(failure.getCause());
 		}
 	}
 
-	/** Takes the task out of the queue, or interrupts it when it runs; its guard ends the run at the time limit. */
+	/** Gives the task to the pool. After {@link #close()} no thread takes it, and its caller gets the cancelled task. */
+	private void start(FutureTask<?> task) {
+		try {
+			executor.execute(task);
+		}
+		catch (RejectedExecutionException closed) {
+			task.cancel(false);
+		}
+	}
+
+	/** Takes the task out of the queue, or interrupts it when it runs; its guard then ends the evaluation. */
 	private void abandon(FutureTask<?> task) {
 		task.cancel(true);
 		if (executor instanceof ThreadPoolExecutor pool) {
@@ -230,6 +289,9 @@ public final class EvaluationThreads implements AutoCloseable {
 	private static RuntimeException failureOf(Throwable cause) {
 		if (cause instanceof PathTimeLimitException timeLimitEnded) {
 			return timeLimitEnded;
+		}
+		if (cause instanceof CancellationException stopped) {
+			return stopped;
 		}
 		if (cause instanceof Error error) {
 			throw error;

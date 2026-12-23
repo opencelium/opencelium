@@ -40,7 +40,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A round selector after the alias is {@code [*]}, a number, or the index of a LOOP.</li>
  * <li>A path starts with {@code $} and follows the path dialect of an invoker: 500 characters or less with
  * {@code body.} before it, no text {@code =~}, and no white space at the end. A bracket in it can hold the index of a
- * LOOP. A status code has no path, and a Global Param can have one.</li>
+ * LOOP, and only a filter in it can have a function. A status code has no path, and a Global Param can have one.</li>
  * <li>{@code ?} at the end permits a missing value.</li>
  * <li><code>{##</code> gives the text <code>{#</code>. A brace that no {@code #} follows is text.</li>
  * </ul>
@@ -274,6 +274,30 @@ class WorkflowReferenceTest {
 			"$.result[{#loop_1.item.$.id}]", "$.result[{#global.limit}]", "$.result[{#loop_1}]" })
 	void readTextGivesIncorrectWhenThePathIsOutsideThePathDialect(String path) {
 		assertEquals(List.of(new Incorrect()), partsOf("{#createCI_1.rs.body." + path + "}"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#createCI_1.rs.body.", "{#createCI_1.rs.header.", "{#createCI_1[*].rq.body.",
+			"{#loop_1.item.", "{#webhook.body.", "{#global.teams." })
+	void readTextGivesIncorrectWhenAStepOfThePathIsAFunction(String start) {
+		assertAll(Stream.of("$.items.length()}", "$.items.length()?}", "$..id.sum()}", "$.items.first().id}")
+			.map(path -> () -> assertEquals(List.of(new Incorrect()), partsOf(start + path), path)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("referencesWithAFunctionInAFilterOrInAName")
+	void readTextGivesTheReferenceWhenAFunctionIsInAFilterOrInAName(String text, WorkflowReference reference) {
+		assertEquals(List.of(new Found(reference)), partsOf(text));
+	}
+
+	static Stream<Arguments> referencesWithAFunctionInAFilterOrInAName() {
+		String filter = "$[?(@.tags.length() == 2)].id";
+		String name = "$['length()']";
+		return Stream.of(arguments("{#createCI_1.rs.body." + filter + "}", nodeData(NodePart.RESPONSE_BODY, filter)),
+				arguments("{#createCI_1.rq.body." + name + "}", nodeData(NodePart.REQUEST_BODY, name)),
+				arguments("{#loop_1.item." + filter + "}", new RoundElement("loop_1", path(filter), false)),
+				arguments("{#webhook.body." + name + "}", new StartData(StartPart.BODY, path(name), false)),
+				arguments("{#global.teams." + filter + "}", new GlobalParam("teams", path(filter), false)));
 	}
 
 	/** The limit is the limit of an invoker: 500 characters, from {@code body.$}. */

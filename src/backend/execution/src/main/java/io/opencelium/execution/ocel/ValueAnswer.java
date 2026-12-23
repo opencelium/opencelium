@@ -16,6 +16,12 @@ public sealed interface ValueAnswer {
 	 */
 	record Value(Object value, boolean secret) implements ValueAnswer {
 
+		/** Only the mark: a log line shows a record. */
+		@Override
+		public String toString() {
+			return "Value[secret=" + secret + "]";
+		}
+
 	}
 
 	/**

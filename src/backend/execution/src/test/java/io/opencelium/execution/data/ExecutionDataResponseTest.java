@@ -40,7 +40,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * mark.</li>
  * <li>A path with a wildcard gives a list, also with 0 values. A JSON {@code null} is the value {@code null}.</li>
  * <li>Without a value, the answer has 1 reason: the node did not execute or got no response, the response has no body, a
- * path other than {@code $} reads a body that is a text, or the path or its function gives no result.</li>
+ * path other than {@code $} reads a body that is a text, or the path finds no place.</li>
  * <li>A text of a response is only data, also when it looks like a placeholder or a reference.</li>
  * <li>A result does not change after its node ends. No text form of an answer and no error shows a value.</li>
  * </ul>
@@ -142,13 +142,6 @@ class ExecutionDataResponseTest {
 	}
 
 	@Test
-	void answerGivesTheResultWhenThePathEndsWithAFunction() {
-		RunFixture run = run().nodeEnds("getCI_1", json("{\"names\": [\"eth0\", \"eth1\"]}"));
-
-		assertNumber("2", run.ask("{#getCI_1.rs.body.$.names.length()}"));
-	}
-
-	@Test
 	void answerGivesTheValuesOfTheNodeInTheReferenceWhenTwoNodesHaveAResponse() {
 		RunFixture run = run().nodeEnds("getCI_1", json("{\"title\": \"Router\"}"))
 			.nodeEnds("getCI_2", json("{\"title\": \"Switch\"}"));
@@ -196,9 +189,8 @@ class ExecutionDataResponseTest {
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#getCI_1.rs.body.$.unknown}", "{#getCI_1.rs.body.$.title.id}",
-			"{#getCI_1.rs.body.$.id.x}", "{#getCI_1.rs.body.$.names.sum()}", "{#getCI_1.rs.body.$.unknown.sum()}",
-			"{#getCI_1.rs.header.$.Location}", "{#getCI_1.rs.header.$.cookies}" })
-	void answerGivesNoPlaceWhenThePathOrItsFunctionGivesNoResult(String reference) {
+			"{#getCI_1.rs.body.$.id.x}", "{#getCI_1.rs.header.$.Location}", "{#getCI_1.rs.header.$.cookies}" })
+	void answerGivesNoPlaceWhenThePathFindsNoPlace(String reference) {
 		RunFixture run = run().nodeEnds("getCI_1",
 				json("{\"id\": 4711, \"title\": \"Router\", \"names\": [\"eth0\", \"eth1\"]}"));
 

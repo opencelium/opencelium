@@ -21,7 +21,7 @@ public enum MissingReason {
 	/** A path other than {@code $} reads a body that is a text. */
 	NOT_READABLE,
 
-	/** The path or its function gives no result, also in a text or a number. */
+	/** The path gives no result, also in a text or a number. */
 	NO_PLACE
 
 }

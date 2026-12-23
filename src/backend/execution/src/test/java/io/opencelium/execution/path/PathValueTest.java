@@ -36,7 +36,6 @@ import io.opencelium.execution.path.PathValue.NotReadable;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertSameDigits;
-import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertSameFirst15Digits;
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
@@ -55,15 +54,15 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>A path that names 1 place gives the value at that place. The value keeps its JSON type, a number keeps each digit,
  * and a JSON {@code null} is the value {@code null}. The path {@code $} gives the full value.</li>
  * <li>Each other path gives a list, also with 0 values. For a list of names, an element is 1 object with these names. A
- * path with a function gives the result of the function, and the functions {@code min()}, {@code max()}, {@code sum()},
- * {@code avg()} and {@code stddev()} keep 15 digits.</li>
- * <li>A path reads a body with a JSON media type and correct JSON, also with a very long number, name or text. Each
- * other body is a text, and only {@code $} gives it.</li>
+ * path with a function as a step gives no result.</li>
+ * <li>A path reads a body with a JSON media type and correct JSON, also with a very long name or text. Each other body
+ * is a text, and only {@code $} gives it.</li>
  * <li>A header name is not case-sensitive, a header with 2 values gives 1 text with {@code ", "} between them, and
  * {@code header.$.cookies} gives the cookies of all headers {@code Set-Cookie}.</li>
  * <li>Above a limit, a path gives no value: the size of a body with a JSON media type in MB of 1,048,576 bytes, 1,000
- * levels of the body, the time, and the memory of the evaluation. The limits of the time and of the memory also stop
- * the parse of the body. Without a measure of the memory, the evaluation is above the memory limit.</li>
+ * levels of the body, 1,000 digits of a number, the time, and the memory of the evaluation. The limits of the time and
+ * of the memory also stop the parse of the body. Without a measure of the memory, the evaluation is above the memory
+ * limit.</li>
  * <li>The wait for a free thread does not count as the time. An interrupt of the waiting thread ends the wait with a
  * {@link CancellationException}.</li>
  * </ul>
@@ -142,26 +141,28 @@ class PathValueTest {
 
 	/** The first number is an integer, and the second has 1 digit before the point. */
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("numbersWith1001Digits")
-	void valueKeepsEachDigitWhenTheNumberHas1001Digits(String description, String number) {
+	@MethodSource("numbersWith1000Digits")
+	void valueKeepsEachDigitWhenTheNumberHas1000Digits(String description, String number) {
 		assertSameDigits(number, found("body.$.number", json("{\"number\": " + number + "}")));
 	}
 
-	static Stream<Arguments> numbersWith1001Digits() {
-		return Stream.of(arguments("integer", "7".repeat(1001)), arguments("decimal", "1." + "7".repeat(1000)));
+	static Stream<Arguments> numbersWith1000Digits() {
+		return Stream.of(arguments("integer", "7".repeat(1000)), arguments("decimal", "1." + "7".repeat(999)));
 	}
 
 	/**
-	 * The time of a simple parser grows with the square of the digits, and this number then holds a thread for some
-	 * seconds. The test compares the texts, because a number from the literal has the same problem.
+	 * The time to read or to write a number grows with the square of its digits, and nothing can stop it. So the limit is
+	 * for each number of the body, also when the path reads another value.
 	 */
-	@Test
-	void valueGivesTheNumberInTheTimeLimitWhenItHasAMillionDigits() {
-		String number = "1234567890".repeat(100_000);
-
-		Object value = found("body.$.number", json("{\"number\": " + number + "}"));
-
-		assertTrue(number.equals(assertInstanceOf(Number.class, value).toString()), "each digit of the number");
+	@ParameterizedTest(name = "{0} digits, {1}")
+	@CsvSource({ "1001, $.number", "1001, $.id", "1001, $", "1000000, $.id", "20000000, $.id" })
+	@Timeout(5)
+	void valueGivesTheLimitOfTheDigitsWhenANumberHasMoreThan1000Digits(int digits, String path) {
+		assertAll(
+				() -> assertEquals(new AboveLimit(ExceededLimit.DIGITS),
+						value("body." + path, json("{\"id\": 4711, \"number\": " + "7".repeat(digits) + "}"))),
+				() -> assertEquals(new AboveLimit(ExceededLimit.DIGITS),
+						value("body." + path, json("{\"id\": 4711, \"number\": 0." + "7".repeat(digits) + "}"))));
 	}
 
 	@ParameterizedTest(name = "{0} in {1}")
@@ -208,32 +209,13 @@ class PathValueTest {
 		assertEquals(List.of(), found("body." + path, json(body)));
 	}
 
-	@Test
-	void valueGivesTheResultOfTheFunctionAndNoListWhenThePathEndsWithAFunction() {
-		assertSameDigits("3", found("body.$.tags.length()", json("{\"tags\": [\"a\", \"b\", \"c\"]}")));
-	}
-
-	@Test
-	void valueGivesAListOfTheNamesInTheirOrderWhenThePathEndsWithTheFunctionKeys() {
-		assertEquals(List.of("room", "tags"),
-				found("body.$.place.keys()", json("{\"place\": {\"room\": \"A 7\", \"tags\": []}}")));
-	}
-
-	/** The population standard deviation of the last list is 2. */
-	@ParameterizedTest(name = "{0} of {1}")
-	@CsvSource(delimiter = '|', value = { "min() | [987654321098.765, 123456789012.345] | 123456789012.345",
-			"max() | [987654321098.765, 123456789012.345] | 987654321098.765", "sum() | [0.1, 0.2] | 0.3",
-			"sum() | [987654321098.765, 123456789012.345] | 1111111110111.11", "avg() | [1, 2, 2] | 1.66666666666667",
-			"stddev() | [2, 4, 4, 4, 5, 5, 7, 9] | 2" })
-	void valueKeeps15DigitsWhenThePathEndsWithAFunctionThatCalculates(String function, String numbers,
-			String expected) {
-		assertSameFirst15Digits(expected, found("body.$.numbers." + function, json("{\"numbers\": " + numbers + "}")));
-	}
-
+	/** The function is at the end of the path, before another step, or it reads its arguments. */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "$.names.sum()", "$.empty.max()", "$.title.length()" })
-	void valueGivesNoResultWhenTheFunctionOfThePathGivesNone(String path) {
-		String body = "{\"names\": [\"a\", \"b\"], \"empty\": [], \"title\": \"Router\"}";
+	@ValueSource(strings = { "$.names.length()", "$.place.keys()", "$.numbers.sum()", "$.numbers.max()", "$..id.sum()",
+			"$.items.first().id", "$.items[*].id.length()", "$.concat($.names, $.title)" })
+	void valueGivesNoResultWhenAStepOfThePathIsAFunction(String path) {
+		String body = "{\"names\": [\"a\", \"b\"], \"place\": {\"room\": \"A 7\"}, \"numbers\": [1, 2],"
+				+ " \"items\": [{\"id\": 1}], \"title\": \"Router\"}";
 
 		assertEquals(new NoResult(), value("body." + path, json(body)));
 	}

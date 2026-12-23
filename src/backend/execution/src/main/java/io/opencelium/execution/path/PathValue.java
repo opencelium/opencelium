@@ -8,15 +8,20 @@ public sealed interface PathValue {
 
 	/**
 	 * A value, which can also be the JSON value {@code null}. A path that names 1 place gives the value at that place, a
-	 * path with a function gives the result of the function, and each other path gives a list, also with 0 values. For a
-	 * list of names, for example <code>$.items[*]['id','name']</code>, each element of the list is 1 object with these
-	 * names.
+	 * path that can name more places gives a list, also with 0 values. For a list of names, for example
+	 * <code>$.items[*]['id','name']</code>, each element of the list is 1 object with these names.
 	 *
 	 * @param value the JSON value: a {@link java.util.Map} for an object, a {@link java.util.List} for an array, a
 	 *              {@link String}, a {@link Number} with each digit of the response, a {@link Boolean}, or {@code null}
 	 *              for a JSON {@code null}
 	 */
 	record Found(Object value) implements PathValue {
+
+		/** No value: a log line shows a record. */
+		@Override
+		public String toString() {
+			return "Found[]";
+		}
 
 	}
 
@@ -25,7 +30,10 @@ public sealed interface PathValue {
 
 	}
 
-	/** The function of the path gives no result, for example {@code sum()} of an array of texts. */
+	/**
+	 * The path gives no result: a step of it is a function, for example {@code $.items.length()}, or the evaluation
+	 * fails.
+	 */
 	record NoResult() implements PathValue {
 
 	}

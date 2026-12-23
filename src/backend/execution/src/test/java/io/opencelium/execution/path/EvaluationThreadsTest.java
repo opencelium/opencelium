@@ -5,8 +5,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
@@ -23,6 +27,7 @@ import io.opencelium.common.invoker.Response;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -36,12 +41,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@link PathTimeLimitException}. A path that runs past the time limit ends too, and its thread is free again.</li>
  * <li>A caller that is interrupted while it waits gets {@link PathTimeLimitException}, and its interrupt flag stays
  * set.</li>
+ * <li>A caller whose task waits when the threads close, and a caller after the close, get
+ * {@link PathTimeLimitException}.</li>
  * <li>A task that fails gives an {@link IllegalStateException} without the text of the failure and without a
  * cause.</li>
  * <li>When the memory of the thread cannot be measured, no condition with a path applies; a {@code contains} without a
  * path still applies.</li>
  * <li>A path that allocates more than 128 MB gives no result, and no condition on it applies, also not
- * {@code exists="false"}.</li>
+ * {@code exists="false"}. The same is true for a filter that compares a very long number or text.</li>
  * <li>The pool has 1 thread for each processor, but at most as many as half of the heap holds at 128 MB each, and at
  * least 1.</li>
  * </ul>
@@ -174,18 +181,73 @@ class EvaluationThreadsTest {
 		assertEquals(size, EvaluationThreads.poolSize(processors, heapMb * MB));
 	}
 
+	/** The deadline is far away, so only the close can end the wait. */
+	@Test
+	void errorConditionAppliesThrowsPathTimeLimitExceptionWhenTheThreadsCloseWhileTheEvaluationWaits() throws Exception {
+		CountDownLatch waiting = new CountDownLatch(1);
+		ExecutorService busy = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>() {
+
+			@Override
+			public boolean offer(Runnable evaluation) {
+				boolean added = super.offer(evaluation);
+				waiting.countDown();
+				return added;
+			}
+
+		});
+		busy.execute(this::waitForTheRelease);
+		threads = new EvaluationThreads(busy, () -> 0L);
+		long deadline = System.nanoTime() + Duration.ofHours(1).toNanos();
+		FutureTask<Boolean> request = new FutureTask<>(
+				() -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), deadline));
+		Thread.ofVirtual().start(request);
+		assertTrue(waiting.await(BOUNDED_WAIT.toSeconds(), TimeUnit.SECONDS), "the evaluation waits for the thread");
+
+		threads.close();
+
+		assertInstanceOf(PathTimeLimitException.class, assertThrows(ExecutionException.class,
+				() -> request.get(BOUNDED_WAIT.toSeconds(), TimeUnit.SECONDS)).getCause());
+	}
+
+	@Test
+	void errorConditionAppliesThrowsPathTimeLimitExceptionWhenTheThreadsAreClosed() {
+		threads = new EvaluationThreads(singleThread(), () -> 0L);
+		long deadline = System.nanoTime() + BOUNDED_WAIT.toNanos();
+
+		threads.close();
+
+		assertThrows(PathTimeLimitException.class,
+				() -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), deadline));
+	}
+
+	/** The library needs 11 seconds to compare a text with 1,000,000 digits, and no check can stop it. */
+	@ParameterizedTest(name = "exists={0}")
+	@ValueSource(booleans = {true, false})
+	void errorConditionAppliesGivesFalseWhenAFilterComparesATextWithAMillionDigits(boolean exists) {
+		threads = new EvaluationThreads(singleThread(), () -> 0L);
+		ReceivedResponse digits = new ReceivedResponse(200, Map.of("Content-Type", List.of("application/json")),
+				"[[\"" + "1234567890".repeat(100_000) + "\"]]");
+		ErrorCondition filter = new ErrorCondition("body.$[?(3 in @)]", exists, null, null);
+		long deadline = System.nanoTime() + BOUNDED_WAIT.toNanos();
+
+		assertTimeoutPreemptively(BOUNDED_WAIT,
+				() -> assertFalse(threads.errorConditionApplies(responses(filter), digits, deadline)));
+	}
+
 	/** 1 platform thread whose only work waits until the end of the test, so each new task stays in the queue. */
 	private ExecutorService busyExecutor() {
 		ExecutorService busy = singleThread();
-		busy.execute(() -> {
-			try {
-				release.await(1, TimeUnit.MINUTES);
-			}
-			catch (InterruptedException interrupted) {
-				Thread.currentThread().interrupt();
-			}
-		});
+		busy.execute(this::waitForTheRelease);
 		return busy;
+	}
+
+	private void waitForTheRelease() {
+		try {
+			release.await(1, TimeUnit.MINUTES);
+		}
+		catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
+		}
 	}
 
 	private ExecutorService singleThread() {
