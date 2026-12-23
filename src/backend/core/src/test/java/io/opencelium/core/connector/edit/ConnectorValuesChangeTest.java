@@ -69,9 +69,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * keeps its value. The response has the status code 200, the read form of the changed connector, and the next
  * revision number in the header {@code ETag}, and a read after the change gives the same. A new protected value is 1
  * new secret, and core deletes each replaced or removed secret, so the secret storage keeps only the current secrets
- * of the connector. No response and no log line holds a protected value. For {@code tlsCertificateCheck}, {@code null}
- * gives the default {@code true}, and a body without it keeps the stored value. A change that turns the check off
- * writes 1 warning with the connector key and the usernames of the owner and of the sender.
+ * of the connector. The field {@code values} of a response and the log hold no protected value. For
+ * {@code tlsCertificateCheck}, {@code null} gives the default {@code true}, and a body without it keeps the stored
+ * value. A change that turns the check off writes 1 warning with the connector key and the usernames of the owner and
+ * of the sender.
  * <p>
  * The tenant admin is not the owner: a change of a value must give each kept credential again, as a text or as
  * {@code null}. A public value counts when its text changes, also to a default of the invoker or by a removal. Core

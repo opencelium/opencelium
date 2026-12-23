@@ -53,8 +53,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the result of the last connector test in {@code test}: {@code not-tested} with {@code null} in the other 5 fields
  * for a connector without a test, and the connector session in {@code session}: the status {@code none} with
  * {@code null} as {@code expiresAt} for a connector without a kept value. The value is {@code ****} when the secret
- * storage holds it or when the invoker marks its item as protected, and no read holds a protected value. The header
- * {@code ETag} gives the revision number of the connector as a strong entity tag. The field {@code owner} is
+ * storage holds it or when the invoker marks its item as protected, and {@code values} holds no protected value. The
+ * header {@code ETag} gives the revision number of the connector as a strong entity tag. The field {@code owner} is
  * {@code null} when the owner does not exist any more.
  * <p>
  * The read follows the items that the invoker has at the time of the read, also when the owner of the connector no

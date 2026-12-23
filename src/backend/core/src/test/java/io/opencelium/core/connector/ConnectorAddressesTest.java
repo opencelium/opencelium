@@ -48,10 +48,11 @@ import static org.assertj.core.api.Assertions.assertThat;
  * core keeps, also from the default value of a public item, and the response of the make and each read show them in
  * the field {@code addresses}.
  * <p>
- * A change of the invoker does not change them, and a change of the values without {@code acceptAddresses} keeps them,
- * also with a new public value in the URL. A change of the values with {@code "acceptAddresses": true} sets them again,
- * from the invoker as it is now and from the values after the change. The owner gives no kept credential again for
- * it. Another OpenCelium user, for example the tenant admin, who sends an acceptance without a changed value must give
+ * A change of the invoker does not change them, also when it marks the item of the host as protected: the read then
+ * masks the value of the item and still shows the address. A change of the values without {@code acceptAddresses} keeps
+ * them, also with a new public value in the URL. A change of the values with {@code "acceptAddresses": true} sets them
+ * again, from the invoker as it is now and from the values after the change. The owner gives no kept credential again
+ * for it. Another OpenCelium user, for example the tenant admin, who sends an acceptance without a changed value must give
  * each kept credential again only when the acceptance gives a new accepted address, else core refuses the change with
  * 400 and {@code kept-credential} on that item and keeps nothing. Such an acceptance that gives no new accepted address
  * needs no kept credential. A change of a value by such an OpenCelium user needs each kept credential again in any
@@ -77,6 +78,11 @@ class ConnectorAddressesTest {
 
 	/** The URL of the operation after the change of the invoker. */
 	private static final String CHANGED_URL = "https://api.example.net/status";
+
+	/** The item {@code host} of {@link #STATUS_DESK}. */
+	private static final String PUBLIC_HOST_ITEM = "<item name=\"host\" access=\"public\" required=\"true\"/>";
+
+	private static final String PROTECTED_HOST_ITEM = "<item name=\"host\" access=\"protected\" required=\"true\"/>";
 
 	/** The value of {@code host} at the make. */
 	private static final String HOST = "localhost:8080";
@@ -282,6 +288,39 @@ class ConnectorAddressesTest {
 		assertAddresses("the read after the change of the invoker", read(owner, key), MADE_ADDRESS);
 	}
 
+	/**
+	 * The connector accepted the address while {@code host} was public. The mask of the value does not extend to the
+	 * accepted address, which stays until a change accepts the addresses again.
+	 */
+	@Test
+	void readMasksTheHostAndStillShowsTheAcceptedAddressWhenTheInvokerMarksTheHostAsProtected() {
+		Owner owner = anOwnerWithTheStatusInvoker();
+		String key = make(owner);
+
+		changeTheInvoker(owner, PUBLIC_HOST_ITEM, PROTECTED_HOST_ITEM);
+
+		MvcTestResult read = read(owner, key);
+		assertThat(read).bodyJson().extractingPath("$.values.host").isEqualTo("****");
+		assertAddresses("the read after the change of the invoker", read, MADE_ADDRESS);
+	}
+
+	/** A protected item in the host gives no address, so the acceptance leaves the connector without one. */
+	@Test
+	void changeValuesRemovesTheAddressOfTheProtectedHostWhenTheOwnerSendsAcceptAddresses() {
+		Owner owner = anOwnerWithTheStatusInvoker();
+		String key = make(owner);
+		changeTheInvoker(owner, PUBLIC_HOST_ITEM, PROTECTED_HOST_ITEM);
+
+		MvcTestResult change = ConnectorRequests.changeValues(mvc, owner.user().sessionJwt(), key, FIRST_ETAG,
+				"{\"acceptAddresses\": true}");
+
+		assertThat(change).as("the change of the owner").hasStatusOk();
+		assertAddresses("the change", change);
+		MvcTestResult read = read(owner, key);
+		assertAddresses("the read after the change", read);
+		assertThat(LoginRequests.bodyOf(read)).as("the body of the read after the change").doesNotContain(HOST);
+	}
+
 	@Test
 	void changeValuesSetsTheAddressOfTheChangedInvokerWhenTheOwnerSendsAcceptAddresses() {
 		Owner owner = anOwnerWithTheStatusInvoker();
@@ -443,9 +482,17 @@ class ConnectorAddressesTest {
 
 	/** Replaces the invoker of the owner with an upload with {@code replace=true} whose operation has the URL. */
 	private void changeTheUrlOfTheInvoker(Owner owner, String url) {
-		assertThat(STATUS_DESK.split(Pattern.quote(STATUS_URL), -1)).as("the parts around the URL").hasSize(2);
+		changeTheInvoker(owner, STATUS_URL, url);
+	}
+
+	/**
+	 * Replaces the invoker of the owner with an upload with {@code replace=true} of {@link #STATUS_DESK} that has the
+	 * new part in place of the old part, which the file must have exactly 1 time.
+	 */
+	private void changeTheInvoker(Owner owner, String oldPart, String newPart) {
+		assertThat(STATUS_DESK.split(Pattern.quote(oldPart), -1)).as("the parts around %s", oldPart).hasSize(2);
 		MvcTestResult replace = InvokerRequests.uploadWithReplace(mvc, owner.user().sessionJwt(),
-				InvokerRequests.xmlFile(STATUS_FILE_NAME, STATUS_DESK.replace(STATUS_URL, url)));
+				InvokerRequests.xmlFile(STATUS_FILE_NAME, STATUS_DESK.replace(oldPart, newPart)));
 		assertThat(InvokerRequests.keysOf(replace)).as("the invoker keys of the upload")
 			.containsExactly(owner.invokerKey());
 		assertThat(JsonPath.<String>read(LoginRequests.bodyOf(replace), "$[0].result")).as("the result of the upload")
