@@ -56,6 +56,19 @@ public sealed interface WorkflowReference {
 	}
 
 	/**
+	 * Finds the end of 1 reference without a look at its form, for a reader of a text in which a reference is only a part.
+	 * The end is the one of {@link #readText}: a brace in a quoted text of the path does not count, and an index in a
+	 * bracket has its own 2 braces.
+	 *
+	 * @param text  a text with a reference
+	 * @param start the index of the opening brace of the reference
+	 * @return the index after the closing brace of the reference; -1 when the text has no closing brace for it
+	 */
+	static int endOf(String text, int start) {
+		return ReferenceText.endOf(text, start);
+	}
+
+	/**
 	 * A part of the request or of the response of a node.
 	 *
 	 * @param alias    the alias of the node

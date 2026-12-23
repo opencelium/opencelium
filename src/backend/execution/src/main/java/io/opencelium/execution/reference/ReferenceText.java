@@ -54,6 +54,12 @@ final class ReferenceText implements Iterator<Part> {
 		return positions;
 	}
 
+	/** The result of {@link WorkflowReference#endOf(String, int)}, with the end that the iterator finds. */
+	static int endOf(String text, int start) {
+		int close = closingBrace(text, start + START.length());
+		return close < 0 ? -1 : close + 1;
+	}
+
 	@Override
 	public boolean hasNext() {
 		return position < text.length();

@@ -372,7 +372,7 @@ class NodeRulesTest {
 
 	@Test
 	void examineGivesOneErrorInTheObjectWhenAnExpressionHasAnotherKey() {
-		assertThat(errorsOfNode(requestWithBody("{ \"id\": { \"$oc_expr\": \"1 + 1\", \"else\": 5 } }"))).singleElement()
+		assertThat(errorsOfNode(requestWithBody("{ \"id\": { \"$oc_expr\": \"1 == 1\", \"else\": 5 } }"))).singleElement()
 			.returns(ALIAS, Found::alias)
 			.satisfies(error -> assertThat(error.path()).startsWith(NODE + "/request/body/id"));
 	}
@@ -481,7 +481,7 @@ class NodeRulesTest {
 				arguments("/url", nodeWithUrl("request", "https://api.example.com/HALF")),
 				arguments("/contentType", request(", \"contentType\": \"text/HALF\"")),
 				arguments("/condition", "{ \"type\": \"if\", \"condition\": \"1 == 'HALF'\" }"),
-				arguments("/items", "{ \"type\": \"loop\", \"items\": \"['HALF']\" }"),
+				arguments("/items", "{ \"type\": \"loop\", \"items\": \"'HALF'\" }"),
 				arguments("/request/query/state", request(", \"request\": { \"query\": { \"state\": \"HALF\" } }")),
 				arguments("/request/header/X-Trace",
 						request(", \"request\": { \"header\": { \"X-Trace\": \"HALF\" } }")),

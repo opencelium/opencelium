@@ -97,7 +97,7 @@ class SecretPlaceRulesTest {
 				{ "type": "request", "method": "POST", "url": "URL", "request": { "path": PATH, "header": {
 				  "Authorization": "Bearer {#global.chatToken}", "X-Api-Key": "{#global.chatToken}",
 				  "X-Keys": [ "first", "{#global.chatToken}" ],
-				  "X-Text": { "$oc_expr": "'Key ' + {#global.chatToken}" } } } }
+				  "X-Text": { "$oc_expr": "{#global.chatToken} orElse 'none'" } } } }
 				""".replace("URL", url).replace("PATH", path)));
 
 		assertThat(found(result.errors())).as("the errors").isEmpty();
