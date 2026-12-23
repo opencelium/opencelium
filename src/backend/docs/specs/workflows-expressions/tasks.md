@@ -21,7 +21,7 @@ Tasks 3 and 4 change the same rules as task 8 of the global variables, so they s
 - **Hand test:** 1. Save a condition with a reference to a later node; expect 400. 2. Put the reference in single quotes; expect 201 and a warning. 3. Read the workflow; expect the same warning. 4. Save the expression `'Bearer abc'` in `Authorization`; expect 400. 5. Save an expression as the full `header`; expect `expression-not-permitted`.
 - **Size:** approximately 320 lines
 - **Depends on:** task 1; task 8 of global-variables
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(core): check the placeholders of an expression
 - **Criteria:** WFE-09

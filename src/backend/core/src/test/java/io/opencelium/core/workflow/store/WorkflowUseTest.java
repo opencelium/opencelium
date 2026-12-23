@@ -47,7 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * delete of a global variable finds the workflows that use it by this field:
  * <ul>
  * <li>A reference counts at each place of a node that can have one, and in each node type. A text that is no reference
- * does not count, for example in a description.</li>
+ * does not count, for example in a description. In an expression, a reference in a quoted text does not count, and a
+ * reference between 2 quoted texts counts.</li>
  * <li>A make, a change of the full workflow and a change of some parts each write the names of the changed nodes. A
  * workflow without the field, which an earlier version of core kept, needs 1 new save.</li>
  * <li>A workflow of another tenant does not count, and a name with other capital letters is another name.</li>
@@ -141,6 +142,30 @@ class WorkflowUseTest {
 		GlobalVariableRequests.assertInUse(deleteOfUsed, Map.of(key, "Sync tickets"), 0);
 		assertThat(deleteOfNotUsed).as("the delete of the global variable without a reference")
 			.hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	/** Without a look at the quoted texts, the 2 quoted texts of the second expression are 1 reference together. */
+	@Test
+	void deleteGivesNoContentOnlyForTheVariableInAQuotedTextWhenExpressionsHaveReferencesInAndOutsideQuotedTexts() {
+		LoggedInUser owner = aMember();
+		Made quoted = makeVariable(owner);
+		Made outside = makeVariable(owner);
+		Made between = makeVariable(owner);
+		String key = make(owner, WorkflowFixture.withRequestBody("""
+				[ { "$oc_expr": "'{#global.QUOTED}' == {#global.OUTSIDE}" },
+				  { "$oc_expr": "'{#webhook.body.$[\\"' orElse {#global.BETWEEN} orElse '\\"]}'" } ]
+				""".replace("QUOTED", quoted.name())
+			.replace("OUTSIDE", outside.name())
+			.replace("BETWEEN", between.name())));
+
+		MvcTestResult deleteOfQuoted = delete(owner, quoted);
+		MvcTestResult deleteOfOutside = delete(owner, outside);
+		MvcTestResult deleteOfBetween = delete(owner, between);
+
+		assertThat(deleteOfQuoted).as("the delete of the global variable in a quoted text")
+			.hasStatus(HttpStatus.NO_CONTENT);
+		GlobalVariableRequests.assertInUse(deleteOfOutside, Map.of(key, "Sync tickets"), 0);
+		GlobalVariableRequests.assertInUse(deleteOfBetween, Map.of(key, "Sync tickets"), 0);
 	}
 
 	/**

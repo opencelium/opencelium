@@ -44,7 +44,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * </ul>
  * The rules ask for the facts of all names 1 time, because the answer reads the database, and they do not ask for a
  * workflow without a reference to a global variable. They examine the same references as the other rules: no text after
- * a reference with a wrong form, and no text after the limit of the filter conditions.
+ * a reference with a wrong form, and no text after the limit of the filter conditions. In an expression, only a
+ * reference outside a quoted text names a global variable or reads the headers of a request, also when it is between 2
+ * quoted texts that look like 1 reference together. An incorrect expression names no global variable. A read of a
+ * stored workflow finds the references in the same way.
  */
 class GlobalVariableRulesTest {
 
@@ -58,6 +61,9 @@ class GlobalVariableRulesTest {
 
 	private static final String BLOCK_EMPTY = "block-empty";
 
+	/** A place in an expression between 2 quoted texts that look like 1 reference together, as JSON text. */
+	private static final String BETWEEN_QUOTED_TEXTS = "'{#webhook.body.$[\\\"' orElse TEXT orElse '\\\"]}'";
+
 	/** The text in a node of {@link #placesOfAReference()} that a test replaces by a reference. */
 	private static final String TEXT = "TEXT";
 
@@ -65,7 +71,7 @@ class GlobalVariableRulesTest {
 
 	private static final VariableFacts USABLE = new VariableFacts(true, true, false, Set.of());
 
-	/** The address of the secret, which is no address of a node in these tests. */
+	/** The address of the secret, which is the address of a node only in the test of a read of the headers. */
 	private static final Set<String> ADDRESSES = Set.of("https://chat.example.com:443");
 
 	private static final VariableFacts SECRET = new VariableFacts(true, true, true, ADDRESSES, Set.of());
@@ -465,6 +471,98 @@ class GlobalVariableRulesTest {
 		assertThat(questions).as("the questions").hasSize(1);
 	}
 
+	/** No global variable has the name {@code team}, so a quoted text that counts gives an error and a warning. */
+	@Test
+	void examineAndWarningsOfAskOnlyForTheNamesOutsideTheQuotedTextsWhenExpressionsHaveBoth() {
+		variables.put("limit", USABLE);
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", "{ \"type\": \"if\", \"condition\": \"{#global.limit.$.max} > '{#global.team}'\" }");
+		nodes.put("loop_1", "{ \"type\": \"loop\", \"items\": \"['{#global.team}', 'a']\" }");
+		nodes.put("request_1", requestWithBody(expression("'{#global.team}' orElse {#global.limit.$.min}")));
+		ObjectNode workflow = WorkflowFixture.withNodes(nodes);
+
+		CheckResult make = examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(make.errors())).as("the errors of the make").isEmpty();
+		assertThat(make.globalVariables()).as("the names of the workflow").containsExactly("limit");
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read")
+			.noneMatch(warning -> warning.code().equals(NOT_USABLE));
+		assertThat(questions).as("the questions of the make and of the read").hasSize(2).allSatisfy(names -> {
+			assertThat(names).containsOnlyKeys("limit");
+			assertThat(names.get("limit")).containsExactlyInAnyOrder(path("$.max"), path("$.min"));
+		});
+	}
+
+	@Test
+	void examineAndWarningsOfGiveTheCodeOfAnUnknownNameWhenItsReferenceIsBetween2QuotedTextsThatLookLike1Reference() {
+		ObjectNode workflow = withBody(expression(BETWEEN_QUOTED_TEXTS.replace(TEXT, "{#global.team}")));
+		Found notUsable = new Found("request_1", "/draft/nodes/request_1/request/body/$oc_expr", NOT_USABLE);
+
+		CheckResult make = examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(make.errors())).as("the errors of the make").containsExactly(notUsable);
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").contains(notUsable);
+	}
+
+	/** A stored workflow can have an expression that an earlier check accepted. */
+	@Test
+	void examineAndWarningsOfAskNothingWhenAnIncorrectExpressionNamesAnUnknownGlobalVariable() {
+		ObjectNode workflow = withBody(expression("{#global.team} = 5"));
+
+		CheckResult make = examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(make.errors())).as("the errors of the make").containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/$oc_expr", "invalid-expression"));
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").isEmpty();
+		assertThat(questions).as("the questions").isEmpty();
+	}
+
+	/** Core does not examine an expression at a place that permits none, so the name in it costs no query. */
+	@Test
+	void examineAndWarningsOfAskNothingWhenTheFullPathQueryAndHeaderAreExpressionsWithAnUnknownGlobalVariable() {
+		ObjectNode workflow = WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "path": EXPR, "query": EXPR, "header": EXPR } }
+				""".replace("EXPR", expression("{#global.team}")));
+		String request = "/draft/nodes/request_1/request/";
+
+		CheckResult make = examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(make.errors())).as("the errors of the make").containsExactlyInAnyOrder(
+				new Found("request_1", request + "path", "expression-not-permitted"),
+				new Found("request_1", request + "query", "expression-not-permitted"),
+				new Found("request_1", request + "header", "expression-not-permitted"));
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").isEmpty();
+		assertThat(questions).as("the questions").isEmpty();
+	}
+
+	/** The first expression holds only a text, and the second one would copy the secret to another node. */
+	@Test
+	void examineGivesAnErrorOnlyAtTheReferenceOutsideAQuotedTextWhenExpressionsReadTheHeaderWithASecret() {
+		variables.put("chatToken", SECRET);
+		String read = "{#sendMessage_1.rq.header.$.Authorization}";
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("sendMessage_1", """
+				{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
+				  "request": { "header": { "Authorization": "Bearer {#global.chatToken}" } } }
+				""");
+		nodes.put("report_1", requestWithBody("[ " + expression("'" + read + "'") + ", "
+				+ expression(BETWEEN_QUOTED_TEXTS.replace(TEXT, read)) + " ]"));
+
+		CheckResult result = examine(WorkflowFixture.withNodes(nodes));
+
+		assertThat(found(result.errors())).containsExactly(new Found("report_1",
+				"/draft/nodes/report_1/request/body/1/$oc_expr", "secret-read-by-reference"));
+	}
+
 	/** Examines the workflow of a make, in which each node is new and each connector is usable. */
 	private CheckResult examine(ObjectNode workflow) {
 		return WorkflowRules.examine(body(workflow), Map.of(), UnaryOperator.identity(), facts);
@@ -483,6 +581,11 @@ class GlobalVariableRulesTest {
 	private static String requestWithBody(String body) {
 		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://api.example.com/tickets\","
 				+ " \"request\": { \"body\": " + body + " } }";
+	}
+
+	/** The JSON text of an expression in a request. */
+	private static String expression(String text) {
+		return "{ \"$oc_expr\": \"" + text + "\" }";
 	}
 
 	/** A path without an index. */

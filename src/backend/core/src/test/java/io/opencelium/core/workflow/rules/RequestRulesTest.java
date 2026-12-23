@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.rules;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * A clear-text credential is a username or a password in the URL, or a value of a header {@code Authorization},
  * {@code Proxy-Authorization} or {@code Cookie}, each without a reference. In a connector operation, a placeholder
  * passes too, also one that names no item of the connector. A header name is not case-sensitive. Each element of a list
- * in such a header is a value of its own, and the header has 1 error.
+ * in such a header is a value of its own, and the header has 1 error. In an expression, only a reference or a
+ * placeholder outside a quoted text passes. An incorrect expression has only its own error.
+ * <p>
+ * The full {@code path}, {@code query} or {@code header} cannot be an expression. That part then has only the error
+ * {@code expression-not-permitted}, because core knows none of its names and does not examine the expression.
  * <p>
  * A test of correct requests has 1 more node with an error, so that it shows that the examination names only that node.
  */
@@ -48,6 +53,8 @@ class RequestRulesTest {
 	private static final String MISMATCH = "url-parameter-mismatch";
 
 	private static final String CLEAR_TEXT = "clear-text-credential";
+
+	private static final String NOT_PERMITTED = "expression-not-permitted";
 
 	/**
 	 * The last column has the place of each error, with a space between 2 places. The name of a path parameter has no
@@ -256,6 +263,95 @@ class RequestRulesTest {
 				new Found(INCORRECT, "/draft/nodes/" + INCORRECT + "/request/header/Authorization", CLEAR_TEXT));
 	}
 
+	/**
+	 * A permitted value is a reference, and in an operation also a placeholder. In the row of {@code cookie}, the 2
+	 * quoted texts look like 1 reference together.
+	 */
+	@ParameterizedTest(name = "{0} {1}: {2}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			request   | Authorization       | { "$oc_expr": "'Bearer {#global.token}'" }
+			request   | Proxy-Authorization | { "$oc_expr": "concat('Basic ', '{#global.token}')" }
+			request   | cookie              | { "$oc_expr": "'{#global.token' orElse '}'" }
+			request   | Authorization       | [ { "$oc_expr": "{#global.token}" }, { "$oc_expr": "'{#global.token}'" } ]
+			request   | Authorization       | { "$oc_expr": "'{#global.token}' orElse {token}" }
+			operation | Authorization       | { "$oc_expr": "'Bearer {token}'" }
+			operation | Proxy-Authorization | { "$oc_expr": "'{#global.token}' orElse '{token}'" }
+			operation | Cookie              | [ { "$oc_expr": "{token}" }, { "$oc_expr": "'session={token}'" } ]
+			""")
+	void examineGivesClearTextCredentialWhenAnExpressionInTheHeaderHasNoPermittedValueOutsideAQuotedText(String type,
+			String header, String value) {
+		assertThat(errorsOfNode(nodeWithHeader(type, header, value)))
+			.containsExactly(new Found(ALIAS, NODE + "/request/header/" + header, CLEAR_TEXT));
+	}
+
+	/** The header of {@code plain_1} is no expression, so its quotes have no effect. */
+	@Test
+	void examineGivesOnlyTheErrorsOfTheIncorrectNodesWhenOtherExpressionsHaveAReferenceOutsideAQuotedText() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("outside_1",
+				nodeWithHeader("request", "Authorization", expression("'{#global.old}' orElse {#global.token}")));
+		nodes.put("between_1", nodeWithHeader("request", "Cookie",
+				expression("'{#webhook.body.$[\\\"' orElse {#global.token} orElse '\\\"]}'")));
+		nodes.put("placeholder_1",
+				nodeWithHeader("operation", "Authorization", expression("concat('{token} ', {token})")));
+		nodes.put("plain_1", nodeWithHeader("request", "Authorization", "\"'{#global.token}'\""));
+		nodes.put("no_end_1", nodeWithHeader("request", "Authorization", expression("'Bearer abc")));
+		nodes.put(INCORRECT, nodeWithHeader("request", "Authorization", expression("'{#global.token}'")));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrder(
+				new Found("no_end_1", "/draft/nodes/no_end_1/request/header/Authorization/$oc_expr",
+						"invalid-expression"),
+				new Found(INCORRECT, "/draft/nodes/" + INCORRECT + "/request/header/Authorization", CLEAR_TEXT));
+	}
+
+	/** Core does not know the names in an expression, so it compares none of them with the URL. */
+	@ParameterizedTest(name = "{0} {1}: {2}")
+	@CsvSource({ "request, https://api.example.com/tickets, path", "request, https://api.example.com/tickets/:id, path",
+			"request, https://api.example.com/tickets?state=new, query",
+			"request, https://api.example.com/tickets, header",
+			"operation, {url}/tickets, path", "operation, {url}/tickets, query", "operation, {url}/tickets, header" })
+	void examineGivesExpressionNotPermittedAtThePartWhenTheFullPathQueryOrHeaderIsAnExpression(String type, String url,
+			String part) {
+		String request = "{ \"" + part + "\": " + expression("{#webhook.body.$.values}") + " }";
+
+		assertThat(errorsOfNode(node(type, url, request)))
+			.containsExactly(new Found(ALIAS, NODE + "/request/" + part, NOT_PERMITTED));
+	}
+
+	/** The first expression does not follow the language, and the second one names a node that no test workflow has. */
+	@Test
+	void examineGivesOnlyExpressionNotPermittedWhenTheExpressionOfAFullPartHasAnErrorToo() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		List<Found> expected = new ArrayList<>();
+		for (String part : List.of("path", "query", "header")) {
+			for (String expression : List.of("1 = 2", "{#createCI_9.rs.body.$}")) {
+				String alias = part + "_" + (nodes.size() + 1);
+				nodes.put(alias, node("request", "https://api.example.com/tickets",
+						"{ \"" + part + "\": " + expression(expression) + " }"));
+				expected.add(new Found(alias, "/draft/nodes/" + alias + "/request/" + part, NOT_PERMITTED));
+			}
+		}
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrderElementsOf(expected);
+	}
+
+	/** The field {@code request} permits only its 4 fields, so the key of an expression is an unknown field there. */
+	@Test
+	void examineGivesOnlyTheErrorsOfTheHeaderAndOfTheRequestWhenTheFullBodyIsAnExpressionToo() {
+		String expression = expression("{#webhook.body.$.values}");
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("body_1", node("request", "https://api.example.com/tickets", "{ \"body\": " + expression + " }"));
+		nodes.put("values_1", node("request", "https://api.example.com/tickets/:id", """
+				{ "path": { "id": EXPR }, "query": { "state": EXPR }, "header": { "X-State": EXPR } }
+				""".replace("EXPR", expression)));
+		nodes.put("request_1", node("request", "https://api.example.com/tickets", expression));
+		nodes.put(INCORRECT, node("request", "https://api.example.com/tickets", "{ \"header\": " + expression + " }"));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrder(
+				new Found("request_1", "/draft/nodes/request_1/request/$oc_expr", "unknown-field"),
+				new Found(INCORRECT, "/draft/nodes/" + INCORRECT + "/request/header", NOT_PERMITTED));
+	}
+
 	@Test
 	void examineGivesEachErrorWhen1RequestBreaksEachRule() {
 		String node = node("request", "https://bob@api.example.com/tickets/:id?state=new", """
@@ -337,6 +433,11 @@ class RequestRulesTest {
 	private static String nodeWithHeader(String type, String header, String value) {
 		return node(type, "https://api.example.com/tickets",
 				"{ \"header\": { \"" + header + "\": " + value + " } }");
+	}
+
+	/** The JSON text of an expression in a request. */
+	private static String expression(String text) {
+		return "{ \"$oc_expr\": \"" + text + "\" }";
 	}
 
 	/** A text that stands for a credential, so that no test holds one. */

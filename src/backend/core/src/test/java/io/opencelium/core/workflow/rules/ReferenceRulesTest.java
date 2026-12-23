@@ -1,7 +1,9 @@
 package io.opencelium.core.workflow.rules;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -38,6 +41,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The references of a workflow have 1,000 filter conditions or less together. The first text over the limit gets
  * {@code outside-limits}, and the examination of the references stops there.
  * <p>
+ * In an expression, a reference counts only outside a quoted text. A quoted text with the characters of a reference
+ * gives no error, and 2 quoted texts that look like 1 reference together hide no reference between them. An incorrect
+ * expression has only its own error, and no error for its references. In each other text, a quote has no effect.
+ * <p>
  * Most tests start with the correct workflow of {@link WorkflowFixture#withEachBlock()} and add references, so that the
  * workflow has exactly the errors of these references.
  */
@@ -45,6 +52,9 @@ class ReferenceRulesTest {
 
 	/** The JSON text of a reference to a node that no test workflow has. */
 	private static final String UNKNOWN = "\"{#createCI_9.rs.body.$.id}\"";
+
+	/** A quoted text of an expression that names a node that no test workflow has. */
+	private static final String QUOTED = "'{#createCI_9.rs.body.$.id}'";
 
 	/** The row names the reader, its reference and the code. The body of the request of the reader is the reference. */
 	@ParameterizedTest(name = "{0} reads {1}")
@@ -288,6 +298,110 @@ class ReferenceRulesTest {
 		assertThat(errorsOf(workflow)).containsExactlyInAnyOrder(new Found(null, "/draft/order", "wrong-type"),
 				new Found("createCI_1", "/draft/nodes/createCI_1/request/body", "reference-unknown-node"),
 				new Found("sendReport_1", "/draft/nodes/sendReport_1/request/body", "invalid-reference"));
+	}
+
+	/** {@code sendReport_1} is after the reader {@code createCI_1}. The reference is in each kind of a part. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#sendReport_1.rs.status} == QUOTED", "QUOTED != {#sendReport_1.rs.status}",
+			"QUOTED orElse 'a' orElse {#sendReport_1.rs.status}", "QUOTED in ['a', {#sendReport_1.rs.status}]",
+			"concat(QUOTED, lower({#sendReport_1.rs.status}))", "!{#sendReport_1.rs.status} && QUOTED == 'a'",
+			"QUOTED == 'a' || {#sendReport_1.rs.status} exists", "{#sendReport_1.rs.status} !empty && QUOTED == 'a'",
+			"{#sendReport_1.rs.status} matches QUOTED", "(QUOTED == 'a') == ({#sendReport_1.rs.status} == 200)" })
+	void examineGivesOnlyTheErrorOfTheReferenceOutsideTheQuotedTextWhenAnExpressionHasBoth(String expression) {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		setExpressions(workflow, "createCI_1", List.of(expression.replace("QUOTED", QUOTED)));
+
+		assertThat(errorsOf(workflow)).containsExactly(new Found("createCI_1",
+				"/draft/nodes/createCI_1/request/body/0/$oc_expr", "reference-not-before"));
+	}
+
+	/** The quoted texts name an unknown node or have a wrong form. The last text of the request is no expression. */
+	@Test
+	void examineGivesOnlyTheErrorOfThePlainTextWhenAQuotedTextAtEachPlaceOfAnExpressionHoldsAnIncorrectReference() {
+		String expression = "{ \"$oc_expr\": \"" + QUOTED + "\" }";
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", ifWith(QUOTED + " == '{#webhook.body.$x}'"));
+		nodes.put("loop_1", "{ \"type\": \"loop\", \"items\": \"['{#createCI_9', " + QUOTED + "]\" }");
+		nodes.put("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets/:id",
+				  "request": { "path": { "id": EXPR }, "query": { "id": EXPR }, "header": { "X-Id": EXPR },
+				    "body": { "list": [ EXPR ], "text": "'{#createCI_9.rs.body.$.id}'" } } }
+				""".replace("EXPR", expression));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/text", "reference-unknown-node"));
+	}
+
+	/** Without a look at the quoted texts, the 2 quoted texts are the start and the end of 1 reference. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "'{#webhook.body.$[\"' orElse {#sendReport_1.rs.body.$.id} orElse '\"]}'",
+			"'{#' orElse {#sendReport_1.rs.body.$.id} orElse '}'" })
+	void examineGivesTheErrorOfTheReferenceWhenItIsBetween2QuotedTextsThatLookLike1Reference(String expression) {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		setExpressions(workflow, "createCI_1", List.of(expression));
+
+		assertThat(errorsOf(workflow)).containsExactly(new Found("createCI_1",
+				"/draft/nodes/createCI_1/request/body/0/$oc_expr", "reference-not-before"));
+	}
+
+	/** Each condition holds an incorrect reference, and only the last condition is a correct expression. */
+	@Test
+	void examineGivesOnlyTheErrorOfTheExpressionWhenAnIncorrectExpressionHoldsAnIncorrectReference() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", ifWith("{#createCI_9.rs.status} = 200"));
+		nodes.put("if_2", ifWith("{#webhook.body.$x} == lowercase('a')"));
+		nodes.put("if_3", ifWith("{#createCI_9.rs.status} matches '['"));
+		nodes.put("if_4", ifWith("(".repeat(51) + "{#createCI_9.rs.status}" + ")".repeat(51)));
+		nodes.put("if_5", ifWith("{#createCI_9.rs.status} == 200"));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrder(
+				new Found("if_1", "/draft/nodes/if_1/condition", "invalid-expression"),
+				new Found("if_2", "/draft/nodes/if_2/condition", "expression-function"),
+				new Found("if_3", "/draft/nodes/if_3/condition", "expression-pattern"),
+				new Found("if_4", "/draft/nodes/if_4/condition", "expression-outside-limits"),
+				new Found("if_5", "/draft/nodes/if_5/condition", "reference-unknown-node"));
+	}
+
+	/** Above a limit of all patterns together, core examines no more expressions. The body is no expression. */
+	@Test
+	void examineGivesNoErrorOfAReferenceInALaterExpressionWhenThePatternsAreAboveTheirLimit() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", ifWith("'a' matches '(a{1000}){1000}'"));
+		nodes.put("if_2", ifWith("{#createCI_9.rs.status} == 200"));
+		nodes.put("request_1", "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://api.example.com\","
+				+ " \"request\": { \"body\": " + UNKNOWN + " } }");
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrder(
+				new Found("if_1", "/draft/nodes/if_1/condition", "expression-outside-limits"),
+				new Found("request_1", "/draft/nodes/request_1/request/body", "reference-unknown-node"));
+	}
+
+	/**
+	 * The first 2 expressions have 1,000 filter conditions in quoted texts, and the next 2 have 1,000 outside them. The
+	 * fifth one has 1 more, and the examination does not come to the last one, which names an unknown node.
+	 */
+	@Test
+	void examineCountsOnlyTheFilterConditionsOutsideTheQuotedTextsWhenExpressionsHaveBoth() {
+		String reference = "{#webhook.body.$" + "[?(@.a && @.b == 1)]".repeat(5) + "}";
+		String quoted = "'" + reference.repeat(50) + "'";
+		String outside = "[" + String.join(", ", Collections.nCopies(50, reference)) + "]";
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		setExpressions(workflow, "createCI_1", List.of(quoted, quoted, outside, outside,
+				"{#webhook.body.$[?(@.id)]} exists", "{#createCI_9.rs.status} == 200"));
+
+		assertThat(errorsOf(workflow)).containsExactly(
+				new Found("createCI_1", "/draft/nodes/createCI_1/request/body/4/$oc_expr", "outside-limits"));
+	}
+
+	private static String ifWith(String condition) {
+		return "{ \"type\": \"if\", \"condition\": \"" + condition + "\" }";
+	}
+
+	/** Gives the node a request whose body is the list of the expressions. */
+	private static void setExpressions(ObjectNode workflow, String alias, List<String> expressions) {
+		WorkflowFixture.setRequestBody(workflow, alias, "[]");
+		ArrayNode body = (ArrayNode) workflow.at("/draft/nodes/" + alias + "/request/body");
+		expressions.forEach(expression -> body.addObject().put("$oc_expr", expression));
 	}
 
 	/** The nodes {@code request_1} and {@code request_2} with a list of texts, each with 1 reference of 10 conditions. */
