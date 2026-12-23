@@ -72,7 +72,8 @@ public enum CheckCode {
 			+ " characters, and it must not be too large for the RE2 library. All patterns of the workflow together can"
 			+ " have at most " + PatternBudget.MAX_CHARACTERS + " characters, and a size of at most " + PatternBudget.MAX_SIZE
 			+ ". With each repetition written out, the size counts 1 for each character, for each character class and for"
-			+ " each of the signs | * + ?, and 2 for each group. A Unicode class adds 50. The check reads no more expressions"
+			+ " each of the signs | * + ?, and 2 for each group. A Unicode class adds 50, and a range in a character class adds"
+			+ " 1 for each 100 characters in it. The check reads no more expressions"
 			+ " after one of these 2 limits."),
 
 	/** An expression is in place of all path parameters, all query parameters or all headers of a request. */

@@ -111,7 +111,7 @@ The fixtures are the workflow fixture, the workflow requests, the connector requ
 
 | Risk | How the plan handles it |
 |---|---|
-| A workflow of 5 MB holds thousands of expensive patterns. | The 2 limits of a draft apply, and the count comes before the library reads a pattern. A range after `(?i)` is expensive also without a repetition. A test measures the check of the most expensive workflow inside the limits. |
+| A workflow of 5 MB holds thousands of expensive patterns. | The 2 limits of a draft apply, and the count comes before the library reads a pattern. After `(?i)`, large ranges are slow, so they add size. A test measures the check of the most expensive workflow inside the limits. |
 | A short pattern uses much memory, because RE2/J writes out each repetition. | The size has a limit, and the reader counts it without the library. |
 | Nested groups, or `a{0,1000}`, use the full stack of a thread. | A pattern has 500 groups in each other or less, and a test reads them. When the stack is not sufficient for `a{0,1000}`, the reader gives error 4. |
 | The error text of RE2/J holds a part of the pattern. | The reader keeps only the kind of the error. The text and the exception go to no log, no response and no other exception. |
