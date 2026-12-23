@@ -62,7 +62,9 @@ public record CheckResponse(
 					+ " global-variable-path-empty and credential-not-secret are warnings. The codes connector-not-usable,"
 					+ " global-variable-not-usable, global-variable-outside-limit, secret-not-in-header and"
 					+ " secret-address-refused are each an error for a new node and for a changed node, and a warning for a"
-					+ " node without a change and in a read. Each other code is an error.") String code,
+					+ " node without a change and in a read. But when an OpenCelium user who is not the owner changes the"
+					+ " order, or adds, changes or removes a node, connector-not-usable and global-variable-not-usable are"
+					+ " an error for each node. Each other code is an error.") String code,
 			@Schema(description = "The fixed message of the code.") String message,
 			@Schema(description = "Only for the codes invalid-expression and expression-outside-limits: the index of the"
 					+ " first incorrect character in the text of the expression, from 0. It counts the characters as"

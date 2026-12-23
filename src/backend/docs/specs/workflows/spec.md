@@ -119,7 +119,7 @@ Core compares no node with an invoker. Thus the type of a value, a field of a bo
 
 **The warnings.** Core keeps the workflow with a warning in these cases:
 
-1. A node without a change has error 7. A node has a change when a field other than `name` differs from the stored node of its alias.
+1. A node without a change has error 7. A node has a change when a field other than `name` differs from the stored node of its alias. For a change by a sender who is not the owner, the workflows-access spec gives the exception.
 2. An IF, a LOOP or a branch of a Parallel holds no node.
 
 Core keeps the nodes and the order as built, and adds no default value.
@@ -145,7 +145,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 - `PUT` and the make ignore `key`, `owner` and `warnings`.
 - `PATCH` takes a JSON Patch (RFC 6902) with `add`, `remove`, `replace`, `move` and `test`, on `/name`, `/description` and `/draft`. It has 1,000 operations or less. Core applies all operations or none, and then examines the full workflow. A failed patch operation gets 409. More operations, or another operation, `path` or `from`, get 400.
 
-**The access.** Only the owner and the tenant admin have access (decision 41). A delete examines no `If-Match`. Decision 60 gives the move to a new owner, with the name rule of the users-delete spec, and the response to a deleted sender.
+**The access.** The workflows-access spec gives the access level for a change, a delete and the check endpoint. It also gives the response to a deleted sender. Only the owner and the tenant admin can read a workflow (decision 41). A delete examines no `If-Match`. Decision 60 gives the move to a new owner, with the name rule of the users-delete spec.
 
 ## Acceptance criteria
 

@@ -36,9 +36,10 @@ import io.opencelium.execution.request.RequestNodeAddress;
  * <li>A header that carries a credential has no global variable that is not secret. This is only a warning, because these
  * rules do not know if the value is a credential.</li>
  * </ul>
- * The facts can change after a save, so a finding of the first 3 rules is only a warning at a node without a change. A
- * read of the headers is an error at each node, because the secret must not go to another place. A text gives each code 1
- * time, as {@link ReferenceRules} says.
+ * The facts can change after a save, so a finding of the first 3 rules is only a warning at a node without a change. For
+ * some changes, {@link WorkflowRules} makes a finding of the first rule an error at each node. A read of the headers is
+ * always an error at each node, because the secret must not go to another place. A text gives each code 1 time, as
+ * {@link ReferenceRules} says.
  * <p>
  * An OpenCelium user who cannot use a global variable must not learn from a finding that its name is a secret. The rule
  * of a read of the headers is the 1 exception, and only for a node without a change: its stored header still holds the

@@ -25,9 +25,10 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
  * <p>
  * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use and the
  * facts of the global variables as 2 functions. Their results take part in the same examination, so the limits of the
- * result apply to all errors and warnings together. For a change, the caller also gives the nodes of the stored workflow,
- * because the rules of the connector and of the global variables are stricter for a new or changed node than for a node
- * without a change.
+ * result apply to all errors and warnings together. For a change, the caller also gives the nodes and the order of the
+ * stored workflow and tells if the sender is its owner. The rules of the connector and of the global variables are
+ * stricter for a new or changed node than for a node without a change, and stricter for another sender than for the
+ * owner.
  */
 public final class WorkflowRules {
 
@@ -60,6 +61,10 @@ public final class WorkflowRules {
 
 	private static final int DESCRIPTION_MAX_LENGTH = 1_000;
 
+	/** The codes of a node whose connector or global variable the OpenCelium user cannot use. */
+	private static final Set<CheckCode> NOT_USABLE = Set.of(CheckCode.CONNECTOR_NOT_USABLE,
+			CheckCode.GLOBAL_VARIABLE_NOT_USABLE);
+
 	private static final FieldTable DRAFT_FIELDS = FieldTable.of(
 			necessary(NODES, ValueRules.object(WorkflowRules::nodes)),
 			necessary(ORDER, ValueRules.list(OrderRules::examine)),
@@ -70,7 +75,7 @@ public final class WorkflowRules {
 
 	/**
 	 * Examines a new workflow without an OpenCelium user, so each connector key and each global variable passes. Only this
-	 * package can call this method and the 2 next ones, so that no endpoint skips a part of the examination by mistake.
+	 * package can call this method and the 3 next ones, so that no endpoint skips a part of the examination by mistake.
 	 *
 	 * @param body the body of a workflow, which can break each rule
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
@@ -90,69 +95,76 @@ public final class WorkflowRules {
 		return examine(body, storedNodes, usableConnectors, GlobalVariableRules::eachUsable);
 	}
 
+	/** Examines a workflow with stored nodes for its owner, for whom a change of the order has no effect on the rules. */
+	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
+			UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return examine(body, storedNodes, List.of(), true, usableConnectors, globalVariables);
+	}
+
 	/**
-	 * Examines a workflow for an OpenCelium user, and compares its nodes with the nodes of a stored workflow. A new or
-	 * changed node with a connector or a global variable that the OpenCelium user cannot use is an error, and also one
+	 * Examines a new workflow for the OpenCelium user who sends it and who becomes its owner. The rules are those of
+	 * {@link #examine(WorkflowBody, Map, List, boolean, UnaryOperator, Function)}, and each node is a new node.
+	 *
+	 * @param body             the body of a workflow, which can break each rule
+	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use, called as for a change
+	 * @param globalVariables  gives the facts of each name of a global variable for the sender, called as for a change
+	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
+	 *         workflow keeps the rules
+	 */
+	public static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return examine(body, Map.of(), usableConnectors, globalVariables);
+	}
+
+	/**
+	 * Examines a change of a stored workflow for the OpenCelium user who sends it, and compares its nodes with the stored
+	 * ones. A new or changed node with a connector or a global variable that the sender cannot use is an error, and also one
 	 * with a global variable whose workflow limit does not have the workflow, and one with a secret global variable at a
 	 * place or for an address that is not permitted. The same node without a change is a warning, because the access and
 	 * the global variable can change after the save, and that must not stop each later save of the workflow. A node has a
 	 * change when a field other than {@code name} differs from the stored node with the same alias. 2 numbers with the
 	 * same value are equal, also with different digits.
 	 * <p>
-	 * A reference that reads the headers of a node with a secret global variable is an error at each node, because it would
-	 * copy the secret. A path that finds nothing in the value of a global variable, and a credential header with a global
-	 * variable that is not secret, are a warning at each node.
-	 *
-	 * @param body             the body of a workflow, which can break each rule
-	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value; empty for a new workflow, so
-	 *                         that each of its nodes is new
-	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use. The
-	 *                         examination calls it 1 time or less: never for a workflow without a readable connector
-	 *                         key, and never when the result has no space for 1 more error.
-	 * @param globalVariables  gives the facts of each name of a global variable for the OpenCelium user, from the names
-	 *                         with the paths of their references. The examination calls it 1 time or less: never for a
-	 *                         workflow without a reference to a global variable, and never when the result has no space
-	 *                         for 1 more error.
-	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
-	 *         workflow keeps the rules
-	 */
-	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
-			UnaryOperator<Set<String>> usableConnectors,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		Findings findings = new Findings(
-				node -> NodeComparison.isUnchanged(node.value(), storedNodes.get(node.step())));
-		List<String> names = new ArrayList<>();
-		bodyFields(usableConnectors, pathsByName -> {
-			// The rules ask 1 time for the facts of all names in the nodes, so the question gives the names of the workflow.
-			names.addAll(pathsByName.keySet());
-			return globalVariables.apply(pathsByName);
-		}).examine(JsonPart.of(body), findings);
-		return findings.toResult(names.stream().sorted().toList());
-	}
-
-	/**
-	 * Examines a change of a stored workflow for the OpenCelium user who sends it. For the owner of the workflow, the
-	 * examination is that of {@link #examine(WorkflowBody, Map, UnaryOperator, Function)}.
-	 * <p>
 	 * A run uses the access levels of the owner, so a new node of another OpenCelium user could send the data of a connector
 	 * of the owner to an address of that OpenCelium user. Thus, when the sender is not the owner and the change is more than
 	 * a new name, description, layout or name of a node, a connector and a global variable that the sender cannot use are an
 	 * error at each node, also at a node without a change. A change of the order, a new node, a changed node and a removed
 	 * node are such a change. Each other finding at a node without a change stays as for the owner.
+	 * <p>
+	 * A reference that reads the headers of a node with a secret global variable is an error at each node, because it would
+	 * copy the secret. A path that finds nothing in the value of a global variable, and a credential header with a global
+	 * variable that is not secret, are a warning at each node.
 	 *
-	 * @param body             the body of the changed workflow, which can break each rule
+	 * @param body             the body of a workflow, which can break each rule
 	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value
 	 * @param storedOrder      the entries of the order of the stored workflow, each as a JSON value
-	 * @param sentByTheOwner   {@code true} when the sender of the change is the owner of the stored workflow
-	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use, called as for the owner
-	 * @param globalVariables  gives the facts of each name of a global variable for the sender, called as for the owner
+	 * @param sentByTheOwner   {@code true} when the sender is the owner of the stored workflow
+	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use. The examination calls it 1
+	 *                         time or less: never for a workflow without a readable connector key, and never when the
+	 *                         result has no space for 1 more error.
+	 * @param globalVariables  gives the facts of each name of a global variable for the sender, from the names with the
+	 *                         paths of their references. The examination calls it 1 time or less: never for a workflow
+	 *                         without a reference to a global variable, and never when the result has no space for 1 more
+	 *                         error.
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
 	 *         workflow keeps the rules
 	 */
 	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
 			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		throw new UnsupportedOperationException("The examination of a change with its sender is not implemented yet.");
+		JsonPart workflow = JsonPart.of(body);
+		boolean needsEachNode = !sentByTheOwner
+				&& !NodeComparison.hasOnlyUnchangedNodesInTheSameOrder(workflow.at(DRAFT), storedNodes, storedOrder);
+		Findings findings = new Findings(node -> NodeComparison.isUnchanged(node, storedNodes),
+				needsEachNode ? NOT_USABLE : Set.of());
+		List<String> names = new ArrayList<>();
+		bodyFields(usableConnectors, pathsByName -> {
+			// The rules ask 1 time for the facts of all names in the nodes, so the question gives the names of the workflow.
+			names.addAll(pathsByName.keySet());
+			return globalVariables.apply(pathsByName);
+		}).examine(workflow, findings);
+		return findings.toResult(names.stream().sorted().toList());
 	}
 
 	/**

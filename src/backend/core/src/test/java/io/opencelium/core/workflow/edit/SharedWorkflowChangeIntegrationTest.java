@@ -18,6 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -41,12 +43,14 @@ import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.user.store.UserDocument;
 
 import static io.opencelium.core.testsupport.StoredGlobalVariables.everyoneEntry;
 import static io.opencelium.core.testsupport.StoredGlobalVariables.userEntry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * The change and the check of a workflow by an OpenCelium user who is not its owner. The access level {@code edit} of an
@@ -61,8 +65,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * each such node. The check endpoint gives the same errors. A change of only the layout gives warnings.</li>
  * <li>The change stays after the session JWT of the sender expires, so core reads the sender from the database. A deleted
  * sender gets 401. A sender with the role {@code ADMIN} only in the session JWT gets 403, also with an ACL entry. The check
- * endpoint keeps nothing, so it does not read the sender. This does not apply to the owner, who can change the workflow
- * without the role {@code ADMIN}.</li>
+ * endpoint keeps nothing, so it does not read the sender. The owner can change the workflow without the role {@code ADMIN},
+ * but a deleted owner gets 401 too: after the move, a run would use its nodes with the access levels of the new owner.</li>
  * </ul>
  * The tests write the ACL entries of a workflow directly into its document. The OpenCelium users have the role
  * {@code MEMBER}, if a test does not say that they are tenant admins.
@@ -420,13 +424,14 @@ class SharedWorkflowChangeIntegrationTest {
 			.hasStatusOk();
 	}
 
-	/** A change by the owner needs no stored sender: it can use only the access levels that the owner has. */
-	@ParameterizedTest
-	@EnumSource
-	void changeGivesTheNewNameWhenTheSenderIsTheOwnerAndOnlyItsSessionJwtHasTheRoleAdmin(Method method) {
+	/** The access level of the owner comes from no role, so a lock and a removed role do not refuse its change. */
+	@ParameterizedTest(name = "{0} after {1}")
+	@MethodSource("changesOfATenantAdmin")
+	void changeGivesTheNewNameWhenTheSenderIsTheOwnerAndOnlyItsSessionJwtHasTheRoleAdmin(Method method,
+			String changeOfTheOwner) {
 		LoggedInUser owner = anAdmin();
 		String key = make(owner, named("Sync tickets"));
-		change(owner, NO_ADMIN_ROLE);
+		change(owner, changeOfTheOwner);
 
 		MvcTestResult change = method.send(mvc, owner, key, FIRST_ETAG, aNewName("Sync orders"));
 
@@ -454,11 +459,7 @@ class SharedWorkflowChangeIntegrationTest {
 
 		for (String ifMatch : new String[] { FIRST_ETAG, null }) {
 			MvcTestResult change = method.send(mvc, sender, key, ifMatch, aNewName("Sync orders"));
-			assertThat(change).hasStatus(HttpStatus.UNAUTHORIZED)
-				.headers()
-				.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
-						values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
-			assertThat(change).bodyText().isEmpty();
+			assertUnauthorized(change);
 		}
 
 		assertUnchanged(key, before);
@@ -469,6 +470,28 @@ class SharedWorkflowChangeIntegrationTest {
 	static Stream<Arguments> methodsAndRoles() {
 		return Stream.of(Method.values())
 			.flatMap(method -> Stream.of(Roles.ADMIN, Roles.MEMBER).map(role -> arguments(method, role)));
+	}
+
+	/**
+	 * The mark of a delete that stopped before the move, so the workflow still belongs to the deleted OpenCelium user. After
+	 * the removal of the mark, the same request of the owner passes.
+	 */
+	@ParameterizedTest(name = "{0} of an owner with the role {1}")
+	@MethodSource("methodsAndRoles")
+	void changeGivesStatus401WithoutABodyAndKeepsNothingWhenTheOwnerHasADeleteMark(Method method, String role) {
+		LoggedInUser owner = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, role);
+		String key = make(owner, named("Sync tickets"));
+		Document before = StoredWorkflows.workflow(mongo, key);
+		setDeleteMark(owner, "the-sender-of-the-delete");
+
+		for (String ifMatch : new String[] { FIRST_ETAG, null }) {
+			assertUnauthorized(method.send(mvc, owner, key, ifMatch, aNewName("Sync orders")));
+		}
+
+		assertUnchanged(key, before);
+		setDeleteMark(owner, null);
+		assertThat(method.send(mvc, owner, key, FIRST_ETAG, aNewName("Sync orders"))).as("the change without the mark")
+			.hasStatusOk();
 	}
 
 	/** Core accepts the session JWT of the deleted tenant admin until it expires, because the check keeps nothing. */
@@ -520,6 +543,15 @@ class SharedWorkflowChangeIntegrationTest {
 	/** The document has each field of before, also the revision number. */
 	private void assertUnchanged(String key, Document before) {
 		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow after the request").isEqualTo(before);
+	}
+
+	/** The answer to a request without a valid token: 401 without a body. */
+	private static void assertUnauthorized(MvcTestResult response) {
+		assertThat(response).hasStatus(HttpStatus.UNAUTHORIZED)
+			.headers()
+			.hasHeaderSatisfying(HttpHeaders.WWW_AUTHENTICATE,
+					values -> assertThat(values).singleElement().asString().startsWith("Bearer"));
+		assertThat(response).bodyText().isEmpty();
 	}
 
 	private static List<String> etagsOf(MvcTestResult response) {
@@ -641,6 +673,17 @@ class SharedWorkflowChangeIntegrationTest {
 		assertThat(UserRequests.delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), user.userId()))
 			.as("the delete of the OpenCelium user")
 			.hasStatus(HttpStatus.NO_CONTENT);
+	}
+
+	/**
+	 * Sets the delete mark of the stored OpenCelium user, as the first write of a delete does.
+	 *
+	 * @param mark the user ID of the sender of the delete; {@code null} removes the mark
+	 */
+	private void setDeleteMark(LoggedInUser user, String mark) {
+		Update change = mark == null ? new Update().unset("deleteMark") : new Update().set("deleteMark", mark);
+		assertThat(mongo.updateFirst(new Query(where("_id").is(user.userId())), change, UserDocument.class)
+			.getModifiedCount()).as("the changed user documents").isEqualTo(1);
 	}
 
 	/** Changes the OpenCelium user as the default admin, after its login, so that its session JWT stays as it is. */

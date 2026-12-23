@@ -45,7 +45,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * sender expires. Thus, for an operation that needs admin, the rule "tenant admin" also reads the stored sender
  * ({@link StoredTenantAdmin}): a sender that is locked or that has no role {@code ADMIN} in the database has only the
  * access level from the owner and the ACL entries, and a sender that the database does not hold any more is refused. An
- * operation that needs a lower access level accepts the roles of the session JWT until it expires.
+ * operation that needs a lower access level accepts the roles of the session JWT until it expires, but a feature whose
+ * change stays after that also asks {@link #requireConfirmedSender}, or {@link #requireStoredSender} for the owner of the
+ * resource.
  */
 @Component
 public final class ResourceAccess {
@@ -115,10 +117,10 @@ public final class ResourceAccess {
 
 	/**
 	 * Refuses a deleted sender at a request that keeps data for the sender, for example the change of the icon of an
-	 * OpenCelium user, and at a request for the ACL entries of a resource, before the feature looks for the key: a
-	 * session JWT stays valid after the delete of its OpenCelium user. The stored lock state and the
-	 * stored roles of the sender have no effect. In the cloud mode core deletes no OpenCelium user, so it reads no stored
-	 * sender, and each sender passes.
+	 * OpenCelium user or the change of a workflow by its owner, and at a request for the ACL entries of a resource, before
+	 * the feature looks for the key: a session JWT stays valid after the delete of its OpenCelium user. The stored lock
+	 * state and the stored roles of the sender have no effect. In the cloud mode core deletes no OpenCelium user, so it
+	 * reads no stored sender, and each sender passes.
 	 *
 	 * @param userId the ID of the OpenCelium user who sends the request; the caller gives it, because the
 	 *               authentication uses this feature
@@ -150,7 +152,12 @@ public final class ResourceAccess {
 	 *                                       the stored sender is locked or has no role {@code ADMIN}
 	 */
 	public void requireConfirmedSender(String userId) {
-		throw new UnsupportedOperationException("The check of the stored sender at a change is not implemented yet.");
+		if (!passesTenantAdmin(userId)) {
+			requireStoredSender(userId);
+		}
+		else if (!passes(storedTenantAdmin::check, userId)) {
+			throw new ResourceAccessDeniedException();
+		}
 	}
 
 	/**

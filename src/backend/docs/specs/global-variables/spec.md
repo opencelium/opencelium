@@ -75,7 +75,7 @@ Core gives errors 2 to 4 and warnings 2 and 3 only with `execute`.
 
 Core keeps the workflow with a warning in these cases:
 
-1. A node without a change has 1 of the errors 1 to 4.
+1. A node without a change has 1 of the errors 1 to 4. For error 1 and a sender who is not the owner, the workflows-access spec gives the exception.
 2. A path without `?` at its end finds nothing.
 3. A header `Authorization`, `Proxy-Authorization` or `Cookie` holds a global variable that is not secret.
 

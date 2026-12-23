@@ -1,7 +1,9 @@
 /**
  * The workflows: the make, the read, the list, the change and the delete of the workflows, and the check of a workflow
- * without a save. A workflow is a resource with an ACL, and its name is unique for its owner. Only the owner and the
- * tenant admin have access to it. After the delete of its owner, a workflow belongs to the new owner.
+ * without a save. A workflow is a resource with an ACL, and its name is unique for its owner. The owner and the tenant
+ * admin have the highest access level on it, and an ACL entry gives another OpenCelium user an access level. A change and
+ * the check with the workflow key need the access level edit, a delete needs delete, and a read needs admin. After the
+ * delete of its owner, a workflow belongs to the new owner.
  * <p>
  * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
  * <p>
@@ -32,11 +34,12 @@
  * as the response. It uses {@code store}.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
  * nodes, of the request, the expressions, the references, the connector and the global variables of the nodes, and of the
- * limits of the draft, each with its code. For a change, they compare the nodes with the stored ones. It takes the reader
+ * limits of the draft, each with its code. For a change, they compare the nodes with the stored ones, and they are
+ * stricter for a sender who is not the owner and who changes the order or a node. It takes the reader
  * of a reference, the reader of an expression, the reader of the names in the path of a URL and the address of a URL from
  * the module {@code execution}, and the rules of a number and of a text that the database keeps from the name
  * {@code tenant::json}. It reads no connector, no global variable and no stored workflow: {@code store} gives it the
- * usable connectors, the facts of the global variables and the stored nodes.</li>
+ * usable connectors, the facts of the global variables, and the stored nodes with their order.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
  * with their size limit, the comparison of 2 JSON values, the form of the body of a workflow in the OpenAPI document, the

@@ -49,9 +49,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * <p>
  * Each other OpenCelium user without an access level gets the status code 404 and {@code workflow-not-found}, the same
  * response as for a workflow key that no workflow has. A workflow of another tenant also gets 404, also for its owner and
- * for the tenant admin. Core deletes nothing in these cases. A delete does not read the stored sender, so a tenant admin that was deleted
- * after its login can delete a workflow until its session JWT expires. The default admin of the setup is a tenant admin;
- * the other OpenCelium users of the tests have the role {@code MEMBER}, if a test does not give another role.
+ * for the tenant admin. Core deletes nothing in these cases. A delete does not read the stored sender, so a tenant admin
+ * that was deleted after its login can delete a workflow until its session JWT expires. The default admin of the setup is
+ * a tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}, if a test does not give another
+ * role.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc

@@ -36,9 +36,11 @@ import io.opencelium.core.workflow.store.WorkflowService;
 /**
  * The check endpoint of a workflow. The body of the request is the workflow, and the response has the status code 200
  * and each error and each warning of the workflow, also for a workflow with errors. {@link WorkflowService} examines the
- * workflow for the sender: as a make does, or as a change does when the body has the key of a stored workflow. A key of
- * no workflow and the key of a workflow without access for the sender get the same status code 404. Core keeps nothing.
- * A session JWT is sufficient.
+ * workflow for the sender: as a make does, or as a change does when the body has the key of a stored workflow. The sender
+ * then needs the access level {@code edit} on that workflow, as for the change. A key of no workflow and the key of a
+ * workflow without access for the sender get the same status code 404. The key is in the body, so an error in the form of
+ * the body comes before the access. A session JWT is sufficient, without a role. Core keeps nothing, so it does not
+ * examine if the database still holds the sender.
  * <p>
  * {@link BodyReader} reads the body. A body larger than its limit gets the status code 413, and a media type other than
  * {@code application/json} gets 415.
@@ -85,10 +87,12 @@ class WorkflowCheckController {
 					+ " With the key of a stored workflow, core examines the body as a change of that workflow and compares"
 					+ " the nodes with it: a node without a change gives only a warning for its connector and for its"
 					+ " global variables, but an error for a reference to the headers of a request with a secret. A node"
-					+ " has a change when a field other than its name differs. The value null is no key."
-					+ " Each other value that is not the key of a workflow to which the OpenCelium user has access, also a"
-					+ " value that is not a text, gets 404. With the key of a workflow, a tenant admin that was deleted"
-					+ " after its login gets the answer to a request without a valid token.",
+					+ " has a change when a field other than its name differs. But for an OpenCelium user who is not the"
+					+ " owner and who changes the order, or adds, changes or removes a node, a connector or a global"
+					+ " variable without the access level execute is an error of each node, also of a node without a"
+					+ " change. The OpenCelium user needs the access level edit on the workflow of the key. The value null"
+					+ " is no key. Each other value that is not the key of a workflow to which the OpenCelium user has"
+					+ " access, also a value that is not a text, gets 404.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -100,6 +104,8 @@ class WorkflowCheckController {
 	@ApiResponse(responseCode = "400", description = "invalid-workflow-body: the body is not exactly 1 JSON object, or"
 			+ " an object in it has the same key 2 times, or it is above a limit of the JSON reader: 500 levels, a key of"
 			+ " 50,000 characters, a number of 1,000 characters.")
+	@ApiResponse(responseCode = "403", description = "access-denied: the body has the field key, and the OpenCelium user"
+			+ " has an access level below edit on the workflow.")
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: the body has the field key, and no workflow"
 			+ " has that key, or the OpenCelium user has no access to the workflow.")
 	@ApiResponse(responseCode = "413", description = "body-too-large: the body is larger than " + WorkflowBody.MAX_BYTES
@@ -120,9 +126,8 @@ class WorkflowCheckController {
 	}
 
 	/**
-	 * A sender that was deleted after its login and an access level that is too low are no errors of the check. The
-	 * method throws the refusal again, so that {@link #checkFailed} does not take it and the security filter chain
-	 * answers it.
+	 * A refusal of the access control, for example of an access level that is too low, is no error of the check. The method
+	 * throws the refusal again, so that {@link #checkFailed} does not take it and the security filter chain answers it.
 	 */
 	@ExceptionHandler({ AuthenticationException.class, AccessDeniedException.class })
 	void refusedByTheAccessControl(RuntimeException refusal) {

@@ -19,6 +19,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -41,6 +43,7 @@ import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.UserRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.user.store.UserDocument;
 
 import static io.opencelium.core.testsupport.StoredGlobalVariables.everyoneEntry;
 import static io.opencelium.core.testsupport.StoredGlobalVariables.userEntry;
@@ -48,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.willAnswer;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
 
 /**
  * A change of a workflow at the same time as another write. The write of the change examines the revision number, the
@@ -64,7 +68,7 @@ import static org.mockito.BDDMockito.willAnswer;
  * new owner, the change gets 412 and {@code revision-mismatch}, although the revision number is the same: core examined the
  * workflow for the old owner.</li>
  * <li>Core also reads such a sender from the database again: a tenant admin that is locked or loses the role {@code ADMIN}
- * gets 403, and a deleted sender gets 401.</li>
+ * gets 403, and a deleted sender gets 401. The owner gets 401 too when its delete starts before the write.</li>
  * </ul>
  * Some tests make the other write without a timing race: core asks the connector feature for the usable connectors
  * after it examined the access and the revision number of the request, and before the write. A spy on this question
@@ -387,6 +391,26 @@ class WorkflowChangeRaceIntegrationTest {
 	/** Makes the workflow of the owner, which core must keep, and gives its key. */
 	private String make(LoggedInUser owner, ObjectNode workflow) {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString()));
+	}
+
+	/** The other write is the first write of a delete of the owner, before the move of its workflows. */
+	@Test
+	void changeGivesStatus401WithoutABodyAndKeepsNothingWhenTheOwnerGetsADeleteMarkBeforeTheWrite() {
+		LoggedInUser owner = aMember();
+		ObjectNode workflow = anOperationOf(owner);
+		String key = make(owner, workflow);
+		Document before = StoredWorkflows.workflow(mongo, key);
+		AtomicBoolean otherWrite = beforeTheWrite(
+				() -> assertThat(mongo.updateFirst(new Query(where("_id").is(owner.userId())),
+						new Update().set("deleteMark", "the-sender-of-the-delete"), UserDocument.class)
+					.getModifiedCount()).as("the changed user documents").isEqualTo(1));
+
+		MvcTestResult change = change(owner, key, workflow.put("name", "Sync orders"));
+
+		assertThat(otherWrite).as("the other write ran").isTrue();
+		assertThat(change).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(change).bodyText().isEmpty();
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(before);
 	}
 
 	/** Replaces the stored ACL entries of the workflow. */

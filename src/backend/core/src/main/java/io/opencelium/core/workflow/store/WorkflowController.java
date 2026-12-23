@@ -49,7 +49,7 @@ import io.opencelium.core.workflow.shared.WorkflowResponse;
  * {@link WorkflowService}, which holds the rules, and changes the result into a response. The make needs the permission
  * rule "member", and it refuses a sender that was deleted after its login as a request without a valid token. The list
  * of each workflow of the tenant needs the permission rule "tenant admin". For each other endpoint, a session JWT is
- * sufficient.
+ * sufficient, and the read and the delete need an access level on the workflow.
  * <p>
  * An unexpected error of the make or of the read gets the error {@code make-failed} or {@code read-failed}. The log line
  * and the response name no value of the workflow, because the text of an exception can hold one, for example the text of
@@ -164,12 +164,14 @@ class WorkflowController {
 		}
 	}
 
-	/** The security filter chain answers a sender that was deleted after its login and a refused access level. */
+	/** The security filter chain answers a refused access level. */
 	@DeleteMapping(PATH + "/{key}")
 	@Operation(summary = "Delete a workflow",
-			description = "Deletes 1 workflow for its owner or for the tenant admin. The request has no header If-Match."
-					+ " The owner can use the workflow name again after the delete.")
+			description = "Deletes 1 workflow. The OpenCelium user needs the access level delete on the workflow. The"
+					+ " request has no header If-Match. The owner can use the workflow name again after the delete.")
 	@ApiResponse(responseCode = "204", description = "The workflow is deleted.")
+	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
+			+ " delete on the workflow.")
 	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
 			+ " has no access to it.")
 	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal,
