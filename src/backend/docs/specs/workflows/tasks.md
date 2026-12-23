@@ -25,7 +25,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Hand test:** 1. Give OpenCelium user B `view` on a connector. As B, make a workflow with it; expect 400. 2. Give B `execute`; expect 201. 3. Set the header `Authorization` to `Bearer abc`; expect an error. Set it to `{token}`; expect no error. 4. Remove the ACL entry of B. As B, read the workflow; expect a warning.
 - **Size:** approximately 400 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(core): list, delete and move workflows
 - **Criteria:** WFL-08, WFL-09 (the test of the list, the delete and the new owner)

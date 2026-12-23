@@ -2,6 +2,7 @@ package io.opencelium.core;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -39,21 +40,26 @@ class FeatureBoundariesTest {
 	/** Each name that opens types of the secrets, and the 1 feature that can have that name in its list. */
 	private static final Map<String, String> KEY_GROUPS = Map.of("token-signature", "auth", "root-key", "setup");
 
-	/** The feature of the invokers, and the start of each of its names in the list of another feature. */
 	private static final String INVOKERS = "invoker";
-
-	private static final String INVOKERS_NAME = INVOKERS + "::";
 
 	/** The name that opens each name of a feature in the list of another feature. */
 	private static final String EACH_NAME = "*";
 
 	private static final String CONNECTORS = "connector";
 
+	private static final String WORKFLOWS = "workflow";
+
 	/**
 	 * Each name that opens types of the invokers, and the 1 feature that can have that name in its list: the items of
 	 * the config of an invoker, and the contract that gives the invoker keys in use.
 	 */
 	private static final Map<String, String> INVOKER_GROUPS = Map.of("connectors", CONNECTORS, "in-use", CONNECTORS);
+
+	/**
+	 * Each name that opens types of the connectors, and the 1 feature that can have that name in its list: the operation
+	 * that gives the connectors that an OpenCelium user can use in a node of a workflow.
+	 */
+	private static final Map<String, String> CONNECTOR_GROUPS = Map.of("workflows", WORKFLOWS);
 
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
@@ -125,27 +131,46 @@ class FeatureBoundariesTest {
 	 */
 	@Test
 	void onlyTheConnectorsNameEachGroupOfInvokerTypes() {
-		List<String> names = FEATURES.getModuleByName(INVOKERS).orElseThrow().getNamedInterfaces().stream()
+		assertOnlyTheFeatureOfAGroupNamesIt(INVOKERS, INVOKER_GROUPS);
+	}
+
+	/**
+	 * The connectors open the operation for the nodes of a workflow to the workflows only. The connectors have no other
+	 * name, so no second name can open the same type to another feature, and {@code connector::*} opens nothing more.
+	 */
+	@Test
+	void onlyTheWorkflowsNameTheConnectorTypesForANode() {
+		assertOnlyTheFeatureOfAGroupNamesIt(CONNECTORS, CONNECTOR_GROUPS);
+	}
+
+	/**
+	 * @param owner  the feature with the types
+	 * @param groups each name that opens types of the owner, and the 1 feature that can have that name in its list
+	 */
+	private static void assertOnlyTheFeatureOfAGroupNamesIt(String owner, Map<String, String> groups) {
+		List<String> names = FEATURES.getModuleByName(owner).orElseThrow().getNamedInterfaces().stream()
 			.filter(NamedInterface::isNamed)
 			.map(NamedInterface::getName)
 			.toList();
 		List<String> naming = FEATURES.stream()
 			.filter(feature -> allowedBy(feature.getBasePackage()).stream()
 				.map(name -> name.replace(" ", ""))
-				.anyMatch(name -> name.startsWith(INVOKERS_NAME)))
+				.anyMatch(name -> name.startsWith(owner + "::")))
 			.map(feature -> feature.getIdentifier().toString())
 			.toList();
 		List<String> wrong = FEATURES.stream()
 			.flatMap(feature -> allowedBy(feature.getBasePackage()).stream()
 				.map(name -> name.replace(" ", ""))
-				.filter(name -> !canNameInvokerTypes(feature.getIdentifier().toString(), name))
+				.filter(name -> !canNameTypesOf(owner, groups, feature.getIdentifier().toString(), name))
 				.map(name -> feature.getIdentifier() + " names " + name))
 			.toList();
 
-		assertThat(names).as("the names that open types of the invokers").containsExactlyInAnyOrderElementsOf(
-				INVOKER_GROUPS.keySet());
-		assertThat(naming).as("the features that name types of the invokers").containsExactly(CONNECTORS);
-		assertThat(wrong).as("features that name a group of invoker types of another feature").isEmpty();
+		assertThat(names).as("the names that open types of the feature %s", owner)
+			.containsExactlyInAnyOrderElementsOf(groups.keySet());
+		assertThat(naming).as("the features that name types of the feature %s", owner)
+			.containsExactlyInAnyOrderElementsOf(Set.copyOf(groups.values()));
+		assertThat(wrong).as("features that name a group of types of the feature %s for another feature", owner)
+			.isEmpty();
 	}
 
 	/**
@@ -174,13 +199,14 @@ class FeatureBoundariesTest {
 				|| feature.equals(KEY_GROUPS.get(name.substring(SECRETS_NAME.length())));
 	}
 
-	private static boolean canNameInvokerTypes(String feature, String name) {
-		if (!name.startsWith(INVOKERS_NAME)) {
+	private static boolean canNameTypesOf(String owner, Map<String, String> groups, String feature, String name) {
+		String start = owner + "::";
+		if (!name.startsWith(start)) {
 			return true;
 		}
-		String group = name.substring(INVOKERS_NAME.length());
-		return group.equals(EACH_NAME) ? INVOKER_GROUPS.values().stream().allMatch(feature::equals)
-				: feature.equals(INVOKER_GROUPS.get(group));
+		String group = name.substring(start.length());
+		return group.equals(EACH_NAME) ? groups.values().stream().allMatch(feature::equals)
+				: feature.equals(groups.get(group));
 	}
 
 	private static List<String> allowedBy(JavaPackage featurePackage) {

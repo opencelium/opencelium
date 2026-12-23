@@ -110,8 +110,8 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 1. A field is unknown, missing or incorrect.
 2. `order` breaks its rules or does not agree with the node types.
 3. A reference has a wrong form, an unknown node or a wrong reader. Or the references have too many filter conditions.
-4. `url` and `request.path` have different `:name` parts. Or a query name is a reference or occurs 2 times.
-5. A node has a clear-text credential: a username in `url`, or a header `Authorization`, `Proxy-Authorization` or `Cookie` without a reference. In an `operation` node, a placeholder also passes, with each name.
+4. `url` and `request.path` have different `:name` parts. Or a query name holds a reference or occurs 2 times.
+5. A node has a clear-text credential: a username or a password in `url`, or a value of a header `Authorization`, `Proxy-Authorization` or `Cookie`, without a reference. In an `operation` node, a placeholder also passes, with each name.
 6. `request.header` has `Content-Type`.
 7. A new or changed node has an unknown connector, or the sender has no `execute` on it.
 

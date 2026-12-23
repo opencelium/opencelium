@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.BodyReader;
@@ -28,6 +29,7 @@ import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowError;
 import io.opencelium.core.workflow.shared.WorkflowForm;
+import io.opencelium.core.workflow.store.WorkflowService;
 
 /**
  * The check endpoint of a workflow. The body of the request is the workflow, and the response has the status code 200
@@ -47,6 +49,12 @@ class WorkflowCheckController {
 	private static final String PATH = ApiPath.PREFIX + "/workflows/check";
 
 	private static final Log log = LogFactory.getLog(WorkflowCheckController.class);
+
+	private final WorkflowService workflows;
+
+	WorkflowCheckController(WorkflowService workflows) {
+		this.workflows = workflows;
+	}
 
 	/**
 	 * @param contentType   the media type of the body; {@code null} for a request without it
@@ -84,6 +92,19 @@ class WorkflowCheckController {
 			case BodyResult.Refused refused -> refused.error().response();
 			case BodyResult.Read read -> ResponseEntity.ok(WorkflowRules.examine(read.body()).toResponse());
 		};
+	}
+
+	/**
+	 * The check for the sender of the request, whose access level on the connector of each node counts.
+	 *
+	 * @param principal     the sender of the request
+	 * @param contentType   the media type of the body; {@code null} for a request without it
+	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
+	 * @param body          the body of the request, the workflow
+	 */
+	ResponseEntity<?> check(UserPrincipal principal, String contentType, Long contentLength, InputStream body)
+			throws IOException {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

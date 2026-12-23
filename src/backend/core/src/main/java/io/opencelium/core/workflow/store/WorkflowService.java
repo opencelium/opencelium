@@ -36,7 +36,7 @@ import io.opencelium.core.workflow.shared.WorkflowView;
  * warnings again, because core does not keep them. It does not look for errors, because the save found none.
  */
 @Service
-class WorkflowService {
+public class WorkflowService {
 
 	private static final long FIRST_REVISION = 1;
 

@@ -35,8 +35,10 @@ import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.ConnectorRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -89,10 +91,11 @@ class WorkflowCheckIntegrationTest {
 
 	@Test
 	void checkGivesNoErrorAndNoWarningAndKeepsNothingWhenTheWorkflowHasEachNodeType() {
-		String sessionJwt = sessionJwtOfAMember();
+		LoggedInUser sender = aMember();
+		ObjectNode workflow = withEachNodeType(sender);
 		Map<String, Long> before = documentsOfEachCollection();
 
-		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwt, WorkflowFixture.withEachNodeType().toString());
+		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(), workflow.toString());
 
 		assertThat(check).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(errorsOf(check)).isEmpty();
@@ -138,10 +141,11 @@ class WorkflowCheckIntegrationTest {
 	/** Without the entry of the request, its branch holds no node, so the response also has a warning. */
 	@Test
 	void checkGivesTheErrorOfTheNodeAndAWarningWhenTheOrderDoesNotHaveANode() {
-		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		LoggedInUser sender = aMember();
+		ObjectNode workflow = withEachNodeType(sender);
 		((ArrayNode) workflow.at("/draft/order/1/body/0/then/1/branches/1")).remove(0);
 
-		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(), workflow.toString());
 
 		assertThat(check).hasStatusOk();
 		assertThat(errorsOf(check)).extracting(FINDING)
@@ -152,10 +156,11 @@ class WorkflowCheckIntegrationTest {
 
 	@Test
 	void checkGivesAnErrorWhenAnAliasOccurs2TimesInTheOrder() {
-		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		LoggedInUser sender = aMember();
+		ObjectNode workflow = withEachNodeType(sender);
 		((ArrayNode) workflow.at("/draft/order")).addObject().put("alias", "loop_1").putArray("body");
 
-		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(), workflow.toString());
 
 		assertThat(check).hasStatusOk();
 		assertThat(errorsOf(check)).extracting(FINDING)
@@ -164,11 +169,12 @@ class WorkflowCheckIntegrationTest {
 
 	@Test
 	void checkGivesTheErrorsOfTheEntryWhenALoopHasThenAndNoBody() {
-		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		LoggedInUser sender = aMember();
+		ObjectNode workflow = withEachNodeType(sender);
 		ObjectNode loop = (ObjectNode) workflow.at("/draft/order/1");
 		loop.set("then", loop.remove("body"));
 
-		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(), workflow.toString());
 
 		assertThat(check).hasStatusOk();
 		assertThat(errorsOf(check)).extracting(FINDING)
@@ -178,12 +184,13 @@ class WorkflowCheckIntegrationTest {
 
 	@Test
 	void checkGivesAWarningAndNoErrorWhenALoopHoldsNoNode() {
-		ObjectNode workflow = WorkflowFixture.withEachNodeType();
+		LoggedInUser sender = aMember();
+		ObjectNode workflow = withEachNodeType(sender);
 		((ObjectNode) workflow.at("/draft/nodes")).putObject("loop_2").put("type", "loop")
 			.put("items", "{#getTickets_1.rs.body.$.result[*]}");
 		((ArrayNode) workflow.at("/draft/order")).addObject().put("alias", "loop_2").putArray("body");
 
-		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(), workflow.toString());
 
 		assertThat(check).hasStatusOk();
 		assertThat(errorsOf(check)).isEmpty();
@@ -391,7 +398,16 @@ class WorkflowCheckIntegrationTest {
 	}
 
 	private String sessionJwtOfAMember() {
-		return LoginRequests.logInANewUser(mvc, tenantRunner, documents).sessionJwt();
+		return aMember().sessionJwt();
+	}
+
+	private LoggedInUser aMember() {
+		return LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+	}
+
+	/** A workflow with each node type, whose connector operations have a new connector of the sender. */
+	private ObjectNode withEachNodeType(LoggedInUser sender) {
+		return WorkflowFixture.withEachNodeType(ConnectorRequests.makeWithANewInvoker(mvc, sender));
 	}
 
 	private MvcTestResult checkWithMediaType(String sessionJwt, String mediaType, String body) {
