@@ -1,4 +1,4 @@
-# Run data
+# Execution data
 
 ## User story
 As an OpenCelium user, I want each reference in a workflow to give the correct value during a run, so that each node sends the correct data.
@@ -7,7 +7,7 @@ As an OpenCelium user, I want each reference in a workflow to give the correct v
 A workflow holds references, for example `{#createCI_1.rs.body.$.id}` (workflows spec). The calculation of an expression asks 1 contract for each value (decision 68), and this feature answers it. Sections 3.3, 6.1, 6.3, 6.4, 6.5 and 6.7 of the architecture document apply.
 
 ## Scope
-The **run data** holds the values of 1 run: the data from its start and the results of its nodes. The node that asks with a reference, or with a placeholder in an expression, is the **reader**. The engine asks for an `rs` or `rq` value only after its node ends.
+The **execution data** holds the values of 1 run: the data from its start and the results of its nodes. The node that asks with a reference, or with a placeholder in an expression, is the **reader**. The engine asks for an `rs` or `rq` value only after its node ends.
 
 **The answer.** The answer is a value, the value `null`, **missing** with a reason, or an **error**. A value keeps its JSON type, and a number keeps each digit.
 
@@ -72,49 +72,49 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 **The secrets.**
 
 - Each answer from a secret global variable has the secret mark, with each path (decision 68). The run log can thus mask the value.
-- The run data keeps no plaintext of a value with the secret mark, and no part of a request that got such an answer.
+- The execution data keeps no plaintext of a value with the secret mark, and no part of a request that got such an answer.
 - In `rq`, a placeholder outside an expression stays a placeholder (decision 62). A credential that a response shows has no secret mark (decisions 62, 64).
 - An answer is only data. A text in it, for example `{token}`, is never a placeholder or a reference.
-- No application log line, no reason and no error message holds a value of the run data.
+- No application log line, no reason and no error message holds a value of the execution data.
 
-**The life of the run data.** The run data is in memory (assumption), only for 1 run and not after it. A result does not change after its node ends. The monolith and a worker give the same answers.
+**The life of the execution data.** The execution data is in memory (assumption), only for 1 run and not after it. A result does not change after its node ends. The monolith and a worker give the same answers.
 
 ## Acceptance criteria
 
 ### The values
 
-- **RDA-01** Given a JSON response, when a later node reads `{#createCI_1.rs.body.$.id}`, then the answer must be the value at that place.
+- **EXD-01** Given a JSON response, when a later node reads `{#createCI_1.rs.body.$.id}`, then the answer must be the value at that place.
   1. The value keeps its JSON type and each digit.
   2. A path with a wildcard gives a list, also with 0 values.
-- **RDA-02** Given the request of a node, when a later node reads `{#createCI_1.rq.body.$.Title}`, then the answer must be that value.
+- **EXD-02** Given the request of a node, when a later node reads `{#createCI_1.rq.body.$.Title}`, then the answer must be that value.
   1. A placeholder outside an expression stays a placeholder.
-- **RDA-03** Given a changed global variable, when a node reads it, then the answer must be its value at the start.
+- **EXD-03** Given a changed global variable, when a node reads it, then the answer must be its value at the start.
   1. `{#webhook.body.$.id}` gives its value from the start data.
 
 ### The rounds
 
-- **RDA-04** Given 2 rounds at the same time, when each reads `{#loop_1.item.$.id}`, then each must get its own element.
+- **EXD-04** Given 2 rounds at the same time, when each reads `{#loop_1.item.$.id}`, then each must get its own element.
   1. The same applies to a node in the LOOP and to `{#loop_1.index}`.
-- **RDA-05** Given a LOOP with 3 rounds, when a later node reads `[*]`, then it must get 3 values in order.
+- **EXD-05** Given a LOOP with 3 rounds, when a later node reads `[*]`, then it must get 3 values in order.
   1. A round with a missing value gives `null`.
   2. `[-1]` gives the value of the last round.
 
 ### The missing values and the errors
 
-- **RDA-06** Given a node that did not execute, when a later node reads its response, then the reason must be `not-executed`.
+- **EXD-06** Given a node that did not execute, when a later node reads its response, then the reason must be `not-executed`.
   1. Each other case of the table gives its reason.
   2. A JSON `null` at the place gives the value `null`.
-- **RDA-07** Given a path above a limit, when a node reads it, then the answer must be an error.
+- **EXD-07** Given a path above a limit, when a node reads it, then the answer must be an error.
   1. The answers of the other runs continue.
   2. The error names the limit.
   3. A changed setting applies only to a new run.
 
 ### The protection
 
-- **RDA-08** Given a public item, when an expression of an `operation` node reads it, then the answer must be its value.
+- **EXD-08** Given a public item, when an expression of an `operation` node reads it, then the answer must be its value.
   1. Each other item and each other node type give `no-item`.
   2. A text `{token}` in a response stays that text.
-- **RDA-09** Given a secret global variable, when a node reads it, then the answer must have the secret mark.
+- **EXD-09** Given a secret global variable, when a node reads it, then the answer must have the secret mark.
   1. A read of the part of a request with that value gives `secret-in-request`, with each path, for example in `Bearer {#global.token}`.
   2. No application log line holds the value.
 
@@ -136,7 +136,7 @@ The feature closes a part of 3 open decisions:
 - "Credential safety of the raw request node": the read of a request with a secret.
 - "The size limit of a response body at an execution": the limit is a runtime setting.
 
-A new decision is necessary for the place of the run data. The architect agent drafts it.
+A new decision is necessary for the place of the execution data. The architect agent drafts it.
 
 ## Open questions
 1. Must a path read an XML response in the first version of OpenCelium? Yes, with its own feature (assumption).
