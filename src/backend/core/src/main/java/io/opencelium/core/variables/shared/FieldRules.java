@@ -9,9 +9,9 @@ import io.opencelium.core.tenant.json.StoredJson;
 
 /**
  * The rules of the fields {@code name}, {@code value}, {@code description} and {@code secret} of a global variable,
- * applied to a value as the JSON form of a body gives it, and the rule that a global variable has only these fields and
- * {@code addresses}, whose rules are in {@link AddressRules}. Each method adds 1 error to the list for each field that
- * breaks a rule.
+ * applied to a value as the JSON form of a body gives it, and the rule that a global variable has only these fields,
+ * {@code workflows} and {@code addresses}. The rules of these 2 are in {@link WorkflowLimitRules} and in
+ * {@link AddressRules}. Each method adds 1 error to the list for each field that breaks a rule.
  */
 public final class FieldRules {
 
@@ -20,6 +20,8 @@ public final class FieldRules {
 	public static final String VALUE = "value";
 
 	public static final String DESCRIPTION = "description";
+
+	public static final String WORKFLOWS = "workflows";
 
 	public static final String SECRET = "secret";
 
@@ -36,7 +38,7 @@ public final class FieldRules {
 
 	public static final int DESCRIPTION_MAX_LENGTH = 1_000;
 
-	private static final Set<String> FIELDS = Set.of(NAME, VALUE, DESCRIPTION, SECRET, ADDRESSES);
+	private static final Set<String> FIELDS = Set.of(NAME, VALUE, DESCRIPTION, WORKFLOWS, SECRET, ADDRESSES);
 
 	private static final Pattern NAME_FORM = Pattern.compile("[A-Za-z][A-Za-z0-9_-]*");
 

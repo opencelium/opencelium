@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.rules;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,11 +93,11 @@ public final class WorkflowRules {
 	/**
 	 * Examines a workflow for an OpenCelium user, and compares its nodes with the nodes of a stored workflow. A new or
 	 * changed node with a connector or a global variable that the OpenCelium user cannot use is an error, and also one
-	 * with a secret global variable at a place that is not permitted. The same node without a change is a warning, because
-	 * the access and the global variable can change after the save, and that must not stop each later save of the workflow.
-	 * A node has a change when a field other than {@code name} differs from the stored node with the same alias. 2 numbers
-	 * with the same value are equal, also with different digits. A path that finds nothing in the value of a global
-	 * variable is a warning at each node.
+	 * with a global variable whose workflow limit does not have the workflow, and one with a secret global variable at a
+	 * place that is not permitted. The same node without a change is a warning, because the access and the global variable
+	 * can change after the save, and that must not stop each later save of the workflow. A node has a change when a field
+	 * other than {@code name} differs from the stored node with the same alias. 2 numbers with the same value are equal,
+	 * also with different digits. A path that finds nothing in the value of a global variable is a warning at each node.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value; empty for a new workflow, so
@@ -108,15 +109,21 @@ public final class WorkflowRules {
 	 *                         with the paths of their references. The examination calls it 1 time or less: never for a
 	 *                         workflow without a reference to a global variable, and never when the result has no space
 	 *                         for 1 more error.
-	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
+	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
+	 *         workflow keeps the rules
 	 */
 	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
 			UnaryOperator<Set<String>> usableConnectors,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		Findings findings = new Findings(
 				node -> NodeComparison.isUnchanged(node.value(), storedNodes.get(node.step())));
-		bodyFields(usableConnectors, globalVariables).examine(JsonPart.of(body), findings);
-		return findings.toResult();
+		List<String> names = new ArrayList<>();
+		bodyFields(usableConnectors, pathsByName -> {
+			// The rules ask 1 time for the facts of all names in the nodes, so the question gives the names of the workflow.
+			names.addAll(pathsByName.keySet());
+			return globalVariables.apply(pathsByName);
+		}).examine(JsonPart.of(body), findings);
+		return findings.toResult(names.stream().sorted().toList());
 	}
 
 	/**
@@ -153,7 +160,7 @@ public final class WorkflowRules {
 		DRAFT_FIELDS.examine(draft, findings);
 		connectors(draft, usableConnectors, findings);
 		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft), globalVariables, findings);
-		return new CheckResult(List.of(), findings.toResult().warnings());
+		return new CheckResult(List.of(), findings.toResult(List.of()).warnings(), List.of());
 	}
 
 	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */

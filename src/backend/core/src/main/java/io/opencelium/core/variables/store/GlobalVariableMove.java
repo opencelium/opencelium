@@ -10,9 +10,9 @@ import io.opencelium.core.user.OwnedResources;
  * <p>
  * The name of a global variable is unique in the tenant, so the new owner never has another global variable with the
  * name of a moved one. Each moved global variable thus keeps its name and its revision number, and each workflow that
- * names it stays correct. The move also keeps the value or the secret, the addresses, the description and the other ACL
- * entries. It removes the ACL entry for the new owner, because the owner has the access level {@code admin} without an
- * entry.
+ * names it stays correct. The move also keeps the value or the secret, the addresses, the description, the workflow limit
+ * and the other ACL entries. It removes the ACL entry for the new owner, because the owner has the access level
+ * {@code admin} without an entry.
  * <p>
  * A moved secret needs no mark for its new owner, who does not know the value: a change with a new address must give the
  * value again from each sender, also from the owner, so the new owner cannot send the secret to another place.

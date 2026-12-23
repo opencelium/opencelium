@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.bson.BsonDocument;
@@ -141,6 +142,18 @@ class StoredDraftTest {
 				new Document("request_1", new Document("note", value)));
 
 		assertThat(stored.toString()).as("the text of the stored form").doesNotContain(value);
+	}
+
+	/** The draft leaves some hundred bytes free, and the 100 names need more than 10,000 bytes. */
+	@Test
+	void fitsIntoADocumentGivesFalseWhenOnlyTheNamesOfTheGlobalVariablesNeedTooMuchSpace() {
+		String text = "a".repeat(16 * 1024 * 1024 - 64 * 1024 - 1_000);
+		StoredDraft stored = new StoredDraft(new Document("request_1", new Document("body", text)),
+				List.of(new Document("alias", "request_1")), null);
+		List<String> names = IntStream.range(0, 100).mapToObj(number -> "n".repeat(97) + (100 + number)).toList();
+
+		assertThat(stored.fitsIntoADocument(List.of())).as("the draft without a name").isTrue();
+		assertThat(stored.fitsIntoADocument(names)).as("the draft with 100 long names").isFalse();
 	}
 
 	/** The draft of a workflow with the node {@code request_1}, a raw request with the JSON text as its body. */

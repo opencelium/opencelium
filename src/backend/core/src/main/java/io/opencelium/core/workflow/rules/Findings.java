@@ -83,8 +83,11 @@ final class Findings {
 		}
 	}
 
-	/** @return the errors and the warnings, each in the order in which the rules found them */
-	CheckResult toResult() {
+	/**
+	 * @param globalVariables the names of the global variables that the nodes name
+	 * @return the names, and the errors and the warnings, each in the order in which the rules found them
+	 */
+	CheckResult toResult(List<String> globalVariables) {
 		List<Finding> warningsWithSpace = new ArrayList<>();
 		int pathCharacters = pathCharactersOfTheErrors;
 		for (Finding warning : warnings) {
@@ -94,7 +97,7 @@ final class Findings {
 			warningsWithSpace.add(warning);
 			pathCharacters += warning.path().length();
 		}
-		return new CheckResult(errors, warningsWithSpace);
+		return new CheckResult(errors, warningsWithSpace, globalVariables);
 	}
 
 	private static Finding findingOf(JsonPart part, CheckCode code) {

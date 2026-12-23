@@ -55,9 +55,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * An OpenCelium user lists its global variables with {@code GET /api/global-variables}. The response has the status
  * code 200 and a JSON array without pages, in the order of the names, not case-sensitive. An entry has exactly the
  * fields of the read of a global variable: the key, the name, the value, the description or {@code null},
- * {@code secret} as {@code false} and {@code addresses} as {@code null} for a global variable that is not secret, the
- * username of the owner in {@code owner}, and the access level of the OpenCelium user who lists in {@code access},
- * which is {@code admin} for the owner. A session JWT is sufficient, also without a role.
+ * {@code workflows} as {@code null} for a global variable without a workflow limit, {@code secret} as {@code false} and
+ * {@code addresses} as {@code null} for a global variable that is not secret, the username of the owner in
+ * {@code owner}, and the access level of the OpenCelium user who lists in {@code access}, which is {@code admin} for
+ * the owner. A session JWT is sufficient, also without a role.
  * <p>
  * An entry has no field {@code value} when the value is larger than 1 KB, which is 1,024 bytes. The size of a value is
  * the number of UTF-8 bytes of its JSON text as the response gives it, with the quotes of a text and without spaces
@@ -369,6 +370,7 @@ class GlobalVariableListTest {
 		ObjectNode entry = GlobalVariableRequests.body(name, valueJson);
 		entry.put("key", GlobalVariableRequests.keyOf(make));
 		entry.put("description", description);
+		entry.putNull("workflows");
 		entry.put("secret", false);
 		entry.putNull("addresses");
 		entry.put("owner", owner.username());

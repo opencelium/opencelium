@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * What the database of a test holds for the global variables: the document of a global variable with its ACL entries,
  * the secrets of the tenants, and the secret that a global variable names. A test can also set a field of a document,
- * and make the database refuse the write of a global variable.
+ * remove a document, and make the database refuse the write of a global variable.
  */
 public final class StoredGlobalVariables {
 
@@ -60,6 +60,17 @@ public final class StoredGlobalVariables {
 			.updateOne(new Document("_id", key), new Document("$set", new Document(field, value)))
 			.getModifiedCount();
 		assertThat(changed).as("the changed documents of the global variable %s", key).isEqualTo(1);
+	}
+
+	/**
+	 * Removes the document of the global variable, which must exist, for a state that no request gives: a stored workflow
+	 * can then name a global variable that does not exist, as after a save at the same time as a delete.
+	 */
+	public static void remove(MongoTemplate mongo, String key) {
+		long removed = mongo.getCollection(GlobalVariableRequests.COLLECTION)
+			.deleteOne(new Document("_id", key))
+			.getDeletedCount();
+		assertThat(removed).as("the removed documents of the global variable %s", key).isEqualTo(1);
 	}
 
 	/** Replaces the stored ACL entries of the global variable, for example by {@link #userEntry}. */

@@ -486,6 +486,7 @@ class SecretGlobalVariableTest {
 		ObjectNode form = GlobalVariableRequests.body(name, "\"" + MASK + "\"");
 		form.put("key", key);
 		form.putNull("description");
+		form.putNull("workflows");
 		form.put("secret", true);
 		ArrayNode list = form.putArray("addresses");
 		for (String address : addresses) {

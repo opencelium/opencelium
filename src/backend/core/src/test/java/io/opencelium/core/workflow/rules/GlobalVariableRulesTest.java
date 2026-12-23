@@ -34,6 +34,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>{@code global-variable-not-usable}: no global variable has the name, or the OpenCelium user has no
  * {@code execute} on it. This is an error at a new node and at a changed node, and a warning at a node without a
  * change.</li>
+ * <li>{@code global-variable-outside-limit}: the workflow limit of the global variable does not have the workflow. This is
+ * an error and a warning in the same cases. Only an OpenCelium user with {@code execute} gets it, and it hides none of
+ * the next codes.</li>
  * <li>{@code global-variable-path-empty}: a warning for a path that finds nothing in the value. A reference with
  * {@code ?} at its end permits a missing value, so it gets no such warning.</li>
  * <li>{@code secret-not-in-header}: a reference to a secret global variable at a place that is no header of a raw
@@ -49,6 +52,8 @@ class GlobalVariableRulesTest {
 
 	private static final String NOT_USABLE = "global-variable-not-usable";
 
+	private static final String OUTSIDE_LIMIT = "global-variable-outside-limit";
+
 	private static final String PATH_EMPTY = "global-variable-path-empty";
 
 	private static final String SECRET_NOT_IN_HEADER = "secret-not-in-header";
@@ -60,11 +65,14 @@ class GlobalVariableRulesTest {
 	/** The text in a node of {@link #placesOfAReference()} that a test replaces by a reference. */
 	private static final String TEXT = "TEXT";
 
-	private static final VariableFacts UNKNOWN = new VariableFacts(false, false, Set.of());
+	private static final VariableFacts UNKNOWN = new VariableFacts(false, false, false, Set.of());
 
-	private static final VariableFacts USABLE = new VariableFacts(true, false, Set.of());
+	private static final VariableFacts USABLE = new VariableFacts(true, true, false, Set.of());
 
-	private static final VariableFacts SECRET = new VariableFacts(true, true, Set.of());
+	private static final VariableFacts SECRET = new VariableFacts(true, true, true, Set.of());
+
+	/** A global variable that the OpenCelium user can use, with a workflow limit that does not have the workflow. */
+	private static final VariableFacts OUTSIDE = new VariableFacts(true, false, false, Set.of());
 
 	/** The names of each question with their paths, in the order of the questions. */
 	private final List<Map<String, Set<ReferencePath>>> questions = new ArrayList<>();
@@ -77,7 +85,7 @@ class GlobalVariableRulesTest {
 		questions.add(pathsByName);
 		return pathsByName.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, asked -> {
 			VariableFacts known = variables.getOrDefault(asked.getKey(), UNKNOWN);
-			return new VariableFacts(known.usable(), known.secret(),
+			return new VariableFacts(known.usable(), known.insideLimit(), known.secret(),
 					known.pathsWithoutValue().stream().filter(asked.getValue()::contains).collect(Collectors.toSet()));
 		}));
 	};
@@ -127,6 +135,105 @@ class GlobalVariableRulesTest {
 						request + "{ \"body\": { \"max\": { \"$oc_expr\": \"TEXT * 2\" } } } }"));
 	}
 
+	@ParameterizedTest(name = "{1} {0}")
+	@MethodSource("placesOfAReference")
+	void examineGivesAnErrorAtTheTextWhenEachPlaceOfANodeNamesAGlobalVariableWhoseLimitDoesNotHaveTheWorkflow(
+			String path, String alias, String node) {
+		variables.put("limit", OUTSIDE);
+
+		CheckResult result = examine(WorkflowFixture.withNode(alias, node.replace(TEXT, "{#global.limit}")));
+
+		assertThat(found(result.errors()))
+			.containsExactly(new Found(alias, "/draft/nodes/" + alias + path, OUTSIDE_LIMIT));
+		assertThat(found(result.warnings())).as("the warnings").noneMatch(warning -> !isEmptyBlock(warning));
+	}
+
+	/** Each text gives only the codes of its own references, and a text with 2 references outside a limit gives 1 code. */
+	@Test
+	void examineGivesTheErrorOfTheLimitAndOfTheUnknownNameEachAtItsTextWhenTextsNameBoth() {
+		variables.put("limit", OUTSIDE);
+		variables.put("other", OUTSIDE);
+		variables.put("lead", USABLE);
+
+		CheckResult result = examine(withBody("""
+				[ "{#global.limit} to {#global.other}", "{#global.lead}", "{#global.team}",
+				  "{#global.limit} of {#global.team}" ]
+				"""));
+
+		String body = "/draft/nodes/request_1/request/body/";
+		assertThat(found(result.errors())).containsExactlyInAnyOrder(new Found("request_1", body + "0", OUTSIDE_LIMIT),
+				new Found("request_1", body + "2", NOT_USABLE), new Found("request_1", body + "3", NOT_USABLE),
+				new Found("request_1", body + "3", OUTSIDE_LIMIT));
+	}
+
+	/** The body is a wrong place for a secret in each workflow, also in a workflow that the workflow limit has. */
+	@Test
+	void examineAndWarningsOfGiveTheCodeOfTheLimitAndOfTheSecretWhenABodyNamesASecretWhoseLimitDoesNotHaveTheWorkflow() {
+		variables.put("chatToken", new VariableFacts(true, false, true, Set.of()));
+		ObjectNode workflow = withBody("\"{#global.chatToken}\"");
+		String text = "/draft/nodes/request_1/request/body";
+
+		CheckResult make = examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(make.errors())).as("the errors of the make").containsExactlyInAnyOrder(
+				new Found("request_1", text, OUTSIDE_LIMIT), new Found("request_1", text, SECRET_NOT_IN_HEADER));
+		assertThat(found(make.warnings())).as("the warnings of the make").isEmpty();
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").containsExactlyInAnyOrder(
+				new Found("request_1", text, OUTSIDE_LIMIT), new Found("request_1", text, SECRET_NOT_IN_HEADER));
+	}
+
+	/** Only the first path finds nothing. The code of the path is a warning also at a new node. */
+	@Test
+	void examineAndWarningsOfGiveTheCodeOfTheLimitAndOfThePathWhenAPathFindsNothingAndTheLimitDoesNotHaveTheWorkflow() {
+		variables.put("limit", new VariableFacts(true, false, false, Set.of(path("$.min"))));
+		ObjectNode workflow = withBody("[ \"{#global.limit.$.min}\", \"{#global.limit.$.max}\" ]");
+		String texts = "/draft/nodes/request_1/request/body/";
+
+		CheckResult make = examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(make.errors())).as("the errors of the make").containsExactlyInAnyOrder(
+				new Found("request_1", texts + "0", OUTSIDE_LIMIT), new Found("request_1", texts + "1", OUTSIDE_LIMIT));
+		assertThat(found(make.warnings())).as("the warnings of the make")
+			.containsExactly(new Found("request_1", texts + "0", PATH_EMPTY));
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").containsExactlyInAnyOrder(
+				new Found("request_1", texts + "0", OUTSIDE_LIMIT), new Found("request_1", texts + "0", PATH_EMPTY),
+				new Found("request_1", texts + "1", OUTSIDE_LIMIT));
+	}
+
+	/** The workflow limit of a global variable can change after the save of the workflow. */
+	@Test
+	void examineGivesAWarningOnlyAtTheNodeWithoutAChangeWhenTheLimitDoesNotHaveTheWorkflow() {
+		variables.put("limit", OUTSIDE);
+		String node = requestWithBody("\"{#global.limit}\"");
+		ObjectNode stored = WorkflowFixture.withNodes(Map.of("same_1", node, "changed_1", node));
+		ObjectNode sent = WorkflowFixture
+			.withNodes(Map.of("same_1", node, "changed_1", node.replace("POST", "PUT"), "new_1", node));
+
+		CheckResult result = WorkflowRules.examine(body(sent), nodesOf(stored), UnaryOperator.identity(), facts);
+
+		assertThat(found(result.errors())).as("the errors").containsExactlyInAnyOrder(
+				new Found("changed_1", "/draft/nodes/changed_1/request/body", OUTSIDE_LIMIT),
+				new Found("new_1", "/draft/nodes/new_1/request/body", OUTSIDE_LIMIT));
+		assertThat(found(result.warnings())).as("the warnings")
+			.containsExactly(new Found("same_1", "/draft/nodes/same_1/request/body", OUTSIDE_LIMIT));
+	}
+
+	@Test
+	void warningsOfGivesAWarningAndNoErrorWhenTheLimitDoesNotHaveTheStoredWorkflow() {
+		variables.put("limit", OUTSIDE);
+
+		CheckResult result = WorkflowRules.warningsOf(body(withBody("\"{#global.limit}\"")),
+				UnaryOperator.identity(), facts);
+
+		assertThat(result.errors()).as("the errors").isEmpty();
+		assertThat(found(result.warnings()))
+			.containsExactly(new Found("request_1", "/draft/nodes/request_1/request/body", OUTSIDE_LIMIT));
+	}
+
 	/** The only header of these places is in a connector operation, and a secret can only be in one of a raw request. */
 	@ParameterizedTest(name = "{1} {0}")
 	@MethodSource("placesOfAReference")
@@ -158,7 +265,7 @@ class GlobalVariableRulesTest {
 	/** The OpenCelium user must not learn from the error that the name is a secret global variable. */
 	@Test
 	void examineGivesOnlyTheErrorOfAnUnknownNameWhenASecretGlobalVariableIsNotUsable() {
-		variables.put("chatToken", new VariableFacts(false, true, Set.of()));
+		variables.put("chatToken", new VariableFacts(false, false, true, Set.of()));
 
 		CheckResult result = examine(withBody("\"{#global.chatToken}\""));
 
@@ -183,7 +290,7 @@ class GlobalVariableRulesTest {
 
 	@Test
 	void examineGivesAWarningAndNoErrorAtTheTextWhenAPathFindsNothing() {
-		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"), path("$.unit.name"))));
+		variables.put("limit", new VariableFacts(true, true, false, Set.of(path("$.min"), path("$.unit.name"))));
 
 		CheckResult result = examine(withBody("""
 				[ "{#global.limit}", "{#global.limit.$.max}", "{#global.limit.$.min}",
@@ -199,7 +306,7 @@ class GlobalVariableRulesTest {
 	/** The 2 references have the same path, so the {@code ?} of the reference decides, and not the path. */
 	@Test
 	void examineGivesAWarningOnlyAtTheTextWithoutAQuestionMarkWhenTheSamePathFindsNothingIn2Texts() {
-		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"))));
+		variables.put("limit", new VariableFacts(true, true, false, Set.of(path("$.min"))));
 
 		CheckResult result = examine(withBody("[ \"{#global.limit.$.min?}\", \"{#global.limit.$.min}\" ]"));
 
@@ -281,7 +388,7 @@ class GlobalVariableRulesTest {
 	/** The OpenCelium user must not learn from the warning that the name is a secret global variable. */
 	@Test
 	void examineAndWarningsOfGiveOnlyTheWarningOfAnUnknownNameWhenANodeWithoutAChangeNamesASecretThatIsNotUsable() {
-		variables.put("chatToken", new VariableFacts(false, true, Set.of()));
+		variables.put("chatToken", new VariableFacts(false, false, true, Set.of()));
 		ObjectNode workflow = withBody("\"{#global.chatToken}\"");
 		Found warning = new Found("request_1", "/draft/nodes/request_1/request/body", NOT_USABLE);
 
@@ -346,7 +453,7 @@ class GlobalVariableRulesTest {
 
 	@Test
 	void examineGives100ErrorsAnd100WarningsWhen101TextsNameAnUnknownNameAnd101PathsFindNothing() {
-		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"))));
+		variables.put("limit", new VariableFacts(true, true, false, Set.of(path("$.min"))));
 		String unknown = "\"{#global.team}\", ".repeat(101);
 		String emptyPaths = "\"{#global.limit.$.min}\", ".repeat(101);
 
@@ -361,7 +468,7 @@ class GlobalVariableRulesTest {
 	/** A read of a stored workflow has no errors: the save found none, and the access can change after it. */
 	@Test
 	void warningsOfGivesEachWarningAndNoErrorWhenAStoredWorkflowNamesAGlobalVariableThatIsNotUsable() {
-		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"))));
+		variables.put("limit", new VariableFacts(true, true, false, Set.of(path("$.min"))));
 
 		CheckResult result = WorkflowRules.warningsOf(
 				body(withBody("[ \"{#global.team}\", \"{#global.limit.$.min}\", \"{#global.limit.$.max}\" ]")),

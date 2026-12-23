@@ -69,11 +69,15 @@ record StoredDraft(Document nodes, List<Document> order, Document layout) {
 	/**
 	 * Tells if a document of the database has space for the draft and the other fields of its workflow. The database
 	 * writes the index of each element of a list, so a long list of small numbers has many times the size of its JSON
-	 * text. The method writes the draft to memory as the database client does, and counts the bytes.
+	 * text. The method writes the draft to memory as the database client does, and counts the bytes. The names of the
+	 * global variables count too, because a draft can name any number of them.
+	 *
+	 * @param globalVariables the names of the global variables that the nodes name, which the document also keeps
 	 */
-	boolean fitsIntoADocument() {
+	boolean fitsIntoADocument(List<String> globalVariables) {
 		Document parts = new Document(WorkflowRules.NODES, nodes).append(WorkflowRules.ORDER, order)
-			.append(WorkflowRules.LAYOUT, layout);
+			.append(WorkflowRules.LAYOUT, layout)
+			.append(WorkflowDocument.GLOBAL_VARIABLES, globalVariables);
 		int bytes = new RawBsonDocument(parts, new DocumentCodec()).getByteLength();
 		return bytes <= MAX_DOCUMENT_BYTES - BYTES_OF_THE_OTHER_FIELDS;
 	}
