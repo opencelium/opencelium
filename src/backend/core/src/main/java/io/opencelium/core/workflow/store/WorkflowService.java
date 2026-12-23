@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.store;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -60,8 +61,8 @@ import io.opencelium.core.workflow.shared.WorkflowView;
  * workflow of the tenant is {@link #listAll}.
  * <p>
  * The operation {@link #check} is public, because the part {@code check} uses it. The operations
- * {@link #revisionForChange} and {@link #replace} are public, because the part {@code edit} uses them. The other
- * operations are for the endpoints of this part.
+ * {@link #revisionForChange}, {@link #findForChange} and {@link #replace} are public, because the part {@code edit} uses
+ * them. The other operations are for the endpoints of this part.
  */
 @Service
 public class WorkflowService {
@@ -182,6 +183,26 @@ public class WorkflowService {
 	 */
 	public OptionalLong revisionForChange(UserPrincipal sender, String key) {
 		return findAccessRevision(sender, key).stream().mapToLong(WorkflowAccessRevision::revision).findFirst();
+	}
+
+	/**
+	 * Reads 1 workflow of the current tenant for its owner or for the tenant admin, before a change of some of its parts.
+	 * The result has only the fields that a change can give, so the read calculates no warning and asks for no connector.
+	 *
+	 * @param sender the OpenCelium user who changes the workflow
+	 * @param key    the workflow key
+	 * @return the stored workflow with its revision number; nothing when no workflow of the current tenant has the key and
+	 *         when the sender has no access to it, so that the caller cannot tell the 2 cases apart
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow is unreadable
+	 */
+	public Optional<WorkflowForChange> findForChange(UserPrincipal sender, String key) {
+		return findWithAccess(sender, key).map(stored -> {
+			Map<String, Object> fields = new LinkedHashMap<>();
+			fields.put(WorkflowRules.NAME, stored.name());
+			fields.put(WorkflowRules.DESCRIPTION, stored.description());
+			fields.put(WorkflowRules.DRAFT, stored.draft().toDraft());
+			return new WorkflowForChange(new WorkflowBody(fields), stored.revision());
+		});
 	}
 
 	/**

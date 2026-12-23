@@ -5,13 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
-import tools.jackson.core.JacksonException;
-import tools.jackson.core.StreamReadConstraints;
-import tools.jackson.core.StreamReadFeature;
-import tools.jackson.core.json.JsonFactory;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The JSON body of a workflow, each field as the JSON form gives it: a {@link String} for a JSON text, a
@@ -26,19 +20,8 @@ public record WorkflowBody(Map<String, Object> fields) {
 	/** The largest body of a workflow in bytes: 5 MB. */
 	public static final int MAX_BYTES = 5 * 1024 * 1024;
 
-	/** The limits of the JSON parser. They are set here, so that a new version of the parser does not change them. */
-	private static final StreamReadConstraints PARSER_LIMITS = StreamReadConstraints.builder()
-		.maxNestingDepth(500)
-		.maxNameLength(50_000)
-		.maxNumberLength(1_000)
-		.build();
-
-	private static final JsonMapper JSON = JsonMapper
-		.builder(JsonFactory.builder().streamReadConstraints(PARSER_LIMITS).build())
-		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
-		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
-		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-		.build();
+	/** The longest key of a JSON object in a body, in bytes of UTF-8. The JSON reader refuses a longer one. */
+	public static final int MAX_KEY_BYTES = 50_000;
 
 	private static final TypeReference<Map<String, Object>> OBJECT = new TypeReference<>() {
 	};
@@ -49,21 +32,14 @@ public record WorkflowBody(Map<String, Object> fields) {
 	}
 
 	/**
-	 * Reads a body strictly: a key that occurs 2 times in 1 JSON object refuses the full body, at each depth, because
-	 * a reader that keeps only the last value loses a node without a message. The limits of the JSON parser also refuse
-	 * the full body, so that a small body cannot cost much time: more than 500 levels, a key of more than 50,000
-	 * characters, and a number of more than 1,000 characters or with an exponent that Java cannot hold.
+	 * Reads a body strictly: {@link StrictJson} refuses a body with a key that occurs 2 times in 1 JSON object, and a body
+	 * above a limit of the JSON parser, for example a key of more than {@value #MAX_KEY_BYTES} bytes.
 	 *
 	 * @param body the bytes of the body of a request
 	 * @return the body; nothing when the bytes are not exactly 1 JSON object, or when an object in it repeats a key
 	 */
 	public static Optional<WorkflowBody> parse(byte[] body) {
-		try {
-			return Optional.ofNullable(JSON.readValue(body, OBJECT)).map(WorkflowBody::new);
-		}
-		catch (JacksonException notOneJsonObject) {
-			return Optional.empty();
-		}
+		return StrictJson.read(body, OBJECT).map(WorkflowBody::new);
 	}
 
 	/** Only the number of fields: no name and no value. */

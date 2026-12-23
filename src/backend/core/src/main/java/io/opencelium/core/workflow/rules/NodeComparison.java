@@ -1,19 +1,13 @@
 package io.opencelium.core.workflow.rules;
 
-import java.math.BigDecimal;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.stream.IntStream;
+
+import io.opencelium.core.workflow.shared.JsonComparison;
 
 /**
  * The comparison of a node of a body with the stored node of the same alias. A node has a change when a field other
- * than its name differs. The 2 nodes come from 2 readers, which can give 1 number in 2 Java types or with different
- * digits, for example 1 and 1.0, so the comparison uses the value of a number. The order of the keys of an object has no
- * effect, and a key with {@code null} and a missing key are different.
- * <p>
- * The comparison uses recursion. It needs no limit of its own, because a draft with too many levels does not get here.
+ * than its name differs, as {@link JsonComparison} compares 2 JSON values.
  */
 final class NodeComparison {
 
@@ -27,7 +21,7 @@ final class NodeComparison {
 	 */
 	static boolean isUnchanged(Object node, Object stored) {
 		return node instanceof Map<?, ?> fields && stored instanceof Map<?, ?> storedFields
-				&& sameObject(withoutName(fields), withoutName(storedFields));
+				&& JsonComparison.isSameValue(withoutName(fields), withoutName(storedFields));
 	}
 
 	/** Only the name of the node itself: a key {@code name} in the values of its request stays. */
@@ -35,35 +29,6 @@ final class NodeComparison {
 		Map<?, ?> fields = new HashMap<>(node);
 		fields.remove(NodeRules.NAME);
 		return fields;
-	}
-
-	private static boolean sameValue(Object one, Object other) {
-		return switch (one) {
-			case Map<?, ?> object -> other instanceof Map<?, ?> otherObject && sameObject(object, otherObject);
-			case List<?> list -> other instanceof List<?> otherList && sameList(list, otherList);
-			case Number number -> other instanceof Number otherNumber && sameNumber(number, otherNumber);
-			case null, default -> Objects.equals(one, other);
-		};
-	}
-
-	private static boolean sameObject(Map<?, ?> one, Map<?, ?> other) {
-		return one.size() == other.size() && one.entrySet()
-			.stream()
-			.allMatch(field -> other.containsKey(field.getKey())
-					&& sameValue(field.getValue(), other.get(field.getKey())));
-	}
-
-	private static boolean sameList(List<?> one, List<?> other) {
-		return one.size() == other.size()
-				&& IntStream.range(0, one.size()).allMatch(i -> sameValue(one.get(i), other.get(i)));
-	}
-
-	private static boolean sameNumber(Number one, Number other) {
-		return decimalOf(one).compareTo(decimalOf(other)) == 0;
-	}
-
-	private static BigDecimal decimalOf(Number number) {
-		return number instanceof BigDecimal decimal ? decimal : new BigDecimal(number.toString());
 	}
 
 }

@@ -35,4 +35,14 @@ sealed interface ChangeResult {
 
 	}
 
+	/**
+	 * An operation of the JSON Patch has an error.
+	 *
+	 * @param error     {@link WorkflowError#INVALID_PATCH} or {@link WorkflowError#PATCH_FAILED}
+	 * @param operation the index of the operation in the patch, from 0
+	 */
+	record OperationRefused(WorkflowError error, int operation) implements ChangeResult {
+
+	}
+
 }

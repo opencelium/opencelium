@@ -9,7 +9,8 @@
  * <ul>
  * <li>{@code store.WorkflowController}: the make, the read and the delete of 1 workflow, the list of the workflows of an
  * OpenCelium user, and the list of each workflow of the tenant for the tenant admin.</li>
- * <li>{@code edit.WorkflowEditController}: the change of the full workflow.</li>
+ * <li>{@code edit.WorkflowEditController}: the change of the full workflow, and the change of some parts with a JSON
+ * Patch.</li>
  * <li>{@code check.WorkflowCheckController}: the check of 1 workflow, which keeps nothing.</li>
  * </ul>
  * <b>Parts</b>, each with the entry class that the other parts use:
@@ -22,7 +23,8 @@
  * with the steps of the name {@code share::move}: it gives the workflows of a deleted OpenCelium user to a new
  * owner.</li>
  * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the
- * workflow name. It uses {@code store}.</li>
+ * workflow name. It applies a JSON Patch to a workflow in memory, and then takes the steps of a change of the full
+ * workflow. It uses {@code store}.</li>
  * <li>{@code check}: no entry class for other parts. It gives the errors and the warnings of the workflow of a request
  * as the response. It uses {@code store}.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
@@ -32,9 +34,9 @@
  * database keeps from the name {@code tenant::json}. It reads no connector and no stored workflow: {@code store} gives it
  * the usable connectors and the stored nodes.</li>
  * </ul>
- * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow with its size
- * limit, the form of that body in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and
- * the error responses. It uses no other part.
+ * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
+ * with their size limit, the comparison of 2 JSON values, the form of the body of a workflow in the OpenAPI document, the
+ * read form, the JSON form of the errors and the warnings, and the error responses. It uses no other part.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
