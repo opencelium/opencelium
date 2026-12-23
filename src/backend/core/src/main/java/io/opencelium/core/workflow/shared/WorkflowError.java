@@ -9,16 +9,18 @@ import org.springframework.http.ResponseEntity;
  * {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a response
  * never repeats a value of the body: a value can be a credential. The error {@code invalid-workflow} has the 2 more
  * fields {@value #ERRORS_FIELD} and {@value #WARNINGS_FIELD}, which name the parts of the workflow and never a value.
+ * The errors {@code invalid-patch} and {@code patch-failed} have the 1 more field {@value #OPERATION_FIELD}.
  */
 public enum WorkflowError {
 
 	/**
-	 * The body is larger than {@value WorkflowBody#MAX_BYTES} bytes, or the workflow is too large for the database,
-	 * which needs more bytes than the JSON text for some values, for example for a long list of small numbers.
+	 * The body, or the JSON text of the workflow after a JSON Patch, is larger than {@value WorkflowBody#MAX_BYTES} bytes.
+	 * Or the workflow is too large for the database, which needs more bytes than the JSON text for some values, for
+	 * example for a long list of small numbers.
 	 */
 	BODY_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "body-too-large",
-			"The body of a workflow must have at most " + WorkflowBody.MAX_BYTES + " bytes, and the workflow must not be"
-					+ " too large for the database."),
+			"The body and the JSON text of the workflow must each have at most " + WorkflowBody.MAX_BYTES + " bytes, and"
+					+ " the workflow must not be too large for the database."),
 
 	/**
 	 * The strict reader refuses the body: it is not JSON, it is another JSON value than 1 object, it is empty, it has
@@ -32,9 +34,31 @@ public enum WorkflowError {
 	INVALID_WORKFLOW(HttpStatus.BAD_REQUEST, "invalid-workflow",
 			"The workflow has an error. The field errors names each error, and the field warnings each warning."),
 
-	/** The media type of the body is not {@code application/json}. */
+	/** The strict reader refuses the body of a JSON Patch, for the reasons of a workflow: it is not exactly 1 JSON array. */
+	INVALID_PATCH_BODY(HttpStatus.BAD_REQUEST, "invalid-patch-body",
+			"The body of a JSON Patch must be exactly 1 JSON array that core can read, and no object in it can have the"
+					+ " same key 2 times."),
+
+	/**
+	 * The JSON Patch is incorrect for each workflow: it has too many operations, or an operation has a wrong form. The
+	 * field {@value #OPERATION_FIELD} names the first incorrect operation. The workflow is not changed.
+	 */
+	INVALID_PATCH(HttpStatus.BAD_REQUEST, "invalid-patch",
+			"The JSON Patch has an incorrect operation, or it has too many operations. The field operation is the index of"
+					+ " the operation, from 0."),
+
+	/**
+	 * An operation of a correct JSON Patch does not agree with the workflow, for example a test with another value. The
+	 * field {@value #OPERATION_FIELD} names the first one. The workflow is not changed.
+	 */
+	PATCH_FAILED(HttpStatus.CONFLICT, "patch-failed",
+			"An operation of the JSON Patch does not agree with the workflow, so core kept no change. The field operation"
+					+ " is the index of the operation, from 0."),
+
+	/** The media type of the body is not the one of the endpoint. */
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "unsupported-media-type",
-			"The body must be a workflow in JSON with the media type application/json."),
+			"The body must be a workflow with the media type application/json, or for a PATCH request a JSON Patch with"
+					+ " the media type " + BodyReader.JSON_PATCH + "."),
 
 	/**
 	 * No workflow of the current tenant has the workflow key, or the OpenCelium user has no access to the workflow. The
@@ -84,6 +108,8 @@ public enum WorkflowError {
 
 	static final String WARNINGS_FIELD = "warnings";
 
+	static final String OPERATION_FIELD = "operation";
+
 	private final HttpStatus status;
 
 	private final String code;
@@ -111,6 +137,17 @@ public enum WorkflowError {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, check.errors());
 		problem.setProperty(WARNINGS_FIELD, check.warnings());
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more field {@value #OPERATION_FIELD}.
+	 *
+	 * @param operation the index of the operation in the JSON Patch that has the error, from 0
+	 */
+	public ResponseEntity<ProblemDetail> responseWithOperation(int operation) {
+		ProblemDetail problem = problem();
+		problem.setProperty(OPERATION_FIELD, operation);
 		return ResponseEntity.status(status).body(problem);
 	}
 

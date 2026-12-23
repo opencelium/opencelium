@@ -27,11 +27,4 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFL-06 (item 3: the test of the change), WFL-07 (the test of `PUT`), WFL-09 (the test of `PUT`). **Status:** done
 
 ## Task 8: feat(core): change parts of a workflow with a JSON Patch
-- **Criteria:** WFL-07 (the test of `PATCH`), WFL-09 (the test of `PATCH`)
-- **Read:** plan: decisions 4, 5, Interfaces and contracts, Risks; architecture: decisions 40, 43, 61
-- **Function:** The owner changes 1 value, 1 node or the order of a workflow with a small request. A patch that fails changes nothing.
-- **Tests:** JsonPointerTest, JsonPatchTest (unit, `core.workflow.edit`); WorkflowPatchIntegrationTest (full application, `core.workflow.edit`)
-- **Hand test:** 1. Replace `/draft/nodes/getTickets_1/request/query/state` with `PATCH`; expect 200 and only this change in a read. 2. Send a correct operation and then a `test` with a wrong value; expect 409 and no change. 3. Send the operation `copy`; expect 400. 4. Send the header `Content-Type: application/json`; expect 415.
-- **Size:** approximately 450 lines. The JSON Patch code has only this user, so a split leaves a class without a caller.
-- **Depends on:** task 7
-- **Status:** in work
+- **Criteria:** WFL-07 (the test of `PATCH`), WFL-09 (the test of `PATCH`). **Status:** done
