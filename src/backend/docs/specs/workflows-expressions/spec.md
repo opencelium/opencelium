@@ -47,20 +47,21 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 | 2 | `!` | Before 1 value: `false` for `true`, and `true` for `false` |
 | 2 | `==`, `!=` | The comparison of 2 values |
 | 2 | `<`, `<=`, `>`, `>=` | The comparison of 2 numbers |
-| 2 | `contains`, `notContains` | A search for an element of a list, a part of a text or a field name of an object |
+| 2 | `contains` | A search for an element of a list, a part of a text or a field name of an object |
 | 2 | `startsWith`, `endsWith` | A search at the start or the end of a text |
-| 2 | `like`, `notLike` | The comparison with a text in which `*` is each text or no text. Capital and small letters are equal. In a list, 1 match is sufficient. |
-| 2 | `in`, `notIn` | A search for the left value in a list |
+| 2 | `like` | The comparison with a text in which `*` is each text or none. Capital and small letters are equal. In a list, 1 match is sufficient. |
+| 2 | `in` | A search for the left value in a list |
 | 2 | `matches` | `true` when the full text agrees with the pattern |
-| 2 | `exists`, `notExists` | After 1 value: `exists` is `false` for a missing value and for `null` |
-| 2 | `isEmpty`, `isNotEmpty` | After 1 value: a missing value, `null`, and a text, a list or an object without content are empty |
+| 2 | `exists` | After 1 value: `false` for a missing value and `null` |
+| 2 | `empty` | After 1 value: `true` for a missing value, `null`, and a text, a list or an object without content |
 | 3 | `&&` | `true` when the 2 sides are `true` |
 | 4 | `\|\|` | `true` when 1 side is `true` |
 
+- `!` directly before a word of level 2 gives the opposite: `!in`, `!empty`.
 - `&&` and `||` do not read the right side when the left side gives the result.
-- Values of different types are not equal. The exception is a number and its JSON form in a text: `5 == '5'` is `true`. `in`, `notIn` and a search in a list follow this rule. `<`, `<=`, `>` and `>=` also accept such texts.
+- Values of different types are not equal. The exception is a number and its JSON form in a text: `5 == '5'` is `true`. `in` and a search in a list follow this rule. `<`, `<=`, `>` and `>=` accept such texts.
 - Only `number`, `text`, `boolean` and the functions for JSON give a value a different type.
-- A missing value is an error at an execution. The exceptions are `orElse`, `exists`, `notExists`, `isEmpty`, `isNotEmpty` and a reference with `?`. An item is also missing when it has no value, is not public, or has its value in the secret storage.
+- A missing value is an error at an execution. The exceptions are `orElse`, `exists`, `empty` and a reference with `?`. An item is also missing when it has no value, is not public, or has its value in the secret storage.
 - A **pattern** is 1 quoted text directly after `matches`. After the change of `\'` and `\\`, its text is a regular expression of the RE2 syntax.
 
 **The functions.**
