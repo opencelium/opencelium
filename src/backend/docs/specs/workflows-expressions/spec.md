@@ -4,10 +4,10 @@
 As an OpenCelium user, I want to write conditions and calculated values in a workflow, so that a node uses the correct data without a script.
 
 ## Context
-A workflow holds expressions in OCEL, the OpenCelium Expression Language (workflows spec). An expression with an error cannot run, so core refuses it at the save. The engine reads an expression with the same rules. Sections 3.3, 3.4 and 6.1 of the architecture document apply.
+A workflow holds expressions in OCEL, the OpenCelium Expression Language (workflows spec). An expression with an error cannot run, so core refuses it at the save. The engine uses the same rules. Architecture sections 3.3, 3.4 and 6.1 apply.
 
 ## Scope
-This spec gives the language, and its check at each save and in the check endpoint of the workflows spec.
+This spec gives the language, and its check at each save and in the check endpoint.
 
 An expression is the text of `condition`, `items` or `$oc_expr`:
 
@@ -17,7 +17,7 @@ An expression is the text of `condition`, `items` or `$oc_expr`:
 lower({#loop_1.item.$.email} orElse 'none')
 ```
 
-A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 header. It can also be the full `body` or a value in it.
+A `$oc_expr` object is the value of 1 path parameter, query parameter or header, the full `body`, or a value in it.
 
 **The values.**
 
@@ -74,7 +74,7 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 | `replace(t, old, new)` | `new` at each place of the text `old` |
 | `concat(t, t, ...)` | 1 text from 2 texts or more |
 | `split(t, separator)`, `join(list, separator)` | A list from a text, or the opposite. The separator is a text. An empty text gives an empty list. |
-| `length(v)` | The number of characters or of elements |
+| `length(v)` | The number of characters or elements |
 | `first(list)`, `last(list)` | The first or the last element that is not `null` |
 | `compact(list)`, `unique(list)`, `flatten(list)` | No `null`, no repeated elements, or 1 level less |
 | `sum(list)` | The sum of the numbers |
@@ -95,6 +95,8 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 |---|---|
 | Characters of an expression | 10,000 |
 | Parentheses, lists and functions in each other | 50 |
+| Digits of a number, without its exponent | 34 |
+| Digits of an exponent | 4 |
 | Characters of a pattern | 1,000 |
 | Repetitions in all patterns of a draft together: 6 for `(a{2}){3}`, 5 for `a{2,5}`, 2 for `a{2,}` | 10,000 |
 

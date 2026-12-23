@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
 import io.opencelium.common.workflow.Alias;
+import io.opencelium.execution.ocel.ExpressionReader;
 
 /**
  * The codes of the check of a workflow, each with 1 fixed message. An HTTP client compares the code and never the
@@ -42,6 +43,18 @@ public enum CheckCode {
 	/** A key starts with {@code $oc_} and is not the key of an expression. */
 	UNKNOWN_MARKER("unknown-marker", "A key that starts with " + ExpressionRules.MARKER_START + " can only be "
 			+ ExpressionRules.EXPRESSION + ", the key of an expression."),
+
+	/** An expression is empty, or it does not follow the language of the expressions. */
+	INVALID_EXPRESSION("invalid-expression", "The expression is empty, or it does not follow the language of the"
+			+ " expressions. The field position gives the first incorrect character."),
+
+	/**
+	 * An expression has too many characters or too many parentheses in each other, or a number in it has too many digits.
+	 */
+	EXPRESSION_OUTSIDE_LIMITS("expression-outside-limits", "An expression can have at most "
+			+ ExpressionReader.MAX_CHARACTERS + " characters, and at most " + ExpressionReader.MAX_NESTED_PARENTHESES
+			+ " parentheses in each other. A number in it can have at most " + ExpressionReader.MAX_DIGITS
+			+ " digits, and at most " + ExpressionReader.MAX_EXPONENT_DIGITS + " digits in its exponent."),
 
 	/** No entry of the order names the node. */
 	NODE_NOT_IN_ORDER("node-not-in-order", "The order has no entry for the node."),

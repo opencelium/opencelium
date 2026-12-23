@@ -150,8 +150,8 @@ final class NodeRules {
 			case OPERATION -> withRequestFields(each, necessary(URL, NodeRules::urlOfAnOperation))
 				.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
 			case REQUEST -> withRequestFields(each, necessary(URL, NodeRules::urlOfARequest));
-			case IF -> each.with(necessary(CONDITION, ValueRules::anyText));
-			case LOOP -> each.with(necessary(ITEMS, ValueRules::anyText),
+			case IF -> each.with(necessary(CONDITION, ExpressionRules::field));
+			case LOOP -> each.with(necessary(ITEMS, ExpressionRules::field),
 					optional("concurrency", NodeRules::concurrency));
 			case PARALLEL -> each;
 		};

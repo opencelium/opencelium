@@ -65,7 +65,7 @@ public sealed interface WorkflowReference {
 	 * @return the index after the closing brace of the reference; -1 when the text has no closing brace for it
 	 */
 	static int endOf(String text, int start) {
-		throw new UnsupportedOperationException();
+		return ReferenceText.endOf(text, start);
 	}
 
 	/**

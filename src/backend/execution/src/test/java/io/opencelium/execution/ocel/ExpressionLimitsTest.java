@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.ocel.Expression.And;
 import io.opencelium.execution.ocel.Expression.FixedWord;
@@ -26,10 +27,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 /**
  * An expression has 10,000 characters or less, with the white space around its parts. A character is 1 UTF-16 unit, as
  * in a JavaScript text. An expression has 50 parentheses or less in each other; parentheses one after the other and
- * parentheses in a quoted text do not count. An expression above a limit gives the error of the limits, also when it
- * follows the language. For too many characters, the position of the error is 0. For too many parentheses, it is the
- * index of the 51st opening parenthesis in each other. No expression inside the limits, and none above them, fills the
- * stack of the thread.
+ * parentheses in a quoted text do not count. A number has 34 digits or less before and after its point, and its exponent
+ * has 4 digits or less; each digit counts, also a zero at the start. An expression above a limit gives the error of the
+ * limits, also when it follows the language. For too many characters, the position of the error is 0. For too many
+ * parentheses, it is the index of the 51st opening parenthesis in each other. For a number, it is the start of the
+ * number. No expression inside the limits, and none above them, fills the stack of the thread.
  */
 class ExpressionLimitsTest {
 
@@ -84,6 +86,33 @@ class ExpressionLimitsTest {
 				arguments("51 negations", nested("!(", 51), 101),
 				arguments("a second group of 51", nested("(", 50) + " && " + nested("(", 51), 158),
 				arguments("4,998 parentheses", nested("(", 4_998), 50));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "1234567890123456789012345678901234", "-12345678901234567.12345678901234567",
+			"0.000000000000000000000000000000001", "1e9999", "1E-9999", "1e+0001",
+			"1234567890123456789012345678901234e9999" })
+	void readGivesTheNumberWhenItHas34DigitsAndAnExponentOf4Digits(String text) {
+		assertEquals(new Correct(new NumberValue(new BigDecimal(text))), ExpressionReader.read(text));
+	}
+
+	/** The minus sign is a part of the number. The last text is a number that a {@link BigDecimal} cannot hold. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("numbersWithTooManyDigits")
+	void readGivesTheErrorOfTheLimitsAtTheStartOfTheNumberWhenItHasTooManyDigits(String form, String text,
+			int position) {
+		assertEquals(new Incorrect(ExpressionError.OUTSIDE_LIMITS, position), ExpressionReader.read(text));
+	}
+
+	static Stream<Arguments> numbersWithTooManyDigits() {
+		return Stream.of(arguments("35 digits", "12345678901234567890123456789012345", 0),
+				arguments("35 digits, some after the point", "1 == -12345678901234567.123456789012345678", 5),
+				arguments("35 digits, most of them zeros", "0.0000000000000000000000000000000001", 0),
+				arguments("10,000 digits", "1".repeat(10_000), 0),
+				arguments("an exponent of 5 digits", "1 == 1e10000", 5),
+				arguments("a negative exponent of 5 digits", "1 == -1e-10000", 5),
+				arguments("an exponent with a zero at the start", "1e00001", 0),
+				arguments("an exponent of 11 digits", "1e99999999999", 0));
 	}
 
 	/** Without 1 part for the full chain, the tree would be as deep as the number of its operators. */

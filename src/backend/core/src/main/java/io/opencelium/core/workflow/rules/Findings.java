@@ -39,6 +39,8 @@ final class Findings {
 
 	private final Predicate<JsonPart> unchanged;
 
+	private final boolean takesErrors;
+
 	/**
 	 * The answers of {@link #unchanged} by alias. The answer reads the full node, and each text of a node can have a
 	 * finding.
@@ -47,22 +49,49 @@ final class Findings {
 
 	/** @param unchanged tells if a node of the workflow has no change; called 1 time or less for each node */
 	Findings(Predicate<JsonPart> unchanged) {
+		this(unchanged, true);
+	}
+
+	private Findings(Predicate<JsonPart> unchanged, boolean takesErrors) {
 		this.unchanged = unchanged;
+		this.takesErrors = takesErrors;
+	}
+
+	/**
+	 * The findings of a stored workflow, whose nodes have no change. They take only warnings and are always full for an
+	 * error, so no rule needs time to look for one.
+	 */
+	static Findings ofAStoredWorkflow() {
+		return new Findings(_ -> true, false);
 	}
 
 	/** Adds an error, which refuses the workflow. */
 	void add(JsonPart part, CheckCode code) {
+		addError(part, code, null);
+	}
+
+	/**
+	 * Adds an error of an expression, which refuses the workflow.
+	 *
+	 * @param part     the text of the expression
+	 * @param position the index of the incorrect character in the text, from 0
+	 */
+	void add(JsonPart part, CheckCode code, int position) {
+		addError(part, code, position);
+	}
+
+	private void addError(JsonPart part, CheckCode code, Integer position) {
 		if (isFull()) {
 			return;
 		}
-		Finding error = findingOf(part, code);
+		Finding error = findingOf(part, code, position);
 		errors.add(error);
 		pathCharactersOfTheErrors += error.path().length();
 	}
 
 	/** @return {@code true} when the result takes no more errors, so that a rule has no reason to look for more */
 	boolean isFull() {
-		return errors.size() >= MAX_FINDINGS || pathCharactersOfTheErrors > MAX_PATH_CHARACTERS;
+		return !takesErrors || errors.size() >= MAX_FINDINGS || pathCharactersOfTheErrors > MAX_PATH_CHARACTERS;
 	}
 
 	/**
@@ -73,7 +102,7 @@ final class Findings {
 		if (warnings.size() >= MAX_FINDINGS || pathCharactersOfTheWarnings > MAX_PATH_CHARACTERS) {
 			return;
 		}
-		Finding warning = findingOf(part, code);
+		Finding warning = findingOf(part, code, null);
 		warnings.add(warning);
 		pathCharactersOfTheWarnings += warning.path().length();
 	}
@@ -118,8 +147,8 @@ final class Findings {
 		return new CheckResult(errors, warningsWithSpace, globalVariables);
 	}
 
-	private static Finding findingOf(JsonPart part, CheckCode code) {
-		return new Finding(aliasOf(part), pointer(part.steps()), code);
+	private static Finding findingOf(JsonPart part, CheckCode code, Integer position) {
+		return new Finding(aliasOf(part), pointer(part.steps()), code, position);
 	}
 
 	/**

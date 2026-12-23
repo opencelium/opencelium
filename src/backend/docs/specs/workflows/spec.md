@@ -88,7 +88,7 @@ A node can have a `name` of 100 characters or less. `request` can have `path`, `
 
 A draft has 100 levels or less. A number has 34 digits or less, and an exponent that the database keeps without a change. A text and a key have no half of a surrogate pair. A key does not hold the character U+0000.
 
-An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. Core examines only the references of an expression.
+An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. Another `$oc_` key is an error. `condition` and `items` are always expressions. Core refuses a save with an incorrect expression (workflows-expressions spec).
 
 **The references.** The **reader** is the node with the reference.
 
@@ -131,6 +131,7 @@ Core keeps the nodes and the order as built, and adds no default value.
   { "alias": "createCI_1", "path": "/draft/nodes/createCI_1/connector", "code": "...", "message": "..." } ] }
 ```
 
+- An error of an expression also has a `position` (workflows-expressions spec).
 - A response has 100 errors or less and 100 warnings or less. It has fewer when their paths have more than 1,000,000 characters together.
 - A body with another media type than JSON gets 415.
 - A make gets 201 and a change gets 200, with the read form and the header `ETag`.

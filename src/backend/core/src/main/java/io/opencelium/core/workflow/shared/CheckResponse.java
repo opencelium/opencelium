@@ -33,11 +33,13 @@ public record CheckResponse(
 	/**
 	 * The JSON form of 1 error or 1 warning. It never holds a value of the workflow.
 	 *
-	 * @param alias   the alias of the node with the part, or of the node that the entry with the part names; not in the
-	 *                JSON form for each other part
-	 * @param path    the JSON Pointer of the incorrect part
-	 * @param code    the code
-	 * @param message the fixed message of the code
+	 * @param alias    the alias of the node with the part, or of the node that the entry with the part names; not in the
+	 *                 JSON form for each other part
+	 * @param path     the JSON Pointer of the incorrect part
+	 * @param code     the code
+	 * @param message  the fixed message of the code
+	 * @param position the index of the first incorrect character of an expression; not in the JSON form for each other
+	 *                 part
 	 */
 	@Schema(name = "WorkflowFinding", description = "1 error or 1 warning of a workflow. It never holds a value of the"
 			+ " workflow.")
@@ -49,8 +51,9 @@ public record CheckResponse(
 					+ " /draft/nodes/createCI_1/connector. For a missing field, the JSON Pointer that the field would"
 					+ " have.") String path,
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
-					+ " control-character, invalid-value, invalid-alias, unknown-marker, node-not-in-order,"
-					+ " alias-repeated, alias-unknown, order-too-deep, invalid-reference, reference-unknown-node,"
+					+ " control-character, invalid-value, invalid-alias, unknown-marker, invalid-expression,"
+					+ " expression-outside-limits, node-not-in-order, alias-repeated, alias-unknown, order-too-deep,"
+					+ " invalid-reference, reference-unknown-node,"
 					+ " reference-not-before, reference-outside-loop, round-selector-count, url-parameter-mismatch,"
 					+ " query-name-reference, query-name-repeated, clear-text-credential, content-type-header,"
 					+ " connector-not-usable, global-variable-not-usable, global-variable-outside-limit,"
@@ -60,7 +63,13 @@ public record CheckResponse(
 					+ " global-variable-not-usable, global-variable-outside-limit, secret-not-in-header and"
 					+ " secret-address-refused are each an error for a new node and for a changed node, and a warning for a"
 					+ " node without a change and in a read. Each other code is an error.") String code,
-			@Schema(description = "The fixed message of the code.") String message) {
+			@Schema(description = "The fixed message of the code.") String message,
+			@Schema(description = "Only for the codes invalid-expression and expression-outside-limits: the index of the"
+					+ " first incorrect character in the text of the expression, from 0. It counts the characters as"
+					+ " JavaScript does. For a missing end, it is the length of the text. For too many characters, it is"
+					+ " 0. For too many parentheses in each other, it is the index of the first one above the limit. For a"
+					+ " number with too many digits, it is the start of the number.")
+			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position) {
 
 		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */
 		@Override

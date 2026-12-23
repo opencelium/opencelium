@@ -9,7 +9,7 @@ A new package of `execution` reads an expression. It gives a tree, or 1 error wi
 |---|---|
 | `execution.ocel` | The reader of an expression, the tree, the operators with their levels, the functions with their argument counts, the patterns, and the limits of 1 expression |
 | `execution.reference` | The end of the reference that starts at an index of a text |
-| `common.invoker` | The end of the placeholder that starts at an index of a text |
+| `common.invoker` | The end of the item name that starts at an index of a text |
 | `core.workflow.rules` | The rules for an expression, with their codes and the limit of a draft. Each rule that reads a text of a node gets the references of an expression from the reader. |
 | `core.workflow.shared` | The field `position` of an error and of a warning |
 | `core.connector.nodes` | The public items for the check of a workflow, with the name `connector::workflows` |

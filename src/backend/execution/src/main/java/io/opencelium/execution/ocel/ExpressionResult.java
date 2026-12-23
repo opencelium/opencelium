@@ -19,8 +19,9 @@ public sealed interface ExpressionResult {
 	 * An incorrect expression.
 	 *
 	 * @param error    the kind of the error
-	 * @param position the index of the first incorrect character, from 0; the length of the text for a missing end, and the
-	 *                 start of the part that is above a limit. A character is 1 UTF-16 unit, as in a JavaScript text.
+	 * @param position the index of the first incorrect character, from 0; the length of the text for a missing end. Above a
+	 *                 limit, it is 0 for too many characters, the first parenthesis above the limit, or the start of a
+	 *                 number with too many digits. A character is 1 UTF-16 unit, as in a JavaScript text.
 	 */
 	record Incorrect(ExpressionError error, int position) implements ExpressionResult {
 

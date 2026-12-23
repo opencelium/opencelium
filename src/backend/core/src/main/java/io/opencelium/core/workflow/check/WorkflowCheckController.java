@@ -70,8 +70,9 @@ class WorkflowCheckController {
 	@PostMapping(PATH)
 	@Operation(summary = "Check a workflow",
 			description = "The body is a workflow, as an HTTP client sends it for a make. The response names each error"
-					+ " of its fields, of the fields of its nodes, of the order of its nodes, of the requests and the"
-					+ " references of its nodes and of the limits of its draft. A node with a connector on which the"
+					+ " of its fields, of the fields of its nodes, of the order of its nodes, of the requests, the"
+					+ " expressions and the references of its nodes and of the limits of its draft."
+					+ " A node with a connector on which the"
 					+ " OpenCelium user does not have the access level execute is also an error. The same applies to a node"
 					+ " that names a global variable without that access level or an unknown global variable, to a global"
 					+ " variable whose workflow limit does not have the workflow, and to a secret global variable at a place"

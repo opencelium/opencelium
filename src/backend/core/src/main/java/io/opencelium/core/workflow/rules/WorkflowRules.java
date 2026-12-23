@@ -18,10 +18,10 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
  * The rules of a workflow: the fields of its body, the fields of each node by the type of the node, the order of the
- * nodes, the request, the references, the connector and the global variables of the nodes, and the limits of its draft.
- * The examination names each error of the body, so that 1 response gives all of them: an incorrect part hides no error of
- * another part. The 1 exception is a draft with too many levels, which has only that error, because the other rules go
- * through the levels with recursion.
+ * nodes, the request, the expressions, the references, the connector and the global variables of the nodes, and the
+ * limits of its draft. The examination names each error of the body, so that 1 response gives all of them: an incorrect
+ * part hides no error of another part. The 1 exception is a draft with too many levels, which has only that error,
+ * because the other rules go through the levels with recursion.
  * <p>
  * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use and the
  * facts of the global variables as 2 functions. Their results take part in the same examination, so the limits of the
@@ -146,8 +146,9 @@ public final class WorkflowRules {
 	 * node with a connector that the OpenCelium user cannot use, and for each text with a reference to a global variable
 	 * that breaks a rule. These are no errors here, because the access and the global variable can change after the save. A
 	 * stored workflow has passed the examination of a save, so this method gives no errors. It does not examine the
-	 * requests and the other references: they give no warning, and a small read request must not cost the time of all
-	 * references of a large workflow.
+	 * requests, the expressions and the other references: they give no warning, and a small read request must not cost the
+	 * time of all expressions and references of a large workflow. When that save accepted an expression that is incorrect
+	 * now, the next save gives the error.
 	 *
 	 * @param stored           the fields of a workflow that a save has accepted
 	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
@@ -159,12 +160,12 @@ public final class WorkflowRules {
 	 */
 	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		Findings findings = new Findings(_ -> true);
+		Findings findings = Findings.ofAStoredWorkflow();
 		JsonPart draft = JsonPart.of(stored).at(DRAFT);
 		DRAFT_FIELDS.examine(draft, findings);
 		connectors(draft, usableConnectors, findings);
 		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft), globalVariables, findings);
-		return new CheckResult(List.of(), findings.toResult(List.of()).warnings(), List.of());
+		return findings.toResult(List.of());
 	}
 
 	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */

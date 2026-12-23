@@ -38,6 +38,11 @@ public sealed interface Expression {
 	 */
 	record TextValue(String text) implements Expression {
 
+		@Override
+		public String toString() {
+			return "TextValue[length=" + text.length() + "]";
+		}
+
 	}
 
 	/**
@@ -46,6 +51,12 @@ public sealed interface Expression {
 	 * @param number the value with the digits of the expression
 	 */
 	record NumberValue(BigDecimal number) implements Expression {
+
+		/** Without the digits: a number can be a part of a credential, for example a PIN. */
+		@Override
+		public String toString() {
+			return "NumberValue[]";
+		}
 
 	}
 
@@ -62,6 +73,10 @@ public sealed interface Expression {
 	 * @param values 2 values or more, in the order of the text
 	 */
 	record OrElse(List<Expression> values) implements Expression {
+
+		public OrElse {
+			values = List.copyOf(values);
+		}
 
 	}
 
@@ -111,6 +126,10 @@ public sealed interface Expression {
 	 */
 	record And(List<Expression> conditions) implements Expression {
 
+		public And {
+			conditions = List.copyOf(conditions);
+		}
+
 	}
 
 	/**
@@ -119,6 +138,10 @@ public sealed interface Expression {
 	 * @param conditions 2 conditions or more, in the order of the text
 	 */
 	record Or(List<Expression> conditions) implements Expression {
+
+		public Or {
+			conditions = List.copyOf(conditions);
+		}
 
 	}
 

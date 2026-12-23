@@ -48,8 +48,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * </ol>
  * In a quoted text, {@code \'} gives a quote and {@code \\} gives a backslash, and each brace is text. A quote in a
  * reference or in a placeholder starts no quoted text. Only a space, a tab, a line feed and a carriage return can be
- * between 2 parts, and they are necessary only between 2 words or numbers. Each word is case-sensitive. A number that a
- * {@link BigDecimal} cannot hold is a syntax error at the start of the number, and never an exception.
+ * between 2 parts, and they are necessary only between 2 words or numbers. Each word is case-sensitive.
  * <p>
  * A text with another form gives a syntax error. Its position is the index of the first incorrect character, from 0, or
  * the length of the text for a missing end. A character is 1 UTF-16 unit, as in a JavaScript text.
@@ -286,21 +285,11 @@ class ExpressionReaderTest {
 				arguments("1in 2", 1), arguments("trueexists", 0), arguments("null orElsetrue", 5),
 				// a value with a wrong form
 				arguments("undefined", 0), arguments("\"open\"", 0), arguments("'a\\n'", 3), arguments("\\{url}", 0),
-				arguments("{}", 1),
+				arguments("{}", 1), arguments("{my token}", 3), arguments("{a{b}", 2), arguments("{my token", 3),
+				arguments("{url == 'a' && {token} == 'b'", 4),
 				arguments("01", 1), arguments(".5", 0), arguments("+1", 0), arguments("- 1", 1), arguments("1.a", 2),
-				arguments("1.5.2", 3), arguments("0x1F", 1), arguments("$.id", 0));
-	}
-
-	/**
-	 * The minus sign is a part of the number. Each exponent is outside the range of a {@link BigDecimal}, and the last 3
-	 * are directly outside it. The digits after the point count for the range, so the last exponent is permitted only
-	 * without them.
-	 */
-	@ParameterizedTest(name = "{0}")
-	@CsvSource({ "1e99999999999, 0", "1 == 1e-99999999999, 5", "1 == -1e99999999999, 5", "1e2147483649, 0",
-			"1e-2147483648, 0", "1.5e-2147483647, 0" })
-	void readGivesASyntaxErrorAtTheStartOfTheNumberWhenItsExponentIsOutsideTheRange(String text, int position) {
-		assertEquals(new Incorrect(ExpressionError.SYNTAX, position), ExpressionReader.read(text));
+				arguments("1.5.2", 3), arguments("12345678901234567890123456789012345.1.2", 37),
+				arguments("0x1F", 1), arguments("$.id", 0));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -350,13 +339,13 @@ class ExpressionReaderTest {
 	}
 
 	/**
-	 * A word without a space before a number, an escaped reference and an incorrect item name outside a quoted text, and
-	 * an exclamation mark that is not directly before a word of level 2. The first incorrect character can be the start of
+	 * A word without a space before a number, an escaped reference outside a quoted text, and an exclamation mark that is
+	 * not directly before a word of level 2. The first incorrect character can be the start of
 	 * the wrong part or the character in it that makes it wrong, so a row has the 2 as the first and the last index.
 	 */
 	@ParameterizedTest(name = "{0}")
-	@CsvSource({ "1 orElse2, 2, 8", "{##global.limit}, 0, 2", "1 == {##url}, 5, 7", "{my token}, 0, 3", "{a{b}, 0, 2",
-			"1 ! in 2, 2, 3", "1 !orElse 2, 2, 3", "1 !< 2, 2, 3", "true !&& false, 5, 6" })
+	@CsvSource({ "1 orElse2, 2, 8", "{##global.limit}, 0, 2", "1 == {##url}, 5, 7", "1 ! in 2, 2, 3",
+			"1 !orElse 2, 2, 3", "1 !< 2, 2, 3", "true !&& false, 5, 6" })
 	void readGivesASyntaxErrorInsideTheWrongPartWhenAPartOfTheExpressionHasAWrongForm(String text, int first,
 			int last) {
 		Incorrect incorrect = assertInstanceOf(Incorrect.class, ExpressionReader.read(text));

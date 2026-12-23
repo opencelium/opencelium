@@ -28,7 +28,8 @@ public record CheckResult(List<Finding> errors, List<Finding> warnings, List<Str
 	}
 
 	private static CheckResponse.Entry entryOf(Finding finding) {
-		return new CheckResponse.Entry(finding.alias(), finding.path(), finding.code().code(), finding.code().message());
+		return new CheckResponse.Entry(finding.alias(), finding.path(), finding.code().code(), finding.code().message(),
+				finding.position());
 	}
 
 }

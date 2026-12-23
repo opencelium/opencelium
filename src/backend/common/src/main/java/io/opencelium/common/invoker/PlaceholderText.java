@@ -32,7 +32,8 @@ import java.util.function.Function;
  * constructor and not {@link #names()}. The static {@link #replacePlaceholders(String, Function)} builds the text with
  * the values of the items, as a request of a connector needs it. The static {@link #positionsIn(String)} finds the
  * placeholders of a text that can also hold other braces, for example a header of a node of a workflow. The static
- * {@link #endOf(String, int)} finds the end of 1 placeholder, for a reader of a text in which it is only a part.
+ * {@link #endOfItemName(String, int)} finds the end of 1 item name, for a reader of a text in which a placeholder is only
+ * a part.
  *
  * @param text the text as the file gives it
  */
@@ -239,16 +240,17 @@ public record PlaceholderText(String text) {
 	}
 
 	/**
-	 * Finds the end of 1 placeholder without a look at its item name, for a reader of a text in which a placeholder is
-	 * only a part. The placeholder ends at the next closing brace, also when the characters before it are no item name:
-	 * {@link #isItemName(String)} examines them.
+	 * Finds the end of 1 item name, for a reader of a text in which a placeholder is only a part. A correct placeholder
+	 * has its closing brace there, and an incorrect one has its first incorrect character there.
 	 *
 	 * @param text  a text with a placeholder
-	 * @param start the index of the opening brace of the placeholder
-	 * @return the index after the closing brace of the placeholder; -1 when the text has no closing brace after the start
+	 * @param start the index after the opening brace of the placeholder
+	 * @return the index of the first character that an item name cannot have there: a brace, a white space character as
+	 *         {@link #isItemName(String)} describes it, or a {@code #} at the start; the length of the text when it has
+	 *         none. It is the start when no item name starts there.
 	 */
-	public static int endOf(String text, int start) {
-		throw new UnsupportedOperationException();
+	public static int endOfItemName(String text, int start) {
+		return endOfItemName(text, start, text.length());
 	}
 
 	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */
@@ -352,15 +354,22 @@ public record PlaceholderText(String text) {
 
 	/** The item name rule for the characters from the index {@code from} up to, but not including, {@code to}. */
 	private static boolean isItemName(String text, int from, int to) {
-		if (from >= to || text.charAt(from) == RESERVED_START) {
-			return false;
+		return from < to && endOfItemName(text, from, to) == to;
+	}
+
+	/**
+	 * @return the index of the first character, from the index {@code from}, that an item name cannot have there;
+	 *         {@code to} when no character before it is incorrect
+	 */
+	private static int endOfItemName(String text, int from, int to) {
+		if (from < to && text.charAt(from) == RESERVED_START) {
+			return from;
 		}
-		for (int i = from; i < to; i += Character.charCount(text.codePointAt(i))) {
-			if (isForbiddenInItemName(text.codePointAt(i))) {
-				return false;
-			}
+		int i = from;
+		while (i < to && !isForbiddenInItemName(text.codePointAt(i))) {
+			i += Character.charCount(text.codePointAt(i));
 		}
-		return true;
+		return i;
 	}
 
 	private static boolean isEscapable(char character) {
