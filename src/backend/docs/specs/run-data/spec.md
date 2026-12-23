@@ -1,0 +1,139 @@
+# Run data
+
+## User story
+As an OpenCelium user, I want each reference in a workflow to give the correct value during a run, so that each node sends the correct data.
+
+## Context
+A workflow holds references, for example `{#createCI_1.rs.body.$.id}` (workflows spec). Nothing gives their values at a run. The calculation of an expression asks 1 contract for each value (decision 68), and this feature answers it. Sections 3.3, 6.1, 6.3, 6.4, 6.5 and 6.7 of the architecture document apply.
+
+## Scope
+The **run data** holds the values of 1 run: the data from its start and the results of its nodes. A node asks for a value with a reference, or with a placeholder in an expression. That node is the **reader**, and the answer depends on its rounds. The engine asks for an `rs` or `rq` value only after its node ends.
+
+**The answer.** The answer is a value, the value `null`, **missing** with a reason, or an **error**. A value keeps its JSON type, and a number keeps each digit.
+
+| Question | Value |
+|---|---|
+| `{#createCI_1.rs.status}`, `{#createCI_1.rs.header.$.Location}`, `{#createCI_1.rs.body.$.id}` | The status code as a number, a header as a text, a value of the response body |
+| `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node, with the value of each reference and of each expression |
+| `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the current round. The first round has the number 0 (assumption). |
+| `{#createCI_1[*].rs.body.$.id}` | A list with 1 value for each round |
+| `{#webhook.body.$.id}` | A value of the start data: `query`, `header` or `body` |
+| `{#global.limit}` | The value of the global variable at the start of the run |
+| `{url}` in an expression | The value of an item of the connector of the reader. The item is public at the time of the run. |
+
+For a node with paging, the response is the 1 response of the invokers-pagination spec.
+
+**The path.**
+
+- A reference without a path gives the full value.
+- A definite path gives the value at its place.
+- Each other path gives a list, for example with a wildcard or a filter. A function gives its result.
+- An index in a bracket, for example `[{#loop_2.index}]`, gives the number of the current round.
+- A path reads a body with a JSON media type and correct JSON. Each other body is a text.
+- The header rules of the invoker-format spec apply to each `header` part. A header with 2 values gives 1 text, with `, ` between them.
+
+**The rounds.**
+
+- In a LOOP, a reader gets the values of its own round.
+- `[*]` gives the values in the order of the rounds. A round with a missing value gives `null`, for each reason. A LOOP with 0 rounds gives an empty list.
+- `[*][*]` gives 1 list for each outer round (assumption).
+- `[0]`, `[-1]` and `[{#loop_2.index}]` give the value of 1 round. `[-1]` is the last round of the LOOP, also when that round has no value.
+
+**A missing value.** The answer gives 1 of these reasons:
+
+| Reason | Case |
+|---|---|
+| `not-executed` | The node or its LOOP did not execute, for example in the other branch of an IF. Or it got no response. |
+| `no-round` | The LOOP does not have that round. |
+| `no-part` | The request, the response or the start data does not have that part, for example without a webhook. |
+| `no-variable` | The run has no global variable with that case-sensitive name. |
+| `no-item` | The node has no connector, or the placeholder names no public item with a value. |
+| `not-readable` | A path other than `$` reads a body that is a text. |
+| `no-place` | The path finds nothing, also in a text or a number. Or its function has no result. |
+
+The caller decides if a missing value is permitted, for example with `?`.
+
+**An error.** `?` and `orElse` do not hide an error. An answer is an error in these cases:
+
+1. `secret-in-request`: the reference reads a part of a request that got an answer with the secret mark.
+2. `above-limit`: the evaluation goes above 1 of these fixed values (assumption):
+
+| Limit | Value |
+|---|---|
+| A body that a path reads | 10 MB and 1,000 levels |
+| Time of the evaluations of 1 answer | 5 seconds |
+| Memory for the evaluation of 1 path | 128 MB |
+
+For all evaluations at the same time, the total limits of the connectors-test spec apply.
+
+**The connector items.** Only an `operation` node can read the config of a connector, and only of its own connector. Each other node type gets `no-item`. A protected, private or unknown item and a value in the secret storage give the same answer.
+
+**The secrets.**
+
+- Each answer from a secret global variable has the secret mark, with each path (decision 68). The run log can thus mask the value.
+- The run data keeps no plaintext of a value with the secret mark, and no part of a request that got such an answer.
+- In `rq`, a placeholder outside an expression stays a placeholder (decision 62). Thus no `rq` reference gives a credential of a connector. A credential that a response shows has no secret mark (decisions 62, 64).
+- An answer is only data. A text in it, for example `{token}`, is never a placeholder or a reference.
+- No application log line, no reason and no error message holds a value of the run data.
+
+**The life of the run data.** The run data is in memory (assumption). It belongs to 1 run and does not stay after its end. A result does not change after its node ends. The answers are the same in the monolith and on a worker.
+
+## Acceptance criteria
+
+### The values
+
+- **RDA-01** Given a JSON response, when a later node reads `{#createCI_1.rs.body.$.id}`, then the answer must be the value at that place.
+  1. The value keeps its JSON type and each digit.
+  2. A path with a wildcard gives a list, also with 0 values.
+- **RDA-02** Given the request of a node, when a later node reads `{#createCI_1.rq.body.$.Title}`, then the answer must be that value.
+  1. A placeholder outside an expression stays a placeholder.
+- **RDA-03** Given a changed global variable, when a node reads it, then the answer must be its value at the start.
+  1. `{#webhook.body.$.id}` gives its value from the start data.
+
+### The rounds
+
+- **RDA-04** Given 2 rounds at the same time, when each reads `{#loop_1.item.$.id}`, then each must get its own element.
+  1. The same applies to a node in the LOOP and to `{#loop_1.index}`.
+- **RDA-05** Given a LOOP with 3 rounds, when a later node reads `[*]`, then it must get 3 values in order.
+  1. A round with a missing value gives `null`.
+  2. `[-1]` gives the value of the last round.
+
+### The missing values and the errors
+
+- **RDA-06** Given a node that did not execute, when a later node reads its response, then the reason must be `not-executed`.
+  1. Each other case of the table gives its reason.
+  2. A JSON `null` at the place gives the value `null`.
+- **RDA-07** Given a path above a limit, when a node reads it, then the answer must be an error.
+  1. The answers of the other runs continue.
+
+### The protection
+
+- **RDA-08** Given a public item, when an expression of an `operation` node reads it, then the answer must be its value.
+  1. Each other item and each other node type give `no-item`.
+  2. A text `{token}` in a response stays that text.
+- **RDA-09** Given a secret global variable, when a node reads it, then the answer must have the secret mark.
+  1. A read of the part of a request with that value gives `secret-in-request`, with each path, for example in `Bearer {#global.token}`.
+  2. No application log line holds the value.
+
+## Out of scope
+- The calculation of an expression, and the text that a request gets from a value.
+- The JSON form of an XML body.
+- The run log, the files of a run, and a run that continues from a checkpoint (decision 12).
+- The checks of the access rights, the workflow limit, the place and the addresses at a run.
+- The content of the start data, for example a credential of a webhook.
+- The change of a global variable by a workflow, scripts, and a binary body.
+- The size limit of a response body, the limit of paging, and the limit for all data of 1 run.
+
+## Decisions that apply
+Decisions 3, 8, 9, 11, 12, 13, 37, 38, 39, 44, 46, 48, 61, 62, 63, 64, 65 and 68.
+
+The feature closes a part of 2 open decisions:
+
+- "The source of the values of an expression at a run": the building block that implements the contract.
+- "Credential safety of the raw request node": the read of a request with a secret.
+
+A new decision is necessary for the place of the run data. The architect agent drafts it.
+
+## Open questions
+1. Must a path read an XML response in the first version of OpenCelium? Assumption until the answer comes: yes, with its own feature (assumption).
+2. Is 10 MB sufficient for a body that a path reads? Assumption until the answer comes: yes (assumption).
