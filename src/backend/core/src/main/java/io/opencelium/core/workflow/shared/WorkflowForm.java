@@ -98,7 +98,7 @@ public record WorkflowForm(
 			@Schema(description = "Only in an operation node: the ID of the operation of the invoker that the node"
 					+ " comes from. Core does not examine it.") String operation,
 			@Schema(description = "Necessary in an operation node and in a request node, and only there: the HTTP"
-					+ " method.") String method,
+					+ " method. It goes out as it is here and holds no reference.") String method,
 			@Schema(description = "Necessary in an operation node and in a request node, and only there: the URL. It"
 					+ " starts with http://, with https:// or with a reference, and in an operation node also with a"
 					+ " placeholder. A username and a password in it must each have a reference, or in an operation node a"
@@ -108,7 +108,8 @@ public record WorkflowForm(
 			@Schema(description = "Only in an operation node and in a request node: the media type of the body of the"
 					+ " request, which gives the format of the body. Without a readable media type here, the header"
 					+ " Content-Type gives the format, and without that header the format is application/json. A media"
-					+ " type with a reference, or in an operation node with a placeholder, gives no format.")
+					+ " type with a reference, or in an operation node with a placeholder, gives no format. A reference"
+					+ " here follows the same rules as in the URL, so it cannot name a secret global variable.")
 			String contentType,
 			@Schema(description = "Only in an operation node and in a request node: the values of the request.")
 			RequestForm request,
@@ -139,12 +140,13 @@ public record WorkflowForm(
 					+ " the URL are the same.") Map<String, Object> path,
 			@Schema(description = "The query parameters, by name. A name holds no reference, and it is not in the query"
 					+ " string of the URL.") Map<String, Object> query,
-			@Schema(description = "The headers, by name. A header Content-Type goes out as it is here. It gives a"
-					+ " warning when the field contentType of the node gives another format. Each value of Authorization,"
-					+ " Proxy-Authorization and Cookie must have a reference, or in an operation node a placeholder, for"
-					+ " example {token}. In an expression, it must be outside a quoted text. Only a header of a request"
-					+ " node can hold a secret global variable. The address of the URL of that node must be an address of"
-					+ " the secret global variable, and no reference can read the headers of that node.")
+			@Schema(description = "The headers, by name. A name holds no reference. A header Content-Type goes out as"
+					+ " it is here. It gives a warning when the field contentType of the node gives another format. Each"
+					+ " value of Authorization, Proxy-Authorization and Cookie must have a reference, or in an operation"
+					+ " node a placeholder, for example {token}. In an expression, it must be outside a quoted text. Only"
+					+ " a header of a request node can hold a secret global variable. The address of the URL of that node"
+					+ " must be an address of the secret global variable, and no reference can read the headers of that"
+					+ " node.")
 			Map<String, Object> header,
 			@Schema(description = "The body, any JSON value.") Object body) {
 

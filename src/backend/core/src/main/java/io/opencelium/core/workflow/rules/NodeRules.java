@@ -113,18 +113,21 @@ final class NodeRules {
 	}
 
 	/**
-	 * Finds the values that can hold references: the URL, the condition of an IF, the items of a LOOP and each value of
-	 * a request. A field that the type of the node does not have, a value of another JSON type than its field, and an
-	 * expression in place of all path parameters, query parameters or headers have an error, so the result leaves them out.
+	 * Finds the values that can hold references: the URL, the media type of the body, the condition of an IF, the items of
+	 * a LOOP and each value of a request. A field that the type of the node does not have, a value of another JSON type
+	 * than its field, and an expression in place of all path parameters, query parameters or headers have an error, so the
+	 * result leaves them out. The HTTP method and each name, for example of a header, are sent as they are and hold no
+	 * reference.
 	 *
 	 * @param node the value of an alias in the nodes of a draft, which can be any JSON value
 	 * @return the values, each a text or a JSON value that holds texts; none for a node without a correct type
 	 */
 	static Stream<JsonPart> partsWithReferences(JsonPart node) {
 		return typeOf(node).stream().flatMap(type -> switch (type) {
-			case OPERATION, REQUEST -> Stream.concat(textAt(URL, node), requestValues(node.at(REQUEST_VALUES)));
-			case IF -> textAt(CONDITION, node);
-			case LOOP -> textAt(ITEMS, node);
+			case OPERATION, REQUEST ->
+				Stream.concat(textsAt(node, URL, CONTENT_TYPE), requestValues(node.at(REQUEST_VALUES)));
+			case IF -> textsAt(node, CONDITION);
+			case LOOP -> textsAt(node, ITEMS);
 			case PARALLEL -> Stream.empty();
 		});
 	}
@@ -157,8 +160,8 @@ final class NodeRules {
 		return HEADER.equals(part.step()) ? Optional.of(part.parent().parent()) : Optional.empty();
 	}
 
-	private static Stream<JsonPart> textAt(String field, JsonPart node) {
-		return Stream.of(node.at(field)).filter(part -> part.value() instanceof String);
+	private static Stream<JsonPart> textsAt(JsonPart node, String... fields) {
+		return Stream.of(fields).map(node::at).filter(part -> part.value() instanceof String);
 	}
 
 	private static Stream<JsonPart> requestValues(JsonPart request) {
