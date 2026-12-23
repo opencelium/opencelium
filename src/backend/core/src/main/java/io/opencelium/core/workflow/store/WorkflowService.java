@@ -54,6 +54,11 @@ import io.opencelium.execution.reference.ReferencePath;
  * owner. A reference to the headers of a node with a secret is an error at each node. A path that finds nothing, and a
  * credential header with a global variable that is not secret, give a warning at each node.
  * <p>
+ * A placeholder in an expression names a public item of the connector of its node. The connector feature gives the public
+ * items among these names with 2 queries for all nodes, only for a connector with {@code execute}, and also for a sender
+ * without an access level on the invoker. Another name, and a placeholder in a node without a connector, is an error, and
+ * at a node without a change a warning for each sender.
+ * <p>
  * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
  * unique index of the database decides if the workflow name is in use, so that of 2 writes with the same name at the
@@ -77,8 +82,9 @@ import io.opencelium.execution.reference.ReferencePath;
  * A read needs the access level view, and the read form shows the access level of the reader. An access level on the
  * workflow gives none on its connectors and its global variables. The read calculates the warnings again, because core does
  * not keep them. A node with a connector or a global variable that the reader cannot use at the time of the read gives a
- * warning: the reader can have access to the workflow only, and the access can change after the save. The read does not
- * look for errors, because the save found none.
+ * warning: the reader can have access to the workflow only, and the access can change after the save. An expression with
+ * the name of an item that is no public item any more gives a warning too. The read does not look for errors, because the
+ * save found none.
  * <p>
  * A delete needs the access level delete. It asks the access control with the owner and the ACL entries of the workflow,
  * and the delete of the database examines the access level again. When that deletes nothing, a new read of the access
@@ -146,7 +152,8 @@ public class WorkflowService implements SharedResource {
 	 * @throws ResourceAccessDeniedException when the access level of the sender on the workflow is below
 	 *                                       {@link AccessLevel#EDIT}
 	 * @throws IllegalStateException         when a stored ACL entry or a stored value of the workflow, or of a global
-	 *                                       variable that the body names, is unreadable
+	 *                                       variable that the body names, or an item of the invoker of a connector is
+	 *                                       unreadable
 	 */
 	public Optional<CheckResponse> check(UserPrincipal sender, WorkflowBody body) {
 		return switch (body.fields().get(WorkflowRules.KEY)) {
@@ -164,7 +171,8 @@ public class WorkflowService implements SharedResource {
 	 * @param body  the body of the make, not examined yet
 	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
 	 * @throws IllegalStateException when the owner is no user of the current tenant, or when a stored ACL entry or a stored
-	 *                               value of a global variable that the body names is unreadable; core keeps nothing
+	 *                               value of a global variable that the body names, or an item of the invoker of a
+	 *                               connector is unreadable; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
 		CheckResult check = examineNew(owner, body);
@@ -201,14 +209,14 @@ public class WorkflowService implements SharedResource {
 	 *         current tenant has the key and when the reader has no access to it, so that the caller cannot tell the 2
 	 *         cases apart
 	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable
-	 *                               that the workflow names, is unreadable
+	 *                               that the workflow names, or an item of the invoker of a connector is unreadable
 	 */
 	Optional<WorkflowView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader, key, AccessLevel.VIEW).map(stored -> {
 			Map<String, Object> draft = stored.draft().toDraft();
 			CheckResult check = WorkflowRules.warningsOf(
 					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
-					usableBy(reader), factsFor(reader, stored.id()));
+					usableBy(reader), publicItemsFor(reader), factsFor(reader, stored.id()));
 			return viewOf(reader, stored, draft, usernameOf(stored.owner()), check);
 		});
 	}
@@ -271,7 +279,8 @@ public class WorkflowService implements SharedResource {
 	 * @throws org.springframework.security.core.AuthenticationException as for {@link #revisionForChange}, also when the
 	 *                                       sender was deleted during the replace; core keeps nothing
 	 * @throws IllegalStateException         when a stored ACL entry or a stored value of the workflow, or of a global
-	 *                                       variable that the body names, is unreadable; core keeps nothing
+	 *                                       variable that the body names, or an item of the invoker of a connector is
+	 *                                       unreadable; core keeps nothing
 	 */
 	public ReplaceResult replace(UserPrincipal sender, String key, long revision, WorkflowBody body) {
 		Optional<WorkflowDocument> found = findWithLevel(sender, key, AccessLevel.EDIT);
@@ -408,19 +417,24 @@ public class WorkflowService implements SharedResource {
 
 	/** Examines a workflow that is not stored yet: each of its nodes is new, and it has no workflow key. */
 	private CheckResult examineNew(UserPrincipal sender, WorkflowBody body) {
-		return WorkflowRules.examineNew(body, usableBy(sender), factsFor(sender, null));
+		return WorkflowRules.examineNew(body, usableBy(sender), publicItemsFor(sender), factsFor(sender, null));
 	}
 
 	/** Examines a workflow that takes the place of the stored one. */
 	private CheckResult examineChange(UserPrincipal sender, WorkflowBody body, WorkflowDocument stored) {
 		StoredDraft draft = stored.draft();
 		return WorkflowRules.examine(body, draft.toNodes(), draft.toOrder(), isOwner(sender, stored.owner()),
-				usableBy(sender), factsFor(sender, stored.id()));
+				usableBy(sender), publicItemsFor(sender), factsFor(sender, stored.id()));
 	}
 
 	/** The question of the rules for the connectors that the OpenCelium user can use in a node. */
 	private UnaryOperator<Set<String>> usableBy(UserPrincipal user) {
 		return keys -> connectors.keysWithExecute(user, keys);
+	}
+
+	/** The question of the rules for the public items that the expressions of the nodes name, for the OpenCelium user. */
+	private UnaryOperator<Map<String, Set<String>>> publicItemsFor(UserPrincipal user) {
+		return namesByConnector -> connectors.publicItemsWithExecute(user, namesByConnector);
 	}
 
 	/**

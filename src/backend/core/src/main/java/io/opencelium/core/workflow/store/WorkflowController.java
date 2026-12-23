@@ -88,8 +88,9 @@ class WorkflowController {
 					+ " of the new workflow, with the revision number 1 in the header ETag and the access level admin in"
 					+ " the field access. The OpenCelium user needs the access level execute on the connector of each node"
 					+ " and on each global variable that a node names. A new workflow cannot name a global variable with a"
-					+ " workflow limit, because the limit cannot have its workflow key yet. Core keeps the nodes and their"
-					+ " order as the body gives them, and it compares no node with an invoker. A workflow with an error"
+					+ " workflow limit, because the limit cannot have its workflow key yet. A placeholder in an expression"
+					+ " names a public item of the connector of its node. Core keeps the nodes and their order as the body"
+					+ " gives them, and it compares nothing else of a node with an invoker. A workflow with an error"
 					+ " keeps nothing. A sender that was deleted after its login gets the answer to a request without a"
 					+ " valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -140,7 +141,8 @@ class WorkflowController {
 					+ " each value of the save, the same for each access level. The field warnings gives the warnings of the"
 					+ " workflow at the time of the read, also a warning for each node with a connector or a global variable"
 					+ " on which the OpenCelium user does not have the access level execute, or with a global variable whose"
-					+ " workflow limit does not have the workflow. The header ETag is the revision number of the workflow,"
+					+ " workflow limit does not have the workflow, and for each expression with a placeholder that names no"
+					+ " public item of the connector any more. The header ETag is the revision number of the workflow,"
 					+ " for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the workflow. The header ETag is its revision"
 			+ " number.",

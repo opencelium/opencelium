@@ -225,8 +225,19 @@ final class InvokerStorageMapping {
 	}
 
 	/**
-	 * @param fields a document with the field of {@link #configField()} as the database gives it back
-	 * @return the items of the config in their stored order; empty when the document has no config
+	 * @return the paths of the name, the access and the required flag of each item of the config, for a read that leaves
+	 *         the default values and the other texts of the items in the database too
+	 */
+	static String[] itemAccessFields() {
+		String item = configField() + ".";
+		return new String[] { item + NAME, item + ACCESS, item + REQUIRED };
+	}
+
+	/**
+	 * @param fields a document with the field of {@link #configField()} or with the fields of {@link #itemAccessFields()},
+	 *               as the database gives it back
+	 * @return the items of the config in their stored order, with {@code null} for each field that the read left out; empty
+	 *         when the document has no config
 	 */
 	static List<ConfigItem> toConfig(Document fields) {
 		Stored parts = new Stored(fields.get(InvokerDocument.INVOKER) instanceof Map<?, ?> stored ? stored : Map.of());

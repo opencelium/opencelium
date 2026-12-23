@@ -6,8 +6,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import com.mongodb.client.FindIterable;
+import com.mongodb.client.MongoCursor;
 import org.bson.Document;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mapping.MappingException;
@@ -57,7 +59,9 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * The read of whole documents gives each matching document as its type. The change of 1 document in 1 operation also
  * gives the document as it was before the change, like the delete of 1 document gives the deleted document. The read of
  * named fields gives raw documents with only the ID and the named fields, in the order of a sort that the database
- * makes, so that a caller that needs a few small fields of large documents never holds the large documents.
+ * makes, so that a caller that needs a few small fields of large documents never holds the large documents. When the
+ * named fields of all matching documents together can be too large for the memory, a second form of this read gives the
+ * documents to an action, 1 after the other, and collects none of them.
  * <p>
  * The templates of this class are not Spring beans: entity callbacks and mapping events of Spring Data do not run for
  * tenant documents. A feature that needs them, for example auditing, gives the templates the application context
@@ -118,6 +122,32 @@ public final class TenantDocuments {
 	 */
 	public List<Document> findFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
 			String... fields) {
+		List<Document> found = new ArrayList<>();
+		readFields(type, condition, sort, found::add, fields);
+		return found;
+	}
+
+	/**
+	 * Gives the named fields of each document of the current tenant that matches the condition to the action, 1 document
+	 * after the other and in no order. The database gives the documents in several answers, each of a limited size. The
+	 * read asks for the next answer only after the action got each document of the last one, and it collects no document,
+	 * so that the memory holds 1 answer at a time and never all matching documents. The read stays open while the action
+	 * runs, so the action must be short. An exception of the action ends the read.
+	 *
+	 * @param action gets each matching document with its field {@code _id} and the named fields that it has, and no other
+	 *               field
+	 * @param fields the names of the fields of the document type; at least 1, because a read without a field name has no
+	 *               projection, and the database would give each whole document
+	 * @throws IllegalArgumentException when no field is named
+	 */
+	public void forEachFields(Class<? extends TenantDocument> type, Criteria condition, Consumer<Document> action,
+			String... fields) {
+		Objects.requireNonNull(action, "action");
+		readFields(type, condition, Sort.unsorted(), action, fields);
+	}
+
+	private void readFields(Class<? extends TenantDocument> type, Criteria condition, Sort sort,
+			Consumer<Document> action, String... fields) {
 		Objects.requireNonNull(sort, "sort");
 		Objects.requireNonNull(fields, "fields");
 		if (fields.length == 0) {
@@ -128,15 +158,14 @@ public final class TenantDocuments {
 		shape.fields().include(fields);
 		Document projection = scope.store().mapFields(type, shape);
 		Document order = scope.store().mapSort(type, shape);
-		List<Document> found = new ArrayList<>();
 		scope.store().template().execute(type, collection -> {
 			FindIterable<Document> read = collection.find(scope.filter()).projection(projection);
-			for (Document document : order.isEmpty() ? read : read.sort(order)) {
-				found.add(document);
+			// An action that throws must not leave the cursor open in the database.
+			try (MongoCursor<Document> documents = (order.isEmpty() ? read : read.sort(order)).cursor()) {
+				documents.forEachRemaining(action);
 			}
 			return null;
 		});
-		return found;
 	}
 
 	/** The number of documents of the current tenant that match the condition. */

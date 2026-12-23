@@ -75,7 +75,8 @@ class WorkflowCheckController {
 					+ " of its fields, of the fields of its nodes, of the order of its nodes, of the requests, the"
 					+ " expressions and the references of its nodes and of the limits of its draft."
 					+ " A node with a connector on which the"
-					+ " OpenCelium user does not have the access level execute is also an error. The same applies to a node"
+					+ " OpenCelium user does not have the access level execute is also an error. The same applies to an"
+					+ " expression with a placeholder that names no public item of the connector of its node, to a node"
 					+ " that names a global variable without that access level or an unknown global variable, to a global"
 					+ " variable whose workflow limit does not have the workflow, and to a secret global variable at a place"
 					+ " or for an address that is not permitted. A reference that reads the headers of a request with a"
@@ -86,14 +87,14 @@ class WorkflowCheckController {
 					+ " for a header Content-Type with another format than the field contentType of its node. A"
 					+ " workflow with errors also gets the status code 200. Core saves nothing. The field key is optional."
 					+ " With the key of a stored workflow, core examines the body as a change of that workflow and compares"
-					+ " the nodes with it: a node without a change gives only a warning for its connector and for its"
-					+ " global variables, but an error for a reference to the headers of a request with a secret. A node"
-					+ " has a change when a field other than its name differs. But for an OpenCelium user who is not the"
-					+ " owner and who changes the order, or adds, changes or removes a node, a connector or a global"
-					+ " variable without the access level execute is an error of each node, also of a node without a"
-					+ " change. The OpenCelium user needs the access level edit on the workflow of the key. The value null"
-					+ " is no key. Each other value that is not the key of a workflow to which the OpenCelium user has"
-					+ " access, also a value that is not a text, gets 404.",
+					+ " the nodes with it: a node without a change gives only a warning for its connector, for its"
+					+ " placeholders and for its global variables, but an error for a reference to the headers of a request"
+					+ " with a secret. A node has a change when a field other than its name differs. But for an OpenCelium"
+					+ " user who is not the owner and who changes the order, or adds, changes or removes a node, a connector"
+					+ " or a global variable without the access level execute is an error of each node, also of a node"
+					+ " without a change. The OpenCelium user needs the access level edit on the workflow of the key. The"
+					+ " value null is no key. Each other value that is not the key of a workflow to which the OpenCelium"
+					+ " user has access, also a value that is not a text, gets 404.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

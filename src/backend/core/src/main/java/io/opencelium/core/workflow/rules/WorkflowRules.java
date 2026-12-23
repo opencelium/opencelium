@@ -23,12 +23,13 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
  * part hides no error of another part. The 1 exception is a draft with too many levels, which has only that error,
  * because the other rules go through the levels with recursion.
  * <p>
- * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use and the
- * facts of the global variables as 2 functions. Their results take part in the same examination, so the limits of the
- * result apply to all errors and warnings together. For a change, the caller also gives the nodes and the order of the
- * stored workflow and tells if the sender is its owner. The rules of the connector and of the global variables are
- * stricter for a new or changed node than for a node without a change, and stricter for another sender than for the
- * owner.
+ * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use, the public
+ * items of these connectors and the facts of the global variables as 3 functions. Their results take part in the same
+ * examination, so the limits of the result apply to all errors and warnings together. For a change, the caller also gives
+ * the nodes and the order of the stored workflow and tells if the sender is its owner. The rules of the connector, of the
+ * placeholders in the expressions and of the global variables are stricter for a new or changed node than for a node
+ * without a change. The rules of the connector and of the global variables are also stricter for another sender than for
+ * the owner.
  */
 public final class WorkflowRules {
 
@@ -74,8 +75,9 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * Examines a new workflow without an OpenCelium user, so each connector key and each global variable passes. Only this
-	 * package can call this method and the 3 next ones, so that no endpoint skips a part of the examination by mistake.
+	 * Examines a new workflow without an OpenCelium user, so each connector key, each global variable and each placeholder
+	 * of a node with a connector passes. Only this package can call this method and the 4 next ones, so that no endpoint
+	 * skips a part of the examination by mistake.
 	 *
 	 * @param body the body of a workflow, which can break each rule
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
@@ -102,31 +104,30 @@ public final class WorkflowRules {
 		return examine(body, storedNodes, List.of(), true, usableConnectors, globalVariables);
 	}
 
+	/** Examines a change of a stored workflow, and each placeholder in an expression of a node with a connector passes. */
+	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
+			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return examine(body, storedNodes, storedOrder, sentByTheOwner, usableConnectors, UnaryOperator.identity(),
+				globalVariables);
+	}
+
 	/**
 	 * Examines a new workflow for the OpenCelium user who sends it and who becomes its owner. The rules are those of
-	 * {@link #examine(WorkflowBody, Map, List, boolean, UnaryOperator, Function)}, and each node is a new node.
+	 * {@link #examine(WorkflowBody, Map, List, boolean, UnaryOperator, UnaryOperator, Function)}, and each node is a new
+	 * node.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use, called as for a change
+	 * @param publicItems      gives the public items of the connectors of the nodes for the sender, called as for a change
 	 * @param globalVariables  gives the facts of each name of a global variable for the sender, called as for a change
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
 	 *         workflow keeps the rules
 	 */
 	public static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		return examine(body, Map.of(), usableConnectors, globalVariables);
-	}
-
-	/**
-	 * Examines a new workflow as {@link #examineNew(WorkflowBody, UnaryOperator, Function)} does, and also the placeholders
-	 * in its expressions.
-	 *
-	 * @param publicItems gives the public items of the connectors of the nodes, called as for a change
-	 */
-	public static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		throw new UnsupportedOperationException("not implemented yet");
+		return examine(body, Map.of(), List.of(), true, usableConnectors, publicItems, globalVariables);
 	}
 
 	/**
@@ -137,6 +138,11 @@ public final class WorkflowRules {
 	 * the global variable can change after the save, and that must not stop each later save of the workflow. A node has a
 	 * change when a field other than {@code name} differs from the stored node with the same alias. 2 numbers with the
 	 * same value are equal, also with different digits.
+	 * <p>
+	 * The first placeholder of an expression that names no public item of the connector of its node is an error at a new
+	 * and at a changed node, and a warning at a node without a change, for each sender. Each placeholder in an expression
+	 * of a node without a connector is such a placeholder. A node whose connector the sender cannot use gets only the
+	 * finding of the connector.
 	 * <p>
 	 * A run uses the access levels of the owner, so a new node of another OpenCelium user could send the data of a connector
 	 * of the owner to an address of that OpenCelium user. Thus, when the sender is not the owner and the change is more than
@@ -155,6 +161,11 @@ public final class WorkflowRules {
 	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use. The examination calls it 1
 	 *                         time or less: never for a workflow without a readable connector key, and never when the
 	 *                         result has no space for 1 more error.
+	 * @param publicItems      gives the names of the public items among the item names in the expressions of the nodes of
+	 *                         each connector, both by connector key. A connector that the sender cannot use is not in the
+	 *                         answer. The examination calls it 1 time or less: never for a workflow without a placeholder
+	 *                         in an expression of a node with a connector, and never when the result has no space for 1
+	 *                         more error.
 	 * @param globalVariables  gives the facts of each name of a global variable for the sender, from the names with the
 	 *                         paths of their references. The examination calls it 1 time or less: never for a workflow
 	 *                         without a reference to a global variable, and never when the result has no space for 1 more
@@ -164,6 +175,7 @@ public final class WorkflowRules {
 	 */
 	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
 			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		JsonPart workflow = JsonPart.of(body);
 		boolean needsEachNode = !sentByTheOwner
@@ -171,7 +183,7 @@ public final class WorkflowRules {
 		Findings findings = new Findings(node -> NodeComparison.isUnchanged(node, storedNodes),
 				needsEachNode ? NOT_USABLE : Set.of());
 		List<String> names = new ArrayList<>();
-		bodyFields(usableConnectors, pathsByName -> {
+		bodyFields(usableConnectors, publicItems, pathsByName -> {
 			// The rules ask 1 time for the facts of all names in the nodes, so the question gives the names of the workflow.
 			names.addAll(pathsByName.keySet());
 			return globalVariables.apply(pathsByName);
@@ -180,27 +192,9 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * Examines a change of a stored workflow as {@link #examine(WorkflowBody, Map, List, boolean, UnaryOperator, Function)}
-	 * does, and also the placeholders in its expressions. The first placeholder of an expression that names no public item
-	 * of the connector of its node is an error at a new and at a changed node, and a warning at a node without a change, for
-	 * each sender. Each placeholder in an expression of a node without a connector is such a placeholder. A node whose
-	 * connector the sender cannot use gets only the finding of the connector.
-	 *
-	 * @param publicItems gives the names of the public items among the item names in the expressions of the nodes of each
-	 *                    connector, both by connector key; a connector that the sender cannot use is not in the answer. The
-	 *                    examination calls it 1 time or less, and never for a workflow without a placeholder in an
-	 *                    expression.
-	 */
-	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
-			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
-			UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		throw new UnsupportedOperationException("not implemented yet");
-	}
-
-	/**
-	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key and each global variable
-	 * passes. Only this package can call it, for the same reason as {@link #examine(WorkflowBody)}.
+	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key, each global variable and
+	 * each placeholder of a node with a connector passes. Only this package can call this method and the next one, for the
+	 * same reason as {@link #examine(WorkflowBody)}.
 	 *
 	 * @param stored the fields of a workflow that a save has accepted
 	 * @return the warnings of the workflow, and always an empty list of errors
@@ -209,10 +203,17 @@ public final class WorkflowRules {
 		return warningsOf(stored, UnaryOperator.identity(), GlobalVariableRules::eachUsable);
 	}
 
+	/** Gives the warnings of a stored workflow, and each placeholder in an expression of a node with a connector passes. */
+	static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return warningsOf(stored, usableConnectors, UnaryOperator.identity(), globalVariables);
+	}
+
 	/**
 	 * Gives the warnings of a stored workflow for an OpenCelium user: the warnings of an examination, and 1 more for each
-	 * node with a connector that the OpenCelium user cannot use, and for each text with a reference to a global variable
-	 * that breaks a rule. These are no errors here, because the access and the global variable can change after the save. A
+	 * node with a connector that the OpenCelium user cannot use, for each expression with a placeholder that names no
+	 * public item of the connector of its node, and for each text with a reference to a global variable that breaks a rule.
+	 * These are no errors here, because the access, the invoker and the global variable can change after the save. A
 	 * stored workflow has passed the examination of a save, so this method gives no errors. Of the requests, it examines
 	 * only the media types. The other rules of a request and the other references give no warning, and a small read request
 	 * must not cost the time of all references of a large workflow. It reads the expressions, which can have a warning, up
@@ -222,12 +223,16 @@ public final class WorkflowRules {
 	 * @param stored           the fields of a workflow that a save has accepted
 	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
 	 *                         or less, and never for a workflow without a connector key
+	 * @param publicItems      gives the public items of the connectors of the nodes for the OpenCelium user, as for a
+	 *                         change; called 1 time or less, and never for a workflow without a placeholder in an
+	 *                         expression of a node with a connector
 	 * @param globalVariables  gives the facts of each name of a global variable for the OpenCelium user, from the names
 	 *                         with the paths of their references; called 1 time or less, and never for a workflow without
 	 *                         a reference to a global variable
 	 * @return the warnings of the workflow, and always an empty list of errors
 	 */
 	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		Findings findings = Findings.ofAStoredWorkflow();
 		JsonPart draft = JsonPart.of(stored).at(DRAFT);
@@ -235,31 +240,19 @@ public final class WorkflowRules {
 		CorrectExpressions expressions = ExpressionRules.examine(draft, findings);
 		connectors(draft, usableConnectors, findings);
 		GlobalVariableRules.examine(ReferenceRules.globalVariableTexts(draft, expressions), globalVariables, findings);
+		PlaceholderRules.examine(expressions, publicItems, findings);
 		ContentTypeRules.examine(draft, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
 		return findings.toResult(List.of());
 	}
 
-	/**
-	 * Gives the warnings of a stored workflow for an OpenCelium user as
-	 * {@link #warningsOf(WorkflowBody, UnaryOperator, Function)} does, and 1 more for each expression with a placeholder that
-	 * names no public item of the connector of its node.
-	 *
-	 * @param publicItems gives the public items of the connectors of the nodes for the OpenCelium user, called as for a
-	 *                    change
-	 */
-	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
-			UnaryOperator<Map<String, Set<String>>> publicItems,
-			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		throw new UnsupportedOperationException("not implemented yet");
-	}
-
 	/** An HTTP client can send the read form of a workflow as the body, so the last 4 fields have no rule. */
 	private static FieldTable bodyFields(UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
-				necessary(DRAFT,
-						ValueRules.object((draft, errors) -> draft(draft, usableConnectors, globalVariables, errors))),
+				necessary(DRAFT, ValueRules
+					.object((draft, errors) -> draft(draft, usableConnectors, publicItems, globalVariables, errors))),
 				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
 				optional("access", WorkflowRules::ignored), optional("warnings", WorkflowRules::ignored));
 	}
@@ -284,13 +277,15 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * The rules of the expressions come first, because the rules of the request and of the references use the places that
-	 * they find. The rules of the references come after those of the request, and they stop when no more error has space.
-	 * The connectors and the global variables come after them, because only they can need a query of the database. The
-	 * warnings of the media types and of the quoted texts come last: 1 node can have more of them than the result has
-	 * space for, and they must not hide a warning of a connector or of a global variable.
+	 * The rules of the expressions come first, because the rules of the request, of the references and of the placeholders
+	 * use the places that they find. The rules of the references come after those of the request, and they stop when no more
+	 * error has space. The connectors, the global variables and the placeholders come after them, because only they can need
+	 * a query of the database. The warnings of the placeholders, then of the media types and of the quoted texts, come last:
+	 * 1 node can have more of them than the result has space for, and they must not hide a warning of a connector or of a
+	 * global variable.
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings errors) {
 		Optional<JsonPart> tooDeep = DraftLimits.firstPartBelowTheLastLevel(draft);
 		if (tooDeep.isPresent()) {
@@ -306,6 +301,9 @@ public final class WorkflowRules {
 		}
 		if (!errors.isFull()) {
 			GlobalVariableRules.examine(globalVariableTexts, globalVariables, errors);
+		}
+		if (!errors.isFull()) {
+			PlaceholderRules.examine(expressions, publicItems, errors);
 		}
 		ContentTypeRules.examine(draft, errors);
 		ExpressionRules.quotedReferences(expressions, errors);

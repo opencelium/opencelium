@@ -18,7 +18,8 @@ import io.opencelium.execution.reference.WorkflowReference;
  * together.</li>
  * <li>The request has no clear-text credential: a username or a password in the URL, or a value of a header that
  * carries a credential, without a reference. In a connector operation a placeholder also passes, with each name. In an
- * expression, only a reference or a placeholder outside a quoted text passes.</li>
+ * expression, only a reference or a placeholder outside a quoted text passes, and {@link PlaceholderRules} examines the
+ * name of that placeholder.</li>
  * </ul>
  * A header name is not case-sensitive. A part without its JSON type, and an expression in place of all path parameters,
  * query parameters or headers, have an error of their own, so these rules leave them out and examine the other parts.

@@ -2,6 +2,7 @@ package io.opencelium.core.connector.store;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -49,11 +50,12 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * {@code delete}, so that of 2 deletes of the same connector only 1 gets its document, and so its secret IDs. The search
  * for the invoker keys in use has no access condition either: it gives the invoker field of the connectors of each
  * owner and no other field. The search for the connector keys that a user can use in a workflow carries the access
- * condition for the access level {@code execute}, and it gives the connector keys and no other field. The read of the
- * ACL entries has no access condition, and it gives only the owner and the ACL entries, because the service examines the
- * access level first. The write of the ACL entries replaces the whole list with the access condition for the access
- * level {@code admin}, only when the stored list is still the list that the caller read, and it never changes the
- * revision number.
+ * condition for the access level {@code execute}, and it gives the connector keys and no other field. The search for
+ * the invoker keys of these connectors has the same condition, and it gives the connector key and the invoker key. The
+ * read of the ACL entries has no access condition, and it gives only the owner and the ACL entries, because the service
+ * examines the access level first. The write of the ACL entries replaces the whole list with the access condition for
+ * the access level {@code admin}, only when the stored list is still the list that the caller read, and it never
+ * changes the revision number.
  * <p>
  * The write of the result of a test, the write of the connector session and the removal of the connector session are
  * each 1 conditional update with the access condition for the access level {@code execute}, and each keeps the revision
@@ -318,17 +320,35 @@ class ConnectorRepository implements MovableResources {
 	 *         when no connector of the current tenant does
 	 */
 	Set<String> findKeysWithExecuteIn(String userId, Collection<String> keys) {
-		if (keys.isEmpty()) {
-			return Set.of();
-		}
-		return documents
-			.findFields(ConnectorDocument.class,
-					new Criteria().andOperator(where(ConnectorDocument.ID).in(keys),
-							access.accessCondition(userId, AccessLevel.EXECUTE)),
-					Sort.unsorted(), ConnectorDocument.ID)
-			.stream()
+		return findFieldWithExecuteIn(userId, keys, ConnectorDocument.ID).stream()
 			.map(fields -> fields.getString(ConnectorDocument.ID))
 			.collect(Collectors.toUnmodifiableSet());
+	}
+
+	/**
+	 * Reads only the connector key and the invoker key of each connector of the list on which the user has the access level
+	 * {@link AccessLevel#EXECUTE}. The database examines the access level, as {@link #findKeysWithExecuteIn} says.
+	 *
+	 * @param userId the ID of the OpenCelium user who uses the connectors
+	 * @param keys   the connector keys to look for
+	 * @return the invoker key of each connector that gives the user an access level of at least {@code execute}, by
+	 *         connector key; empty when no connector of the current tenant does
+	 */
+	Map<String, String> findInvokerKeysWithExecuteIn(String userId, Collection<String> keys) {
+		return findFieldWithExecuteIn(userId, keys, ConnectorDocument.INVOKER).stream()
+			.collect(Collectors.toUnmodifiableMap(fields -> fields.getString(ConnectorDocument.ID),
+					fields -> fields.getString(ConnectorDocument.INVOKER)));
+	}
+
+	/** The connector key and 1 field of each connector of the list with {@code execute}, without a query for no key. */
+	private List<Document> findFieldWithExecuteIn(String userId, Collection<String> keys, String field) {
+		if (keys.isEmpty()) {
+			return List.of();
+		}
+		return documents.findFields(ConnectorDocument.class,
+				new Criteria().andOperator(where(ConnectorDocument.ID).in(keys),
+						access.accessCondition(userId, AccessLevel.EXECUTE)),
+				Sort.unsorted(), field);
 	}
 
 	/**

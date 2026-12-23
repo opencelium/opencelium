@@ -1,6 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -33,9 +34,8 @@ final class ConnectorRules {
 			return List.of();
 		}
 		List<JsonPart> connectors = nodes.children()
-			.filter(node -> NodeRules.typeOf(node).filter(NodeType.OPERATION::equals).isPresent())
+			.filter(node -> connectorKeyOf(node).isPresent())
 			.map(node -> node.at(NodeRules.CONNECTOR))
-			.filter(connector -> connector.value() instanceof String key && StoredJson.keepsText(key))
 			.toList();
 		if (connectors.isEmpty()) {
 			return List.of();
@@ -43,6 +43,25 @@ final class ConnectorRules {
 		Set<String> usable = usableKeys
 			.apply(connectors.stream().map(connector -> (String) connector.value()).collect(Collectors.toSet()));
 		return connectors.stream().filter(connector -> !usable.contains(connector.value())).toList();
+	}
+
+	/**
+	 * @param node the value of an alias in the nodes of a draft, which can be any JSON value
+	 * @return {@code true} for a connector operation with the field of its connector, also when the value of the field is
+	 *         incorrect
+	 */
+	static boolean hasConnector(JsonPart node) {
+		return NodeRules.typeOf(node).filter(NodeType.OPERATION::equals).isPresent() && node.has(NodeRules.CONNECTOR);
+	}
+
+	/**
+	 * @param node the value of an alias in the nodes of a draft, which can be any JSON value
+	 * @return the connector key of a connector operation; empty for a node without a connector, and for a value that is no
+	 *         text or that the database does not keep, because no connector can have it
+	 */
+	static Optional<String> connectorKeyOf(JsonPart node) {
+		return hasConnector(node) && node.at(NodeRules.CONNECTOR).value() instanceof String key
+				&& StoredJson.keepsText(key) ? Optional.of(key) : Optional.empty();
 	}
 
 }

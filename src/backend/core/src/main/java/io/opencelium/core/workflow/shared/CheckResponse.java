@@ -38,8 +38,8 @@ public record CheckResponse(
 	 * @param path     the JSON Pointer of the incorrect part
 	 * @param code     the code
 	 * @param message  the fixed message of the code
-	 * @param position the index of the first incorrect character of an expression; not in the JSON form for each other
-	 *                 part
+	 * @param position the index of the first incorrect character of an expression, or of the start of its first incorrect
+	 *                 placeholder; not in the JSON form for each other part
 	 */
 	@Schema(name = "WorkflowFinding", description = "1 error or 1 warning of a workflow. It never holds a value of the"
 			+ " workflow.")
@@ -52,9 +52,9 @@ public record CheckResponse(
 					+ " have.") String path,
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
 					+ " control-character, invalid-value, invalid-alias, unknown-marker, invalid-expression,"
-					+ " expression-function, expression-pattern, expression-outside-limits, expression-not-permitted,"
-					+ " reference-in-quoted-text, node-not-in-order, alias-repeated, alias-unknown, order-too-deep,"
-					+ " invalid-reference, reference-unknown-node,"
+					+ " expression-function, expression-pattern, expression-outside-limits, placeholder-not-usable,"
+					+ " expression-not-permitted, reference-in-quoted-text, node-not-in-order, alias-repeated,"
+					+ " alias-unknown, order-too-deep, invalid-reference, reference-unknown-node,"
 					+ " reference-not-before, reference-outside-loop, round-selector-count, url-parameter-mismatch,"
 					+ " query-name-reference, query-name-repeated, clear-text-credential,"
 					+ " connector-not-usable, global-variable-not-usable, global-variable-outside-limit,"
@@ -62,20 +62,21 @@ public record CheckResponse(
 					+ " secret-read-by-reference, credential-not-secret, content-type-mismatch or"
 					+ " block-empty. The codes block-empty, content-type-mismatch, reference-in-quoted-text,"
 					+ " global-variable-path-empty and credential-not-secret are warnings. The codes connector-not-usable,"
-					+ " global-variable-not-usable, global-variable-outside-limit, secret-not-in-header and"
-					+ " secret-address-refused are each an error for a new node and for a changed node, and a warning for a"
-					+ " node without a change and in a read. But when an OpenCelium user who is not the owner changes the"
-					+ " order, or adds, changes or removes a node, connector-not-usable and global-variable-not-usable are"
-					+ " an error for each node. Each other code is an error.") String code,
+					+ " placeholder-not-usable, global-variable-not-usable, global-variable-outside-limit,"
+					+ " secret-not-in-header and secret-address-refused are each an error for a new node and for a changed"
+					+ " node, and a warning for a node without a change and in a read. But when an OpenCelium user who is not"
+					+ " the owner changes the order, or adds, changes or removes a node, connector-not-usable and"
+					+ " global-variable-not-usable are an error for each node. Each other code is an error.") String code,
 			@Schema(description = "The fixed message of the code.") String message,
-			@Schema(description = "Only for the codes invalid-expression, expression-function, expression-pattern and"
-					+ " expression-outside-limits: the index of the first incorrect character in the text of the"
-					+ " expression, from 0. It counts the characters as JavaScript does. For a missing end, it is the"
-					+ " length of the text. For an incorrect function, it is the start of the function. For an incorrect"
-					+ " pattern, it is the start of the value after matches. For too many characters of the expression, it"
-					+ " is 0. For too many parentheses, lists and functions in each other, it is the start of the first one"
-					+ " above the limit. For a number with too many digits and for a pattern above a limit, it is the start"
-					+ " of the number or of the pattern.")
+			@Schema(description = "Only for the codes invalid-expression, expression-function, expression-pattern,"
+					+ " expression-outside-limits and placeholder-not-usable: the index of the first incorrect character in"
+					+ " the text of the expression, from 0. It counts the characters as JavaScript does. For a missing end,"
+					+ " it is the length of the text. For an incorrect function, it is the start of the function. For an"
+					+ " incorrect pattern, it is the start of the value after matches. For placeholder-not-usable, it is"
+					+ " the opening brace of the first placeholder that names no public item of the connector. For too many"
+					+ " characters of the expression, it is 0. For too many parentheses, lists and functions in each other,"
+					+ " it is the start of the first one above the limit. For a number with too many digits and for a"
+					+ " pattern above a limit, it is the start of the number or of the pattern.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position) {
 
 		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */
