@@ -94,10 +94,14 @@ public final class WorkflowRules {
 	 * Examines a workflow for an OpenCelium user, and compares its nodes with the nodes of a stored workflow. A new or
 	 * changed node with a connector or a global variable that the OpenCelium user cannot use is an error, and also one
 	 * with a global variable whose workflow limit does not have the workflow, and one with a secret global variable at a
-	 * place that is not permitted. The same node without a change is a warning, because the access and the global variable
-	 * can change after the save, and that must not stop each later save of the workflow. A node has a change when a field
-	 * other than {@code name} differs from the stored node with the same alias. 2 numbers with the same value are equal,
-	 * also with different digits. A path that finds nothing in the value of a global variable is a warning at each node.
+	 * place or for an address that is not permitted. The same node without a change is a warning, because the access and
+	 * the global variable can change after the save, and that must not stop each later save of the workflow. A node has a
+	 * change when a field other than {@code name} differs from the stored node with the same alias. 2 numbers with the
+	 * same value are equal, also with different digits.
+	 * <p>
+	 * A reference that reads the headers of a node with a secret global variable is an error at each node, because it would
+	 * copy the secret. A path that finds nothing in the value of a global variable, and a credential header with a global
+	 * variable that is not secret, are a warning at each node.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value; empty for a new workflow, so

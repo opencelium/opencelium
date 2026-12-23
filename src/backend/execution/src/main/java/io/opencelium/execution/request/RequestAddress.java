@@ -40,13 +40,13 @@ public record RequestAddress(String scheme, String host, int port) {
 	private static final String PUBLIC = "public";
 
 	/**
-	 * The text that stands for the value of an item that the invoker does not mark as public: an escaped octet. The URL
-	 * syntax allows it in the path, the query and the user information, but not in a scheme, a host name or a port. So
-	 * when such an item is in one of these 3 places, the URL has no host or does not parse, and it has no address. The
-	 * zone of an IPv6 address is the one place in a host where an escaped octet is allowed, so a host with a percent
-	 * sign has no address either.
+	 * The text that stands for a value that must not take part in an address, for example the value of an item that the
+	 * invoker does not mark as public: an escaped octet. The URL syntax allows it in the path, the query and the user
+	 * information, but not in a scheme, a host name or a port. So when such a value is in one of these 3 places, the URL
+	 * has no host or does not parse, and it has no address. The zone of an IPv6 address is the one place in a host where
+	 * an escaped octet is allowed, so a host with a percent sign has no address either.
 	 */
-	private static final String HIDDEN_VALUE = "%00";
+	static final String HIDDEN_VALUE = "%00";
 
 	/**
 	 * @throws NullPointerException     when a component is {@code null}
@@ -138,9 +138,20 @@ public record RequestAddress(String scheme, String host, int port) {
 		catch (IllegalArgumentException incorrectPlaceholderOrAboveTheLimit) {
 			return Optional.empty();
 		}
+		return ofPlainUrl(replaced);
+	}
+
+	/**
+	 * Gives the address of a URL in which each character stands for itself: it has no placeholder and no escape.
+	 *
+	 * @param url the URL, with {@link #HIDDEN_VALUE} at the place of each value that must not take part in the address
+	 * @return the address; nothing for a URL that does not parse, that has another scheme than {@code http} and
+	 *         {@code https} or no host, and for one with a hidden value in the scheme, the host or the port
+	 */
+	static Optional<RequestAddress> ofPlainUrl(String url) {
 		URI uri;
 		try {
-			uri = new URI(replaced);
+			uri = new URI(url);
 		}
 		catch (URISyntaxException notAUri) {
 			return Optional.empty();

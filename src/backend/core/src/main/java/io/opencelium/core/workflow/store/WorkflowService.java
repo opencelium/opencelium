@@ -39,12 +39,13 @@ import io.opencelium.execution.reference.ReferencePath;
  * A check, a make and a replace examine the body with the same rules for the sender. The sender needs the access level
  * {@code execute} on the connector of each node, which the connector feature examines with 1 query for all nodes, and on
  * each global variable that a node names. The feature of the global variables examines it with 1 query for all names, and
- * also tells if its workflow limit has the workflow, if a global variable is secret and if the path of a reference finds
- * something. A new workflow has no workflow key yet, so each workflow limit refuses it. A node with another connector or
- * global variable, one with a global variable whose workflow limit does not have the workflow, and a secret at a place
- * that is not permitted, is an error. The 1 exception is a node without a change: a replace, and a check of a body with a
- * workflow key, compare the nodes with the stored workflow, and such a node gives a warning. A path that finds nothing
- * gives a warning at each node.
+ * also tells if its workflow limit has the workflow, if a global variable is secret and for which addresses, and if the
+ * path of a reference finds something. A new workflow has no workflow key yet, so each workflow limit refuses it. A node
+ * with another connector or global variable, one with a global variable whose workflow limit does not have the workflow,
+ * and a secret at a place or for an address that is not permitted, is an error. The 1 exception is a node without a
+ * change: a replace, and a check of a body with a workflow key, compare the nodes with the stored workflow, and such a
+ * node gives a warning. A reference to the headers of a node with a secret is an error at each node. A path that finds
+ * nothing, and a credential header with a global variable that is not secret, give a warning at each node.
  * <p>
  * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The

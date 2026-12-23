@@ -10,17 +10,19 @@ import io.opencelium.core.authz.StoredAclMapping;
 
 /**
  * The fields of a stored global variable that the check of a workflow needs. A read of these fields leaves the
- * description and the addresses in the database, and also the value when no path of a reference goes into it.
+ * description in the database, and also the value when no path of a reference goes into it.
  *
  * @param name        the name
  * @param rule        the owner and the ACL entries
  * @param workflows   the workflow keys of the workflow limit; {@code null} when each workflow can use the global variable
  * @param secret      {@code true} for a secret global variable
+ * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port}; empty for
+ *                    a global variable that is not secret
  * @param storedValue the value in the stored form of a JSON value; {@code null} for a JSON {@code null}, for a secret
  *                    global variable, and for a read without the values
  */
 record GlobalVariableSummary(String name, AccessRule rule, List<String> workflows, boolean secret,
-		Object storedValue) {
+		List<String> addresses, Object storedValue) {
 
 	/**
 	 * @param withValue {@code true} for a read that also gives the value
@@ -31,6 +33,7 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 		fields.add(GlobalVariableDocument.NAME);
 		fields.add(GlobalVariableDocument.WORKFLOWS);
 		fields.add(GlobalVariableDocument.SECRET_ID);
+		fields.add(GlobalVariableDocument.ADDRESSES);
 		if (withValue) {
 			fields.add(GlobalVariableDocument.VALUE);
 		}
@@ -44,7 +47,9 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 	static GlobalVariableSummary of(Document fields) {
 		return new GlobalVariableSummary(fields.getString(GlobalVariableDocument.NAME), StoredAclMapping.toRule(fields),
 				fields.getList(GlobalVariableDocument.WORKFLOWS, String.class),
-				fields.getString(GlobalVariableDocument.SECRET_ID) != null, fields.get(GlobalVariableDocument.VALUE));
+				fields.getString(GlobalVariableDocument.SECRET_ID) != null,
+				fields.getList(GlobalVariableDocument.ADDRESSES, String.class, List.of()),
+				fields.get(GlobalVariableDocument.VALUE));
 	}
 
 	/**
@@ -58,8 +63,8 @@ record GlobalVariableSummary(String name, AccessRule rule, List<String> workflow
 	}
 
 	/**
-	 * Without the name, the value, the owner, the ACL entries and the workflow limit: a log line can show the text of a
-	 * record.
+	 * Without the name, the value, the owner, the ACL entries, the workflow limit and the addresses: a log line can show
+	 * the text of a record.
 	 */
 	@Override
 	public String toString() {

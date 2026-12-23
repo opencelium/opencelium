@@ -134,15 +134,26 @@ final class RequestRules {
 		});
 	}
 
-	/** Spaces around a name must not hide a credential, so the comparison leaves them out. */
 	private void header(JsonPart header) {
-		String name = ((String) header.step()).strip().toLowerCase(Locale.ROOT);
-		if (name.equals(CONTENT_TYPE)) {
+		if (nameOf(header).equals(CONTENT_TYPE)) {
 			errors.add(header, CheckCode.CONTENT_TYPE_HEADER);
 		}
-		else if (CREDENTIAL_HEADERS.contains(name) && isClearText(header)) {
+		else if (isCredentialHeader(header) && isClearText(header)) {
 			errors.add(header, CheckCode.CLEAR_TEXT_CREDENTIAL);
 		}
+	}
+
+	/**
+	 * @param header the part at the name of a header
+	 * @return {@code true} for a header that carries a credential; a header name is not case-sensitive
+	 */
+	static boolean isCredentialHeader(JsonPart header) {
+		return CREDENTIAL_HEADERS.contains(nameOf(header));
+	}
+
+	/** Spaces around a name must not hide a credential, so the comparison leaves them out. */
+	private static String nameOf(JsonPart header) {
+		return ((String) header.step()).strip().toLowerCase(Locale.ROOT);
 	}
 
 	/**

@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -40,9 +39,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>{@code global-variable-path-empty}: a warning for a path that finds nothing in the value. A reference with
  * {@code ?} at its end permits a missing value, so it gets no such warning.</li>
  * <li>{@code secret-not-in-header}: a reference to a secret global variable at a place that is no header of a raw
- * request. This is an error too, and a warning at a node without a change.</li>
- * <li>{@code secret-address-refused}: a reference to a secret global variable in a header of a raw request. Core
- * confirms no address of a node yet, so it refuses each of them.</li>
+ * request. This is an error too, and a warning at a node without a change. {@link SecretPlaceRulesTest} has the rules
+ * of a secret global variable in a header.</li>
  * </ul>
  * The rules ask for the facts of all names 1 time, because the answer reads the database, and they do not ask for a
  * workflow without a reference to a global variable. They examine the same references as the other rules: no text after
@@ -58,8 +56,6 @@ class GlobalVariableRulesTest {
 
 	private static final String SECRET_NOT_IN_HEADER = "secret-not-in-header";
 
-	private static final String SECRET_ADDRESS_REFUSED = "secret-address-refused";
-
 	private static final String BLOCK_EMPTY = "block-empty";
 
 	/** The text in a node of {@link #placesOfAReference()} that a test replaces by a reference. */
@@ -69,7 +65,10 @@ class GlobalVariableRulesTest {
 
 	private static final VariableFacts USABLE = new VariableFacts(true, true, false, Set.of());
 
-	private static final VariableFacts SECRET = new VariableFacts(true, true, true, Set.of());
+	/** The address of the secret, which is no address of a node in these tests. */
+	private static final Set<String> ADDRESSES = Set.of("https://chat.example.com:443");
+
+	private static final VariableFacts SECRET = new VariableFacts(true, true, true, ADDRESSES, Set.of());
 
 	/** A global variable that the OpenCelium user can use, with a workflow limit that does not have the workflow. */
 	private static final VariableFacts OUTSIDE = new VariableFacts(true, false, false, Set.of());
@@ -85,7 +84,7 @@ class GlobalVariableRulesTest {
 		questions.add(pathsByName);
 		return pathsByName.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, asked -> {
 			VariableFacts known = variables.getOrDefault(asked.getKey(), UNKNOWN);
-			return new VariableFacts(known.usable(), known.insideLimit(), known.secret(),
+			return new VariableFacts(known.usable(), known.insideLimit(), known.secret(), known.addresses(),
 					known.pathsWithoutValue().stream().filter(asked.getValue()::contains).collect(Collectors.toSet()));
 		}));
 	};
@@ -169,7 +168,7 @@ class GlobalVariableRulesTest {
 	/** The body is a wrong place for a secret in each workflow, also in a workflow that the workflow limit has. */
 	@Test
 	void examineAndWarningsOfGiveTheCodeOfTheLimitAndOfTheSecretWhenABodyNamesASecretWhoseLimitDoesNotHaveTheWorkflow() {
-		variables.put("chatToken", new VariableFacts(true, false, true, Set.of()));
+		variables.put("chatToken", new VariableFacts(true, false, true, ADDRESSES, Set.of()));
 		ObjectNode workflow = withBody("\"{#global.chatToken}\"");
 		String text = "/draft/nodes/request_1/request/body";
 
@@ -245,21 +244,6 @@ class GlobalVariableRulesTest {
 
 		assertThat(found(result.errors()))
 			.containsExactly(new Found(alias, "/draft/nodes/" + alias + path, SECRET_NOT_IN_HEADER));
-	}
-
-	/** The place is correct, but core confirms no address of a node yet, so it refuses the address of each node. */
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "Authorization", "X-Api-Key" })
-	void examineGivesAnErrorAtTheHeaderWhenARawRequestNamesASecretGlobalVariableInIt(String header) {
-		variables.put("chatToken", SECRET);
-
-		CheckResult result = examine(WorkflowFixture.withNode("request_1", """
-				{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
-				  "request": { "header": { "HEADER": "Bearer {#global.chatToken}" } } }
-				""".replace("HEADER", header)));
-
-		assertThat(found(result.errors())).containsExactly(
-				new Found("request_1", "/draft/nodes/request_1/request/header/" + header, SECRET_ADDRESS_REFUSED));
 	}
 
 	/** The OpenCelium user must not learn from the error that the name is a secret global variable. */

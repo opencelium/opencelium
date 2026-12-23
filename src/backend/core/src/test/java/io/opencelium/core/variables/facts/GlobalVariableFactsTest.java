@@ -64,6 +64,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * tell that the workflow limit has the workflow.</li>
  * <li>The global variable is secret. The facts tell it also without {@code execute}, and the operation decrypts no
  * secret.</li>
+ * <li>The addresses of a secret global variable, only with {@code execute}, each with its port.</li>
  * <li>The paths that find nothing in the value, only with {@code execute}. The value of a secret global variable is
  * always a text, so each path into it finds nothing. The operation examines only a path that names 1 place, and no path
  * with an index, because only a round of a LOOP gives the number of the index.</li>
@@ -79,6 +80,9 @@ class GlobalVariableFactsTest {
 	private static final String OTHER_TENANT = "tenant-a";
 
 	private static final String FULL_VALUE = "$";
+
+	/** The address of each secret global variable of {@link #makeSecret}: the make gives it without a port. */
+	private static final Set<String> ADDRESSES = Set.of("https://chat.example.com:443");
 
 	/** The facts of a name that no global variable has. */
 	private static final VariableFacts UNKNOWN = new VariableFacts(false, false, false, Set.of());
@@ -215,7 +219,7 @@ class GlobalVariableFactsTest {
 	 * which only the path {@code $} finds a value.
 	 */
 	@Test
-	void factsOfGivesSecretAndThePathIntoTheTextAndReadsNoSecretWhenTheOwnerNamesASecretGlobalVariable() {
+	void factsOfGivesSecretTheAddressesAndThePathIntoTheTextAndReadsNoSecretWhenTheOwnerNamesASecretGlobalVariable() {
 		LoggedInUser owner = aMember();
 		Made secret = makeSecret(owner);
 		long deleted = mongo.getCollection(StoredGlobalVariables.SECRETS_COLLECTION)
@@ -224,7 +228,7 @@ class GlobalVariableFactsTest {
 		assertThat(deleted).as("the deleted secrets").isEqualTo(1L);
 
 		assertThat(factsOf(owner, Map.of(secret.name(), paths(FULL_VALUE, "$.max")))).containsOnly(
-				Map.entry(secret.name(), new VariableFacts(true, true, true, paths("$.max"))));
+				Map.entry(secret.name(), new VariableFacts(true, true, true, ADDRESSES, paths("$.max"))));
 	}
 
 	/** A stored node can keep the name after its sender loses {@code execute}, and its header still holds the secret. */
@@ -298,7 +302,7 @@ class GlobalVariableFactsTest {
 
 	/** The workflow limit hides no other fact from an OpenCelium user who can use the global variable. */
 	@Test
-	void factsOfGivesSecretAndThePathsWithoutAValueWhenTheLimitDoesNotHaveTheWorkflow() {
+	void factsOfGivesSecretTheAddressesAndThePathsWithoutAValueWhenTheLimitDoesNotHaveTheWorkflow() {
 		LoggedInUser owner = aMember();
 		String inside = makeWorkflow(owner, "Sync tickets");
 		String outside = makeWorkflow(owner, "Close tickets");
@@ -311,7 +315,7 @@ class GlobalVariableFactsTest {
 				Map.of(made.name(), paths("$.max", "$.min"), secret.name(), paths(FULL_VALUE)));
 
 		assertThat(given).containsOnly(Map.entry(made.name(), new VariableFacts(true, false, false, paths("$.min"))),
-				Map.entry(secret.name(), new VariableFacts(true, false, true, Set.of())));
+				Map.entry(secret.name(), new VariableFacts(true, false, true, ADDRESSES, Set.of())));
 	}
 
 	@Test

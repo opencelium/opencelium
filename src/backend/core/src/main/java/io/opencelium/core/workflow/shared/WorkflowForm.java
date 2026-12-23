@@ -135,7 +135,9 @@ public record WorkflowForm(
 					+ " string of the URL.") Map<String, Object> query,
 			@Schema(description = "The headers, by name, without Content-Type. Each value of Authorization,"
 					+ " Proxy-Authorization and Cookie must have a reference, or in an operation node a placeholder, for"
-					+ " example {token}.") Map<String, Object> header,
+					+ " example {token}. Only a header of a request node can hold a secret global variable. The address"
+					+ " of the URL of that node must be an address of the secret global variable, and no reference can"
+					+ " read the headers of that node.") Map<String, Object> header,
 			@Schema(description = "The body, any JSON value.") Object body) {
 
 	}
