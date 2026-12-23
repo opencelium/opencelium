@@ -90,12 +90,13 @@ class WorkflowUseTest {
 	void deleteGivesInUseForTheVariableOfEachReferenceWhenTheReferencesAreAtEachPlaceOfANode() {
 		LoggedInUser owner = aMember();
 		Map<String, Made> variables = new LinkedHashMap<>();
-		for (String place : List.of("URL", "PATH", "QUERY", "HEADER", "NESTED", "EXPRESSION", "OPTIONAL", "OPERATION",
-				"CONDITION", "ITEMS")) {
+		for (String place : List.of("URL", "MEDIA_TYPE", "PATH", "QUERY", "HEADER", "NESTED", "EXPRESSION", "OPTIONAL",
+				"OPERATION", "CONDITION", "ITEMS")) {
 			variables.put(place, makeVariable(owner));
 		}
 		String request = """
 				{ "type": "request", "method": "POST", "url": "https://api.example.com/{#global.URL}/tickets/:id",
+				  "contentType": "application/json; charset={#global.MEDIA_TYPE}",
 				  "request": { "path": { "id": "{#global.PATH}" }, "query": { "limit": "{#global.QUERY}" },
 				    "header": { "X-Limit": "At most {#global.HEADER}" },
 				    "body": { "list": [ 1, { "a.b": "{#global.NESTED.$}" } ],

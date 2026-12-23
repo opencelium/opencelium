@@ -125,6 +125,11 @@ class GlobalVariableRulesTest {
 				arguments("/url", "request_1", url + "\"https://api.example.com/tickets/TEXT\" }"),
 				arguments("/url", "operation_1", "{ \"type\": \"operation\", \"connector\": \"6f1c2a\","
 						+ " \"method\": \"GET\", \"url\": \"{url}/objects/TEXT\" }"),
+				arguments("/contentType", "request_1",
+						url + "\"https://api.example.com\", \"contentType\": \"TEXT\" }"),
+				arguments("/contentType", "operation_1", "{ \"type\": \"operation\", \"connector\": \"6f1c2a\","
+						+ " \"method\": \"POST\", \"url\": \"{url}/objects\","
+						+ " \"contentType\": \"text/plain; charset=TEXT\" }"),
 				arguments("/condition", "if_1", "{ \"type\": \"if\", \"condition\": \"TEXT > 5\" }"),
 				arguments("/items", "loop_1", "{ \"type\": \"loop\", \"items\": \"TEXT\" }"),
 				arguments("/request/path/id", "request_1", url + "\"https://api.example.com/tickets/:id\","

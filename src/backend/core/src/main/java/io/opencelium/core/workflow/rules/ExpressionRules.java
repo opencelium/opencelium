@@ -69,7 +69,7 @@ final class ExpressionRules {
 	private void node(NodeType type, JsonPart node) {
 		switch (type) {
 			case IF, LOOP -> NodeRules.partsWithReferences(node).forEach(this::expression);
-			// 1 of the parts is the URL, a text. Only an object can hold an expression, so the rules find none in it.
+			// The URL and the media type are texts. Only an object can hold an expression, so the rules find none in them.
 			case OPERATION, REQUEST -> NodeRules.partsWithReferences(node).forEach(this::values);
 			case PARALLEL -> {
 			}

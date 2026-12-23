@@ -135,6 +135,11 @@ class ReferenceRulesTest {
 				arguments("/url", "request_1", url + "\"https://api.example.com/{#createCI_9.rs.body.$.id}\" }"),
 				arguments("/url", "operation_1", "{ \"type\": \"operation\", \"connector\": \"6f1c2a\","
 						+ " \"method\": \"GET\", \"url\": \"{url}/objects/{#createCI_9.rs.body.$.id}\" }"),
+				arguments("/contentType", "request_1",
+						url + "\"https://api.example.com\", \"contentType\": " + UNKNOWN + " }"),
+				arguments("/contentType", "operation_1", "{ \"type\": \"operation\", \"connector\": \"6f1c2a\","
+						+ " \"method\": \"POST\", \"url\": \"{url}/objects\","
+						+ " \"contentType\": \"text/plain; charset={#createCI_9.rs.body.$.id}\" }"),
 				arguments("/condition", "if_1",
 						"{ \"type\": \"if\", \"condition\": \"{#createCI_9.rs.status} == 200\" }"),
 				arguments("/items", "loop_1", "{ \"type\": \"loop\", \"items\": " + UNKNOWN + " }"),
@@ -159,6 +164,18 @@ class ReferenceRulesTest {
 
 		assertThat(errorsOf(workflow)).containsExactly(
 				new Found("createCI_1", "/draft/nodes/createCI_1/request/body", "reference-unknown-node"));
+	}
+
+	/** The engine sends the method and the names as they are, so only the values are places of a reference. */
+	@Test
+	void examineGivesOnlyTheErrorsOfTheValuesWhenTheMethodAndTheNamesHoldTheSameText() {
+		ObjectNode workflow = WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": UNKNOWN, "url": "https://api.example.com",
+				  "request": { "header": { UNKNOWN: UNKNOWN }, "body": { UNKNOWN: { UNKNOWN: "a" } } } }
+				""".replace("UNKNOWN", UNKNOWN));
+
+		assertThat(errorsOf(workflow)).containsExactly(new Found("request_1",
+				"/draft/nodes/request_1/request/header/{#createCI_9.rs.body.$.id}", "reference-unknown-node"));
 	}
 
 	@Test

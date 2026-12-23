@@ -84,7 +84,7 @@ A **save** is a make or a change. The make and `PUT` have this body:
 | `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
 | `parallel` | None | `branches`, 2 or more |
 
-A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text can hold references. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
+A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text in these values, `url` and `contentType` can hold references. `method` and the name of a header or of a `body` field hold no reference and no placeholder. The engine sends such a text without a change. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
 
 **The format of the body.** `contentType`, the header `Content-Type` and `application/json` can give the format of `request.body`. The first one with a format counts. The body kinds of the invokers-format spec are the formats. A media type with a reference or a placeholder has no format.
 
