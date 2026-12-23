@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import javax.naming.Context;
+import javax.naming.InvalidNameException;
 import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.PartialResultException;
@@ -44,12 +45,14 @@ import org.springframework.ldap.support.LdapEncoder;
  * A search binds with the bind DN on a new connection, and then searches below the user search base with the user
  * search filter. The username is a value in the filter and never a part of it: the filter encoder of Spring LDAP
  * encodes each special character of an LDAP filter before the username replaces {@code {0}}. The search asks for at
- * most 2 LDAP accounts, because 2 are enough to tell 1 from more than 1. The same rules of the server URLs apply as
- * for a bind, for the bind and for the search: an answer ends the search, and only no answer moves it to the next
- * server URL. The client gives the search base to the provider as a DN, so that a {@code /} in a value of the DN stays
- * a part of that value. A search base that is not a DN, and a user search filter that the provider cannot parse, are
- * faults of the LDAP configuration and not of a server: they give a refusal, as an error result of the search does,
- * and no further server URL gets a request. A search base with a bad escape or a bad hex value is not a DN either,
+ * most 2 LDAP accounts, because 2 are enough to tell 1 from more than 1. The same rules of the server URLs apply as for
+ * a bind, for the bind and for the search: an answer ends the search, and only no answer moves it to the next server
+ * URL. The client gives the search base to the provider as a DN, so that a {@code /} in a value of the DN stays a part
+ * of that value. A search base that is not a DN, and a user search filter that the provider cannot parse, are faults of
+ * the LDAP configuration and not of a server: they give a refusal, as an error result of the search does, and no
+ * further server URL gets a request. A referral as the answer to the search is such an error result too: the server
+ * does not hold the search base. The references that come with the results of a successful search are no error result:
+ * the client keeps the results that it read. A search base with a bad escape or a bad hex value is not a DN either,
  * although the JDK refuses it with another type of error.
  * <p>
  * A server can accept the TCP connection and then never answer, also during the TLS handshake of {@code ldaps}, or it
@@ -358,8 +361,10 @@ final class LdapClient {
 		catch (SizeLimitExceededException ex) {
 			return new SearchResult.NoAccount();
 		}
-		catch (InvalidSearchFilterException ex) {
-			// The provider parses the filter before it sends the search: the LDAP configuration is at fault.
+		catch (InvalidSearchFilterException | InvalidNameException ex) {
+			// The provider parses the filter before it sends the search, and the search base is a DN already, so only
+			// a server that does not accept the base gives a name error: the LDAP configuration is at fault. The
+			// provider puts the base before the result code in that error, so the message does not start with the code.
 			return new SearchResult.Refused();
 		}
 		catch (NamingException ex) {
@@ -388,9 +393,10 @@ final class LdapClient {
 		try {
 			return new GroupSearchResult.Groups(groupDnsOf(context, base, filter));
 		}
-		catch (SizeLimitExceededException | InvalidSearchFilterException ex) {
+		catch (SizeLimitExceededException | InvalidSearchFilterException | InvalidNameException ex) {
 			// A server that stops the search at its limit gives only some groups, and the roles of some groups are not
-			// the roles of the person. A filter that the provider cannot parse is a fault of the LDAP configuration.
+			// the roles of the person. A filter that the provider cannot parse, and a base that the server does not
+			// accept as a DN, are faults of the LDAP configuration.
 			return new GroupSearchResult.Refused();
 		}
 		catch (NamingException ex) {
@@ -420,8 +426,7 @@ final class LdapClient {
 			}
 		}
 		catch (PartialResultException ex) {
-			// A referral to another server ends the results: the client follows no referral, so that the password
-			// goes only to the server URL of the request.
+			throwWhenTheSearchFailed(ex);
 		}
 		finally {
 			close(results);
@@ -451,9 +456,7 @@ final class LdapClient {
 			}
 		}
 		catch (PartialResultException ex) {
-			// A referral to another server ends the results: the client follows no referral, so that the password
-			// goes only to the server URL of the request. Microsoft Active Directory sends such referrals at the end of
-			// a search from the root of a domain.
+			throwWhenTheSearchFailed(ex);
 		}
 		finally {
 			close(results);
@@ -468,6 +471,22 @@ final class LdapClient {
 		}
 		return new SearchResult.Found(new LdapAccount(match.getNameInNamespace(), username,
 				textOf(match.getAttributes(), search.emailAttribute())));
+	}
+
+	/**
+	 * Tells the 2 cases of a partial result apart. A referral as the answer to the search is an error result: the
+	 * server did not do the search, and an empty result would hide a wrong search base. The same applies to the result
+	 * code "partial results", the form of a referral in the old LDAP version 2. The references to other servers at the
+	 * end of a successful search are no error, and the results before them stand: Microsoft Active Directory sends them
+	 * in a search from the root of a domain. The client follows neither, so that the password goes only to the server
+	 * URL of the request.
+	 *
+	 * @throws PartialResultException the given error, when a result code in the answer of the server made it
+	 */
+	private static void throwWhenTheSearchFailed(PartialResultException ex) throws PartialResultException {
+		if (isAnswerOfTheServer(ex)) {
+			throw ex;
+		}
 	}
 
 	/**
