@@ -1,6 +1,8 @@
 package io.opencelium.core.workflow.store;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.bson.Document;
@@ -10,10 +12,8 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import io.opencelium.common.acl.AccessLevel;
-import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclForm;
-import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
 import io.opencelium.core.tenant.TenantDocuments;
@@ -26,12 +26,13 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * workflow carries the access condition of the access control, so the nodes of a workflow without access for the
  * OpenCelium user never leave the database.
  * <p>
- * Only the read of 1 workflow gives its draft. The lists, the read of the owner and the ACL entries, and the reads of
- * the move name the few fields that they need, and the delete gives no document. Thus a draft of some megabytes stays
- * in the database, and a damaged draft stops none of these operations.
+ * Only the read of 1 workflow gives its draft. The lists, the read of the access and the revision number, and the reads
+ * of the move name the few fields that they need, and the replace and the delete give no document. Thus a draft of some
+ * megabytes stays in the database, and a damaged draft stops none of these operations.
  * <p>
- * The delete carries the access condition for the access level {@code admin}, so a workflow whose access changed after
- * the examination of the caller stays.
+ * The replace and the delete carry the access condition for the access level {@code admin}, so a workflow whose access
+ * changed after the examination of the caller stays as it is. The replace also carries the revision number that the
+ * caller read, so of 2 changes of the same revision number only 1 matches.
  * <p>
  * The move of the workflows of a deleted OpenCelium user to a new owner and the removal of the ACL entries for that
  * OpenCelium user have no condition of the access control: only the delete of an OpenCelium user calls them, and its
@@ -77,25 +78,75 @@ class WorkflowRepository implements MovableResources {
 	}
 
 	/**
-	 * Reads only the owner and the ACL entries of the workflow, with the condition of {@link #findWithAccessByKey}. The
-	 * caller still examines the access level of the user on them.
+	 * Reads only the owner, the ACL entries and the revision number of the workflow, with the condition of
+	 * {@link #findWithAccessByKey}. The caller still examines the access level of the user on them.
 	 *
 	 * @param userId the ID of the OpenCelium user who uses the workflow
 	 * @param key    the workflow key
-	 * @return the owner and the ACL entries; nothing for a key that no workflow of the current tenant has and for a
-	 *         workflow without an access level for the user
-	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link StoredAclMapping#toRule} says
+	 * @return the owner, the ACL entries and the revision number; nothing for a key that no workflow of the current
+	 *         tenant has and for a workflow without an access level for the user
+	 * @throws IllegalStateException when a stored ACL entry is unreadable, as {@link WorkflowAccessRevision#of} says
 	 */
-	Optional<AccessRule> findAccessRuleWithAccessByKey(String userId, String key) {
+	Optional<WorkflowAccessRevision> findAccessRevisionWithAccessByKey(String userId, String key) {
 		return documents
-			.findFields(WorkflowDocument.class, withAccess(userId, key), Sort.unsorted(), StoredAclMapping.fields())
+			.findFields(WorkflowDocument.class, withAccess(userId, key), Sort.unsorted(),
+					WorkflowAccessRevision.fields())
 			.stream()
 			.findFirst()
-			.map(StoredAclMapping::toRule);
+			.map(WorkflowAccessRevision::of);
 	}
 
 	private Criteria withAccess(String userId, String key) {
 		return new Criteria().andOperator(where(WorkflowDocument.ID).is(key), access.accessCondition(userId));
+	}
+
+	/**
+	 * Replaces the name, the name key, the description, the draft and the revision number of the stored workflow, in 1
+	 * conditional update: only when the user has the access level {@link AccessLevel#ADMIN} on it and its stored revision
+	 * number is the given one. A description or a layout that is {@code null} is removed, as a make stores no field for
+	 * it. The owner and the ACL entries stay as the database has them. The unique index of the owner refuses the name key
+	 * of another workflow, so a name in use needs no read before the write.
+	 *
+	 * @param userId   the ID of the OpenCelium user who changes
+	 * @param revision the revision number that the caller read
+	 * @param changed  the workflow after the change, with the key of the stored workflow and the next revision number
+	 * @return {@code true} when this call replaced the workflow; {@code false} when no workflow of the current tenant has
+	 *         the key any more, the user does not have the access level {@code admin} on it, or its stored revision number
+	 *         is not the given one
+	 * @throws org.springframework.dao.DuplicateKeyException when the workflow matches the condition and its owner has
+	 *                                                       another workflow with the name key
+	 */
+	boolean replaceWithAccess(String userId, long revision, WorkflowDocument changed) {
+		Update change = new Update().set(WorkflowDocument.NAME, changed.name())
+			.set(WorkflowDocument.NAME_KEY, changed.nameKey())
+			.set(WorkflowDocument.NODES, asPlainMap(changed.nodes()))
+			.set(WorkflowDocument.ORDER, changed.order())
+			.set(WorkflowDocument.REVISION, changed.revision());
+		setOrRemove(change, WorkflowDocument.DESCRIPTION, changed.description());
+		setOrRemove(change, WorkflowDocument.LAYOUT, asPlainMap(changed.layout()));
+		return documents.update(WorkflowDocument.class,
+				new Criteria().andOperator(where(WorkflowDocument.ID).is(changed.id()),
+						access.accessCondition(userId, AccessLevel.ADMIN), where(WorkflowDocument.REVISION).is(revision)),
+				change) > 0;
+	}
+
+	/**
+	 * Gives a part of a draft to an update in a form that Spring Data does not change. Spring Data maps a
+	 * {@link Document} in an update key by key, without the converter of the field: it changes a text with 24
+	 * hexadecimal digits at a key {@code _id} into an ID of the database, and no read accepts that value in a draft. It
+	 * gives each other map to {@link UnchangedForm}, as at an insert.
+	 */
+	private static Map<String, Object> asPlainMap(Document part) {
+		return part == null ? null : new LinkedHashMap<>(part);
+	}
+
+	private static void setOrRemove(Update change, String field, Object value) {
+		if (value == null) {
+			change.unset(field);
+		}
+		else {
+			change.set(field, value);
+		}
 	}
 
 	/**

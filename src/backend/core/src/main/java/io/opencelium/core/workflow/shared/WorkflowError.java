@@ -42,9 +42,22 @@ public enum WorkflowError {
 	 */
 	NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found", "No workflow of the OpenCelium user has this key."),
 
-	/** The owner has a workflow with the workflow name. The comparison is not case-sensitive. */
+	/** The owner of the workflow has another workflow with the workflow name. The comparison is not case-sensitive. */
 	NAME_IN_USE(HttpStatus.CONFLICT, "workflow-name-in-use",
-			"The OpenCelium user has a workflow with this workflow name. The comparison is not case-sensitive."),
+			"The owner has another workflow with this workflow name. The comparison is not case-sensitive."),
+
+	/** A change has no header {@code If-Match}, or the header is {@code *}. */
+	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
+			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
+					+ " The value * is not permitted. Read the workflow to get its revision number."),
+
+	/**
+	 * The header {@code If-Match} of a change is not the revision number of the workflow: another revision number, a weak
+	 * entity tag, or an entity tag that is no revision number. Another write changed the workflow, or the header is
+	 * wrong. The workflow is not changed.
+	 */
+	REVISION_MISMATCH(HttpStatus.PRECONDITION_FAILED, "revision-mismatch",
+			"The header If-Match is not the revision number of the workflow. Read the workflow again."),
 
 	/**
 	 * The check ended with an unexpected error. The text says nothing of the cause, because the text of an exception
@@ -54,6 +67,13 @@ public enum WorkflowError {
 
 	/** The make ended with an unexpected error. The text says nothing of the cause, as for a check that failed. */
 	MAKE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "make-failed", "The make of the workflow failed."),
+
+	/**
+	 * The change ended with an unexpected error. The text says nothing of the cause, as for a check that failed. The
+	 * change can be kept or not, so the HTTP client reads the workflow again.
+	 */
+	CHANGE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "change-failed",
+			"The change of the workflow failed. Read the workflow again to see whether core kept the change."),
 
 	/** The read ended with an unexpected error. The text says nothing of the cause, as for a check that failed. */
 	READ_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "read-failed", "The read of the workflow failed.");

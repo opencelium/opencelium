@@ -21,9 +21,16 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
  * <p>
  * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use as a
  * function, and its result takes part in the same examination, so the limits of the result apply to all errors and
- * warnings together.
+ * warnings together. For a change, the caller also gives the nodes of the stored workflow, because the rule of the
+ * connector is stricter for a new or changed node than for a node without a change.
  */
 public final class WorkflowRules {
+
+	/**
+	 * The field of the body with the workflow key. It has no rule, because a read form has it too: only the check of a
+	 * workflow uses it, for the stored workflow that it compares the nodes with.
+	 */
+	public static final String KEY = "key";
 
 	/** The field of the body with the workflow name. */
 	public static final String NAME = "name";
@@ -68,8 +75,8 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * Examines a workflow for an OpenCelium user. A node with a connector that the OpenCelium user cannot use is an
-	 * error.
+	 * Examines a new workflow for an OpenCelium user. Each of its nodes is new, so a node with a connector that the
+	 * OpenCelium user cannot use is an error.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
 	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use. The
@@ -78,9 +85,7 @@ public final class WorkflowRules {
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
 	 */
 	public static CheckResult examine(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors) {
-		Findings findings = new Findings();
-		bodyFields(usableConnectors).examine(JsonPart.of(body), findings);
-		return findings.toResult();
+		return examine(body, Map.of(), usableConnectors);
 	}
 
 	/**
@@ -98,7 +103,9 @@ public final class WorkflowRules {
 	 */
 	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes,
 			UnaryOperator<Set<String>> usableConnectors) {
-		throw new UnsupportedOperationException();
+		Findings findings = new Findings();
+		bodyFields(storedNodes, usableConnectors).examine(JsonPart.of(body), findings);
+		return findings.toResult();
 	}
 
 	/**
@@ -134,10 +141,11 @@ public final class WorkflowRules {
 	}
 
 	/** An HTTP client can send the read form of a workflow as the body, so the last 3 fields have no rule. */
-	private static FieldTable bodyFields(UnaryOperator<Set<String>> usableConnectors) {
+	private static FieldTable bodyFields(Map<String, ?> storedNodes, UnaryOperator<Set<String>> usableConnectors) {
 		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
-				necessary(DRAFT, ValueRules.object((draft, errors) -> draft(draft, usableConnectors, errors))),
-				optional("key", WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
+				necessary(DRAFT,
+						ValueRules.object((draft, errors) -> draft(draft, storedNodes, usableConnectors, errors))),
+				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
 				optional("warnings", WorkflowRules::ignored));
 	}
 
@@ -164,7 +172,8 @@ public final class WorkflowRules {
 	 * The rules of the request come before the rules of the references, which stop when no more error has space. The
 	 * connectors come last, because only they can need a query of the database.
 	 */
-	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors, Findings errors) {
+	private static void draft(JsonPart draft, Map<String, ?> storedNodes, UnaryOperator<Set<String>> usableConnectors,
+			Findings errors) {
 		Optional<JsonPart> tooDeep = DraftLimits.firstPartBelowTheLastLevel(draft);
 		if (tooDeep.isPresent()) {
 			errors.add(tooDeep.get(), CheckCode.OUTSIDE_LIMITS);
@@ -175,7 +184,18 @@ public final class WorkflowRules {
 		ReferenceRules.examine(draft, errors);
 		if (!errors.isFull()) {
 			ConnectorRules.notUsable(draft, usableConnectors)
-				.forEach(connector -> errors.add(connector, CheckCode.CONNECTOR_NOT_USABLE));
+				.forEach(connector -> notUsable(connector, storedNodes, errors));
+		}
+	}
+
+	/** @param connector the field with the connector key of a node whose connector the OpenCelium user cannot use */
+	private static void notUsable(JsonPart connector, Map<String, ?> storedNodes, Findings findings) {
+		JsonPart node = connector.parent();
+		if (NodeComparison.isUnchanged(node.value(), storedNodes.get(node.step()))) {
+			findings.addWarning(connector, CheckCode.CONNECTOR_NOT_USABLE);
+		}
+		else {
+			findings.add(connector, CheckCode.CONNECTOR_NOT_USABLE);
 		}
 	}
 

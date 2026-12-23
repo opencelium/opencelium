@@ -57,6 +57,16 @@ record StoredDraft(Document nodes, List<Document> order, Document layout) {
 	}
 
 	/**
+	 * @return only the nodes, each by its alias and with the keys and the values that {@link #toDraft} gives. An alias
+	 *         starts with a letter, so its stored form is the alias itself.
+	 */
+	Map<String, Object> toNodes() {
+		Map<String, Object> byAlias = new LinkedHashMap<>();
+		nodes.forEach((alias, node) -> byAlias.put(alias, StoredJson.fromStored(node)));
+		return byAlias;
+	}
+
+	/**
 	 * Tells if a document of the database has space for the draft and the other fields of its workflow. The database
 	 * writes the index of each element of a list, so a long list of small numbers has many times the size of its JSON
 	 * text. The method writes the draft to memory as the database client does, and counts the bytes.

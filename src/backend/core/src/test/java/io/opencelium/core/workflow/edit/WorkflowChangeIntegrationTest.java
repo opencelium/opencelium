@@ -180,7 +180,10 @@ class WorkflowChangeIntegrationTest {
 			.containsEntry("acl", List.of(everyoneEntry("view")));
 	}
 
-	/** No node has the alias {@code request_2}, so core removes its layout. The keys have a meaning for MongoDB. */
+	/**
+	 * No node has the alias {@code request_2}, so core removes its layout. The keys have a meaning for MongoDB, and the
+	 * text at each key {@code _id} has the form of an ID that MongoDB makes.
+	 */
 	@Test
 	void changeKeepsTheDescriptionTheLayoutAndEachKeyAndNumberWhenTheNewDraftHasKeysWithAMeaningForMongoDb() {
 		LoggedInUser owner = aMember();
@@ -190,7 +193,10 @@ class WorkflowChangeIntegrationTest {
 				  "request": { "query": { "$filter": "open", "page.size": 10 }, "body": "FILL" } }
 				""").put("description", "Sends the open tickets.");
 		ObjectNode layout = ((ObjectNode) workflow.get("draft")).putObject("layout");
-		layout.putObject("request_1").put("$x", 80).put("_class", "java.util.Date");
+		layout.putObject("request_1")
+			.put("$x", 80)
+			.put("_class", "java.util.Date")
+			.put("_id", "507f1f77bcf86cd799439011");
 		String kept = withTheReservedKeys(workflow);
 		layout.putObject("request_2").put("x", 160);
 
@@ -878,7 +884,8 @@ class WorkflowChangeIntegrationTest {
 	private static String withTheReservedKeys(ObjectNode workflow) {
 		return workflow.toString().replace("\"FILL\"", """
 				{ "a.b": 1, "$set": { "name": "x" }, "owner": { "$ref": "users", "$id": "5" },
-				  "_class": "io.opencelium.core.user.store.UserDocument", "%": 3, "%$set": 4, "": 5, "price": 1.50 }
+				  "_class": "io.opencelium.core.user.store.UserDocument", "%": 3, "%$set": 4, "": 5, "price": 1.50,
+				  "items": [ { "_id": "507f1f77bcf86cd799439011" } ], "_id": "507f1f77bcf86cd799439011" }
 				""");
 	}
 
