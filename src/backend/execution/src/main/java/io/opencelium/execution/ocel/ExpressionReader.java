@@ -8,6 +8,9 @@ import java.util.Optional;
 import io.opencelium.common.invoker.PlaceholderText;
 import io.opencelium.execution.ocel.Expression.Comparison;
 import io.opencelium.execution.ocel.Expression.FixedWord;
+import io.opencelium.execution.ocel.Expression.FunctionCall;
+import io.opencelium.execution.ocel.Expression.ListValue;
+import io.opencelium.execution.ocel.Expression.Matches;
 import io.opencelium.execution.ocel.Expression.Not;
 import io.opencelium.execution.ocel.Expression.NumberValue;
 import io.opencelium.execution.ocel.Expression.Placeholder;
@@ -17,15 +20,17 @@ import io.opencelium.execution.reference.WorkflowReference;
 
 /**
  * Reads an expression of a workflow, for example <code>{#loop_1.item.$.state} == 'open'</code>. The check of a workflow
- * and a run read each expression here, so the 2 always agree about the meaning of an expression.
+ * and a run read each expression here, so the 2 always agree about the meaning of an expression. Only a pattern with a
+ * large repetition such as <code>a{0,1000}</code> can be correct on 1 thread and too large on a thread with a smaller
+ * stack.
  * <p>
  * An expression comes from the request of an HTTP client. The reader examines each reference only for its end, because
  * the reader of a reference examines the form.
  * <p>
  * The reader is a Pratt parser: it goes through the text 1 time, from left to right, and {@link Operator} gives the level
  * of each operator. After each value it reads the next operator, and the level of that operator says which part of the
- * tree gets the value. Only a parenthesis makes the recursion deeper, and the parentheses in each other have a limit, so
- * no expression fills the stack of the thread.
+ * tree gets the value. Only parentheses, lists and functions make the recursion deeper, and they have 1 limit together for
+ * the parts in each other, so this recursion does not fill the stack of the thread.
  * <p>
  * The digits of a number have a limit too. The time for the read of a number grows with the square of its digits, and a
  * calculation with a number such as {@code 1e500000000} can fill the memory.
@@ -35,8 +40,8 @@ public final class ExpressionReader {
 	/** The largest number of characters of an expression. A character is 1 UTF-16 unit, as in a JavaScript text. */
 	public static final int MAX_CHARACTERS = 10_000;
 
-	/** The largest number of parentheses in each other. */
-	public static final int MAX_NESTED_PARENTHESES = 50;
+	/** The largest number of parentheses, lists and functions in each other. */
+	public static final int MAX_NESTED_PARTS = 50;
 
 	/** The largest number of digits before and after the point of a number together. A zero at the start counts too. */
 	public static final int MAX_DIGITS = 34;
@@ -49,6 +54,12 @@ public final class ExpressionReader {
 	private static final char OPEN_PARENTHESIS = '(';
 
 	private static final char CLOSE_PARENTHESIS = ')';
+
+	private static final char OPEN_BRACKET = '[';
+
+	private static final char CLOSE_BRACKET = ']';
+
+	private static final char COMMA = ',';
 
 	private static final char QUOTE = '\'';
 
@@ -69,31 +80,49 @@ public final class ExpressionReader {
 
 	private final String text;
 
+	/** The counter of the patterns, which other expressions can use too. */
+	private final PatternBudget patterns;
+
 	/** The index of the first character that the reader has not read. */
 	private int position;
 
-	private int openParentheses;
+	/** The number of parentheses, lists and functions around the position. */
+	private int openParts;
 
 	/**
-	 * The operator after the last value, which no part of the tree has yet. {@code null} when a closing parenthesis or the
-	 * end of the text is after that value.
+	 * The operator after the last value, which no part of the tree has yet. {@code null} when the end of the part is after
+	 * that value.
 	 */
 	private NextOperator next;
 
-	private ExpressionReader(String text) {
+	private ExpressionReader(String text, PatternBudget patterns) {
 		this.text = text;
+		this.patterns = patterns;
 	}
 
 	/**
+	 * Reads 1 expression whose patterns have their limits alone.
+	 *
 	 * @param text the full text of 1 expression, also a text that is not correct
 	 * @return the tree of the expression, or its first error
 	 */
 	public static ExpressionResult read(String text) {
+		return read(text, new PatternBudget());
+	}
+
+	/**
+	 * Reads 1 of several expressions whose patterns have their limits together.
+	 *
+	 * @param text   the full text of 1 expression, also a text that is not correct
+	 * @param budget the counter of the patterns, which gets each pattern of the expression
+	 * @return the tree of the expression, or its first error
+	 */
+	public static ExpressionResult read(String text, PatternBudget budget) {
 		if (text.length() > MAX_CHARACTERS) {
 			return new ExpressionResult.Incorrect(ExpressionError.OUTSIDE_LIMITS, 0);
 		}
 		try {
-			return new ExpressionResult.Correct(new ExpressionReader(text).fullText());
+			return new ExpressionResult.Correct(new ExpressionReader(text, budget).fullText());
 		}
 		catch (IncorrectExpressionException incorrect) {
 			return incorrect.result();
@@ -103,17 +132,17 @@ public final class ExpressionReader {
 	private Expression fullText() {
 		Expression tree = part(Operator.LAST_LEVEL);
 		if (!isAtTheEnd()) {
-			// Only a closing parenthesis without an opening one ends a part before the end of the text.
+			// Only a comma, or a closing character without its opening one, ends a part before the end of the text.
 			throw syntaxError(position);
 		}
 		return tree;
 	}
 
 	/**
-	 * Reads values and operators up to an operator of a later level, a closing parenthesis or the end of the text. The
-	 * operators of 1 part have a level that increases from left to right, because each value after an operator takes the
-	 * operators of the earlier levels. So an operator with the level of the operator before it, or with an earlier level,
-	 * cannot follow it without parentheses.
+	 * Reads values and operators up to an operator of a later level, a comma, a closing character or the end of the text.
+	 * The operators of 1 part have a level that increases from left to right, because each value after an operator takes
+	 * the operators of the earlier levels. So an operator with the level of the operator before it, or with an earlier
+	 * level, cannot follow it without parentheses.
 	 *
 	 * @param lastLevel the last level of an operator of the part; 0 for 1 value without an operator
 	 */
@@ -157,6 +186,7 @@ public final class ExpressionReader {
 			}
 			case Operator.Form.Between between ->
 				new Comparison(between.comparison(), left, part(operator.level() - 1));
+			case Operator.Form.BeforeAPattern _ -> new Matches(left, pattern());
 			case Operator.Form.After after -> {
 				readOperator();
 				yield after.part().apply(left);
@@ -168,7 +198,7 @@ public final class ExpressionReader {
 	/** Reads the operator after a value. A text that is no operator is incorrect from its first character. */
 	private void readOperator() {
 		skipWhiteSpace();
-		if (isAtTheEnd() || isAt(CLOSE_PARENTHESIS)) {
+		if (isAtTheEnd() || isAt(COMMA) || isAt(CLOSE_PARENTHESIS) || isAt(CLOSE_BRACKET)) {
 			next = null;
 			return;
 		}
@@ -183,33 +213,86 @@ public final class ExpressionReader {
 		next = new NextOperator(operator, opposite, start);
 	}
 
+	/** Reads the pattern after an operator, and the operator after that pattern. */
+	private PreparedPattern pattern() {
+		skipWhiteSpace();
+		int start = position;
+		if (!isAt(QUOTE)) {
+			// A text that is no value at all has the error of the language, so the reader looks for a value first.
+			value();
+			throw incorrectPattern(start);
+		}
+		PreparedPattern pattern = PreparedPattern.of(quotedText().text(), start, patterns);
+		readOperator();
+		if (next != null && next.operator() == Operator.OR_ELSE) {
+			// This operator applies first, so the quoted text is only a part of the value.
+			throw incorrectPattern(start);
+		}
+		return pattern;
+	}
+
 	private Expression value() {
 		if (isAtTheEnd()) {
 			throw syntaxError(position);
 		}
 		return switch (text.charAt(position)) {
 			case OPEN_PARENTHESIS -> group();
+			case OPEN_BRACKET -> new ListValue(valuesUpTo(CLOSE_BRACKET, position));
 			case OPEN_BRACE -> text.startsWith(REFERENCE_START, position) ? reference() : placeholder();
 			case QUOTE -> quotedText();
 			case MINUS, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' -> number();
-			default -> fixedWord();
+			default -> fixedWordOrFunction();
 		};
 	}
 
 	private Expression group() {
-		if (openParentheses == MAX_NESTED_PARENTHESES) {
-			throw outsideLimits(position);
-		}
-		openParentheses++;
-		position++;
+		open(position);
 		Expression inside = part(Operator.LAST_LEVEL);
-		if (isAtTheEnd()) {
+		close(CLOSE_PARENTHESIS);
+		return inside;
+	}
+
+	/**
+	 * Reads the elements of a list or the arguments of a function, with a comma between 2 of them.
+	 *
+	 * @param end   the closing character
+	 * @param start the index of the list or of the function
+	 * @return the values in the order of the text; empty when nothing is before the closing character
+	 */
+	private List<Expression> valuesUpTo(char end, int start) {
+		open(start);
+		List<Expression> values = new ArrayList<>();
+		skipWhiteSpace();
+		if (!isAt(end)) {
+			values.add(part(Operator.LAST_LEVEL));
+			while (isAt(COMMA)) {
+				position++;
+				values.add(part(Operator.LAST_LEVEL));
+			}
+		}
+		close(end);
+		return values;
+	}
+
+	/**
+	 * Goes into the parentheses, the list or the function whose opening character is at the position.
+	 *
+	 * @param start the index of the first character of that part, which is the name for a function
+	 */
+	private void open(int start) {
+		if (openParts == MAX_NESTED_PARTS) {
+			throw outsideLimits(start);
+		}
+		openParts++;
+		position++;
+	}
+
+	private void close(char end) {
+		if (!isAt(end)) {
 			throw syntaxError(position);
 		}
-		// The part takes each operator, so it can only end at the closing parenthesis.
 		position++;
-		openParentheses--;
-		return inside;
+		openParts--;
 	}
 
 	private Reference reference() {
@@ -310,16 +393,36 @@ public final class ExpressionReader {
 		return position - start;
 	}
 
-	private FixedWord fixedWord() {
-		String word = wordAt(position);
-		FixedWord value = switch (word) {
+	private Expression fixedWordOrFunction() {
+		int start = position;
+		String word = wordAt(start);
+		position += word.length();
+		return switch (word) {
 			case "true" -> FixedWord.TRUE;
 			case "false" -> FixedWord.FALSE;
 			case "null" -> FixedWord.NULL;
-			default -> throw syntaxError(position);
+			default -> function(word, start);
 		};
-		position += word.length();
-		return value;
+	}
+
+	/**
+	 * Reads the arguments of a function. Without a parenthesis after it, a word is no function, and it does not follow the
+	 * language.
+	 *
+	 * @param name  the word before the position; empty when another character is there
+	 * @param start the index of the word
+	 */
+	private FunctionCall function(String name, int start) {
+		skipWhiteSpace();
+		if (name.isEmpty() || !isAt(OPEN_PARENTHESIS)) {
+			throw syntaxError(start);
+		}
+		ExpressionFunction function = ExpressionFunction.ofName(name).orElseThrow(() -> incorrectFunction(start));
+		List<Expression> arguments = valuesUpTo(CLOSE_PARENTHESIS, start);
+		if (!function.takes(arguments.size())) {
+			throw incorrectFunction(start);
+		}
+		return new FunctionCall(function, arguments);
 	}
 
 	/** @return the letters and the digits from the index up to the first other character; empty when it has none */
@@ -352,6 +455,16 @@ public final class ExpressionReader {
 	/** @param place the index of the incorrect character; the length of the text for a missing end */
 	private static IncorrectExpressionException syntaxError(int place) {
 		return new IncorrectExpressionException(ExpressionError.SYNTAX, place);
+	}
+
+	/** @param place the start of the function */
+	private static IncorrectExpressionException incorrectFunction(int place) {
+		return new IncorrectExpressionException(ExpressionError.FUNCTION, place);
+	}
+
+	/** @param place the start of the value after the operator */
+	private static IncorrectExpressionException incorrectPattern(int place) {
+		return new IncorrectExpressionException(ExpressionError.PATTERN, place);
 	}
 
 	/** @param place the start of the part above the limit */

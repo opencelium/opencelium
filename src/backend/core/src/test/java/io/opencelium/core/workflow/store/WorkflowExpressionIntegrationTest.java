@@ -11,6 +11,8 @@ import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -22,6 +24,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.tenant.TenantDocuments;
@@ -175,6 +178,88 @@ class WorkflowExpressionIntegrationTest {
 		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, INVALID_WORKFLOW);
 		assertThat(errorsOf(make)).as("the errors").hasSize(5)
 			.allSatisfy(error -> assertThat(error).containsEntry("code", "invalid-expression"));
+		assertThat(make).bodyText().doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	/** The expressions have each of the 23 functions, a list in each form, and patterns with a quote and a backslash. */
+	@Test
+	void makeKeepsEachListFunctionAndPatternWithoutAChangeWhenTheyAreCorrect() {
+		LoggedInUser owner = aMember();
+		List<String> expressions = List.of("  lower('A')in[ 'a',\t'b' ] ",
+				"[ [1, 'it\\'s'], [], [true, null] ] !empty",
+				"'srv-1' matches 'srv-\\\\d+' && 'srv-1' !matches '(a{2}){3}|it\\'s'",
+				"number('5') == 5 && text(5) == '5' && boolean('true') && type(5) == 'number'",
+				"upper('a') == trim(' A ') && replace('a-b', '-', '+') == concat('a', '+', 'b')",
+				"join(split('a,b', ','), ';') == 'a;b' && length('ab') == 2",
+				"first(['a', 'b']) == last(compact(['a', null]))", "sum(unique(flatten([[1], [1, 2]]))) == 3",
+				"entries({#webhook.body.$})", "toJson(parseJson('[1]')) == '[1]' && fromBase64(base64('a')) == 'a'");
+		ObjectNode workflow = WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "body": [] } }
+				""");
+		ArrayNode body = (ArrayNode) workflow.at("/draft/nodes/request_1/request/body");
+		expressions.forEach(expression -> body.addObject().put("$oc_expr", expression));
+
+		MvcTestResult make = WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString());
+
+		MvcTestResult read = WorkflowRequests.read(mvc, owner.sessionJwt(), WorkflowRequests.keyOf(make));
+		List<String> kept = JsonPath.read(LoginRequests.bodyOf(read),
+				"$.draft.nodes.request_1.request.body[*]['$oc_expr']");
+		assertThat(kept).as("the expressions of the read").containsExactlyElementsOf(expressions);
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			lowercase('A') == 'a'               | expression-function       | 0
+			'a' == lower('A', 'B')              | expression-function       | 7
+			'srv-1' matches 'srv-[0-9'          | expression-pattern        | 16
+			'srv-1' matches {#webhook.body.$.a} | expression-pattern        | 16
+			'srv-1' matches '(a{1000}){1000}'   | expression-outside-limits | 16
+			""")
+	void makeGivesTheErrorOfTheCheckAndKeepsNothingWhenAFunctionOrAPatternIsIncorrect(String condition, String code,
+			int position) {
+		LoggedInUser owner = aMember();
+		String workflow = named("Sync tickets", condition);
+
+		MvcTestResult check = WorkflowRequests.check(mvc, owner.sessionJwt(), workflow);
+		MvcTestResult make = WorkflowRequests.make(mvc, owner.sessionJwt(), workflow);
+
+		assertThat(check).as("the check").hasStatusOk();
+		assertThat(errorsOf(check)).as("the errors of the check").singleElement()
+			.satisfies(error -> assertThat(error)
+				.containsOnlyKeys("alias", "path", "code", "message", "position")
+				.containsEntry("alias", "if_1")
+				.containsEntry("path", CONDITION)
+				.containsEntry("code", code)
+				.containsEntry("position", position)
+				.hasEntrySatisfying("message", message -> assertThat((String) message).isNotBlank()));
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, INVALID_WORKFLOW);
+		assertThat(errorsOf(make)).as("the errors of the make").isEqualTo(errorsOf(check));
+		assertThat(workflowsOf(owner)).as("the workflows of the owner").isZero();
+	}
+
+	/**
+	 * The marker is in the name and in an argument of a function, and in patterns. The library of the patterns repeats the
+	 * incorrect part of a pattern in its exception. The last pattern is above the limit of the repetitions, after which
+	 * core examines no more expressions.
+	 */
+	@Test
+	void makeShowsNoPartOfTheExpressionInTheResponseAndInTheLogWhenAFunctionOrAPatternIsIncorrect(
+			CapturedOutput output) {
+		String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
+		String workflow = WorkflowFixture.withRequestBody("""
+				[ { "$oc_expr": "MARKER('a')" }, { "$oc_expr": "lower('MARKER', 'a')" },
+				  { "$oc_expr": "'MARKER' matches '[MARKER'" }, { "$oc_expr": "'a' matches '(?=MARKER)'" },
+				  { "$oc_expr": "'a' matches '((MARKER){1000}){1000}'" } ]
+				""".replace("MARKER", marker));
+
+		MvcTestResult make = WorkflowRequests.make(mvc, aMember().sessionJwt(), workflow);
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, INVALID_WORKFLOW);
+		assertThat(errorsOf(make)).extracting(error -> error.get("code"))
+			.containsExactlyInAnyOrder("expression-function", "expression-function", "expression-pattern",
+					"expression-pattern", "expression-outside-limits");
 		assertThat(make).bodyText().doesNotContain(marker);
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}

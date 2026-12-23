@@ -2,6 +2,8 @@ package io.opencelium.core.workflow.rules;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.execution.ocel.ExpressionReader;
+import io.opencelium.execution.ocel.PatternBudget;
+import io.opencelium.execution.ocel.PreparedPattern;
 
 /**
  * The codes of the check of a workflow, each with 1 fixed message. An HTTP client compares the code and never the
@@ -48,13 +50,27 @@ public enum CheckCode {
 	INVALID_EXPRESSION("invalid-expression", "The expression is empty, or it does not follow the language of the"
 			+ " expressions. The field position gives the first incorrect character."),
 
+	/** An expression has an unknown function, or a function with a wrong number of arguments. */
+	EXPRESSION_FUNCTION("expression-function", "The expression has an unknown function, or a function with a wrong number"
+			+ " of arguments. The field position gives the start of the function."),
+
+	/** The value after {@code matches} is not 1 quoted text with a regular expression of the RE2 syntax. */
+	EXPRESSION_PATTERN("expression-pattern", "The value after matches is not a correct pattern. A pattern is 1 quoted text"
+			+ " with a regular expression of the RE2 syntax. The field position gives the start of the value."),
+
 	/**
-	 * An expression has too many characters or too many parentheses in each other, or a number in it has too many digits.
+	 * An expression has too many characters, or too many parentheses, lists and functions in each other. Or a number in it
+	 * has too many digits. Or a pattern in it has too many characters or is too large, or the patterns of the workflow
+	 * together have too many characters or repetitions.
 	 */
 	EXPRESSION_OUTSIDE_LIMITS("expression-outside-limits", "An expression can have at most "
-			+ ExpressionReader.MAX_CHARACTERS + " characters, and at most " + ExpressionReader.MAX_NESTED_PARENTHESES
-			+ " parentheses in each other. A number in it can have at most " + ExpressionReader.MAX_DIGITS
-			+ " digits, and at most " + ExpressionReader.MAX_EXPONENT_DIGITS + " digits in its exponent."),
+			+ ExpressionReader.MAX_CHARACTERS + " characters, and at most " + ExpressionReader.MAX_NESTED_PARTS
+			+ " parentheses, lists and functions in each other. A number in it can have at most "
+			+ ExpressionReader.MAX_DIGITS + " digits, and at most " + ExpressionReader.MAX_EXPONENT_DIGITS
+			+ " digits in its exponent. A pattern in it can have at most " + PreparedPattern.MAX_CHARACTERS
+			+ " characters, and it must not be too large for the RE2 library. All patterns of the workflow together can"
+			+ " have at most " + PatternBudget.MAX_REPETITIONS + " repetitions and at most "
+			+ PatternBudget.MAX_CHARACTERS + " characters, and the check reads no more expressions after that."),
 
 	/** No entry of the order names the node. */
 	NODE_NOT_IN_ORDER("node-not-in-order", "The order has no entry for the node."),

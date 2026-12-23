@@ -68,6 +68,33 @@ public sealed interface Expression {
 	}
 
 	/**
+	 * A list.
+	 *
+	 * @param elements the elements in the order of the text; empty for a list without an element
+	 */
+	record ListValue(List<Expression> elements) implements Expression {
+
+		public ListValue {
+			elements = List.copyOf(elements);
+		}
+
+	}
+
+	/**
+	 * A function with its arguments.
+	 *
+	 * @param function  the function
+	 * @param arguments the arguments in the order of the text
+	 */
+	record FunctionCall(ExpressionFunction function, List<Expression> arguments) implements Expression {
+
+		public FunctionCall {
+			arguments = List.copyOf(arguments);
+		}
+
+	}
+
+	/**
 	 * The operator {@code orElse}: the first value that is not missing and not {@code null}.
 	 *
 	 * @param values 2 values or more, in the order of the text
@@ -98,6 +125,16 @@ public sealed interface Expression {
 	 * @param right    the value after it
 	 */
 	record Comparison(ComparisonOperator operator, Expression left, Expression right) implements Expression {
+
+	}
+
+	/**
+	 * The operator {@code matches}: the full text agrees with the pattern after the operator.
+	 *
+	 * @param value   the value before it
+	 * @param pattern the pattern after it
+	 */
+	record Matches(Expression value, PreparedPattern pattern) implements Expression {
 
 	}
 

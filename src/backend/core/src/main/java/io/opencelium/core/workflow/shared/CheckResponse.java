@@ -52,7 +52,8 @@ public record CheckResponse(
 					+ " have.") String path,
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
 					+ " control-character, invalid-value, invalid-alias, unknown-marker, invalid-expression,"
-					+ " expression-outside-limits, node-not-in-order, alias-repeated, alias-unknown, order-too-deep,"
+					+ " expression-function, expression-pattern, expression-outside-limits, node-not-in-order,"
+					+ " alias-repeated, alias-unknown, order-too-deep,"
 					+ " invalid-reference, reference-unknown-node,"
 					+ " reference-not-before, reference-outside-loop, round-selector-count, url-parameter-mismatch,"
 					+ " query-name-reference, query-name-repeated, clear-text-credential, content-type-header,"
@@ -66,11 +67,14 @@ public record CheckResponse(
 					+ " order, or adds, changes or removes a node, connector-not-usable and global-variable-not-usable are"
 					+ " an error for each node. Each other code is an error.") String code,
 			@Schema(description = "The fixed message of the code.") String message,
-			@Schema(description = "Only for the codes invalid-expression and expression-outside-limits: the index of the"
-					+ " first incorrect character in the text of the expression, from 0. It counts the characters as"
-					+ " JavaScript does. For a missing end, it is the length of the text. For too many characters, it is"
-					+ " 0. For too many parentheses in each other, it is the index of the first one above the limit. For a"
-					+ " number with too many digits, it is the start of the number.")
+			@Schema(description = "Only for the codes invalid-expression, expression-function, expression-pattern and"
+					+ " expression-outside-limits: the index of the first incorrect character in the text of the"
+					+ " expression, from 0. It counts the characters as JavaScript does. For a missing end, it is the"
+					+ " length of the text. For an incorrect function, it is the start of the function. For an incorrect"
+					+ " pattern, it is the start of the value after matches. For too many characters of the expression, it"
+					+ " is 0. For too many parentheses, lists and functions in each other, it is the start of the first one"
+					+ " above the limit. For a number with too many digits and for a pattern above a limit, it is the start"
+					+ " of the number or of the pattern.")
 			@JsonInclude(JsonInclude.Include.NON_NULL) Integer position) {
 
 		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */

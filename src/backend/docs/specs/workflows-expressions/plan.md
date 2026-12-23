@@ -7,10 +7,10 @@ A new package of `execution` reads an expression. It gives a tree, or 1 error wi
 
 | Package | Content |
 |---|---|
-| `execution.ocel` | The reader of an expression, the tree, the operators with their levels, the functions with their argument counts, the patterns, and the limits of 1 expression |
+| `execution.ocel` | The reader of an expression, the tree, the operators with their levels, the functions with their argument counts, the patterns, and the limits |
 | `execution.reference` | The end of the reference that starts at an index of a text |
 | `common.invoker` | The end of the item name that starts at an index of a text |
-| `core.workflow.rules` | The rules for an expression, with their codes and the limit of a draft. Each rule that reads a text of a node gets the references of an expression from the reader. |
+| `core.workflow.rules` | The rules for an expression, with their codes. Each rule that reads a text of a node gets the references of an expression from the reader. |
 | `core.workflow.shared` | The field `position` of an error and of a warning |
 | `core.connector.nodes` | The public items for the check of a workflow, with the name `connector::workflows` |
 | `core.invoker.items` | The items of more than 1 invoker in 1 read, with the name `invoker::connectors` |
@@ -48,11 +48,11 @@ The feature declarations of core stay the same, because the 2 names exist.
 
 ## Interfaces and contracts
 
-**The reader of an expression** (`execution.ocel`) has 1 operation. The input is a text. The result is the tree, or 1 error with its kind and its position.
+**The reader of an expression** (`execution.ocel`) has 1 operation. The input is a text and, for a draft, the counter of the patterns. The result is the tree, or 1 error with its kind and its position.
 
 - The tree does not change after the read, so parallel rounds can use it.
 - The tree holds each function and each pattern in a prepared form. Thus a later use reads no text again.
-- The tree gives the place of each reference and of each placeholder, the quoted texts with `{#`, and the number of repetitions.
+- The tree gives the place of each reference, the place of each placeholder, and the quoted texts with `{#`.
 - A chain of `&&`, `||` or `orElse` is 1 element of the tree with a list. Thus only the limit on nested parts gives the depth of the tree.
 - No type of the package shows a part of the expression in its text form.
 
@@ -68,7 +68,7 @@ The feature declarations of core stay the same, because the 2 names exist.
 
 For an expression, each of them uses the places from the reader. None of them reads an expression as a plain text.
 
-**The limit of a draft.** The reader counts the repetitions of 1 expression before it prepares a pattern. The rules of core add the numbers of all expressions, the same as for the filter conditions.
+**The limits of a draft.** The rules of core make 1 counter for a draft. The reader adds the repetitions and the characters of each pattern to it before it prepares the pattern, also in an incorrect expression. Above a limit, the reader gives error 4.
 
 **The published operation** in `connector::workflows`. The check gives the sender, and for each connector key the item names in the expressions of its nodes. The operation gives the public names of that list for each connector with Execute. A connector without Execute is not in the answer, so its node gets only the error of the connector (decision 62). The check calls the operation 1 time or less, and only for a workflow with a placeholder in an expression. The operation reads the connectors with 1 query, and their invokers with 1 query.
 
@@ -111,9 +111,9 @@ The fixtures are the workflow fixture, the workflow requests, the connector requ
 
 | Risk | How the plan handles it |
 |---|---|
-| A workflow of 5 MB holds thousands of expensive patterns. | The limit of the repetitions applies to the full draft, and the count comes before the library reads a pattern. A test measures the check of the most expensive workflow inside the limits. |
+| A workflow of 5 MB holds thousands of expensive patterns. | The 2 limits of a draft apply, and the count comes before the library reads a pattern. A range after `(?i)` is expensive also without a repetition. A test measures the check of the most expensive workflow inside the limits. |
 | A pattern inside the limits is too large for RE2/J. | RE2/J 1.9 stops at a fixed program size, and the reader gives error 4. |
-| Nested groups of a pattern use the full stack of a thread. | A pattern has 1,000 characters or less, so it has 500 levels or less. A test reads a pattern with 500 levels. |
+| Nested groups, or `a{0,1000}`, use the full stack of a thread. | A pattern has 500 groups in each other or less, and a test reads them. When the stack is not sufficient for `a{0,1000}`, the reader gives error 4. |
 | The error text of RE2/J holds a part of the pattern. | The reader keeps only the kind of the error. The text and the exception go to no log, no response and no other exception. |
 | The trees of a large workflow use much memory. | The check holds the tree of 1 expression at a time, and it keeps only the places. |
 | 2 readers disagree about the end of a quoted text, so a clear-text credential passes. | 1 reader finds the quoted texts, the references and the placeholders for each rule. |

@@ -98,13 +98,14 @@ A `$oc_expr` object is the value of 1 path parameter, query parameter or header,
 | Digits of a number, without its exponent | 34 |
 | Digits of an exponent | 4 |
 | Characters of a pattern | 1,000 |
-| Repetitions in all patterns of a draft together: 6 for `(a{2}){3}`, 5 for `a{2,5}`, 2 for `a{2,}` | 10,000 |
+| Repetitions in all patterns of a draft together: 6 for `(a{2}){3}`, 5 for `a{2,5}`, 2 for `a{2,}`, 1 for `a{0,}` | 1,000 |
+| Characters of these patterns | 10,000 |
 
-A pattern that is too large for the RE2 library gets error 4. Above the limit of the repetitions, core examines no more expressions.
+A pattern too large for RE2 gets error 4. Above 1 of the last 2 limits, core examines no more expressions.
 
 For each expression, core gives 1 of the errors 1 to 4. If it has none, core gives error 6 for the first incorrect placeholder. Each has the form of the workflows spec and a `position`:
 
-- It is the index of the first incorrect character, from 0. It counts characters as JavaScript does, and the first limit also.
+- It is the index of the first incorrect character, from 0. It and the limits count characters as JavaScript does.
 - For a missing end, it is the length of the text.
 - For error 2, 3, 4 or 6, it is the start of that part.
 - The message holds no part of the text.

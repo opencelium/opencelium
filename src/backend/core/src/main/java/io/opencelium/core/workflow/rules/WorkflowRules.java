@@ -235,8 +235,9 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * The rules of the request come before the rules of the references, which stop when no more error has space. The
-	 * connectors and the global variables come last, because only they can need a query of the database.
+	 * The rules of the expressions and of the request come before the rules of the references, which stop when no more
+	 * error has space. The connectors and the global variables come last, because only they can need a query of the
+	 * database.
 	 */
 	private static void draft(JsonPart draft, UnaryOperator<Set<String>> usableConnectors,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables, Findings errors) {
@@ -246,6 +247,7 @@ public final class WorkflowRules {
 			return;
 		}
 		DRAFT_FIELDS.examine(draft, errors);
+		ExpressionRules.examine(draft, errors);
 		RequestRules.examine(draft, errors);
 		List<GlobalVariableText> globalVariableTexts = ReferenceRules.examine(draft, errors);
 		if (!errors.isFull()) {

@@ -11,14 +11,7 @@ Tasks 3 and 4 change the same rules as task 8 of the global variables, so they s
 - **Criteria:** WFE-01 (values and operators), WFE-02, WFE-05 (characters, parentheses and numbers). **Status:** done
 
 ## Task 2: feat(core): check the functions and patterns of an expression
-- **Criteria:** WFE-01 (lists, functions and `matches`), WFE-03, WFE-04, WFE-05 (patterns)
-- **Read:** plan: Interfaces and contracts, Risks, decision 2; architecture: 3.3, decision 68
-- **Function:** An expression can have lists, functions and patterns. Core refuses an incorrect function or pattern, and gives its position. The task adds RE2/J to `execution`.
-- **Tests:** ExpressionFunctionTest, ExpressionPatternTest (unit, `execution.ocel`); ExpressionRulesTest (unit, `core.workflow.rules`); WorkflowExpressionIntegrationTest (full application, `core.workflow.store`)
-- **Hand test:** 1. Save the condition `lower('A') in ['a', 'b']`; expect 201. 2. Use `lowercase('A') == 'a'`; expect `expression-function`. 3. Use `'srv-1' matches 'srv-[0-9]+'`; expect 201. 4. Use the pattern `srv-[0-9`; expect `expression-pattern`. 5. Use `(a{1000}){1000}`; expect `expression-outside-limits`.
-- **Size:** approximately 380 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WFE-01 (lists, functions and `matches`), WFE-03, WFE-04, WFE-05 (patterns). **Status:** done
 
 ## Task 3: feat(core): ignore references in quoted texts of an expression
 - **Criteria:** WFE-06, WFE-07, WFE-08
