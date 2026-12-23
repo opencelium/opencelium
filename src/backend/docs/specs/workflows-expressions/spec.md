@@ -4,7 +4,7 @@
 As an OpenCelium user, I want to write conditions and calculated values in a workflow, so that a node uses the correct data without a script.
 
 ## Context
-A workflow holds expressions in OCEL, the OpenCelium Expression Language (workflows spec). An expression with an error cannot run, so core refuses it at the save. The engine uses the same rules. Architecture sections 3.3, 3.4 and 6.1 apply.
+A workflow holds expressions in OCEL, the OpenCelium Expression Language (workflows spec). An incorrect expression cannot run, so core refuses it. The engine uses the same rules. Architecture sections 3.3, 3.4 and 6.1 apply.
 
 ## Scope
 This spec gives the language, and its check at each save and in the check endpoint.
@@ -25,7 +25,7 @@ A `$oc_expr` object is the value of 1 path parameter, query parameter or header,
 |---|---|
 | Reference | The form of the workflows spec |
 | Placeholder | `{url}`, the value of a public item of the connector of the node |
-| Text | In single quotes. `\'` gives a quote, and `\\` gives a backslash. Another character after `\` is a syntax error. |
+| Text | In single quotes. `\'` gives a quote, and `\\` gives a backslash. Each other `\` is a syntax error. |
 | Number | The JSON form, for example `-1.5` |
 | Fixed word | `true`, `false`, `null` |
 | List | `[]`, `['open', 'new']` |
@@ -88,7 +88,7 @@ A `$oc_expr` object is the value of 1 path parameter, query parameter or header,
 2. A function is unknown or has a wrong number of arguments.
 3. The value after `matches` is not a correct pattern.
 4. An expression or a pattern is above a limit.
-5. `path`, `query` or `header` is a `$oc_expr` object.
+5. `path`, `query` or `header` is a `$oc_expr` object. Core does not examine it (assumption).
 6. In a new or changed node, a placeholder of an expression names no public item of the connector. Or the node has no connector. Each incorrect name gets the same error, also without an access level on the invoker.
 
 | Limit, a fixed value (assumption) | Value |

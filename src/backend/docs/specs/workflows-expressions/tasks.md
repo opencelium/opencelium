@@ -14,14 +14,7 @@ Tasks 3 and 4 change the same rules as task 8 of the global variables, so they s
 - **Criteria:** WFE-01 (lists, functions and `matches`), WFE-03, WFE-04, WFE-05 (patterns). **Status:** done
 
 ## Task 3: feat(core): ignore references in quoted texts of an expression
-- **Criteria:** WFE-06, WFE-07, WFE-08
-- **Read:** plan: Modules and packages (the rules of a node), Interfaces and contracts, Risks; architecture: 3.4, decisions 62, 64, 65
-- **Function:** In an expression, only a reference outside a quoted text counts, for each rule and for the use of a global variable. It also counts between 2 quoted texts that look like 1 reference together, for example in `'{#webhook.body.$["' orElse {#global.token} orElse '"]}'`. An incorrect expression gets only its own error, and no error for its references. Core gives a warning for a reference in a quoted text. The full `path`, `query` or `header` cannot be an expression. The task changes the workflows spec.
-- **Tests:** ReferenceRulesTest, GlobalVariableRulesTest, RequestRulesTest, ExpressionRulesTest (unit, `core.workflow.rules`); WorkflowUseTest (unit, `core.workflow.store`); WorkflowReadIntegrationTest (full application, `core.workflow.store`)
-- **Hand test:** 1. Save a condition with a reference to a later node; expect 400. 2. Put the reference in single quotes; expect 201 and a warning. 3. Read the workflow; expect the same warning. 4. Save the expression `'Bearer abc'` in `Authorization`; expect 400. 5. Save an expression as the full `header`; expect `expression-not-permitted`.
-- **Size:** approximately 320 lines
-- **Depends on:** task 1; task 8 of global-variables
-- **Status:** open
+- **Criteria:** WFE-06, WFE-07, WFE-08. **Status:** done
 
 ## Task 4: feat(core): check the placeholders of an expression
 - **Criteria:** WFE-09

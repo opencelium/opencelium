@@ -79,9 +79,9 @@ final class NodeRules {
 
 	/** The fields of the field {@code request} of a node. The values are any JSON values. */
 	private static final FieldTable REQUEST = FieldTable.of(
-			optional(PATH, ValueRules.object(DraftLimits::examine)),
-			optional(QUERY, ValueRules.object(DraftLimits::examine)),
-			optional(HEADER, ValueRules.object(DraftLimits::examine)), optional(BODY, DraftLimits::examine));
+			optional(PATH, ValueRules.object(NodeRules::examineValuesByName)),
+			optional(QUERY, ValueRules.object(NodeRules::examineValuesByName)),
+			optional(HEADER, ValueRules.object(NodeRules::examineValuesByName)), optional(BODY, DraftLimits::examine));
 
 	private static final Map<NodeType, FieldTable> FIELDS = Arrays.stream(NodeType.values())
 		.collect(Collectors.toUnmodifiableMap(Function.identity(), NodeRules::fieldsOf));
@@ -114,8 +114,8 @@ final class NodeRules {
 
 	/**
 	 * Finds the values that can hold references: the URL, the condition of an IF, the items of a LOOP and each value of
-	 * a request. A field that the type of the node does not have, and a value of another JSON type than its field, have
-	 * an error, so the result leaves them out.
+	 * a request. A field that the type of the node does not have, a value of another JSON type than its field, and an
+	 * expression in place of all path parameters, query parameters or headers have an error, so the result leaves them out.
 	 *
 	 * @param node the value of an alias in the nodes of a draft, which can be any JSON value
 	 * @return the values, each a text or a JSON value that holds texts; none for a node without a correct type
@@ -127,6 +127,26 @@ final class NodeRules {
 			case LOOP -> textAt(ITEMS, node);
 			case PARALLEL -> Stream.empty();
 		});
+	}
+
+	/**
+	 * @param nodePart a part of a node that {@link #partsWithReferences} gives
+	 * @param value    the part itself, or a value in it
+	 * @return {@code true} when the value is at the place of an expression: the condition of an IF, the items of a LOOP, and
+	 *         in the values of a request each value with the key of an expression
+	 */
+	static boolean isExpression(JsonPart nodePart, JsonPart value) {
+		return CONDITION.equals(nodePart.step()) || ITEMS.equals(nodePart.step())
+				|| ExpressionRules.EXPRESSION.equals(value.step());
+	}
+
+	/**
+	 * @param part the field of a request with its path parameters, its query parameters or its headers
+	 * @return {@code true} when the part is an object with a value for each name. An expression in its place has none: only
+	 *         a run would give its names.
+	 */
+	static boolean hasValuesByName(JsonPart part) {
+		return part.isObject() && !part.has(ExpressionRules.EXPRESSION);
 	}
 
 	/**
@@ -142,8 +162,18 @@ final class NodeRules {
 	}
 
 	private static Stream<JsonPart> requestValues(JsonPart request) {
-		return Stream.concat(Stream.of(PATH, QUERY, HEADER).map(request::at).filter(JsonPart::isObject),
+		return Stream.concat(Stream.of(PATH, QUERY, HEADER).map(request::at).filter(NodeRules::hasValuesByName),
 				Stream.of(request.at(BODY)));
+	}
+
+	/** An expression in place of the full object has only this error, and no rule examines what is in it. */
+	private static void examineValuesByName(JsonPart part, Findings errors) {
+		if (hasValuesByName(part)) {
+			DraftLimits.examine(part, errors);
+		}
+		else {
+			errors.add(part, CheckCode.EXPRESSION_NOT_PERMITTED);
+		}
 	}
 
 	private static FieldTable fieldsOf(NodeType type) {

@@ -415,6 +415,18 @@ class ExpressionPatternTest {
 		assertEquals(new Incorrect(ExpressionError.OUTSIDE_LIMITS, 12), readOnAThreadWithAStackOf(192 * 1024, text));
 	}
 
+	/** The expression has 2 backslashes for the 1 of the first pattern, and 1 for the quote of the second pattern. */
+	@Test
+	void containsLooksAtTheTextOfThePatternWhenThePatternHasEscapes() {
+		PreparedPattern reference = matchesOf("'a' matches '\\\\{#global.a}'").pattern();
+		PreparedPattern quote = matchesOf("'a' matches 'it\\'s {'").pattern();
+
+		assertAll(() -> assertTrue(reference.contains("{#"), "the pattern does not have the start of a reference"),
+				() -> assertTrue(quote.contains("it's"), "the pattern does not have the quote"),
+				() -> assertFalse(quote.contains("\\"), "the pattern still has the backslash of the escape"),
+				() -> assertFalse(quote.contains("{#"), "the pattern has the start of a reference"));
+	}
+
 	/** The library shows the pattern in its own text form and in the message of its exception. */
 	@Test
 	void readShowsNoPartOfThePatternInTheTextFormOfTheResult() {

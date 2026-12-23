@@ -2,21 +2,25 @@ package io.opencelium.core.workflow.rules;
 
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.core.tenant.json.StoredJson;
+import io.opencelium.execution.ocel.Expression;
 import io.opencelium.execution.ocel.ExpressionError;
 import io.opencelium.execution.ocel.ExpressionReader;
+import io.opencelium.execution.ocel.ExpressionResult.Correct;
 import io.opencelium.execution.ocel.ExpressionResult.Incorrect;
 import io.opencelium.execution.ocel.PatternBudget;
 
 /**
  * The rules of the expressions of the nodes: the condition of an IF, the items of a LOOP, and each expression in the
  * values of a request. {@link ExpressionReader} reads each of them, so a run reads an expression in the same way. An
- * incorrect expression has 1 error, with the position of its first incorrect character.
+ * incorrect expression has 1 error, with the position of its first incorrect character. A correct expression has a warning
+ * when a quoted text of it holds the start of a reference, because a run replaces no reference there.
  * <p>
  * In a request, an expression is an object with only the key {@value #EXPRESSION} and a text. Each other key that starts
  * with {@value #MARKER_START} is an error, so that a new marker never gets a second meaning in a stored workflow.
  * <p>
  * The patterns of an expression can need much time, and a workflow of a few MB has space for thousands of them. So the
- * patterns of a workflow have their limits together, and these rules read no more expressions above one of them.
+ * patterns of a workflow have their limits together, and these rules read no more expressions above one of them. For the
+ * same reason, they read each expression 1 time and give the {@link CorrectExpressions} to the other rules.
  */
 final class ExpressionRules {
 
@@ -31,17 +35,35 @@ final class ExpressionRules {
 	/** The patterns of the expressions that the rules have read. */
 	private final PatternBudget patterns = new PatternBudget();
 
+	private final CorrectExpressions correct = new CorrectExpressions();
+
 	private ExpressionRules(Findings errors) {
 		this.errors = errors;
 	}
 
-	/** @param draft the draft, a JSON object whose nodes can break each of their rules */
-	static void examine(JsonPart draft, Findings errors) {
+	/**
+	 * Reads each expression, also when no more error has space: the other rules and the warnings need the correct ones. The
+	 * time for all expressions depends only on their length and on the limits of the patterns.
+	 *
+	 * @param draft the draft, a JSON object whose nodes can break each of their rules
+	 * @return the correct expressions of the draft
+	 */
+	static CorrectExpressions examine(JsonPart draft, Findings errors) {
+		ExpressionRules rules = new ExpressionRules(errors);
 		JsonPart nodes = draft.at(WorkflowRules.NODES);
 		if (nodes.isObject()) {
-			ExpressionRules rules = new ExpressionRules(errors);
 			nodes.children().forEach(node -> NodeRules.typeOf(node).ifPresent(type -> rules.node(type, node)));
 		}
+		return rules.correct;
+	}
+
+	/**
+	 * Names each expression with the start of a reference in a quoted text. This is an operation of its own, because a
+	 * workflow can have more of these warnings than the result has space for.
+	 */
+	static void quotedReferences(CorrectExpressions expressions, Findings findings) {
+		expressions.withQuotedReference()
+			.forEach(expression -> findings.addWarning(expression, CheckCode.REFERENCE_IN_QUOTED_TEXT));
 	}
 
 	private void node(NodeType type, JsonPart node) {
@@ -84,11 +106,14 @@ final class ExpressionRules {
 		ValueRules.textType(part, errors).filter(StoredJson::keepsText).ifPresent(text -> language(part, text));
 	}
 
-	/** Reads the expression only when 1 more error has space and the patterns before it are inside their limits. */
+	/** Reads the expression only when the patterns before it are inside their limits. */
 	private void language(JsonPart part, String text) {
-		if (!errors.isFull() && !patterns.isExceeded()
-				&& ExpressionReader.read(text, patterns) instanceof Incorrect(ExpressionError error, int position)) {
-			errors.add(part, codeOf(error), position);
+		if (patterns.isExceeded()) {
+			return;
+		}
+		switch (ExpressionReader.read(text, patterns)) {
+			case Correct(Expression tree) -> correct.add(part, tree);
+			case Incorrect(ExpressionError error, int position) -> errors.add(part, codeOf(error), position);
 		}
 	}
 

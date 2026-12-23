@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,7 +48,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * name, the description, the username of the owner, the access level {@code admin}, the draft and the warnings. A
  * session JWT is sufficient for the owner, also without a role. The draft has the nodes, the order and the layout of
  * the save with each key and each value, also keys with a meaning for MongoDB, 100 levels and numbers with 34 digits.
- * A node that differs from the invoker of its connector stays as it is and gives no error and no warning.
+ * A node that differs from the invoker of its connector stays as it is and gives no error and no warning. A reference
+ * in a quoted text of an expression gives a warning at the make and at each read.
  * <p>
  * No workflow of the tests has an ACL entry. Each other OpenCelium user thus gets the status code 404 and
  * {@code workflow-not-found}, the same response as for a workflow key that no workflow has. A workflow of another tenant
@@ -234,6 +236,36 @@ class WorkflowReadIntegrationTest {
 			.asArray()
 			.containsExactly("content-type-mismatch");
 		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(WorkflowRequests.fieldsOf(make));
+	}
+
+	/** The node {@code request_2} is after the reader, so a reference outside the quoted text would be an error. */
+	@Test
+	void readGivesTheWarningOfTheMakeWhenAQuotedTextOfAnExpressionHoldsAReferenceToALaterNode() {
+		LoggedInUser owner = aMember();
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "body": { "note": { "$oc_expr": "'Ticket {#request_2.rs.body.$.id}'" } } } }
+				""");
+		nodes.put("request_2", REQUEST);
+		MvcTestResult make = WorkflowRequests.make(mvc, owner.sessionJwt(),
+				WorkflowFixture.withNodes(nodes).toString());
+		String key = WorkflowRequests.keyOf(make);
+
+		MvcTestResult read = WorkflowRequests.read(mvc, owner.sessionJwt(), key);
+
+		assertThat(read).hasStatusOk();
+		assertThat(read).bodyJson()
+			.extractingPath("$.warnings")
+			.asArray()
+			.singleElement(InstanceOfAssertFactories.map(String.class, Object.class))
+			.containsOnlyKeys("alias", "path", "code", "message")
+			.containsEntry("alias", "request_1")
+			.containsEntry("path", "/draft/nodes/request_1/request/body/note/$oc_expr")
+			.containsEntry("code", "reference-in-quoted-text")
+			.hasEntrySatisfying("message",
+					message -> assertThat((String) message).isNotBlank().doesNotContain("request_2"));
+		assertThat(WorkflowRequests.fieldsOf(read)).as("the read form").isEqualTo(WorkflowRequests.fieldsOf(make));
 	}
 
 	/**

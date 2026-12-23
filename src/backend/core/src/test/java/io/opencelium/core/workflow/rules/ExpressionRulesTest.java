@@ -5,7 +5,11 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -14,11 +18,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.execution.reference.ReferencePath;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,6 +47,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <p>
  * The error is the same for a new node and for a node without a change. The warnings of a stored workflow name no
  * incorrect expression.
+ * <p>
+ * A quoted text of an expression that holds <code>{#</code> is a text and no reference, so a correct expression with it
+ * gets the warning {@code reference-in-quoted-text}, at a save and at a read of the stored workflow. The warning has no
+ * position, and an expression has it 1 time.
  */
 class ExpressionRulesTest {
 
@@ -52,6 +63,8 @@ class ExpressionRulesTest {
 	private static final String INVALID_EXPRESSION = "invalid-expression";
 
 	private static final String OUTSIDE_LIMITS = "expression-outside-limits";
+
+	private static final String REFERENCE_IN_QUOTED_TEXT = "reference-in-quoted-text";
 
 	@ParameterizedTest(name = "{1} {0}")
 	@MethodSource("placesOfAnExpression")
@@ -311,6 +324,137 @@ class ExpressionRulesTest {
 		assertThat(read.warnings()).as("the warnings of the read").isEmpty();
 	}
 
+	@ParameterizedTest(name = "{1} {0}")
+	@MethodSource("placesOfAnExpression")
+	void examineAndWarningsOfGiveAWarningAtTheTextWhenEachPlaceOfAnExpressionHasAReferenceInAQuotedText(String path,
+			String alias, String node) {
+		WorkflowBody workflow = body(WorkflowFixture.withNode(alias, node.replace(TEXT, "'{#webhook.body.$.id}'")));
+
+		assertThat(warningsOfTheSaveAndTheRead(workflow))
+			.containsExactly(new Found(alias, "/draft/nodes/" + alias + path, REFERENCE_IN_QUOTED_TEXT, null));
+	}
+
+	/** The quoted text is in each kind of a part of an expression. The last 2 rows have 2 of them and 1 warning. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "'{#'", "'{##global.a}'", "'it\\'s {#global.a}'", "'{#global.a}' orElse 'a'",
+			"'a' orElse 'b' orElse '{#global.a}'", "!('{#global.a}' == 'a')", "'a' != '{#global.a}'",
+			"'a' !in ['a', ['{#global.a}']]", "lower(concat('a', '{#global.a}'))", "'{#global.a}' exists",
+			"'{#global.a}' !empty", "true && false && 'a' like '{#global.a}'", "false || true || '{#global.a}' == 'a'",
+			"'{#global.a}' matches 'a'", "'a' matches '{#global.a}'", "'{#global.a}' == '{#global.b}'",
+			"'{#webhook.body.$[\"' orElse {#webhook.body.$.id} orElse '{#global.a}'" })
+	void examineAndWarningsOfGiveOneWarningWhenAPartOfAnExpressionIsAQuotedTextWithAReference(String expression) {
+		WorkflowBody workflow = body(withExpressions(List.of(expression)));
+
+		assertThat(warningsOfTheSaveAndTheRead(workflow)).containsExactly(new Found("request_1",
+				"/draft/nodes/request_1/request/body/0/$oc_expr", REFERENCE_IN_QUOTED_TEXT, null));
+	}
+
+	/** A quote in a reference starts no quoted text, and the first text of the body is no expression. */
+	@Test
+	void examineAndWarningsOfGiveOnlyTheWarningOfTheQuotedTextWithAReferenceWhenOtherTextsLookLikeIt() {
+		ObjectNode workflow = withExpressions(List.of("{#webhook.body.$['a'].id} == 'a'", "'{ #global.a}' == '#{'",
+				"'{' orElse '#global.a}'", "{#global.a} orElse 'none'", "'{#global.a}' == 'a'"));
+		((ArrayNode) workflow.at("/draft/nodes/request_1/request/body")).insert(0, "'{#webhook.body.$.id}'");
+
+		assertThat(warningsOfTheSaveAndTheRead(body(workflow))).containsExactly(new Found("request_1",
+				"/draft/nodes/request_1/request/body/5/$oc_expr", REFERENCE_IN_QUOTED_TEXT, null));
+	}
+
+	/** A stored workflow can have an expression that an earlier check accepted. */
+	@Test
+	void examineAndWarningsOfGiveNoWarningAtTheIncorrectExpressionWhenAQuotedTextOfItHoldsAReference() {
+		WorkflowBody workflow = body(withExpressions(List.of("'{#global.a}' = 2", "'{#global.a}' == 2")));
+		Found warning = new Found("request_1", "/draft/nodes/request_1/request/body/1/$oc_expr",
+				REFERENCE_IN_QUOTED_TEXT, null);
+
+		CheckResult save = WorkflowRules.examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(workflow);
+
+		assertThat(found(save.errors())).as("the errors of the save").containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/0/$oc_expr", INVALID_EXPRESSION, 14));
+		assertThat(found(save.warnings())).as("the warnings of the save").containsExactly(warning);
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").containsExactly(warning);
+	}
+
+	/** Core does not examine an expression at a place that permits none. */
+	@Test
+	void examineAndWarningsOfGiveNoWarningWhenTheFullPathQueryAndHeaderAreExpressionsWithAReferenceInAQuotedText() {
+		WorkflowBody workflow = body(WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "request": { "path": EXPR, "query": EXPR, "header": EXPR } }
+				""".replace("EXPR", "{ \"$oc_expr\": \"'{#global.a}'\" }")));
+		String request = "/draft/nodes/request_1/request/";
+
+		CheckResult save = WorkflowRules.examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(workflow);
+
+		assertThat(found(save.errors())).as("the errors of the save").containsExactlyInAnyOrder(
+				new Found("request_1", request + "path", "expression-not-permitted", null),
+				new Found("request_1", request + "query", "expression-not-permitted", null),
+				new Found("request_1", request + "header", "expression-not-permitted", null));
+		assertThat(found(save.warnings())).as("the warnings of the save").isEmpty();
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").isEmpty();
+	}
+
+	/**
+	 * A result has 100 warnings or less. A node can have more expressions with this warning than that, and they must
+	 * not hide that the OpenCelium user cannot use the connector or a global variable.
+	 */
+	@Test
+	void examineAndWarningsOfKeepTheWarningOfTheConnectorAndTheVariableWhenMoreQuotedTextsThanTheLimitHoldAReference() {
+		ObjectNode workflow = WorkflowFixture.withNode("operation_1", """
+				{ "type": "operation", "connector": "6f1c2a", "method": "POST", "url": "{url}/tickets",
+				  "request": { "header": { "X-Team": "{#global.team}" }, "body": [] } }
+				""");
+		ArrayNode list = (ArrayNode) workflow.at("/draft/nodes/operation_1/request/body");
+		Collections.nCopies(200, "'{#webhook.body.$.id}'")
+			.forEach(expression -> list.addObject().put("$oc_expr", expression));
+		WorkflowBody stored = body(workflow);
+		Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> notUsable = pathsByName -> pathsByName
+			.keySet()
+			.stream()
+			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(false, false, false, Set.of())));
+
+		CheckResult save = WorkflowRules.examine(stored, nodesOf(stored), _ -> Set.of(), notUsable);
+		CheckResult read = WorkflowRules.warningsOf(stored, _ -> Set.of(), notUsable);
+
+		assertThat(found(save.errors())).as("the errors of the save").isEmpty();
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		String node = "/draft/nodes/operation_1";
+		for (CheckResult result : List.of(save, read)) {
+			assertThat(found(result.warnings())).as("the warnings of the save, and then of the read").hasSize(100)
+				.contains(new Found("operation_1", node + "/connector", "connector-not-usable", null),
+						new Found("operation_1", node + "/request/header/X-Team", "global-variable-not-usable", null))
+				.filteredOn(warning -> warning.code().equals(REFERENCE_IN_QUOTED_TEXT))
+				.hasSize(98);
+		}
+	}
+
+	/**
+	 * An earlier check without the limits of the patterns can have accepted the workflow. A read of it must not need
+	 * minutes, so it stops at the same expression as a save. The first 10 patterns are inside the limits.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("expensivePatterns")
+	@Timeout(value = 30, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+	void warningsOfStopsAtTheExpressionAboveTheLimitWhenAlmost5MegabytesOfExpressionsHaveExpensivePatterns(String form,
+			String pattern) {
+		String expression = "'{#a' matches '" + pattern + "'";
+		int expressions = 4_800_000 / ("{'$oc_expr':''}," + expression).getBytes(UTF_8).length;
+
+		CheckResult read = WorkflowRules
+			.warningsOf(body(withExpressions(Collections.nCopies(expressions, expression))));
+
+		assertThat(found(read.errors())).as("the errors").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings")
+			.containsExactlyElementsOf(IntStream.range(0, 10)
+				.mapToObj(i -> new Found("request_1", "/draft/nodes/request_1/request/body/" + i + "/$oc_expr",
+						REFERENCE_IN_QUOTED_TEXT, null))
+				.toList());
+	}
+
 	private static String ifWith(String condition) {
 		return "{ \"type\": \"if\", \"condition\": \"" + condition + "\" }";
 	}
@@ -341,6 +485,20 @@ class ExpressionRulesTest {
 		return found(WorkflowRules.examine(body(workflow)).errors());
 	}
 
+	/**
+	 * The warnings of a workflow without an error, which a save and a read give in the same way. An IF and a LOOP of
+	 * these workflows hold no node, so the result leaves out the warning of an empty block.
+	 */
+	private static List<Found> warningsOfTheSaveAndTheRead(WorkflowBody workflow) {
+		CheckResult save = WorkflowRules.examine(workflow);
+		CheckResult read = WorkflowRules.warningsOf(workflow);
+		assertThat(found(save.errors())).as("the errors of the save").isEmpty();
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read")
+			.containsExactlyInAnyOrderElementsOf(found(save.warnings()));
+		return found(save.warnings()).stream().filter(warning -> !warning.code().equals("block-empty")).toList();
+	}
+
 	private static WorkflowBody body(ObjectNode workflow) {
 		return WorkflowBody.parse(workflow.toString().getBytes(UTF_8)).orElseThrow();
 	}
@@ -358,7 +516,7 @@ class ExpressionRulesTest {
 			.toList();
 	}
 
-	/** An error with the text of its code, as a response gives it. */
+	/** An error or a warning with the text of its code, as a response gives it. */
 	private record Found(String alias, String path, String code, Integer position) {
 
 	}
