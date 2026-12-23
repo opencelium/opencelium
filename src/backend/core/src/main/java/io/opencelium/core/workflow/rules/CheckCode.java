@@ -114,6 +114,13 @@ public enum CheckCode {
 			+ " not exist, or the OpenCelium user does not have the access level execute on it. Capital letters and small"
 			+ " letters are different."),
 
+	/**
+	 * The workflow limit of a global variable that a reference names does not have the workflow. Only an OpenCelium user who
+	 * can use the global variable gets this code. A new workflow has no workflow key yet, so it is in no workflow limit.
+	 */
+	GLOBAL_VARIABLE_OUTSIDE_LIMIT("global-variable-outside-limit", "A reference in the text names a global variable that"
+			+ " only some workflows can use, and this workflow is not one of them. A new workflow is never one of them."),
+
 	/** The path of a reference finds nothing in the value of the global variable. */
 	GLOBAL_VARIABLE_PATH_EMPTY("global-variable-path-empty", "The path of a reference in the text finds nothing in the"
 			+ " value of the global variable."),
@@ -125,6 +132,15 @@ public enum CheckCode {
 	/** A header of a raw request names a secret global variable, and the secret cannot go to the address of the node. */
 	SECRET_ADDRESS_REFUSED("secret-address-refused", "A secret global variable is not permitted for the address of this"
 			+ " node."),
+
+	/** A reference reads the headers of the request of a node that has a secret global variable in a header. */
+	SECRET_READ_BY_REFERENCE("secret-read-by-reference", "A reference in the text reads the headers of the request of a"
+			+ " node that has a secret global variable in a header. No reference can read these headers."),
+
+	/** A header that carries a credential names a global variable that is not secret. */
+	CREDENTIAL_NOT_SECRET("credential-not-secret", "A reference in a header Authorization, Proxy-Authorization or"
+			+ " Cookie names a global variable that is not secret. Each OpenCelium user with access to that global variable"
+			+ " can read its value."),
 
 	/** An IF, a LOOP or a branch of a Parallel holds no node. */
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");

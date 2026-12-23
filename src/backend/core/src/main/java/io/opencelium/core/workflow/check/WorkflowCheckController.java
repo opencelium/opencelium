@@ -73,17 +73,21 @@ class WorkflowCheckController {
 					+ " of its fields, of the fields of its nodes, of the order of its nodes, of the requests and the"
 					+ " references of its nodes and of the limits of its draft. A node with a connector on which the"
 					+ " OpenCelium user does not have the access level execute is also an error. The same applies to a node"
-					+ " that names a global variable without that access level or an unknown global variable, and to a secret"
-					+ " global variable at a place or for an address that is not permitted. The response also gives a warning"
-					+ " for each if, each loop and each branch of a parallel without a node, and for a reference whose path"
-					+ " finds nothing in the value of its global variable. A workflow with errors also gets the status code"
-					+ " 200. Core saves nothing. The field key is optional. With the key of a stored workflow, core examines"
-					+ " the body as a change of that workflow and compares the nodes with it: a node without a change gives"
-					+ " only a warning for its connector and for its global variables. A node has a change when a field"
-					+ " other than its name differs. The value null is no key. Each other value that is not the"
-					+ " key of a workflow to which the OpenCelium user has access, also a value that is not a text, gets"
-					+ " 404. With the key of a workflow, a tenant admin that was deleted after its login gets the answer"
-					+ " to a request without a valid token.",
+					+ " that names a global variable without that access level or an unknown global variable, to a global"
+					+ " variable whose workflow limit does not have the workflow, and to a secret global variable at a place"
+					+ " or for an address that is not permitted. A reference that reads the headers of a request with a"
+					+ " secret global variable is an error too. Without the field key, no workflow limit has the workflow."
+					+ " The response also gives a warning for each if, each loop and each branch of a parallel without a"
+					+ " node, for a reference whose path finds nothing in the value of its global variable, and for a"
+					+ " header Authorization, Proxy-Authorization or Cookie with a global variable that is not secret. A"
+					+ " workflow with errors also gets the status code 200. Core saves nothing. The field key is optional."
+					+ " With the key of a stored workflow, core examines the body as a change of that workflow and compares"
+					+ " the nodes with it: a node without a change gives only a warning for its connector and for its"
+					+ " global variables, but an error for a reference to the headers of a request with a secret. A node"
+					+ " has a change when a field other than its name differs. The value null is no key."
+					+ " Each other value that is not the key of a workflow to which the OpenCelium user has access, also a"
+					+ " value that is not a text, gets 404. With the key of a workflow, a tenant admin that was deleted"
+					+ " after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

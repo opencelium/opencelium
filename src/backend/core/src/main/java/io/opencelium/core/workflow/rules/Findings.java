@@ -13,7 +13,9 @@ import java.util.function.Predicate;
  * A body can have a few long keys around many small errors, and each JSON Pointer repeats these keys. So the result
  * takes no more errors and warnings when their JSON Pointers have more than {@value #MAX_PATH_CHARACTERS} characters
  * together. Without this limit, a body of a few MB could give a response of 1 GB. The errors come first, because only
- * an error refuses a workflow: a warning never takes the space of an error.
+ * an error refuses a workflow: a warning never takes the space of an error. The collection itself has the same limit, 1
+ * time for the errors and 1 time for the warnings, and it builds no JSON Pointer after it. So the memory for a large
+ * body has a limit too.
  * <p>
  * Some rules depend on data that can change after a save, for example on an access level. They must not stop each later
  * save of a stored workflow, so {@link #addByChange} makes their finding a warning at a node without a change.
@@ -32,6 +34,8 @@ final class Findings {
 	private final List<Finding> warnings = new ArrayList<>();
 
 	private int pathCharactersOfTheErrors;
+
+	private int pathCharactersOfTheWarnings;
 
 	private final Predicate<JsonPart> unchanged;
 
@@ -61,11 +65,17 @@ final class Findings {
 		return errors.size() >= MAX_FINDINGS || pathCharactersOfTheErrors > MAX_PATH_CHARACTERS;
 	}
 
-	/** Adds a warning, which does not refuse the workflow. */
+	/**
+	 * Adds a warning, which does not refuse the workflow. After the limit of the warnings alone, the result has no space
+	 * for 1 more in any case, because it counts the errors too.
+	 */
 	void addWarning(JsonPart part, CheckCode code) {
-		if (warnings.size() < MAX_FINDINGS) {
-			warnings.add(findingOf(part, code));
+		if (warnings.size() >= MAX_FINDINGS || pathCharactersOfTheWarnings > MAX_PATH_CHARACTERS) {
+			return;
 		}
+		Finding warning = findingOf(part, code);
+		warnings.add(warning);
+		pathCharactersOfTheWarnings += warning.path().length();
 	}
 
 	/**
@@ -74,8 +84,7 @@ final class Findings {
 	 * @param part a part of a node
 	 */
 	void addByChange(JsonPart part, CheckCode code) {
-		JsonPart node = part.path().get(STEPS_OF_A_NODE - 1);
-		if (unchangedByAlias.computeIfAbsent(node.step(), _ -> unchanged.test(node))) {
+		if (isInUnchangedNode(part)) {
 			addWarning(part, code);
 		}
 		else {
@@ -83,8 +92,20 @@ final class Findings {
 		}
 	}
 
-	/** @return the errors and the warnings, each in the order in which the rules found them */
-	CheckResult toResult() {
+	/**
+	 * @param part a part of a node, or the node itself
+	 * @return {@code true} when the node has no change
+	 */
+	boolean isInUnchangedNode(JsonPart part) {
+		JsonPart node = part.path().get(STEPS_OF_A_NODE - 1);
+		return unchangedByAlias.computeIfAbsent(node.step(), _ -> unchanged.test(node));
+	}
+
+	/**
+	 * @param globalVariables the names of the global variables that the nodes name
+	 * @return the names, and the errors and the warnings, each in the order in which the rules found them
+	 */
+	CheckResult toResult(List<String> globalVariables) {
 		List<Finding> warningsWithSpace = new ArrayList<>();
 		int pathCharacters = pathCharactersOfTheErrors;
 		for (Finding warning : warnings) {
@@ -94,7 +115,7 @@ final class Findings {
 			warningsWithSpace.add(warning);
 			pathCharacters += warning.path().length();
 		}
-		return new CheckResult(errors, warningsWithSpace);
+		return new CheckResult(errors, warningsWithSpace, globalVariables);
 	}
 
 	private static Finding findingOf(JsonPart part, CheckCode code) {

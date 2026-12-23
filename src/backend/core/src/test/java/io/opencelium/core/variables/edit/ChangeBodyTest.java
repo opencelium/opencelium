@@ -115,10 +115,9 @@ class ChangeBodyTest {
 	}
 
 	static Stream<Arguments> otherFields() {
-		return Stream.of(arguments("a workflow limit", "workflows", List.of("4d1e90")),
-				arguments("a workflow limit that is null", "workflows", null),
-				arguments("a global variable key", "key", "9b3e07"), arguments("an owner", "owner", "bob"),
-				arguments("an access level", "access", "admin"), arguments("a misspelled field", "valeu", "Sales"),
+		return Stream.of(arguments("a global variable key", "key", "9b3e07"), arguments("an owner", "owner", "bob"),
+				arguments("an owner that is null", "owner", null), arguments("an access level", "access", "admin"),
+				arguments("a misspelled field", "valeu", "Sales"),
 				arguments("a name in upper case", "NAME", "firstTeam"));
 	}
 
@@ -175,15 +174,15 @@ class ChangeBodyTest {
 			.doesNotContain(description);
 	}
 
-	/** The read form of a global variable that is not secret. */
+	/** The read form of a global variable without a workflow limit that is not secret. */
 	private static GlobalVariableView aView(String key, String name, Object value, String description, String owner,
 			AccessLevel access, long revision) {
-		return new GlobalVariableView(key, name, value, description, false, null, owner, access, revision);
+		return new GlobalVariableView(key, name, value, description, null, false, null, owner, access, revision);
 	}
 
-	/** The examined fields of a global variable that is not secret. */
+	/** The examined fields of a global variable without a workflow limit that is not secret. */
 	private static Examined.Accepted accepted(String name, Object value, String description) {
-		return new Examined.Accepted(name, value, description, false, null);
+		return new Examined.Accepted(name, value, description, null, false, null);
 	}
 
 	private static Examined examine(Map<String, Object> fields) {

@@ -17,7 +17,10 @@ import org.apache.commons.logging.LogFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -26,7 +29,6 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
-import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -36,8 +38,12 @@ import io.opencelium.core.variables.shared.BodyReader;
 import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableError;
 import io.opencelium.core.variables.shared.GlobalVariableErrors;
+import io.opencelium.core.variables.shared.GlobalVariableInUse;
 import io.opencelium.core.variables.shared.GlobalVariableResponse;
+import io.opencelium.core.variables.shared.WorkflowLimitRules;
+import io.opencelium.core.variables.store.DeleteResult;
 import io.opencelium.core.variables.store.GlobalVariableService;
+import io.opencelium.core.variables.use.UsingWorkflows;
 
 /**
  * The endpoints of the change and of the delete of a global variable. Each makes 1 call of a service, which holds the
@@ -46,7 +52,12 @@ import io.opencelium.core.variables.store.GlobalVariableService;
  * <p>
  * An OpenCelium user without an access level on the global variable gets the same response as for a key that no global
  * variable has. An access level that is too low is a refusal of the access control, which the endpoints hand on, so
- * that the access-denied handler of the security chain answers it with the status code 403.
+ * that the access-denied handler of the security chain answers it with the status code 403. The security chain also
+ * answers a sender that was deleted after its login, when a request needs the workflows: without that answer, the
+ * response could name the workflows of each owner to a deleted tenant admin.
+ * <p>
+ * A delete and a change that make a reference of a workflow incorrect get the status code 409. The response names only
+ * the workflows that the OpenCelium user can read, and it counts the others.
  * <p>
  * An unexpected error of the change gets the error {@code change-failed}. The log line and the response name no value of
  * the body, because the text of an exception can hold one: the log line holds only the class of the exception. A
@@ -59,6 +70,9 @@ import io.opencelium.core.variables.store.GlobalVariableService;
 class GlobalVariableEditController {
 
 	private static final String KEY_PATH = ApiPath.PREFIX + "/global-variables/{key}";
+
+	private static final String IN_USE_TEXT = "The field workflows gives the workflow key and the name of each such workflow"
+			+ " that the OpenCelium user can read, and the field hidden gives the number of the others.";
 
 	private static final Log log = LogFactory.getLog(GlobalVariableEditController.class);
 
@@ -73,7 +87,8 @@ class GlobalVariableEditController {
 
 	/**
 	 * The status codes come in this order: 404 and 403 of the access, 428 and 412 of the revision number, 415, 413 and
-	 * 400 of the body, and then 409 of the name.
+	 * 400 of the body, 404 of a new workflow key, 409 of the workflows that use the global variable, and then 409 of the
+	 * name.
 	 *
 	 * @param ifMatch   the header {@code If-Match}; {@code null} for a request without it
 	 * @param mediaType the media type of the body; {@code null} for a request without it
@@ -83,14 +98,17 @@ class GlobalVariableEditController {
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change a global variable",
 			description = "Changes 1 field or more of a global variable. A field that the body does not have stays as it"
-					+ " is. A value of null is the new value, and a description of null removes the description. A secret"
-					+ " global variable keeps its secret when the body has no value, but a new address and a change of"
-					+ " secret must also give the value, also from the owner. With secret as false, the global variable"
-					+ " has no addresses any more. A change needs the access level edit on the global variable: as the"
+					+ " is. A value of null is the new value, a description of null removes the description, and workflows"
+					+ " as null removes the workflow limit. A secret global variable keeps its secret when the body has no"
+					+ " value, but a new address and a change of secret must also give the value, also from the owner."
+					+ " With secret as false, the global variable has no addresses any more. While a workflow has a"
+					+ " reference to the global variable, core refuses a new name, a change of secret and a new workflow"
+					+ " limit without that workflow. A change needs the access level edit on the global variable: as the"
 					+ " owner, through an ACL entry of edit or higher, or through the permission rule tenant admin. The"
 					+ " response is the read form of the changed global variable, with " + FieldRules.SECRET_MASK
 					+ " as the value of a secret one, and with the next revision number in the header ETag. A request"
-					+ " that breaks a rule keeps nothing.",
+					+ " that breaks a rule keeps nothing. When core examines the workflows for the change, a sender that"
+					+ " was deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change, 1 or more, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -114,10 +132,17 @@ class GlobalVariableEditController {
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below edit"
 			+ " on the global variable.")
 	@ApiResponse(responseCode = "404", description = "global-variable-not-found: no global variable has the key, or the"
-			+ " OpenCelium user has no access level on it.")
-	@ApiResponse(responseCode = "409", description = "global-variable-name-in-use: another global variable of the tenant"
-			+ " has the new name, also one that the OpenCelium user has no access to. The comparison is not"
-			+ " case-sensitive. The response names no owner. A change of only the case of the own name is permitted.")
+			+ " OpenCelium user has no access level on it. workflow-not-found: a new workflow key of the field workflows is"
+			+ " not the key of a workflow, or the OpenCelium user has no access to the workflow. The response does not name"
+			+ " the key. A workflow key that the workflow limit has already needs no access.")
+	@ApiResponse(responseCode = "409", description = "global-variable-in-use: a workflow has a reference to the global"
+			+ " variable, and the change gives a new name, also only with other capital letters, or it changes secret, or"
+			+ " it gives a new workflow limit without the workflow. The workflows of each owner count. " + IN_USE_TEXT
+			+ " global-variable-name-in-use: another global variable of the tenant has the new name, also one that the"
+			+ " OpenCelium user has no access to. The comparison is not case-sensitive. The response names no owner. A"
+			+ " change of only the case of the own name is permitted while no workflow uses the global variable.",
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, GlobalVariableInUse.class })))
 	@ApiResponse(responseCode = "412", description = "revision-mismatch: the header If-Match is not the revision number"
 			+ " of the global variable. Another write changed the global variable, or the header is wrong. Read the"
 			+ " global variable again.")
@@ -138,8 +163,8 @@ class GlobalVariableEditController {
 		try {
 			return responseOf(changes.change(principal, key, IfMatch.of(ifMatch), mediaType, body));
 		}
-		catch (ResourceAccessDeniedException refusal) {
-			throw refusal;
+		catch (AuthenticationException | AccessDeniedException refused) {
+			throw refused;
 		}
 		catch (RuntimeException failure) {
 			log.error("The change of a global variable failed with an exception of the class "
@@ -150,18 +175,26 @@ class GlobalVariableEditController {
 
 	@DeleteMapping(KEY_PATH)
 	@Operation(summary = "Delete a global variable",
-			description = "Deletes 1 global variable. It needs the access level delete on the global variable: as the"
+			description = "Deletes 1 global variable that no workflow uses. It needs the access level delete on it: as the"
 					+ " owner, through an ACL entry of delete or admin, or through the permission rule tenant admin. The"
-					+ " request has no header If-Match. After the delete, a new global variable can have the name.")
+					+ " request has no header If-Match. After the delete, a new global variable can have the name. A sender"
+					+ " that was deleted after its login gets the answer to a request without a valid token.")
 	@ApiResponse(responseCode = "204", description = "The global variable is deleted.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
 			+ " delete on the global variable.")
 	@ApiResponse(responseCode = "404", description = "global-variable-not-found: no global variable has the key, or the"
 			+ " OpenCelium user has no access level on it.")
+	@ApiResponse(responseCode = "409", description = "global-variable-in-use: a workflow has a reference to the global"
+			+ " variable, so core does not delete it. The workflows of each owner count. " + IN_USE_TEXT,
+			content = @Content(mediaType = ApiDocs.PROBLEM_JSON,
+					schema = @Schema(allOf = { ApiProblem.class, GlobalVariableInUse.class })))
 	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal,
 			@Parameter(description = "The global variable key.") @PathVariable String key) {
-		return variables.delete(principal, key) ? ResponseEntity.noContent().build()
-				: GlobalVariableError.NOT_FOUND.response();
+		return switch (variables.delete(principal, key)) {
+			case DeleteResult.Deleted _ -> ResponseEntity.noContent().build();
+			case DeleteResult.NotFound _ -> GlobalVariableError.NOT_FOUND.response();
+			case DeleteResult.InUse inUse -> inUse(inUse.workflows());
+		};
 	}
 
 	private static ResponseEntity<?> responseOf(ChangeResult result) {
@@ -169,8 +202,17 @@ class GlobalVariableEditController {
 			case ChangeResult.Changed changed -> GlobalVariableResponse.of(HttpStatus.OK, changed.variable());
 			case ChangeResult.Invalid invalid ->
 				GlobalVariableError.INVALID_FIELDS.responseWithErrors(invalid.errors());
+			case ChangeResult.InUse inUse -> inUse(inUse.workflows());
 			case ChangeResult.Refused refused -> refused.error().response();
 		};
+	}
+
+	private static ResponseEntity<ProblemDetail> inUse(UsingWorkflows using) {
+		List<GlobalVariableInUse.Entry> readable = using.readable()
+			.stream()
+			.map(workflow -> new GlobalVariableInUse.Entry(workflow.key(), workflow.name()))
+			.toList();
+		return GlobalVariableError.IN_USE.responseWithWorkflows(new GlobalVariableInUse(readable, using.hidden()));
 	}
 
 	/**
@@ -180,6 +222,7 @@ class GlobalVariableEditController {
 	 * @param name        the new name
 	 * @param value       the new value
 	 * @param description the new description
+	 * @param workflows   the workflow keys of the new workflow limit
 	 * @param secret      {@code true} to make the global variable secret
 	 * @param addresses   the new addresses of the secret
 	 */
@@ -199,6 +242,12 @@ class GlobalVariableEditController {
 			@Schema(description = "The new description: a text of " + FieldRules.DESCRIPTION_MAX_LENGTH
 					+ " characters or less without half of a surrogate pair, or null to remove it.")
 			String description,
+			@ArraySchema(minItems = 1, maxItems = WorkflowLimitRules.MAX_WORKFLOWS,
+					arraySchema = @Schema(description = "The new workflow limit: the keys of the only workflows that can"
+							+ " use the global variable after the change. The OpenCelium user must have access to each"
+							+ " workflow that the change adds. Null removes the workflow limit, and each workflow can then"
+							+ " use the global variable."))
+			List<String> workflows,
 			@Schema(description = "True for a secret global variable; false or null for one that is not secret. A"
 					+ " change to true makes the value and the addresses necessary, and a change to false or null makes"
 					+ " the value necessary.") Boolean secret,

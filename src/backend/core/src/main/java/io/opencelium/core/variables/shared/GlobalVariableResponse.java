@@ -16,6 +16,8 @@ import org.springframework.http.ResponseEntity;
  * @param name        the name
  * @param value       the value, a JSON value, or the mask for a secret global variable
  * @param description the description, or {@code null}
+ * @param workflows   the workflow keys of the workflow limit, or {@code null} when each workflow can use the global
+ *                    variable
  * @param secret      {@code true} for a secret global variable
  * @param addresses   the addresses of the secret, or {@code null} for a global variable that is not secret
  * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
@@ -30,6 +32,9 @@ public record GlobalVariableResponse(@Schema(description = "The global variable 
 				+ " value of a secret global variable is always " + FieldRules.SECRET_MASK + ".")
 		Object value,
 		@Schema(description = "The description, or null.") String description,
+		@Schema(description = "The workflow limit: the keys of the only workflows that can use the global variable. Null"
+				+ " when each workflow can use it. The key of a deleted workflow stays in the list.")
+		List<String> workflows,
 		@Schema(description = "True for a secret global variable: core keeps its value encrypted, and no response shows"
 				+ " it.") boolean secret,
 		@Schema(description = "The addresses that a request can send the secret to, each 1 time as scheme://host:port,"
@@ -51,13 +56,13 @@ public record GlobalVariableResponse(@Schema(description = "The global variable 
 		return ResponseEntity.status(status)
 			.eTag("\"" + variable.revision() + "\"")
 			.body(new GlobalVariableResponse(variable.key(), variable.name(), variable.value(), variable.description(),
-					variable.secret(), variable.addresses(), variable.owner(),
+					variable.workflows(), variable.secret(), variable.addresses(), variable.owner(),
 					variable.access().name().toLowerCase(Locale.ROOT)));
 	}
 
 	/**
-	 * Without the name, the value, the description, the addresses and the owner: Spring writes the body of a response to
-	 * the log.
+	 * Without the name, the value, the description, the workflow limit, the addresses and the owner: Spring writes the
+	 * body of a response to the log.
 	 */
 	@Override
 	public String toString() {

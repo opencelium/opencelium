@@ -25,13 +25,17 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
  *                    {@code null} for a global variable that is not secret, whose document has no such field
  * @param description the description, or {@code null}
+ * @param workflows   the workflow limit: the keys of the only workflows that can use the global variable, also the key of
+ *                    a workflow that was deleted later; {@code null} when each workflow can use it, whose document has no
+ *                    such field
  * @param acl         the ACL entries; none while only the owner has access
  * @param revision    the revision number: 1 at the make, and 1 more after each change
  */
 @Document(GlobalVariableDocument.COLLECTION)
 record GlobalVariableDocument(@Id String id, String tenantId, String owner, String name, String nameKey,
 		@ValueConverter(StoredValueForm.class) Object value, String secretId, List<String> addresses,
-		String description, List<org.bson.Document> acl, long revision) implements TenantDocument {
+		String description, List<String> workflows, List<org.bson.Document> acl, long revision)
+		implements TenantDocument {
 
 	static final String COLLECTION = "global_variables";
 
@@ -49,10 +53,13 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 
 	static final String DESCRIPTION = "description";
 
+	static final String WORKFLOWS = "workflows";
+
 	static final String REVISION = "revision";
 
 	GlobalVariableDocument {
 		addresses = addresses == null ? null : List.copyOf(addresses);
+		workflows = workflows == null ? null : List.copyOf(workflows);
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
 
@@ -70,8 +77,8 @@ record GlobalVariableDocument(@Id String id, String tenantId, String owner, Stri
 	}
 
 	/**
-	 * Without the name, the value, the secret ID, the addresses, the description and the ACL entries: a log line can show
-	 * the text of a record.
+	 * Without the name, the value, the secret ID, the addresses, the description, the workflow limit and the ACL entries:
+	 * a log line can show the text of a record.
 	 */
 	@Override
 	public String toString() {

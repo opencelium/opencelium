@@ -10,6 +10,7 @@ import io.opencelium.core.variables.shared.FieldError;
 import io.opencelium.core.variables.shared.FieldProblem;
 import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
+import io.opencelium.core.variables.shared.WorkflowLimitRules;
 
 /**
  * The examined fields of the body of a make. A field that breaks a rule is in {@code errors}, so that 1 response names
@@ -21,12 +22,14 @@ import io.opencelium.core.variables.shared.GlobalVariableBody;
  * @param value       the value, a JSON value; {@code null} for a JSON {@code null}. For a secret global variable, the
  *                    text of the new secret
  * @param description the description; {@code null} when the body gives none
+ * @param workflows   the workflow keys of the workflow limit, not examined for the access of the owner; {@code null} when
+ *                    each workflow can use the global variable
  * @param secret      {@code true} for a secret global variable
  * @param addresses   the addresses that a request can send the secret to, each as {@code scheme://host:port};
  *                    {@code null} for a global variable that is not secret
  */
-record MakeFields(List<FieldError> errors, String name, Object value, String description, boolean secret,
-		List<String> addresses) {
+record MakeFields(List<FieldError> errors, String name, Object value, String description, List<String> workflows,
+		boolean secret, List<String> addresses) {
 
 	MakeFields {
 		errors = List.copyOf(errors);
@@ -50,11 +53,12 @@ record MakeFields(List<FieldError> errors, String name, Object value, String des
 			errors.add(new FieldError(FieldRules.VALUE, FieldProblem.MISSING_FIELD));
 		}
 		String description = FieldRules.description(fields.get(FieldRules.DESCRIPTION), errors);
+		List<String> workflows = WorkflowLimitRules.workflows(fields.get(FieldRules.WORKFLOWS), errors);
 		List<String> addresses = secret
 			.map(isSecret -> AddressRules.addresses(fields.get(FieldRules.ADDRESSES), isSecret, errors))
 			.orElse(null);
 		FieldRules.unknownFields(fields.keySet(), errors);
-		return new MakeFields(errors, name, value, description, secret.orElse(false), addresses);
+		return new MakeFields(errors, name, value, description, workflows, secret.orElse(false), addresses);
 	}
 
 	/** Only the number of errors: a log line can show the text of a record. */
