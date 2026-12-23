@@ -17,7 +17,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Log in as an admin and read `GET /api/settings`; expect the group `runs` with 20, 5 and 1000. 2. Change `max-response-size-mb` to 50; expect 200. 3. Restart core and read again; expect 50. 4. Change it to 101; expect 400. 5. Change it to `null`; expect 20.
 - **Size:** approximately 80 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): give the values of a response
 - **Criteria:** EXD-01, EXD-06 (nodes outside a LOOP), EXD-07 (the limits of 1 evaluation)

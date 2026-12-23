@@ -1,0 +1,158 @@
+package io.opencelium.core.dispatch;
+
+import java.nio.file.Path;
+
+import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import io.opencelium.core.settings.SettingReader;
+import io.opencelium.core.testsupport.LocalMongo;
+import io.opencelium.core.testsupport.LoginRequests;
+import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.SettingsRequests;
+
+import static io.opencelium.core.testsupport.SettingsRequests.changeBody;
+import static io.opencelium.core.testsupport.SettingsRequests.valuePath;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * An installation admin reads and changes the 3 limits of the execution data of a run through the settings API. Each
+ * limit is a whole number:
+ * <ul>
+ * <li>{@code runs.max-response-size-mb}, the largest body that a path reads: 1 to 100, with the default 20.</li>
+ * <li>{@code runs.max-path-seconds}, the time of the evaluations of 1 answer: 1 to 60, with the default 5.</li>
+ * <li>{@code runs.max-path-memory-mb}, the memory for the evaluation of 1 path: 128 to 10000, with the default
+ * 1000.</li>
+ * </ul>
+ * A value outside its bounds changes nothing, and the value {@code null} resets a limit to its default. Each limit is a
+ * setting of the installation: core keeps it in the installation settings, and a feature reads it without a current
+ * tenant.
+ */
+@MongoIntegrationTest
+@AutoConfigureMockMvc
+class RunLimitSettingsIntegrationTest {
+
+	private static final String INSTALLATION_SETTINGS = "settings";
+
+	private static final String TENANT_SETTINGS = "tenant_settings";
+
+	@TempDir
+	static Path dataDir;
+
+	@DynamicPropertySource
+	static void properties(DynamicPropertyRegistry registry) {
+		LocalMongo.register(registry, RunLimitSettingsIntegrationTest.class, () -> dataDir);
+	}
+
+	@Autowired
+	MockMvcTester mvc;
+
+	@Autowired
+	MongoTemplate mongo;
+
+	@Autowired
+	SettingReader settings;
+
+	@BeforeEach
+	void removeTheSettingsOfAnotherTest() {
+		mongo.getCollection(INSTALLATION_SETTINGS).deleteMany(new Document());
+		mongo.getCollection(TENANT_SETTINGS).deleteMany(new Document());
+	}
+
+	@ParameterizedTest(name = "{0} is {1}")
+	@CsvSource({ "runs.max-response-size-mb, 20", "runs.max-path-seconds, 5", "runs.max-path-memory-mb, 1000" })
+	void getGivesTheDefaultOfTheLimitWhenTheDatabaseHasNoValue(String key, int defaultValue) {
+		MvcTestResult read = SettingsRequests.read(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc));
+
+		assertThat(read).hasStatusOk();
+		assertThat(read).bodyJson().extractingPath(valuePath(key)).isEqualTo(defaultValue);
+	}
+
+	@ParameterizedTest(name = "{0} to {1}")
+	@CsvSource({ "runs.max-response-size-mb, 1", "runs.max-response-size-mb, 100", "runs.max-path-seconds, 1",
+			"runs.max-path-seconds, 60", "runs.max-path-memory-mb, 128", "runs.max-path-memory-mb, 10000" })
+	void patchGivesTheNewLimitWhenTheValueIsTheLowestOrTheHighestValidValue(String key, int value) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+
+		MvcTestResult change = SettingsRequests.change(mvc, admin, changeBody(key, String.valueOf(value)));
+
+		assertThat(change).hasStatusOk();
+		assertThat(change).bodyJson().extractingPath(valuePath(key)).isEqualTo(value);
+		MvcTestResult read = SettingsRequests.read(mvc, admin);
+		assertThat(read).bodyJson().extractingPath(valuePath(key)).isEqualTo(value);
+	}
+
+	@ParameterizedTest(name = "{0} to {1}")
+	@CsvSource({ "runs.max-response-size-mb, 0", "runs.max-response-size-mb, 101", "runs.max-path-seconds, 0",
+			"runs.max-path-seconds, 61", "runs.max-path-memory-mb, 127", "runs.max-path-memory-mb, 10001" })
+	void patchGivesInvalidSettingsAndChangesNothingWhenTheValueIsOutsideTheBoundsOfTheLimit(String key, int value) {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				changeBody(key, String.valueOf(value)));
+
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-settings");
+		assertThat(change).bodyJson().extractingPath("$.errors").asArray().hasSize(1);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].key").isEqualTo(key);
+		assertThat(change).bodyJson().extractingPath("$.errors[0].problem").isEqualTo("invalid-value");
+		assertThat(mongo.getCollection(INSTALLATION_SETTINGS).countDocuments()).isZero();
+	}
+
+	@ParameterizedTest(name = "{0} from {1} to {2}")
+	@CsvSource({ "runs.max-response-size-mb, 50, 20", "runs.max-path-seconds, 30, 5",
+			"runs.max-path-memory-mb, 512, 1000" })
+	void patchGivesTheDefaultOfTheLimitWhenTheValueIsNull(String key, int changed, int defaultValue) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(SettingsRequests.change(mvc, admin, changeBody(key, String.valueOf(changed))))
+			.as("the change before the reset").hasStatusOk();
+
+		MvcTestResult reset = SettingsRequests.change(mvc, admin, changeBody(key, "null"));
+
+		assertThat(reset).hasStatusOk();
+		assertThat(reset).bodyJson().extractingPath(valuePath(key)).isEqualTo(defaultValue);
+		MvcTestResult read = SettingsRequests.read(mvc, admin);
+		assertThat(read).bodyJson().extractingPath(valuePath(key)).isEqualTo(defaultValue);
+	}
+
+	@ParameterizedTest(name = "{0} to {2}")
+	@CsvSource({ "runs.max-response-size-mb, max-response-size-mb, 50", "runs.max-path-seconds, max-path-seconds, 30",
+			"runs.max-path-memory-mb, max-path-memory-mb, 512" })
+	void patchKeepsTheLimitInTheInstallationSettingsWhenAnInstallationAdminChangesIt(String key, String name,
+			int value) {
+		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
+				changeBody(key, String.valueOf(value)));
+
+		assertThat(change).hasStatusOk();
+		Document installation = mongo.getCollection(INSTALLATION_SETTINGS).find(new Document("_id", "installation"))
+			.first();
+		assertThat(installation).as("the document of the installation settings").isNotNull();
+		assertThat(installation.get("runs")).isEqualTo(new Document(name, value));
+		assertThat(mongo.getCollection(TENANT_SETTINGS).countDocuments()).as("the documents of the tenant settings")
+			.isZero();
+	}
+
+	/** The test itself has no current tenant, so the read of a tenant setting would fail here. */
+	@ParameterizedTest(name = "{0} from {1} to {2}")
+	@CsvSource({ "runs.max-response-size-mb, 20, 50", "runs.max-path-seconds, 5, 30",
+			"runs.max-path-memory-mb, 1000, 512" })
+	void integerGivesTheChangedLimitWithoutACurrentTenantWhenAnInstallationAdminChangedIt(String key,
+			int defaultValue, int changed) {
+		String admin = LoginRequests.sessionJwtOfTheDefaultAdmin(mvc);
+		assertThat(settings.integer(key)).as("the limit before the change").isEqualTo(defaultValue);
+
+		assertThat(SettingsRequests.change(mvc, admin, changeBody(key, String.valueOf(changed))))
+			.as("the change of the limit").hasStatusOk();
+
+		assertThat(settings.integer(key)).as("the limit after the change").isEqualTo(changed);
+	}
+
+}

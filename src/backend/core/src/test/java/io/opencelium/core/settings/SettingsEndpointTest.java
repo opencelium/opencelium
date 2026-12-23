@@ -124,10 +124,12 @@ class SettingsEndpointTest {
 
 		assertThat(read).hasStatusOk();
 		assertThat(read).bodyJson().extractingPath("$").asMap().containsKeys("broker", "invokers", "ldap", "oidc",
-				"totp");
+				"runs", "totp");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("host", "password", "port",
 				"username", "virtual-host");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
+		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("max-path-memory-mb",
+				"max-path-seconds", "max-response-size-mb");
 		assertThat(read).bodyText().doesNotContain("broker.");
 	}
 
