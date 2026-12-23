@@ -98,16 +98,16 @@ A `$oc_expr` object is the value of 1 path parameter, query parameter or header,
 | Digits of a number without exponent | 34 |
 | Digits of an exponent | 4 |
 | Characters of a pattern | 1,000 |
-| All pattern characters of a draft | 10,000 |
+| Pattern characters of a draft | 10,000 |
 | Their size | 50,000 |
 
-The size counts characters, classes and signs `|*+?`, with repetitions written out: 8 for `a{2,5}` (`aaa?a?a?`). A group counts 2, a `\p` class adds 50. Above the last 2 limits, core examines no more expressions.
+The size counts characters, classes and signs `|*+?`, with repetitions written out: 8 for `a{2,5}` (`aaa?a?a?`). A group counts 2. A `\p` class adds 50, and each 100 characters of a range 1, both 1 time. Above the last 2 limits, core examines no more expressions.
 
-For each expression, core gives 1 of the errors 1 to 4. If it has none, core gives error 6 for the first incorrect placeholder. Each has the form of the workflows spec and a `position`:
+For each expression, core gives 1 of the errors 1 to 4, or else error 6 for the first incorrect placeholder. Each has the form of the workflows spec and a `position`:
 
-- It is the index of the first incorrect character, from 0. It and the limits count characters as JavaScript does.
-- For a missing end, it is the length of the text.
-- For error 2, 3, 4 or 6, it is the start of that part.
+- The index of the first incorrect character, from 0. It and the limits count characters as JavaScript does.
+- For a missing end: the text length.
+- For error 2, 3, 4 or 6: the start of that part.
 - The message holds no part of the text.
 
 For a node with a connector, core gives error 6 and warning 2 only with `execute` on it.

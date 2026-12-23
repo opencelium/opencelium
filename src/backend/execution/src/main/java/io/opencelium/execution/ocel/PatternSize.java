@@ -18,6 +18,10 @@ import java.util.regex.Pattern;
  * A Unicode class such as {@code \pL} adds {@value #UNICODE_CLASS_PARTS} parts 1 time. The library makes a table with
  * hundreds of ranges for it, and all repetitions of the class share this table.
  * <p>
+ * A range of a character class adds 1 part for each {@value #CHARACTERS_OF_A_RANGE_PART} characters in it, also 1 time.
+ * After {@code (?i)}, the library goes through each character of a range, so a range of a few characters of text can need
+ * as much time as thousands of parts. A range counts without {@code (?i)} too, which keeps the rule simple.
+ * <p>
  * The library writes out each repetition, so a size that is too low lets an expensive pattern pass. Thus the counter
  * finds the parts of a pattern exactly as the library does. Braces in a character class or in a text between {@code \Q}
  * and {@code \E} are no repetition. A repetition after a change of the flags, for example after {@code (?i)}, or after an
@@ -33,6 +37,9 @@ final class PatternSize {
 
 	/** The parts that the table of a Unicode class adds: it needs about as much memory as 50 characters written out. */
 	private static final int UNICODE_CLASS_PARTS = 50;
+
+	/** A smaller range, for example {@code a-z}, adds nothing. */
+	private static final int CHARACTERS_OF_A_RANGE_PART = 100;
 
 	/** Each larger size becomes this one, which is above each limit. The product of 2 counts is in the range of a long. */
 	private static final long MAX_COUNT = 1_000_000;
@@ -61,10 +68,10 @@ final class PatternSize {
 	/**
 	 * A part of a character class: a named class such as {@code [:alpha:]}, a class as an escape, a range or 1 character.
 	 * Only a character can start a range. An opening bracket at the end of a range is a character, also when a colon is
-	 * after it.
+	 * after it. The 2 groups are the first and the last character of a range.
 	 */
 	private static final Pattern PART_OF_A_CLASS = Pattern.compile(
-			"\\[:.*?:]|" + CLASS_ESCAPE + "|" + CHARACTER + "(?:-(?!])" + CHARACTER + ")?", Pattern.DOTALL);
+			"\\[:.*?:]|" + CLASS_ESCAPE + "|(" + CHARACTER + ")(?:-(?!])(" + CHARACTER + "))?", Pattern.DOTALL);
 
 	private static final Pattern UNICODE_CLASS = Pattern.compile("\\\\[pP]");
 
@@ -87,6 +94,9 @@ final class PatternSize {
 	private long inTheLastPart;
 
 	private long unicodeClasses;
+
+	/** The parts that the ranges of all character classes add. */
+	private long partsOfRanges;
 
 	private PatternSize(String pattern) {
 		this.pattern = pattern;
@@ -115,7 +125,7 @@ final class PatternSize {
 		while (!beforeTheOpenGroups.isEmpty()) {
 			endOfGroup();
 		}
-		return Math.min(inTheGroup() + unicodeClasses * UNICODE_CLASS_PARTS, MAX_COUNT);
+		return Math.min(inTheGroup() + unicodeClasses * UNICODE_CLASS_PARTS + partsOfRanges, MAX_COUNT);
 	}
 
 	/** Without a number, the library writes out the part before the sign 1 time, together with the sign. */
@@ -193,10 +203,52 @@ final class PatternSize {
 		}
 		do {
 			countAUnicodeClass();
-			position = endOf(PART_OF_A_CLASS);
+			partOfAClass();
 		}
 		while (hasMore() && !isAt(']'));
 		partUpTo(position + 1);
+	}
+
+	private void partOfAClass() {
+		Matcher part = matcherOf(PART_OF_A_CLASS);
+		if (!part.lookingAt()) {
+			return;
+		}
+		if (part.group(2) != null) {
+			int characters = codePointOf(part.group(2)) - codePointOf(part.group(1)) + 1;
+			partsOfRanges += Math.max(characters, 0) / CHARACTERS_OF_A_RANGE_PART;
+		}
+		position = part.end();
+	}
+
+	/** @param character 1 character, or its escape */
+	private static int codePointOf(String character) {
+		if (character.length() == 1 || character.charAt(0) != '\\') {
+			return character.codePointAt(0);
+		}
+		return switch (character.charAt(1)) {
+			case 'a' -> 0x07;
+			case 't' -> '\t';
+			case 'n' -> '\n';
+			case 'v' -> 0x0B;
+			case 'f' -> '\f';
+			case 'r' -> '\r';
+			case 'x' -> valueOf(character, 16);
+			case '0', '1', '2', '3', '4', '5', '6', '7' -> valueOf(character, 8);
+			default -> character.codePointAt(1);
+		};
+	}
+
+	/** @return the number that the digits of the escape make, and the largest code point for each larger number */
+	private static int valueOf(String escape, int radix) {
+		int value = 0;
+		for (int index = 1; index < escape.length(); index++) {
+			int digit = Character.digit(escape.charAt(index), radix);
+			if (digit >= 0) {
+				value = Math.min(value * radix + digit, Character.MAX_CODE_POINT);
+			}
+		}
+		return value;
 	}
 
 	/** Ends the last part and reads the next one, which has the size 1. */

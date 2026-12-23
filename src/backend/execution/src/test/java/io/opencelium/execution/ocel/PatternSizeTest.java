@@ -13,7 +13,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * The size of a pattern is the number of its parts after the RE2 library wrote out each repetition. A character, a
  * character class and each of the signs {@code | * + ?} is 1 part, and a group is 2 parts. Each Unicode class such as
- * {@code \pL} adds 50 parts 1 time, because its table of characters is large and all repetitions share it.
+ * {@code \pL} adds 50 parts 1 time, because its table of characters is large and all repetitions share it. Each range of
+ * a character class adds 1 part for each 100 characters in it, also 1 time: after {@code (?i)}, the library goes through
+ * each character of a range.
  * <p>
  * The count must find each repetition that the library writes out, because a count that is too low lets an expensive
  * pattern pass the limit. The library accepts each pattern here, and a count that reads some of them in a simpler way
@@ -81,6 +83,41 @@ class PatternSizeTest {
 		assertEquals(size, sizeOfACorrect(pattern));
 	}
 
+	/** The ends of a range can be characters or escapes. A repetition of the class does not change what its ranges add. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			[\\x{100}-\\x{162}]                   ; 1
+			[\\x{100}-\\x{163}]                   ; 2
+			[^\\x{100}-\\x{163}]                  ; 2
+			[\\x{100}-\\x{0000000000163}]         ; 2
+			[\\x00-\\x7F]                         ; 2
+			[\\000-\\377]                         ; 3
+			[!-\uD83D\uDE00]                      ; 1285
+			[\\!-\\\uD83D\uDE00]                  ; 1285
+			[b-\\x{FFFF}B-\\x{FFFF}]              ; 1309
+			[\\x{4E00}-\\x{9FFF}]{30}             ; 239
+			[\\x{0}-\\x{10FFFF}]                  ; 11142
+			(?i)[b-\\x{FFFF}]                     ; 655
+			[\\n-~]                               ; 2
+			[\\a-j]                               ; 2
+			[\\t-l]                               ; 2
+			[\\v-n]                               ; 2
+			[\\f-o]                               ; 2
+			[\\r-p]                               ; 2
+			[\\x00-\\t]                           ; 1
+			""")
+	void ofAdds1ForEach100CharactersOfARangeWhenAClassHasALargeRange(String pattern, long size) {
+		assertEquals(size, sizeOfACorrect(pattern));
+	}
+
+	/** The hyphen in the last 2 classes makes no range. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "[A-Za-z0-9._%+-]", "[\u00C0-\u00FF]", "[\u0410-\u042F\u0430-\u044F\u0401\u0451]", "[ -~]",
+			"[!\\-\uFFFF]", "[!\uFFFF-]" })
+	void ofAddsNothingWhenAClassHasOnlyUsualRangesOrNoRange(String pattern) {
+		assertEquals(1, sizeOfACorrect(pattern));
+	}
+
 	/** A change of the flags and an empty quoted text are no part, so the next repetition is around the one before it. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
@@ -102,9 +139,16 @@ class PatternSizeTest {
 	 */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "[!-[:]{30}", "[\\d--[:]{30}", "[!-\\x21--[:]{30}", "[!-\\x{21}--[:]{30}",
-			"[!-\\041--[:]{30}", "[!-\uD83D\uDE00--[:]{30}", "[!-\\\uD83D\uDE00--[:]{30}" })
+			"[!-\\041--[:]{30}" })
 	void ofCountsTheRepetitionOfAClassWhenARangeEndsWithAnOpeningBracket(String pattern) {
 		assertEquals(30, sizeOfACorrect(pattern));
+	}
+
+	/** The range from the exclamation mark to the emoji has 128,480 characters. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "[!-\uD83D\uDE00--[:]{30}", "[!-\\\uD83D\uDE00--[:]{30}" })
+	void ofCountsTheRepetitionOfAClassWhenARangeIsAfterALargeRange(String pattern) {
+		assertEquals(1_314, sizeOfACorrect(pattern));
 	}
 
 	/** Each of these classes also has the table of a Unicode class. */
@@ -130,6 +174,7 @@ class PatternSizeTest {
 			[^]{9}]{30}              ; 30
 			[]-a{9}]{30}             ; 30
 			\\Qa{9}\\E{30}           ; 33
+			\\Q[!-\\x{FFFF}]\\E      ; 12
 			""")
 	void ofCountsBracesAsCharactersWhenTheyAreNoRepetition(String pattern, long size) {
 		assertEquals(size, sizeOfACorrect(pattern));

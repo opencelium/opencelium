@@ -308,13 +308,15 @@ class ExpressionRulesTest {
 	}
 
 	/**
-	 * 10 of the first pattern have a size of 49,200, 10 of the second one have a size of 49,980, and 10 of the last one
-	 * have 9,990 characters.
+	 * 10 of the first pattern have a size of 49,200, 10 of the second one have a size of 49,980, 10 of the third one have a
+	 * size of 45,790, and 10 of the last one have a size of 49,660 and 9,990 characters.
 	 */
 	static Stream<Arguments> expensivePatterns() {
 		return Stream.of(arguments("a long group with a repetition", "(" + "a".repeat(490) + "){10}"),
 				arguments("Unicode classes without a repetition", "\\\\pL".repeat(98)),
-				arguments("ranges without a repetition", "(?i)[" + "b-\uFFFF".repeat(331) + "]"));
+				arguments("large ranges without a repetition", "(?i)[" + "b-\uFFFF".repeat(7) + "]"),
+				arguments("many ranges of letters that have a large and a small form",
+						"(?i)[" + "A-\u067F".repeat(331) + "]"));
 	}
 
 	/** A stored workflow can have an expression that an earlier check accepted. */
