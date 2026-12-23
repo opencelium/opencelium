@@ -134,10 +134,11 @@ class WorkflowMakeIntegrationTest {
 		assertThat(make).hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(make.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly("\"1\"");
 		assertThat(WorkflowRequests.fieldsOf(make))
-			.containsOnlyKeys("key", "name", "description", "owner", "draft", "warnings")
+			.containsOnlyKeys("key", "name", "description", "owner", "access", "draft", "warnings")
 			.containsEntry("name", "Sync tickets to CMDB")
 			.containsEntry("description", "Makes a CI for each open ticket.")
 			.containsEntry("owner", LoginRequests.usernameOf(mongo, sender))
+			.containsEntry("access", "admin")
 			.containsEntry("draft", WorkflowRequests.fieldsOf(workflow).get("draft"))
 			.containsEntry("warnings", List.of());
 		Document stored = mongo.getCollection(WORKFLOWS).find(new Document("_id", key)).first();

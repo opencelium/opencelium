@@ -32,18 +32,20 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.StepBeforeTheBody;
 import io.opencelium.core.testsupport.UserRequests;
+import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.InvokerFiles;
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * An ACL entry stays after the session JWT of its sender expires, so the rule "tenant admin" reads the sender from the
- * database for the read and the change of the ACL entries of an invoker and of a connector. A deleted sender gets the
- * status code 401, the header {@code WWW-Authenticate} and no body, as for a request without a valid token, also for a
- * key that no resource has. A locked admin and an OpenCelium user who lost the role {@code ADMIN} after the login have
- * only the access level of the owner and the ACL entries: without one the resource does not exist for them, a lower
- * access level gives {@code access-denied}, and the owner still shares its own resource. A refused change changes no ACL
- * entry. The answer is the same when the sender loses its access while the body of the change arrives.
+ * database for the read and the change of the ACL entries of an invoker, a connector and a workflow. A deleted sender
+ * gets the status code 401, the header {@code WWW-Authenticate} and no body, as for a request without a valid token,
+ * also for a key that no resource has. A locked admin and an OpenCelium user who lost the role {@code ADMIN} after the
+ * login have only the access level of the owner and the ACL entries: without one the resource does not exist for them,
+ * a lower access level gives {@code access-denied}, and the owner still shares its own resource. A refused change
+ * changes no ACL entry. The answer is the same when the sender loses its access while the body of the change arrives.
  * <p>
  * Each case logs in its own admin and its own owner of a resource. Then the default admin deletes, locks or changes the
  * admin of the case through the endpoints of the OpenCelium users.
@@ -240,6 +242,10 @@ class AccessEntriesStoredSenderIntegrationTest {
 	}
 
 	private Resource aResourceOf(LoggedInUser owner, Kind kind) {
+		if (kind == Kind.WORKFLOW) {
+			return new Resource(kind, owner, WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
+					WorkflowFixture.withRequestBody("\"No reference\""))));
+		}
 		String invokerKey = InvokerChanges.upload(mvc, owner, "connector-desk.xml", InvokerFiles.connectorExample());
 		if (kind == Kind.INVOKER) {
 			return new Resource(kind, owner, invokerKey);
@@ -339,6 +345,20 @@ class AccessEntriesStoredSenderIntegrationTest {
 			@Override
 			MvcTestResult readAccess(MockMvcTester mvc, LoggedInUser sender, String key) {
 				return ConnectorRequests.readAccess(mvc, sender.sessionJwt(), key);
+			}
+
+		},
+
+		WORKFLOW("workflow-not-found") {
+
+			@Override
+			MvcTestResult share(MockMvcTester mvc, LoggedInUser sender, String key, String body) {
+				return WorkflowRequests.share(mvc, sender.sessionJwt(), key, body);
+			}
+
+			@Override
+			MvcTestResult readAccess(MockMvcTester mvc, LoggedInUser sender, String key) {
+				return WorkflowRequests.readAccess(mvc, sender.sessionJwt(), key);
 			}
 
 		};

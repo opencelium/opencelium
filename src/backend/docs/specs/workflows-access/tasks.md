@@ -19,4 +19,4 @@ Task 1 changes the same rules as the tasks of workflows-expressions. Do not do 2
 - **Hand test:** 1. As the owner, share a workflow with `view`; expect 200 and the ACL entry. 2. As the other OpenCelium user, list the workflows; expect the workflow with `access` as `view`. 3. Change it; expect 403. 4. Add its key to the workflow limit of an own global variable; expect 200. 5. Set `none` as the owner; expect 404 for a read by the other OpenCelium user.
 - **Size:** approximately 420 lines. It is above the target, because the read, the list and the share give 1 function only together.
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work

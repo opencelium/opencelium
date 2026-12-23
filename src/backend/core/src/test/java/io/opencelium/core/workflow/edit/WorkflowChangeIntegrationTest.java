@@ -166,11 +166,12 @@ class WorkflowChangeIntegrationTest {
 		assertThat(change).as("the change").hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(etagsOf(change)).as("the header ETag").containsExactly(SECOND_ETAG);
 		assertThat(WorkflowRequests.fieldsOf(change))
-			.containsOnlyKeys("key", "name", "description", "owner", "draft", "warnings")
+			.containsOnlyKeys("key", "name", "description", "owner", "access", "draft", "warnings")
 			.containsEntry("key", key)
 			.containsEntry("name", "Sync orders")
 			.containsEntry("description", null)
 			.containsEntry("owner", LoginRequests.usernameOf(mongo, owner))
+			.containsEntry("access", "admin")
 			.containsEntry("draft", draftOf(workflow.toString()))
 			.containsEntry("warnings", List.of());
 		assertRead(owner, key, SECOND_ETAG, WorkflowRequests.fieldsOf(change));

@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the workflows for a full-application test with MockMvc: the check of a workflow without a save, the
- * make, the read, the 2 changes and the delete of a workflow, the list of the workflows, the workflow key of a make that
- * core kept, the fields of a body, and the entries of a list.
+ * make, the read, the 2 changes and the delete of a workflow, the read and the change of its ACL entries, the list of
+ * the workflows, the workflow key of a make that core kept, the fields of a body, and the entries of a list.
  */
 public final class WorkflowRequests {
 
@@ -152,6 +152,26 @@ public final class WorkflowRequests {
 	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	/**
+	 * A read of the owner and the ACL entries of the workflow with the workflow key, with the session JWT as the bearer
+	 * token.
+	 */
+	public static MvcTestResult readAccess(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A change of 1 ACL entry of the workflow with the workflow key: a {@code PUT} request with the text as the JSON body,
+	 * also a body that is not the form of a share, with the session JWT as the bearer token and without the header
+	 * {@code If-Match}. The body of a share has the same form as for an invoker, for example
+	 * {@link InvokerRequests#shareBody(String, String)}.
+	 */
+	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return mvc.put().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 
 	/** The workflow key in the body of a make that core kept: the status code is 201. */

@@ -48,7 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * The move removes the ACL entry for the new owner from a moved workflow, and each ACL entry for the deleted OpenCelium
  * user from the workflows of the tenant. The other ACL entries stay, and a workflow of another tenant does not change.
- * No endpoint makes an ACL entry of a workflow, so the tests write the ACL entries in the documents.
+ * The tests write the ACL entries of a workflow directly into its document.
  * <p>
  * A tenant admin, an OpenCelium user with the role {@code ADMIN}, sends each delete. Each test has its own OpenCelium
  * users.
@@ -119,7 +119,7 @@ class WorkflowMoveIntegrationTest {
 			.isEqualTo(ownBefore);
 	}
 
-	/** The list without {@code all=true} gives a tenant admin only its own workflows. */
+	/** The list without {@code all=true} gives a tenant admin only its own workflows and the shared ones. */
 	@Test
 	void deleteGivesTheWorkflowToTheSenderWhenAnAdminDeletesTheOwnerWithoutANewOwner() {
 		LoggedInUser admin = anAdmin();
