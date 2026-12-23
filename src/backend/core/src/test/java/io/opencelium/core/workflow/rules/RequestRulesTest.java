@@ -12,7 +12,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -24,8 +23,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The rules of the request of a raw request and of a connector operation. The {@code :name} parts of the URL and the
- * names in {@code request.path} are the same, a query name holds no reference and occurs 1 time, a node has no
- * clear-text credential, and {@code request.header} has no {@code Content-Type}.
+ * names in {@code request.path} are the same, a query name holds no reference and occurs 1 time, and a node
+ * has no clear-text credential.
  * <p>
  * The URL has 1 error for all of its names that {@code request.path} does not have, and each name of
  * {@code request.path} that the URL does not have has its own error. An error of a query name is at the name in
@@ -49,8 +48,6 @@ class RequestRulesTest {
 	private static final String MISMATCH = "url-parameter-mismatch";
 
 	private static final String CLEAR_TEXT = "clear-text-credential";
-
-	private static final String CONTENT_TYPE_HEADER = "content-type-header";
 
 	/**
 	 * The last column has the place of each error, with a space between 2 places. The name of a path parameter has no
@@ -259,31 +256,11 @@ class RequestRulesTest {
 				new Found(INCORRECT, "/draft/nodes/" + INCORRECT + "/request/header/Authorization", CLEAR_TEXT));
 	}
 
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "Content-Type", "content-type", "CONTENT-TYPE", "Content-Type " })
-	void examineGivesContentTypeHeaderWhenARequestHasTheHeader(String header) {
-		Found error = new Found(ALIAS, NODE + "/request/header/" + header, CONTENT_TYPE_HEADER);
-
-		assertThat(errorsOfNode(nodeWithHeader("request", header, "\"application/json\""))).containsExactly(error);
-		assertThat(errorsOfNode(nodeWithHeader("operation", header, "\"{#global.mediaType}\"")))
-			.containsExactly(error);
-	}
-
-	@Test
-	void examineGivesOnlyTheErrorOfTheIncorrectNodeWhenTheNameOfAnotherHeaderHoldsContentType() {
-		Map<String, String> nodes = new LinkedHashMap<>();
-		nodes.put("other_header_1", nodeWithHeader("request", "X-Content-Type-Options", "\"nosniff\""));
-		nodes.put(INCORRECT, nodeWithHeader("request", "Content-Type", "\"text/plain\""));
-
-		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactly(new Found(INCORRECT,
-				"/draft/nodes/" + INCORRECT + "/request/header/Content-Type", CONTENT_TYPE_HEADER));
-	}
-
 	@Test
 	void examineGivesEachErrorWhen1RequestBreaksEachRule() {
 		String node = node("request", "https://bob@api.example.com/tickets/:id?state=new", """
 				{ "query": { "state": "open" }, "colour": "red",
-				  "header": { "Content-Type": "text/plain", "Authorization": "Bearer abc", "Cookie": "a=b" } }
+				  "header": { "Authorization": "Bearer abc", "Cookie": "a=b" } }
 				""");
 
 		assertThat(errorsOfNode(node)).containsExactlyInAnyOrder(new Found(ALIAS, NODE + "/url", CLEAR_TEXT),
@@ -291,7 +268,6 @@ class RequestRulesTest {
 				new Found(ALIAS, NODE + "/request/query/state", "query-name-repeated"),
 				new Found(ALIAS, NODE + "/request/header/Authorization", CLEAR_TEXT),
 				new Found(ALIAS, NODE + "/request/header/Cookie", CLEAR_TEXT),
-				new Found(ALIAS, NODE + "/request/header/Content-Type", CONTENT_TYPE_HEADER),
 				new Found(ALIAS, NODE + "/request/colour", "unknown-field"));
 	}
 

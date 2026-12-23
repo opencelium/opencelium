@@ -213,6 +213,29 @@ class WorkflowReadIntegrationTest {
 		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(WorkflowRequests.fieldsOf(make));
 	}
 
+	@Test
+	void readGivesTheHeaderAsTypedAndTheWarningOfTheMakeWhenTheHeaderContentTypeHasAnotherFormatThanTheField() {
+		LoggedInUser owner = aMember();
+		MvcTestResult make = WorkflowRequests.make(mvc, owner.sessionJwt(), WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
+				  "contentType": "application/json",
+				  "request": { "header": { "content-type": "text/plain; charset=utf-8" }, "body": "a" } }
+				""").toString());
+		String key = WorkflowRequests.keyOf(make);
+
+		MvcTestResult read = WorkflowRequests.read(mvc, owner.sessionJwt(), key);
+
+		assertThat(read).hasStatusOk();
+		assertThat(read).bodyJson()
+			.extractingPath("$.draft.nodes.request_1.request.header['content-type']")
+			.isEqualTo("text/plain; charset=utf-8");
+		assertThat(read).bodyJson()
+			.extractingPath("$.warnings[*].code")
+			.asArray()
+			.containsExactly("content-type-mismatch");
+		assertThat(WorkflowRequests.fieldsOf(read)).isEqualTo(WorkflowRequests.fieldsOf(make));
+	}
+
 	/**
 	 * The test compares the read of the workflow of another owner with a read of the same workflow key after the
 	 * workflow is gone, so that the 2 responses can be equal in each byte.
