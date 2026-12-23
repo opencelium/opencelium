@@ -228,7 +228,7 @@ class InvokerNameConflictTest {
 		}
 
 		@Override
-		boolean nameKeyInUse(String ownerId, String nameKey) {
+		public boolean nameKeyInUse(String ownerId, String nameKey) {
 			return findOfOwnerByNameKey(ownerId, nameKey).isPresent();
 		}
 

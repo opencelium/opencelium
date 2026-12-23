@@ -10,6 +10,9 @@
  * an ACL implements the contract on its own collection and keeps its endpoints and its error of an unknown key. This
  * feature knows no resource, so the dependencies go from the features of the resources to this one and never back.
  * <p>
+ * <b>Part, open under its own name:</b> {@code move}, the steps of the move of the resources of 1 OpenCelium user to a
+ * new owner, for the features whose resource names are unique for their owner. The name {@code share::move} opens it.
+ * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "user::username-lookup" })

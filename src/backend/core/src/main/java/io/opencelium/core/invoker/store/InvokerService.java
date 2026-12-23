@@ -810,7 +810,7 @@ public final class InvokerService implements SharedResource {
 		Invoker model = checked.invoker();
 		boolean inUse = invokers.nameKeyInUse(owner.userId(), nameKey);
 		String name = inUse
-				? InvokerNames.lowestFreeNumbered(model.name(),
+				? InvokerNames.NUMBERED.lowestFree(model.name(),
 						numberedKey -> invokers.nameKeyInUse(owner.userId(), numberedKey))
 				: model.name();
 		String storedNameKey = inUse ? InvokerNames.nameKey(name) : nameKey;

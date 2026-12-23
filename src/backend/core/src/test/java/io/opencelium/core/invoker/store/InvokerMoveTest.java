@@ -11,6 +11,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 
+import io.opencelium.core.share.move.NameRevision;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -82,7 +84,8 @@ class InvokerMoveTest {
 		invokers.failEachWrite();
 		InvokerMove move = new InvokerMove(invokers);
 
-		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> move.move(OLD_OWNER, NEW_OWNER));
+		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> move.move(OLD_OWNER, NEW_OWNER))
+			.withMessageContaining("invoker b-1");
 
 		assertThat(invokers.writes()).as("the writes of the move").isEqualTo(TRIES);
 		assertThat(invokers.row("b-1")).as("the invoker that did not move")
@@ -100,6 +103,18 @@ class InvokerMoveTest {
 
 		assertThat(invokers.writes()).as("the writes of the move").isZero();
 		assertThat(invokers.removals()).as("the removals of the ACL entries").isEmpty();
+	}
+
+	/** The longest invoker name has 100 characters, so the end of the name gives place to the number. */
+	@Test
+	void moveCutsTheNameTo100CharactersWithTheNumberWhenTheNewOwnerHasTheLongestName() {
+		MoveRepository invokers = new MoveRepository();
+		invokers.store("c-1", NEW_OWNER, "d".repeat(100), 1);
+		invokers.store("b-1", OLD_OWNER, "d".repeat(100), 1);
+
+		new InvokerMove(invokers).move(OLD_OWNER, NEW_OWNER);
+
+		assertThat(invokers.row("b-1").name()).as("the name of the moved invoker").isEqualTo("d".repeat(98) + "_2");
 	}
 
 	/** The fields of a stored invoker that the move reads and writes. */
@@ -170,7 +185,7 @@ class InvokerMoveTest {
 		}
 
 		@Override
-		List<InvokerNameRevision> findNameRevisionsOfOwner(String ownerId) {
+		public List<NameRevision> findNameRevisionsOfOwner(String ownerId) {
 			return rows.values().stream()
 				.filter(row -> row.owner().equals(ownerId))
 				.sorted(Comparator.comparing(Row::nameKey).thenComparing(Row::key))
@@ -179,31 +194,31 @@ class InvokerMoveTest {
 		}
 
 		@Override
-		Optional<InvokerNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+		public Optional<NameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
 			return Optional.ofNullable(rows.get(key)).filter(row -> row.owner().equals(ownerId))
 				.map(MoveRepository::fieldsOf);
 		}
 
 		@Override
-		boolean nameKeyInUse(String ownerId, String nameKey) {
+		public boolean nameKeyInUse(String ownerId, String nameKey) {
 			return rows.values().stream().anyMatch(row -> row.owner().equals(ownerId) && row.nameKey().equals(nameKey));
 		}
 
 		@Override
-		boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+		public boolean moveToOwner(String key, String ownerId, String newOwnerId) {
 			Row row = beforeWrite(key, newOwnerId, rows.get(key).nameKey());
 			return write(row, ownerId, newOwnerId, row.name(), row.nameKey(), row.revision());
 		}
 
 		@Override
-		boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+		public boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
 				String nameKey) {
 			Row row = beforeWrite(key, newOwnerId, nameKey);
 			return row.revision() == revision && write(row, ownerId, newOwnerId, name, nameKey, revision + 1);
 		}
 
 		@Override
-		void removeUserEntries(String userId) {
+		public void removeUserEntries(String userId) {
 			removals.add(userId);
 		}
 
@@ -243,8 +258,8 @@ class InvokerMoveTest {
 			return true;
 		}
 
-		private static InvokerNameRevision fieldsOf(Row row) {
-			return new InvokerNameRevision(row.key(), row.name(), row.nameKey(), row.revision());
+		private static NameRevision fieldsOf(Row row) {
+			return new NameRevision(row.key(), row.name(), row.nameKey(), row.revision());
 		}
 
 	}

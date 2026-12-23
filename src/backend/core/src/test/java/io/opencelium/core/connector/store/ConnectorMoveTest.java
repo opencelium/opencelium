@@ -11,6 +11,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 
+import io.opencelium.core.share.move.NameRevision;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -82,7 +84,8 @@ class ConnectorMoveTest {
 		connectors.failEachWrite();
 		ConnectorMove move = new ConnectorMove(connectors);
 
-		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> move.move(OLD_OWNER, NEW_OWNER));
+		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> move.move(OLD_OWNER, NEW_OWNER))
+			.withMessageContaining("connector b-1");
 
 		assertThat(connectors.writes()).as("the writes of the move").isEqualTo(TRIES);
 		assertThat(connectors.row("b-1")).as("the connector that did not move")
@@ -100,6 +103,18 @@ class ConnectorMoveTest {
 
 		assertThat(connectors.writes()).as("the writes of the move").isZero();
 		assertThat(connectors.removals()).as("the removals of the ACL entries").isEmpty();
+	}
+
+	/** The longest connector name has 100 characters, so the end of the name gives place to the number. */
+	@Test
+	void moveCutsTheNameTo100CharactersWithTheNumberWhenTheNewOwnerHasTheLongestName() {
+		MoveRepository connectors = new MoveRepository();
+		connectors.store("c-1", NEW_OWNER, "d".repeat(100), 1);
+		connectors.store("b-1", OLD_OWNER, "d".repeat(100), 1);
+
+		new ConnectorMove(connectors).move(OLD_OWNER, NEW_OWNER);
+
+		assertThat(connectors.row("b-1").name()).as("the name of the moved connector").isEqualTo("d".repeat(98) + "_2");
 	}
 
 	/** The fields of a stored connector that the move reads and writes. */
@@ -170,7 +185,7 @@ class ConnectorMoveTest {
 		}
 
 		@Override
-		List<ConnectorNameRevision> findNameRevisionsOfOwner(String ownerId) {
+		public List<NameRevision> findNameRevisionsOfOwner(String ownerId) {
 			return rows.values().stream()
 				.filter(row -> row.owner().equals(ownerId))
 				.sorted(Comparator.comparing(Row::nameKey).thenComparing(Row::key))
@@ -179,31 +194,31 @@ class ConnectorMoveTest {
 		}
 
 		@Override
-		Optional<ConnectorNameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
+		public Optional<NameRevision> findNameRevisionOfOwnerByKey(String ownerId, String key) {
 			return Optional.ofNullable(rows.get(key)).filter(row -> row.owner().equals(ownerId))
 				.map(MoveRepository::fieldsOf);
 		}
 
 		@Override
-		boolean nameKeyInUse(String ownerId, String nameKey) {
+		public boolean nameKeyInUse(String ownerId, String nameKey) {
 			return rows.values().stream().anyMatch(row -> row.owner().equals(ownerId) && row.nameKey().equals(nameKey));
 		}
 
 		@Override
-		boolean moveToOwner(String key, String ownerId, String newOwnerId) {
+		public boolean moveToOwner(String key, String ownerId, String newOwnerId) {
 			Row row = beforeWrite(key, newOwnerId, rows.get(key).nameKey());
 			return write(row, ownerId, newOwnerId, row.name(), row.nameKey(), row.revision());
 		}
 
 		@Override
-		boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
+		public boolean moveToOwnerWithName(String key, String ownerId, long revision, String newOwnerId, String name,
 				String nameKey) {
 			Row row = beforeWrite(key, newOwnerId, nameKey);
 			return row.revision() == revision && write(row, ownerId, newOwnerId, name, nameKey, revision + 1);
 		}
 
 		@Override
-		void removeUserEntries(String userId) {
+		public void removeUserEntries(String userId) {
 			removals.add(userId);
 		}
 
@@ -243,8 +258,8 @@ class ConnectorMoveTest {
 			return true;
 		}
 
-		private static ConnectorNameRevision fieldsOf(Row row) {
-			return new ConnectorNameRevision(row.key(), row.name(), row.nameKey(), row.revision());
+		private static NameRevision fieldsOf(Row row) {
+			return new NameRevision(row.key(), row.name(), row.nameKey(), row.revision());
 		}
 
 	}
