@@ -139,6 +139,7 @@ class GlobalVariableMakeTest {
 				  "name": "%s",
 				  "value": "Support",
 				  "description": "The team of a new ticket.",
+				  "workflows": null,
 				  "secret": false,
 				  "addresses": null,
 				  "owner": "%s",
@@ -214,7 +215,6 @@ class GlobalVariableMakeTest {
 		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
-	/** The field {@code workflows} is unknown, because core does not use it. */
 	static Stream<Arguments> fieldsThatBreakARule() {
 		return Stream.of(arguments("no name", "name", "missing-field", change(body -> body.remove("name"))),
 				arguments("a name that is null", "name", "missing-field", change(body -> body.putNull("name"))),
@@ -245,9 +245,7 @@ class GlobalVariableMakeTest {
 				arguments("a description that is no text", "description", "wrong-type",
 						change(body -> body.put("description", 42))),
 				arguments("a field with another name", "colour", "unknown-field",
-						change(body -> body.put("colour", "red"))),
-				arguments("a workflow limit", "workflows", "unknown-field",
-						change(body -> body.set("workflows", GlobalVariableRequests.json("[ \"4d1e90\" ]")))));
+						change(body -> body.put("colour", "red"))));
 	}
 
 	/** UTF-8 has no form for half of a surrogate pair, so only a JSON escape can put one into a body. */

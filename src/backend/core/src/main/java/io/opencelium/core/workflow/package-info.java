@@ -16,13 +16,15 @@
  * <b>Parts</b>, each with the entry class that the other parts use:
  * <ul>
  * <li>{@code store}, {@code WorkflowService}: the examination of a workflow for an OpenCelium user, the make, the read,
- * the list, the replace and the delete, the stored workflows with their index, and the access level that each operation
+ * the list, the replace and the delete, the stored workflows with their indexes, and the access level that each operation
  * needs. The document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}. It
  * uses {@code rules}, and it takes the connectors that the OpenCelium user can use from the name
  * {@code connector::workflows}, and the facts of the global variables that a node names from the name
- * {@code variables::workflows}. {@code WorkflowMove} implements the contract of the name {@code user::owned-resources}
- * with the steps of the name {@code share::move}: it gives the workflows of a deleted OpenCelium user to a new
- * owner.</li>
+ * {@code variables::workflows}. The document also keeps the names of these global variables. {@code WorkflowFacts}
+ * implements the 2 contracts of the name {@code variables::in-use}: it gives the workflows that use a global variable, and
+ * the workflow keys without access for an OpenCelium user. {@code WorkflowMove} implements the contract of the name
+ * {@code user::owned-resources} with the steps of the name {@code share::move}: it gives the workflows of a deleted
+ * OpenCelium user to a new owner.</li>
  * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the
  * workflow name. It applies a JSON Patch to a workflow in memory, and then takes the steps of a change of the full
  * workflow. It uses {@code store}.</li>
@@ -43,7 +45,8 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "share::move", "tenant", "tenant::json",
-		"connector::workflows", "user::owned-resources", "user::username-lookup", "variables::workflows" })
+		"connector::workflows", "user::owned-resources", "user::username-lookup", "variables::workflows",
+		"variables::in-use" })
 package io.opencelium.core.workflow;
 
 import org.springframework.modulith.ApplicationModule;

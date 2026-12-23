@@ -114,6 +114,13 @@ public enum CheckCode {
 			+ " not exist, or the OpenCelium user does not have the access level execute on it. Capital letters and small"
 			+ " letters are different."),
 
+	/**
+	 * The workflow limit of a global variable that a reference names does not have the workflow. Only an OpenCelium user who
+	 * can use the global variable gets this code. A new workflow has no workflow key yet, so it is in no workflow limit.
+	 */
+	GLOBAL_VARIABLE_OUTSIDE_LIMIT("global-variable-outside-limit", "A reference in the text names a global variable that"
+			+ " only some workflows can use, and this workflow is not one of them. A new workflow is never one of them."),
+
 	/** The path of a reference finds nothing in the value of the global variable. */
 	GLOBAL_VARIABLE_PATH_EMPTY("global-variable-path-empty", "The path of a reference in the text finds nothing in the"
 			+ " value of the global variable."),

@@ -116,12 +116,33 @@ class GlobalVariableRepository {
 	}
 
 	/**
-	 * Replaces the name, the name key, the value or the secret ID, the addresses and the description, and adds 1 to the
-	 * revision number, in 1 conditional update: only when the user has the access level {@link AccessLevel#EDIT} on the
-	 * global variable and its stored revision number is the given one. A field that is {@code null} is removed, as a make
-	 * stores no field for it. So the document has a value or a secret ID, and never both. The owner, the ACL entries and
-	 * each other stored field stay. The unique index of the tenant refuses the name key of another global variable, so a
-	 * name in use needs no read before the write.
+	 * Reads only the name of the global variable, and only when the user has the access level {@link AccessLevel#DELETE} on
+	 * it. The database examines the access level, so an unreadable ACL entry does not stop the delete, and the value stays
+	 * in the database.
+	 *
+	 * @param userId the ID of the OpenCelium user who deletes
+	 * @param key    the global variable key
+	 * @return the name; nothing when no global variable of the current tenant has the key or the user has no access level
+	 *         of at least {@code delete} on it
+	 */
+	Optional<String> findNameForDelete(String userId, String key) {
+		return documents
+			.findFields(GlobalVariableDocument.class,
+					new Criteria().andOperator(where(GlobalVariableDocument.ID).is(key),
+							access.accessCondition(userId, AccessLevel.DELETE)),
+					Sort.unsorted(), GlobalVariableDocument.NAME)
+			.stream()
+			.findFirst()
+			.map(fields -> fields.getString(GlobalVariableDocument.NAME));
+	}
+
+	/**
+	 * Replaces the name, the name key, the value or the secret ID, the addresses, the description and the workflow limit,
+	 * and adds 1 to the revision number, in 1 conditional update: only when the user has the access level
+	 * {@link AccessLevel#EDIT} on the global variable and its stored revision number is the given one. A field that is
+	 * {@code null} is removed, as a make stores no field for it. So the document has a value or a secret ID, and never
+	 * both. The owner, the ACL entries and each other stored field stay. The unique index of the tenant refuses the name
+	 * key of another global variable, so a name in use needs no read before the write.
 	 *
 	 * @param userId      the ID of the OpenCelium user who changes
 	 * @param key         the global variable key
@@ -146,6 +167,7 @@ class GlobalVariableRepository {
 		}
 		setOrRemove(change, GlobalVariableDocument.ADDRESSES, fields.addresses());
 		setOrRemove(change, GlobalVariableDocument.DESCRIPTION, fields.description());
+		setOrRemove(change, GlobalVariableDocument.WORKFLOWS, fields.workflows());
 		return documents.findAndModify(GlobalVariableDocument.class,
 				new Criteria().andOperator(where(GlobalVariableDocument.ID).is(key),
 						access.accessCondition(userId, AccessLevel.EDIT),

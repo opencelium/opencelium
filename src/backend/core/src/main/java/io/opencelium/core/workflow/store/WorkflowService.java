@@ -39,16 +39,19 @@ import io.opencelium.execution.reference.ReferencePath;
  * A check, a make and a replace examine the body with the same rules for the sender. The sender needs the access level
  * {@code execute} on the connector of each node, which the connector feature examines with 1 query for all nodes, and on
  * each global variable that a node names. The feature of the global variables examines it with 1 query for all names, and
- * also tells if a global variable is secret and if the path of a reference finds something. A node with another connector
- * or global variable, and a secret at a place that is not permitted, is an error. The 1 exception is a node without a
- * change: a replace, and a check of a body with a workflow key, compare the nodes with the stored workflow, and such a
- * node gives a warning. A path that finds nothing gives a warning at each node.
+ * also tells if its workflow limit has the workflow, if a global variable is secret and if the path of a reference finds
+ * something. A new workflow has no workflow key yet, so each workflow limit refuses it. A node with another connector or
+ * global variable, one with a global variable whose workflow limit does not have the workflow, and a secret at a place
+ * that is not permitted, is an error. The 1 exception is a node without a change: a replace, and a check of a body with a
+ * workflow key, compare the nodes with the stored workflow, and such a node gives a warning. A path that finds nothing
+ * gives a warning at each node.
  * <p>
  * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
  * unique index of the database decides if the workflow name is in use, so that of 2 writes with the same name at the
  * same time only 1 keeps its workflow. Core keeps the draft as the OpenCelium user built it: it adds no default value,
- * and it only removes the layout of an alias that no node has.
+ * and it only removes the layout of an alias that no node has. The document also gets the names of the global variables
+ * that the nodes name, so that the feature of the global variables finds the workflows that use one ({@link WorkflowFacts}).
  * <p>
  * A replace is 1 conditional update with the access condition for the access level admin and the revision number that
  * the caller read, so core keeps the full change or nothing. When it matches nothing, a new read of the access tells if
@@ -122,9 +125,9 @@ public class WorkflowService {
 	 */
 	public Optional<CheckResponse> check(UserPrincipal sender, WorkflowBody body) {
 		return switch (body.fields().get(WorkflowRules.KEY)) {
-			case null -> Optional.of(examine(sender, body, Map.of()).toResponse());
+			case null -> Optional.of(examineNew(sender, body).toResponse());
 			case String key -> findWithAccess(sender, key)
-				.map(stored -> examine(sender, body, stored.draft().toNodes()).toResponse());
+				.map(stored -> examineChange(sender, body, stored).toResponse());
 			default -> Optional.empty();
 		};
 	}
@@ -139,13 +142,13 @@ public class WorkflowService {
 	 *                               value of a global variable that the body names is unreadable; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
-		CheckResult check = examine(owner, body, Map.of());
+		CheckResult check = examineNew(owner, body);
 		if (!check.errors().isEmpty()) {
 			return new MakeResult.Invalid(check);
 		}
 		WorkflowFields fields = WorkflowFields.of(body);
 		StoredDraft draft = StoredDraft.of(fields.draft());
-		if (!draft.fitsIntoADocument()) {
+		if (!draft.fitsIntoADocument(check.globalVariables())) {
 			return new MakeResult.TooLarge();
 		}
 		String username = usernameOf(owner.userId());
@@ -154,7 +157,7 @@ public class WorkflowService {
 		}
 		WorkflowDocument workflow = new WorkflowDocument(newKey(), owner.tenantId().value(), owner.userId(),
 				fields.name(), WorkflowDocument.nameKeyOf(fields.name()), fields.description(), draft.nodes(),
-				draft.order(), draft.layout(), List.of(), FIRST_REVISION);
+				draft.order(), draft.layout(), check.globalVariables(), List.of(), FIRST_REVISION);
 		try {
 			workflows.insert(workflow);
 		}
@@ -179,7 +182,7 @@ public class WorkflowService {
 			Map<String, Object> draft = stored.draft().toDraft();
 			CheckResult check = WorkflowRules.warningsOf(
 					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
-					usableBy(reader), factsFor(reader));
+					usableBy(reader), factsFor(reader, stored.id()));
 			return viewOf(stored, draft, usernameOf(stored.owner()), check);
 		});
 	}
@@ -239,16 +242,16 @@ public class WorkflowService {
 		if (stored.revision() != revision) {
 			return new ReplaceResult.RevisionMismatch();
 		}
-		CheckResult check = examine(sender, body, stored.draft().toNodes());
+		CheckResult check = examineChange(sender, body, stored);
 		if (!check.errors().isEmpty()) {
 			return new ReplaceResult.Invalid(check.toResponse());
 		}
 		WorkflowFields fields = WorkflowFields.of(body);
 		StoredDraft draft = StoredDraft.of(fields.draft());
-		if (!draft.fitsIntoADocument()) {
+		if (!draft.fitsIntoADocument(check.globalVariables())) {
 			return new ReplaceResult.TooLarge();
 		}
-		WorkflowDocument changed = stored.changedTo(fields, draft);
+		WorkflowDocument changed = stored.changedTo(fields, draft, check.globalVariables());
 		try {
 			if (!workflows.replaceWithAccess(sender.userId(), revision, changed)) {
 				return findAccessRevision(sender, key).isPresent() ? new ReplaceResult.RevisionMismatch()
@@ -315,9 +318,14 @@ public class WorkflowService {
 			.toList();
 	}
 
-	/** @param storedNodes the nodes of the stored workflow by alias; empty for a new workflow */
-	private CheckResult examine(UserPrincipal sender, WorkflowBody body, Map<String, ?> storedNodes) {
-		return WorkflowRules.examine(body, storedNodes, usableBy(sender), factsFor(sender));
+	/** Examines a workflow that is not stored yet: each of its nodes is new, and it has no workflow key. */
+	private CheckResult examineNew(UserPrincipal sender, WorkflowBody body) {
+		return WorkflowRules.examine(body, Map.of(), usableBy(sender), factsFor(sender, null));
+	}
+
+	/** Examines a workflow that takes the place of the stored one. */
+	private CheckResult examineChange(UserPrincipal sender, WorkflowBody body, WorkflowDocument stored) {
+		return WorkflowRules.examine(body, stored.draft().toNodes(), usableBy(sender), factsFor(sender, stored.id()));
 	}
 
 	/** The question of the rules for the connectors that the OpenCelium user can use in a node. */
@@ -325,9 +333,14 @@ public class WorkflowService {
 		return keys -> connectors.keysWithExecute(user, keys);
 	}
 
-	/** The question of the rules for the facts of the global variables that the nodes name, for the OpenCelium user. */
-	private Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> factsFor(UserPrincipal user) {
-		return pathsByName -> globalVariables.factsOf(user, pathsByName);
+	/**
+	 * The question of the rules for the facts of the global variables that the nodes name, for the OpenCelium user.
+	 *
+	 * @param workflowKey the key of the workflow, for the workflow limits; {@code null} for a new workflow
+	 */
+	private Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> factsFor(UserPrincipal user,
+			String workflowKey) {
+		return pathsByName -> globalVariables.factsOf(user, workflowKey, pathsByName);
 	}
 
 	/** @return the workflow; nothing for an unknown workflow key and for a workflow without access for the user */

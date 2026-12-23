@@ -20,12 +20,14 @@ import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
  * <li>The OpenCelium user can use the global variable. An unknown name and a global variable without a sufficient access
  * level are the same case here, and no other rule applies to them. So no finding shows that the global variable exists or
  * that it is secret.</li>
+ * <li>The workflow limit of the global variable permits the workflow. The next rules also apply when it does not, so that
+ * the OpenCelium user sees each reason together.</li>
  * <li>A secret global variable is only in a header of a raw request, and only when the secret can go to the address of
  * the node. These rules confirm no address, so they refuse each one.</li>
  * <li>The path of a reference finds something in the value. This is only a warning, because the value can change before a
  * run. A reference with {@code ?} at its end permits a missing value.</li>
  * </ul>
- * The facts can change after a save, so a finding of the first 2 rules is only a warning at a node without a change. A
+ * The facts can change after a save, so a finding of the first 3 rules is only a warning at a node without a change. A
  * text gives each code 1 time, as {@link ReferenceRules} says.
  */
 final class GlobalVariableRules {
@@ -53,13 +55,13 @@ final class GlobalVariableRules {
 	}
 
 	/**
-	 * The facts for an examination without an OpenCelium user: each name is a usable global variable that is not secret,
-	 * and each path finds a value.
+	 * The facts for an examination without an OpenCelium user: each name is a usable global variable without a workflow
+	 * limit that is not secret, and each path finds a value.
 	 */
 	static Map<String, VariableFacts> eachUsable(Map<String, Set<ReferencePath>> pathsByName) {
 		return pathsByName.keySet()
 			.stream()
-			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(true, false, Set.of())));
+			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(true, true, false, Set.of())));
 	}
 
 	private static void examineText(GlobalVariableText text, Map<String, VariableFacts> factsByName,
@@ -71,6 +73,9 @@ final class GlobalVariableRules {
 			if (!facts.usable()) {
 				codes.add(CheckCode.GLOBAL_VARIABLE_NOT_USABLE);
 				continue;
+			}
+			if (!facts.insideLimit()) {
+				codes.add(CheckCode.GLOBAL_VARIABLE_OUTSIDE_LIMIT);
 			}
 			if (facts.secret()) {
 				codes.add(NodeRules.isHeaderOfARawRequest(text.nodePart()) ? CheckCode.SECRET_ADDRESS_REFUSED

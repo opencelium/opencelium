@@ -155,10 +155,15 @@ public final class WorkflowFixture {
 	 * @param body the JSON text of the body of the request, which is in the workflow with exactly these characters
 	 */
 	public static String withRequestBody(String body) {
+		return withRequestBody("Sync tickets", body);
+	}
+
+	/** The workflow of {@link #withRequestBody(String)} with another workflow name: an owner has each name only 1 time. */
+	public static String withRequestBody(String name, String body) {
 		return withNode("request_1", """
 				{ "type": "request", "method": "POST", "url": "https://api.example.com/tickets",
 				  "request": { "body": "FILL" } }
-				""").toString().replace("\"" + FILL + "\"", body);
+				""").put("name", name).toString().replace("\"" + FILL + "\"", body);
 	}
 
 	/** A workflow with 1 node, as {@link #withNodes} makes it. */

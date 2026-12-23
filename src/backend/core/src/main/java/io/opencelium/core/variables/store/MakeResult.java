@@ -30,6 +30,14 @@ sealed interface MakeResult {
 
 	}
 
+	/**
+	 * The workflow limit has a workflow key that no workflow of the tenant has, or the key of a workflow without access for
+	 * the owner. The 2 cases are 1 result, so that the caller cannot tell them apart.
+	 */
+	record UnknownWorkflow() implements MakeResult {
+
+	}
+
 	/** A global variable of the tenant has the name, not case-sensitive, also one without access for the owner. */
 	record NameInUse() implements MakeResult {
 

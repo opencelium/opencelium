@@ -10,7 +10,8 @@ import org.springframework.http.ResponseEntity;
  * The error responses of the endpoints of the global variables. Each has the problem-details form of RFC 9457 with the
  * extra field {@value #CODE_FIELD}: the HTTP client reads the code, not the text. The text of an error is fixed, so a
  * response never repeats a value of the body. The error {@code invalid-global-variable} has the more field
- * {@value #ERRORS_FIELD}, with 1 entry for each field that breaks a rule.
+ * {@value #ERRORS_FIELD}, with 1 entry for each field that breaks a rule. The error {@code global-variable-in-use} has
+ * the 2 more fields {@value #WORKFLOWS_FIELD} and {@value #HIDDEN_FIELD}.
  */
 public enum GlobalVariableError {
 
@@ -49,6 +50,23 @@ public enum GlobalVariableError {
 	NAME_IN_USE(HttpStatus.CONFLICT, "global-variable-name-in-use",
 			"A global variable with this name exists. The comparison is not case-sensitive."),
 
+	/**
+	 * The request adds a workflow key to the workflow limit, and no workflow of the current tenant has the key, or the
+	 * OpenCelium user has no access to the workflow. The 2 cases give this same response, so that it does not show that
+	 * the workflow exists. The text does not name the key. The code is the one of the workflow endpoints.
+	 */
+	WORKFLOW_NOT_FOUND(HttpStatus.NOT_FOUND, "workflow-not-found",
+			"The field workflows has a new workflow key that is not the key of a workflow of the OpenCelium user."),
+
+	/**
+	 * A workflow has a reference to the global variable, and the delete or the change makes the reference incorrect. The
+	 * field {@value #WORKFLOWS_FIELD} names each such workflow that the OpenCelium user can read, and
+	 * {@value #HIDDEN_FIELD} counts the others. The global variable is not changed.
+	 */
+	IN_USE(HttpStatus.CONFLICT, "global-variable-in-use",
+			"A workflow uses the global variable, so core did not delete or change it. The field workflows names each such"
+					+ " workflow that the OpenCelium user can read, and the field hidden counts the others."),
+
 	/** A change has no header {@code If-Match}, or the header is {@code *}. */
 	REVISION_REQUIRED(HttpStatus.PRECONDITION_REQUIRED, "revision-required",
 			"A change needs the header If-Match with the revision number that the HTTP client read, for example \"3\"."
@@ -80,6 +98,10 @@ public enum GlobalVariableError {
 
 	static final String ERRORS_FIELD = "errors";
 
+	static final String WORKFLOWS_FIELD = "workflows";
+
+	static final String HIDDEN_FIELD = "hidden";
+
 	private final HttpStatus status;
 
 	private final String code;
@@ -105,6 +127,19 @@ public enum GlobalVariableError {
 	public ResponseEntity<ProblemDetail> responseWithErrors(List<FieldError> errors) {
 		ProblemDetail problem = problem();
 		problem.setProperty(ERRORS_FIELD, GlobalVariableErrors.of(errors).errors());
+		return ResponseEntity.status(status).body(problem);
+	}
+
+	/**
+	 * The response as {@link #response()} gives it, with the more fields {@value #WORKFLOWS_FIELD} and
+	 * {@value #HIDDEN_FIELD}.
+	 *
+	 * @param inUse the workflows that stop the request
+	 */
+	public ResponseEntity<ProblemDetail> responseWithWorkflows(GlobalVariableInUse inUse) {
+		ProblemDetail problem = problem();
+		problem.setProperty(WORKFLOWS_FIELD, inUse.workflows());
+		problem.setProperty(HIDDEN_FIELD, inUse.hidden());
 		return ResponseEntity.status(status).body(problem);
 	}
 
