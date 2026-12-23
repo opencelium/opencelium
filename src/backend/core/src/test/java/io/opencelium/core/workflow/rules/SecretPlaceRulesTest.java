@@ -183,6 +183,8 @@ class SecretPlaceRulesTest {
 	static Stream<Arguments> placesOfAReference() {
 		return Stream.of(arguments("/url", "request_1",
 				"{ \"type\": \"request\", \"method\": \"GET\", \"url\": \"https://api.example.com/TEXT\" }"),
+				arguments("/contentType", "request_1", "{ \"type\": \"request\", \"method\": \"POST\","
+						+ " \"url\": \"https://chat.example.com/messages\", \"contentType\": \"text/plain; a=TEXT\" }"),
 				arguments("/request/query/key", "operation_1", """
 						{ "type": "operation", "connector": "6f1c2a", "method": "GET", "url": "{url}/objects",
 						  "request": { "query": { "key": "TEXT" } } }
