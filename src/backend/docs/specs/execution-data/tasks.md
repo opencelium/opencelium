@@ -10,14 +10,7 @@ Task 1 can start at each time. Task 6 can start after task 2, at the same time a
 The feature has no endpoint for a value, so 2 test classes help with the hand tests. The example test holds a small workflow with its results, and it prints the answer of each question. The load test prints the time of questions to a large body. The command `./gradlew :execution:test --tests "<class>" --info` shows what they print.
 
 ## Task 1: feat(core): set the limits of the execution data
-- **Criteria:** EXD-07 (the settings)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the settings), decision 5; architecture: 3.4, 6.4, decisions 13, 20, 24, 36, 69
-- **Function:** An installation admin reads and changes the 3 limits through the settings API. A change has no effect until core can start a run. The task makes the package `core.dispatch`.
-- **Tests:** RunLimitSettingsIntegrationTest (full application, `core.dispatch`); SettingsEndpointTest (full application, `core.settings`)
-- **Hand test:** 1. Log in as an admin and read `GET /api/settings`; expect the group `runs` with 20, 5 and 1000. 2. Change `max-response-size-mb` to 50; expect 200. 3. Restart core and read again; expect 50. 4. Change it to 101; expect 400. 5. Change it to `null`; expect 20.
-- **Size:** approximately 80 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** EXD-07 (the settings). **Status:** done
 
 ## Task 2: feat(execution): give the values of a response
 - **Criteria:** EXD-01, EXD-06 (nodes outside a LOOP), EXD-07 (the limits of 1 evaluation)
