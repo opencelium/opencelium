@@ -14,10 +14,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The rule of the LDAP login strategy for the LDAP configuration of a change: each server URL uses {@code ldap} or
- * {@code ldaps}, a server URL with {@code ldap} needs the plain-LDAP option, which is off by default, a list of server
- * URLs does not mix {@code ldap} and {@code ldaps}, the user search base is a DN, the user search filter contains
- * {@code {0}}, and the cloud mode has no LDAP configuration. The items of the cases have the form of a change that the
- * list of the setting accepts.
+ * {@code ldaps} and has only a host and a port after it, a server URL with {@code ldap} needs the plain-LDAP option,
+ * which is off by default, a list of server URLs does not mix {@code ldap} and {@code ldaps}, the user search base is a
+ * DN, the user search filter contains {@code {0}}, and the cloud mode has no LDAP configuration. The items of the cases
+ * have the form of a change that the list of the setting accepts.
  * <p>
  * The warning of the save and of the start depends only on whether a server URL has {@code ldap}: a configuration
  * with only {@code ldaps} server URLs gets no warning.
@@ -97,6 +97,39 @@ class LdapDirectoriesTest {
 		assertThat(selfHost.validate(List.of(directory(List.of(LDAP_URL + " " + SECOND_LDAP_URL), true))))
 			.as("2 ldap server URLs in 1 text with the plain-LDAP option")
 			.isFalse();
+	}
+
+	/**
+	 * The LDAP provider of the JDK adds the DN of a server URL to each search base, so a search base that is a whole DN
+	 * would be there with the base of the directory 2 times, and each login would fail.
+	 */
+	@Test
+	void validateRefusesAServerUrlWhenItHasMoreThanTheHostAndThePort() {
+		for (String rest : new String[] { "/dc=example,dc=com", "/dc=example,dc=com/", "/people", "/%20", "//", "?uid",
+				"/?uid", "/??sub", "?", "#top", "/#top" }) {
+			assertThat(selfHost.validate(List.of(directory(List.of(LDAPS_URL + rest), false))))
+				.as("the server URL %s", LDAPS_URL + rest)
+				.isFalse();
+			assertThat(selfHost.validate(List.of(directory(List.of(LDAP_URL + rest), true))))
+				.as("the server URL %s with the plain-LDAP option", LDAP_URL + rest)
+				.isFalse();
+		}
+		assertThat(selfHost.validate(List.of(directory(List.of("ldaps://reader@dir1.example.com:636"), false))))
+			.as("a server URL with a user name")
+			.isFalse();
+		assertThat(selfHost
+			.validate(List.of(directory(List.of(LDAPS_URL, SECOND_LDAPS_URL + "/dc=example,dc=com"), false))))
+			.as("a DN in the second server URL")
+			.isFalse();
+	}
+
+	@Test
+	void validateAcceptsAServerUrlWhenItHasNoPortOrASlashAtTheEnd() {
+		for (String url : new String[] { "ldaps://dir1.example.com", "ldaps://dir1.example.com/", LDAPS_URL + "/",
+				"ldaps://[2001:db8::1]:636" }) {
+			assertThat(selfHost.validate(List.of(directory(List.of(url), false)))).as("the server URL %s", url)
+				.isTrue();
+		}
 	}
 
 	@Test
