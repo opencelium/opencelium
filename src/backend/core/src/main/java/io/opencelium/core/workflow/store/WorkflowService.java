@@ -2,10 +2,12 @@ package io.opencelium.core.workflow.store;
 
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -24,7 +26,8 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowView;
 
 /**
- * The workflows of an OpenCelium user: the check of a workflow without a save, and the make and the read of 1 workflow.
+ * The workflows of an OpenCelium user: the check of a workflow without a save, the make, the read and the delete of 1
+ * workflow, and the list.
  * <p>
  * A check and a make examine the body with the same rules for the sender. The sender needs the access level
  * {@code execute} on the connector of each node, which the connector feature examines with 1 query for all nodes. A node
@@ -42,6 +45,12 @@ import io.opencelium.core.workflow.shared.WorkflowView;
  * warnings again, because core does not keep them. A node with a connector that the reader cannot use at the time of the
  * read gives a warning: the access to a connector can change after the save. The read does not look for errors, because
  * the save found none.
+ * <p>
+ * A delete needs the access level admin too. It asks the access control with the owner and the ACL entries of the
+ * workflow, and the delete of the database examines the access level again. Both leave the draft in the database.
+ * <p>
+ * The list of an OpenCelium user has the workflows that the user owns, also for the tenant admin. The list of each
+ * workflow of the tenant is {@link #listAll}.
  * <p>
  * The operation {@link #check} is public, because the part {@code check} uses it. The other operations are for the
  * endpoints of this part.
@@ -143,6 +152,63 @@ public class WorkflowService {
 						keys -> connectors.keysWithExecute(reader, keys));
 				return viewOf(stored, draft, usernameOf(stored.owner()), check);
 			});
+	}
+
+	/**
+	 * Deletes 1 workflow of the current tenant for its owner or for the tenant admin.
+	 *
+	 * @param sender the OpenCelium user who deletes
+	 * @param key    the workflow key
+	 * @return {@code true} when the service deleted the workflow; {@code false} when no workflow of the current tenant
+	 *         has the key and when the sender has no access to it, so that the caller cannot tell the 2 cases apart
+	 * @throws IllegalStateException when a stored ACL entry of the workflow is unreadable
+	 */
+	boolean delete(UserPrincipal sender, String key) {
+		boolean permitted = workflows.findAccessRuleWithAccessByKey(sender.userId(), key)
+			.flatMap(rule -> access.require(sender.userId(), rule, AccessLevel.ADMIN))
+			.isPresent();
+		return permitted && workflows.deleteWithAccessByKey(sender.userId(), key);
+	}
+
+	/**
+	 * Lists the workflows that the OpenCelium user owns. The tenant admin gets this list too, and not each workflow of
+	 * the tenant. The order is the order of the workflow names, not case-sensitive, then the order of the usernames of
+	 * the owners. A workflow whose owner is no user of the current tenant has no username, and it comes after the
+	 * workflows with the same name and a username.
+	 *
+	 * @param reader the OpenCelium user who lists
+	 * @return the entries of the list; empty when the OpenCelium user owns no workflow
+	 */
+	List<WorkflowListItem> list(UserPrincipal reader) {
+		return itemsOf(workflows.findSummariesOfOwner(reader.userId()));
+	}
+
+	/**
+	 * Lists each workflow of the current tenant, of each owner, for the tenant admin, in the order of {@link #list}.
+	 * The endpoint lets no other OpenCelium user call it. The read also has the access condition of the access control,
+	 * which matches each workflow for the tenant admin only.
+	 *
+	 * @param reader the tenant admin who lists
+	 * @return the entries for the workflows of the current tenant; empty when the tenant has none
+	 */
+	List<WorkflowListItem> listAll(UserPrincipal reader) {
+		return itemsOf(workflows.findSummariesWithAccess(reader.userId()));
+	}
+
+	/**
+	 * The entries in the order of the list, with 1 query for the usernames of all owners. The workflow key gives a fixed
+	 * order to 2 workflows with the same name and without a username.
+	 */
+	private List<WorkflowListItem> itemsOf(List<WorkflowSummary> summaries) {
+		Map<String, String> usernames = users
+			.usernamesOf(summaries.stream().map(WorkflowSummary::owner).collect(Collectors.toSet()));
+		return summaries.stream()
+			.sorted(Comparator.comparing(WorkflowSummary::nameKey)
+				.thenComparing(summary -> usernames.get(summary.owner()),
+						Comparator.nullsLast(Comparator.naturalOrder()))
+				.thenComparing(WorkflowSummary::key))
+			.map(summary -> WorkflowListItem.of(summary, usernames.get(summary.owner())))
+			.toList();
 	}
 
 	private CheckResult examine(UserPrincipal sender, WorkflowBody body) {

@@ -21,14 +21,7 @@ When a task is done, its PR replaces the task with its done stub.
 - **Criteria:** WFL-06 (item 3: the test of the read). **Status:** done
 
 ## Task 6: feat(core): list, delete and move workflows
-- **Criteria:** WFL-08, WFL-09 (the test of the list, the delete and the new owner)
-- **Read:** plan: decision 6, Interfaces and contracts, Definition of done; architecture: 3.4, decisions 41, 60
-- **Function:** The list shows the workflows of the sender, and the owner can delete a workflow. After the delete of an OpenCelium user, the new owner has the workflows.
-- **Tests:** WorkflowListIntegrationTest, WorkflowDeleteIntegrationTest, WorkflowMoveIntegrationTest (full application, `core.workflow.store`)
-- **Hand test:** 1. Make 2 workflows as OpenCelium user B; expect both in the list of B. 2. As the tenant admin, read the list with `all=true`; expect both with their owner. 3. Delete 1 workflow as B; expect 204, then 404 in a read. 4. As the admin, delete B with a new owner; expect the other workflow in the list of the new owner.
-- **Size:** approximately 350 lines
-- **Depends on:** task 3; the refactoring PR of plan decision 6
-- **Status:** open
+- **Criteria:** WFL-08, WFL-09 (the test of the list, the delete and the new owner). **Status:** done
 
 ## Task 7: feat(core): change a full workflow
 - **Criteria:** WFL-06 (item 3: the test of the change), WFL-07 (the test of `PUT`), WFL-09 (the test of `PUT`)

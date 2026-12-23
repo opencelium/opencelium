@@ -16,7 +16,8 @@ import io.opencelium.core.tenant.TenantDocument;
  * itself, and not of an object in it, so that the draft adds no level to the levels that the database permits.
  *
  * @param id          the workflow key: a random value that is unique in the tenant, does not change and gives no access
- * @param owner       the ID of the OpenCelium user who owns the workflow
+ * @param owner       the ID of the OpenCelium user who owns the workflow: the one who made it, or the new owner after a
+ *                    move from a deleted OpenCelium user
  * @param name        the workflow name
  * @param nameKey     the workflow name in lower case, the form in which the workflow names of 1 owner differ
  * @param description the description, or {@code null}
@@ -40,7 +41,15 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 
 	static final String OWNER = StoredAclForm.OWNER;
 
+	static final String NAME = "name";
+
 	static final String NAME_KEY = "nameKey";
+
+	static final String DESCRIPTION = "description";
+
+	static final String ACL = StoredAclForm.ACL;
+
+	static final String REVISION = "revision";
 
 	WorkflowDocument {
 		acl = acl == null ? List.of() : List.copyOf(acl);

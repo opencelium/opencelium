@@ -2,9 +2,14 @@ package io.opencelium.core.workflow.store;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -18,6 +23,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.MemberOnly;
+import io.opencelium.core.authz.TenantAdminOnly;
 import io.opencelium.core.config.ApiDocs;
 import io.opencelium.core.config.ApiPath;
 import io.opencelium.core.config.ApiProblem;
@@ -38,20 +45,26 @@ import io.opencelium.core.workflow.shared.WorkflowForm;
 import io.opencelium.core.workflow.shared.WorkflowResponse;
 
 /**
- * The endpoints of the make and of the read of a workflow. Each makes 1 call of {@link WorkflowService}, which holds the
- * rules, and changes the result into a response. The make needs the permission rule "member", and it refuses a sender
- * that was deleted after its login as a request without a valid token. For the read, a session JWT is sufficient.
+ * The endpoints of the make, the read, the delete and the list of the workflows. Each makes 1 call of
+ * {@link WorkflowService}, which holds the rules, and changes the result into a response. The make needs the permission
+ * rule "member", and it refuses a sender that was deleted after its login as a request without a valid token. The list
+ * of each workflow of the tenant needs the permission rule "tenant admin". For each other endpoint, a session JWT is
+ * sufficient.
  * <p>
- * An unexpected error gets the error {@code make-failed} or {@code read-failed}. The log line and the response name no
- * value of the workflow, because the text of an exception can hold one, for example the text of a stored workflow that
- * Spring Data cannot read: the log line holds only the class of the exception. A connection that fails during the read
- * of the body is no error of the make, so the servlet container handles it.
+ * An unexpected error of the make or of the read gets the error {@code make-failed} or {@code read-failed}. The log line
+ * and the response name no value of the workflow, because the text of an exception can hold one, for example the text of
+ * a stored workflow that Spring Data cannot read: the log line holds only the class of the exception. A connection that
+ * fails during the read of the body is no error of the make, so the servlet container handles it. The delete and the
+ * lists need no such error, because they read no part of a draft.
  */
 @RestController
 @Tag(name = "Workflows", description = "The workflows of an OpenCelium user: the nodes, their order and the layout.")
 class WorkflowController {
 
 	private static final String PATH = ApiPath.PREFIX + "/workflows";
+
+	/** The query parameter of the list of each workflow of the tenant, with its only value. */
+	private static final String ALL_WORKFLOWS = "all=true";
 
 	private static final Log log = LogFactory.getLog(WorkflowController.class);
 
@@ -148,6 +161,51 @@ class WorkflowController {
 		}
 	}
 
+	/** The security filter chain answers a sender that was deleted after its login and a refused access level. */
+	@DeleteMapping(PATH + "/{key}")
+	@Operation(summary = "Delete a workflow",
+			description = "Deletes 1 workflow for its owner or for the tenant admin. The request has no header If-Match."
+					+ " The owner can use the workflow name again after the delete.")
+	@ApiResponse(responseCode = "204", description = "The workflow is deleted.")
+	@ApiResponse(responseCode = "404", description = "workflow-not-found: no workflow has the key, or the OpenCelium user"
+			+ " has no access to it.")
+	ResponseEntity<?> delete(@AuthenticationPrincipal UserPrincipal principal,
+			@Parameter(description = "The workflow key.") @PathVariable String key) {
+		return workflows.delete(principal, key) ? ResponseEntity.noContent().build()
+				: WorkflowError.NOT_FOUND.response();
+	}
+
+	@GetMapping(PATH)
+	@Operation(summary = "List the workflows",
+			description = "A JSON array without pages, in the order of the workflow names, not case-sensitive: 1 entry for"
+					+ " each workflow that the OpenCelium user owns. The tenant admin also gets only its own workflows, and"
+					+ " the query parameter all=true gives it each workflow of the tenant. Workflows with names that differ"
+					+ " only in upper case and lower case are in the order of the usernames of their owners. An entry has"
+					+ " no part of the draft.")
+	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
+			description = "With the value true: the list of each workflow of the tenant, in the same form. Only for the"
+					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error access-denied.")
+	@ApiResponse(responseCode = "200", description = "The workflows; an empty array when the OpenCelium user has none.",
+			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+					array = @ArraySchema(schema = @Schema(implementation = ListItem.class))))
+	@ApiResponse(responseCode = "403", description = "access-denied: the query parameter all=true, and the OpenCelium"
+			+ " user does not pass the permission rule tenant admin.")
+	List<ListItem> list(@AuthenticationPrincipal UserPrincipal principal) {
+		return workflows.list(principal).stream().map(ListItem::of).toList();
+	}
+
+	/**
+	 * The list of each workflow of the current tenant, in the form of {@link #list}, for the tenant admin only: the
+	 * method security refuses another OpenCelium user with the status code 403. Only the query parameter {@code all}
+	 * with the value {@code true} selects this list.
+	 */
+	@TenantAdminOnly
+	@GetMapping(path = PATH, params = ALL_WORKFLOWS)
+	@Hidden
+	List<ListItem> listAll(@AuthenticationPrincipal UserPrincipal principal) {
+		return workflows.listAll(principal).stream().map(ListItem::of).toList();
+	}
+
 	private static ResponseEntity<?> responseOf(MakeResult result) {
 		return switch (result) {
 			case MakeResult.Made made -> WorkflowResponse.of(HttpStatus.CREATED, made.workflow());
@@ -156,6 +214,35 @@ class WorkflowController {
 			case MakeResult.TooLarge _ -> WorkflowError.BODY_TOO_LARGE.response();
 			case MakeResult.NameInUse _ -> WorkflowError.NAME_IN_USE.response();
 		};
+	}
+
+	/**
+	 * The JSON form of an entry of the list. Each field is in the entry, also a field with {@code null}.
+	 *
+	 * @param key         the workflow key
+	 * @param name        the workflow name
+	 * @param description the description, or {@code null}
+	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
+	 */
+	@JsonInclude(JsonInclude.Include.ALWAYS)
+	@Schema(name = "WorkflowListItem", description = "A workflow of the list. Each field is in the entry, also a field"
+			+ " with null. The entry has no part of the draft.")
+	record ListItem(@Schema(description = "The workflow key.") String key,
+			@Schema(description = "The workflow name.") String name,
+			@Schema(description = "The description, or null.") String description,
+			@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
+			String owner) {
+
+		static ListItem of(WorkflowListItem item) {
+			return new ListItem(item.key(), item.name(), item.description(), item.owner());
+		}
+
+		/** Without the name, the description and the owner: Spring writes the body of a response to the log. */
+		@Override
+		public String toString() {
+			return "ListItem[key=" + key + "]";
+		}
+
 	}
 
 }
