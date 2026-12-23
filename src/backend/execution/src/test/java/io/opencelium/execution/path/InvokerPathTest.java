@@ -314,4 +314,16 @@ class InvokerPathTest {
 		assertThrows(IllegalArgumentException.class, () -> InvokerPath.parse(text));
 	}
 
+	/** A record that holds the path, for example a step reference, shows the text of the path in its own text. */
+	@Test
+	void toStringShowsNoPartOfTheJsonPathWhenAFilterHasAValue() {
+		String value = "Value-" + UUID.randomUUID();
+		String text = "body.$.users[?(@.email == '" + value + "')].id";
+		InvokerPath path = InvokerPath.parse(text);
+
+		assertAll(() -> assertEquals("InvokerPath[source=BODY]", path.toString()),
+				() -> assertFalse(new StepReference("login", path).toString().contains(value)),
+				() -> assertEquals(text, path.text()));
+	}
+
 }

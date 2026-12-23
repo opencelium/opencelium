@@ -47,4 +47,11 @@ record TestStepResponse(
 				step.message());
 	}
 
+	/** Without the name and the message: the response to a test shows each entry in its own text. */
+	@Override
+	public String toString() {
+		return "TestStepResponse[kind=" + kind + ", id=" + id + ", outcome=" + outcome
+				+ ", statusCode=" + statusCode + ", durationMs=" + durationMs + ", reason=" + reason + "]";
+	}
+
 }

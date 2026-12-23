@@ -258,6 +258,15 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 					statusCode, step, message);
 		}
 
+		/**
+		 * Without the message: it can name the path of an error condition, which can hold a credential in a filter.
+		 */
+		@Override
+		public String toString() {
+			return "StoredTest[status=" + status + ", testedAt=" + testedAt + ", reason=" + reason
+					+ ", statusCode=" + statusCode + ", step=" + step + ", invokerRevision=" + invokerRevision + "]";
+		}
+
 	}
 
 	/**

@@ -23,4 +23,11 @@ public record TestResult(TestStatus status, Instant testedAt, TestReason reason,
 	/** The result of a connector without a test result. */
 	public static final TestResult NOT_TESTED = new TestResult(TestStatus.NOT_TESTED, null, null, null, null, null);
 
+	/** Without the message: it can name the path of an error condition, which can hold a credential in a filter. */
+	@Override
+	public String toString() {
+		return "TestResult[status=" + status + ", testedAt=" + testedAt + ", reason=" + reason
+				+ ", statusCode=" + statusCode + ", step=" + step + "]";
+	}
+
 }
