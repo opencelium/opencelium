@@ -11,15 +11,17 @@
  * </ul>
  * <b>Parts</b>, each with the entry class that the other parts use:
  * <ul>
- * <li>{@code store}: no entry class for other parts. It has the make and the read, the stored workflows with their
- * index, and the access level that each operation needs. The document keeps the nodes, the order and the layout in the
- * stored form of the name {@code tenant::json}. It uses {@code rules}.</li>
+ * <li>{@code store}, {@code WorkflowService}: the examination of a workflow for an OpenCelium user, the make and the
+ * read, the stored workflows with their index, and the access level that each operation needs. The document keeps the
+ * nodes, the order and the layout in the stored form of the name {@code tenant::json}. It uses {@code rules}, and it
+ * takes the connectors that the OpenCelium user can use from the name {@code connector::workflows}.</li>
  * <li>{@code check}: no entry class for other parts. It gives the errors and the warnings of the workflow of a request
- * as the response. It uses {@code rules}.</li>
+ * as the response. It uses {@code store}.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
- * nodes, of the references of the nodes, and of the limits of the draft, each with its code. It takes the reader of a
- * reference from the module {@code execution}, and the rules of a number and of a text that the database keeps from the
- * name {@code tenant::json}.</li>
+ * nodes, of the request, the references and the connector of the nodes, and of the limits of the draft, each with its
+ * code. It takes the reader of a reference and the reader of the names in the path of a URL from the module
+ * {@code execution}, and the rules of a number and of a text that the database keeps from the name
+ * {@code tenant::json}. It reads no connector: {@code store} gives it the usable ones.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow with its size
  * limit, the form of that body in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and
@@ -28,7 +30,7 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "tenant", "tenant::json",
-		"user::username-lookup" })
+		"connector::workflows", "user::username-lookup" })
 package io.opencelium.core.workflow;
 
 import org.springframework.modulith.ApplicationModule;

@@ -1,5 +1,6 @@
 package io.opencelium.execution.reference;
 
+import java.util.BitSet;
 import java.util.List;
 
 /**
@@ -39,6 +40,19 @@ public sealed interface WorkflowReference {
 	 */
 	static Iterable<Part> readText(String text) {
 		return () -> new ReferenceText(text);
+	}
+
+	/**
+	 * Finds the references of a text without a look at their form. {@link #readText} reads the path of each reference,
+	 * which needs much more time than other text. A caller that only needs the places of the references, for example to
+	 * find the parts of a URL around them, does not pay for that. The time depends only on the length of the text.
+	 *
+	 * @param text a text of a node, as {@link #readText} describes it
+	 * @return the index of each character of each reference, with its 2 braces, also of a reference with a wrong form;
+	 *         empty when the text has no reference
+	 */
+	static BitSet positionsIn(String text) {
+		return ReferenceText.positionsIn(text);
 	}
 
 	/**

@@ -72,9 +72,10 @@ class WorkflowController {
 	@Operation(summary = "Make a workflow",
 			description = "Makes a workflow with a name and a draft. The OpenCelium user is its owner, and only the owner"
 					+ " and the tenant admin have access to it. The response is the read form of the new workflow, with"
-					+ " the revision number 1 in the header ETag. Core keeps the nodes and their order as the body gives"
-					+ " them, and it compares no node with an invoker. A workflow with an error keeps nothing. A sender"
-					+ " that was deleted after its login gets the answer to a request without a valid token.",
+					+ " the revision number 1 in the header ETag. The OpenCelium user needs the access level execute on"
+					+ " the connector of each node. Core keeps the nodes and their order as the body gives them, and it"
+					+ " compares no node with an invoker. A workflow with an error keeps nothing. A sender that was"
+					+ " deleted after its login gets the answer to a request without a valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -120,8 +121,9 @@ class WorkflowController {
 	@Operation(summary = "Read a workflow",
 			description = "Gives the read form of the workflow to its owner and to the tenant admin. The draft has the"
 					+ " nodes, the order and the layout with each key and each value of the save. The field warnings gives"
-					+ " the warnings of the workflow at the time of the read. The header ETag is the revision number of"
-					+ " the workflow, for example \"1\".")
+					+ " the warnings of the workflow at the time of the read, also a warning for each node with a"
+					+ " connector on which the OpenCelium user does not have the access level execute. The header ETag is"
+					+ " the revision number of the workflow, for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the workflow. The header ETag is its revision"
 			+ " number.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,

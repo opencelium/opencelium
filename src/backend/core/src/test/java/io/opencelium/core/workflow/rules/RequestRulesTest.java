@@ -136,6 +136,7 @@ class RequestRulesTest {
 				"{ \"query\": { \"page\": 1 }, \"path\": {}, \"body\": { \"state\": \"new\" } }"));
 		nodes.put("reference_1",
 				node("request", "https://api.example.com/tickets?page={#webhook.body.$['a&page=1']}", "{}"));
+		nodes.put("fragment_1", node("request", "https://api.example.com/tickets?state=new#a&state=open", "{}"));
 		nodes.put(INCORRECT, node("request", "https://api.example.com/tickets?state=new",
 				"{ \"query\": { \"state\": \"new\" } }"));
 
@@ -166,6 +167,9 @@ class RequestRulesTest {
 				arguments("request", "a placeholder", "https://{username}@api.example.com/tickets"),
 				arguments("request", "an escaped reference", "https://{##global.user}@api.example.com/tickets"),
 				arguments("operation", "a username", "https://bob@api.example.com/tickets"),
+				arguments("request", "a reference as the start of the URL",
+						"{#global.base}bob:" + password + "@api.example.com/tickets"),
+				arguments("request", "a third slash before the username", "https:///bob@api.example.com/tickets"),
 				arguments("operation", "a password after a placeholder",
 						"https://{username}:" + password + "@api.example.com/tickets"),
 				arguments("operation", "a placeholder in another part", "https://bob@api.example.com/{version}"));
@@ -196,7 +200,8 @@ class RequestRulesTest {
 
 	@ParameterizedTest(name = "{0} {1}")
 	@CsvSource({ "request, Authorization", "request, Proxy-Authorization", "request, Cookie", "request, authorization",
-			"request, PROXY-AUTHORIZATION", "request, cookie", "operation, Authorization",
+			"request, PROXY-AUTHORIZATION", "request, cookie", "request, 'Authorization '", "request, ' Cookie'",
+			"operation, Authorization",
 			"operation, Proxy-Authorization", "operation, Cookie", "operation, authorization" })
 	void examineGivesClearTextCredentialAtTheHeaderWhenItHasNoReference(String type, String header) {
 		assertThat(errorsOfNode(nodeWithHeader(type, header, "\"Bearer " + randomText() + "\"")))
@@ -255,7 +260,7 @@ class RequestRulesTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "Content-Type", "content-type", "CONTENT-TYPE" })
+	@ValueSource(strings = { "Content-Type", "content-type", "CONTENT-TYPE", "Content-Type " })
 	void examineGivesContentTypeHeaderWhenARequestHasTheHeader(String header) {
 		Found error = new Found(ALIAS, NODE + "/request/header/" + header, CONTENT_TYPE_HEADER);
 

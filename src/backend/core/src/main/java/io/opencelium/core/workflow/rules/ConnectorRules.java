@@ -1,0 +1,48 @@
+package io.opencelium.core.workflow.rules;
+
+import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+
+import io.opencelium.common.workflow.NodeType;
+import io.opencelium.core.tenant.json.StoredJson;
+
+/**
+ * The rule of the connector of a connector operation: the OpenCelium user can use it. These rules only find the
+ * connector keys of the nodes, and the caller knows which of them the OpenCelium user can use. An unknown connector key
+ * and a connector without a sufficient access level are the same case here, so a finding does not show that a connector
+ * exists.
+ */
+final class ConnectorRules {
+
+	private ConnectorRules() {
+	}
+
+	/**
+	 * @param draft      the draft, a JSON object whose nodes can break each of their rules
+	 * @param usableKeys gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time with
+	 *                   the keys of all nodes, and not for a draft without a readable connector key, because a call can
+	 *                   be a query of the database
+	 * @return the field with the connector key of each node whose connector the OpenCelium user cannot use. A missing
+	 *         key and a key that is no text have an error of their own, so the result leaves them out.
+	 */
+	static List<JsonPart> notUsable(JsonPart draft, UnaryOperator<Set<String>> usableKeys) {
+		JsonPart nodes = draft.at(WorkflowRules.NODES);
+		if (!nodes.isObject()) {
+			return List.of();
+		}
+		List<JsonPart> connectors = nodes.children()
+			.filter(node -> NodeRules.typeOf(node).filter(NodeType.OPERATION::equals).isPresent())
+			.map(node -> node.at(NodeRules.CONNECTOR))
+			.filter(connector -> connector.value() instanceof String key && StoredJson.keepsText(key))
+			.toList();
+		if (connectors.isEmpty()) {
+			return List.of();
+		}
+		Set<String> usable = usableKeys
+			.apply(connectors.stream().map(connector -> (String) connector.value()).collect(Collectors.toSet()));
+		return connectors.stream().filter(connector -> !usable.contains(connector.value())).toList();
+	}
+
+}

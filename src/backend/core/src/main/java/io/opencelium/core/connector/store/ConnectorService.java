@@ -180,9 +180,10 @@ import io.opencelium.core.user.UsernameLookup;
  * <p>
  * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues}, {@link #delete},
  * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them, and so are
- * {@link #readForTest} and {@link #keepTestResult}, because the part {@code test} uses them. The operations of
- * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The other
- * operations are for the endpoints of this part.
+ * {@link #readForTest} and {@link #keepTestResult}, because the part {@code test} uses them, and
+ * {@link #keysWithExecute}, because the part {@code nodes} uses it. The operations of {@link SharedResource} are public,
+ * because the part {@code access} gives this service to the share service. The other operations are for the endpoints of
+ * this part.
  */
 @Service
 public final class ConnectorService implements SharedResource {
@@ -526,6 +527,20 @@ public final class ConnectorService implements SharedResource {
 			long invokerRevision) {
 		return connectors.updateTest(sender.userId(), tested.key(), tested.revision(),
 				ConnectorDocument.StoredTest.of(result, invokerRevision));
+	}
+
+	/**
+	 * Finds the connectors that an OpenCelium user can use without a change, in 1 query. The result says nothing about
+	 * another key of the list, so the caller cannot tell a connector without a sufficient access level from a connector
+	 * that does not exist.
+	 *
+	 * @param sender the OpenCelium user who uses the connectors
+	 * @param keys   the connector keys to look for
+	 * @return the keys of the list whose connector gives the sender the access level {@link AccessLevel#EXECUTE} or a
+	 *         higher one; empty when no connector of the current tenant does
+	 */
+	public Set<String> keysWithExecute(UserPrincipal sender, Collection<String> keys) {
+		return connectors.findKeysWithExecuteIn(sender.userId(), keys);
 	}
 
 	/** @return the secret ID of each kept value of the stored connector session; empty for a connector without one */
