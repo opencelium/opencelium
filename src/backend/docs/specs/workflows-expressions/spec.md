@@ -60,7 +60,7 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 - Values of different types are not equal. The exception is a number and its JSON form in a text: `5 == '5'` is `true`. `in`, `notIn` and a search in a list follow this rule. `<`, `<=`, `>` and `>=` also accept such texts.
 - Only `number`, `text`, `boolean` and the functions for JSON give a value a different type.
 - A missing value is an error at an execution. The exceptions are `orElse`, `exists`, `notExists` and a reference with `?`. An item is also missing when it has no value, is not public at that time, or has its value in the secret storage.
-- A **pattern** is 1 quoted text directly after `matches`. After the change of `\'` and `\\`, its text is a regular expression of the RE2 syntax (assumption).
+- A **pattern** is 1 quoted text directly after `matches`. After the change of `\'` and `\\`, its text is a regular expression of the RE2 syntax.
 
 **The functions.**
 
@@ -146,4 +146,4 @@ An expression without errors 1 to 4 follows the rules of the workflows spec for 
 Decisions 3, 8, 9, 13, 19, 23, 36, 37, 38, 44, 46, 48, 61, 62, 64, 65 and 68.
 
 ## Open questions
-1. Can a pattern come from a reference? Assumption until the answer comes: no (assumption).
+None.
