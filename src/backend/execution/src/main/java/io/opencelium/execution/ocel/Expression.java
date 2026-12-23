@@ -74,6 +74,10 @@ public sealed interface Expression {
 	 */
 	record ListValue(List<Expression> elements) implements Expression {
 
+		public ListValue {
+			elements = List.copyOf(elements);
+		}
+
 	}
 
 	/**
@@ -83,6 +87,10 @@ public sealed interface Expression {
 	 * @param arguments the arguments in the order of the text
 	 */
 	record FunctionCall(ExpressionFunction function, List<Expression> arguments) implements Expression {
+
+		public FunctionCall {
+			arguments = List.copyOf(arguments);
+		}
 
 	}
 

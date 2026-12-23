@@ -76,9 +76,9 @@ final class NodeRules {
 
 	/** The fields of the field {@code request} of a node. The values are any JSON values. */
 	private static final FieldTable REQUEST = FieldTable.of(
-			optional(PATH, ValueRules.object(NodeRules::anyValue)),
-			optional(QUERY, ValueRules.object(NodeRules::anyValue)),
-			optional(HEADER, ValueRules.object(NodeRules::anyValue)), optional(BODY, NodeRules::anyValue));
+			optional(PATH, ValueRules.object(DraftLimits::examine)),
+			optional(QUERY, ValueRules.object(DraftLimits::examine)),
+			optional(HEADER, ValueRules.object(DraftLimits::examine)), optional(BODY, DraftLimits::examine));
 
 	private static final Map<NodeType, FieldTable> FIELDS = Arrays.stream(NodeType.values())
 		.collect(Collectors.toUnmodifiableMap(Function.identity(), NodeRules::fieldsOf));
@@ -150,8 +150,8 @@ final class NodeRules {
 			case OPERATION -> withRequestFields(each, necessary(URL, NodeRules::urlOfAnOperation))
 				.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
 			case REQUEST -> withRequestFields(each, necessary(URL, NodeRules::urlOfARequest));
-			case IF -> each.with(necessary(CONDITION, ExpressionRules::field));
-			case LOOP -> each.with(necessary(ITEMS, ExpressionRules::field),
+			case IF -> each.with(necessary(CONDITION, ValueRules::anyText));
+			case LOOP -> each.with(necessary(ITEMS, ValueRules::anyText),
 					optional("concurrency", NodeRules::concurrency));
 			case PARALLEL -> each;
 		};
@@ -204,11 +204,6 @@ final class NodeRules {
 			case Integer _, Long _, BigInteger _ -> errors.add(concurrency, CheckCode.OUTSIDE_LIMITS);
 			case null, default -> errors.add(concurrency, CheckCode.WRONG_TYPE);
 		}
-	}
-
-	private static void anyValue(JsonPart value, Findings errors) {
-		DraftLimits.examine(value, errors);
-		ExpressionRules.examine(value, errors);
 	}
 
 }

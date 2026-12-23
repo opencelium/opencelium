@@ -12,6 +12,9 @@ dependencies {
 	// The HTTP client of the request client: it applies a proxy username to 1 client, also in a tunnel.
 	implementation 'org.apache.httpcomponents.client5:httpclient5'
 	implementation 'com.jayway.jsonpath:json-path'
+	// The regular expressions of the OCEL patterns: the time of a search is linear, and from version 1.9 a pattern has a
+	// largest size. The BOM of Spring Boot does not set its version.
+	implementation 'com.google.re2j:re2j:1.9'
 
 	testImplementation 'org.junit.jupiter:junit-jupiter'
 	// The external system of the tests of the request client; the BOM of Spring Boot does not set its version.

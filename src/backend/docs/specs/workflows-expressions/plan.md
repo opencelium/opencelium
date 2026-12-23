@@ -7,10 +7,10 @@ A new package of `execution` reads an expression. It gives a tree, or 1 error wi
 
 | Package | Content |
 |---|---|
-| `execution.ocel` | The reader of an expression, the tree, the operators with their levels, the functions with their argument counts, the patterns, and the limits of 1 expression |
+| `execution.ocel` | The reader of an expression, the tree, the operators with their levels, the functions with their argument counts, the patterns, and the limits |
 | `execution.reference` | The end of the reference that starts at an index of a text |
 | `common.invoker` | The end of the item name that starts at an index of a text |
-| `core.workflow.rules` | The rules for an expression, with their codes and the limit of a draft. Each rule that reads a text of a node gets the references of an expression from the reader. |
+| `core.workflow.rules` | The rules for an expression, with their codes. Each rule that reads a text of a node gets the references of an expression from the reader. |
 | `core.workflow.shared` | The field `position` of an error and of a warning |
 | `core.connector.nodes` | The public items for the check of a workflow, with the name `connector::workflows` |
 | `core.invoker.items` | The items of more than 1 invoker in 1 read, with the name `invoker::connectors` |
@@ -113,7 +113,7 @@ The fixtures are the workflow fixture, the workflow requests, the connector requ
 |---|---|
 | A workflow of 5 MB holds thousands of expensive patterns. | The 2 limits of a draft apply, and the count comes before the library reads a pattern. A range after `(?i)` is expensive also without a repetition. A test measures the check of the most expensive workflow inside the limits. |
 | A pattern inside the limits is too large for RE2/J. | RE2/J 1.9 stops at a fixed program size, and the reader gives error 4. |
-| Nested groups of a pattern use the full stack of a thread. | A pattern has 1,000 characters or less, so it has 500 levels or less. A test reads a pattern with 500 levels. |
+| Nested groups, or `a{0,1000}`, use the full stack of a thread. | A pattern has 500 groups in each other or less, and a test reads them. When the stack is not sufficient for `a{0,1000}`, the reader gives error 4. |
 | The error text of RE2/J holds a part of the pattern. | The reader keeps only the kind of the error. The text and the exception go to no log, no response and no other exception. |
 | The trees of a large workflow use much memory. | The check holds the tree of 1 expression at a time, and it keeps only the places. |
 | 2 readers disagree about the end of a quoted text, so a clear-text credential passes. | 1 reader finds the quoted texts, the references and the placeholders for each rule. |

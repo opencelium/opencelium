@@ -2,6 +2,7 @@ package io.opencelium.execution.ocel;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -401,6 +402,19 @@ class ExpressionPatternTest {
 		assertEquals(A, matchesOf("'a' matches '" + "(".repeat(500) + ")".repeat(500) + "'").value());
 	}
 
+	/**
+	 * The library prepares the pattern as 1,000 parts in each other, with recursion. It needs more than 300 KB of the
+	 * stack for it, also when the JVM has compiled the library, and up to 768 KB before that. On a thread with a smaller
+	 * stack, the expression is incorrect, and the reader does not end with an error of the JVM.
+	 */
+	@Test
+	void readGivesTheErrorOfTheLimitsWhenTheStackOfTheThreadIsTooSmallForThePattern() throws InterruptedException {
+		String text = "'a' matches 'a{0,1000}'";
+
+		assertInstanceOf(Correct.class, readOnAThreadWithAStackOf(8 * 1024 * 1024, text));
+		assertEquals(new Incorrect(ExpressionError.OUTSIDE_LIMITS, 12), readOnAThreadWithAStackOf(192 * 1024, text));
+	}
+
 	/** The library shows the pattern in its own text form and in the message of its exception. */
 	@Test
 	void readShowsNoPartOfThePatternInTheTextFormOfTheResult() {
@@ -412,6 +426,15 @@ class ExpressionPatternTest {
 		assertFalse(correct.toString().contains(marker), "the text form of the tree has the marker");
 		assertEquals(new Incorrect(ExpressionError.PATTERN, 12), incorrect);
 		assertFalse(incorrect.toString().contains(marker), "the text form of the error has the marker");
+	}
+
+	/** @return the result; {@code null} when the read ends with an exception or an error */
+	private static ExpressionResult readOnAThreadWithAStackOf(long bytes, String text) throws InterruptedException {
+		AtomicReference<ExpressionResult> result = new AtomicReference<>();
+		Thread thread = new Thread(null, () -> result.set(ExpressionReader.read(text)), "small-stack", bytes);
+		thread.start();
+		thread.join();
+		return result.get();
 	}
 
 	private static Matches matchesOf(String text) {

@@ -48,6 +48,8 @@ enum Operator {
 
 	IN("in", 2, new Form.Between(ComparisonOperator.IN)),
 
+	MATCHES("matches", 2, new Form.BeforeAPattern()),
+
 	EXISTS("exists", 2, new Form.After(Exists::new)),
 
 	EMPTY("empty", 2, new Form.After(Empty::new)),
@@ -134,6 +136,11 @@ enum Operator {
 
 		/** Exactly 1 value before the operator and 1 value after it. */
 		record Between(ComparisonOperator comparison) implements Form {
+
+		}
+
+		/** Exactly 1 value before the operator and 1 pattern after it. */
+		record BeforeAPattern() implements Form {
 
 		}
 
