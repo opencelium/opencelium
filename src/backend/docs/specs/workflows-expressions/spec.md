@@ -45,9 +45,9 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 |---|---|---|
 | 1 | `orElse` | The left value. When it is missing or `null`, the right value. |
 | 2 | `!` | Before 1 value: `false` for `true`, and `true` for `false` |
-| 2 | `==`, `!=` | The comparison of 2 values. Different types are not equal. |
+| 2 | `==`, `!=` | The comparison of 2 values |
 | 2 | `<`, `<=`, `>`, `>=` | The comparison of 2 numbers |
-| 2 | `contains`, `notContains` | A search for an element of a list or a part of a text |
+| 2 | `contains`, `notContains` | A search for an element of a list, a part of a text or a field name of an object |
 | 2 | `startsWith`, `endsWith` | A search at the start or at the end of a text |
 | 2 | `in`, `notIn` | A search for the left value in a list |
 | 2 | `matches` | `true` when the full text agrees with the pattern |
@@ -57,7 +57,8 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 | 4 | `\|\|` | `true` when 1 side is `true` |
 
 - `&&` and `||` do not read the right side when the left side gives the result.
-- Only `number`, `text`, `boolean` and the functions for JSON change the type of a value.
+- Values of different types are not equal. The exception is a number and its JSON form in a text: `5 == '5'` is `true`. `in`, `notIn` and a search in a list follow this rule. `<`, `<=`, `>` and `>=` also accept such texts.
+- Only `number`, `text`, `boolean` and the functions for JSON give a value a different type.
 - A missing value is an error at an execution. The exceptions are `orElse`, `exists`, `notExists` and a reference with `?`. An item is also missing when it has no value, is not public at that time, or has its value in the secret storage.
 - A **pattern** is 1 quoted text directly after `matches`. After the change of `\'` and `\\`, its text is a regular expression of the RE2 syntax (assumption).
 
@@ -66,6 +67,7 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 | Function | Result |
 |---|---|
 | `number(v)`, `text(v)`, `boolean(v)` | The value in that type |
+| `type(v)` | `'text'`, `'number'`, `'boolean'`, `'list'`, `'object'` or `'null'` |
 | `lower(t)`, `upper(t)`, `trim(t)` | Small letters, capital letters, or no white space at the 2 ends |
 | `replace(t, old, new)` | `new` at each place of the text `old` |
 | `concat(t, t, ...)` | 1 text from 2 texts or more |
@@ -138,11 +140,10 @@ An expression without errors 1 to 4 follows the rules of the workflows spec for 
 
 ## Out of scope
 - The calculation of a value, the errors of an execution, and the type that each field accepts.
-- Arithmetic operators, scripts, and functions for files.
+- Arithmetic operators, scripts, and functions for dates and files.
 
 ## Decisions that apply
 Decisions 3, 8, 9, 13, 19, 23, 36, 37, 38, 44, 46, 48, 61, 62, 64, 65 and 68.
 
 ## Open questions
-1. Does OCEL need functions for dates? Assumption until the answer comes: no (assumption).
-2. Can a pattern come from a reference? Assumption until the answer comes: no (assumption).
+1. Can a pattern come from a reference? Assumption until the answer comes: no (assumption).
