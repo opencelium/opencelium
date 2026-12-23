@@ -13,6 +13,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -61,6 +62,12 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * sender that the database does not hold any more gets the authentication error of a deleted sender, which the security
  * filter chain answers with 401. A sender that is locked and has no role passes, and the cloud mode reads no stored
  * sender. The stored senders are a fake of the contract, which holds each sender unless a case gives another one.
+ * <p>
+ * A change whose effect stays after the session JWT expires, for example a change of a workflow by an OpenCelium user who
+ * is not its owner, needs a confirmed sender. In the self-host mode, a deleted sender gets the authentication error of a
+ * deleted sender, also without the role {@code ADMIN} in the login. A sender with that role in the login gets the
+ * access-denied exception when the stored sender is locked or has no such role. The lock state and the roles of each other
+ * sender have no effect, and the cloud mode reads no stored sender.
  */
 class ResourceAccessTest {
 
@@ -406,6 +413,59 @@ class ResourceAccessTest {
 		logIn(ANNA);
 
 		assertThatCode(() -> cloud.requireStoredSender(ANNA)).doesNotThrowAnyException();
+	}
+
+	@ParameterizedTest(name = "the authorities of the login: {0}")
+	@ValueSource(strings = { ADMIN_AUTHORITY, "ROLE_MEMBER" })
+	void requireConfirmedSenderThrowsUnknownSenderExceptionWhenTheTenantHasNoStoredUserWithTheUserId(
+			String authority) {
+		StoredSender ben = new StoredSender(false, Set.of(Roles.ADMIN));
+		ResourceAccess onlyBenIsStored = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> BEN.equals(userId) ? Optional.of(ben) : Optional.empty());
+		logIn(CARL, authority);
+
+		assertThatThrownBy(() -> onlyBenIsStored.requireConfirmedSender(CARL))
+			.isExactlyInstanceOf(UnknownSenderException.class);
+	}
+
+	@ParameterizedTest
+	@MethodSource("sendersWhoLostTheRule")
+	void requireConfirmedSenderThrowsAccessDeniedWithoutAKeyWhenOnlyTheLoginPassesTheRuleTenantAdmin(
+			StoredSender stored) {
+		ResourceAccess lost = ResourceAccessFixture.of(DeploymentMode.SELF_HOST, userId -> Optional.of(stored));
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatThrownBy(() -> lost.requireConfirmedSender(CARL))
+			.isExactlyInstanceOf(ResourceAccessDeniedException.class)
+			.asInstanceOf(type(ResourceAccessDeniedException.class))
+			.extracting(ResourceAccessDeniedException::keys)
+			.as("the keys of the refused resources")
+			.isEqualTo(List.of());
+	}
+
+	@Test
+	void requireConfirmedSenderPassesWhenTheLoginAndTheStoredSenderPassTheRuleTenantAdmin() {
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatCode(() -> access.requireConfirmedSender(CARL)).doesNotThrowAnyException();
+	}
+
+	/** The access level of this sender comes from an ACL entry, which a lock does not remove. */
+	@Test
+	void requireConfirmedSenderPassesWhenTheLoginHasNoAdminRoleAndTheStoredSenderIsLockedAndHasNoRole() {
+		ResourceAccess eachUserIsLocked = ResourceAccessFixture.of(DeploymentMode.SELF_HOST,
+				userId -> Optional.of(new StoredSender(true, Set.of())));
+		logIn(BEN, "ROLE_MEMBER");
+
+		assertThatCode(() -> eachUserIsLocked.requireConfirmedSender(BEN)).doesNotThrowAnyException();
+	}
+
+	@Test
+	void requireConfirmedSenderPassesWithoutAReadOfTheStoredSenderWhenTheModeIsCloud() {
+		ResourceAccess cloud = ResourceAccessFixture.of(DeploymentMode.CLOUD, NO_READ);
+		logIn(CARL, ADMIN_AUTHORITY);
+
+		assertThatCode(() -> cloud.requireConfirmedSender(CARL)).doesNotThrowAnyException();
 	}
 
 	/** Puts the authenticated login of the OpenCelium user, with the authorities, into the security context. */

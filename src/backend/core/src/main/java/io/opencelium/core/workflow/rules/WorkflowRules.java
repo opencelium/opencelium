@@ -131,6 +131,31 @@ public final class WorkflowRules {
 	}
 
 	/**
+	 * Examines a change of a stored workflow for the OpenCelium user who sends it. For the owner of the workflow, the
+	 * examination is that of {@link #examine(WorkflowBody, Map, UnaryOperator, Function)}.
+	 * <p>
+	 * A run uses the access levels of the owner, so a new node of another OpenCelium user could send the data of a connector
+	 * of the owner to an address of that OpenCelium user. Thus, when the sender is not the owner and the change is more than
+	 * a new name, description, layout or name of a node, a connector and a global variable that the sender cannot use are an
+	 * error at each node, also at a node without a change. A change of the order, a new node, a changed node and a removed
+	 * node are such a change. Each other finding at a node without a change stays as for the owner.
+	 *
+	 * @param body             the body of the changed workflow, which can break each rule
+	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value
+	 * @param storedOrder      the entries of the order of the stored workflow, each as a JSON value
+	 * @param sentByTheOwner   {@code true} when the sender of the change is the owner of the stored workflow
+	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use, called as for the owner
+	 * @param globalVariables  gives the facts of each name of a global variable for the sender, called as for the owner
+	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
+	 *         workflow keeps the rules
+	 */
+	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
+			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException("The examination of a change with its sender is not implemented yet.");
+	}
+
+	/**
 	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key and each global variable
 	 * passes. Only this package can call it, for the same reason as {@link #examine(WorkflowBody)}.
 	 *

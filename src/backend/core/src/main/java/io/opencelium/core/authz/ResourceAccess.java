@@ -133,6 +133,27 @@ public final class ResourceAccess {
 	}
 
 	/**
+	 * Refuses a sender that the database does not confirm, at a change whose effect stays after the session JWT of the
+	 * sender expires, for example a change of a workflow by an OpenCelium user who is not its owner: each later run of the
+	 * workflow uses the change with the access levels of the owner. The feature asks here at its first check and again
+	 * directly before its write, because the body of a request can arrive slowly. A sender that passes the rule "tenant
+	 * admin" with its session JWT must also pass it with the stored sender, whatever access level the ACL entries give. For
+	 * each other sender, the stored lock state and the stored roles have no effect. In the cloud mode, core reads no stored
+	 * sender, and each sender passes.
+	 *
+	 * @param userId the ID of the OpenCelium user who sends the request; the caller gives it, because the
+	 *               authentication uses this feature
+	 * @throws UnknownSenderException        when the mode is self-host and the current tenant has no OpenCelium user with
+	 *                                       this user ID any more, also for a session JWT without the role {@code ADMIN};
+	 *                                       the security filter chain answers it as a request without a valid token
+	 * @throws ResourceAccessDeniedException without a key when the login of the sender passes the rule "tenant admin", and
+	 *                                       the stored sender is locked or has no role {@code ADMIN}
+	 */
+	public void requireConfirmedSender(String userId) {
+		throw new UnsupportedOperationException("The check of the stored sender at a change is not implemented yet.");
+	}
+
+	/**
 	 * The access level of an OpenCelium user on a resource, without an operation that needs one, for example for the
 	 * access level that a list shows for each resource. The rule "tenant admin" gives admin, the highest access level,
 	 * so no access level of the owner and the ACL entries is above it.

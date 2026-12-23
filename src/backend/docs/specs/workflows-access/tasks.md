@@ -16,7 +16,7 @@ Task 1 changes the same rules as the tasks of workflows-expressions. Do not do 2
 - **Hand test:** 1. As a member, save a workflow with 2 `operation` nodes and 2 connectors, then delete 1 connector. 2. As tenant admin A, change the `url` of the other node; expect 400 and `connector-not-usable`. 3. Change only `layout`; expect 200 and a warning. 4. Send the change of step 2 as the member; expect 200. 5. As tenant admin B, remove the role `ADMIN` of A. Repeat step 3 with the old session JWT; expect 403.
 - **Size:** approximately 280 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): share a workflow with other OpenCelium users
 - **Criteria:** WFA-01, WFA-02, WFA-03 and WFA-04 (the share), WFA-07, WFA-08 (the read and the access endpoints), WFA-09
