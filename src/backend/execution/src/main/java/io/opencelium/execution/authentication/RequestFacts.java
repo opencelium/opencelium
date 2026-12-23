@@ -26,4 +26,13 @@ public record RequestFacts(String host, List<String> items, List<String> paths) 
 	/** No facts: no host, no item and no path. */
 	public static final RequestFacts NONE = new RequestFacts(null, List.of(), List.of());
 
+	/**
+	 * Without the host and with only the number of the paths: the host can be the name of an internal system, and a path
+	 * can hold a credential in a filter.
+	 */
+	@Override
+	public String toString() {
+		return "RequestFacts[items=" + items + ", paths=" + paths.size() + "]";
+	}
+
 }

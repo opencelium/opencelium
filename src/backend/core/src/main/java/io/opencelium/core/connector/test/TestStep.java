@@ -66,4 +66,14 @@ record TestStep(Kind kind, String id, String name, Outcome outcome, Integer stat
 
 	}
 
+	/**
+	 * Without the name and the message: the message can name the path of an error condition, which can hold a credential
+	 * in a filter.
+	 */
+	@Override
+	public String toString() {
+		return "TestStep[kind=" + kind + ", id=" + id + ", outcome=" + outcome + ", statusCode=" + statusCode
+				+ ", durationMs=" + durationMs + ", reason=" + reason + "]";
+	}
+
 }

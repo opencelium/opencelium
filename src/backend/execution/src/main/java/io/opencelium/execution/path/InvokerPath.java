@@ -145,4 +145,10 @@ public record InvokerPath(PathSource source, String jsonPath) {
 		return new IllegalArgumentException(message);
 	}
 
+	/** Only the source: a path can hold a credential, for example in a filter. {@link #text()} gives the full path. */
+	@Override
+	public String toString() {
+		return "InvokerPath[source=" + source + "]";
+	}
+
 }

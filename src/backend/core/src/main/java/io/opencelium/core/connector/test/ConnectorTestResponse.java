@@ -47,4 +47,14 @@ record ConnectorTestResponse(@Schema(description = TestResultResponse.STATUS_DES
 				shared.step(), shared.message(), steps.stream().map(TestStepResponse::of).toList());
 	}
 
+	/**
+	 * Without the message: it can name the path of an error condition, which can hold a credential in a filter, and
+	 * Spring writes the body of a response to the log.
+	 */
+	@Override
+	public String toString() {
+		return "ConnectorTestResponse[status=" + status + ", testedAt=" + testedAt + ", reason=" + reason
+				+ ", statusCode=" + statusCode + ", step=" + step + ", steps=" + steps + "]";
+	}
+
 }

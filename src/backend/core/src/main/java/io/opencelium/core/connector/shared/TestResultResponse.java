@@ -69,4 +69,11 @@ public record TestResultResponse(@Schema(description = STATUS_DESCRIPTION) Strin
 				result.message());
 	}
 
+	/** Without the message: it can name the path of an error condition, which can hold a credential in a filter. */
+	@Override
+	public String toString() {
+		return "TestResultResponse[status=" + status + ", testedAt=" + testedAt + ", reason=" + reason
+				+ ", statusCode=" + statusCode + ", step=" + step + "]";
+	}
+
 }
