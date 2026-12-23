@@ -10,4 +10,4 @@
 - **1 conditional update.** Core writes a change with 1 conditional update on the resource ID, the access condition and the revision number. Of 2 changes with the same revision number, only 1 matches.
 - **Outside the rule.** The settings API (decisions 24 and 30).
 
-*(A change of an ACL entry is in decision 41. An icon write is in decision 42. The result of a connector test is in decision 49. The connector session is in decision 54. The move of a resource to a new owner is in decision 60.)*
+*(A change of an ACL entry is in decision 41. An icon write is in decision 42. The result of a connector test is in decision 49. The connector session is in decision 54. The move of a resource to a new owner is in decision 60. A new owner during a change of a workflow is in decision 70.)*

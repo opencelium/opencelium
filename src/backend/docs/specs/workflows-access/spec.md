@@ -43,6 +43,8 @@ If not, core refuses the change with 400. The response has error 7 of the workfl
 
 A change of only `name`, `description`, `layout` or the `name` of a node does not need this. Core then gives the warnings of the workflows spec.
 
+For each change by another OpenCelium user, core reads the sender from the database. A deleted sender gets 401. A sender who has the role `ADMIN` only in the session JWT gets 403.
+
 **The workflow name.** For a change by another OpenCelium user, the workflow names of the owner count. Thus the status code 409 can show that the owner has a workflow with that name, also when the sender cannot read it.
 
 **The read and the list.** The read form and each list entry have the access level of the sender in `access`. `PUT` and the make ignore `access`. `GET /api/workflows` gives the workflows of the OpenCelium user. It also gives each workflow with an ACL entry for that OpenCelium user or for all OpenCelium users. `all=true` gives the tenant admin each workflow of the tenant.
@@ -51,7 +53,7 @@ A change of only `name`, `description`, `layout` or the `name` of a node does no
 
 1. Without access, the status code is 404, the same as for an unknown workflow key.
 2. With an access level that is too low, the status code is 403 (decision 23).
-3. Core examines the access before the header `If-Match`. Thus 404 and 403 come before 400, 409, 412 and 428.
+3. Core examines the access before the header `If-Match`. Thus 404 and 403 come before 400, 409, 412 and 428. The check endpoint is the exception: an error in the form of its body comes first.
 4. Core examines the access level again in the write of a change and of a delete. Thus a workflow whose access level drops during the request stays as it is.
 
 **The global variables.** The response for a global variable in use (global-variables spec) names each workflow on which the sender has `view`. It counts the others.
@@ -123,9 +125,9 @@ The feature closes a part of the open decision "ACL detailed design": the access
 
 A new decision is necessary for these questions. The architect agent drafts it:
 
-1. The access levels of a workflow, and the workflow name in a response with 409. This changes a clause of decision 41.
+1. The access levels of a workflow, and the workflow name in a response with 409. This changes a clause of decisions 41 and 65.
 2. The change by another OpenCelium user. This changes the clauses of decisions 62 and 65 on a node without a change.
 3. The OpenCelium user whose access levels a run uses.
 
 ## Open questions
-1. Must a save also examine if the owner has `execute` on the connector of a new node? Assumption until the answer comes: no, but the run then does not start (assumption).
+None.
