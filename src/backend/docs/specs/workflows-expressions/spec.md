@@ -87,21 +87,21 @@ A `$oc_expr` object is the value of 1 path parameter, query parameter or header,
 1. An expression is empty or does not follow the language.
 2. A function is unknown or has a wrong number of arguments.
 3. The value after `matches` is not a correct pattern.
-4. An expression or a pattern is above a limit.
+4. An expression or a pattern is above a limit or too large for RE2.
 5. `path`, `query` or `header` is a `$oc_expr` object. Core does not examine it (assumption).
 6. In a new or changed node, a placeholder of an expression names no public item of the connector. Or the node has no connector. Each incorrect name gets the same error, also without an access level on the invoker.
 
-| Limit, a fixed value (assumption) | Value |
+| Fixed limit (assumption) | Value |
 |---|---|
 | Characters of an expression | 10,000 |
 | Parentheses, lists and functions in each other | 50 |
-| Digits of a number, without its exponent | 34 |
+| Digits of a number without exponent | 34 |
 | Digits of an exponent | 4 |
 | Characters of a pattern | 1,000 |
-| Repetitions in all patterns of a draft together: 6 for `(a{2}){3}`, 5 for `a{2,5}`, 2 for `a{2,}`, 1 for `a{0,}` | 1,000 |
-| Characters of these patterns | 10,000 |
+| All pattern characters of a draft | 10,000 |
+| Their size | 50,000 |
 
-A pattern too large for RE2 gets error 4. Above 1 of the last 2 limits, core examines no more expressions.
+The size counts characters, classes and signs `|*+?`, with repetitions written out: 8 for `a{2,5}` (`aaa?a?a?`). A group counts 2, a `\p` class adds 50. Above the last 2 limits, core examines no more expressions.
 
 For each expression, core gives 1 of the errors 1 to 4. If it has none, core gives error 6 for the first incorrect placeholder. Each has the form of the workflows spec and a `position`:
 

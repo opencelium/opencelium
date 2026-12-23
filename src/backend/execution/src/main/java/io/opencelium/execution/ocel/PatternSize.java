@@ -6,22 +6,35 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Counts the repetitions of 1 pattern without the library that later reads it. Numbers side by side add up, and a
- * repeated group multiplies the numbers in it: <code>(a{2}b{3}){4}</code> has 20 repetitions. The number of a repetition
- * is its largest one, for example 5 in <code>a{2,5}</code>. A repetition without an end has its smallest number, or 1 for
- * <code>a{0,}</code>. A part that is repeated 0 times gives 0, because the library drops it.
+ * Counts the parts of 1 pattern after each repetition is written out, without the library that later reads the pattern.
+ * A character, a character class and each of the signs {@code | * + ?} is 1 part, and a group is 2 parts, its start and
+ * its end. Parts side by side add up, and a repetition multiplies the part before it: {@code (abc){2}} has the size 10.
  * <p>
- * The library writes out each repetition, so a count that is too low lets an expensive pattern pass. Thus the counter
+ * The library writes out a repetition with the same signs, and they count too. After the smallest number, each part gets
+ * a {@code ?}, so <code>a{2,5}</code> has 5 characters and 3 signs. A repetition without an end gets 1 sign:
+ * <code>a{2,}</code> becomes {@code aa+}, and <code>a{0,}</code> becomes {@code a*}. A part that is repeated 0 times
+ * counts 1 time: the library keeps an empty part for it, which a later repetition writes out.
+ * <p>
+ * A Unicode class such as {@code \pL} adds {@value #UNICODE_CLASS_PARTS} parts 1 time. The library makes a table with
+ * hundreds of ranges for it, and all repetitions of the class share this table.
+ * <p>
+ * The library writes out each repetition, so a size that is too low lets an expensive pattern pass. Thus the counter
  * finds the parts of a pattern exactly as the library does. Braces in a character class or in a text between {@code \Q}
  * and {@code \E} are no repetition. A repetition after a change of the flags, for example after {@code (?i)}, or after an
- * empty {@code \Q\E} repeats the part before that. So <code>a{9}(?i){9}</code> has 81 repetitions without a group. For a
- * pattern that the library refuses, the count can be different, because the library then writes out nothing.
+ * empty {@code \Q\E} repeats the part before that. So <code>a{9}(?i){9}</code> has the size 81 without a group. For a
+ * pattern that the library refuses, the size can be different, because the library then writes out nothing.
  * <p>
  * The counter goes through the pattern 1 time without recursion, so no pattern fills the stack of the thread.
  */
-final class PatternRepetitions {
+final class PatternSize {
 
-	/** Each larger count becomes this one, which is above each limit. The product of 2 counts is in the range of a long. */
+	/** The start and the end of a group. The library writes them out too, also for a group without a content. */
+	private static final int GROUP_PARTS = 2;
+
+	/** The parts that the table of a Unicode class adds: it needs about as much memory as 50 characters written out. */
+	private static final int UNICODE_CLASS_PARTS = 50;
+
+	/** Each larger size becomes this one, which is above each limit. The product of 2 counts is in the range of a long. */
 	private static final long MAX_COUNT = 1_000_000;
 
 	/** Each number with more digits is larger than the largest count. */
@@ -30,7 +43,10 @@ final class PatternRepetitions {
 	/** A repetition with a number. Other braces are text, also braces around a number with a zero at its start. */
 	private static final Pattern REPETITION = Pattern.compile("\\{(0|[1-9][0-9]*)(?:(,)(0|[1-9][0-9]*)?)?}");
 
-	/** A change of the flags for the parts after it. Together with a colon, the flags start a group. */
+	/** The start of a group with its name or its flags, for example {@code (}, {@code (?:} and {@code (?P<name>}. */
+	private static final Pattern GROUP_START = Pattern.compile("\\((?:\\?(?:P?<[^>]*>|[A-Za-z-]*:))?");
+
+	/** A change of the flags for the parts after it. */
 	private static final Pattern FLAGS = Pattern.compile("\\(\\?[A-Za-z-]*\\)");
 
 	/** An escape that stands for a class of characters, for example {@code \d}, {@code \pL} and <code>\p{Greek}</code>. */
@@ -50,6 +66,8 @@ final class PatternRepetitions {
 	private static final Pattern PART_OF_A_CLASS = Pattern.compile(
 			"\\[:.*?:]|" + CLASS_ESCAPE + "|" + CHARACTER + "(?:-(?!])" + CHARACTER + ")?", Pattern.DOTALL);
 
+	private static final Pattern UNICODE_CLASS = Pattern.compile("\\\\[pP]");
+
 	private static final String TEXT_START = "\\Q";
 
 	private static final String TEXT_END = "\\E";
@@ -59,25 +77,27 @@ final class PatternRepetitions {
 	/** The index of the first character that the counter has not read. */
 	private int position;
 
-	/** For each open group, the repetitions before it in the group around it. */
+	/** For each open group, the size before it in the group around it. */
 	private final Deque<Long> beforeTheOpenGroups = new ArrayDeque<>();
 
-	/** The repetitions in the open group, without the last part. */
+	/** The size of the open group, without the last part. */
 	private long beforeTheLastPart;
 
-	/** The repetitions in the last part, which a repetition after it multiplies. */
+	/** The size of the last part, which a repetition after it multiplies. */
 	private long inTheLastPart;
 
-	private PatternRepetitions(String pattern) {
+	private long unicodeClasses;
+
+	private PatternSize(String pattern) {
 		this.pattern = pattern;
 	}
 
 	/**
 	 * @param pattern the text of a pattern, also a text that is not correct
-	 * @return the number of repetitions, and 1,000,000 for each larger number
+	 * @return the number of parts, and 1,000,000 for each larger number
 	 */
-	static long in(String pattern) {
-		return new PatternRepetitions(pattern).count();
+	static long of(String pattern) {
+		return new PatternSize(pattern).count();
 	}
 
 	private long count() {
@@ -86,8 +106,7 @@ final class PatternRepetitions {
 				case '(' -> flagsOrGroup();
 				case ')' -> endOfGroup();
 				case '{' -> repetitionOrText();
-				// Without a number, the library writes out the part before it 1 time.
-				case '*', '+', '?' -> position++;
+				case '*', '+', '?' -> signOfTheLastPart();
 				case '\\' -> escape();
 				case '[' -> characterClass();
 				default -> partUpTo(position + 1);
@@ -96,7 +115,13 @@ final class PatternRepetitions {
 		while (!beforeTheOpenGroups.isEmpty()) {
 			endOfGroup();
 		}
-		return inTheGroup();
+		return Math.min(inTheGroup() + unicodeClasses * UNICODE_CLASS_PARTS, MAX_COUNT);
+	}
+
+	/** Without a number, the library writes out the part before the sign 1 time, together with the sign. */
+	private void signOfTheLastPart() {
+		inTheLastPart++;
+		position++;
 	}
 
 	private void flagsOrGroup() {
@@ -105,15 +130,14 @@ final class PatternRepetitions {
 			position = flags.end();
 			return;
 		}
-		// The other characters at the start of a group, for example a name, count as parts without a repetition.
 		beforeTheOpenGroups.push(inTheGroup());
 		beforeTheLastPart = 0;
 		inTheLastPart = 0;
-		position++;
+		position = endOf(GROUP_START);
 	}
 
 	private void endOfGroup() {
-		inTheLastPart = inTheGroup();
+		inTheLastPart = inTheGroup() + GROUP_PARTS;
 		beforeTheLastPart = beforeTheOpenGroups.isEmpty() ? 0 : beforeTheOpenGroups.pop();
 		position++;
 	}
@@ -124,33 +148,40 @@ final class PatternRepetitions {
 			partUpTo(position + 1);
 			return;
 		}
-		long times = countOf(repetition.group(1));
+		long least = countOf(repetition.group(1));
+		long most = least;
+		long signs = 0;
 		if (repetition.group(3) != null) {
-			times = Math.max(times, countOf(repetition.group(3)));
+			most = Math.max(least, countOf(repetition.group(3)));
+			signs = most - least;
 		}
 		else if (repetition.group(2) != null) {
-			times = Math.max(times, 1);
+			signs = 1;
 		}
-		inTheLastPart = Math.min(Math.max(inTheLastPart, 1) * times, MAX_COUNT);
+		inTheLastPart = Math.min(inTheLastPart * Math.max(most, 1) + signs, MAX_COUNT);
 		position = repetition.end();
 	}
 
 	/** In a text between {@code \Q} and {@code \E}, a repetition after it repeats only the last character. */
 	private void escape() {
 		if (!pattern.startsWith(TEXT_START, position)) {
+			countAUnicodeClass();
 			partUpTo(endOf(ESCAPE));
 			return;
 		}
 		int start = position + TEXT_START.length();
 		int end = pattern.indexOf(TEXT_END, start);
-		if (end < 0) {
-			partUpTo(pattern.length());
+		int characters = (end < 0 ? pattern.length() : end) - start;
+		if (characters > 0) {
+			partUpTo(start + characters);
+			beforeTheLastPart += characters - 1;
 		}
-		else if (end == start) {
-			position = end + TEXT_END.length();
-		}
-		else {
-			partUpTo(end + TEXT_END.length());
+		position = end < 0 ? pattern.length() : end + TEXT_END.length();
+	}
+
+	private void countAUnicodeClass() {
+		if (matcherOf(UNICODE_CLASS).lookingAt()) {
+			unicodeClasses++;
 		}
 	}
 
@@ -161,16 +192,17 @@ final class PatternRepetitions {
 			position++;
 		}
 		do {
+			countAUnicodeClass();
 			position = endOf(PART_OF_A_CLASS);
 		}
 		while (hasMore() && !isAt(']'));
 		partUpTo(position + 1);
 	}
 
-	/** Ends the last part and reads the next one, which has no repetition. */
+	/** Ends the last part and reads the next one, which has the size 1. */
 	private void partUpTo(int end) {
 		beforeTheLastPart = inTheGroup();
-		inTheLastPart = 0;
+		inTheLastPart = 1;
 		position = end;
 	}
 

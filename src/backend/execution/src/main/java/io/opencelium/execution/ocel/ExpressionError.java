@@ -14,8 +14,8 @@ public enum ExpressionError {
 
 	/**
 	 * The expression has too many characters, or too many parentheses, lists and functions in each other. Or a number in it
-	 * has too many digits. Or a pattern in it has too many characters or is too large, or the patterns together have too
-	 * many characters or repetitions.
+	 * has too many digits. Or a pattern in it has too many characters or needs too much of the stack, or the
+	 * patterns together have too many characters or a size that is too large.
 	 */
 	OUTSIDE_LIMITS
 

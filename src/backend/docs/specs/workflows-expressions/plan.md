@@ -68,7 +68,7 @@ The feature declarations of core stay the same, because the 2 names exist.
 
 For an expression, each of them uses the places from the reader. None of them reads an expression as a plain text.
 
-**The limits of a draft.** The rules of core make 1 counter for a draft. The reader adds the repetitions and the characters of each pattern to it before it prepares the pattern, also in an incorrect expression. Above a limit, the reader gives error 4.
+**The limits of a draft.** The rules of core make 1 counter for a draft. The reader adds the size and the characters of each pattern to it before it prepares the pattern, also in an incorrect expression. Above a limit, the reader gives error 4.
 
 **The published operation** in `connector::workflows`. The check gives the sender, and for each connector key the item names in the expressions of its nodes. The operation gives the public names of that list for each connector with Execute. A connector without Execute is not in the answer, so its node gets only the error of the connector (decision 62). The check calls the operation 1 time or less, and only for a workflow with a placeholder in an expression. The operation reads the connectors with 1 query, and their invokers with 1 query.
 
@@ -101,7 +101,7 @@ The fixtures are the workflow fixture, the workflow requests, the connector requ
 | WFE-02 | Unit in `execution`: the position of each syntax error, also after a surrogate pair. Unit in `core`: the 3 fields. Slice: the field `position` in the response. |
 | WFE-03 | Unit in `execution`: each function with 1 argument less and 1 argument more. |
 | WFE-04 | Unit in `execution`: incorrect patterns, and a look-ahead. |
-| WFE-05 | Unit in `execution`: each limit and the value above it. Unit in `core`: the repetitions of 2 expressions together. |
+| WFE-05 | Unit in `execution`: each limit and the value above it. Unit in `core`: the size of the patterns of 2 expressions together. |
 | WFE-06 | Unit in `core`: the reference rules and the rules of the global variables, with a reference in a quoted text and outside it. |
 | WFE-07 | Unit in `core`: each header with a credential, and a `$oc_expr` object as `path`, `query`, `header` and `request`. |
 | WFE-08 | Unit in `core`: the warning. Full application: the read. |
@@ -112,7 +112,7 @@ The fixtures are the workflow fixture, the workflow requests, the connector requ
 | Risk | How the plan handles it |
 |---|---|
 | A workflow of 5 MB holds thousands of expensive patterns. | The 2 limits of a draft apply, and the count comes before the library reads a pattern. A range after `(?i)` is expensive also without a repetition. A test measures the check of the most expensive workflow inside the limits. |
-| A pattern inside the limits is too large for RE2/J. | RE2/J 1.9 stops at a fixed program size, and the reader gives error 4. |
+| A short pattern uses much memory, because RE2/J writes out each repetition. | The size has a limit, and the reader counts it without the library. |
 | Nested groups, or `a{0,1000}`, use the full stack of a thread. | A pattern has 500 groups in each other or less, and a test reads them. When the stack is not sufficient for `a{0,1000}`, the reader gives error 4. |
 | The error text of RE2/J holds a part of the pattern. | The reader keeps only the kind of the error. The text and the exception go to no log, no response and no other exception. |
 | The trees of a large workflow use much memory. | The check holds the tree of 1 expression at a time, and it keeps only the places. |
