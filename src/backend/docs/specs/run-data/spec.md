@@ -27,7 +27,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 
 - A reference without a path gives the full value.
 - A definite path gives the value at its place.
-- Each other path gives a list, for example with a wildcard or a filter. A function gives its result.
+- Each other path, for example with a wildcard, gives a list. A function gives its result. `min()`, `max()`, `sum()`, `avg()` and `stddev()` keep 15 digits.
 - An index in a path, for example `[{#loop_2.index}]`, is the number of the current round.
 - A path reads a body with a JSON media type and correct JSON. Each other body is a text.
 - The header rules of the invoker-format spec apply to each `header` part. A header with 2 values gives 1 text, with `, ` between them.
@@ -65,7 +65,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 | `runs.max-path-memory-mb` | Memory for the evaluation of 1 path | `1000` | 128 to 10000 (assumption) |
 
 - A body has 1,000 levels or less, a fixed value (assumption).
-- All evaluations at the same time, also of connector tests, use half of the application memory or less. An evaluation of a run waits for free memory, and the wait does not count as its time. Above that half, it gives `above-limit`.
+- All evaluations at the same time, also of connector tests, use half of the application memory or less. An evaluation of a run waits for free memory, and the wait does not count as its time. Above that half, or without a memory measure, it gives `above-limit`.
 
 **The connector items.** Only an `operation` node can read the config of a connector, and only of its own connector. Each other node type gets `no-item`. An item that is not public, an unknown item and a value in the secret storage give the same answer.
 
@@ -73,7 +73,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 
 - Each answer from a secret global variable has the secret mark, with each path (decision 68). The run log can thus mask the value.
 - The run data keeps no plaintext of a value with the secret mark, and no part of a request that got such an answer.
-- In `rq`, a placeholder outside an expression stays a placeholder (decision 62). Thus no `rq` reference gives a credential of a connector. A credential that a response shows has no secret mark (decisions 62, 64).
+- In `rq`, a placeholder outside an expression stays a placeholder (decision 62). A credential that a response shows has no secret mark (decisions 62, 64).
 - An answer is only data. A text in it, for example `{token}`, is never a placeholder or a reference.
 - No application log line, no reason and no error message holds a value of the run data.
 
