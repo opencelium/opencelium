@@ -19,7 +19,7 @@ import java.util.function.Predicate;
  * body has a limit too.
  * <p>
  * Some rules depend on data that can change after a save, for example on an access level. They must not stop each later
- * save of a stored workflow, so {@link #addByChange} makes their finding a warning at a node without a change. The rules
+ * save of a stored workflow, so {@code addByChange} makes their finding a warning at a node without a change. The rules
  * of the workflow can name codes that are an error also at such a node.
  */
 final class Findings {
@@ -53,7 +53,7 @@ final class Findings {
 
 	/**
 	 * @param unchanged        tells if a node of the workflow has no change; called 1 time or less for each node
-	 * @param errorsAtEachNode the codes that {@link #addByChange} adds as an error also at a node without a change; empty
+	 * @param errorsAtEachNode the codes that {@code addByChange} adds as an error also at a node without a change; empty
 	 *                         when there is none
 	 */
 	Findings(Predicate<JsonPart> unchanged, Set<CheckCode> errorsAtEachNode) {
@@ -108,10 +108,14 @@ final class Findings {
 	 * for 1 more in any case, because it counts the errors too.
 	 */
 	void addWarning(JsonPart part, CheckCode code) {
+		addWarning(part, code, null);
+	}
+
+	private void addWarning(JsonPart part, CheckCode code, Integer position) {
 		if (warnings.size() >= MAX_FINDINGS || pathCharactersOfTheWarnings > MAX_PATH_CHARACTERS) {
 			return;
 		}
-		Finding warning = findingOf(part, code, null);
+		Finding warning = findingOf(part, code, position);
 		warnings.add(warning);
 		pathCharactersOfTheWarnings += warning.path().length();
 	}
@@ -123,11 +127,25 @@ final class Findings {
 	 * @param part a part of a node
 	 */
 	void addByChange(JsonPart part, CheckCode code) {
+		addErrorOrWarning(part, code, null);
+	}
+
+	/**
+	 * Adds an error or a warning of an expression, by the same rule as {@link #addByChange(JsonPart, CheckCode)}.
+	 *
+	 * @param part     the text of the expression, in a node
+	 * @param position the index of the start of the incorrect part in the text, from 0
+	 */
+	void addByChange(JsonPart part, CheckCode code, int position) {
+		addErrorOrWarning(part, code, position);
+	}
+
+	private void addErrorOrWarning(JsonPart part, CheckCode code, Integer position) {
 		if (!errorsAtEachNode.contains(code) && isInUnchangedNode(part)) {
-			addWarning(part, code);
+			addWarning(part, code, position);
 		}
 		else {
-			add(part, code);
+			addError(part, code, position);
 		}
 	}
 
@@ -136,8 +154,16 @@ final class Findings {
 	 * @return {@code true} when the node has no change
 	 */
 	boolean isInUnchangedNode(JsonPart part) {
-		JsonPart node = part.path().get(STEPS_OF_A_NODE - 1);
+		JsonPart node = nodeOf(part);
 		return unchangedByAlias.computeIfAbsent(node.step(), _ -> unchanged.test(node));
+	}
+
+	/**
+	 * @param part a part of a node, or the node itself
+	 * @return the node
+	 */
+	static JsonPart nodeOf(JsonPart part) {
+		return part.path().get(STEPS_OF_A_NODE - 1);
 	}
 
 	/**

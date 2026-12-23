@@ -118,7 +118,7 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 5. A node has a clear-text credential. This is a username or a password in `url`, or a value of a header `Authorization`, `Proxy-Authorization` or `Cookie`, without a reference. In an `operation` node, a placeholder also passes, with each name.
 6. A new or changed node has an unknown connector, or the sender has no `execute` on it.
 
-Core compares no node with an invoker. Thus the type of a value, a field of a body and the value of `operation` give no error and no warning.
+Core compares no node with an invoker. Thus the type of a value, a field of a body and the value of `operation` give no error and no warning. The exception is a placeholder in an expression (workflows-expressions spec).
 
 **The warnings.** Core keeps the workflow with a warning in these cases:
 
@@ -165,7 +165,7 @@ Core keeps the nodes and the order as built, and adds no default value.
   2. The check endpoint gives the same errors with 200.
 - **WFL-03** Given a node that differs from its invoker, when the owner saves it, then core must keep it.
   1. A read gives the same nodes, order and layout.
-  2. The response has no error and no warning for the difference.
+  2. Outside an expression, the difference gives no error and no warning.
   3. Another format in the header `Content-Type` gives a warning.
 
 ### The errors

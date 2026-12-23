@@ -35,7 +35,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code Proxy-Authorization} or {@code Cookie}, each without a reference. In a connector operation, a placeholder
  * passes too, also one that names no item of the connector. A header name is not case-sensitive. Each element of a list
  * in such a header is a value of its own, and the header has 1 error. In an expression, only a reference or a
- * placeholder outside a quoted text passes. An incorrect expression has only its own error.
+ * placeholder outside a quoted text passes. An incorrect expression has only its own error. A placeholder in an expression
+ * of a raw request does not pass, and it has an error of its own there, because a raw request has no connector.
  * <p>
  * The full {@code path}, {@code query} or {@code header} cannot be an expression. That part then has only the error
  * {@code expression-not-permitted}, because core knows none of its names and does not examine the expression.
@@ -55,6 +56,8 @@ class RequestRulesTest {
 	private static final String CLEAR_TEXT = "clear-text-credential";
 
 	private static final String NOT_PERMITTED = "expression-not-permitted";
+
+	private static final String PLACEHOLDER_NOT_USABLE = "placeholder-not-usable";
 
 	/**
 	 * The last column has the place of each error, with a space between 2 places. The name of a path parameter has no
@@ -273,7 +276,6 @@ class RequestRulesTest {
 			request   | Proxy-Authorization | { "$oc_expr": "concat('Basic ', '{#global.token}')" }
 			request   | cookie              | { "$oc_expr": "'{#global.token' orElse '}'" }
 			request   | Authorization       | [ { "$oc_expr": "{#global.token}" }, { "$oc_expr": "'{#global.token}'" } ]
-			request   | Authorization       | { "$oc_expr": "'{#global.token}' orElse {token}" }
 			operation | Authorization       | { "$oc_expr": "'Bearer {token}'" }
 			operation | Proxy-Authorization | { "$oc_expr": "'{#global.token}' orElse '{token}'" }
 			operation | Cookie              | [ { "$oc_expr": "{token}" }, { "$oc_expr": "'session={token}'" } ]
@@ -282,6 +284,16 @@ class RequestRulesTest {
 			String header, String value) {
 		assertThat(errorsOfNode(nodeWithHeader(type, header, value)))
 			.containsExactly(new Found(ALIAS, NODE + "/request/header/" + header, CLEAR_TEXT));
+	}
+
+	/** A raw request has no connector, so the placeholder is no permitted value and names no item. */
+	@Test
+	void examineGivesTheErrorsOfTheCredentialAndOfThePlaceholderWhenTheExpressionOfARawRequestHasAPlaceholder() {
+		String node = nodeWithHeader("request", "Authorization", expression("'{#global.token}' orElse {token}"));
+
+		assertThat(errorsOfNode(node)).containsExactlyInAnyOrder(
+				new Found(ALIAS, NODE + "/request/header/Authorization", CLEAR_TEXT),
+				new Found(ALIAS, NODE + "/request/header/Authorization/$oc_expr", PLACEHOLDER_NOT_USABLE));
 	}
 
 	/** The header of {@code plain_1} is no expression, so its quotes have no effect. */

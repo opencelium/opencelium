@@ -9,8 +9,9 @@ package io.opencelium.core.workflow.rules;
  * @param path     the JSON Pointer (RFC 6901) of the incorrect part in the body, for example
  *                 {@code /draft/nodes/createCI_1/connector}; for a missing field, the pointer that the field would have
  * @param code     the rule that the part breaks
- * @param position the index of the incorrect character in the expression at the part, from 0, as the reader of an
- *                 expression counts it; {@code null} for a finding that names no place in a text
+ * @param position the index of the incorrect character, or of the start of the incorrect placeholder, in the expression
+ *                 at the part, from 0, as the reader of an expression counts it; {@code null} for a finding that names no
+ *                 place in a text
  */
 public record Finding(String alias, String path, CheckCode code, Integer position) {
 

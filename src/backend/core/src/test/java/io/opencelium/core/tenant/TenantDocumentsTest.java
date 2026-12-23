@@ -1,11 +1,13 @@
 package io.opencelium.core.tenant;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.bson.Document;
@@ -46,7 +48,8 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the documents of 2 tenant IDs: the test writes them with the plain template, then reads, changes and deletes them
  * through the access for the self-host tenant, also with the read and delete in 1 operation. A document of the other
  * tenant stays as it is. The read of named fields gives each matching document of the current tenant with its ID and
- * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The
+ * the named fields only, in the order of the sort, and it refuses a read without a field name before a query. The read
+ * of named fields with an action gives each document to the action before it reads the documents after it. The
  * change of 1 document in 1 operation gives the document as it was before the change, only for a document of the
  * current tenant, and it refuses the changes that the change of many documents refuses.
  * <p>
@@ -159,6 +162,48 @@ class TenantDocumentsTest {
 		assertThat(found).extracting(document -> String.valueOf(document.get(ID)))
 			.containsExactly(first.id(), second.id());
 		assertThat(found).extracting(document -> document.getString(TestDocument.NAME)).containsExactly("a", "b");
+	}
+
+	@Test
+	void forEachFieldsGivesTheIdAndTheNamedFieldsOfTheDocumentsOfTheCurrentTenantWhenAnotherTenantHasOnesToo() {
+		TestDocument own = mongo.insert(new TestDocument(null, OWN, "x", 1));
+		mongo.insert(new TestDocument(null, OTHER, "x", 2));
+		mongo.insert(new TestDocument(null, OWN, "y", 3));
+		List<Document> found = new ArrayList<>();
+
+		asSelfHost(() -> {
+			documents.forEachFields(TestDocument.class, named("x"), found::add, TestDocument.NAME);
+			return null;
+		});
+
+		assertThat(found).as("the documents of the action").singleElement().satisfies(document -> {
+			assertThat(document.keySet()).as("the fields").containsExactlyInAnyOrder(ID, TestDocument.NAME);
+			assertThat(String.valueOf(document.get(ID))).isEqualTo(own.id());
+		});
+	}
+
+	/**
+	 * The first answer of MongoDB holds 101 documents or less. The action deletes all documents at the first one, so the
+	 * read finds none for its next answer. A read that collects the documents before the action would give all 300.
+	 */
+	@Test
+	void forEachFieldsReadsTheNextDocumentsAfterTheActionWhenMoreDocumentsMatchThanOneAnswerHolds() {
+		mongo.insert(IntStream.range(0, 300).mapToObj(number -> TestDocument.of(OWN, "name-" + number)).toList(),
+				TestDocument.class);
+		List<Document> found = new ArrayList<>();
+
+		asSelfHost(() -> {
+			documents.forEachFields(TestDocument.class, new Criteria(), document -> {
+				if (found.isEmpty()) {
+					assertThat(documents.delete(TestDocument.class, new Criteria())).as("the deleted documents")
+						.isEqualTo(300L);
+				}
+				found.add(document);
+			}, TestDocument.NAME);
+			return null;
+		});
+
+		assertThat(found).as("the documents of the action").isNotEmpty().hasSizeLessThanOrEqualTo(101);
 	}
 
 	@Test
@@ -436,6 +481,22 @@ class TenantDocumentsTest {
 
 		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(
 				() -> documents.findFields(TestDocument.class, refusedByTheServer, Sort.by(TestDocument.NAME))));
+	}
+
+	@Test
+	void forEachFieldsStopsBeforeAQueryWhenNoTenantIsBoundOrWhenItNamesNoField() {
+		// MongoDB refuses this condition, so a read that sends the query ends with the error of the server.
+		Criteria refusedByTheServer = where(TestDocument.NAME).is(new Document("$noSuchOperator", 1));
+		List<Document> found = new ArrayList<>();
+		assertThatExceptionOfType(DataAccessException.class)
+				.isThrownBy(() -> mongo.find(new Query(refusedByTheServer), TestDocument.class));
+
+		assertThatExceptionOfType(NoCurrentTenantException.class).isThrownBy(() -> documents
+			.forEachFields(TestDocument.class, refusedByTheServer, found::add, TestDocument.NAME));
+		assertThatIllegalArgumentException().isThrownBy(() -> asSelfHost(() -> {
+			documents.forEachFields(TestDocument.class, refusedByTheServer, found::add);
+			return null;
+		}));
 	}
 
 	@Test

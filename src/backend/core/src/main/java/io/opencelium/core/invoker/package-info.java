@@ -39,8 +39,11 @@
  * without an access level on the invoker. A fourth operation gives a connector test the test operation, the
  * authentication steps, the items with the encode and the text of each private item, and the revision number of the
  * invoker, without an access level on the invoker. A fifth operation gives the revision numbers of a list of
- * invokers, without an access level on the invoker, for the read and the list of connectors. It uses
- * {@code InvokerService} and, without an access level, reads no other part of the invoker than these.</li>
+ * invokers, without an access level on the invoker, for the read and the list of connectors. A sixth operation gives the
+ * access and the required flag of each item of a list of invokers, without a default value and without an access level on
+ * the invoker, for the placeholders in the expressions of a workflow. It gives them to an action for 1 invoker at a time,
+ * because the items of all invokers together can be too large for the memory. The part uses {@code InvokerService} and,
+ * without an access level, reads no other part of the invoker than these.</li>
  * <li>{@code use}, {@code InvokerUse}: the contract that gives the invoker keys in use by the resources of another
  * feature. The other feature implements it, and {@code store} calls each implementation.</li>
  * <li>{@code json}, {@code InvokerJsonForm}: writes and reads the JSON form of an invoker.</li>

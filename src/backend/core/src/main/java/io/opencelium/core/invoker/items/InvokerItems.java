@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 import org.springframework.modulith.NamedInterface;
@@ -23,12 +24,14 @@ import io.opencelium.core.invoker.store.InvokerTestSource;
  * The items of the config of an invoker for the connectors, which give each item a value. The make of a connector gets
  * the items for a user with the access level {@code view} on the invoker, with the default values. The make and the
  * change of the values get them together with the URL of each request, from 1 read of the invoker. The read of a
- * connector gets the items without an access level on the invoker, and without default values. A connector test gets
- * the test operation, the authentication steps, the items with the encode, the lifetime and the text of each private
- * item, and the revision number of the invoker, also without an access level on the invoker. The read and the list of
- * connectors get the revision numbers of a list of invokers, also without an access level on the invoker, to show the
- * result of a test only while its invoker has not changed. The name {@code invoker::connectors} opens only this class,
- * {@link InvokerItem}, {@link InvokerParts}, {@link InvokerTestParts} and {@link ItemAccess} to the connector feature.
+ * connector gets the items without an access level on the invoker, and without default values. The check of the
+ * placeholders of a workflow gets the items of a list of invokers in the same way, for 1 invoker at a time. A connector
+ * test gets the test operation, the authentication steps, the items with the encode, the lifetime and the text of each
+ * private item, and the revision number of the invoker, also without an access level on the invoker. The read and the
+ * list of connectors get the revision numbers of a list of invokers, also without an access level on the invoker, to
+ * show the result of a test only while its invoker has not changed. The name {@code invoker::connectors} opens only
+ * this class, {@link InvokerItem}, {@link InvokerParts}, {@link InvokerTestParts} and {@link ItemAccess} to the
+ * connector feature.
  */
 @NamedInterface(name = "connectors", propagate = false)
 @Service
@@ -79,7 +82,27 @@ public final class InvokerItems {
 	 *         key
 	 */
 	public List<InvokerItem> itemsForConnectorRead(String invokerKey) {
-		return invokers.readConfigWithoutAccessLevel(invokerKey).stream().map(InvokerItems::withoutDefault).toList();
+		return withoutDefaults(invokers.readConfigWithoutAccessLevel(invokerKey));
+	}
+
+	/**
+	 * The items of the invokers with these invoker keys, without an access level on the invoker: the sender of a workflow
+	 * has the access level {@code execute} on a connector and can have none on its invoker. Each item gives only its name,
+	 * its access and its required flag, and no default value, so the result holds no value and no other part of an
+	 * invoker. Only the check of the placeholders in the expressions of a workflow may use it. The read is 1 query for all
+	 * keys. The action gets 1 invoker at a time, because the items of all invokers together can be too large for the
+	 * memory, so it must keep only what it needs of them.
+	 *
+	 * @param invokerKeys the invoker keys of the connectors
+	 * @param action      gets the invoker key and the items of each invoker among the keys, the items in the order of the
+	 *                    invoker; it gets nothing for a key that no invoker of the current tenant has
+	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has; the
+	 *                               action can have got other invokers before
+	 */
+	public void forEachWithoutAccessLevel(Collection<String> invokerKeys,
+			BiConsumer<String, List<InvokerItem>> action) {
+		invokers.forEachConfigWithoutAccessLevel(invokerKeys,
+				(invokerKey, config) -> action.accept(invokerKey, withoutDefaults(config)));
 	}
 
 	/**
@@ -114,7 +137,7 @@ public final class InvokerItems {
 	}
 
 	private static InvokerTestParts testPartsOf(InvokerTestSource source) {
-		return new InvokerTestParts(source.config().stream().map(InvokerItems::withoutDefault).toList(),
+		return new InvokerTestParts(withoutDefaults(source.config()),
 				source.config().stream().map(InvokerItems::forTestRequest).toList(), source.authentication(),
 				source.test(), source.revision());
 	}
@@ -163,6 +186,10 @@ public final class InvokerItems {
 				? PlaceholderText.withoutEscapes(item.value()) : null;
 		return new InvokerItem(withoutDefault.name(), withoutDefault.access(), withoutDefault.required(),
 				defaultValue);
+	}
+
+	private static List<InvokerItem> withoutDefaults(List<ConfigItem> config) {
+		return config.stream().map(InvokerItems::withoutDefault).toList();
 	}
 
 	/**

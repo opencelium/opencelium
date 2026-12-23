@@ -7,8 +7,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
-import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.assertj.core.groups.Tuple;
@@ -35,6 +33,7 @@ import tools.jackson.databind.node.ObjectNode;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.GlobalVariableRequests;
+import io.opencelium.core.testsupport.HashCodes;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -344,7 +343,7 @@ class WorkflowGlobalVariableTest {
 	@Timeout(value = TIME_LIMIT_SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
 	void checkGivesTheErrorInAShortTimeWhen100000UnknownNamesHaveOneHashCode() {
 		LoggedInUser sender = aMember();
-		String references = textsWithOneHashCode(100_000).map(name -> "{#global." + name + "}")
+		String references = HashCodes.textsWithOneHashCode(100_000).map(name -> "{#global." + name + "}")
 			.collect(Collectors.joining());
 
 		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(),
@@ -360,7 +359,7 @@ class WorkflowGlobalVariableTest {
 	void checkGivesTheWarningInAShortTimeWhen60000PathsHaveOneHashCode() {
 		LoggedInUser sender = aMember();
 		String name = makeVariable(sender, "{ \"max\": 5 }").name();
-		String references = textsWithOneHashCode(60_000).map(key -> "{#global." + name + ".$." + key + "}")
+		String references = HashCodes.textsWithOneHashCode(60_000).map(key -> "{#global." + name + ".$." + key + "}")
 			.collect(Collectors.joining());
 
 		MvcTestResult check = WorkflowRequests.check(mvc, sender.sessionJwt(),
@@ -429,17 +428,6 @@ class WorkflowGlobalVariableTest {
 		String name = GlobalVariableRequests.aName();
 		return new Made(name, GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(),
 				GlobalVariableRequests.secretBody(name, value, "https://chat.example.com").toString())));
-	}
-
-	/**
-	 * Different texts of 34 letters with 1 hash code: {@code Aa} and {@code BB} have the same one, so each sequence of
-	 * them has it too.
-	 */
-	private static Stream<String> textsWithOneHashCode(int count) {
-		return IntStream.range(0, count)
-			.mapToObj(number -> IntStream.range(0, 17)
-				.mapToObj(bit -> (number >> bit & 1) == 0 ? "Aa" : "BB")
-				.collect(Collectors.joining()));
 	}
 
 	/** A text that no other text of a test holds. */

@@ -76,6 +76,14 @@ public enum CheckCode {
 			+ " 1 for each 100 characters in it. The check reads no more expressions"
 			+ " after one of these 2 limits."),
 
+	/**
+	 * A placeholder of an expression names no public item of the connector of its node, or the node has no connector. The
+	 * cases have 1 message, so that it does not show that the invoker has a protected or a private item with this name.
+	 */
+	PLACEHOLDER_NOT_USABLE("placeholder-not-usable", "A placeholder in the expression names no public item of the"
+			+ " connector of the node, or the node has no connector. Capital letters and small letters are different. The"
+			+ " field position gives the start of the placeholder."),
+
 	/** An expression is in place of all path parameters, all query parameters or all headers of a request. */
 	EXPRESSION_NOT_PERMITTED("expression-not-permitted", "The full path, query or header of a request cannot be an"
 			+ " expression. An expression can be the value of 1 path parameter, query parameter or header, the full body,"

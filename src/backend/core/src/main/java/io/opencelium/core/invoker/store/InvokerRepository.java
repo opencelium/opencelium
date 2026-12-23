@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
@@ -43,20 +44,23 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * level of each item. The read and the write of the ACL entries also reach an invoker of any owner, because the
  * service examines the access level first, with the owner and the ACL entries that it reads. The read of the config
  * by invoker key has no condition either: it serves the read of a connector, whose reader has an access level on the
- * connector and can have none on its invoker, and it gives only the config. The read of the parts for a connector test
- * has no condition for the same reason, and it gives only the config, the authentication steps, the test operation and
- * the revision number. The read of the revision numbers by invoker keys has no condition either, because the read and
- * the list of connectors compare them for a reader who can have no access level on the invoker, and it gives only the
- * invoker key and the revision number of each invoker. A read of the invoker keys and the invoker names gives only
- * these 2 fields, a read of the revision number gives only the access rule and the revision number, and a read of the
- * summaries gives only the fields of the list, so that the parts of the invokers stay in the database. A list is in
- * the order of the name keys, and the invoker key breaks a tie, so that the list and the download of all invokers have
- * 1 order. The write of the ACL entries replaces the whole list, only when the stored list is still the list that the
- * caller read, and it never changes the revision number. A change of the parts keeps the owner and the ACL entries.
- * The move of the invokers of a deleted OpenCelium user to a new owner and the removal of the ACL entries for that
- * OpenCelium user have no condition of the access control either: only the delete of an OpenCelium user calls them,
- * and its sender has the access level {@code admin} on each invoker of the tenant. A move reaches an invoker only while
- * the old owner still owns it, so that an invoker never moves 2 times.
+ * connector and can have none on its invoker, and it gives only the config. The read of the items by a list of invoker
+ * keys has none for the check of a workflow, whose sender has an access level on each connector and can have none on its
+ * invoker, and it gives only the name, the access and the required flag of each item, for 1 invoker at a time. The read
+ * of the parts for a connector test has no condition for the same reason, and it gives only the config, the
+ * authentication steps, the test operation and the revision number. The read of the revision numbers by invoker keys
+ * has no condition either, because the read and the list of connectors compare them for a reader who can have no
+ * access level on the invoker, and it gives only the invoker key and the revision number of each invoker. A read of
+ * the invoker keys and the invoker names gives only these 2 fields, a read of the revision number gives only the
+ * access rule and the revision number, and a read of the summaries gives only the fields of the list, so that the
+ * parts of the invokers stay in the database. A list is in the order of the name keys, and the invoker key breaks a
+ * tie, so that the list and the download of all invokers have 1 order. The write of the ACL entries replaces the
+ * whole list, only when the stored list is still the list that the caller read, and it never changes the revision
+ * number. A change of the parts keeps the owner and the ACL entries. The move of the invokers of a deleted OpenCelium
+ * user to a new owner and the removal of the ACL entries for that OpenCelium user have no condition of the access
+ * control either: only the delete of an OpenCelium user calls them, and its sender has the access level {@code admin}
+ * on each invoker of the tenant. A move reaches an invoker only while the old owner still owns it, so that an invoker
+ * never moves 2 times.
  */
 @Repository
 class InvokerRepository implements MovableResources {
@@ -301,6 +305,26 @@ class InvokerRepository implements MovableResources {
 			.findFirst()
 			.map(InvokerStorageMapping::toConfig)
 			.orElse(List.of());
+	}
+
+	/**
+	 * Reads only the invoker key and the name, the access and the required flag of each item of each invoker with one of
+	 * these invoker keys, without a condition of the access control. The default values stay in the database. The action
+	 * gets 1 invoker at a time, because nothing limits the number of the invokers, and the items of all of them together
+	 * can be too large for the memory. The caller must be sure that its request needs no access level on the invokers.
+	 *
+	 * @param keys   the invoker keys; no key makes no query
+	 * @param action gets the invoker key and the items of each invoker of the current tenant among the keys, in no order of
+	 *               the invokers: the items with only these 3 fields and in their stored order, and no item for an invoker
+	 *               without a config. It gets nothing for a key that no invoker has.
+	 */
+	void forEachItemAccess(Collection<String> keys, BiConsumer<String, List<ConfigItem>> action) {
+		if (keys.isEmpty()) {
+			return;
+		}
+		documents.forEachFields(InvokerDocument.class, where(InvokerDocument.ID).in(keys),
+				found -> action.accept(found.getString(InvokerDocument.ID), InvokerStorageMapping.toConfig(found)),
+				InvokerStorageMapping.itemAccessFields());
 	}
 
 	/**

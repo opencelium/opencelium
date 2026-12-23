@@ -113,10 +113,10 @@ public record WorkflowForm(
 			String contentType,
 			@Schema(description = "Only in an operation node and in a request node: the values of the request.")
 			RequestForm request,
-			@Schema(description = "Necessary in an if node, and only there: the condition, an expression.")
-			String condition,
-			@Schema(description = "Necessary in a loop node, and only there: the expression that gives the list.")
-			String items,
+			@Schema(description = "Necessary in an if node, and only there: the condition, an expression. It cannot have a"
+					+ " placeholder, because the node has no connector.") String condition,
+			@Schema(description = "Necessary in a loop node, and only there: the expression that gives the list. It cannot"
+					+ " have a placeholder, because the node has no connector.") String items,
 			@Schema(description = "Only in a loop node: the number of rounds that can execute at the same time.",
 					minimum = "1", maximum = "50") Integer concurrency) {
 
@@ -132,7 +132,9 @@ public record WorkflowForm(
 			+ " object with only the key $oc_expr and a text is an expression. The full path, query or header cannot be"
 			+ " an expression. A text can hold references, for example {#createCI_1.rs.body.$.id} for a value of the"
 			+ " response of a node before this node, or {#global.limit} for the value of a global variable. In an"
-			+ " expression, a reference in a quoted text is only a text and gives a warning. The OpenCelium user needs the"
+			+ " expression, a reference in a quoted text is only a text and gives a warning. A placeholder in an expression,"
+			+ " for example {url}, names a public item of the connector of the node, so an expression of a request node"
+			+ " cannot have one. The OpenCelium user needs the"
 			+ " access level execute on the global variable, and its name is case-sensitive. The workflow limit of the"
 			+ " global variable, if it has one, must have the workflow.")
 	record RequestForm(

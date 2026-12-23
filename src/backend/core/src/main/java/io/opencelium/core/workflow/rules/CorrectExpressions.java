@@ -31,6 +31,8 @@ final class CorrectExpressions {
 	 */
 	private final Map<Object, Places> placesByText = new IdentityHashMap<>();
 
+	private final List<JsonPart> withPlaceholder = new ArrayList<>();
+
 	private final List<JsonPart> withQuotedReference = new ArrayList<>();
 
 	/**
@@ -39,12 +41,18 @@ final class CorrectExpressions {
 	 */
 	void add(JsonPart expression, Expression tree) {
 		List<Expression> parts = tree.parts();
-		placesByText.put(expression.value(),
-				new Places(parts.stream().filter(Reference.class::isInstance).map(Reference.class::cast).toList(),
-						parts.stream().anyMatch(Placeholder.class::isInstance)));
+		Places places = new Places(partsOf(parts, Reference.class), partsOf(parts, Placeholder.class));
+		placesByText.put(expression.value(), places);
+		if (!places.placeholders().isEmpty()) {
+			withPlaceholder.add(expression);
+		}
 		if (parts.stream().anyMatch(CorrectExpressions::holdsAQuotedReference)) {
 			withQuotedReference.add(expression);
 		}
+	}
+
+	private static <T extends Expression> List<T> partsOf(List<Expression> parts, Class<T> kind) {
+		return parts.stream().filter(kind::isInstance).map(kind::cast).toList();
 	}
 
 	/**
@@ -77,7 +85,20 @@ final class CorrectExpressions {
 	 */
 	boolean holdsARunValue(JsonPart expression, boolean placeholders) {
 		Places places = placesByText.get(expression.value());
-		return places == null || !places.references().isEmpty() || placeholders && places.placeholder();
+		return places == null || !places.references().isEmpty() || placeholders && !places.placeholders().isEmpty();
+	}
+
+	/** @return the text of each expression with a placeholder outside a quoted text, in the order of the body */
+	List<JsonPart> withPlaceholder() {
+		return List.copyOf(withPlaceholder);
+	}
+
+	/**
+	 * @param expression an expression that {@link #withPlaceholder()} gives
+	 * @return the place of each placeholder outside a quoted text, in the order of the expression
+	 */
+	List<Placeholder> placeholdersOf(JsonPart expression) {
+		return placesByText.get(expression.value()).placeholders();
 	}
 
 	/** @return the text of each expression with the start of a reference in a quoted text, in the order of the body */
@@ -94,10 +115,10 @@ final class CorrectExpressions {
 	/**
 	 * The places in 1 expression outside its quoted texts.
 	 *
-	 * @param references  the place of each reference, in the order of the expression
-	 * @param placeholder {@code true} when the expression has a placeholder
+	 * @param references   the place of each reference, in the order of the expression
+	 * @param placeholders the place of each placeholder, in the order of the expression
 	 */
-	private record Places(List<Reference> references, boolean placeholder) {
+	private record Places(List<Reference> references, List<Placeholder> placeholders) {
 
 	}
 

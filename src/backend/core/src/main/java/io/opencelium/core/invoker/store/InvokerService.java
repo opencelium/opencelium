@@ -17,6 +17,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
@@ -139,13 +140,14 @@ import io.opencelium.core.user.UsernameLookup;
  * {@link #deleteMany} are public, because the part {@code edit} uses them. The operations {@link #existsForView} and
  * {@link #existsForEdit} are public, because the part {@code icon} uses them. The operations {@link #readForView} and
  * {@link #readConfigForView} are public, because the part {@code items} uses them, and so are
- * {@link #readConfigWithoutAccessLevel}, {@link #readTestSourceWithoutAccessLevel} and
- * {@link #readRevisionsWithoutAccessLevel}. These 3 examine no access level on the invoker, because the read of a
- * connector needs the items of its invoker for a reader who can have none, a connector test needs the test operation
- * of the invoker for a sender who can have none, and the read and the list of connectors compare the revision number
- * of each invoker with the one of the last test for readers who can have none. The operations of
- * {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
- * other operations are for the endpoints of this part.
+ * {@link #readConfigWithoutAccessLevel}, {@link #forEachConfigWithoutAccessLevel},
+ * {@link #readTestSourceWithoutAccessLevel} and {@link #readRevisionsWithoutAccessLevel}. These 4 examine no access
+ * level on the invoker, because the read of a connector needs the items of its invoker for a reader who can have none,
+ * the check of a workflow needs the items of the invoker of each connector for a sender who can have none, a connector
+ * test needs the test operation of the invoker for a sender who can have none, and the read and the list of connectors
+ * compare the revision number of each invoker with the one of the last test for readers who can have none. The
+ * operations of {@link SharedResource} are public, because the part {@code access} gives this service to the share
+ * service. The other operations are for the endpoints of this part.
  */
 @Service
 public final class InvokerService implements SharedResource {
@@ -331,6 +333,23 @@ public final class InvokerService implements SharedResource {
 	 */
 	public List<ConfigItem> readConfigWithoutAccessLevel(String key) {
 		return invokers.findConfigByKey(key);
+	}
+
+	/**
+	 * Reads the items of the invokers of the current tenant with these invoker keys, without an access level on the
+	 * invoker, for the placeholders in the expressions of a workflow: the sender of a workflow has the access level
+	 * {@code execute} on each connector and can have none on its invoker. The read gives the name, the access and the
+	 * required flag of each item, and {@code null} for each other field of it, with 1 query for all keys. It reads no
+	 * default value, no other part of an invoker, no owner and no ACL entry. The action gets 1 invoker at a time, because
+	 * the items of all invokers together can be too large for the memory, so it must keep only what it needs of them. The
+	 * caller must not give the items to a request that needs an access level on the invoker.
+	 *
+	 * @param keys   the invoker keys
+	 * @param action gets the invoker key and the items of the config of each invoker among the keys, the items in the order
+	 *               of the invoker; it gets nothing for a key that no invoker of the current tenant has
+	 */
+	public void forEachConfigWithoutAccessLevel(Collection<String> keys, BiConsumer<String, List<ConfigItem>> action) {
+		invokers.forEachItemAccess(keys, action);
 	}
 
 	/**

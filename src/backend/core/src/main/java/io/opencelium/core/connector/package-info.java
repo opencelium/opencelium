@@ -5,7 +5,7 @@
  * the change of the fields and of the values of a connector, the delete of 1 connector or of a list of connectors,
  * the read and the change of the ACL entries of a connector, and the test of a connector with the result of its last
  * test and the values of step items that the connector keeps between its requests. It also gives the workflows the
- * connectors that an OpenCelium user can use in a node.
+ * connectors that an OpenCelium user can use in a node, and the public items that an expression of the node can name.
  * <p>
  * <b>API for other features:</b> {@code UsableConnectors} of the part {@code nodes}, through the name
  * {@code connector::workflows}. Each other type is in a sub-package, which other features cannot use.
@@ -58,7 +58,10 @@
  * request gives no outcome.</li>
  * <li>{@code nodes}, {@code UsableConnectors}: the connector keys of a list on which an OpenCelium user has the access
  * level {@code execute}, for the nodes of a workflow. It reads them through {@code store}, and it gives no other field
- * of a connector. The name {@code connector::workflows} opens only this class, to the workflow feature only.</li>
+ * of a connector. For each of these connectors, it also gives the names among the given item names that are public items
+ * of the invoker. It reads the items without an access level on the invoker, through the name
+ * {@code invoker::connectors}, for 1 invoker at a time, and keeps only the given names. The name
+ * {@code connector::workflows} opens only this class, to the workflow feature only.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
  * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, and
  * which applies to the owner only for a connector with the move mark, the values and the missing items of a read, from
