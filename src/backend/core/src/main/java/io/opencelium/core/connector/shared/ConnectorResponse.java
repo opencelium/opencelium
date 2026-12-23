@@ -47,8 +47,10 @@ public record ConnectorResponse(@Schema(description = "The connector key.") Stri
 		@Schema(description = "The accepted addresses of the connector: the scheme, the host and the port of the URL of"
 				+ " each request of the invoker, as scheme://host:port with the port also when it is the default port,"
 				+ " for example https://api.example.com:443. Each address is there 1 time. The make sets them, and a"
-				+ " change of the values with acceptAddresses true sets them again. A URL with a protected or private"
-				+ " item in its scheme, host or port gives no address.") List<String> addresses,
+				+ " change of the values with acceptAddresses true sets them again. At that time, a URL with a protected"
+				+ " or private item in its scheme, host or port gives no address. A change of the invoker keeps them, so"
+				+ " an address stays here when the invoker later marks its item as protected or private, or removes"
+				+ " it.") List<String> addresses,
 		@Schema(description = "The result of the last test of the connector: not-tested with null in the other 3"
 				+ " fields for a connector without a test result, and after a change of the values, of the proxy, of"
 				+ " the time limit, of the TLS certificate check or of the invoker. A change of the name or of the"

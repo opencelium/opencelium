@@ -55,7 +55,7 @@ The error conditions come from the response of the test operation for the status
 
 1 evaluation of 1 path uses 128 MB of memory or less (assumption). Core evaluates the conditions of tests at the same time only up to the number of processors. When core has 256 MB of memory or more, these evaluations together use half of it or less. When the JVM cannot measure the memory of an evaluation, no condition with a path applies, and core writes 1 warning to the log (assumption). A path whose evaluation fails or reaches the memory limit gives no result, for example `max()` of an empty array. Then no condition on it applies, also not `exists="false"`.
 
-No response and no application log line holds a value of a `protected` item, a header or a body.
+No response to a test and no application log line holds a value of a `protected` item, a header or a body.
 
 A test result is not a change of the connector, so it keeps the revision number. The test has no header `If-Match`. When the connector, its invoker or the access of the sender changes during a test, core keeps no result of that test. The response still gives the result of that test.
 
@@ -74,7 +74,7 @@ A test result is not a change of the connector, so it keeps the revision number.
 2. A URL has an address only with the scheme `http` or `https` and a host. A `protected` or `private` item in its scheme, host or port gives no address. A URL also has no address when a `protected` value changes its scheme, host or port, or makes the URL incorrect. Thus an address holds no secret. Each placeholder with a `public` value gives characters to the URL. When these characters are more than 10,485,760 in total, the URL has no address.
 3. The accepted addresses of a connector are the addresses of each operation and each authentication step of its invoker. For them, the characters of rule 2 count for all URLs together: first the authentication steps, then the operations. The URL that goes above the limit and each next URL have no address.
 4. Core sets them at the make. The change of the values (connectors-edit spec) sets them when its body has `"acceptAddresses": true`.
-5. The read also shows them in the field `addresses`.
+5. The read also shows them in the field `addresses`. An invoker change keeps them, also when it marks an item of an address as `protected` or `private`, or removes it. The read then still shows that address, until a change of the values has `"acceptAddresses": true`. That change also accepts each new address of the invoker.
 
 **The reset.** After each of these changes, the read shows the status `not-tested`:
 

@@ -300,7 +300,7 @@ A secret is kept in the database, but encrypted through the secret provider SPI.
 - Plaintext is only in memory, only at the moment of use. The code does not cache plaintext.
 - No API returns a secret value. A write endpoint accepts a value, and its response shows masked output. A read endpoint returns masked output. A lost credential is entered again. It is not recovered.
 
-**The 2 exceptions.** The setup response of TOTP shows a new TOTP secret 1 time, and the confirm response shows the new recovery codes 1 time. No other response shows them (decision 34). The response to the make of an OpenCelium user and to a password reset shows a generated password 1 time (decision 57).
+**The 3 exceptions.** The setup response of TOTP shows a new TOTP secret 1 time, and the confirm response shows the new recovery codes 1 time. No other response shows them (decision 34). The response to the make of an OpenCelium user and to a password reset shows a generated password 1 time (decision 57). An accepted address of a connector can show a text that became a secret after the acceptance (decision 50).
 
 **3. Not 1 and not 2?** Then: **runtime setting (database).**
 

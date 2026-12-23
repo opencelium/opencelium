@@ -75,7 +75,7 @@ An example:
 |---|---|
 | `status-code` | The request "Get token" got the status code 401. Examine the values of client_id and client_secret. |
 
-An OpenCelium user without an access level on the invoker also gets these parts and the ID of the test operation. No response, message or application log line holds a value of a `protected` or `private` item, a header or a body.
+An OpenCelium user without an access level on the invoker also gets these parts and the ID of the test operation. No message, no test response and no application log line holds a value of a `protected` or `private` item, a header or a body.
 
 ## Acceptance criteria
 
