@@ -24,14 +24,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-08 (items 1 to 3), GLV-09. **Status:** done
 
 ## Task 6: feat(core): check the global variables at the save of a workflow
-- **Criteria:** GLV-05, GLV-08 (the save with `execute`)
-- **Read:** plan: decisions 1, 4, Interfaces and contracts, Risks; architecture: 3.4, decisions 36, 39, 61, 62, 65
-- **Function:** Core refuses a workflow with an unknown global variable, and it gives a warning for a path that finds nothing. Until task 8, each reference to a secret global variable gets an error. The workflows spec gets the term "global variable".
-- **Tests:** GlobalVariableFactsTest (full application, `core.variables.facts`); GlobalVariableRulesTest (unit, `core.workflow.rules`); WorkflowGlobalVariableTest (full application, `core.workflow`); FeatureBoundariesTest (unit, `core`)
-- **Hand test:** 1. Make the global variable `limit` with the value `{"max": 5}`. 2. Save a workflow with `{#global.limit.$.max}`; expect 201 and no warning. 3. Save it with `{#global.limit.$.min}`; expect a warning. 4. Save it with `{#global.unknown}`; expect 400. 5. As another OpenCelium user, save the first workflow; expect the same error as in step 4.
-- **Size:** approximately 450 lines
-- **Depends on:** tasks 4, 5; tasks 4 and 7 of workflows
-- **Status:** open
+- **Criteria:** GLV-05, GLV-08 (the save with `execute`). **Status:** done
 
 ## Task 7: feat(core): refuse a change that breaks a workflow
 - **Criteria:** GLV-04, GLV-06
@@ -46,7 +39,7 @@ A body field that a later task adds is an unknown field until that task, and it 
 ## Task 8: feat(core): use a secret global variable in the header of a request node
 - **Criteria:** GLV-07
 - **Read:** plan: Interfaces and contracts; architecture: 3.3, 3.4, decisions 50, 62, 64, 65
-- **Function:** A `request` node can have a secret global variable in a header when its address is an address of that global variable. Core refuses each other place, and each reference that reads that header. The workflows spec gets the answer to its open question 1.
+- **Function:** A `request` node can have a secret global variable in a header when its address is an address of that global variable. Core refuses each other place, and each reference that reads that header. Core gives a warning for a credential header with a global variable that is not secret. The workflows spec gets the answer to its open question 1.
 - **Tests:** RequestNodeAddressTest (unit, `execution.request`); SecretPlaceRulesTest (unit, `core.workflow.rules`); WorkflowSecretTest (full application, `core.workflow`)
 - **Hand test:** 1. Make the secret `chatToken` with the address `https://chat.example.com`. 2. Save a `request` node to that address with `Bearer {#global.chatToken}` in `Authorization`; expect 201. 3. Change the host of the node; expect 400. 4. Move the reference to the body; expect 400. 5. Read that header with `rq` in a later node; expect 400.
 - **Size:** approximately 400 lines

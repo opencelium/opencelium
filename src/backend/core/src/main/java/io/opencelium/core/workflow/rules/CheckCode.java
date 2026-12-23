@@ -105,6 +105,27 @@ public enum CheckCode {
 	CONNECTOR_NOT_USABLE("connector-not-usable", "No connector has this key, or the OpenCelium user does not have the"
 			+ " access level execute on the connector."),
 
+	/**
+	 * The OpenCelium user cannot use a global variable that a reference names. The 2 cases have 1 message, so that it does
+	 * not show that the global variable exists. The rules give no other code for such a reference, so that no code shows
+	 * that the global variable is secret.
+	 */
+	GLOBAL_VARIABLE_NOT_USABLE("global-variable-not-usable", "A reference in the text names a global variable that does"
+			+ " not exist, or the OpenCelium user does not have the access level execute on it. Capital letters and small"
+			+ " letters are different."),
+
+	/** The path of a reference finds nothing in the value of the global variable. */
+	GLOBAL_VARIABLE_PATH_EMPTY("global-variable-path-empty", "The path of a reference in the text finds nothing in the"
+			+ " value of the global variable."),
+
+	/** A reference names a secret global variable, and the text is in no header of a raw request. */
+	SECRET_NOT_IN_HEADER("secret-not-in-header", "A secret global variable is not permitted at this place. Only a value"
+			+ " in request.header of a request node can hold it."),
+
+	/** A header of a raw request names a secret global variable, and the secret cannot go to the address of the node. */
+	SECRET_ADDRESS_REFUSED("secret-address-refused", "A secret global variable is not permitted for the address of this"
+			+ " node."),
+
 	/** An IF, a LOOP or a branch of a Parallel holds no node. */
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");
 

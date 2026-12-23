@@ -98,7 +98,7 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 | `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node: `path`, `query`, `header` or `body` | After that node |
 | `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the round | In that LOOP |
 | `{#createCI_1[*].rs.body.$.id}` | The value of each round | After the LOOP of that node |
-| `{#webhook.body.$.id}`, `{#global.limit}` | Start data (`query`, `header` or `body`), or a Global Param | None |
+| `{#webhook.body.$.id}`, `{#global.limit}` | Start data (`query`, `header` or `body`), or a global variable | None |
 
 - "After" is later in `order`, but not in another branch of the same IF or Parallel.
 - A **round selector** is `[*]`, a number (`[-1]` is the last round) or an index, for example `[{#loop_2.index}]`. A reference has 1 round selector for each LOOP around the node that is not around the reader.

@@ -49,6 +49,8 @@ class FeatureBoundariesTest {
 
 	private static final String WORKFLOWS = "workflow";
 
+	private static final String GLOBAL_VARIABLES = "variables";
+
 	/**
 	 * Each name that opens types of the invokers, and the 1 feature that can have that name in its list: the items of
 	 * the config of an invoker, and the contract that gives the invoker keys in use.
@@ -60,6 +62,12 @@ class FeatureBoundariesTest {
 	 * that gives the connectors that an OpenCelium user can use in a node of a workflow.
 	 */
 	private static final Map<String, String> CONNECTOR_GROUPS = Map.of("workflows", WORKFLOWS);
+
+	/**
+	 * Each name that opens types of the global variables, and the 1 feature that can have that name in its list: the
+	 * operation that gives the facts of the global variables that a node of a workflow names.
+	 */
+	private static final Map<String, String> GLOBAL_VARIABLE_GROUPS = Map.of("workflows", WORKFLOWS);
 
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
@@ -141,6 +149,15 @@ class FeatureBoundariesTest {
 	@Test
 	void onlyTheWorkflowsNameTheConnectorTypesForANode() {
 		assertOnlyTheFeatureOfAGroupNamesIt(CONNECTORS, CONNECTOR_GROUPS);
+	}
+
+	/**
+	 * The global variables open the operation for the check of a workflow to the workflows only. They have no other name,
+	 * so no second name can open the same types to another feature, and {@code variables::*} opens nothing more.
+	 */
+	@Test
+	void onlyTheWorkflowsNameTheGlobalVariableTypesForTheCheckOfAWorkflow() {
+		assertOnlyTheFeatureOfAGroupNamesIt(GLOBAL_VARIABLES, GLOBAL_VARIABLE_GROUPS);
 	}
 
 	/**

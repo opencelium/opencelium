@@ -24,6 +24,7 @@ import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.share.SharedResource;
 import io.opencelium.core.share.StoredAcl;
+import io.opencelium.core.tenant.json.StoredJson;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
@@ -63,9 +64,13 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
  * and the stored ACL entries through it, and each of the 2 operations asks the access control for the access level
  * {@code admin}. A global variable accepts each access level in an ACL entry.
  * <p>
+ * The check of a workflow reads the global variables that the workflow names with {@link #findForCheck}. That read also
+ * finds a global variable without an access level for the OpenCelium user, because the check must know a secret one. It
+ * gives a value only to an OpenCelium user with the access level {@code execute}.
+ * <p>
  * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
- * them. The operations of {@link SharedResource} are public, because the part {@code access} gives this service to the
- * share service.
+ * them, and {@link #findForCheck} is public because the part {@code facts} uses it. The operations of
+ * {@link SharedResource} are public, because the part {@code access} gives this service to the share service.
  */
 @Service
 public class GlobalVariableService implements SharedResource {
@@ -273,6 +278,25 @@ public class GlobalVariableService implements SharedResource {
 	}
 
 	/**
+	 * Reads the global variables of the current tenant with these names, of each owner, for the check of a workflow of an
+	 * OpenCelium user. The read is 1 query for all names, and it decrypts no secret. A name is case-sensitive.
+	 *
+	 * @param user       the OpenCelium user whose access level counts
+	 * @param names      the names in the workflow
+	 * @param withValues {@code true} when the caller needs the values; without them, the values stay in the database
+	 * @return the global variables with these names; a name that no global variable of the current tenant has gives
+	 *         nothing
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of 1 of these global variables is
+	 *                               unreadable
+	 */
+	public List<GlobalVariableForCheck> findForCheck(UserPrincipal user, Set<String> names, boolean withValues) {
+		return variables.findSummariesByNames(names, withValues)
+			.stream()
+			.map(stored -> forCheck(stored, canUse(user, stored.rule())))
+			.toList();
+	}
+
+	/**
 	 * Reads the owner and the stored ACL entries of the global variable, of any owner in the current tenant, for the
 	 * share service. The read asks the access control for the access level {@link AccessLevel#ADMIN} of the sender.
 	 */
@@ -305,6 +329,16 @@ public class GlobalVariableService implements SharedResource {
 		return variables.findWithAccessByKey(reader.userId(), key)
 			.flatMap(stored -> access.require(reader.userId(), ruleOf(stored), needed)
 				.map(level -> viewOf(stored, usernameOf(stored.owner()), level)));
+	}
+
+	/** @return {@code true} when a node of a workflow of the OpenCelium user can name the global variable */
+	private boolean canUse(UserPrincipal user, AccessRule rule) {
+		return access.levelOf(user.userId(), rule).filter(level -> level.contains(AccessLevel.EXECUTE)).isPresent();
+	}
+
+	private static GlobalVariableForCheck forCheck(GlobalVariableSummary stored, boolean usable) {
+		return new GlobalVariableForCheck(stored.name(), usable, stored.secret(),
+				usable ? StoredJson.fromStored(stored.storedValue()) : null);
 	}
 
 	/**

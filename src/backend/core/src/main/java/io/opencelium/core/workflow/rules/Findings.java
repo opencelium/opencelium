@@ -1,7 +1,10 @@
 package io.opencelium.core.workflow.rules;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Collects the errors and the warnings of 1 workflow, {@value #MAX_FINDINGS} or less of each, and ignores each one
@@ -11,6 +14,9 @@ import java.util.List;
  * takes no more errors and warnings when their JSON Pointers have more than {@value #MAX_PATH_CHARACTERS} characters
  * together. Without this limit, a body of a few MB could give a response of 1 GB. The errors come first, because only
  * an error refuses a workflow: a warning never takes the space of an error.
+ * <p>
+ * Some rules depend on data that can change after a save, for example on an access level. They must not stop each later
+ * save of a stored workflow, so {@link #addByChange} makes their finding a warning at a node without a change.
  */
 final class Findings {
 
@@ -26,6 +32,19 @@ final class Findings {
 	private final List<Finding> warnings = new ArrayList<>();
 
 	private int pathCharactersOfTheErrors;
+
+	private final Predicate<JsonPart> unchanged;
+
+	/**
+	 * The answers of {@link #unchanged} by alias. The answer reads the full node, and each text of a node can have a
+	 * finding.
+	 */
+	private final Map<Object, Boolean> unchangedByAlias = new HashMap<>();
+
+	/** @param unchanged tells if a node of the workflow has no change; called 1 time or less for each node */
+	Findings(Predicate<JsonPart> unchanged) {
+		this.unchanged = unchanged;
+	}
 
 	/** Adds an error, which refuses the workflow. */
 	void add(JsonPart part, CheckCode code) {
@@ -46,6 +65,21 @@ final class Findings {
 	void addWarning(JsonPart part, CheckCode code) {
 		if (warnings.size() < MAX_FINDINGS) {
 			warnings.add(findingOf(part, code));
+		}
+	}
+
+	/**
+	 * Adds an error at a new node and at a changed node, and a warning at a node without a change.
+	 *
+	 * @param part a part of a node
+	 */
+	void addByChange(JsonPart part, CheckCode code) {
+		JsonPart node = part.path().get(STEPS_OF_A_NODE - 1);
+		if (unchangedByAlias.computeIfAbsent(node.step(), _ -> unchanged.test(node))) {
+			addWarning(part, code);
+		}
+		else {
+			add(part, code);
 		}
 	}
 

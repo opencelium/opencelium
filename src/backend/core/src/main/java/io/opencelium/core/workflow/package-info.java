@@ -19,7 +19,8 @@
  * the list, the replace and the delete, the stored workflows with their index, and the access level that each operation
  * needs. The document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}. It
  * uses {@code rules}, and it takes the connectors that the OpenCelium user can use from the name
- * {@code connector::workflows}. {@code WorkflowMove} implements the contract of the name {@code user::owned-resources}
+ * {@code connector::workflows}, and the facts of the global variables that a node names from the name
+ * {@code variables::workflows}. {@code WorkflowMove} implements the contract of the name {@code user::owned-resources}
  * with the steps of the name {@code share::move}: it gives the workflows of a deleted OpenCelium user to a new
  * owner.</li>
  * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the
@@ -28,11 +29,12 @@
  * <li>{@code check}: no entry class for other parts. It gives the errors and the warnings of the workflow of a request
  * as the response. It uses {@code store}.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
- * nodes, of the request, the references and the connector of the nodes, and of the limits of the draft, each with its
- * code. For a change, they compare the nodes with the stored ones. It takes the reader of a reference and the reader of
- * the names in the path of a URL from the module {@code execution}, and the rules of a number and of a text that the
- * database keeps from the name {@code tenant::json}. It reads no connector and no stored workflow: {@code store} gives it
- * the usable connectors and the stored nodes.</li>
+ * nodes, of the request, the references, the connector and the global variables of the nodes, and of the limits of the
+ * draft, each with its code. For a change, they compare the nodes with the stored ones. It takes the reader of a
+ * reference and the reader of the names in the path of a URL from the module {@code execution}, and the rules of a number
+ * and of a text that the database keeps from the name {@code tenant::json}. It reads no connector, no global variable and
+ * no stored workflow: {@code store} gives it the usable connectors, the facts of the global variables and the stored
+ * nodes.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
  * with their size limit, the comparison of 2 JSON values, the form of the body of a workflow in the OpenAPI document, the
@@ -41,7 +43,7 @@
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
 @ApplicationModule(allowedDependencies = { "auth", "authz", "config", "share::move", "tenant", "tenant::json",
-		"connector::workflows", "user::owned-resources", "user::username-lookup" })
+		"connector::workflows", "user::owned-resources", "user::username-lookup", "variables::workflows" })
 package io.opencelium.core.workflow;
 
 import org.springframework.modulith.ApplicationModule;

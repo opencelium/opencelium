@@ -61,7 +61,8 @@ class WorkflowCheckController {
 	}
 
 	/**
-	 * @param principal     the sender of the request, whose access level on the connector of each node counts
+	 * @param principal     the sender of the request, whose access level on the connector and on the global variables of
+	 *                      each node counts
 	 * @param contentType   the media type of the body; {@code null} for a request without it
 	 * @param contentLength the length of the body in bytes; {@code null} for a body in chunks
 	 * @param body          the body of the request, the workflow
@@ -71,12 +72,15 @@ class WorkflowCheckController {
 			description = "The body is a workflow, as an HTTP client sends it for a make. The response names each error"
 					+ " of its fields, of the fields of its nodes, of the order of its nodes, of the requests and the"
 					+ " references of its nodes and of the limits of its draft. A node with a connector on which the"
-					+ " OpenCelium user does not have the access level execute is also an error. The response also gives"
-					+ " a warning for each if, each loop and each branch of a parallel without a node. A workflow with"
-					+ " errors also gets the status code 200. Core saves nothing. The field key is optional. With the key"
-					+ " of a stored workflow, core examines the body as a change of that workflow and compares the nodes"
-					+ " with it: a node without a change gives only a warning for its connector. A node has a change when"
-					+ " a field other than its name differs. The value null is no key. Each other value that is not the"
+					+ " OpenCelium user does not have the access level execute is also an error. The same applies to a node"
+					+ " that names a global variable without that access level or an unknown global variable, and to a secret"
+					+ " global variable at a place or for an address that is not permitted. The response also gives a warning"
+					+ " for each if, each loop and each branch of a parallel without a node, and for a reference whose path"
+					+ " finds nothing in the value of its global variable. A workflow with errors also gets the status code"
+					+ " 200. Core saves nothing. The field key is optional. With the key of a stored workflow, core examines"
+					+ " the body as a change of that workflow and compares the nodes with it: a node without a change gives"
+					+ " only a warning for its connector and for its global variables. A node has a change when a field"
+					+ " other than its name differs. The value null is no key. Each other value that is not the"
 					+ " key of a workflow to which the OpenCelium user has access, also a value that is not a text, gets"
 					+ " 404. With the key of a workflow, a tenant admin that was deleted after its login gets the answer"
 					+ " to a request without a valid token.",

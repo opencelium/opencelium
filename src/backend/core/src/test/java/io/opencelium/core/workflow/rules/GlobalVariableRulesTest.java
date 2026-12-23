@@ -1,0 +1,423 @@
+package io.opencelium.core.workflow.rules;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.testsupport.fixture.WorkflowFixture;
+import io.opencelium.core.variables.facts.VariableFacts;
+import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.execution.reference.ReferencePath;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+/**
+ * The rules of the references to global variables, with given facts of each name. An error and a warning have the alias
+ * of the node and the JSON Pointer of the text that holds the reference.
+ * <ul>
+ * <li>{@code global-variable-not-usable}: no global variable has the name, or the OpenCelium user has no
+ * {@code execute} on it. This is an error at a new node and at a changed node, and a warning at a node without a
+ * change.</li>
+ * <li>{@code global-variable-path-empty}: a warning for a path that finds nothing in the value. A reference with
+ * {@code ?} at its end permits a missing value, so it gets no such warning.</li>
+ * <li>{@code secret-not-in-header}: a reference to a secret global variable at a place that is no header of a raw
+ * request. This is an error too, and a warning at a node without a change.</li>
+ * <li>{@code secret-address-refused}: a reference to a secret global variable in a header of a raw request. Core
+ * confirms no address of a node yet, so it refuses each of them.</li>
+ * </ul>
+ * The rules ask for the facts of all names 1 time, because the answer reads the database, and they do not ask for a
+ * workflow without a reference to a global variable. They examine the same references as the other rules: no text after
+ * a reference with a wrong form, and no text after the limit of the filter conditions.
+ */
+class GlobalVariableRulesTest {
+
+	private static final String NOT_USABLE = "global-variable-not-usable";
+
+	private static final String PATH_EMPTY = "global-variable-path-empty";
+
+	private static final String SECRET_NOT_IN_HEADER = "secret-not-in-header";
+
+	private static final String SECRET_ADDRESS_REFUSED = "secret-address-refused";
+
+	private static final String BLOCK_EMPTY = "block-empty";
+
+	/** The text in a node of {@link #placesOfAReference()} that a test replaces by a reference. */
+	private static final String TEXT = "TEXT";
+
+	private static final VariableFacts UNKNOWN = new VariableFacts(false, false, Set.of());
+
+	private static final VariableFacts USABLE = new VariableFacts(true, false, Set.of());
+
+	private static final VariableFacts SECRET = new VariableFacts(true, true, Set.of());
+
+	/** The names of each question with their paths, in the order of the questions. */
+	private final List<Map<String, Set<ReferencePath>>> questions = new ArrayList<>();
+
+	/** The facts of each name that a global variable has. */
+	private final Map<String, VariableFacts> variables = new HashMap<>();
+
+	/** Gives the facts of each name of the question, and only paths of the question, as the global variables do. */
+	private final Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> facts = pathsByName -> {
+		questions.add(pathsByName);
+		return pathsByName.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, asked -> {
+			VariableFacts known = variables.getOrDefault(asked.getKey(), UNKNOWN);
+			return new VariableFacts(known.usable(), known.secret(),
+					known.pathsWithoutValue().stream().filter(asked.getValue()::contains).collect(Collectors.toSet()));
+		}));
+	};
+
+	@ParameterizedTest(name = "{1} {0}")
+	@MethodSource("placesOfAReference")
+	void examineGivesTheErrorAtTheTextWhenEachPlaceOfANodeNamesAGlobalVariableThatIsNotUsable(String path, String alias,
+			String node) {
+		CheckResult result = examine(WorkflowFixture.withNode(alias, node.replace(TEXT, "{#global.limit}")));
+
+		assertThat(found(result.errors())).containsExactly(new Found(alias, "/draft/nodes/" + alias + path, NOT_USABLE));
+		assertThat(found(result.warnings())).as("the warnings").noneMatch(warning -> !isEmptyBlock(warning));
+	}
+
+	@ParameterizedTest(name = "{1} {0}")
+	@MethodSource("placesOfAReference")
+	void examineGivesNoErrorAndNoWarningWhenEachPlaceOfANodeNamesAUsableGlobalVariable(String path, String alias,
+			String node) {
+		variables.put("limit", USABLE);
+
+		CheckResult result = examine(WorkflowFixture.withNode(alias, node.replace(TEXT, "{#global.limit.$.max}")));
+
+		assertThat(found(result.errors())).as("the errors").isEmpty();
+		assertThat(found(result.warnings())).as("the warnings").noneMatch(warning -> !isEmptyBlock(warning));
+	}
+
+	/** An IF and a LOOP of these workflows hold no node, so they also have the warning {@code block-empty}. */
+	static Stream<Arguments> placesOfAReference() {
+		String url = "{ \"type\": \"request\", \"method\": \"POST\", \"url\": ";
+		String request = url + "\"https://api.example.com\", \"request\": ";
+		return Stream.of(arguments("/url", "request_1", url + "\"TEXT/tickets\" }"),
+				arguments("/url", "request_1", url + "\"https://api.example.com/tickets/TEXT\" }"),
+				arguments("/url", "operation_1", "{ \"type\": \"operation\", \"connector\": \"6f1c2a\","
+						+ " \"method\": \"GET\", \"url\": \"{url}/objects/TEXT\" }"),
+				arguments("/condition", "if_1", "{ \"type\": \"if\", \"condition\": \"TEXT > 5\" }"),
+				arguments("/items", "loop_1", "{ \"type\": \"loop\", \"items\": \"TEXT\" }"),
+				arguments("/request/path/id", "request_1", url + "\"https://api.example.com/tickets/:id\","
+						+ " \"request\": { \"path\": { \"id\": \"TEXT\" } } }"),
+				arguments("/request/query/limit", "request_1", request + "{ \"query\": { \"limit\": \"TEXT\" } } }"),
+				arguments("/request/header/X-Limit", "operation_1", "{ \"type\": \"operation\","
+						+ " \"connector\": \"6f1c2a\", \"method\": \"GET\", \"url\": \"{url}/objects\","
+						+ " \"request\": { \"header\": { \"X-Limit\": \"TEXT\" } } }"),
+				arguments("/request/body", "request_1", request + "{ \"body\": \"At most TEXT items\" } }"),
+				arguments("/request/body/list/1/a~1b", "request_1",
+						request + "{ \"body\": { \"list\": [ 1, { \"a/b\": \"TEXT\" } ] } } }"),
+				arguments("/request/body/max/$oc_expr", "request_1",
+						request + "{ \"body\": { \"max\": { \"$oc_expr\": \"TEXT * 2\" } } } }"));
+	}
+
+	/** The only header of these places is in a connector operation, and a secret can only be in one of a raw request. */
+	@ParameterizedTest(name = "{1} {0}")
+	@MethodSource("placesOfAReference")
+	void examineGivesAnErrorAtTheTextWhenEachPlaceOfANodeNamesASecretGlobalVariable(String path, String alias,
+			String node) {
+		variables.put("limit", SECRET);
+
+		CheckResult result = examine(WorkflowFixture.withNode(alias, node.replace(TEXT, "{#global.limit}")));
+
+		assertThat(found(result.errors()))
+			.containsExactly(new Found(alias, "/draft/nodes/" + alias + path, SECRET_NOT_IN_HEADER));
+	}
+
+	/** The place is correct, but core confirms no address of a node yet, so it refuses the address of each node. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "Authorization", "X-Api-Key" })
+	void examineGivesAnErrorAtTheHeaderWhenARawRequestNamesASecretGlobalVariableInIt(String header) {
+		variables.put("chatToken", SECRET);
+
+		CheckResult result = examine(WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
+				  "request": { "header": { "HEADER": "Bearer {#global.chatToken}" } } }
+				""".replace("HEADER", header)));
+
+		assertThat(found(result.errors())).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/header/" + header, SECRET_ADDRESS_REFUSED));
+	}
+
+	/** The OpenCelium user must not learn from the error that the name is a secret global variable. */
+	@Test
+	void examineGivesOnlyTheErrorOfAnUnknownNameWhenASecretGlobalVariableIsNotUsable() {
+		variables.put("chatToken", new VariableFacts(false, true, Set.of()));
+
+		CheckResult result = examine(withBody("\"{#global.chatToken}\""));
+
+		assertThat(found(result.errors()))
+			.containsExactly(new Found("request_1", "/draft/nodes/request_1/request/body", NOT_USABLE));
+		assertThat(found(result.warnings())).as("the warnings").isEmpty();
+	}
+
+	/** The JSON Pointer names the text and not the reference, so a second error of a text would be equal to the first. */
+	@Test
+	void examineGivesOneErrorForEachTextWhenTextsNameMoreThanOneUnknownGlobalVariable() {
+		variables.put("limit", USABLE);
+
+		CheckResult result = examine(withBody("""
+				[ "{#global.team} and {#global.lead}", "{#global.limit}", "{#global.limit} of {#global.team}" ]
+				"""));
+
+		assertThat(found(result.errors())).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/0", NOT_USABLE),
+				new Found("request_1", "/draft/nodes/request_1/request/body/2", NOT_USABLE));
+	}
+
+	@Test
+	void examineGivesAWarningAndNoErrorAtTheTextWhenAPathFindsNothing() {
+		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"), path("$.unit.name"))));
+
+		CheckResult result = examine(withBody("""
+				[ "{#global.limit}", "{#global.limit.$.max}", "{#global.limit.$.min}",
+				  "{#global.limit.$.min} to {#global.limit.$.unit.name}" ]
+				"""));
+
+		assertThat(found(result.errors())).as("the errors").isEmpty();
+		assertThat(found(result.warnings())).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/2", PATH_EMPTY),
+				new Found("request_1", "/draft/nodes/request_1/request/body/3", PATH_EMPTY));
+	}
+
+	/** The 2 references have the same path, so the {@code ?} of the reference decides, and not the path. */
+	@Test
+	void examineGivesAWarningOnlyAtTheTextWithoutAQuestionMarkWhenTheSamePathFindsNothingIn2Texts() {
+		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"))));
+
+		CheckResult result = examine(withBody("[ \"{#global.limit.$.min?}\", \"{#global.limit.$.min}\" ]"));
+
+		assertThat(found(result.errors())).as("the errors").isEmpty();
+		assertThat(found(result.warnings()))
+			.containsExactly(new Found("request_1", "/draft/nodes/request_1/request/body/1", PATH_EMPTY));
+	}
+
+	/** The {@code ?} permits a missing value, and not a missing global variable. */
+	@Test
+	void examineGivesTheErrorOfAnUnknownNameWhenTheReferenceEndsWithAQuestionMark() {
+		CheckResult result = examine(withBody("[ \"{#global.team?}\", \"{#global.team.$.lead?}\" ]"));
+
+		assertThat(found(result.errors())).containsExactly(
+				new Found("request_1", "/draft/nodes/request_1/request/body/0", NOT_USABLE),
+				new Found("request_1", "/draft/nodes/request_1/request/body/1", NOT_USABLE));
+		assertThat(found(result.warnings())).as("the warnings").isEmpty();
+	}
+
+	/** Each question reads the database, so 2 nodes with the same name do not ask 2 times. */
+	@Test
+	void examineAsksOnceForAllNamesWithTheirPathsWhenNodesNameTheSameGlobalVariables() {
+		variables.put("limit", USABLE);
+		variables.put("team", USABLE);
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("request_1", requestWithBody("[ \"{#global.limit.$.max}\", \"{#global.team}\" ]"));
+		nodes.put("request_2", requestWithBody("[ \"{#global.limit.$.min}\", \"{#global.limit.$.max}\" ]"));
+
+		CheckResult result = examine(WorkflowFixture.withNodes(nodes));
+
+		assertThat(result.errors()).as("the errors").isEmpty();
+		assertThat(questions).as("the questions").singleElement().satisfies(names -> {
+			assertThat(names).containsOnlyKeys("limit", "team");
+			assertThat(names.get("limit")).containsExactlyInAnyOrder(path("$.max"), path("$.min"));
+		});
+	}
+
+	/** The name of a node has no effect on a run, so a new name is no change of the node. */
+	@Test
+	void examineGivesAWarningOnlyAtTheNodeWithoutAChangeWhenOtherNodesAreChangedOrNew() {
+		String node = requestWithBody("\"{#global.team}\"");
+		Map<String, String> stored = new LinkedHashMap<>();
+		stored.put("same_1", node);
+		stored.put("renamed_1", node);
+		stored.put("changed_1", node);
+		Map<String, String> sent = new LinkedHashMap<>();
+		sent.put("same_1", node);
+		sent.put("renamed_1", node.replace("\"type\"", "\"name\": \"Notify\", \"type\""));
+		sent.put("changed_1", node.replace("POST", "PUT"));
+		sent.put("new_1", node);
+
+		CheckResult result = WorkflowRules.examine(body(WorkflowFixture.withNodes(sent)),
+				nodesOf(WorkflowFixture.withNodes(stored)), UnaryOperator.identity(), facts);
+
+		assertThat(found(result.errors())).as("the errors").containsExactlyInAnyOrder(
+				new Found("changed_1", "/draft/nodes/changed_1/request/body", NOT_USABLE),
+				new Found("new_1", "/draft/nodes/new_1/request/body", NOT_USABLE));
+		assertThat(found(result.warnings())).as("the warnings").containsExactlyInAnyOrder(
+				new Found("same_1", "/draft/nodes/same_1/request/body", NOT_USABLE),
+				new Found("renamed_1", "/draft/nodes/renamed_1/request/body", NOT_USABLE));
+	}
+
+	/** A global variable can become secret after the save of the workflow. */
+	@Test
+	void examineAndWarningsOfGiveAWarningAndNoErrorWhenANodeWithoutAChangeNamesASecretGlobalVariableInItsBody() {
+		variables.put("chatToken", SECRET);
+		ObjectNode workflow = withBody("\"{#global.chatToken}\"");
+		Found warning = new Found("request_1", "/draft/nodes/request_1/request/body", SECRET_NOT_IN_HEADER);
+
+		CheckResult save = WorkflowRules.examine(body(workflow), nodesOf(workflow), UnaryOperator.identity(), facts);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(save.errors())).as("the errors of the save").isEmpty();
+		assertThat(found(save.warnings())).as("the warnings of the save").containsExactly(warning);
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").containsExactly(warning);
+	}
+
+	/** The OpenCelium user must not learn from the warning that the name is a secret global variable. */
+	@Test
+	void examineAndWarningsOfGiveOnlyTheWarningOfAnUnknownNameWhenANodeWithoutAChangeNamesASecretThatIsNotUsable() {
+		variables.put("chatToken", new VariableFacts(false, true, Set.of()));
+		ObjectNode workflow = withBody("\"{#global.chatToken}\"");
+		Found warning = new Found("request_1", "/draft/nodes/request_1/request/body", NOT_USABLE);
+
+		CheckResult save = WorkflowRules.examine(body(workflow), nodesOf(workflow), UnaryOperator.identity(), facts);
+		CheckResult read = WorkflowRules.warningsOf(body(workflow), UnaryOperator.identity(), facts);
+
+		assertThat(found(save.errors())).as("the errors of the save").isEmpty();
+		assertThat(found(save.warnings())).as("the warnings of the save").containsExactly(warning);
+		assertThat(found(read.errors())).as("the errors of the read").isEmpty();
+		assertThat(found(read.warnings())).as("the warnings of the read").containsExactly(warning);
+	}
+
+	@Test
+	void examineGivesTheErrorOfTheConnectorTooWhenANodeNamesAnUnknownGlobalVariable() {
+		CheckResult result = WorkflowRules.examine(body(WorkflowFixture.withNode("getTickets_1", """
+				{ "type": "operation", "connector": "8b20d4", "method": "GET", "url": "{url}/tickets",
+				  "request": { "query": { "team": "{#global.team}" } } }
+				""")), Map.of(), _ -> Set.of(), facts);
+
+		assertThat(found(result.errors())).containsExactlyInAnyOrder(
+				new Found("getTickets_1", "/draft/nodes/getTickets_1/connector", "connector-not-usable"),
+				new Found("getTickets_1", "/draft/nodes/getTickets_1/request/query/team", NOT_USABLE));
+	}
+
+	/**
+	 * <code>{##</code> gives the text <code>{#</code>, and the name of a node and the description hold no reference. The
+	 * last text is a reference, but not to a global variable. The answer changes nothing, so it must cost no query.
+	 */
+	@Test
+	void examineAsksNothingAndGivesNoErrorWhenNoTextIsAReferenceToAGlobalVariable() {
+		ObjectNode workflow = WorkflowFixture.withNode("request_1",
+				requestWithBody("[ \"{##global.team}\", \"{global.team}\", \"#global.team\","
+						+ " \"{#webhook.body.$.team}\" ]"));
+		workflow.put("description", "{#global.team}");
+		((ObjectNode) workflow.at("/draft/nodes/request_1")).put("name", "{#global.team}");
+
+		CheckResult result = examine(workflow);
+
+		assertThat(questions).as("the questions").isEmpty();
+		assertThat(found(result.errors())).as("the errors").isEmpty();
+		assertThat(found(result.warnings())).as("the warnings").isEmpty();
+	}
+
+	@Test
+	void examineGivesOnlyTheErrorOfTheWrongFormWhenTheUnknownNameIsAfterItInTheText() {
+		CheckResult result = examine(withBody("\"{#webhook.body.$x} {#global.team}\""));
+
+		assertThat(found(result.errors()))
+			.containsExactly(new Found("request_1", "/draft/nodes/request_1/request/body", "invalid-reference"));
+	}
+
+	/** The first text has 1,002 conditions, and the examination does not come to the second one. */
+	@Test
+	void examineGivesOnlyTheErrorOfTheLimitWhenTheUnknownNameIsAfter1000FilterConditions() {
+		String overTheLimit = "{#webhook.body.$[?(@.a && @.b)]}".repeat(501);
+
+		CheckResult result = examine(withBody("[ \"" + overTheLimit + "\", \"{#global.team}\" ]"));
+
+		assertThat(found(result.errors()))
+			.containsExactly(new Found("request_1", "/draft/nodes/request_1/request/body/0", "outside-limits"));
+	}
+
+	@Test
+	void examineGives100ErrorsAnd100WarningsWhen101TextsNameAnUnknownNameAnd101PathsFindNothing() {
+		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"))));
+		String unknown = "\"{#global.team}\", ".repeat(101);
+		String emptyPaths = "\"{#global.limit.$.min}\", ".repeat(101);
+
+		CheckResult result = examine(withBody("[ " + emptyPaths + unknown + "1 ]"));
+
+		assertThat(found(result.errors())).as("the errors").hasSize(100)
+			.allMatch(error -> error.code().equals(NOT_USABLE));
+		assertThat(found(result.warnings())).as("the warnings").hasSize(100)
+			.allMatch(warning -> warning.code().equals(PATH_EMPTY));
+	}
+
+	/** A read of a stored workflow has no errors: the save found none, and the access can change after it. */
+	@Test
+	void warningsOfGivesEachWarningAndNoErrorWhenAStoredWorkflowNamesAGlobalVariableThatIsNotUsable() {
+		variables.put("limit", new VariableFacts(true, false, Set.of(path("$.min"))));
+
+		CheckResult result = WorkflowRules.warningsOf(
+				body(withBody("[ \"{#global.team}\", \"{#global.limit.$.min}\", \"{#global.limit.$.max}\" ]")),
+				UnaryOperator.identity(), facts);
+
+		assertThat(result.errors()).as("the errors").isEmpty();
+		assertThat(found(result.warnings())).containsExactlyInAnyOrder(
+				new Found("request_1", "/draft/nodes/request_1/request/body/0", NOT_USABLE),
+				new Found("request_1", "/draft/nodes/request_1/request/body/1", PATH_EMPTY));
+		assertThat(questions).as("the questions").hasSize(1);
+	}
+
+	/** Examines the workflow of a make, in which each node is new and each connector is usable. */
+	private CheckResult examine(ObjectNode workflow) {
+		return WorkflowRules.examine(body(workflow), Map.of(), UnaryOperator.identity(), facts);
+	}
+
+	private static boolean isEmptyBlock(Found warning) {
+		return warning.code().equals(BLOCK_EMPTY);
+	}
+
+	/** A workflow with the raw request {@code request_1}. */
+	private static ObjectNode withBody(String body) {
+		return WorkflowFixture.withNode("request_1", requestWithBody(body));
+	}
+
+	/** @param body the JSON text of the body of the request */
+	private static String requestWithBody(String body) {
+		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://api.example.com/tickets\","
+				+ " \"request\": { \"body\": " + body + " } }";
+	}
+
+	/** A path without an index. */
+	private static ReferencePath path(String text) {
+		return new ReferencePath(text, List.of());
+	}
+
+	private static WorkflowBody body(ObjectNode workflow) {
+		return WorkflowBody.parse(workflow.toString().getBytes(UTF_8)).orElseThrow();
+	}
+
+	/** The nodes of the workflow by alias, each as the JSON value that a read of the database gives. */
+	@SuppressWarnings("unchecked")
+	private static Map<String, Object> nodesOf(ObjectNode workflow) {
+		return (Map<String, Object>) ((Map<String, Object>) body(workflow).fields().get("draft")).get("nodes");
+	}
+
+	private static List<Found> found(List<Finding> findings) {
+		return findings.stream()
+			.map(finding -> new Found(finding.alias(), finding.path(), finding.code().code()))
+			.toList();
+	}
+
+	/** An error or a warning with the text of its code, as a response gives it. */
+	private record Found(String alias, String path, String code) {
+
+	}
+
+}
