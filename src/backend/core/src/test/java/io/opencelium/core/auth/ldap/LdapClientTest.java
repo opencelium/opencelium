@@ -42,10 +42,12 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
  * for 0 or more than 1. The username is a value in the filter and never a part of the filter: a username with the
  * special characters of an LDAP filter finds only the LDAP account with exactly that username. An LDAP configuration
  * that does not fit the LDAP directory gives {@link SearchResult.Refused}: a refused bind of the bind DN, without a
- * search, and an error result of the search, for example for a search base that does not exist. A search base that is
- * not a DN also gives {@link SearchResult.Refused}, without a request, and so does a search base with a bad escape or
- * a bad hex value, for which the JDK gives another type of error than for the other forms. No server URL that answers
- * gives {@link SearchResult.NoServer}.
+ * search, and an error result of the search, for example for a search base that does not exist or that the server does
+ * not accept as a DN, and a referral as the answer to the search. The next server URL then gets no request, and the
+ * client follows no referral. References that come with the results of a successful search change nothing: the client
+ * keeps the results that it read. A search base that is not a DN also gives {@link SearchResult.Refused}, without a
+ * request, and so does a search base with a bad escape or a bad hex value, for which the JDK gives another type of
+ * error than for the other forms. No server URL that answers gives {@link SearchResult.NoServer}.
  * <p>
  * A bind and a search with a total wait end at about the end of that wait, for all server URLs together. The wait at a
  * server that never answers ends at the timeout or at the end of the total wait, whichever comes first, and a server
@@ -356,6 +358,42 @@ class LdapClientTest {
 		assertThat(result).isInstanceOf(SearchResult.Refused.class);
 		assertThat(directory.binds()).as("the binds at the LDAP directory").containsExactly(Bind.of(BIND_DN, true));
 		assertThat(directory.searches()).as("the searches at the LDAP directory").isNotEmpty();
+	}
+
+	/**
+	 * For the 2 result codes "invalid DN syntax" and "naming violation", the JDK puts the search base before the result
+	 * code in its error, unlike for each other result code.
+	 */
+	@Test
+	void searchGivesRefusedAndSendsNoRequestToTheSecondServerWhenTheServerDoesNotAcceptTheSearchBaseAsADn() {
+		for (ResultCode code : List.of(ResultCode.INVALID_DN_SYNTAX, ResultCode.NAMING_VIOLATION)) {
+			FakeLdapDirectory first = directory();
+			FakeLdapDirectory second = directory();
+			first.answerEachSearchWith(FakeLdapDirectory.PEOPLE_DN, code);
+			second.addAccount("jdoe", "jdoe@example.com", newPassword());
+
+			SearchResult result = search(List.of(first.url(), second.url()), bindPassword, "jdoe");
+
+			assertThat(result).as("the result for %s", code).isInstanceOf(SearchResult.Refused.class);
+			assertThat(second.requestCount()).as("the requests at the second server for %s", code).isZero();
+		}
+	}
+
+	@Test
+	void searchGivesRefusedAndFollowsNoReferralWhenTheServerAnswersTheSearchWithAReferral() {
+		FakeLdapDirectory first = directory();
+		FakeLdapDirectory second = directory();
+		FakeLdapDirectory elsewhere = directory();
+		second.addAccount("jdoe", "jdoe@example.com", newPassword());
+		elsewhere.addAccount("jdoe", "jdoe@example.com", newPassword());
+		first.answerEachSearchWithReferral(FakeLdapDirectory.PEOPLE_DN,
+				elsewhere.url() + "/" + FakeLdapDirectory.PEOPLE_DN);
+
+		SearchResult result = search(List.of(first.url(), second.url()), bindPassword, "jdoe");
+
+		assertThat(result).isInstanceOf(SearchResult.Refused.class);
+		assertThat(second.requestCount()).as("the requests at the second server").isZero();
+		assertThat(elsewhere.requestCount()).as("the requests at the server of the referral").isZero();
 	}
 
 	@Test
@@ -734,6 +772,54 @@ class LdapClientTest {
 
 		assertThat(result).isInstanceOf(GroupSearchResult.Refused.class);
 		assertThat(directory.searches()).as("the searches at the LDAP directory").isNotEmpty();
+	}
+
+	@Test
+	void searchGroupsGivesRefusedAndSendsNoRequestToTheSecondServerWhenTheServerDoesNotAcceptTheSearchBaseAsADn() {
+		for (ResultCode code : List.of(ResultCode.INVALID_DN_SYNTAX, ResultCode.NAMING_VIOLATION)) {
+			FakeLdapDirectory first = directory();
+			FakeLdapDirectory second = directory();
+			String jdoe = second.addAccount("jdoe", "jdoe@example.com", newPassword());
+			second.addGroup("admins", jdoe);
+			first.answerEachSearchWith(FakeLdapDirectory.GROUPS_DN, code);
+
+			GroupSearchResult result = searchGroups(List.of(first.url(), second.url()), bindPassword, jdoe);
+
+			assertThat(result).as("the result for %s", code).isInstanceOf(GroupSearchResult.Refused.class);
+			assertThat(second.requestCount()).as("the requests at the second server for %s", code).isZero();
+		}
+	}
+
+	/** No group would be a wrong answer: the person would lose the role of each group. */
+	@Test
+	void searchGroupsGivesRefusedAndFollowsNoReferralWhenTheServerAnswersTheSearchWithAReferral() {
+		FakeLdapDirectory first = directory();
+		FakeLdapDirectory second = directory();
+		FakeLdapDirectory elsewhere = directory();
+		String jdoe = second.addAccount("jdoe", "jdoe@example.com", newPassword());
+		second.addGroup("admins", jdoe);
+		first.answerEachSearchWithReferral(FakeLdapDirectory.GROUPS_DN,
+				elsewhere.url() + "/" + FakeLdapDirectory.GROUPS_DN);
+
+		GroupSearchResult result = searchGroups(List.of(first.url(), second.url()), bindPassword, jdoe);
+
+		assertThat(result).isInstanceOf(GroupSearchResult.Refused.class);
+		assertThat(second.requestCount()).as("the requests at the second server").isZero();
+		assertThat(elsewhere.requestCount()).as("the requests at the server of the referral").isZero();
+	}
+
+	@Test
+	void searchGroupsGivesTheGroupsThatItReadAndFollowsNoReferralWhenTheServerSendsAReferralWithTheGroups() {
+		FakeLdapDirectory directory = directory();
+		FakeLdapDirectory elsewhere = directory();
+		String jdoe = directory.addAccount("jdoe", "jdoe@example.com", newPassword());
+		String admins = directory.addGroup("admins", jdoe);
+		directory.addReferral(FakeLdapDirectory.GROUPS_DN, elsewhere.url() + "/" + FakeLdapDirectory.GROUPS_DN);
+
+		GroupSearchResult result = searchGroups(List.of(directory.url()), bindPassword, jdoe);
+
+		assertThat(groupsOf(result)).containsExactly(FakeLdapDirectory.normalizedDn(admins));
+		assertThat(elsewhere.requestCount()).as("the requests at the server of the referral").isZero();
 	}
 
 	@Test

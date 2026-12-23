@@ -37,6 +37,7 @@ These terms apply in this specification:
   1. Core refuses a server URL with `ldap` when the plain-LDAP option is off.
   2. A list with `ldap` and `ldaps` server URLs is not valid.
   3. While a server URL with `ldap` exists, core writes a warning to the application log at each save and at each start.
+  4. A server URL has only the scheme, the host and the port. Core refuses a server URL with other parts, for example a DN. A `/` at the end is permitted.
 - An **LDAP link** connects 1 LDAP account to 1 OpenCelium user. It holds the directory ID and the DN of the LDAP account. Core makes it at the first LDAP login of the LDAP account.
 - An **LDAP OpenCelium user** is an OpenCelium user with an LDAP link. It has no password in core, and only the LDAP login strategy applies to it.
 - When an admin changes or removes a directory ID, the LDAP OpenCelium users of that directory ID cannot log in. The old directory ID lets them log in again.
