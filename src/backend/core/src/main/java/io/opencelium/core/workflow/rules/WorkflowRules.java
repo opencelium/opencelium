@@ -1,7 +1,9 @@
 package io.opencelium.core.workflow.rules;
 
+import java.util.List;
 import java.util.Optional;
 
+import io.opencelium.common.workflow.Alias;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
@@ -9,9 +11,9 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
  * The rules of a workflow: the fields of its body, the fields of each node by the type of the node, the order of the
- * nodes, and the limits of its draft. The examination names each error of the body, so that 1 response gives all of
- * them: an incorrect part hides no error of another part. The 1 exception is a draft with too many levels, which has
- * only that error, because the other rules go through the levels with recursion.
+ * nodes, the references of the nodes, and the limits of its draft. The examination names each error of the body, so
+ * that 1 response gives all of them: an incorrect part hides no error of another part. The 1 exception is a draft with
+ * too many levels, which has only that error, because the other rules go through the levels with recursion.
  */
 public final class WorkflowRules {
 
@@ -62,6 +64,20 @@ public final class WorkflowRules {
 		return findings.toResult();
 	}
 
+	/**
+	 * Gives the warnings of a stored workflow, the same as {@link #examine}. A stored workflow has passed the
+	 * examination of a save, so this method gives no errors, and it does not examine the references: they give no
+	 * warning, and a small read request must not cost the time of all references of a large workflow.
+	 *
+	 * @param stored the fields of a workflow that a save has accepted
+	 * @return the warnings of the workflow, and always an empty list of errors
+	 */
+	public static CheckResult warningsOf(WorkflowBody stored) {
+		Findings findings = new Findings();
+		DRAFT_FIELDS.examine(JsonPart.of(stored).at(DRAFT), findings);
+		return new CheckResult(List.of(), findings.toResult().warnings());
+	}
+
 	/** A text of 1 to {@value #NAME_MAX_LENGTH} characters without a control character. */
 	private static void name(JsonPart name, Findings errors) {
 		ValueRules.text(name, errors).ifPresent(text -> {
@@ -88,6 +104,7 @@ public final class WorkflowRules {
 			return;
 		}
 		DRAFT_FIELDS.examine(draft, errors);
+		ReferenceRules.examine(draft, errors);
 	}
 
 	/** 1 node or more by alias. An incorrect alias does not hide the errors of its node. */

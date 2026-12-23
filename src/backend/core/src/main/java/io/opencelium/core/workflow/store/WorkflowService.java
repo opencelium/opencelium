@@ -33,7 +33,7 @@ import io.opencelium.core.workflow.shared.WorkflowView;
  * A read finds the workflow with the access condition of the access control, and then asks the access control for the
  * access level admin: only the owner and the tenant admin use a workflow. A workflow key that no workflow of the
  * current tenant has and a workflow without access for the reader give the same result. The read calculates the
- * warnings again with the same rules, because core does not keep them.
+ * warnings again, because core does not keep them. It does not look for errors, because the save found none.
  */
 @Service
 class WorkflowService {
@@ -111,7 +111,7 @@ class WorkflowService {
 			.filter(stored -> access.require(reader.userId(), ruleOf(stored), AccessLevel.ADMIN).isPresent())
 			.map(stored -> {
 				Map<String, Object> draft = stored.draft().toDraft();
-				CheckResult check = WorkflowRules.examine(new WorkflowBody(
+				CheckResult check = WorkflowRules.warningsOf(new WorkflowBody(
 						Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)));
 				return viewOf(stored, draft, usernameOf(stored.owner()), check);
 			});

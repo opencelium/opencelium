@@ -103,12 +103,13 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 - "After" is later in `order`, but not in another branch of the same IF or Parallel.
 - A **round selector** is `[*]`, a number (`[-1]` is the last round) or an index, for example `[{#loop_2.index}]`. A reference has 1 round selector for each LOOP around the node that is not around the reader.
 - After `$`, the path rules of the invoker-format spec apply, and a bracket can hold an index. `?` at the end permits a missing value. `{##` gives the text `{#`.
+- The references of a draft have 1,000 **filter conditions** or less together (assumption). A filter condition is 1 test in a filter: `[?(@.a == 1 && @.b)]` has 2. Core counts each `?`, `&&` and `||` of a path, also in a quoted text. Core examines no reference after this limit, and no reference in a text after one with a wrong form.
 
 **The errors.** Core refuses a save in these cases:
 
 1. A field is unknown, missing or incorrect.
 2. `order` breaks its rules or does not agree with the node types.
-3. A reference has a wrong form, an unknown node or a wrong reader.
+3. A reference has a wrong form, an unknown node or a wrong reader. Or the references have too many filter conditions.
 4. `url` and `request.path` have different `:name` parts. Or a query name is a reference or occurs 2 times.
 5. A node has a clear-text credential: a username in `url`, or a header `Authorization`, `Proxy-Authorization` or `Cookie` without a reference. In an `operation` node, a placeholder also passes, with each name.
 6. `request.header` has `Content-Type`.

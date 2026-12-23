@@ -30,7 +30,8 @@ public record WorkflowForm(
 	 */
 	@Schema(name = "WorkflowDraft", description = "The nodes, their order and the layout, in 100 levels or less. A"
 			+ " number has 34 digits or less and an exponent that the database keeps without a change: core refuses"
-			+ " 1E+6144. A text and a key have no half of a surrogate pair, and a key does not hold the character U+0000.")
+			+ " 1E+6144. A text and a key have no half of a surrogate pair, and a key does not hold the character U+0000."
+			+ " The references have 1000 filter conditions or less together: each ?, && and || in their paths counts.")
 	record DraftForm(
 			@Schema(description = "1 node or more, by alias. An alias has 1 to 100 characters: first a letter, and then"
 					+ " letters, digits, _ and -. The words global and webhook are reserved.",
@@ -116,7 +117,8 @@ public record WorkflowForm(
 	 * @param body   the body
 	 */
 	@Schema(name = "WorkflowNodeRequest", description = "The values of a request. Each value is a JSON value, and an"
-			+ " object with only the key $oc_expr and a text is an expression.")
+			+ " object with only the key $oc_expr and a text is an expression. A text can hold references, for example"
+			+ " {#createCI_1.rs.body.$.id} for a value of the response of a node before this node.")
 	record RequestForm(@Schema(description = "The value of each :name part of the URL, by name.")
 			Map<String, Object> path, @Schema(description = "The query parameters, by name.") Map<String, Object> query,
 			@Schema(description = "The headers, by name.") Map<String, Object> header,

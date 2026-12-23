@@ -1,7 +1,7 @@
 # Workflows: the plan
 
 ## Approach
-The new core feature `core.workflow` keeps each workflow as 1 tenant document and gives the 7 endpoints of the spec. Each save has the same steps: 1 strict JSON reader, the rules of the check, and 1 conditional write. A `PATCH` first applies its operations to the stored workflow in memory, and then takes the same steps as a `PUT`. The check endpoint and the read use the same rules without a write. No part of the feature reads an invoker (decision 62). `common` gets the workflow model, and `execution` gets the reader of a reference (decision 61). The worker gets no endpoint and no check, so the 2 deployment shapes have the same behaviour.
+The new core feature `core.workflow` keeps each workflow as 1 tenant document and gives the 7 endpoints of the spec. Each save has the same steps: 1 strict JSON reader, the rules of the check, and 1 conditional write. A `PATCH` first applies its operations to the stored workflow in memory, and then takes the same steps as a `PUT`. The check endpoint uses the same rules without a write. The read uses only the rules that can give a warning. No part of the feature reads an invoker (decision 62). `common` gets the workflow model, and `execution` gets the reader of a reference (decision 61). The worker gets no endpoint and no check, so the 2 deployment shapes have the same behaviour.
 
 ## Modules and packages
 
@@ -122,6 +122,7 @@ The model, `execution.reference`, the rules and the JSON Patch get unit tests wi
 | 5 MB of JSON has 33 MB in the form of MongoDB, for example a long list of small numbers. | Core measures the stored form before the write and gives 413. |
 | The next feature reads the placeholders in another way. | The rules use the reader of a placeholder of `common.invoker`, the same as the Request Builder. |
 | The text of an exception puts a value of a node into a log line. | The log line of an unexpected error has only the class of the exception. No type of the feature shows a value in its text form. |
+| The reader of a path needs much time for each filter condition and each wrong form, so a workflow of 5 MB can use a processor for 10 seconds. | The limit of filter conditions of the spec. The rules also stop in a text at the first wrong form, and in the draft when the response has no space for an error. The error of the limit is `outside-limits`. Accepted: 5 MB of paths with functions in functions use a processor for approximately 1 second. |
 | 5 MB of JSON uses many times its size in memory. | Accepted: the invoker check has the same cost with a larger limit. Core does not limit the checks at the same time. |
 
 ## Definition of done

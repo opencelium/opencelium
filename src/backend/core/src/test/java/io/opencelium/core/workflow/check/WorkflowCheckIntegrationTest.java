@@ -49,7 +49,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The check endpoint takes the body of a make and answers with the status code 200 and the lists {@code errors} and
  * {@code warnings}. An error has the alias of its node, its JSON Pointer in the body, its code and the fixed message
  * of the code, and a warning has the same form. The endpoint names each error of 1 request, 100 or less, and core
- * keeps nothing. A session JWT is sufficient, also without a role.
+ * keeps nothing. A session JWT is sufficient, also without a role. A reference that its node cannot read is an error,
+ * and a make refuses such a workflow with the same errors.
  * <p>
  * A body that is not 1 JSON object, and a body with a key that occurs 2 times in 1 object, get the status code 400. A
  * body larger than 5 MB, where 1 MB is 1,048,576 bytes, gets 413, and another media type than JSON gets 415. No log line and no response holds a value of a node.
@@ -192,6 +193,88 @@ class WorkflowCheckIntegrationTest {
 			.containsEntry("path", "/draft/order/2")
 			.containsEntry("code", "block-empty")
 			.hasEntrySatisfying("message", message -> assertThat((String) message).isNotBlank());
+	}
+
+	@Test
+	void checkGivesTheErrorOfTheLoopWhenItsItemsNameAnUnknownNode() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		((ObjectNode) workflow.at("/draft/nodes/loop_1")).put("items", "{#getTicket_9.rs.body.$.result[*]}");
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).singleElement(InstanceOfAssertFactories.map(String.class, Object.class))
+			.containsOnlyKeys("alias", "path", "code", "message")
+			.containsEntry("alias", "loop_1")
+			.containsEntry("path", "/draft/nodes/loop_1/items")
+			.containsEntry("code", "reference-unknown-node")
+			.hasEntrySatisfying("message", message -> assertThat((String) message).isNotBlank());
+		assertThat(warningsOf(check)).isEmpty();
+	}
+
+	/** Each error of a reference has its own message, so an OpenCelium user can repair the reference. */
+	@Test
+	void checkGivesTheErrorOfEachReaderWhenTheReferencesOfAWorkflowBreakEachRule() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "getTickets_1", "\"{#createCI_1[*].rs.body.$.id}\"");
+		WorkflowFixture.setRequestBody(workflow, "createCI_1", "\"{#getTicket_9.rs.body.$.id}\"");
+		WorkflowFixture.setRequestBody(workflow, "skipTicket_1", "\"{#getTickets_1.body.$.id}\"");
+		WorkflowFixture.setRequestBody(workflow, "closeTicket_1", "\"{#createCI_1[*].rs.body.$.id}\"");
+		WorkflowFixture.setRequestBody(workflow, "sendReport_1", "\"{#loop_1.item.$.id}\"");
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).extracting(FINDING)
+			.containsExactlyInAnyOrder(
+					tuple("getTickets_1", "/draft/nodes/getTickets_1/request/body", "reference-not-before"),
+					tuple("createCI_1", "/draft/nodes/createCI_1/request/body", "reference-unknown-node"),
+					tuple("skipTicket_1", "/draft/nodes/skipTicket_1/request/body", "invalid-reference"),
+					tuple("closeTicket_1", "/draft/nodes/closeTicket_1/request/body", "round-selector-count"),
+					tuple("sendReport_1", "/draft/nodes/sendReport_1/request/body", "reference-outside-loop"));
+		assertThat(errorsOf(check)).extracting(error -> (String) error.get("message"))
+			.allSatisfy(message -> assertThat(message).isNotBlank())
+			.doesNotHaveDuplicates();
+	}
+
+	/** The make is a save, so the test compares its response with the response of the check endpoint. */
+	@Test
+	void makeGivesStatus400WithTheErrorOfTheCheckAndKeepsNothingWhenAReferenceNamesALaterNode() {
+		String sessionJwt = sessionJwtOfAMember();
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "getTickets_1", "\"{#sendReport_1.rs.body.$.id}\"");
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow.toString());
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		assertThat(errorsOf(make)).extracting(FINDING)
+			.containsExactly(tuple("getTickets_1", "/draft/nodes/getTickets_1/request/body", "reference-not-before"));
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwt, workflow.toString());
+		assertThat(check).as("the check of the same workflow").hasStatusOk();
+		assertThat(errorsOf(check)).as("the errors of the check").isEqualTo(errorsOf(make));
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	/** The marker is in the text before a reference, in a path, in an alias, and in a reference with a wrong form. */
+	@Test
+	void checkShowsNoValueInTheResponseAndInTheLogWhenReferencesAreIncorrect(CapturedOutput output) {
+		String marker = marker();
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "createCI_1", """
+				[ "Bearer MARKER {#sendReport_1.rs.body.$['MARKER']}", "{#MARKER.rs.body.$.id}", "{#createCI_1.MARKER}" ]
+				""".replace("MARKER", marker));
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwtOfAMember(), workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		String body = "/draft/nodes/createCI_1/request/body";
+		assertThat(errorsOf(check)).extracting(FINDING)
+			.containsExactlyInAnyOrder(tuple("createCI_1", body + "/0", "reference-not-before"),
+					tuple("createCI_1", body + "/1", "reference-unknown-node"),
+					tuple("createCI_1", body + "/2", "invalid-reference"));
+		assertThat(check).bodyText().doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
 	}
 
 	/** A media type with a character set is also JSON. */
