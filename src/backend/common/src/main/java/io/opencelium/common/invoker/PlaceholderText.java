@@ -31,7 +31,8 @@ import java.util.function.Function;
  * 1 at a time without a list: a reader of many texts, for example a check of a file, uses these 2 and not the
  * constructor and not {@link #names()}. The static {@link #replacePlaceholders(String, Function)} builds the text with
  * the values of the items, as a request of a connector needs it. The static {@link #positionsIn(String)} finds the
- * placeholders of a text that can also hold other braces, for example a header of a node of a workflow.
+ * placeholders of a text that can also hold other braces, for example a header of a node of a workflow. The static
+ * {@link #endOf(String, int)} finds the end of 1 placeholder, for a reader of a text in which it is only a part.
  *
  * @param text the text as the file gives it
  */
@@ -235,6 +236,19 @@ public record PlaceholderText(String text) {
 			}
 		}
 		return positions;
+	}
+
+	/**
+	 * Finds the end of 1 placeholder without a look at its item name, for a reader of a text in which a placeholder is
+	 * only a part. The placeholder ends at the next closing brace, also when the characters before it are no item name:
+	 * {@link #isItemName(String)} examines them.
+	 *
+	 * @param text  a text with a placeholder
+	 * @param start the index of the opening brace of the placeholder
+	 * @return the index after the closing brace of the placeholder; -1 when the text has no closing brace after the start
+	 */
+	public static int endOf(String text, int start) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** @return the item name of each placeholder, in the order of the text; empty when the text has no placeholder */

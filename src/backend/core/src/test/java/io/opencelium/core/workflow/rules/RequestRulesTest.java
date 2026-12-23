@@ -220,7 +220,7 @@ class RequestRulesTest {
 			request   | [ "Bearer abc" ]
 			request   | [ "Bearer abc", "Bearer def" ]
 			request   | [ "{#global.token}", "Bearer abc" ]
-			request   | { "$oc_expr": "'Bearer ' + 'abc'" }
+			request   | { "$oc_expr": "'Bearer abc'" }
 			operation | "Bearer {##global.token}"
 			operation | "Bearer {my token}"
 			operation | "Bearer {}"
@@ -246,7 +246,7 @@ class RequestRulesTest {
 		nodes.put("list_1", nodeWithHeader("request", "Cookie", "[ \"{#global.token}\", \"{#global.other}\" ]"));
 		nodes.put("list_2", nodeWithHeader("request", "Cookie", "[]"));
 		nodes.put("expression_1",
-				nodeWithHeader("request", "Authorization", "{ \"$oc_expr\": \"'Bearer ' + {#global.token}\" }"));
+				nodeWithHeader("request", "Authorization", "{ \"$oc_expr\": \"{#global.token} orElse 'none'\" }"));
 		nodes.put("placeholder_1", nodeWithHeader("operation", "Authorization", "\"{token}\""));
 		nodes.put("placeholder_2", nodeWithHeader("operation", "authorization", "\"Basic {basicAuth}\""));
 		nodes.put("placeholder_3", nodeWithHeader("operation", "Cookie", "\"session={no-such.item}\""));

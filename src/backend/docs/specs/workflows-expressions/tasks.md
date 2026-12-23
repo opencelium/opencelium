@@ -15,7 +15,7 @@ Tasks 3 and 4 change the same rules as task 8 of the global variables, so they s
 - **Hand test:** 1. Do the check of a workflow with the condition `{#global.limit} = 5`; expect `invalid-expression` and `position` 16. 2. Save it; expect 400. 3. Use `==`; expect 201. 4. Use `!true == false`; expect 400. 5. Use `!(true == false)`; expect 201.
 - **Size:** approximately 650 lines. It is above the target, because the reader, its tree and its first caller must be in 1 PR.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): check the functions and patterns of an expression
 - **Criteria:** WFE-01 (lists, functions and `matches`), WFE-03, WFE-04, WFE-05 (patterns)

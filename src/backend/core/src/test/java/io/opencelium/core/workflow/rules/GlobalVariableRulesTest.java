@@ -131,7 +131,7 @@ class GlobalVariableRulesTest {
 				arguments("/request/body/list/1/a~1b", "request_1",
 						request + "{ \"body\": { \"list\": [ 1, { \"a/b\": \"TEXT\" } ] } } }"),
 				arguments("/request/body/max/$oc_expr", "request_1",
-						request + "{ \"body\": { \"max\": { \"$oc_expr\": \"TEXT * 2\" } } } }"));
+						request + "{ \"body\": { \"max\": { \"$oc_expr\": \"TEXT orElse 2\" } } } }"));
 	}
 
 	@ParameterizedTest(name = "{1} {0}")

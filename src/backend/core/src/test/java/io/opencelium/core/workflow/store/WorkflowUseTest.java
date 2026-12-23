@@ -98,7 +98,7 @@ class WorkflowUseTest {
 				  "request": { "path": { "id": "{#global.PATH}" }, "query": { "limit": "{#global.QUERY}" },
 				    "header": { "X-Limit": "At most {#global.HEADER}" },
 				    "body": { "list": [ 1, { "a.b": "{#global.NESTED.$}" } ],
-				      "max": { "$oc_expr": "{#global.EXPRESSION} * 2" }, "min": "{#global.OPTIONAL.$.min?}" } } }
+				      "max": { "$oc_expr": "{#global.EXPRESSION} orElse 2" }, "min": "{#global.OPTIONAL.$.min?}" } } }
 				""";
 		String operation = """
 				{ "type": "operation", "connector": "KEY", "method": "GET", "url": "{url}/tickets",
