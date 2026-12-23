@@ -69,7 +69,8 @@ import io.opencelium.core.connector.shared.TestResultResponse;
  */
 @RestController
 @Tag(name = "Connectors", description = "The connectors that an OpenCelium user makes from an invoker with the values"
-		+ " of its items. A protected value goes to the secret storage, and no response shows it.")
+		+ " of its items. A protected value goes to the secret storage, and the field values shows it"
+		+ " as ****.")
 class ConnectorController {
 
 	static final String PATH = ApiPath.PREFIX + "/connectors";
