@@ -39,11 +39,12 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 - Spaces, tabs, line feeds and carriage returns can be between 2 parts. They are necessary only between 2 words or numbers.
 - Each word is case-sensitive.
 
-**The operators.** Level 1 applies first: `1 == 2 orElse 3` is `1 == (2 orElse 3)`. An operator of level 2 cannot follow another one without parentheses.
+**The operators.** Level 1 applies first: `1 == 2 orElse 3` is `1 == (2 orElse 3)`. An operator of level 2 cannot follow another one without parentheses, for example in `!true == false`.
 
 | Level | Operator | Result |
 |---|---|---|
 | 1 | `orElse` | The left value. When it is missing or `null`, the right value. |
+| 2 | `!` | Before 1 value: `false` for `true`, and `true` for `false` |
 | 2 | `==`, `!=` | The comparison of 2 values. Different types are not equal. |
 | 2 | `<`, `<=`, `>`, `>=` | The comparison of 2 numbers |
 | 2 | `contains`, `notContains` | A search for an element of a list or a part of a text |
@@ -57,7 +58,7 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 
 - `&&` and `||` do not read the right side when the left side gives the result.
 - Only `number`, `text`, `boolean` and the functions for JSON change the type of a value.
-- A missing value is an error at an execution. The exceptions are `orElse`, `exists`, `notExists` and a reference with `?`. An item without a value, an item that is not public at that time, and a value in the secret storage are also missing.
+- A missing value is an error at an execution. The exceptions are `orElse`, `exists`, `notExists` and a reference with `?`. An item is also missing when it has no value, is not public at that time, or has its value in the secret storage.
 - A **pattern** is 1 quoted text directly after `matches`. After the change of `\'` and `\\`, its text is a regular expression of the RE2 syntax (assumption).
 
 **The functions.**
@@ -91,7 +92,9 @@ A `$oc_expr` object is the value of 1 path parameter, 1 query parameter or 1 hea
 | Characters of an expression | 10,000 |
 | Parentheses, lists and functions in each other | 50 |
 | Characters of a pattern | 1,000 |
-| Repetitions of a part of a pattern: 6 for `(a{2}){3}`, 5 for `a{2,5}` | 1,000 |
+| Repetitions in all patterns of a draft together: 6 for `(a{2}){3}`, 5 for `a{2,5}`, 2 for `a{2,}` | 10,000 |
+
+A pattern that is too large for the RE2 library gets error 4. Above the limit of the repetitions, core examines no more expressions.
 
 For each expression, core gives 1 of the errors 1 to 4. If it has none, core gives error 6 for the first incorrect placeholder. Each has the form of the workflows spec and a `position`:
 
@@ -138,14 +141,8 @@ An expression without errors 1 to 4 follows the rules of the workflows spec for 
 - Arithmetic operators, scripts, and functions for files.
 
 ## Decisions that apply
-Decisions 3, 8, 9, 13, 19, 23, 36, 37, 38, 44, 46, 48, 61, 62, 64 and 65.
-
-A new decision is necessary for the form of OCEL and its place in the engine library.
-
-- It closes the open decision "The relation of the placeholder of an invoker and OCEL". OCEL reads a placeholder of a public item. A step reference is not OCEL.
-- For an expression only, it changes decision 44 (the operation without an access level) and decision 62 (the placeholders, the check against the invoker).
+Decisions 3, 8, 9, 13, 19, 23, 36, 37, 38, 44, 46, 48, 61, 62, 64, 65 and 68.
 
 ## Open questions
 1. Does OCEL need functions for dates? Assumption until the answer comes: no (assumption).
 2. Can a pattern come from a reference? Assumption until the answer comes: no (assumption).
-3. Is an operator `!` necessary? Assumption until the answer comes: no (assumption).
