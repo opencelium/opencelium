@@ -128,5 +128,4 @@ A new decision is necessary for these questions. The architect agent drafts it:
 3. The OpenCelium user whose access levels a run uses.
 
 ## Open questions
-1. Must another OpenCelium user have `execute` on each connector for a change of the nodes? Assumption until the answer comes: yes, because a run uses the connectors of the owner (assumption).
-2. Must a save also examine if the owner has `execute` on the connector of a new node? Assumption until the answer comes: no, but the run then does not start (assumption).
+1. Must a save also examine if the owner has `execute` on the connector of a new node? Assumption until the answer comes: no, but the run then does not start (assumption).
