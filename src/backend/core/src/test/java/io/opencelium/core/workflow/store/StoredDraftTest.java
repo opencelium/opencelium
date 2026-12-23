@@ -144,16 +144,33 @@ class StoredDraftTest {
 		assertThat(stored.toString()).as("the text of the stored form").doesNotContain(value);
 	}
 
+	/**
+	 * A document of the database has 16 MB or less, where 1 MB is 1,048,576 bytes. The other fields of a workflow, for
+	 * example the ACL entries of later shares, need 1 MB of it.
+	 */
+	@Test
+	void fitsIntoADocumentGivesFalseWhenTheDraftLeavesLessThan1MegabyteForTheOtherFields() {
+		assertThat(withATextOf(15 * 1024 * 1024 - 1_000).fitsIntoADocument(List.of()))
+			.as("a draft that leaves more than 1 MB")
+			.isTrue();
+		assertThat(withATextOf(15 * 1024 * 1024).fitsIntoADocument(List.of())).as("a draft that leaves less than 1 MB")
+			.isFalse();
+	}
+
 	/** The draft leaves some hundred bytes free, and the 100 names need more than 10,000 bytes. */
 	@Test
 	void fitsIntoADocumentGivesFalseWhenOnlyTheNamesOfTheGlobalVariablesNeedTooMuchSpace() {
-		String text = "a".repeat(16 * 1024 * 1024 - 64 * 1024 - 1_000);
-		StoredDraft stored = new StoredDraft(new Document("request_1", new Document("body", text)),
-				List.of(new Document("alias", "request_1")), null);
+		StoredDraft stored = withATextOf(15 * 1024 * 1024 - 1_000);
 		List<String> names = IntStream.range(0, 100).mapToObj(number -> "n".repeat(97) + (100 + number)).toList();
 
 		assertThat(stored.fitsIntoADocument(List.of())).as("the draft without a name").isTrue();
 		assertThat(stored.fitsIntoADocument(names)).as("the draft with 100 long names").isFalse();
+	}
+
+	/** A stored draft with 1 node that holds a text of this number of bytes. */
+	private static StoredDraft withATextOf(int bytes) {
+		return new StoredDraft(new Document("request_1", new Document("body", "a".repeat(bytes))),
+				List.of(new Document("alias", "request_1")), null);
 	}
 
 	/** The draft of a workflow with the node {@code request_1}, a raw request with the JSON text as its body. */

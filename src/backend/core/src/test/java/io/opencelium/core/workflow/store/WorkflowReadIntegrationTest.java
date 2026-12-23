@@ -44,15 +44,15 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 /**
  * An OpenCelium user reads 1 workflow with {@code GET /api/workflows/{key}}. The owner and the tenant admin get the
  * status code 200, the revision number in the header {@code ETag}, and the read form: the workflow key, the workflow
- * name, the description, the username of the owner, the draft and the warnings. A session JWT is sufficient for the
- * owner, also without a role. The draft has the nodes, the order and the layout of the save with each key and each
- * value, also keys with a meaning for MongoDB, 100 levels and numbers with 34 digits. A node that differs from the
- * invoker of its connector stays as it is and gives no error and no warning.
+ * name, the description, the username of the owner, the access level {@code admin}, the draft and the warnings. A
+ * session JWT is sufficient for the owner, also without a role. The draft has the nodes, the order and the layout of
+ * the save with each key and each value, also keys with a meaning for MongoDB, 100 levels and numbers with 34 digits.
+ * A node that differs from the invoker of its connector stays as it is and gives no error and no warning.
  * <p>
- * Each other OpenCelium user gets the status code 404 and {@code workflow-not-found}, the same response as for a
- * workflow key that no workflow has. A workflow of another tenant does not exist, also for the tenant admin. The
- * default admin of the setup has the role {@code ADMIN} and is the tenant admin; the other OpenCelium users of the
- * tests have the role {@code MEMBER}.
+ * No workflow of the tests has an ACL entry. Each other OpenCelium user thus gets the status code 404 and
+ * {@code workflow-not-found}, the same response as for a workflow key that no workflow has. A workflow of another tenant
+ * does not exist, also for the tenant admin. The default admin of the setup has the role {@code ADMIN} and is the
+ * tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -102,11 +102,12 @@ class WorkflowReadIntegrationTest {
 		assertThat(read).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(read.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly("\"1\"");
 		assertThat(WorkflowRequests.fieldsOf(read))
-			.containsOnlyKeys("key", "name", "description", "owner", "draft", "warnings")
+			.containsOnlyKeys("key", "name", "description", "owner", "access", "draft", "warnings")
 			.containsEntry("key", key)
 			.containsEntry("name", "Sync tickets to CMDB")
 			.containsEntry("description", "Makes a CI for each open ticket.")
 			.containsEntry("owner", LoginRequests.usernameOf(mongo, owner))
+			.containsEntry("access", "admin")
 			.containsEntry("draft", WorkflowRequests.fieldsOf(workflow).get("draft"))
 			.containsEntry("warnings", List.of());
 	}

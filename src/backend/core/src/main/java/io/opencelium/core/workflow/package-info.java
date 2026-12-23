@@ -1,19 +1,22 @@
 /**
- * The workflows: the make, the read, the list, the change and the delete of the workflows, and the check of a workflow
- * without a save. A workflow is a resource with an ACL, and its name is unique for its owner. The owner and the tenant
- * admin have the highest access level on it, and an ACL entry gives another OpenCelium user an access level. A change and
- * the check with the workflow key need the access level edit, a delete needs delete, and a read needs admin. After the
- * delete of its owner, a workflow belongs to the new owner.
+ * The workflows: the make, the read, the list, the change and the delete of the workflows, the check of a workflow
+ * without a save, and the read and the change of the ACL entries of a workflow. A workflow is a resource with an ACL, and
+ * its name is unique for its owner. The owner and the tenant admin have the highest access level on it, and an ACL entry
+ * gives another OpenCelium user an access level. A read needs the access level view, a change and the check with the
+ * workflow key need edit, a delete needs delete, and the 2 endpoints of the access need admin. After the delete of its
+ * owner, a workflow belongs to the new owner.
  * <p>
  * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
  * <p>
  * <b>Endpoints:</b>
  * <ul>
- * <li>{@code store.WorkflowController}: the make, the read and the delete of 1 workflow, the list of the workflows of an
- * OpenCelium user, and the list of each workflow of the tenant for the tenant admin.</li>
+ * <li>{@code store.WorkflowController}: the make, the read and the delete of 1 workflow, the list of the workflows that an
+ * OpenCelium user owns or that are shared with it, and the list of each workflow of the tenant for the tenant admin.</li>
  * <li>{@code edit.WorkflowEditController}: the change of the full workflow, and the change of some parts with a JSON
  * Patch.</li>
  * <li>{@code check.WorkflowCheckController}: the check of 1 workflow, which keeps nothing.</li>
+ * <li>{@code access.WorkflowAccessController}: the read of the owner and the ACL entries of a workflow, and the change of 1
+ * ACL entry.</li>
  * </ul>
  * <b>Parts</b>, each with the entry class that the other parts use:
  * <ul>
@@ -22,9 +25,11 @@
  * needs. The document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}. It
  * uses {@code rules}, and it takes the connectors that the OpenCelium user can use from the name
  * {@code connector::workflows}, and the facts of the global variables that a node names from the name
- * {@code variables::workflows}. The document also keeps the names of these global variables. {@code WorkflowFacts}
- * implements the 2 contracts of the name {@code variables::in-use}: it gives the workflows that use a global variable, and
- * the workflow keys without access for an OpenCelium user. {@code WorkflowMove} implements the contract of the name
+ * {@code variables::workflows}. The document also keeps the names of these global variables. It also gives the share
+ * service the owner and the ACL entries of a workflow, and replaces them, through the contract of the feature
+ * {@code share}. {@code WorkflowFacts} implements the 2 contracts of the name {@code variables::in-use}: it gives the
+ * workflows that use a global variable, and the workflow keys without access for an OpenCelium user. For the 2 contracts,
+ * the access level view is sufficient. {@code WorkflowMove} implements the contract of the name
  * {@code user::owned-resources} with the steps of the name {@code share::move}: it gives the workflows of a deleted
  * OpenCelium user to a new owner.</li>
  * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the
@@ -32,6 +37,8 @@
  * workflow. It uses {@code store}.</li>
  * <li>{@code check}: no entry class for other parts. It gives the errors and the warnings of the workflow of a request
  * as the response. It uses {@code store}.</li>
+ * <li>{@code access}: no entry class for other parts. Each of its endpoints makes 1 call of the share service, which holds
+ * the rules of a share, with the service of {@code store} as the shared resource.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
  * nodes, of the request, the expressions, the references, the connector and the global variables of the nodes, and of the
  * limits of the draft, each with its code. For a change, they compare the nodes with the stored ones, and they are
@@ -47,7 +54,7 @@
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "share::move", "tenant", "tenant::json",
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "share", "share::move", "tenant", "tenant::json",
 		"connector::workflows", "user::owned-resources", "user::username-lookup", "variables::workflows",
 		"variables::in-use" })
 package io.opencelium.core.workflow;

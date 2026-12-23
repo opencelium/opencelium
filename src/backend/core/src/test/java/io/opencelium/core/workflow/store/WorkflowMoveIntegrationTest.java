@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * The move removes the ACL entry for the new owner from a moved workflow, and each ACL entry for the deleted OpenCelium
  * user from the workflows of the tenant. The other ACL entries stay, and a workflow of another tenant does not change.
- * No endpoint makes an ACL entry of a workflow, so the tests write the ACL entries in the documents.
+ * The tests write the ACL entries of a workflow directly into its document.
  * <p>
  * A tenant admin, an OpenCelium user with the role {@code ADMIN}, sends each delete. Each test has its own OpenCelium
  * users.
@@ -88,6 +89,12 @@ class WorkflowMoveIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
+	/** Each test starts without a workflow: an ACL entry for everyone shows in the list of each test. */
+	@BeforeEach
+	void removeEachWorkflow() {
+		mongo.getCollection(StoredWorkflows.COLLECTION).deleteMany(new Document());
+	}
+
 	/**
 	 * The first workflow has the revision number 2 before the move, so that a reset to 1 does not pass. The connector of
 	 * its nodes moves too, so the read of the new owner has no warning, the same as the read before the move.
@@ -119,7 +126,7 @@ class WorkflowMoveIntegrationTest {
 			.isEqualTo(ownBefore);
 	}
 
-	/** The list without {@code all=true} gives a tenant admin only its own workflows. */
+	/** The list without {@code all=true} gives a tenant admin only its own workflows and the shared ones. */
 	@Test
 	void deleteGivesTheWorkflowToTheSenderWhenAnAdminDeletesTheOwnerWithoutANewOwner() {
 		LoggedInUser admin = anAdmin();

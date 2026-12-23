@@ -590,7 +590,11 @@ class NodeRulesTest {
 	@Test
 	void examineGivesNoErrorWhenTheBodyHasEachFieldOfTheReadFormAndNoDescription() {
 		ObjectNode workflow = WorkflowFixture.withNode(ALIAS, request(""));
-		workflow.put("key", "6f1c2a").putNull("description").put("owner", "bob").putArray("warnings");
+		workflow.put("key", "6f1c2a")
+			.putNull("description")
+			.put("owner", "bob")
+			.put("access", "view")
+			.putArray("warnings");
 
 		assertThat(errorsOf(workflow)).isEmpty();
 	}

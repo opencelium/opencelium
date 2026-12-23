@@ -50,16 +50,17 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 /**
  * An OpenCelium user lists its workflows with {@code GET /api/workflows}. The response has the status code 200 and a
  * JSON array without pages. An entry has exactly the workflow key in {@code key}, the workflow name in {@code name},
- * the description or {@code null} in {@code description}, and the username of the owner in {@code owner}. It holds no
- * part of the draft. The entries are in the order of the workflow names, not case-sensitive, and then in the order of
- * the usernames of the owners. The entry of a workflow whose owner does not exist any more has {@code null} in
- * {@code owner} and comes last among the entries with the same workflow name. A session JWT is sufficient, also without
- * a role, and also after the delete of its OpenCelium user until it expires.
+ * the description or {@code null} in {@code description}, the username of the owner in {@code owner}, and the access
+ * level of the sender in {@code access}: {@code admin} for the owner and for the tenant admin. It holds no part of the
+ * draft. The entries are in the order of the workflow names, not case-sensitive, and then in the order of the usernames
+ * of the owners. The entry of a workflow whose owner does not exist any more has {@code null} in {@code owner} and
+ * comes last among the entries with the same workflow name. A session JWT is sufficient, also without a role, and also
+ * after the delete of its OpenCelium user until it expires.
  * <p>
- * Without the query {@code all=true}, each OpenCelium user gets only its own workflows, also the tenant admin. With it,
- * the tenant admin gets each workflow of the tenant, and another OpenCelium user gets the status code 403. No list
- * holds a workflow of another tenant. The default admin of the setup is the tenant admin; the other OpenCelium users of
- * the tests have the role {@code MEMBER}.
+ * No workflow of the tests has an ACL entry. Thus, without the query {@code all=true}, each OpenCelium user gets only
+ * its own workflows, also the tenant admin. With it, the tenant admin gets each workflow of the tenant, and another
+ * OpenCelium user gets the status code 403. No list holds a workflow of another tenant. The default admin of the setup
+ * is the tenant admin; the other OpenCelium users of the tests have the role {@code MEMBER}.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -281,13 +282,14 @@ class WorkflowListIntegrationTest {
 		return entry(key, name, description, owner.username());
 	}
 
-	/** The fields of an entry of the list; a field with {@code null} is also in the entry. */
+	/** The fields of an entry of the list of the owner or the tenant admin, also a field with {@code null}. */
 	private static Map<String, Object> entry(String key, String name, String description, String owner) {
 		Map<String, Object> entry = new LinkedHashMap<>();
 		entry.put("key", key);
 		entry.put("name", name);
 		entry.put("description", description);
 		entry.put("owner", owner);
+		entry.put("access", "admin");
 		return entry;
 	}
 

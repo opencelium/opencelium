@@ -4,7 +4,7 @@
 As an OpenCelium user, I want to share my workflows with other OpenCelium users of my tenant, so that a team can read, change and run 1 workflow together.
 
 ## Context
-The workflows spec gives access to a workflow only to its owner and the tenant admin. A team must use 1 workflow together, the same as 1 invoker or 1 connector. But a run uses the connectors of the owner, so a change by another OpenCelium user must not send their data to a new address. Sections 3.4, 6.3 and 6.7 of the architecture document apply.
+Without a share, only the owner and the tenant admin have access to a workflow. A team must use 1 workflow together, the same as 1 invoker or 1 connector. But a run uses the connectors of the owner, so a change by another OpenCelium user must not send their data to a new address. Sections 3.4, 6.3 and 6.7 of the architecture document apply.
 
 ## Scope
 Each endpoint uses only the workflows of the current tenant (decision 15). A session JWT is sufficient for each endpoint of this feature, without an RBAC role, except the list with `all=true`.

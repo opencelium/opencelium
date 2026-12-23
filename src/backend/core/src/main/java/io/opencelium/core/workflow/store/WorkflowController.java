@@ -3,6 +3,7 @@ package io.opencelium.core.workflow.store;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
+import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -20,8 +21,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,13 +48,14 @@ import io.opencelium.core.workflow.shared.WorkflowResponse;
  * {@link WorkflowService}, which holds the rules, and changes the result into a response. The make needs the permission
  * rule "member", and it refuses a sender that was deleted after its login as a request without a valid token. The list
  * of each workflow of the tenant needs the permission rule "tenant admin". For each other endpoint, a session JWT is
- * sufficient, and the read and the delete need an access level on the workflow.
+ * sufficient. The read needs the access level {@code view} on the workflow, and the delete needs {@code delete}.
  * <p>
  * An unexpected error of the make or of the read gets the error {@code make-failed} or {@code read-failed}. The log line
  * and the response name no value of the workflow, because the text of an exception can hold one, for example the text of
  * a stored workflow that Spring Data cannot read: the log line holds only the class of the exception. A connection that
  * fails during the read of the body is no error of the make, so the servlet container handles it. The delete and the
- * lists need no such error, because they read no part of a draft.
+ * lists need no such error, because they read no part of a draft. The read has no refused access level: {@code view} is the
+ * lowest one, and without an access level the workflow does not exist for the OpenCelium user.
  */
 @RestController
 @Tag(name = "Workflows", description = "The workflows of an OpenCelium user: the nodes, their order and the layout.")
@@ -83,14 +83,15 @@ class WorkflowController {
 	@MemberOnly
 	@PostMapping(PATH)
 	@Operation(summary = "Make a workflow",
-			description = "Makes a workflow with a name and a draft. The OpenCelium user is its owner, and only the owner"
-					+ " and the tenant admin have access to it. The response is the read form of the new workflow, with"
-					+ " the revision number 1 in the header ETag. The OpenCelium user needs the access level execute on"
-					+ " the connector of each node and on each global variable that a node names. A new workflow cannot name"
-					+ " a global variable with a workflow limit, because the limit cannot have its workflow key yet. Core"
-					+ " keeps the nodes and their order as the body gives them, and it compares no node with an invoker. A"
-					+ " workflow with an error keeps nothing. A sender that was deleted after its login gets the answer to"
-					+ " a request without a valid token.",
+			description = "Makes a workflow with a name and a draft. The OpenCelium user is its owner. A new workflow has no"
+					+ " ACL entry, so only the owner and the tenant admin have access to it. The response is the read form"
+					+ " of the new workflow, with the revision number 1 in the header ETag and the access level admin in"
+					+ " the field access. The OpenCelium user needs the access level execute on the connector of each node"
+					+ " and on each global variable that a node names. A new workflow cannot name a global variable with a"
+					+ " workflow limit, because the limit cannot have its workflow key yet. Core keeps the nodes and their"
+					+ " order as the body gives them, and it compares no node with an invoker. A workflow with an error"
+					+ " keeps nothing. A sender that was deleted after its login gets the answer to a request without a"
+					+ " valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -131,15 +132,16 @@ class WorkflowController {
 		}
 	}
 
-	/** The security filter chain answers a sender that was deleted after its login and a refused access level. */
 	@GetMapping(PATH + "/{key}")
 	@Operation(summary = "Read a workflow",
-			description = "Gives the read form of the workflow to its owner and to the tenant admin. The draft has the"
-					+ " nodes, the order and the layout with each key and each value of the save. The field warnings gives"
-					+ " the warnings of the workflow at the time of the read, also a warning for each node with a"
-					+ " connector or a global variable on which the OpenCelium user does not have the access level"
-					+ " execute, or with a global variable whose workflow limit does not have the workflow. The header ETag"
-					+ " is the revision number of the workflow, for example \"1\".")
+			description = "Gives the read form of the workflow to each OpenCelium user with the access level view or higher"
+					+ " on it: as the owner, through an ACL entry, or through the permission rule tenant admin. The field"
+					+ " access gives this access level. The draft has the nodes, the order and the layout with each key and"
+					+ " each value of the save, the same for each access level. The field warnings gives the warnings of the"
+					+ " workflow at the time of the read, also a warning for each node with a connector or a global variable"
+					+ " on which the OpenCelium user does not have the access level execute, or with a global variable whose"
+					+ " workflow limit does not have the workflow. The header ETag is the revision number of the workflow,"
+					+ " for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the workflow. The header ETag is its revision"
 			+ " number.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -153,9 +155,6 @@ class WorkflowController {
 			return workflows.read(principal, key)
 				.<ResponseEntity<?>>map(found -> WorkflowResponse.of(HttpStatus.OK, found))
 				.orElseGet(WorkflowError.NOT_FOUND::response);
-		}
-		catch (AuthenticationException | AccessDeniedException refused) {
-			throw refused;
 		}
 		catch (RuntimeException failure) {
 			log.error("The read of a workflow failed with an exception of the class " + failure.getClass().getName()
@@ -183,13 +182,15 @@ class WorkflowController {
 	@GetMapping(PATH)
 	@Operation(summary = "List the workflows",
 			description = "A JSON array without pages, in the order of the workflow names, not case-sensitive: 1 entry for"
-					+ " each workflow that the OpenCelium user owns. The tenant admin also gets only its own workflows, and"
-					+ " the query parameter all=true gives it each workflow of the tenant. Workflows with names that differ"
-					+ " only in upper case and lower case are in the order of the usernames of their owners. An entry has"
-					+ " no part of the draft.")
+					+ " each workflow that the OpenCelium user owns, and for each workflow with an ACL entry for the user or"
+					+ " for each OpenCelium user. The tenant admin gets only the workflows that it owns or that are shared"
+					+ " with it, and the query parameter all=true gives it each workflow of the tenant. Workflows with names"
+					+ " that differ only in upper case and lower case are in the order of the usernames of their owners. An"
+					+ " entry has the access level of the OpenCelium user in the field access, and no part of the draft.")
 	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
 			description = "With the value true: the list of each workflow of the tenant, in the same form. Only for the"
-					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error access-denied.")
+					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error access-denied."
+					+ " The field access of each entry is then the access level of the tenant admin.")
 	@ApiResponse(responseCode = "200", description = "The workflows; an empty array when the OpenCelium user has none.",
 			content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
 					array = @ArraySchema(schema = @Schema(implementation = ListItem.class))))
@@ -228,6 +229,7 @@ class WorkflowController {
 	 * @param name        the workflow name
 	 * @param description the description, or {@code null}
 	 * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
+	 * @param access      the access level of the OpenCelium user who lists, in lower case
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "WorkflowListItem", description = "A workflow of the list. Each field is in the entry, also a field"
@@ -236,16 +238,19 @@ class WorkflowController {
 			@Schema(description = "The workflow name.") String name,
 			@Schema(description = "The description, or null.") String description,
 			@Schema(description = "The username of the owner, or null when the owner does not exist any more.")
-			String owner) {
+			String owner,
+			@Schema(description = "The access level of the OpenCelium user who lists: view, execute, edit, delete or"
+					+ " admin.") String access) {
 
 		static ListItem of(WorkflowListItem item) {
-			return new ListItem(item.key(), item.name(), item.description(), item.owner());
+			return new ListItem(item.key(), item.name(), item.description(), item.owner(),
+					item.access().name().toLowerCase(Locale.ROOT));
 		}
 
 		/** Without the name, the description and the owner: Spring writes the body of a response to the log. */
 		@Override
 		public String toString() {
-			return "ListItem[key=" + key + "]";
+			return "ListItem[key=" + key + ", access=" + access + "]";
 		}
 
 	}

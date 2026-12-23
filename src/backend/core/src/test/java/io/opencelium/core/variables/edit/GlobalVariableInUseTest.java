@@ -53,7 +53,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>a new workflow limit without a workflow that uses the global variable.</li>
  * </ul>
  * The response gives the workflow key and the name of each such workflow that the sender can read, and only the number
- * of the others in {@code hidden}. Only the owner and the tenant admin can read a workflow.
+ * of the others in {@code hidden}. No workflow of the tests has an ACL entry, so only the owner and the tenant admin
+ * can read it.
  * <p>
  * Core examines the access to the global variable and {@code If-Match} before the use, but a delete does not use
  * {@code If-Match}. Core accepts a change that keeps the name, {@code secret} and the workflow limit, also while the
@@ -361,13 +362,16 @@ class GlobalVariableInUseTest {
 		GlobalVariableRequests.assertInUse(byTheOwner, Map.of(workflow, "Sync tickets"), 0);
 	}
 
-	/** The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires. */
+	/**
+	 * The session JWT of the deleted tenant admin has the role {@code ADMIN} until it expires, and core does not read the
+	 * stored sender for these requests. Thus the sender can still read each workflow, and the response names it.
+	 */
 	@Test
-	void deleteAndChangeGiveStatus401WithoutABodyAndKeepTheVariableWhenTheTenantAdminWasDeletedAfterItsLogin() {
+	void deleteAndChangeGiveInUseWithTheWorkflowAndKeepTheVariableWhenTheTenantAdminWasDeletedAfterItsLogin() {
 		LoggedInUser owner = aMember();
 		LoggedInUser deletedAdmin = LoginRequests.logInANewUserWithRoles(mvc, tenantRunner, documents, Roles.ADMIN);
 		Made variable = makeVariable(owner);
-		makeWorkflow(owner, "Sync tickets", variable);
+		String workflow = makeWorkflow(owner, "Sync tickets", variable);
 		Document before = storage.variable(variable.key());
 		assertThat(UserRequests.delete(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), deletedAdmin.userId()))
 			.as("the delete of the tenant admin").hasStatus(HttpStatus.NO_CONTENT);
@@ -376,12 +380,8 @@ class GlobalVariableInUseTest {
 		MvcTestResult change = GlobalVariableRequests.change(mvc, deletedAdmin.sessionJwt(), variable.key(), FIRST_ETAG,
 				"{ \"name\": \"" + GlobalVariableRequests.aName() + "\" }");
 
-		for (MvcTestResult refused : new MvcTestResult[] { delete, change }) {
-			assertThat(refused).as("the answer to the deleted tenant admin").hasStatus(HttpStatus.UNAUTHORIZED);
-			assertThat(refused.getResponse().getHeaders(HttpHeaders.WWW_AUTHENTICATE))
-				.as("the header WWW-Authenticate").singleElement().asString().startsWith("Bearer");
-			assertThat(refused).bodyText().isEmpty();
-		}
+		GlobalVariableRequests.assertInUse(delete, Map.of(workflow, "Sync tickets"), 0);
+		GlobalVariableRequests.assertInUse(change, Map.of(workflow, "Sync tickets"), 0);
 		assertThat(storage.variable(variable.key())).as("the stored global variable").isEqualTo(before);
 	}
 

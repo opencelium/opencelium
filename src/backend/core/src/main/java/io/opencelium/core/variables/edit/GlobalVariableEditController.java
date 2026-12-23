@@ -20,7 +20,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -52,12 +51,11 @@ import io.opencelium.core.variables.use.UsingWorkflows;
  * <p>
  * An OpenCelium user without an access level on the global variable gets the same response as for a key that no global
  * variable has. An access level that is too low is a refusal of the access control, which the endpoints hand on, so
- * that the access-denied handler of the security chain answers it with the status code 403. The security chain also
- * answers a sender that was deleted after its login, when a request needs the workflows: without that answer, the
- * response could name the workflows of each owner to a deleted tenant admin.
+ * that the access-denied handler of the security chain answers it with the status code 403. The endpoints do not ask for
+ * the stored sender: a sender that was deleted after its login keeps its access until its session JWT expires.
  * <p>
  * A delete and a change that make a reference of a workflow incorrect get the status code 409. The response names only
- * the workflows that the OpenCelium user can read, and it counts the others.
+ * the workflows that the OpenCelium user can read, with the access level {@code view} or higher, and it counts the others.
  * <p>
  * An unexpected error of the change gets the error {@code change-failed}. The log line and the response name no value of
  * the body, because the text of an exception can hold one: the log line holds only the class of the exception. A
@@ -107,8 +105,7 @@ class GlobalVariableEditController {
 					+ " owner, through an ACL entry of edit or higher, or through the permission rule tenant admin. The"
 					+ " response is the read form of the changed global variable, with " + FieldRules.SECRET_MASK
 					+ " as the value of a secret one, and with the next revision number in the header ETag. A request"
-					+ " that breaks a rule keeps nothing. When core examines the workflows for the change, a sender that"
-					+ " was deleted after its login gets the answer to a request without a valid token.",
+					+ " that breaks a rule keeps nothing.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The fields that change, 1 or more, at most " + BodyReader.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -163,7 +160,7 @@ class GlobalVariableEditController {
 		try {
 			return responseOf(changes.change(principal, key, IfMatch.of(ifMatch), mediaType, body));
 		}
-		catch (AuthenticationException | AccessDeniedException refused) {
+		catch (AccessDeniedException refused) {
 			throw refused;
 		}
 		catch (RuntimeException failure) {
@@ -177,8 +174,7 @@ class GlobalVariableEditController {
 	@Operation(summary = "Delete a global variable",
 			description = "Deletes 1 global variable that no workflow uses. It needs the access level delete on it: as the"
 					+ " owner, through an ACL entry of delete or admin, or through the permission rule tenant admin. The"
-					+ " request has no header If-Match. After the delete, a new global variable can have the name. A sender"
-					+ " that was deleted after its login gets the answer to a request without a valid token.")
+					+ " request has no header If-Match. After the delete, a new global variable can have the name.")
 	@ApiResponse(responseCode = "204", description = "The global variable is deleted.")
 	@ApiResponse(responseCode = "403", description = "access-denied: the OpenCelium user has an access level below"
 			+ " delete on the global variable.")
