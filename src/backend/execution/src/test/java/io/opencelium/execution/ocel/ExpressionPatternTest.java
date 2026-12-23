@@ -257,6 +257,8 @@ class ExpressionPatternTest {
 				() -> assertEquals(error, ExpressionReader.read("'a' matches '((a{1000})*){400}'")),
 				() -> assertEquals(error, ExpressionReader
 					.read("'a' matches 'a" + "(?){0,}(?){0,1}".repeat(64) + "(?){50}(?){50}'")),
+				() -> assertEquals(error,
+						ExpressionReader.read("'a' matches '(?i)[" + "b-\uFFFF".repeat(100) + "]'")),
 				() -> assertEquals(error, ExpressionReader.read("'a' matches '([[:alpha:])]{1000}){400}'")),
 				() -> assertEquals(error,
 						ExpressionReader.read("'a' matches '(((a{1000}){1000}){1000}){1000}'")),
