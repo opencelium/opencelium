@@ -241,7 +241,7 @@ class WorkflowExpressionIntegrationTest {
 
 	/**
 	 * The marker is in the name and in an argument of a function, and in patterns. The library of the patterns repeats the
-	 * incorrect part of a pattern in its exception. The last pattern is above the limit of the repetitions, after which
+	 * incorrect part of a pattern in its exception. The last pattern is above the limit of the size, after which
 	 * core examines no more expressions.
 	 */
 	@Test

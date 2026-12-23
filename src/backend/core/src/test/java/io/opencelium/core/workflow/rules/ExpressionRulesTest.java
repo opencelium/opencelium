@@ -42,8 +42,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * for each other limit, it is the start of the part above it. An expression gives 1 of these errors. No other text of a
  * node is an expression.
  * <p>
- * The patterns of a workflow have 1,000 repetitions or less and 10,000 characters or less together, also those of an
- * incorrect expression. Above one of these limits, the rules examine no more expressions.
+ * The patterns of a workflow have 10,000 characters or less and a size of 50,000 or less together, also those of an
+ * incorrect expression. The size counts the parts after each repetition is written out. Above one of these limits, the
+ * rules examine no more expressions.
  * <p>
  * The error is the same for a new node and for a node without a change. The warnings of a stored workflow name no
  * incorrect expression.
@@ -191,16 +192,14 @@ class ExpressionRulesTest {
 	}
 
 	@Test
-	void examineGivesOutsideLimitsAtTheStartOfThePatternWhenItIsTooLongOrTooLargeAndExaminesTheNextExpressions() {
+	void examineGivesOutsideLimitsAtTheStartOfThePatternWhenItIsTooLongAndExaminesTheNextExpression() {
 		Map<String, String> nodes = new LinkedHashMap<>();
 		nodes.put("if_1", ifWith("'a' matches '" + "a".repeat(1_001) + "'"));
-		nodes.put("if_2", ifWith("'a' matches '(" + "a".repeat(600) + "){1000}'"));
-		nodes.put("if_3", ifWith("1 = 2"));
+		nodes.put("if_2", ifWith("1 = 2"));
 
 		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrder(
 				new Found("if_1", "/draft/nodes/if_1/condition", OUTSIDE_LIMITS, 12),
-				new Found("if_2", "/draft/nodes/if_2/condition", OUTSIDE_LIMITS, 12),
-				new Found("if_3", "/draft/nodes/if_3/condition", INVALID_EXPRESSION, 2));
+				new Found("if_2", "/draft/nodes/if_2/condition", INVALID_EXPRESSION, 2));
 	}
 
 	@Test
@@ -215,8 +214,8 @@ class ExpressionRulesTest {
 
 	/** The limit is for 1 workflow, so an examination before does not count. */
 	@Test
-	void examineGivesNoErrorWhenThePatternsOf2ExpressionsHave1000RepetitionsTogether() {
-		ObjectNode workflow = WorkflowFixture.withNodes(nodesWithPatterns("(a{10}){99}", "b{10}"));
+	void examineGivesNoErrorWhenThePatternsOf2ExpressionsHaveASizeOf50000Together() {
+		ObjectNode workflow = WorkflowFixture.withNodes(nodesWithPatterns("(a{48}){999}", "b{50}"));
 
 		assertThat(errorsOf(workflow)).as("the errors of the first examination").isEmpty();
 		assertThat(errorsOf(workflow)).as("the errors of the second examination").isEmpty();
@@ -224,18 +223,18 @@ class ExpressionRulesTest {
 
 	/** The last condition is incorrect, and the examination does not come to it. */
 	@Test
-	void examineGivesOutsideLimitsOnlyAtTheExpressionAboveTheLimitWhenThePatternsHaveMoreThan1000Repetitions() {
-		Map<String, String> nodes = nodesWithPatterns("(a{10}){99}", "b{11}");
+	void examineGivesOutsideLimitsOnlyAtTheExpressionAboveTheLimitWhenThePatternsHaveASizeAbove50000() {
+		Map<String, String> nodes = nodesWithPatterns("(a{48}){999}", "b{51}");
 		nodes.put("if_2", ifWith("1 = 2"));
 
 		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactly(
 				new Found("request_1", "/draft/nodes/request_1/request/body/$oc_expr", OUTSIDE_LIMITS, 12));
 	}
 
-	/** The last pattern has 2 to the power of 64 repetitions, which is 0 in a {@code long}. */
+	/** The last pattern repeats its character 2 to the power of 64 times, which is 0 in a {@code long}. */
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("patternsWithMoreThan1000Repetitions")
-	void examineExaminesNoMoreExpressionsWhen1PatternHasMoreThan1000Repetitions(String form, String pattern) {
+	@MethodSource("patternsWithASizeAbove50000")
+	void examineExaminesNoMoreExpressionsWhen1PatternHasASizeAbove50000(String form, String pattern) {
 		Map<String, String> nodes = new LinkedHashMap<>();
 		nodes.put("if_1", ifWith("'a' matches '" + pattern + "'"));
 		nodes.put("if_2", ifWith("1 = 2"));
@@ -244,9 +243,18 @@ class ExpressionRulesTest {
 			.containsExactly(new Found("if_1", "/draft/nodes/if_1/condition", OUTSIDE_LIMITS, 12));
 	}
 
-	static Stream<Arguments> patternsWithMoreThan1000Repetitions() {
+	static Stream<Arguments> patternsWithASizeAbove50000() {
 		return Stream.of(arguments("1,000,000 repetitions", "(a{1000}){1000}"),
 				arguments("2 to the power of 64 repetitions", "(".repeat(64) + "a" + "){2}".repeat(64)));
+	}
+
+	/** The usual form of an email address, with the largest lengths of its parts. */
+	@Test
+	void examineGivesNoErrorWhen70ExpressionsHaveAPatternForAnEmailAddress() {
+		List<String> expressions = Collections.nCopies(70,
+				"'a' matches '[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,255}\\\\.[A-Za-z]{2,24}'");
+
+		assertThat(errorsOf(withExpressions(expressions))).isEmpty();
 	}
 
 	@Test
@@ -299,9 +307,13 @@ class ExpressionRulesTest {
 				new Found("request_1", "/draft/nodes/request_1/request/body/10/$oc_expr", OUTSIDE_LIMITS, 12));
 	}
 
-	/** 10 of the first pattern have 1,000 repetitions, and 10 of the second one have 9,990 characters. */
+	/**
+	 * 10 of the first pattern have a size of 49,200, 10 of the second one have a size of 49,980, and 10 of the last one
+	 * have 9,990 characters.
+	 */
 	static Stream<Arguments> expensivePatterns() {
-		return Stream.of(arguments("100 repetitions", "(" + "a".repeat(490) + "){100}"),
+		return Stream.of(arguments("a long group with a repetition", "(" + "a".repeat(490) + "){10}"),
+				arguments("Unicode classes without a repetition", "\\\\pL".repeat(98)),
 				arguments("ranges without a repetition", "(?i)[" + "b-\uFFFF".repeat(331) + "]"));
 	}
 
