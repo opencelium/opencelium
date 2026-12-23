@@ -18,16 +18,23 @@ import io.opencelium.execution.reference.ReferencePath;
  *                          no workflow limit, or its workflow limit has the workflow key; always {@code false} when the
  *                          OpenCelium user cannot use the global variable
  * @param secret            {@code true} for a secret global variable, also when the OpenCelium user cannot use it
+ * @param addresses         the addresses that a request can send the secret to, each as {@code scheme://host:port}; empty
+ *                          for a global variable that is not secret and when the OpenCelium user cannot use it
  * @param pathsWithoutValue the given paths that find nothing in the value; empty when the OpenCelium user cannot use
  *                          the global variable
  */
 @NamedInterface(name = "workflows", propagate = false)
-public record VariableFacts(boolean usable, boolean insideLimit, boolean secret,
+public record VariableFacts(boolean usable, boolean insideLimit, boolean secret, Set<String> addresses,
 		Set<ReferencePath> pathsWithoutValue) {
 
 	public VariableFacts {
 		// Not Set.copyOf: an HTTP client can choose many paths with 1 hash code, and only a HashSet stays fast then.
 		pathsWithoutValue = Collections.unmodifiableSet(new HashSet<>(pathsWithoutValue));
+	}
+
+	/** The facts of a global variable without an address: one that is not secret or that the OpenCelium user cannot use. */
+	public VariableFacts(boolean usable, boolean insideLimit, boolean secret, Set<ReferencePath> pathsWithoutValue) {
+		this(usable, insideLimit, secret, Set.of(), pathsWithoutValue);
 	}
 
 }

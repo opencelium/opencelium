@@ -56,7 +56,8 @@ import static org.assertj.core.api.Assertions.tuple;
  * <p>
  * Core keeps the workflow with a warning when a node without a change names such a global variable, and when a path finds
  * nothing in the value: {@code global-variable-path-empty}. A read gives these warnings for the OpenCelium user who
- * reads and at the time of the read. A reference to a secret global variable is an error at each place of a node.
+ * reads and at the time of the read. A reference to a secret global variable in the body of a request is an error, and
+ * {@link WorkflowSecretTest} has the rules of a secret global variable in a header.
  * <p>
  * No response and no log line shows the value of a global variable or a text of a node.
  */
@@ -308,19 +309,6 @@ class WorkflowGlobalVariableTest {
 
 		assertThat(refusalAt("/draft/nodes/request_1/request/body", owner, workflow)).containsEntry("code",
 				"secret-not-in-header");
-	}
-
-	/** The secret has the address of the node, but core confirms no address of a node yet, so it refuses this one too. */
-	@Test
-	void makeAndCheckGiveAnErrorWhenTheHeaderOfARequestNamesASecretGlobalVariable() {
-		LoggedInUser owner = aMember();
-		String workflow = WorkflowFixture.withNode("request_1", """
-				{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
-				  "request": { "header": { "Authorization": "Bearer {#global.NAME}" } } }
-				""".replace("NAME", makeSecret(owner).name())).toString();
-
-		assertThat(refusalAt("/draft/nodes/request_1/request/header/Authorization", owner, workflow))
-			.containsEntry("code", "secret-address-refused");
 	}
 
 	/** The texts have an unknown name, a path that finds nothing next to a value, and a secret global variable. */

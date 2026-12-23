@@ -37,4 +37,4 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Hand test:** 1. Make the secret `chatToken` with the address `https://chat.example.com`. 2. Save a `request` node to that address with `Bearer {#global.chatToken}` in `Authorization`; expect 201. 3. Change the host of the node; expect 400. 4. Move the reference to the body; expect 400. 5. Read that header with `rq` in a later node; expect 400.
 - **Size:** approximately 400 lines
 - **Depends on:** tasks 4, 6; task 5 of workflows
-- **Status:** open
+- **Status:** in work
