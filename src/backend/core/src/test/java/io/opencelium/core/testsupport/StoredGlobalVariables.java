@@ -12,13 +12,14 @@ import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.tenant.TenantRunner;
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * What the database of a test holds for the global variables: the document of a global variable, the secrets of the
- * tenants, and the secret that a global variable names. A test can also make the database refuse the write of a global
- * variable.
+ * What the database of a test holds for the global variables: the document of a global variable with its ACL entries,
+ * the secrets of the tenants, and the secret that a global variable names. A test can also set a field of a document,
+ * and make the database refuse the write of a global variable.
  */
 public final class StoredGlobalVariables {
 
@@ -48,6 +49,37 @@ public final class StoredGlobalVariables {
 	/** @return the document of the global variable; {@code null} when no document has the key */
 	public Document findVariable(String key) {
 		return mongo.getCollection(GlobalVariableRequests.COLLECTION).find(new Document("_id", key)).first();
+	}
+
+	/**
+	 * Sets a field in the document of the global variable, which must exist and must not have the value already, for a
+	 * state that the requests of a test do not give.
+	 */
+	public void setField(String key, String field, Object value) {
+		long changed = mongo.getCollection(GlobalVariableRequests.COLLECTION)
+			.updateOne(new Document("_id", key), new Document("$set", new Document(field, value)))
+			.getModifiedCount();
+		assertThat(changed).as("the changed documents of the global variable %s", key).isEqualTo(1);
+	}
+
+	/** Replaces the stored ACL entries of the global variable, for example by {@link #userEntry}. */
+	public void setEntries(String key, Document... entries) {
+		setField(key, "acl", List.of(entries));
+	}
+
+	/** The stored ACL entries of the global variable, in their stored order. */
+	public List<Document> entriesOf(String key) {
+		return variable(key).getList("acl", Document.class);
+	}
+
+	/** The stored form of the ACL entry with the access level for the OpenCelium user. */
+	public static Document userEntry(LoggedInUser user, String level) {
+		return new Document("kind", "user").append("userId", user.userId()).append("level", level);
+	}
+
+	/** The stored form of the ACL entry with the access level for each OpenCelium user of the tenant. */
+	public static Document everyoneEntry(String level) {
+		return new Document("kind", "everyone").append("level", level);
 	}
 
 	/** The ID of each secret of the tenants, the document ID in the collection of the tenant secrets. */

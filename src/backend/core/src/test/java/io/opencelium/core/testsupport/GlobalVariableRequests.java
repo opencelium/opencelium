@@ -21,9 +21,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The requests of the global variables for a full-application test with MockMvc: the make, the read, the list, the
- * change and the delete of a global variable, the body of a make of a global variable and of a secret global variable,
- * which a test changes field by field, the key of a make that core kept, and the value in a response with each digit of
- * a number.
+ * change and the delete of a global variable, the read and the change of its ACL entries, the body of a make of a
+ * global variable and of a secret global variable, which a test changes field by field, the key of a make that core
+ * kept, and the value in a response with each digit of a number.
  */
 public final class GlobalVariableRequests {
 
@@ -106,6 +106,26 @@ public final class GlobalVariableRequests {
 	public static MvcTestResult delete(MockMvcTester mvc, String sessionJwt, String key) {
 		return mvc.delete().uri(PATH + "/{key}", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.exchange();
+	}
+
+	/**
+	 * A read of the owner and the ACL entries of the global variable with the key, with the session JWT as the bearer
+	 * token.
+	 */
+	public static MvcTestResult readAccess(MockMvcTester mvc, String sessionJwt, String key) {
+		return mvc.get().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.exchange();
+	}
+
+	/**
+	 * A change of 1 ACL entry of the global variable with the key: a {@code PUT} request with the text as the JSON body,
+	 * also a body that is not the form of a share, with the session JWT as the bearer token and without the header
+	 * {@code If-Match}. The body of a share has the same form as for an invoker, for example
+	 * {@link InvokerRequests#shareBody(String, String)}.
+	 */
+	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String body) {
+		return mvc.put().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
+			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
 	}
 
 	/**

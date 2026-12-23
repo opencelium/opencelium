@@ -4,12 +4,14 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import org.bson.Document;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
@@ -20,6 +22,8 @@ import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
 import io.opencelium.core.authz.StoredAclMapping;
+import io.opencelium.core.share.SharedResource;
+import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.user.UsernameLookup;
 import io.opencelium.core.variables.shared.FieldRules;
 import io.opencelium.core.variables.shared.GlobalVariableBody;
@@ -55,11 +59,16 @@ import io.opencelium.core.variables.shared.GlobalVariableView;
  * revision number that its caller read, so that of 2 changes of the same revision only 1 stays, and the unique index
  * decides if the new name is in use.
  * <p>
+ * The service is also the {@link SharedResource} of the global variables: the share service reads and replaces the owner
+ * and the stored ACL entries through it, and each of the 2 operations asks the access control for the access level
+ * {@code admin}. A global variable accepts each access level in an ACL entry.
+ * <p>
  * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
- * them.
+ * them. The operations of {@link SharedResource} are public, because the part {@code access} gives this service to the
+ * share service.
  */
 @Service
-public class GlobalVariableService {
+public class GlobalVariableService implements SharedResource {
 
 	/** The largest size of a value in a list, in bytes of its JSON text: 1 KB. */
 	static final int LISTED_VALUE_MAX_BYTES = 1_024;
@@ -261,6 +270,35 @@ public class GlobalVariableService {
 		variables.findWithAccessByKey(sender.userId(), key)
 			.ifPresent(stored -> access.require(sender.userId(), ruleOf(stored), AccessLevel.DELETE));
 		return false;
+	}
+
+	/**
+	 * Reads the owner and the stored ACL entries of the global variable, of any owner in the current tenant, for the
+	 * share service. The read asks the access control for the access level {@link AccessLevel#ADMIN} of the sender.
+	 */
+	@Override
+	public Optional<StoredAcl> readAcl(UserPrincipal sender, String key) {
+		return variables.findStoredAccessByKey(key)
+			.filter(stored -> access.require(sender.userId(), stored.rule(), AccessLevel.ADMIN).isPresent());
+	}
+
+	/**
+	 * Replaces the stored ACL entries of the global variable for the share service, with the access condition for the
+	 * access level {@link AccessLevel#ADMIN}, so a sender whose access level drops after the read writes nothing.
+	 */
+	@Override
+	public boolean replaceAcl(UserPrincipal sender, String key, List<Document> expected, List<Document> entries) {
+		return variables.replaceAcl(sender.userId(), key, expected, entries);
+	}
+
+	@Override
+	public Set<AccessLevel> levels() {
+		return EnumSet.allOf(AccessLevel.class);
+	}
+
+	@Override
+	public String noun() {
+		return "global variable";
 	}
 
 	private Optional<GlobalVariableView> readWithLevel(UserPrincipal reader, String key, AccessLevel needed) {
