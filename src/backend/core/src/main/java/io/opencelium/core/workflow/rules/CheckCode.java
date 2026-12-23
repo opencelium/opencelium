@@ -56,12 +56,13 @@ public enum CheckCode {
 
 	/** The value after {@code matches} is not 1 quoted text with a regular expression of the RE2 syntax. */
 	EXPRESSION_PATTERN("expression-pattern", "The value after matches is not a correct pattern. A pattern is 1 quoted text"
-			+ " with a regular expression of the RE2 syntax. The field position gives the start of the value."),
+			+ " with a regular expression of the RE2 syntax, which repeats a part at most 1000 times. The field"
+			+ " position gives the start of the value."),
 
 	/**
 	 * An expression has too many characters, or too many parentheses, lists and functions in each other. Or a number in it
-	 * has too many digits. Or a pattern in it has too many characters or is too large, or the patterns of the workflow
-	 * together have too many characters or repetitions.
+	 * has too many digits. Or a pattern in it has too many characters or is too large for the library, or the
+	 * patterns of the workflow together have too many characters or a size that is too large.
 	 */
 	EXPRESSION_OUTSIDE_LIMITS("expression-outside-limits", "An expression can have at most "
 			+ ExpressionReader.MAX_CHARACTERS + " characters, and at most " + ExpressionReader.MAX_NESTED_PARTS
@@ -69,8 +70,10 @@ public enum CheckCode {
 			+ ExpressionReader.MAX_DIGITS + " digits, and at most " + ExpressionReader.MAX_EXPONENT_DIGITS
 			+ " digits in its exponent. A pattern in it can have at most " + PreparedPattern.MAX_CHARACTERS
 			+ " characters, and it must not be too large for the RE2 library. All patterns of the workflow together can"
-			+ " have at most " + PatternBudget.MAX_REPETITIONS + " repetitions and at most "
-			+ PatternBudget.MAX_CHARACTERS + " characters, and the check reads no more expressions after that."),
+			+ " have at most " + PatternBudget.MAX_CHARACTERS + " characters, and a size of at most " + PatternBudget.MAX_SIZE
+			+ ". With each repetition written out, the size counts 1 for each character, for each character class and for"
+			+ " each of the signs | * + ?, and 2 for each group. A Unicode class adds 50. The check reads no more expressions"
+			+ " after one of these 2 limits."),
 
 	/** An expression is in place of all path parameters, all query parameters or all headers of a request. */
 	EXPRESSION_NOT_PERMITTED("expression-not-permitted", "The full path, query or header of a request cannot be an"

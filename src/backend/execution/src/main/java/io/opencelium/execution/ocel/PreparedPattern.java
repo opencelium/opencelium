@@ -15,12 +15,6 @@ public final class PreparedPattern {
 	/** The largest number of characters of a pattern. A character is 1 UTF-16 unit, as in a JavaScript text. */
 	public static final int MAX_CHARACTERS = 1_000;
 
-	/**
-	 * The description that the library gives for a pattern whose prepared form is too large. The library has 1 exception
-	 * for this and for each syntax error, and only the description is different.
-	 */
-	private static final String TOO_LARGE = "expression too large";
-
 	private final Pattern pattern;
 
 	private PreparedPattern(Pattern pattern) {
@@ -33,7 +27,7 @@ public final class PreparedPattern {
 	 * @param text   the characters of the pattern without its quotes, with a quote and a backslash in place of their escapes
 	 * @param start  the index of the pattern in its expression, for the error
 	 * @param budget the counter of the patterns, which also gets a pattern that is not correct
-	 * @throws IncorrectExpressionException when the pattern is above a limit, is too large for the library, or does not
+	 * @throws IncorrectExpressionException when the pattern is above a limit, needs too much of the stack, or does not
 	 *                                      have the RE2 syntax
 	 */
 	static PreparedPattern of(String text, int start, PatternBudget budget) {
@@ -46,8 +40,7 @@ public final class PreparedPattern {
 		}
 		catch (PatternSyntaxException refused) {
 			// The exception holds the text of the pattern, so it ends here and is not a cause.
-			throw new IncorrectExpressionException(TOO_LARGE.equals(refused.getDescription())
-					? ExpressionError.OUTSIDE_LIMITS : ExpressionError.PATTERN, start);
+			throw new IncorrectExpressionException(ExpressionError.PATTERN, start);
 		}
 		catch (StackOverflowError tooDeep) {
 			// The library prepares a{0,1000} as 1,000 parts in each other, with recursion. Together with many groups, this
