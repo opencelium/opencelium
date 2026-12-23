@@ -277,6 +277,20 @@ class UserChangeIntegrationTest {
 	}
 
 	@Test
+	void changeGivesStatus409EmailTakenAndChangesNothingWhenAnotherUserHasTheEmailAsItsUsernameWithUpperCase() {
+		LoggedInUser admin = logInANewAdmin();
+		String usernameInUse = newEmail().toUpperCase(Locale.ROOT);
+		storeAccountWithUsername(usernameInUse, null, Roles.MEMBER);
+		Account user = storeAccount("pia", newEmail(), Roles.MEMBER);
+		UserDocument before = storedUser(user);
+
+		MvcTestResult change = change(admin, user, fields(EMAIL, usernameInUse, LOCKED, true));
+
+		LoginRequests.assertProblem(change, HttpStatus.CONFLICT, EMAIL_TAKEN);
+		assertUnchanged(user, before);
+	}
+
+	@Test
 	void changeGivesStatus200AndKeepsTheEmailWhenOnlyAUserOfAnotherTenantHasTheEmail() {
 		LoggedInUser admin = logInANewAdmin();
 		String email = newEmail();

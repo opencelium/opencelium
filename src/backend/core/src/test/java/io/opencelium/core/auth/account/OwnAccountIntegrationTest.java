@@ -625,6 +625,20 @@ class OwnAccountIntegrationTest {
 	}
 
 	@Test
+	void changeEmailGivesStatus409EmailTakenAndChangesNothingWhenAnotherUserHasTheEmailAsItsUsernameWithUpperCase() {
+		String usernameInUse = newEmail().toUpperCase(Locale.ROOT);
+		UserFixture.aUser(usernameInUse, newPassword()).withRoles(Roles.MEMBER).storeIn(tenantRunner, documents);
+		Account user = storeAccount("pia", Roles.MEMBER);
+		MvcTestResult login = logInWithTokens(user);
+		UserDocument before = storedUser(user.id());
+
+		MvcTestResult change = UserRequests.changeOwnEmail(mvc, sessionJwtOf(login), user.password(), usernameInUse);
+
+		LoginRequests.assertProblem(change, HttpStatus.CONFLICT, EMAIL_TAKEN);
+		assertThat(storedUser(user.id())).as("the stored user").isEqualTo(before);
+	}
+
+	@Test
 	void changeEmailGivesStatus400InvalidCredentialsAndNotEmailTakenWhenTheCurrentPasswordIsWrongAndTheEmailIsTaken() {
 		Account owner = storeAccount("quy", Roles.MEMBER);
 		Account user = storeAccount("ray", Roles.MEMBER);
