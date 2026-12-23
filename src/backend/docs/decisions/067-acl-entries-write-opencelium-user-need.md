@@ -10,4 +10,4 @@
 - **The cloud mode.** No OpenCelium user passes the rule, so core reads no stored sender for it.
 - **The accepted risks.** A change at the same time as the delete or the lock can still apply. A removed admin can change or delete a resource until the session JWT expires (decision 60).
 
-*(The access rule is in decision 41. The stored sender is in decision 56, and the second read of the sender of a delete is in decision 60. The OpenCelium user who passes the rule "tenant admin" in the cloud mode stays on the [open decisions](../architecture.md#open-decisions) list.)*
+*(The access rule is in decision 41. The stored sender is in decision 56, and the second read of the sender of a delete is in decision 60. The OpenCelium user who passes the rule "tenant admin" in the cloud mode stays on the [open decisions](../architecture.md#open-decisions) list. The stored sender for a change of a workflow by another OpenCelium user is in decision 70.)*
