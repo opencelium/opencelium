@@ -77,7 +77,8 @@ public final class GlobalVariableFacts {
 		Set<ReferencePath> pathsWithoutValue = paths.stream()
 			.filter(path -> findsNothing(path, variable.value()))
 			.collect(Collectors.toCollection(HashSet::new));
-		return new VariableFacts(true, variable.insideLimit(), variable.secret(), pathsWithoutValue);
+		return new VariableFacts(true, variable.insideLimit(), variable.secret(), new HashSet<>(variable.addresses()),
+				pathsWithoutValue);
 	}
 
 	/**

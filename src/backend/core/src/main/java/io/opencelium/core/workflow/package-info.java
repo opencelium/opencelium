@@ -33,10 +33,10 @@
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
  * nodes, of the request, the references, the connector and the global variables of the nodes, and of the limits of the
  * draft, each with its code. For a change, they compare the nodes with the stored ones. It takes the reader of a
- * reference and the reader of the names in the path of a URL from the module {@code execution}, and the rules of a number
- * and of a text that the database keeps from the name {@code tenant::json}. It reads no connector, no global variable and
- * no stored workflow: {@code store} gives it the usable connectors, the facts of the global variables and the stored
- * nodes.</li>
+ * reference, the reader of the names in the path of a URL and the address of a URL from the module {@code execution}, and
+ * the rules of a number and of a text that the database keeps from the name {@code tenant::json}. It reads no connector,
+ * no global variable and no stored workflow: {@code store} gives it the usable connectors, the facts of the global
+ * variables and the stored nodes.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
  * with their size limit, the comparison of 2 JSON values, the form of the body of a workflow in the OpenAPI document, the

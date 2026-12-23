@@ -54,8 +54,9 @@ public record CheckResponse(
 					+ " reference-not-before, reference-outside-loop, round-selector-count, url-parameter-mismatch,"
 					+ " query-name-reference, query-name-repeated, clear-text-credential, content-type-header,"
 					+ " connector-not-usable, global-variable-not-usable, global-variable-outside-limit,"
-					+ " global-variable-path-empty, secret-not-in-header, secret-address-refused or block-empty. The codes"
-					+ " block-empty and global-variable-path-empty are warnings. The codes connector-not-usable,"
+					+ " global-variable-path-empty, secret-not-in-header, secret-address-refused,"
+					+ " secret-read-by-reference, credential-not-secret or block-empty. The codes block-empty,"
+					+ " global-variable-path-empty and credential-not-secret are warnings. The codes connector-not-usable,"
 					+ " global-variable-not-usable, global-variable-outside-limit, secret-not-in-header and"
 					+ " secret-address-refused are each an error for a new node and for a changed node, and a warning for a"
 					+ " node without a change and in a read. Each other code is an error.") String code,

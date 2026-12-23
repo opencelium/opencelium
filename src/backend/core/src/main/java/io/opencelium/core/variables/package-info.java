@@ -23,18 +23,18 @@
  * them, through the contract of the feature {@code share}. {@code GlobalVariableMove} implements the contract of the name
  * {@code user::owned-resources}: it gives the global variables of a deleted OpenCelium user to a new owner, and removes
  * the ACL entries for that OpenCelium user. It also gives {@code facts} the global variables that a workflow names, each
- * with its value only for an OpenCelium user who can use it. It asks the contracts of {@code use} at a make with a
- * workflow limit and at a delete.</li>
+ * with its value and its addresses only for an OpenCelium user who can use it. It asks the contracts of {@code use} at a
+ * make with a workflow limit and at a delete.</li>
  * <li>{@code edit}: the change with the order of its checks, and the endpoints of the change and of the delete. It uses
  * {@code store}, and it asks the contracts of {@code use} at a change.</li>
  * <li>{@code access}: the endpoints of the access. Each endpoint makes 1 call of the share service, which holds the rules
  * of a share, with the service of {@code store} as the shared resource.</li>
  * <li>{@code facts}, {@code GlobalVariableFacts}: the facts of the global variables that the nodes of a workflow name,
  * for the check of the workflow: if the OpenCelium user has the access level {@code execute}, if the workflow limit
- * permits the workflow, if the global variable is secret, and the paths that find nothing in its value. It reads them
- * through {@code store}, it examines a path with the path dialect of the module {@code execution}, and it gives no value,
- * no owner and no description. The name {@code variables::workflows} opens only its 2 types, to the workflow feature
- * only.</li>
+ * permits the workflow, if the global variable is secret, the addresses of the secret, and the paths that find nothing in
+ * its value. It reads them through {@code store}, it examines a path with the path dialect of the module
+ * {@code execution}, and it gives no value, no owner and no description. The name {@code variables::workflows} opens only
+ * its 2 types, to the workflow feature only.</li>
  * <li>{@code use}: the contracts for the facts of the workflows, which this feature does not know.
  * {@code GlobalVariableUse} gives the workflows that use a global variable, and {@code WorkflowKeyAccess} gives the
  * workflow keys without access for an OpenCelium user. The workflow feature implements them. The name

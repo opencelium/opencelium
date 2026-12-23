@@ -1,5 +1,7 @@
 package io.opencelium.core.workflow.rules;
 
+import java.lang.management.ManagementFactory;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,12 +12,14 @@ import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -221,6 +225,21 @@ class SecretPlaceRulesTest {
 				new Found("report_1", "/draft/nodes/report_1/request/body/8", READ_BY_REFERENCE));
 	}
 
+	/** Only the order says which node runs first, so an HTTP client can write the reader before the node that it reads. */
+	@Test
+	void examineGivesAnErrorAtTheTextWhenTheReaderIsInTheBodyBeforeTheNodeWithTheSecret() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("report_1", reader("\"{#sendMessage_1.rq.header.$.Authorization}\""));
+		nodes.put("sendMessage_1", SEND_MESSAGE);
+		ObjectNode workflow = workflow(nodes);
+		ArrayNode order = workflow.withArray("/draft/order");
+		order.add(order.remove(0));
+
+		CheckResult result = examineNew(workflow);
+
+		assertThat(found(result.errors())).containsExactly(READER_ERROR);
+	}
+
 	/** Each other error of a global variable is only a warning at a node without a change. */
 	@Test
 	void examineGivesTheErrorOfTheReadWhenNoNodeHasAChange() {
@@ -318,6 +337,30 @@ class SecretPlaceRulesTest {
 			.containsExactly(new Found("sendMessage_1", header + "Cookie", NOT_USABLE));
 		assertThat(found(result.warnings())).as("the warnings")
 			.containsExactly(new Found("sendMessage_1", header + "Authorization/1", CREDENTIAL_NOT_SECRET));
+	}
+
+	/**
+	 * Each warning has the 90 keys of 50,000 characters around its text in its path. The first path alone is over the
+	 * limit of the paths of 1 response, so the rules must not build the other 99.
+	 */
+	@Test
+	void examineGives1WarningWithinTheMemoryLimitWhenLongKeysAreAround100Warnings() {
+		String texts = "[" + String.join(",", Collections.nCopies(100, "\"{#global.token}\"")) + "]";
+		String longKey = "{\"" + "k".repeat(50_000) + "\":";
+		WorkflowBody workflow = body(WorkflowFixture.withNode("sendMessage_1", request("https://chat.example.com/messages",
+				"{ \"Authorization\": " + longKey.repeat(90) + texts + "}".repeat(90) + " }")));
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		assertThat(threads.isThreadAllocatedMemoryEnabled()).as("the count of the allocated bytes of a thread").isTrue();
+		long allocatedBefore = threads.getCurrentThreadAllocatedBytes();
+
+		CheckResult result = WorkflowRules.examine(workflow, Map.of(), UnaryOperator.identity(), facts);
+
+		assertThat(threads.getCurrentThreadAllocatedBytes() - allocatedBefore).as("the bytes that the rules allocated")
+			.isLessThan(100_000_000L);
+		assertThat(result.errors()).as("the errors").isEmpty();
+		assertThat(result.warnings()).as("the warnings")
+			.singleElement()
+			.satisfies(warning -> assertThat(warning.code().code()).isEqualTo(CREDENTIAL_NOT_SECRET));
 	}
 
 	/** Examines the workflow of a make, in which each node is new and each connector is usable. */

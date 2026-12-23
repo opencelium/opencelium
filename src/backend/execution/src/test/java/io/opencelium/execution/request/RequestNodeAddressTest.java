@@ -19,8 +19,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <p>
  * No character in the path, the query or the fragment changes the address, also a character that a URL does not permit,
  * for example a space. Such a character before the path, for example a backslash before an at sign, gives no address,
- * because 2 readers of the URL can then find 2 hosts. A backslash before a colon gives the colon, and <code>{##</code>
- * is text and no reference.
+ * because 2 readers of the URL can then find 2 hosts. The same applies to a character outside ASCII, for example a wide
+ * slash, and to a brace, because a raw request has no placeholder. A backslash before a colon gives the colon, and
+ * <code>{##</code> is text and no reference.
  * <p>
  * A character in a reference divides no URL, so a slash or an at sign in its path starts no path and ends no user
  * information.
@@ -90,7 +91,8 @@ class RequestNodeAddressTest {
 	/** One reader of such a URL ends the host at the character, and another one takes the text after the at sign. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "https://evil.example\\@chat.example.com/messages",
-			"https://chat.example.com\\@evil.example/messages", "https://evil.example{##@chat.example.com/messages" })
+			"https://chat.example.com\\@evil.example/messages", "https://evil.example{##@chat.example.com/messages",
+			"https://evil.example\uFF0F@chat.example.com/messages", "https://{host}/messages" })
 	void ofGivesNoAddressWhenACharacterBeforeThePathIsNotPermitted(String url) {
 		assertEquals(Optional.empty(), RequestNodeAddress.of(url));
 	}

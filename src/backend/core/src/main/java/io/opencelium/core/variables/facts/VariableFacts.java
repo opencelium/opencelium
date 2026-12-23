@@ -28,6 +28,7 @@ public record VariableFacts(boolean usable, boolean insideLimit, boolean secret,
 		Set<ReferencePath> pathsWithoutValue) {
 
 	public VariableFacts {
+		addresses = Collections.unmodifiableSet(new HashSet<>(addresses));
 		// Not Set.copyOf: an HTTP client can choose many paths with 1 hash code, and only a HashSet stays fast then.
 		pathsWithoutValue = Collections.unmodifiableSet(new HashSet<>(pathsWithoutValue));
 	}
@@ -35,6 +36,12 @@ public record VariableFacts(boolean usable, boolean insideLimit, boolean secret,
 	/** The facts of a global variable without an address: one that is not secret or that the OpenCelium user cannot use. */
 	public VariableFacts(boolean usable, boolean insideLimit, boolean secret, Set<ReferencePath> pathsWithoutValue) {
 		this(usable, insideLimit, secret, Set.of(), pathsWithoutValue);
+	}
+
+	/** Without the addresses and the paths: a log line can show the text of a record. */
+	@Override
+	public String toString() {
+		return "VariableFacts[usable=" + usable + ", insideLimit=" + insideLimit + ", secret=" + secret + "]";
 	}
 
 }

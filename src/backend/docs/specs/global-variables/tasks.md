@@ -30,11 +30,4 @@ A body field that a later task adds is an unknown field until that task, and it 
 - **Criteria:** GLV-04, GLV-06. **Status:** done
 
 ## Task 8: feat(core): use a secret global variable in the header of a request node
-- **Criteria:** GLV-07
-- **Read:** plan: Interfaces and contracts; architecture: 3.3, 3.4, decisions 50, 62, 64, 65
-- **Function:** A `request` node can have a secret global variable in a header when its address is an address of that global variable. Core refuses each other place, and each reference that reads that header. Core gives a warning for a credential header with a global variable that is not secret. The workflows spec gets the answer to its open question 1.
-- **Tests:** RequestNodeAddressTest (unit, `execution.request`); SecretPlaceRulesTest (unit, `core.workflow.rules`); WorkflowSecretTest (full application, `core.workflow`)
-- **Hand test:** 1. Make the secret `chatToken` with the address `https://chat.example.com`. 2. Save a `request` node to that address with `Bearer {#global.chatToken}` in `Authorization`; expect 201. 3. Change the host of the node; expect 400. 4. Move the reference to the body; expect 400. 5. Read that header with `rq` in a later node; expect 400.
-- **Size:** approximately 400 lines
-- **Depends on:** tasks 4, 6; task 5 of workflows
-- **Status:** in work
+- **Criteria:** GLV-07. **Status:** done
