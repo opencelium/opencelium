@@ -54,8 +54,8 @@ public record CheckResponse(
 					+ " reference-not-before, reference-outside-loop, round-selector-count, url-parameter-mismatch,"
 					+ " query-name-reference, query-name-repeated, clear-text-credential, content-type-header,"
 					+ " connector-not-usable or block-empty. The code block-empty is a warning. The code"
-					+ " connector-not-usable is an error of a save and of a check, and a warning of a read. Each other"
-					+ " code is an error.") String code,
+					+ " connector-not-usable is an error for a new node and for a changed node, and a warning for a node"
+					+ " without a change and in a read. Each other code is an error.") String code,
 			@Schema(description = "The fixed message of the code.") String message) {
 
 		/** Only the code: the path repeats keys of the body, and the text of an error response shows each entry. */

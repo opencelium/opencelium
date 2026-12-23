@@ -12,16 +12,19 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param name        the workflow name
  * @param description the description
  * @param draft       the nodes, their order and the layout
+ * @param key         the workflow key, which only a check uses
  */
-@Schema(name = "WorkflowForm", description = "A workflow. The fields key, owner and warnings of a read form have no"
-		+ " effect. The body has no other field.")
+@Schema(name = "WorkflowForm", description = "A workflow. The fields owner and warnings of a read form have no effect,"
+		+ " and the field key has an effect only in the check of a workflow. The body has no other field.")
 public record WorkflowForm(
 		@Schema(description = "The workflow name: 1 to 100 characters without a control character and without half of a"
 				+ " surrogate pair. The workflow names of 1 owner are different, and the comparison is not"
 				+ " case-sensitive.", requiredMode = Schema.RequiredMode.REQUIRED) String name,
 		@Schema(description = "A text of 1,000 characters or less without half of a surrogate pair, or null.")
 		String description,
-		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) DraftForm draft) {
+		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) DraftForm draft,
+		@Schema(description = "Only for the check of a workflow: the key of a stored workflow, for a comparison of the"
+				+ " nodes with it. Null is no key. A make and a change ignore the field.") String key) {
 
 	/**
 	 * @param nodes  the nodes by alias
@@ -87,7 +90,8 @@ public record WorkflowForm(
 					allowableValues = { "operation", "request", "if", "loop", "parallel" }) String type,
 			@Schema(description = "The name of the node, a text of 100 characters or less.") String name,
 			@Schema(description = "Necessary in an operation node, and only there: the connector key. The OpenCelium user"
-					+ " needs the access level execute on the connector.")
+					+ " needs the access level execute on the connector. In a change of a workflow, a node without a"
+					+ " change gives only a warning when the OpenCelium user does not have it.")
 			String connector,
 			@Schema(description = "Only in an operation node: the ID of the operation of the invoker that the node"
 					+ " comes from. Core does not examine it.") String operation,

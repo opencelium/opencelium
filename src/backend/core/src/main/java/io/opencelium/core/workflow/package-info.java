@@ -1,7 +1,7 @@
 /**
- * The workflows: the make, the read, the list and the delete of the workflows, and the check of a workflow without a
- * save. A workflow is a resource with an ACL, and its name is unique for its owner. Only the owner and the tenant admin
- * have access to it. After the delete of its owner, a workflow belongs to the new owner.
+ * The workflows: the make, the read, the list, the change and the delete of the workflows, and the check of a workflow
+ * without a save. A workflow is a resource with an ACL, and its name is unique for its owner. Only the owner and the
+ * tenant admin have access to it. After the delete of its owner, a workflow belongs to the new owner.
  * <p>
  * <b>API for other features:</b> none. Each type is in a sub-package, which other features cannot use.
  * <p>
@@ -9,24 +9,28 @@
  * <ul>
  * <li>{@code store.WorkflowController}: the make, the read and the delete of 1 workflow, the list of the workflows of an
  * OpenCelium user, and the list of each workflow of the tenant for the tenant admin.</li>
+ * <li>{@code edit.WorkflowEditController}: the change of the full workflow.</li>
  * <li>{@code check.WorkflowCheckController}: the check of 1 workflow, which keeps nothing.</li>
  * </ul>
  * <b>Parts</b>, each with the entry class that the other parts use:
  * <ul>
  * <li>{@code store}, {@code WorkflowService}: the examination of a workflow for an OpenCelium user, the make, the read,
- * the list and the delete, the stored workflows with their index, and the access level that each operation needs. The
- * document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}. It uses
- * {@code rules}, and it takes the connectors that the OpenCelium user can use from the name
+ * the list, the replace and the delete, the stored workflows with their index, and the access level that each operation
+ * needs. The document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}. It
+ * uses {@code rules}, and it takes the connectors that the OpenCelium user can use from the name
  * {@code connector::workflows}. {@code WorkflowMove} implements the contract of the name {@code user::owned-resources}
  * with the steps of the name {@code share::move}: it gives the workflows of a deleted OpenCelium user to a new
  * owner.</li>
+ * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the
+ * workflow name. It uses {@code store}.</li>
  * <li>{@code check}: no entry class for other parts. It gives the errors and the warnings of the workflow of a request
  * as the response. It uses {@code store}.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
  * nodes, of the request, the references and the connector of the nodes, and of the limits of the draft, each with its
- * code. It takes the reader of a reference and the reader of the names in the path of a URL from the module
- * {@code execution}, and the rules of a number and of a text that the database keeps from the name
- * {@code tenant::json}. It reads no connector: {@code store} gives it the usable ones.</li>
+ * code. For a change, they compare the nodes with the stored ones. It takes the reader of a reference and the reader of
+ * the names in the path of a URL from the module {@code execution}, and the rules of a number and of a text that the
+ * database keeps from the name {@code tenant::json}. It reads no connector and no stored workflow: {@code store} gives it
+ * the usable connectors and the stored nodes.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow with its size
  * limit, the form of that body in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and

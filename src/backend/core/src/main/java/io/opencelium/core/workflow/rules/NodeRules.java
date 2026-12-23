@@ -24,6 +24,9 @@ final class NodeRules {
 
 	private static final String TYPE = "type";
 
+	/** The field of a node with its name, which has no effect on an execution. */
+	static final String NAME = "name";
+
 	/** The field of a node with the URL of its request. */
 	static final String URL = "url";
 
@@ -133,7 +136,7 @@ final class NodeRules {
 
 	private static FieldTable fieldsOf(NodeType type) {
 		FieldTable each = FieldTable.of(necessary(TYPE, ValueRules::anyText),
-				optional("name", ValueRules.textOfAtMost(NAME_MAX_LENGTH)));
+				optional(NAME, ValueRules.textOfAtMost(NAME_MAX_LENGTH)));
 		return switch (type) {
 			case OPERATION -> withRequestFields(each, necessary(URL, NodeRules::urlOfAnOperation))
 				.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
