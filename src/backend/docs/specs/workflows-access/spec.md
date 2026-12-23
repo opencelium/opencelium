@@ -39,7 +39,7 @@ GET /api/workflows/4d1e90/access
 - The sender must have `execute` on the connector of each node of the changed workflow, also of each node without a change.
 - The sender must have `execute` on each global variable that a node names.
 
-If not, core refuses the change with 400. The response has error 7 of the workflows spec or error 1 of the global-variables spec for each such node. The check endpoint gives the same errors. Without this rule, a new node can send the data of a connector to an address of the sender.
+If not, core refuses the change with 400. The response has error 6 of the workflows spec or error 1 of the global-variables spec for each such node. The check endpoint gives the same errors. Without this rule, a new node can send the data of a connector to an address of the sender.
 
 A change of only `name`, `description`, `layout` or the `name` of a node does not need this. Core then gives the warnings of the workflows spec.
 

@@ -79,12 +79,16 @@ A **save** is a make or a change. The make and `PUT` have this body:
 | `type` | Fields | Fields in `order` |
 |---|---|---|
 | `operation` | `connector` (its key), the fields of `request`, optional `operation` (the ID of an operation of the invoker) | None |
-| `request` | `method`, `url` (`http`, `https` or a reference at the start), optional `protocol` (only `http`), `contentType` (default `application/json`) and `request` | None |
+| `request` | `method`, `url` (`http`, `https` or a reference at the start), optional `protocol` (only `http`), `contentType` and `request` | None |
 | `if` | `condition` | `then`, `else` |
 | `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
 | `parallel` | None | `branches`, 2 or more |
 
 A node can have a `name` of 100 characters or less. `request` can have `path`, `query`, `header` and `body`. Its values are JSON. A text can hold references. In an `operation` node, a **placeholder** `{name}` gives the value of that item of the connector at an execution, also at the start of `url`. Without that item, the engine sends it as text.
+
+**The format of the body.** `contentType`, the header `Content-Type` and `application/json` can give the format of `request.body`. The first one with a format counts. The body kinds of the invokers-format spec are the formats. A media type with a reference or a placeholder has no format.
+
+The engine sends a header `Content-Type` as typed. If a request with a body does not have it, the engine sends the media type that counts. The stored workflow does not change.
 
 A draft has 100 levels or less. A number has 34 digits or less, and an exponent that the database keeps without a change. A text and a key have no half of a surrogate pair. A key does not hold the character U+0000.
 
@@ -112,15 +116,15 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 3. A reference has a wrong form, an unknown node or a wrong reader. Or the references have too many filter conditions.
 4. `url` and `request.path` have different `:name` parts. Or a query name holds a reference or occurs 2 times.
 5. A node has a clear-text credential. This is a username or a password in `url`, or a value of a header `Authorization`, `Proxy-Authorization` or `Cookie`, without a reference. In an `operation` node, a placeholder also passes, with each name.
-6. `request.header` has `Content-Type`.
-7. A new or changed node has an unknown connector, or the sender has no `execute` on it.
+6. A new or changed node has an unknown connector, or the sender has no `execute` on it.
 
 Core compares no node with an invoker. Thus the type of a value, a field of a body and the value of `operation` give no error and no warning.
 
 **The warnings.** Core keeps the workflow with a warning in these cases:
 
-1. A node without a change has error 7. A node has a change when a field other than `name` differs from the stored node of its alias. For a change by a sender who is not the owner, the workflows-access spec gives the exception.
+1. A node without a change has error 6. A node has a change when a field other than `name` differs from the stored node of its alias. For a change by a sender who is not the owner, the workflows-access spec gives the exception.
 2. An IF, a LOOP or a branch of a Parallel holds no node.
+3. `contentType` and the header `Content-Type` of a node have different formats.
 
 Core keeps the nodes and the order as built, and adds no default value.
 
@@ -162,6 +166,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 - **WFL-03** Given a node that differs from its invoker, when the owner saves it, then core must keep it.
   1. A read gives the same nodes, order and layout.
   2. The response has no error and no warning for the difference.
+  3. Another format in the header `Content-Type` gives a warning.
 
 ### The errors
 

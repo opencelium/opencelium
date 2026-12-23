@@ -123,10 +123,6 @@ public enum CheckCode {
 			+ " Authorization, Proxy-Authorization and Cookie, must have a reference. In an operation node, it can have a"
 			+ " placeholder."),
 
-	/** The request has the header {@code Content-Type}, which the field {@code contentType} gives. */
-	CONTENT_TYPE_HEADER("content-type-header", "The request cannot have the header Content-Type. The field contentType"
-			+ " of the node gives the media type."),
-
 	/**
 	 * The OpenCelium user cannot use the connector of the node. The 2 cases have 1 message, so that it does not show
 	 * that the connector exists.
@@ -170,6 +166,10 @@ public enum CheckCode {
 	CREDENTIAL_NOT_SECRET("credential-not-secret", "A reference in a header Authorization, Proxy-Authorization or"
 			+ " Cookie names a global variable that is not secret. Each OpenCelium user with access to that global variable"
 			+ " can read its value."),
+
+	/** The field {@code contentType} and the header {@code Content-Type} of a node give different formats of the body. */
+	CONTENT_TYPE_MISMATCH("content-type-mismatch", "The header Content-Type and the field contentType of the node give"
+			+ " different formats. The field gives the format of the body, and the header does not change."),
 
 	/** An IF, a LOOP or a branch of a Parallel holds no node. */
 	BLOCK_EMPTY("block-empty", "The if, the loop or the branch of the parallel holds no node.");

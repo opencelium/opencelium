@@ -18,7 +18,6 @@ import io.opencelium.execution.reference.WorkflowReference;
  * together.</li>
  * <li>The request has no clear-text credential: a username or a password in the URL, or a value of a header that
  * carries a credential, without a reference. In a connector operation a placeholder also passes, with each name.</li>
- * <li>{@code request.header} has no {@code Content-Type}, because the field {@code contentType} gives it.</li>
  * </ul>
  * A header name is not case-sensitive. A part without its JSON type has an error of its own, so these rules leave it
  * out and examine the other parts.
@@ -31,9 +30,6 @@ final class RequestRules {
 
 	/** The headers that carry a credential, in lower case. */
 	private static final Set<String> CREDENTIAL_HEADERS = Set.of("authorization", "proxy-authorization", "cookie");
-
-	/** The header of the media type, in lower case. */
-	private static final String CONTENT_TYPE = "content-type";
 
 	/** {@code true} for a connector operation: only a connector has items, which give a placeholder its value. */
 	private final boolean placeholders;
@@ -88,7 +84,7 @@ final class RequestRules {
 	}
 
 	/** @return the values of a part of the request; none for a missing part and for a part that is no object */
-	private static Stream<JsonPart> valuesByName(JsonPart part) {
+	static Stream<JsonPart> valuesByName(JsonPart part) {
 		return part.isObject() ? part.children() : Stream.empty();
 	}
 
@@ -135,10 +131,7 @@ final class RequestRules {
 	}
 
 	private void header(JsonPart header) {
-		if (nameOf(header).equals(CONTENT_TYPE)) {
-			errors.add(header, CheckCode.CONTENT_TYPE_HEADER);
-		}
-		else if (isCredentialHeader(header) && isClearText(header)) {
+		if (isCredentialHeader(header) && isClearText(header)) {
 			errors.add(header, CheckCode.CLEAR_TEXT_CREDENTIAL);
 		}
 	}
@@ -151,8 +144,11 @@ final class RequestRules {
 		return CREDENTIAL_HEADERS.contains(nameOf(header));
 	}
 
-	/** Spaces around a name must not hide a credential, so the comparison leaves them out. */
-	private static String nameOf(JsonPart header) {
+	/**
+	 * @param header the part at the name of a header
+	 * @return the name in lower case. Spaces around a name must not hide a credential, so the name has none of them.
+	 */
+	static String nameOf(JsonPart header) {
 		return ((String) header.step()).strip().toLowerCase(Locale.ROOT);
 	}
 
@@ -174,8 +170,15 @@ final class RequestRules {
 		return !WorkflowReference.positionsIn(name).isEmpty();
 	}
 
-	/** @return the index of each character of a text whose value only a run gives */
 	private BitSet runValuesIn(String text) {
+		return runValuesIn(text, placeholders);
+	}
+
+	/**
+	 * @param placeholders {@code true} for a text of a connector operation, in which a placeholder has a value
+	 * @return the index of each character of a text whose value only a run gives
+	 */
+	static BitSet runValuesIn(String text, boolean placeholders) {
 		BitSet positions = WorkflowReference.positionsIn(text);
 		if (placeholders) {
 			positions.or(PlaceholderText.positionsIn(text));

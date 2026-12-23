@@ -106,7 +106,10 @@ public record WorkflowForm(
 			@Schema(description = "Only in an operation node and in a request node: the protocol.",
 					allowableValues = "http") String protocol,
 			@Schema(description = "Only in an operation node and in a request node: the media type of the body of the"
-					+ " request.", defaultValue = "application/json") String contentType,
+					+ " request, which gives the format of the body. Without a readable media type here, the header"
+					+ " Content-Type gives the format, and without that header the format is application/json. A media"
+					+ " type with a reference, or in an operation node with a placeholder, gives no format.")
+			String contentType,
 			@Schema(description = "Only in an operation node and in a request node: the values of the request.")
 			RequestForm request,
 			@Schema(description = "Necessary in an if node, and only there: the condition, an expression.")
@@ -135,7 +138,8 @@ public record WorkflowForm(
 					+ " the URL are the same.") Map<String, Object> path,
 			@Schema(description = "The query parameters, by name. A name holds no reference, and it is not in the query"
 					+ " string of the URL.") Map<String, Object> query,
-			@Schema(description = "The headers, by name, without Content-Type. Each value of Authorization,"
+			@Schema(description = "The headers, by name. A header Content-Type goes out as it is here. It gives a"
+					+ " warning when the field contentType of the node gives another format. Each value of Authorization,"
 					+ " Proxy-Authorization and Cookie must have a reference, or in an operation node a placeholder, for"
 					+ " example {token}. Only a header of a request node can hold a secret global variable. The address"
 					+ " of the URL of that node must be an address of the secret global variable, and no reference can"
