@@ -1,5 +1,8 @@
 package io.opencelium.execution.path;
 
+import java.time.Duration;
+import java.util.function.LongSupplier;
+
 /**
  * The end of the time that the evaluation of the error conditions of 1 response has, or no end. The class does not
  * change, so the caller of an evaluation and the thread that does it can both read it.
@@ -25,6 +28,16 @@ final class TimeLimit {
 	/** @param deadlineNanos the end of the time as a value of {@link System#nanoTime()} */
 	static TimeLimit until(long deadlineNanos) {
 		return new TimeLimit(deadlineNanos, true);
+	}
+
+	/**
+	 * A time limit that starts now.
+	 *
+	 * @param time     the time to the end
+	 * @param nanoTime the clock of the time limit, which gives nanoseconds as {@link System#nanoTime()} does
+	 */
+	static TimeLimit after(Duration time, LongSupplier nanoTime) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** @return {@code true} when the time has ended; compares by the difference, so that a wrap of the clock is safe */

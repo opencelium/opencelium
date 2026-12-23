@@ -58,6 +58,18 @@ final class EvaluationGuard {
 	}
 
 	/**
+	 * A guard with another memory limit than {@value #MAX_ALLOCATED_BYTES} bytes.
+	 *
+	 * @param timeLimit         the time limit of the evaluations of 1 answer
+	 * @param maxAllocatedBytes the memory that the evaluation of 1 path can allocate, in bytes
+	 * @param allocatedBytes    gives the bytes that the current thread allocated, or -1; the guard calls it on the thread
+	 *                          that evaluates the paths
+	 */
+	EvaluationGuard(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Starts the measure of the memory for 1 path. When the memory of the thread cannot be measured, it logs 1 warning
 	 * for the JVM, and the caller gives no result.
 	 *

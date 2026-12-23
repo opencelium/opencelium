@@ -1,0 +1,47 @@
+package io.opencelium.execution.path;
+
+/**
+ * What a path finds in a response, as a JSON value. A value of a response can be a credential, so no kind shows a value
+ * in its text form.
+ */
+public sealed interface PathValue {
+
+	/**
+	 * A value, which can also be the JSON value {@code null}. A path that names 1 place gives the value at that place, a
+	 * path with a function gives the result of the function, and each other path gives a list, also with 0 values. For a
+	 * list of names, for example <code>$.items[*]['id','name']</code>, each element of the list is 1 object with these
+	 * names.
+	 *
+	 * @param value the JSON value: a {@link java.util.Map} for an object, a {@link java.util.List} for an array, a
+	 *              {@link String}, a {@link Number} with each digit of the response, a {@link Boolean}, or {@code null}
+	 *              for a JSON {@code null}
+	 */
+	record Found(Object value) implements PathValue {
+
+	}
+
+	/** The response has nothing at the place that the path names, also when a text or a number is on the way to it. */
+	record NoPlace() implements PathValue {
+
+	}
+
+	/** The function of the path gives no result, for example {@code sum()} of an array of texts. */
+	record NoResult() implements PathValue {
+
+	}
+
+	/** A path other than {@code $} reads a body that is a text: it has no JSON media type or no correct JSON. */
+	record NotReadable() implements PathValue {
+
+	}
+
+	/**
+	 * The evaluation goes above a limit.
+	 *
+	 * @param limit the limit
+	 */
+	record AboveLimit(ExceededLimit limit) implements PathValue {
+
+	}
+
+}

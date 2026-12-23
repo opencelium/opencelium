@@ -76,6 +76,17 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
+	 * @param executor       runs the evaluations on platform threads: the memory measure works only there
+	 * @param allocatedBytes gives the bytes that the current thread allocated, or -1 when the JVM cannot give them; the
+	 *                       guard of an evaluation calls it on the thread of the executor
+	 * @param nanoTime       the clock of the time limit of {@link #value}, which gives nanoseconds as
+	 *                       {@link System#nanoTime()} does
+	 */
+	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * The number of threads: the processors, and at most the heap divided by 2 memory limits of an evaluation, so that
 	 * the evaluations at the same time can allocate the half of the heap at most. At least 1.
 	 *
@@ -151,6 +162,26 @@ public final class EvaluationThreads implements AutoCloseable {
 		}
 		return run(TimeLimit.until(deadlineNanos),
 				guard -> ResponsePath.valueTexts(paths, optionalPaths, response, guard));
+	}
+
+	/**
+	 * Gives the JSON value that a path finds in a response, in the limits of a run, and waits for it. A path of the
+	 * headers follows the header rules of the invoker format: the names are not case-sensitive, the values of 1 header
+	 * are 1 text with {@code ", "} between them, and {@code header.$.cookies} gives the cookies. A path of the body reads
+	 * a body with a JSON media type and correct JSON, and each other body is a text, which only the path {@code $} gives.
+	 * <p>
+	 * The time limit starts when a thread of the pool starts the evaluation. The wait for a free thread does not count.
+	 *
+	 * @param path     the path
+	 * @param response the received response
+	 * @param limits   the limits of the run
+	 * @return the value, or the reason why the path gives none; no kind and no exception shows a part of the response
+	 * @throws java.util.concurrent.CancellationException when the waiting thread is interrupted, for example because its
+	 *                                                    node is cancelled. The thread keeps its interrupt flag, and the
+	 *                                                    exception has no cause.
+	 */
+	public PathValue value(InvokerPath path, ReceivedResponse response, PathLimits limits) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** Stops the threads of the pool, also those that evaluate; the guard of an evaluation does not wait for them. */

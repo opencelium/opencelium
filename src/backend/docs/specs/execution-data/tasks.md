@@ -20,7 +20,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Run the example test; expect `4711` for `{#createCI_1.rs.body.$.id}`. 2. Add the question `{#createCI_1.rs.body.$..name}`; expect a list. 3. Ask for `$.unknown`; expect `no-place`. 4. Ask for the node `skipped_1`; expect `not-executed`. 5. Set the size limit to 1 and ask for `large_1`; expect `above-limit`.
 - **Size:** approximately 480 lines. It is above the target, because the contract, its first implementation and the evaluation of a path must be in 1 PR.
 - **Depends on:** task 1 of workflows-expressions
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): give the values of the rounds of a loop
 - **Criteria:** EXD-04, EXD-05, EXD-06 (`no-round`)
