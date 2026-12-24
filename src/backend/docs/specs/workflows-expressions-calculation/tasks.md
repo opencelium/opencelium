@@ -31,7 +31,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Hand test:** 1. Start core and send `GET /api/settings` as an admin; expect 500 and 5 for the 2 settings. 2. Set `runs.max-expression-seconds` to 30 with `PATCH /api/settings`; expect 30 in the next read. 3. Set it to 61; expect the status code 400 and `invalid-value`. 4. Run the example test with `{#large_1.rs.body.$} == 1` and 10 MB as the memory limit; expect `above-limit`. 5. Set the memory limit of the test to 500 MB; expect `false`.
 - **Size:** approximately 380 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): search in the texts and lists of an expression
 - **Criteria:** WEC-02 (`in`, and `contains` in a list), WEC-03 (the operators with a search), WEC-06 (these operators), WEC-08 (the time of a search), WEC-09 (these operators, for example `matches`)
