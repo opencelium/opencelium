@@ -106,7 +106,7 @@ An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A
 
 - "After" is later in `order`, but not in another branch of the same IF or Parallel.
 - A **round selector** is `[*]`, a number (`[-1]` is the last round) or an index, for example `[{#loop_2.index}]`. A reference has 1 round selector for each LOOP around the node that is not around the reader.
-- After `$`, the path rules of the invoker-format spec apply, and a bracket can hold an index. Only a filter of a path can hold a function, for example `length()`. An expression has its own functions (workflows-expressions spec). `?` at the end permits a missing value. `{##` gives the text `{#`.
+- After `$`, the path rules of the invoker-format spec apply, and a bracket can hold an index. Only a filter of a path can hold a function, and only `length()`. Core also refuses a quoted text in a path that looks like another function after a `.`, for example `'a.sum(x)'`. An expression has its own functions (workflows-expressions spec). `?` at the end permits a missing value. `{##` gives the text `{#`.
 - The references of a draft have 1,000 **filter conditions** or less together (assumption). A filter condition is 1 test in a filter: `[?(@.a == 1 && @.b)]` has 2. Core counts each `?`, `&&` and `||` of a path, also in a quoted text of the path. Core examines no reference after this limit, and no reference in a text after one with a wrong form.
 
 **The errors.** Core refuses a save in these cases:

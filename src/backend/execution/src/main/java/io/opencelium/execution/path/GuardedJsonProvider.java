@@ -2,8 +2,13 @@ package io.opencelium.execution.path;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.AbstractSet;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
 
 import com.jayway.jsonpath.spi.json.JsonSmartJsonProvider;
 
@@ -34,15 +39,23 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 	/** A decimal digit has more than 3 bits. */
 	private static final int BITS_OF_A_DIGIT = 3;
 
+	private final Supplier<? extends Map<String, Object>> newObject;
+
 	private final EvaluationGuard guard;
 
 	private final ComparedValues compared;
 
+	/** The characters of all lists of places that the functions of the path have read until now. */
+	private long charactersOfPlaces;
+
 	/**
-	 * @param guard    the limits of the evaluation
-	 * @param compared the limits of the values that the filters of the path compare
+	 * @param newObject makes an empty object of the type that the objects of the body have
+	 * @param guard     the limits of the evaluation of 1 path
+	 * @param compared  the limits of the values that the filters of the path compare
 	 */
-	GuardedJsonProvider(EvaluationGuard guard, ComparedValues compared) {
+	GuardedJsonProvider(Supplier<? extends Map<String, Object>> newObject, EvaluationGuard guard,
+			ComparedValues compared) {
+		this.newObject = newObject;
 		this.guard = guard;
 		this.compared = compared;
 	}
@@ -65,6 +78,15 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		return super.length(obj);
 	}
 
+	/**
+	 * Makes the object for a list of names, for example {@code $.items[0]['id','name']}. It refers to the values of the
+	 * body, so its text form has the same protection as the one of an object of the body.
+	 */
+	@Override
+	public Object createMap() {
+		return newObject.get();
+	}
+
 	/** Makes the list for the places that a path finds. */
 	@Override
 	public Object createArray() {
@@ -74,17 +96,18 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 	/**
 	 * A path can name 1 value thousands of times, and then the list of its places has much more text than the body. The
 	 * function {@code concat()} joins the texts of the list without a check, so the check is here, before it reads them.
-	 * The walk reads only the arrays of the body, and it joins nothing. A function can read such an array too, and
-	 * {@link #setArrayIndex} has the check after it.
+	 * The function reads the lists of all its arguments before it joins them, so the check counts them together.
+	 * The walk reads only the arrays of the body, and it joins nothing. A function can read such an array too, and its
+	 * text is not larger than the body.
 	 */
 	@Override
 	public Iterable<?> toIterable(Object obj) {
 		guard.check();
 		Iterable<?> elements = super.toIterable(ComparedValues.original(obj));
 		if (elements instanceof FoundPlaces places) {
-			long characters = places.stream().mapToLong(GuardedJsonProvider::charactersOf).sum();
-			if (characters > EvaluationGuard.LONG_TEXT) {
-				guard.checkBefore(characters * BYTES_OF_A_JOINED_CHARACTER);
+			charactersOfPlaces += places.stream().mapToLong(GuardedJsonProvider::charactersOf).sum();
+			if (charactersOfPlaces > EvaluationGuard.LONG_TEXT) {
+				guard.checkBefore(charactersOfPlaces * BYTES_OF_A_JOINED_CHARACTER);
 			}
 		}
 		return elements;
@@ -121,21 +144,17 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		return super.getMapValue(obj, key);
 	}
 
-	/** Jayway puts the result of a function into a list for each place, and it can make a long text at each of them. */
 	@Override
 	public void setArrayIndex(Object array, int index, Object newValue) {
-		if (isLongText(newValue)) {
-			guard.checkNow();
-		}
-		else {
-			guard.check();
-		}
-		super.setArrayIndex(array, index, ComparedValues.original(newValue));
+		guard.check();
+		Object value = newValue instanceof Set<?> names ? new FoundNames(names) : ComparedValues.original(newValue);
+		super.setArrayIndex(array, index, value);
 	}
 
 	@Override
 	public Object unwrap(Object obj) {
-		if (obj instanceof Collection || obj instanceof Map || isLongText(obj)) {
+		if (obj instanceof Collection || obj instanceof Map
+				|| obj instanceof String text && text.length() > EvaluationGuard.LONG_TEXT) {
 			// A filter now compares the full value, with few accesses to the document.
 			guard.checkNow();
 		}
@@ -145,14 +164,40 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		return compared.examined(super.unwrap(obj));
 	}
 
-	private static boolean isLongText(Object value) {
-		return value instanceof String text && text.length() > EvaluationGuard.LONG_TEXT;
-	}
-
 	/** The values at the places that a path finds, or the names of these places. An array of the body has another type. */
 	private static final class FoundPlaces extends JsonArray {
 
 		private static final long serialVersionUID = 1L;
+
+	}
+
+	/**
+	 * The names of an object, which the function {@code keys()} gives. The function {@code concat()} asks for their text
+	 * at each place without a check, so each text checks the limits first.
+	 */
+	private final class FoundNames extends AbstractSet<Object> {
+
+		private final Set<?> names;
+
+		FoundNames(Set<?> names) {
+			this.names = names;
+		}
+
+		@Override
+		public Iterator<Object> iterator() {
+			return Collections.<Object>unmodifiableSet(names).iterator();
+		}
+
+		@Override
+		public int size() {
+			return names.size();
+		}
+
+		@Override
+		public String toString() {
+			guard.checkNow();
+			return names.toString();
+		}
 
 	}
 

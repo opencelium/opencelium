@@ -102,7 +102,7 @@ final class PathValueReader {
 	}
 
 	private PathValue valueIn(Object root, InvokerPath path) {
-		if (path.hasFunction()) {
+		if (path.hasFunctionThatARunRefuses()) {
 			return new PathValue.NoResult();
 		}
 		if (path.isDefinite()) {

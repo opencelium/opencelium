@@ -118,7 +118,7 @@ final class ResponseDocuments {
 		// Jayway suppresses the failure of the evaluation of a path in most cases, but not for a function that gets a
 		// value of a type that it cannot use.
 		Configuration walk = Configuration.builder()
-			.jsonProvider(new GuardedJsonProvider(guard, new ComparedValues(path, guard)))
+			.jsonProvider(new GuardedJsonProvider(newObject, guard, new ComparedValues(path, guard)))
 			.options(Option.SUPPRESS_EXCEPTIONS)
 			.build();
 		// No filter compares the result, so Jayway must not give it to the provider as a compared value.
