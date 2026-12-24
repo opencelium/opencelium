@@ -20,11 +20,12 @@ import io.opencelium.core.connector.shared.ConnectorError;
 /**
  * The endpoint of the test of a connector. A session JWT is sufficient. The endpoint makes 1 call of
  * {@link ConnectorTestService}, which holds the rules, and changes the result into a response: the status code 200
- * with the result of a test that sent its requests, and the status code 409 with the error code of the first case of a
- * test without a request. A connector key that no connector has and the key of a connector without an access level for
- * the OpenCelium user get the same response, the status code 404 and the error {@code connector-not-found}. An access
- * level below {@code execute} is a refusal of the access control, which the endpoint does not catch, so that the
- * access-denied handler of the security chain answers it with the status code 403 and the error {@code access-denied}.
+ * with the result of a test, also when a value makes a request incorrect, and the status code 409 with the error code of
+ * the first case of a test without a request. A connector key that no connector has and the key of a connector without
+ * an access level for the OpenCelium user get the same response, the status code 404 and the error
+ * {@code connector-not-found}. An access level below {@code execute} is a refusal of the access control, which the
+ * endpoint does not catch, so that the access-denied handler of the security chain answers it with the status code 403
+ * and the error {@code access-denied}.
  */
 @RestController
 @Tag(name = "Connector tests", description = "The test of a connector: core sends the test operation of its invoker"

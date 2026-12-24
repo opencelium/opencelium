@@ -67,7 +67,11 @@ import io.opencelium.execution.request.RequestOutcome;
  * never goes to a proxy for an address that the owner did not accept. The accepted addresses never apply to the proxy
  * URL.
  * <p>
- * The status of the result follows from the last request that the run sent. No reason is {@code ok}. For the test
+ * A value of the connector or of a response can have a character that a header cannot have, for example a line break, or be
+ * above a limit. Core does not send that request, the test ends with the reason {@code incorrect-value}, and core keeps no
+ * value of the authentication steps.
+ * <p>
+ * The status of the result follows from the last request of the run. No reason is {@code ok}. For the test
  * operation, the reason {@code status-code} with the status code 401 or 403 is {@code auth-failed}, and each other
  * reason is {@code down}. For an authentication step, which ends the test when it fails, the reasons
  * {@code status-code} with the status code 401 or 403, {@code error-condition} and {@code no-value} are
@@ -81,9 +85,10 @@ import io.opencelium.execution.request.RequestOutcome;
  * A failed request has the fixed message of its reason, which names the request, the items that it uses and, for some
  * reasons, the host, a path, the status code or the time limit of the connector. The message holds no part of a value, so
  * a sender without an access level on the invoker gets it too. The result keeps the message of the last request, and
- * the test gives, besides the result, the list of its requests in their order: each request that the run sent, and each
- * authentication step that a kept value made unnecessary. After a repeat because of the status code 401, the list has
- * the requests of both attempts, and the last request of the repeat decides the result.
+ * the test gives, besides the result, the list of its requests in their order: each request that the run sent, each
+ * authentication step that a kept value made unnecessary, and a request that core did not send because a value makes it
+ * incorrect. After a repeat because of the status code 401, the list has the requests of both attempts, and the last
+ * request of the repeat decides the result.
  */
 @Service
 final class ConnectorTestService {
@@ -130,10 +135,6 @@ final class ConnectorTestService {
 	 *         the address of a later request: that step was sent, and core keeps no result
 	 * @throws ResourceAccessDeniedException without a key when the access level of the sender on the connector is below
 	 *                                       {@code execute}; core sends no request
-	 * @throws IllegalArgumentException      when a request needs a value above a limit of the Request Builder, for
-	 *                                       example a sequence of more than 100 computed items; the message holds no
-	 *                                       part of a value, core sends no further request and keeps no result, and
-	 *                                       nothing in core handles the exception
 	 */
 	TestRunResult test(UserPrincipal sender, String key) {
 		Optional<ConnectorForTest> found = connectors.readForTest(sender, key);
@@ -169,7 +170,7 @@ final class ConnectorTestService {
 	}
 
 	/**
-	 * Makes the result from the last request that the run sent, and keeps it if the connector is still the same. The
+	 * Makes the result from the last request of the run, and keeps it if the connector is still the same. The
 	 * result has the ID of the authentication step that failed and the message of the last request, which the stored
 	 * result keeps as they are. The list of the requests is for the response only.
 	 */
@@ -199,8 +200,8 @@ final class ConnectorTestService {
 	}
 
 	/**
-	 * The status of the result. The last request that the run sent decides: the test operation, or the first
-	 * authentication step that failed.
+	 * The status of the result. The last request of the run decides: the test operation, or the first authentication step
+	 * that failed.
 	 */
 	private static TestStatus statusOf(SentRequest last) {
 		if (last.reason() == null) {

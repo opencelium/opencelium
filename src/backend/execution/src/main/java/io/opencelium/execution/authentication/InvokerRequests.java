@@ -70,8 +70,8 @@ final class InvokerRequests {
 				RequestHeaders.check(prepared.request());
 			}
 		}
-		catch (ItemLimitException | IncorrectRequestException incorrect) {
-			return new Attempt.Refused(new Refusal.IncorrectValue(incorrect));
+		catch (ItemLimitException | IncorrectRequestException _) {
+			return new Attempt.Refused(new Refusal.IncorrectValue());
 		}
 		return switch (preparation) {
 			case RequestPreparation.NoAddress _ -> new Attempt.Refused(new RunOutcome.NoAddress());
@@ -92,6 +92,17 @@ final class InvokerRequests {
 		String host = addressOf(operation).map(RequestAddress::host).orElse(null);
 		return new SentRequest(stepId, operation.id(), operation.name(), false, outcome.reason(), outcome.statusCode(),
 				made.durationMs(), RequestFactsReader.of(operation, valuePaths, outcome, config, host));
+	}
+
+	/**
+	 * The request that did not go out because a value makes it incorrect, as the outcome of a run lists it: a failed
+	 * request without a status code and a duration.
+	 *
+	 * @param stepId the ID of the authentication step; {@code null} for the operation of a connector test
+	 */
+	SentRequest incorrectOf(String stepId, Operation operation) {
+		return sentOf(stepId, operation, List.of(),
+				new Attempt.Made(new RequestOutcome(RequestOutcome.Reason.INCORRECT_VALUE, null), null));
 	}
 
 	/**

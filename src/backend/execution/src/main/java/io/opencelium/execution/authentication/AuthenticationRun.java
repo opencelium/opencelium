@@ -42,6 +42,11 @@ import io.opencelium.execution.request.StepItemValues;
  * sent after the call to the kept values, cannot go out or fails with an exception, the run ends the values that the steps
  * kept. A request that waits for its response holds nothing of the kept values.
  * <p>
+ * A value of a step or of the connector can make a request incorrect, for example a line break in a header. Such a
+ * request does not go out and ends the run. The outcome of a connector test lists it as the last request, failed with the
+ * reason {@code INCORRECT_VALUE}. Another caller gets the step that cannot go out. The run then also ends the kept
+ * values, because a kept value can be the incorrect one.
+ * <p>
  * A request that names a kept item, directly or through a computed item, and gets the status code 401 shows that the
  * external system no longer accepts the kept value. The run then ends the kept values, asks them again, sends the steps
  * that the kept values no longer make unnecessary and sends the requests again. It repeats 1 time for each run, so a
@@ -126,12 +131,12 @@ public final class AuthenticationRun {
 	 * @param kept      the kept values of the connector
 	 * @return each sent request in its order, no address, or the new address of a request; the run sends no request
 	 *         when a request has a new address or no address before the first send. After a repeat, the sent requests
-	 *         of the first attempt come first, with the request that got the status code 401.
-	 * @throws IllegalArgumentException when a request needs a value above a limit of the Request Builder; the message
-	 *                                  holds no part of a value
-	 * @throws IllegalStateException    when a value gives a request an incorrect header, and when a request fails in
-	 *                                  another way than a failure of the connection, as the request client says; the
-	 *                                  message holds no part of a value
+	 *         of the first attempt come first, with the request that got the status code 401. A request that a value makes
+	 *         incorrect is the last one, as a failed request that did not go out.
+	 * @throws IllegalArgumentException when a text of the invoker has an incorrect placeholder, which the check of an
+	 *                                  invoker refuses; the message holds no part of the text
+	 * @throws IllegalStateException    when a request fails in another way than a failure of the connection, as the
+	 *                                  request client says; the message holds no part of a value
 	 */
 	public RunOutcome run(Operation operation, List<Operation> steps, List<ConfigItem> config,
 			ConnectorParts connector, KeptValues kept) {
@@ -144,11 +149,14 @@ public final class AuthenticationRun {
 				case RunEnd.FailedStep<Attempt> _ -> {
 					// The failed step is the last one of the steps.
 				}
-				case RunEnd.Refused<Attempt> refused -> {
-					return outcomeOf(refused.reason());
+				case RunEnd.Refused<Attempt>(_, Refusal reason, _) -> {
+					return outcomeOf(reason, sent);
 				}
-				case RunEnd.Last<Attempt>(Attempt.Refused refused, _) -> {
-					return outcomeOf(refused.reason());
+				case RunEnd.Last<Attempt>(Attempt.Refused(Refusal reason), _) -> {
+					if (reason instanceof Refusal.IncorrectValue) {
+						sent.add(requests.incorrectOf(null, operation));
+					}
+					return outcomeOf(reason, sent);
 				}
 				case RunEnd.Last<Attempt>(Attempt.Made made, _) ->
 					sent.add(requests.sentOf(null, operation, List.of(), made));
@@ -178,12 +186,17 @@ public final class AuthenticationRun {
 		return rounds(last, requests, steps, config, connector, kept).getLast().end();
 	}
 
-	/** A request that a value makes incorrect ends a connector test with the exception of the request code. */
-	private static RunOutcome outcomeOf(Refusal reason) {
+	/**
+	 * The outcome of a connector test whose last request cannot go out.
+	 *
+	 * @param requests the requests of the run, with that request as the last one when a value makes it incorrect; no part
+	 *                 of the outcome when that request has no accepted address
+	 */
+	private static RunOutcome outcomeOf(Refusal reason, List<SentRequest> requests) {
 		return switch (reason) {
 			case RunOutcome.NoAddress noAddress -> noAddress;
 			case RunOutcome.NewAddress newAddress -> newAddress;
-			case Refusal.IncorrectValue incorrect -> throw incorrect.cause();
+			case Refusal.IncorrectValue _ -> new RunOutcome.Sent(requests);
 		};
 	}
 
@@ -230,18 +243,24 @@ public final class AuthenticationRun {
 	private static <R> Round<R> runOnce(RunPlan all, Function<Set<String>, RunPlan> planWith, LastRequest<R> last,
 			InvokerRequests requests, KeptValues kept, boolean repeat) {
 		Set<String> keepable = all.lifetimeItems();
+		KeptValues used = keepable.isEmpty() ? KeptValues.none() : kept;
 		StepsResult sentSteps = keepable.isEmpty() ? sendSteps(all, all, Map.of(), KEEPS_NOTHING, requests)
 				: kept.use(keepable,
 						(valid, keep) -> sendSteps(all, planWith.apply(valid.keySet()), valid, keep, requests));
-		boolean afterAnotherOne = repeat || sentSteps.sent().stream().anyMatch(step -> !step.kept());
+		boolean afterAnotherOne = repeat || sentSteps.sent().stream().anyMatch(AuthenticationRun::wentOut);
 		return switch (sentSteps) {
 			case StepsResult.Failed failed -> new Round<>(failed.sent(),
 					new RunEnd.FailedStep<>(failed.sent().getLast()), failed.keptValueRefused());
-			case StepsResult.Refused refused -> new Round<>(refused.sent(),
-					new RunEnd.Refused<>(refused.stepId(), refused.reason(), afterAnotherOne), false);
+			case StepsResult.Refused refused -> {
+				if (refused.reason() instanceof Refusal.IncorrectValue) {
+					// A kept value can be the incorrect one, and it would stop each run until the end of its lifetime.
+					used.end();
+				}
+				yield new Round<>(refused.sent(),
+						new RunEnd.Refused<>(refused.stepId(), refused.reason(), afterAnotherOne), false);
+			}
 			case StepsResult.Done done -> {
-				LastRequest.Result<R> result = sendLast(last, done.stepValues(),
-						keepable.isEmpty() ? KeptValues.none() : kept);
+				LastRequest.Result<R> result = sendLast(last, done.stepValues(), used);
 				yield new Round<>(done.sent(), new RunEnd.Last<>(result.value(), afterAnotherOne),
 						refusesAKeptValue(result.answer(), done.last()));
 			}
@@ -252,7 +271,8 @@ public final class AuthenticationRun {
 	 * Sends the authentication steps of the plan in their order, with the valid kept values as the values of their
 	 * items, and gives the value of each step item with a lifetime to the kept values after the response of its step.
 	 * The list of the sent requests also has each step that a kept value made unnecessary, at its place in the order of
-	 * the plan without kept values: the steps before the failed step, and all of them when no step failed.
+	 * the plan without kept values: the steps before the failed step, and all of them when no step failed. A step that a
+	 * value makes incorrect does not go out, and it is the last one of the list, as a failed step.
 	 *
 	 * @param all  the plan without kept values
 	 * @param plan the plan that this send follows, without the steps that the valid kept values make unnecessary
@@ -266,7 +286,11 @@ public final class AuthenticationRun {
 					new StepItemValues(stepValues))) {
 				case Attempt.Refused refused -> {
 					keep.drop();
-					return new StepsResult.Refused(sent, planned.stepId(), refused.reason());
+					if (refused.reason() instanceof Refusal.IncorrectValue) {
+						sent.add(requests.incorrectOf(planned.stepId(), planned.step()));
+					}
+					return new StepsResult.Refused(withKeptSteps(sent, all, plan, false), planned.stepId(),
+							refused.reason());
 				}
 				case Attempt.Made made -> {
 					RequestOutcome outcome = takeValues(planned, made.outcome(), stepValues, keep);
@@ -318,6 +342,11 @@ public final class AuthenticationRun {
 			}
 		}
 		return listed;
+	}
+
+	/** @return {@code true} for a request that the run sent: no kept step and no request that a value makes incorrect */
+	private static boolean wentOut(SentRequest request) {
+		return !request.kept() && request.reason() != RequestOutcome.Reason.INCORRECT_VALUE;
 	}
 
 	/** @return the index of the first step in the list whose place in the plan is after the position; -1 for none */
@@ -403,8 +432,8 @@ public final class AuthenticationRun {
 	/**
 	 * What 1 attempt of the run gave.
 	 *
-	 * @param steps            each sent step in its order, also the failed one, and each step that a kept value made
-	 *                         unnecessary
+	 * @param steps            each sent step in its order, also the failed one, each step that a kept value made
+	 *                         unnecessary, and a step that a value makes incorrect
 	 * @param end              the end of the attempt
 	 * @param keptValueRefused {@code true} when a request that used a kept value got the status code 401, so that the run
 	 *                         repeats the attempt 1 time
@@ -416,7 +445,10 @@ public final class AuthenticationRun {
 	/** What the send of the authentication steps gave. */
 	private sealed interface StepsResult {
 
-		/** @return the sent steps in their order, with each step that a kept value made unnecessary */
+		/**
+		 * @return the sent steps in their order, with each step that a kept value made unnecessary, and with a step that a
+		 *         value makes incorrect as the last one
+		 */
 		List<SentRequest> sent();
 
 		/**

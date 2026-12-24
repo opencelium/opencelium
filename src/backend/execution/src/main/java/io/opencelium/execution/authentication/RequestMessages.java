@@ -1,5 +1,6 @@
 package io.opencelium.execution.authentication;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import io.opencelium.execution.request.RequestOutcome;
@@ -15,7 +16,9 @@ import io.opencelium.execution.request.RequestOutcome;
  * <p>
  * The request is named by its name in double quotes, else by its ID: the step ID of an authentication step, or the ID
  * of the operation. A reason that a value of an item can cause ends with the items that the request uses, or with the
- * advice to examine the request in the invoker when it uses none. A reason that no value can cause, for example a
+ * advice to examine the request in the invoker when it uses none. The message of a request that a value makes incorrect
+ * also names the paths of the step references that the request uses, because the value can come from the response to an
+ * authentication step. A reason that no value can cause, for example a
  * connection that fails, names no item. A part that the facts of the request do not give is left out, so no message has
  * an empty part. A message names at most 5 items and 5 paths, and then the number of the others, and it has at most
  * 2000 characters, cut at the end with {@code ...}, so that a stored result stays small also for an invoker with many
@@ -56,7 +59,7 @@ public final class RequestMessages {
 			return null;
 		}
 		return cut(causeOf(request.reason(), nameOf(request), request.statusCode(), request.facts(), timeoutSeconds)
-				+ " " + adviceOf(request.reason(), examineItems(request.facts()), EXAMINE_THE_REQUEST));
+				+ " " + adviceOf(request.reason(), examineValues(request.reason(), request.facts()), EXAMINE_THE_REQUEST));
 	}
 
 	/**
@@ -69,7 +72,8 @@ public final class RequestMessages {
 	 * @param timeoutSeconds the time limit of the request in seconds
 	 * @return the message of the reason
 	 * @throws IllegalArgumentException for the reasons {@code ERROR_CONDITION} and {@code NO_VALUE}: a {@code request}
-	 *                                  node has no error condition and no value path
+	 *                                  node has no error condition and no value path; and for {@code INCORRECT_VALUE}: a
+	 *                                  value that makes its request incorrect is an error of a field of the node
 	 */
 	public static String ofRequestNode(String alias, RequestOutcome.Reason reason, Integer statusCode,
 			int timeoutSeconds) {
@@ -80,7 +84,7 @@ public final class RequestMessages {
 			case TIMEOUT -> "Examine the host.";
 			case PROXY -> "Examine the global proxy.";
 			case INCORRECT_VALUE, ERROR_CONDITION, NO_VALUE ->
-				throw new IllegalArgumentException("A request node has no error condition and no value path.");
+				throw new IllegalArgumentException("A failed request of a request node cannot have this reason.");
 		};
 		return cut(causeOf(reason, ofTheNode(alias), statusCode, RequestFacts.NONE, timeoutSeconds) + " " + advice);
 	}
@@ -129,7 +133,8 @@ public final class RequestMessages {
 	private static String causeOf(RequestOutcome.Reason reason, String name, Integer statusCode, RequestFacts facts,
 			int timeoutSeconds) {
 		return switch (reason) {
-			case INCORRECT_VALUE -> "";
+			case INCORRECT_VALUE -> "The request " + name + " was not sent, because a value has a character that a header"
+					+ " cannot have, or is above a limit.";
 			case STATUS_CODE -> "The request " + name + " got the status code " + statusCode + ".";
 			case ERROR_CONDITION -> "An error condition of the request " + name + " applies" + atPaths(facts) + ".";
 			case NO_VALUE -> "The response to the request " + name + " has no value" + atPaths(facts) + ".";
@@ -190,10 +195,19 @@ public final class RequestMessages {
 		return facts.paths().isEmpty() ? "" : " at " + joined(facts.paths(), "or");
 	}
 
-	/** The advice with the items that the request uses; the advice to examine the request when it uses none. */
-	private static String examineItems(RequestFacts facts) {
-		return facts.items().isEmpty() ? EXAMINE_THE_REQUEST
-				: "Examine the values of " + joined(facts.items(), "and") + ".";
+	/**
+	 * The advice with the items that the request uses, and for an incorrect value also with the paths of the step
+	 * references that it uses; the advice to examine the request when it uses none.
+	 */
+	private static String examineValues(RequestOutcome.Reason reason, RequestFacts facts) {
+		List<String> values = new ArrayList<>();
+		if (!facts.items().isEmpty()) {
+			values.add("the values of " + joined(facts.items(), "and"));
+		}
+		if (reason == RequestOutcome.Reason.INCORRECT_VALUE && !facts.paths().isEmpty()) {
+			values.add("the values that the authentication steps give at " + joined(facts.paths(), "and"));
+		}
+		return values.isEmpty() ? EXAMINE_THE_REQUEST : "Examine " + String.join(", and ", values) + ".";
 	}
 
 	/**

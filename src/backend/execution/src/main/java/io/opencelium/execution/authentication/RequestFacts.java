@@ -12,8 +12,9 @@ import java.util.List;
  *              each name 1 time, in the order of first use; no step item and no other private item
  * @param paths for the reason {@code NO_VALUE}, the path of each step reference that the run asked of the response of
  *              the step; for the reason {@code ERROR_CONDITION}, the path of each error condition of the response of
- *              the request that applies to the status code; empty for each other request. Each path is its text in the
- *              invoker, for example {@code body.$.error}
+ *              the request that applies to the status code; for the reason {@code INCORRECT_VALUE}, the path of each
+ *              step reference that the request uses, directly or through a computed item; empty for each other
+ *              request. Each path is its text in the invoker, for example {@code body.$.error}
  */
 public record RequestFacts(String host, List<String> items, List<String> paths) {
 
