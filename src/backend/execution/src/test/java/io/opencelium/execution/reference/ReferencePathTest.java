@@ -57,7 +57,8 @@ class ReferencePathTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "$['length()']", "$.items['first()'].id", "$.length", "$.items[?(@.tags.length() == 2)].id",
 			"$.items[?(@.name == 'length()')]", "$.items[?(@.name == 'sum(x)')]", "$.items[?(@.name == 'eth0 (uplink)')]",
-			"$.items[?(@.first == 1 && (@.index > 2))].sum", "$.items[?(@['concat()'] == 'Umax(V)')]" })
+			"$.items[?(@.first == 1 && (@.index > 2))].sum", "$.items[?(@['concat()'] == 'Umax(V)')]",
+			"$['Price.max(EUR)']", "$.items[0]['a.sum(x)'].id" })
 	void readGivesThePathWhenAFilterHasTheFunctionLengthOrANameLooksLikeAFunction(String text) {
 		assertEquals(Optional.of(path(text)), ReferencePath.read(text));
 	}

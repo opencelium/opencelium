@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Response;
+import io.opencelium.execution.path.ReadableResponse.Existence;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,6 +84,9 @@ class ResponsePathTest {
 
 	/** More memory than the parse of a body of 1 MB and the last copy before the limit need together: 32 MB. */
 	private static final long MEMORY_OF_THE_PARSE = 32L * 1024 * 1024;
+
+	/** A join of 25 texts of 900,000 characters: the evaluation can use the memory of only 1 join above the limit. */
+	private static final long MEMORY_OF_ONE_JOIN = 100L * 1024 * 1024;
 
 	/** The longest time of 1 evaluation on a body with a long text at each level. */
 	private static final Duration BOUNDED_EVALUATION = Duration.ofSeconds(10);
@@ -649,9 +653,47 @@ class ResponsePathTest {
 				arguments("body.$.x[?($..a" + times(16) + ".concat() == 'q')]", inArrays("0." + "7".repeat(999), 16)),
 				arguments("body.$..a" + times(8) + ".concat()", inArrays("\"" + "\u0416".repeat(100_000) + "\"", 8)),
 				arguments("body.$..a" + times(8) + "['text','id'].concat()", inArrays(object, 8)),
+				arguments("body.$.a" + times(8) + ".concat()", inArrays(
+						"[\"\u0416\"" + (",\"" + "x".repeat(LONG_TEXT_LENGTH / 9) + "\"").repeat(9) + "]", 8)),
+				arguments("body.$.concat($.a" + times(9) + ".keys())", inArrays(longName, 9)),
 				arguments("body.$.concat($.a" + times(12) + ".keys())", inArrays(longName, 12)),
 				arguments("body.$.concat(" + String.join(",", Collections.nCopies(12, argument)) + ")",
 						inArrays(text, 3)));
+	}
+
+	/**
+	 * The function {@code append()} changes the body, which all paths of 1 response share. So a path can read a list with
+	 * much more text than the response has.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("pathsAfterPathsThatMakeTheBodyLarger")
+	@Timeout(20)
+	void existenceIsUnknownInTheMemoryLimitWhenEarlierPathsMakeTheBodyLarger(String path, List<String> earlier) {
+		LongSupplier allocatedBytes = EvaluationThreads.memoryOfCurrentThread();
+		ReadableResponse response = new ReadableResponse(
+				json("{\"w\": [[]], \"a\": [], \"b\": [], \"t\": \"" + "x".repeat(LONG_TEXT_LENGTH) + "\"}"),
+				new EvaluationGuard(TimeLimit.none(), allocatedBytes));
+		earlier.forEach(append -> assertEquals(Existence.FOUND, response.existence(InvokerPath.parse(append)), append));
+		long before = allocatedBytes.getAsLong();
+
+		Existence existence = response.existence(InvokerPath.parse(path));
+
+		long allocated = allocatedBytes.getAsLong() - before;
+		assertAll(() -> assertEquals(Existence.UNKNOWN, existence),
+				() -> assertTrue(allocated < EvaluationGuard.MAX_ALLOCATED_BYTES + MEMORY_OF_ONE_JOIN,
+						allocated + " bytes"));
+	}
+
+	static Stream<Arguments> pathsAfterPathsThatMakeTheBodyLarger() {
+		return Stream.of(
+				arguments("body.$.w[" + String.join(",", Collections.nCopies(30, "0")) + "].concat()",
+						List.of(append("$.w[0]", "$.t", 25))),
+				arguments("body.$.a.append($.b)", List.of(append("$.a", "$.b", 20), append("$.b", "$.t", 20))));
+	}
+
+	/** @return a path that appends 1 value to a list many times */
+	private static String append(String list, String value, int times) {
+		return "body." + list + ".append(" + String.join(",", Collections.nCopies(times, value)) + ")";
 	}
 
 	/** @return a part of a path that names 1 place many times: 2 times for the first array, and then 2 times more */
