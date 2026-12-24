@@ -26,7 +26,7 @@ Each field is optional (assumption: the names). A field in `settings` is a **cho
 
 | Field | Meaning | Permitted | Default |
 |---|---|---|---|
-| `timeZone` | The time zone of the schedules and of the date functions | A zone name | The time zone of the installation |
+| `timeZone` | The time zone of the schedules and of the date functions | A zone name | The time zone of the tenant |
 | `maxDurationSeconds` | The longest run time. A longer run fails. | A whole number from 1 to the admin limit | The admin limit |
 | `secondStart` | The result of a second start | `parallel`, `wait`, `skip` | See the second start |
 | `fullLog.enabled` | The run log keeps the requests and the responses | `true`, `false` | `false` |
@@ -44,16 +44,16 @@ Each field is optional (assumption: the names). A field in `settings` is a **cho
 
 A choice applies to each start that is not a test run: from a schedule, from a webhook and from an OpenCelium user. Without a choice, a start from a schedule uses `skip`, because the next start does the same work. The 2 other starts use `wait`, because a skipped start loses the data of a webhook.
 
-**The installation settings.** An installation admin changes them through the settings API (settings-and-secrets spec):
+**The admin settings.** An admin changes them through the settings API. The first is a tenant setting (proxy spec), and the 3 others are installation settings (settings-and-secrets spec):
 
 | Setting | Meaning | Default | Permitted |
 |---|---|---|---|
-| `runs.time-zone` | The time zone of the installation | No value: the time zone of the host of core | A zone name |
+| `workflows.time-zone` | The time zone of the tenant | No value: the time zone of the host of core | A zone name |
 | `runs.max-duration-hours` | The longest run time of each workflow | `24` | 1 or more, without an upper limit |
 | `runs.full-log-permitted` | A workflow can have a full log | `true` | `true`, `false` |
 | `runs.max-full-logs` | The largest `keepSuccessful`, and the largest `keepFailed` | `10` | 1 or more, without an upper limit |
 
-The names, the default `10` and the smallest values are assumptions (assumption). The last 3 settings are the **admin limits**. A choice is above an admin limit in these cases:
+The names, the default `10` and the smallest values are assumptions (assumption). The 3 installation settings are the **admin limits**. A choice is above an admin limit in these cases:
 
 1. Its number is larger than the limit. For the longest run time, 1 hour of the limit is 3,600 seconds.
 2. `fullLog.enabled` is `true`, and `runs.full-log-permitted` is `false`.
@@ -70,12 +70,28 @@ The names, the default `10` and the smallest values are assumptions (assumption)
 
 **The read and the change.**
 
-- A read of 1 workflow gives the choices as saved, and no default. Without a choice, `settings` is `{}`. The list does not give `settings`.
+- A read of 1 workflow gives 2 fields, and the list gives none of them. `settings` has the choices as saved, and no default. Without a choice, it is `{}`.
+- `appliedSettings` has the **applied settings**: the choice, the admin limit or the default. The next run that is not a test run uses them. The make and `PUT` ignore this field.
+- In `appliedSettings`, `secondStart` always has 1 value for each of the 3 kinds of start. A choice gives the 3 the same value.
 - `PUT` replaces all choices. Thus a `PUT` without `settings` removes each choice.
 - `PATCH` also accepts the path `/settings` and the paths below it.
-- A changed setting changes the revision number (decision 40).
+- A changed choice changes the revision number (decision 40).
 
-**The access.** `view` permits the read of the settings, and `edit` permits a change (workflows-access spec). A change of only the settings does not need `execute` on the connectors and the global variables of the workflow (assumption). Core then gives the warnings of the workflows spec.
+A read of a workflow with 1 choice:
+
+```json
+{
+  "settings": { "maxDurationSeconds": 600 },
+  "appliedSettings": {
+    "timeZone": "Europe/Berlin",
+    "maxDurationSeconds": 600,
+    "secondStart": { "schedule": "skip", "webhook": "wait", "user": "wait" },
+    "fullLog": { "enabled": false, "keepSuccessful": 2, "keepFailed": 3 }
+  }
+}
+```
+
+**The access.** `view` permits the read of the 2 fields, and `edit` permits a change (workflows-access spec). A change of only the settings does not need `execute` on the connectors and the global variables of the workflow (assumption). Core then gives the warnings of the workflows spec.
 
 ## Acceptance criteria
 
@@ -89,6 +105,11 @@ The names, the default `10` and the smallest values are assumptions (assumption)
   1. The error has the `path` `/settings/timeZone`.
   2. An unknown field and an unknown `secondStart` give an error.
   3. A `maxDurationSeconds` of 0 gives an error.
+
+- **WFS-09** Given a workflow without a choice, when its owner reads it, then `appliedSettings` must give each default.
+  1. `timeZone` is the time zone of the tenant.
+  2. A choice above a lowered limit gives the limit.
+  3. A `PUT` with `appliedSettings` keeps no choice from it.
 
 ### The admin limits
 
@@ -110,14 +131,14 @@ The names, the default `10` and the smallest values are assumptions (assumption)
   2. With `view` or `execute` on the workflow, a change gets 403.
   3. With `view`, a read gives the settings.
 
-### The installation settings
+### The admin settings
 
-- **WFS-07** Given a new installation, when an installation admin reads the settings, then the 4 settings must have their defaults.
-  1. `runs.time-zone` is `null`.
-- **WFS-08** Given a zone name, when an installation admin sets `runs.time-zone`, then a read must give that zone name.
+- **WFS-07** Given a new installation, when an admin reads the settings, then the 4 settings must have their defaults.
+  1. `workflows.time-zone` is `null`.
+- **WFS-08** Given a zone name, when a tenant admin sets `workflows.time-zone`, then a read must give that zone name.
   1. An offset gets 400.
   2. `null` removes the zone name.
-  3. A `runs.max-duration-hours` of 1000 gets 200, and 0 gets 400.
+  3. For an installation admin, a `runs.max-duration-hours` of 1000 gets 200, and 0 gets 400.
 
 ## Out of scope
 - The effect of a setting on a run. The specs of the schedules, the webhooks, the execution engine and the run log give it.
@@ -135,9 +156,8 @@ Decisions 7, 13, 15, 19, 20, 22, 23, 24, 40, 41, 43, 51, 61, 62, 65, 66, 70, 72,
 
 A new decision is necessary for these questions. The architect agent drafts it:
 
-1. The settings of a workflow outside the draft, and the installation settings that limit them.
+1. The settings of a workflow outside the draft, the admin limits, and the applied settings in a read.
 2. A change of only the settings without `execute` on a connector. This changes a clause of decision 70.
 
 ## Open questions
-1. Must a read also show what applies without a choice, for example the time zone of the installation? An OpenCelium user without the role `ADMIN` cannot read the installation settings. Assumption until the answer comes: a read gives only the choices (assumption).
-2. Is `runs.time-zone` a setting of the installation or of each tenant? In the cloud mode, no OpenCelium user can change an installation setting. Assumption until the answer comes: a setting of the installation (assumption).
+None.
