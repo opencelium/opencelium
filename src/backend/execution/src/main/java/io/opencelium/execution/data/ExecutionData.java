@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.ocel.ValueAnswer;
@@ -69,6 +70,57 @@ public final class ExecutionData {
 	}
 
 	/**
+	 * @param evaluations evaluates the path of each reference
+	 * @param limits      the limits of an evaluation for this run, from the start of the run
+	 * @param order       the order of the workflow, which gives the LOOPs around each node
+	 * @param references  the references of each node, also in its expressions, by the alias of the node; a node that is
+	 *                    not in the map has no reference
+	 */
+	public ExecutionData(EvaluationThreads evaluations, PathLimits limits, List<OrderEntry> order,
+			Map<String, List<WorkflowReference>> references) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * Starts a LOOP with its list, before its first round. It also ends the reads of the LOOP node, which reads the list.
+	 *
+	 * @param loop   the alias of the LOOP
+	 * @param rounds the number of the current round of each LOOP around this LOOP, from the outer LOOP to the inner LOOP;
+	 *               empty when no LOOP is around it. The first round of a LOOP is 0.
+	 * @param items  the element of each round, which is a JSON value as {@link Value} describes it; empty for a LOOP with
+	 *               0 rounds
+	 * @throws IllegalStateException when the reads of the LOOP node have ended in these rounds: the engine wrote the
+	 *                               start 2 times. The first list stays.
+	 */
+	public void loopStarted(String loop, List<Integer> rounds, List<?> items) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * Ends the reads of each node in 1 round of a LOOP, and deletes the element of the round. Only the values for a node
+	 * after the LOOP stay.
+	 *
+	 * @param loop   the alias of the LOOP
+	 * @param rounds the number of the round of each LOOP from the outer LOOP to this LOOP; the last number is the round
+	 *               that ended
+	 * @throws IllegalStateException when the round has ended: the engine wrote its end 2 times
+	 */
+	public void roundEnded(String loop, List<Integer> rounds) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * Ends the reads of all nodes in a LOOP after its last round, also of the values from outside the LOOP.
+	 *
+	 * @param loop   the alias of the LOOP
+	 * @param rounds the number of the current round of each LOOP around this LOOP, from the outer LOOP to the inner LOOP
+	 * @throws IllegalStateException when the LOOP has ended in these rounds: the engine wrote its end 2 times
+	 */
+	public void loopEnded(String loop, List<Integer> rounds) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Ends the reads of a node that got a response, and keeps the values of the response that other nodes can still
 	 * read.
 	 *
@@ -92,6 +144,26 @@ public final class ExecutionData {
 	}
 
 	/**
+	 * Ends the reads of a node that got a response in its current rounds, and keeps the values of the response that other
+	 * nodes can still read.
+	 *
+	 * @param alias    the alias of the node
+	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner
+	 *                 LOOP; empty when no LOOP is around it
+	 * @param response the response that the node got
+	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
+	 *                                                    ended. The first result stays.
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
+	 *                                                    evaluates a path, because the node is cancelled. The thread
+	 *                                                    keeps its interrupt flag, the exception shows no value, and the
+	 *                                                    run keeps nothing of the response. The reads of the node have
+	 *                                                    ended.
+	 */
+	public void nodeEnded(String alias, List<Integer> rounds, ReceivedResponse response) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Ends the reads of a node that sent its request and got no response, for example at a time limit.
 	 *
 	 * @param alias the alias of the node
@@ -99,6 +171,20 @@ public final class ExecutionData {
 	 */
 	public void nodeEndedWithoutResponse(String alias) {
 		values.endReads(alias);
+	}
+
+	/**
+	 * Ends the reads of a node that sent its request in its current rounds and got no response, for example at a time
+	 * limit.
+	 *
+	 * @param alias  the alias of the node
+	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *               empty when no LOOP is around it
+	 * @throws IllegalStateException when the node has ended in these rounds, or when the round has ended. The first
+	 *                               result stays.
+	 */
+	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**
@@ -113,12 +199,36 @@ public final class ExecutionData {
 	}
 
 	/**
+	 * Ends the reads of a node that has no result in its current rounds: an IF node after its condition, or a node that
+	 * does not execute. The end of each other node also ends its reads. For a LOOP that does not execute, it also ends the
+	 * reads of each node in the LOOP, because these nodes have no round.
+	 *
+	 * @param alias  the alias of the node
+	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *               empty when no LOOP is around it
+	 * @throws IllegalStateException when the reads of the node have ended in these rounds, or when the round has ended
+	 */
+	public void readsEnded(String alias, List<Integer> rounds) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * @param reader the alias of the node with the references
 	 * @return the values that this node reads, until the end of its reads
 	 */
 	public RunValues viewOf(String reader) {
 		Objects.requireNonNull(reader, "reader");
 		return question -> answerOf(reader, question);
+	}
+
+	/**
+	 * @param reader the alias of the node with the references
+	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *               empty when no LOOP is around it
+	 * @return the values that this node reads in these rounds, until the end of its reads
+	 */
+	public RunValues viewOf(String reader, List<Integer> rounds) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

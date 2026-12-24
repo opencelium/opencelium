@@ -26,7 +26,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Run the example test; expect the element of round 1 for `{#loop_1.item.$.id}`. 2. Add `{#createCI_2[*].rs.body.$.id}`; expect 3 values, with `null` for the skipped round. 3. Use `[-1]`; expect the last value. 4. Use `[7]`; expect `no-round`. 5. Use `[*][*]` for the inner LOOP; expect a list of lists.
 - **Size:** approximately 300 lines
 - **Depends on:** task 2a
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): give the values of requests, start data and items
 - **Criteria:** EXD-02, EXD-03, EXD-06 (`no-part`, `no-variable`, `no-item`), EXD-08
