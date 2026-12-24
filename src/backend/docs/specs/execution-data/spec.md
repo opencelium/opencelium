@@ -7,7 +7,7 @@ As an OpenCelium user, I want each reference in a workflow to give the correct v
 A workflow holds references, for example `{#createCI_1.rs.body.$.id}` (workflows spec). The calculation of an expression asks 1 contract for each value (decision 68), and this feature answers it. Sections 3.3, 6.1, 6.3, 6.4, 6.5 and 6.7 of the architecture document apply.
 
 ## Scope
-The **execution data** holds the values of 1 run: the data from its start and the results of its nodes. The node that asks with a reference, or with a placeholder in an expression, is the **reader**. The engine asks for an `rs` or `rq` value only after its node ends.
+The **execution data** holds the values of 1 run: the data from its start, and the values that later nodes read from each result. The node that asks with a reference, or with a placeholder in an expression, is the **reader**.
 
 **The answer.** The answer is a value, the value `null`, **missing** with a reason, or an **error**. A value keeps its JSON type, and a number keeps each digit.
 
@@ -15,7 +15,7 @@ The **execution data** holds the values of 1 run: the data from its start and th
 |---|---|
 | `{#createCI_1.rs.status}`, `{#createCI_1.rs.header.$.Location}`, `{#createCI_1.rs.body.$.id}` | The status code as a number, a header as a text, a value of the response body |
 | `{#createCI_1.rq.body.$.Title}` | A part of the `request` of the node, with the value of each reference and expression |
-| `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the current round. The first round is 0 (assumption). |
+| `{#loop_1.item.$.id}`, `{#loop_1.index}` | The element and the number of the current round. The first round is 0. |
 | `{#createCI_1[*].rs.body.$.id}` | A list with 1 value for each round |
 | `{#webhook.body.$.id}` | A value of the start data: `query`, `header` or `body` |
 | `{#global.limit}` | The value at the start of the run |
@@ -36,7 +36,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 
 - In a LOOP, a reader gets the values of its own round.
 - `[*]` gives the values in the order of the rounds. A round with a missing value gives `null`. A LOOP with 0 rounds gives an empty list.
-- `[*][*]` gives 1 list for each outer round (assumption).
+- `[*][*]` gives 1 list for each outer round.
 - `[0]`, `[-1]` and `[{#loop_2.index}]` give the value of 1 round. `[-1]` is the last round of the LOOP, also when that round has no value.
 
 **The reasons of a missing value.**
@@ -61,24 +61,24 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 | Setting key | Limit | Default | Valid value |
 |---|---|---|---|
 | `runs.max-response-size-mb` | A body that a path reads | `20` | 1 to 100 |
-| `runs.max-path-seconds` | Time of the evaluations of 1 answer | `5` | 1 to 60 (assumption) |
+| `runs.max-path-seconds` | Time of the evaluations of 1 answer or 1 kept value | `5` | 1 to 60 (assumption) |
 | `runs.max-path-memory-mb` | Memory for the evaluation of 1 path | `1000` | 128 to 10000 (assumption) |
 
-- A body has 1,000 levels or less, and each number in it has 1,000 digits or less (assumption).
+- A body has 1,000 levels or less, and each number in it has 1,000 digits or less.
 - The limits of a filter in the connectors-test spec apply.
 - All evaluations at the same time, also of connector tests, use half of the application memory or less. An evaluation of a run waits for free memory, and the wait does not count as its time. Above that half, or without a memory measure, it gives `above-limit`.
 
-**The connector items.** Only an `operation` node can read the config of a connector, and only of its own connector. Each other node type gets `no-item`. An item that is not public, an unknown item and a value in the secret storage give the same answer.
+**The connector items.** Only an `operation` node can read the config of a connector, and only of its own connector. An item that is not public, an unknown item and a value in the secret storage give `no-item`.
 
 **The secrets.**
 
-- Each answer from a secret global variable has the secret mark, with each path (decision 68). The run log can thus mask the value.
+- Each answer from a secret global variable has the secret mark, with each path (decision 68).
 - The execution data keeps no plaintext of a value with the secret mark, and no part of a request that got such an answer.
 - In `rq`, a placeholder outside an expression stays a placeholder (decision 62). A credential that a response shows has no secret mark (decisions 62, 64).
 - An answer is only data. A text in it, for example `{token}`, is never a placeholder or a reference.
 - No application log line, no reason and no error message holds a value of the execution data.
 
-**The life of the execution data.** The execution data is in memory (assumption), only for 1 run and not after it. A result does not change after its node ends. The monolith and a worker give the same answers.
+**The life of the execution data.** The execution data is in memory, only during 1 run. Of a result, it keeps only the values that later nodes read, until no node can read them again. A full body stays only for a reference to it, or for a path with the number of a round. A kept value does not change. The monolith and a worker give the same answers.
 
 ## Acceptance criteria
 
@@ -86,7 +86,8 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 
 - **EXD-01** Given a JSON response, when a later node reads `{#createCI_1.rs.body.$.id}`, then the answer must be the value at that place.
   1. The value keeps its JSON type and each digit.
-  2. A path with a wildcard gives a list, also with 0 values.
+  2. A wildcard gives a list, also with 0 values.
+  3. Only that value stays, until its last read.
 - **EXD-02** Given the request of a node, when a later node reads `{#createCI_1.rq.body.$.Title}`, then the answer must be that value.
   1. A placeholder outside an expression stays a placeholder.
 - **EXD-03** Given a changed global variable, when a node reads it, then the answer must be its value at the start.
@@ -108,7 +109,8 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - **EXD-07** Given a path above a limit, when a node reads it, then the answer must be an error.
   1. The answers of the other runs continue.
   2. The error names the limit.
-  3. A changed setting applies only to a new run.
+  3. Changed settings apply only to new runs.
+  4. Until that read, the error has no effect.
 
 ### The protection
 
@@ -138,4 +140,4 @@ The feature closes a part of 3 open decisions:
 - "The size limit of a response body at an execution": the limit is a runtime setting.
 
 ## Open questions
-1. Must a path read an XML response in the first version of OpenCelium? Yes, with its own feature (assumption).
+None.
