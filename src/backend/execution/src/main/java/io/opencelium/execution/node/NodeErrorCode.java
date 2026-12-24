@@ -1,5 +1,7 @@
 package io.opencelium.execution.node;
 
+import io.opencelium.execution.request.RequestOutcome;
+
 /** The code of an error of a node. An error has the code in lower case with hyphens, for example {@code status-code}. */
 public enum NodeErrorCode {
 
@@ -43,6 +45,20 @@ public enum NodeErrorCode {
 	NO_ADDRESS,
 
 	/** The URL has an address that the connector does not accept. */
-	NEW_ADDRESS
+	NEW_ADDRESS;
+
+	/** @return the code of a failed request with this reason */
+	static NodeErrorCode of(RequestOutcome.Reason reason) {
+		return switch (reason) {
+			case PROXY -> PROXY;
+			case NO_CONNECTION -> NO_CONNECTION;
+			case TLS -> TLS;
+			case STATUS_CODE -> STATUS_CODE;
+			case TIMEOUT -> TIMEOUT;
+			case TOO_LARGE -> TOO_LARGE;
+			case ERROR_CONDITION -> ERROR_CONDITION;
+			case NO_VALUE -> NO_VALUE;
+		};
+	}
 
 }

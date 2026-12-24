@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import io.opencelium.common.invoker.ConfigItem;
@@ -87,7 +87,7 @@ public record RequestAddress(String scheme, String host, int port) {
 		Objects.requireNonNull(url, "url");
 		Objects.requireNonNull(config, "config");
 		Objects.requireNonNull(texts, "texts");
-		return addressOf(url, new Replacement(publicItemsOf(config), texts));
+		return addressOf(url, new Replacement(config, texts));
 	}
 
 	/**
@@ -106,7 +106,7 @@ public record RequestAddress(String scheme, String host, int port) {
 		Objects.requireNonNull(urls, "urls");
 		Objects.requireNonNull(config, "config");
 		Objects.requireNonNull(texts, "texts");
-		Replacement replacement = new Replacement(publicItemsOf(config), texts);
+		Replacement replacement = new Replacement(config, texts);
 		Set<RequestAddress> addresses = new LinkedHashSet<>();
 		for (String url : urls) {
 			if (replacement.isAboveTheLimit()) {
@@ -120,13 +120,6 @@ public record RequestAddress(String scheme, String host, int port) {
 	/** @return the address as {@code scheme://host:port}, with the port also when it is the default port */
 	public String text() {
 		return scheme + "://" + host + ":" + port;
-	}
-
-	private static Set<String> publicItemsOf(List<ConfigItem> config) {
-		return config.stream()
-			.filter(item -> PUBLIC.equals(item.access()))
-			.map(ConfigItem::name)
-			.collect(Collectors.toSet());
 	}
 
 	/** The address of 1 URL, whose placeholders the replacement replaces and counts. */
@@ -179,7 +172,7 @@ public record RequestAddress(String scheme, String host, int port) {
 	 * above the limit, so a later URL cannot use the count again. The stand-in does not count: it is never longer than
 	 * the placeholder that it replaces, so it makes the URL no longer.
 	 */
-	private static final class Replacement implements Function<String, String> {
+	static final class Replacement implements UnaryOperator<String> {
 
 		private final Set<String> publicItems;
 
@@ -188,8 +181,15 @@ public record RequestAddress(String scheme, String host, int port) {
 		/** The characters of the texts of the public items that the replacement gave until now. */
 		private long characters;
 
-		Replacement(Set<String> publicItems, Map<String, String> texts) {
-			this.publicItems = publicItems;
+		/**
+		 * @param config the items of the config of the invoker; only the access of each item counts
+		 * @param texts  the text of each public item of the connector, by item name
+		 */
+		Replacement(List<ConfigItem> config, Map<String, String> texts) {
+			this.publicItems = config.stream()
+				.filter(item -> PUBLIC.equals(item.access()))
+				.map(ConfigItem::name)
+				.collect(Collectors.toSet());
 			this.texts = texts;
 		}
 

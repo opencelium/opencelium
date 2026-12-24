@@ -8,6 +8,8 @@ package io.opencelium.execution.node;
  */
 record NodeField(String pointer, String name) {
 
+	static final NodeField CONNECTOR = new NodeField("/connector", "connector");
+
 	static final NodeField METHOD = new NodeField("/method", "method");
 
 	static final NodeField URL = new NodeField("/url", "URL");

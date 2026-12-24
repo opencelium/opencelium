@@ -1,13 +1,21 @@
 package io.opencelium.execution.node;
 
 import java.util.List;
+import java.util.concurrent.CancellationException;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.common.connector.KeptValues;
+import io.opencelium.execution.authentication.AuthenticationRun;
+import io.opencelium.execution.authentication.ConnectorParts;
+import io.opencelium.execution.authentication.LastRequest;
+import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
+import io.opencelium.execution.authentication.RunEnd;
+import io.opencelium.execution.authentication.SentRequest;
+import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.FullOutcome;
 import io.opencelium.execution.request.RequestClient;
-import io.opencelium.execution.request.RequestOutcome;
 
 /**
  * The action of a node that sends a request. The engine prepares each node 1 time for a run, and it sends the prepared
@@ -16,11 +24,21 @@ import io.opencelium.execution.request.RequestOutcome;
 @Component
 public final class NodeAction {
 
+	private final AuthenticationRun run;
+
 	private final RequestClient client;
 
-	/** @param client sends each request of a node */
-	public NodeAction(RequestClient client) {
+	private final EvaluationThreads evaluations;
+
+	/**
+	 * @param run         sends the authentication steps that an {@code operation} node needs
+	 * @param client      sends the request of a node
+	 * @param evaluations evaluate the error conditions of an operation of an invoker
+	 */
+	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations) {
+		this.run = run;
 		this.client = client;
+		this.evaluations = evaluations;
 	}
 
 	/**
@@ -44,7 +62,9 @@ public final class NodeAction {
 	 * letters.</li>
 	 * <li>{@code url}: a URL without an address, and a URL with a username or a password. For an {@code operation} node,
 	 * also an address that the connector does not accept. The public values alone give this address, so a protected or a
-	 * private item in the scheme, the host or the port gives no address.</li>
+	 * private item in the scheme, the host or the port gives no address. A URL whose encoded path and query have more than
+	 * {@value io.opencelium.execution.request.RequestLimits#MAX_CHARACTERS} characters is an error too, and the action
+	 * examines no field after it.</li>
 	 * <li>{@code contentType}: a character that a header cannot have, when the field goes out as a header.</li>
 	 * <li>A path parameter: an empty text, {@code .}, {@code ..}, {@code null}, a list and an object.</li>
 	 * <li>A query parameter and a field of a form: an object, and a list with an object or a list in it.</li>
@@ -116,12 +136,17 @@ public final class NodeAction {
 	 * @param secrets gives the protected values of the connector of an {@code operation} node, and the proxy of each
 	 *                request
 	 * @return the response, the reason of the failed request, or the errors that the action found before the first request
+	 * @throws CancellationException when the thread is interrupted, or the evaluations are closed, while the error
+	 *                               conditions of an {@code operation} node read the response. The request of the node
+	 *                               already went out and can have an effect in the external system, so the caller must
+	 *                               not treat the node as not sent.
 	 * @throws IllegalStateException when the external system answers with a status code that is no status code of HTTP,
 	 *                               for example {@code 000}; the message shows no value
 	 */
 	public NodeResult send(PreparedNode node, List<Integer> round, NodeSecrets secrets) {
 		return switch (node) {
 			case PreparedRequestNode requestNode -> sendRequestNode(requestNode, round, secrets);
+			case PreparedOperationNode operationNode -> sendOperationNode(operationNode, round, secrets);
 		};
 	}
 
@@ -133,20 +158,46 @@ public final class NodeAction {
 		String message = RequestMessages.ofRequestNode(node.alias(), outcome.reason(), outcome.statusCode(),
 				(int) node.limits().timeout().toSeconds());
 		return new NodeResult.FailedRequest(node.alias(), round, node.path(), null, outcome.statusCode(),
-				codeOf(outcome.reason()), message, outcome.response());
+				NodeErrorCode.of(outcome.reason()), message, outcome.response());
 	}
 
-	private static NodeErrorCode codeOf(RequestOutcome.Reason reason) {
-		return switch (reason) {
-			case PROXY -> NodeErrorCode.PROXY;
-			case NO_CONNECTION -> NodeErrorCode.NO_CONNECTION;
-			case TLS -> NodeErrorCode.TLS;
-			case STATUS_CODE -> NodeErrorCode.STATUS_CODE;
-			case TIMEOUT -> NodeErrorCode.TIMEOUT;
-			case TOO_LARGE -> NodeErrorCode.TOO_LARGE;
-			case ERROR_CONDITION, NO_VALUE ->
-				throw new IllegalStateException("A request node has no error condition and no value path.");
+	private NodeResult sendOperationNode(PreparedOperationNode node, List<Integer> round, NodeSecrets secrets) {
+		NodeConnector connector = node.connector();
+		ConnectorParts parts = new ConnectorParts(connector.publicValues(), connector.acceptedAddresses(),
+				secrets::protectedValues, connector.limits(), secrets::proxy);
+		LastRequest<NodeResult> last = new OperationNodeRequest(node, round, parts, client, evaluations);
+		return switch (run.run(last, connector.authentication(), connector.config(), parts, KeptValues.none())) {
+			case RunEnd.Last<NodeResult>(IncorrectNode incorrect, boolean afterAnotherOne) ->
+				notSent(node, round, null, incorrect, afterAnotherOne);
+			case RunEnd.Last<NodeResult>(NodeResult result, _) -> result;
+			case RunEnd.FailedStep<NodeResult>(SentRequest step) ->
+				new NodeResult.FailedRequest(node.alias(), round, node.path(), step.stepId(), step.statusCode(),
+						NodeErrorCode.of(step.reason()),
+						RequestMessages.of(step, (int) connector.limits().timeout().toSeconds()), null);
+			case RunEnd.Refused<NodeResult>(String stepId, Refusal reason, boolean afterAnotherOne) -> {
+				// Always a step: the address of the node itself is an accepted one since the preparation.
+				NodeErrors errors = new NodeErrors(node.alias(), node.path());
+				errors.stepThatCannotGoOut(stepId, reason);
+				yield notSent(node, round, stepId, new IncorrectNode(errors.list()), afterAnotherOne);
+			}
 		};
+	}
+
+	/**
+	 * The result for a request that did not go out. The node itself is incorrect only when no other request went out,
+	 * because a request can have an effect in the external system. After a request, the first error is the reason of the
+	 * failed request.
+	 *
+	 * @param stepId the ID of the authentication step that did not go out; {@code null} for the request of the node
+	 */
+	private static NodeResult notSent(PreparedOperationNode node, List<Integer> round, String stepId,
+			IncorrectNode incorrect, boolean afterAnotherOne) {
+		if (!afterAnotherOne) {
+			return incorrect;
+		}
+		NodeError first = incorrect.errors().getFirst();
+		return new NodeResult.FailedRequest(node.alias(), round, node.path(), stepId, null, first.code(),
+				first.message(), null);
 	}
 
 }

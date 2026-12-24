@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongConsumer;
+import java.util.function.UnaryOperator;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
@@ -83,8 +84,21 @@ public final class RunJson {
 	 * @return the compact JSON text of the value; empty when the value has more than {@value #MAX_VALUE_DEPTH} levels
 	 */
 	public static Optional<String> textOf(Object value) {
+		return textOf(value, UnaryOperator.identity());
+	}
+
+	/**
+	 * Writes a value of the workflow itself as {@link #textOf(Object)} does, with other texts in it. The name of a member
+	 * stays.
+	 *
+	 * @param value the JSON value, as {@link PathValue.Found} describes it
+	 * @param texts gives the text that goes into the JSON text for each text of the value, at each level. It limits the
+	 *              characters of its texts itself, and each exception of it goes to the caller.
+	 * @return the compact JSON text; empty when the value has more than {@value #MAX_VALUE_DEPTH} levels
+	 */
+	public static Optional<String> textOf(Object value, UnaryOperator<String> texts) {
 		StringWriter text = new StringWriter();
-		return isWritten(value, text) ? Optional.of(text.toString()) : Optional.empty();
+		return isWritten(value, texts, text) ? Optional.of(text.toString()) : Optional.empty();
 	}
 
 	/**
@@ -110,13 +124,13 @@ public final class RunJson {
 	 */
 	static Optional<String> textOf(Object value, long maxCharacters, EvaluationGuard guard) {
 		GuardedText text = new GuardedText(maxCharacters, guard);
-		return isWritten(value, text) ? Optional.of(text.complete()) : Optional.empty();
+		return isWritten(value, UnaryOperator.identity(), text) ? Optional.of(text.complete()) : Optional.empty();
 	}
 
 	/** @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete */
-	private static boolean isWritten(Object value, Writer text) {
+	private static boolean isWritten(Object value, UnaryOperator<String> texts, Writer text) {
 		try (JsonGenerator generator = VALUES.createGenerator(text)) {
-			write(value, generator);
+			write(value, texts, generator);
 		}
 		catch (StreamConstraintsException tooDeep) {
 			// The writer has no other limit than the one of the levels.
@@ -162,25 +176,25 @@ public final class RunJson {
 	}
 
 	/** The method calls itself for each level, and the writer stops it at the limit of the levels. */
-	private static void write(Object value, JsonGenerator text) throws IOException {
+	private static void write(Object value, UnaryOperator<String> texts, JsonGenerator text) throws IOException {
 		switch (value) {
 			case null -> text.writeNull();
 			case Map<?, ?> object -> {
 				text.writeStartObject();
 				for (Map.Entry<?, ?> member : object.entrySet()) {
 					text.writeFieldName((String) member.getKey());
-					write(member.getValue(), text);
+					write(member.getValue(), texts, text);
 				}
 				text.writeEndObject();
 			}
 			case List<?> array -> {
 				text.writeStartArray();
 				for (Object element : array) {
-					write(element, text);
+					write(element, texts, text);
 				}
 				text.writeEndArray();
 			}
-			case String string -> text.writeString(string);
+			case String string -> text.writeString(texts.apply(string));
 			case Boolean truth -> text.writeBoolean(truth);
 			case BigDecimal number -> text.writeNumber(textOf(number));
 			case Number number -> text.writeNumber(number.toString());

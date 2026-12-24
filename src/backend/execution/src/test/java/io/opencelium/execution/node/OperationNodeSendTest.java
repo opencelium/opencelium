@@ -161,6 +161,15 @@ class OperationNodeSendTest {
 						"contentType": "text/plain", "request": { "body": "a {token}" }"""));
 	}
 
+	/** A value that is read 1 time for 2 requests stays in the memory while the external system answers the first one. */
+	@Test
+	void sendReadsTheProtectedValuesForEachRequestWhenTheNodeNeedsAnAuthenticationStep() {
+		assertInstanceOf(NodeResult.Done.class, execute(withHeader("{token}"), aConnector()));
+
+		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
+		assertEquals(2, secrets.protectedReads(), "the reads of the protected values");
+	}
+
 	/**
 	 * A name of a query parameter and of a body field, an escaped placeholder, and the value of a header that the HTTP
 	 * client writes itself name no item.
@@ -540,6 +549,16 @@ class OperationNodeSendTest {
 				() -> assertNull(failed.statusCode(), "the status code"),
 				() -> assertNull(failed.response(), "the response"),
 				() -> assertEquals(List.of("POST /login"), requestsAtTheExternalSystem()));
+	}
+
+	/** The value has 1,500,000 characters of 3 bytes, so the encoded URL is above 10,485,760 characters. */
+	@Test
+	void sendGivesIncorrectValueAtTheUrlWhenOnlyTheEncodedValueGoesAboveTheLimit() {
+		NodeResult result = execute(operationOf(systemUrl() + "/private?part={part}"),
+				aConnector().withPublicItem("part", "\u20ac".repeat(1_500_000)));
+
+		assertEquals(List.of(NODE + "/url INCORRECT_VALUE"), placesOf(assertInstanceOf(IncorrectNode.class, result)));
+		assertEquals(List.of(), requestsAtTheExternalSystem());
 	}
 
 	/**

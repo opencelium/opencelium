@@ -25,6 +25,8 @@ public final class RequestMessages {
 
 	private static final String EXAMINE_THE_REQUEST = "Examine the request in the invoker.";
 
+	private static final String EXAMINE_THE_REQUEST_OF_THE_NODE = "Examine the request in the workflow.";
+
 	private static final String EXAMINE_THE_NETWORK = "Examine the host name and the network.";
 
 	private static final String ITS_HOST = "its host";
@@ -54,7 +56,7 @@ public final class RequestMessages {
 			return null;
 		}
 		return cut(causeOf(request.reason(), nameOf(request), request.statusCode(), request.facts(), timeoutSeconds)
-				+ " " + adviceOf(request.reason(), request.facts()));
+				+ " " + adviceOf(request.reason(), examineItems(request.facts()), EXAMINE_THE_REQUEST));
 	}
 
 	/**
@@ -72,7 +74,7 @@ public final class RequestMessages {
 	public static String ofRequestNode(String alias, RequestOutcome.Reason reason, Integer statusCode,
 			int timeoutSeconds) {
 		String advice = switch (reason) {
-			case STATUS_CODE, TOO_LARGE -> "Examine the request in the workflow.";
+			case STATUS_CODE, TOO_LARGE -> EXAMINE_THE_REQUEST_OF_THE_NODE;
 			case NO_CONNECTION -> EXAMINE_THE_NETWORK;
 			case TLS -> "Examine the TLS certificate of the host.";
 			case TIMEOUT -> "Examine the host.";
@@ -80,11 +82,47 @@ public final class RequestMessages {
 			case ERROR_CONDITION, NO_VALUE ->
 				throw new IllegalArgumentException("A request node has no error condition and no value path.");
 		};
-		return cut(causeOf(reason, "of the node " + alias, statusCode, RequestFacts.NONE, timeoutSeconds) + " " + advice);
+		return cut(causeOf(reason, ofTheNode(alias), statusCode, RequestFacts.NONE, timeoutSeconds) + " " + advice);
 	}
 
 	/**
-	 * What occurred. The sentence is the same for a connector and for a {@code request} node.
+	 * The message for the request of an {@code operation} node. It names only the alias of the node, the status code, the
+	 * time limit, the items and the paths. It never names the host, because a value of the workflow can give the host.
+	 *
+	 * @param alias          the alias of the node
+	 * @param reason         the reason of the failed request
+	 * @param statusCode     the status code of the response; {@code null} when the status line did not come
+	 * @param items          the name of each public and protected item that the request needs, in the order of first use
+	 * @param paths          the path of each error condition for the status code, for the reason {@code ERROR_CONDITION}
+	 * @param timeoutSeconds the time limit of the connector in seconds
+	 * @return the message of the reason
+	 */
+	public static String ofOperationNode(String alias, RequestOutcome.Reason reason, Integer statusCode,
+			List<String> items, List<String> paths, int timeoutSeconds) {
+		RequestFacts facts = new RequestFacts(null, items, paths);
+		String examineItems = items.isEmpty() ? EXAMINE_THE_REQUEST_OF_THE_NODE
+				: "Examine the request in the workflow and the values of " + joined(items, "and") + ".";
+		return cut(causeOf(reason, ofTheNode(alias), statusCode, facts, timeoutSeconds) + " "
+				+ adviceOf(reason, examineItems, EXAMINE_THE_REQUEST_OF_THE_NODE));
+	}
+
+	/**
+	 * The message for an {@code operation} node whose error conditions cannot read the response in the limits of the run.
+	 *
+	 * @param alias the alias of the node
+	 */
+	public static String ofUnreadableResponse(String alias) {
+		return cut("The error conditions cannot read the response to the request " + ofTheNode(alias)
+				+ ", because it is above a limit. Examine the request in the workflow and the error conditions in the"
+				+ " invoker.");
+	}
+
+	private static String ofTheNode(String alias) {
+		return "of the node " + alias;
+	}
+
+	/**
+	 * What occurred. The sentence is the same for a connector test, a {@code request} node and an {@code operation} node.
 	 *
 	 * @param name the name of the request, as the sentence has it after "the request"
 	 */
@@ -103,14 +141,19 @@ public final class RequestMessages {
 		};
 	}
 
-	/** What the OpenCelium user can examine for a request of a connector. */
-	private static String adviceOf(RequestOutcome.Reason reason, RequestFacts facts) {
+	/**
+	 * What the OpenCelium user can examine for a request of a connector.
+	 *
+	 * @param examineItems   the advice for a reason that a value of an item can cause
+	 * @param examineRequest the advice for a response that is too large
+	 */
+	private static String adviceOf(RequestOutcome.Reason reason, String examineItems, String examineRequest) {
 		return switch (reason) {
-			case STATUS_CODE, ERROR_CONDITION, NO_VALUE -> examineItems(facts);
+			case STATUS_CODE, ERROR_CONDITION, NO_VALUE -> examineItems;
 			case NO_CONNECTION -> EXAMINE_THE_NETWORK;
 			case TLS -> "Examine the TLS certificate of the host and the TLS certificate check of the connector.";
 			case TIMEOUT -> "Examine the host and the time limit of the connector.";
-			case TOO_LARGE -> EXAMINE_THE_REQUEST;
+			case TOO_LARGE -> examineRequest;
 			case PROXY -> "Examine the proxy of the connector.";
 		};
 	}

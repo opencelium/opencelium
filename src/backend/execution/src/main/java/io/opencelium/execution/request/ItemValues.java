@@ -27,8 +27,8 @@ import io.opencelium.common.invoker.PlaceholderText;
  * <p>
  * A small invoker could otherwise make a value of gigabytes, for example with items that each name the next item 2
  * times, or overflow the stack with a long sequence of items that each name the next one. So the class limits 2
- * things, and a request above a limit gives an {@link IllegalArgumentException} whose message holds no part of a value
- * or of a text:
+ * things, and a value above a limit gives an {@link ItemLimitException} whose message holds no part of a value or of a
+ * text:
  * <ul>
  * <li>A sequence of computed items, in which each item names the next item through a placeholder, has
  * {@value #MAX_SEQUENCE_LENGTH} computed items or less. The class counts the items on the way down, so it refuses a
@@ -44,11 +44,13 @@ import io.opencelium.common.invoker.PlaceholderText;
  * address comparison before the build, which uses the public values alone and counts them itself against the same
  * limit ({@link RequestAddress#of}), are outside the count.</li>
  * </ul>
+ * After an exception, the object can still give the value of another item. The characters stay counted, so above the limit
+ * of the characters each later value that is not empty gives the exception again.
  */
-final class ItemValues {
+public final class ItemValues {
 
 	/** The most computed items in a sequence in which each item names the next one through a placeholder. */
-	static final int MAX_SEQUENCE_LENGTH = 100;
+	public static final int MAX_SEQUENCE_LENGTH = 100;
 
 	private static final String PUBLIC = "public";
 
@@ -87,7 +89,7 @@ final class ItemValues {
 	 *                        lacks takes its text from here
 	 * @param stepValues      the value of each step item, by item name; a step item that it lacks has an empty text
 	 */
-	ItemValues(List<ConfigItem> config, Map<String, String> publicValues, Map<String, String> protectedValues,
+	public ItemValues(List<ConfigItem> config, Map<String, String> publicValues, Map<String, String> protectedValues,
 			Map<String, String> stepValues) {
 		config.forEach(item -> items.putIfAbsent(item.name(), item));
 		this.publicValues = publicValues;
@@ -98,12 +100,13 @@ final class ItemValues {
 	/**
 	 * @param name the item name of a placeholder
 	 * @return the value of the item; an empty text when the item has none
-	 * @throws IllegalArgumentException when a sequence of computed items is longer than the limit, when the characters
-	 *                                  that the class counts are above the limit, when the text of a computed item has
-	 *                                  an incorrect placeholder, or when its {@code encode} is not {@code base64}; the
-	 *                                  message holds no part of a value or of a text
+	 * @throws ItemLimitException       when a sequence of computed items is longer than the limit, and when the characters
+	 *                                  that the class counts are above the limit
+	 * @throws IllegalArgumentException when the text of a computed item has an incorrect placeholder, or when its
+	 *                                  {@code encode} is not {@code base64}; the message holds no part of a value or of a
+	 *                                  text
 	 */
-	String valueOf(String name) {
+	public String valueOf(String name) {
 		return counted(textOf(name));
 	}
 
@@ -113,13 +116,12 @@ final class ItemValues {
 	 *
 	 * @param text the text; it is not changed
 	 * @return the same text
-	 * @throws IllegalArgumentException when the characters that the class counted, with this text, are above the limit;
-	 *                                  the message holds no part of the text
+	 * @throws ItemLimitException when the characters that the class counted, with this text, are above the limit
 	 */
 	String counted(String text) {
 		characters += text.length();
 		if (characters > RequestLimits.MAX_CHARACTERS) {
-			throw tooManyCharacters();
+			throw new ItemLimitException(ItemLimitException.Limit.CHARACTERS);
 		}
 		return text;
 	}
@@ -142,7 +144,7 @@ final class ItemValues {
 			made.put(item.name(), known);
 		}
 		if (depth + known.sequence() > MAX_SEQUENCE_LENGTH) {
-			throw sequenceTooLong();
+			throw new ItemLimitException(ItemLimitException.Limit.SEQUENCE);
 		}
 		sequenceBelow = Math.max(sequenceBelow, known.sequence());
 		return known.value();
@@ -161,21 +163,24 @@ final class ItemValues {
 			return new MadeValue(stepValues.getOrDefault(item.name(), ""), 0);
 		}
 		if (depth == MAX_SEQUENCE_LENGTH) {
-			throw sequenceTooLong();
+			throw new ItemLimitException(ItemLimitException.Limit.SEQUENCE);
 		}
 		int sequenceOfTheCaller = sequenceBelow;
 		sequenceBelow = 0;
 		depth++;
-		String replaced = PlaceholderText.replacePlaceholders(text, this::valueOf);
-		depth--;
-		// The placeholder that named the item counts its value next, and the encoded form is never shorter than the
-		// text, so a text above the limit is refused here, before the encoding makes a second copy of it.
-		if (characters + replaced.length() > RequestLimits.MAX_CHARACTERS) {
-			throw tooManyCharacters();
+		try {
+			String replaced = PlaceholderText.replacePlaceholders(text, this::valueOf);
+			// The placeholder that named the item counts its value next, and the encoded form is never shorter than the
+			// text, so a text above the limit is refused here, before the encoding makes a second copy of it.
+			if (characters + replaced.length() > RequestLimits.MAX_CHARACTERS) {
+				throw new ItemLimitException(ItemLimitException.Limit.CHARACTERS);
+			}
+			return new MadeValue(encoded(replaced, item.encode()), sequenceBelow + 1);
 		}
-		MadeValue madeValue = new MadeValue(encoded(replaced, item.encode()), sequenceBelow + 1);
-		sequenceBelow = sequenceOfTheCaller;
-		return madeValue;
+		finally {
+			depth--;
+			sequenceBelow = sequenceOfTheCaller;
+		}
 	}
 
 	/** The text as it is without an {@code encode}, else its encoding; the invoker format has only {@code base64}. */
@@ -187,19 +192,6 @@ final class ItemValues {
 			throw new IllegalArgumentException("An item has an encoding that the invoker format does not have.");
 		}
 		return Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
-	}
-
-	/** The message names no part of a value. */
-	private static IllegalArgumentException tooManyCharacters() {
-		return new IllegalArgumentException(
-				"The values of a request have more than " + RequestLimits.MAX_CHARACTERS + " characters.");
-	}
-
-	/** The message names no item and no part of a value. */
-	private static IllegalArgumentException sequenceTooLong() {
-		return new IllegalArgumentException(
-				"A sequence of computed items, in which each item names the next one, has more than "
-						+ MAX_SEQUENCE_LENGTH + " items.");
 	}
 
 	/**

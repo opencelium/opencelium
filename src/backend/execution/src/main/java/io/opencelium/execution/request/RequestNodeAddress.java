@@ -49,7 +49,16 @@ public final class RequestNodeAddress {
 		if (endOfHost < 0) {
 			return Optional.empty();
 		}
-		String beforeThePath = PlaceholderText.withoutEscapes(withoutValues.substring(0, endOfHost));
+		return ofPlainText(PlaceholderText.withoutEscapes(withoutValues.substring(0, endOfHost)));
+	}
+
+	/**
+	 * @param beforeThePath the URL up to the end of the host and the port. Each character stands for itself, but
+	 *                      {@link RequestAddress#HIDDEN_VALUE} stands for a value that must not take part in the address.
+	 * @return the address; empty when a character is not permitted there or a hidden value is in the scheme, the host or
+	 *         the port
+	 */
+	static Optional<RequestAddress> ofPlainText(String beforeThePath) {
 		// The Java reader of a URL permits a character outside ASCII in the user information. Another reader can change it
 		// into an ASCII character, for example a wide slash into the slash that ends the host.
 		return StandardCharsets.US_ASCII.newEncoder().canEncode(beforeThePath)

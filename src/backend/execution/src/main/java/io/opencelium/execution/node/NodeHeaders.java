@@ -1,5 +1,6 @@
 package io.opencelium.execution.node;
 
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -35,12 +36,24 @@ final class NodeHeaders {
 		return mediaTypeName().isPresent();
 	}
 
+	/** @return {@code true} when only a send can give the value of the header {@code Content-Type} */
+	boolean haveAnOpenMediaType(NodeTexts texts) {
+		return mediaTypeName().map(values::get).filter(texts::areOpen).isPresent();
+	}
+
 	/**
-	 * @return the value of the header {@code Content-Type}; {@code null} without this header, and for a value that is no
-	 *         text, because it is no media type
+	 * @param texts gives the text of a header that is not open
+	 * @return the value of the header {@code Content-Type}; {@code null} without this header, for a value that is no text,
+	 *         because it is no media type, and for an item above a limit
 	 */
-	String mediaType() {
-		return mediaTypeName().map(values::get).orElse(null) instanceof String text ? text : null;
+	String mediaType(NodeTexts texts) {
+		return mediaTypeName().map(values::get).orElse(null) instanceof String text
+				? texts.ofTheReader(text).orElse(null) : null;
+	}
+
+	/** @return the JSON value of each header that the node sends */
+	Collection<Object> values() {
+		return values.values();
 	}
 
 	private Optional<String> mediaTypeName() {
@@ -49,14 +62,15 @@ final class NodeHeaders {
 
 	/**
 	 * @param unknownFormat {@code true} when the header {@code Content-Type} gives a format that a node cannot send
+	 * @param texts         gives the text of each header; of an open one, only the name counts
 	 * @param errors        gets 1 error for each incorrect header; for 2 headers with 1 name, the second one is incorrect
 	 * @param size          counts the name and the text of each correct header
 	 * @return the text of each correct header by name; a look-up of a name is not case-sensitive. The map is complete only
 	 *         without an error.
 	 */
-	Map<String, String> texts(boolean unknownFormat, NodeErrors errors, RequestSize size) {
+	Map<String, String> texts(boolean unknownFormat, NodeTexts texts, NodeErrors errors, RequestSize size) {
 		Optional<String> incorrectMediaType = unknownFormat ? mediaTypeName() : Optional.empty();
-		Map<String, String> texts = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 		for (Map.Entry<String, Object> header : values.entrySet()) {
 			if (errors.areComplete()) {
@@ -69,12 +83,15 @@ final class NodeHeaders {
 				errors.unknownFormat(field);
 				continue;
 			}
-			ValueText.of(header.getValue(), field, errors)
+			if (texts.areOpen(header.getValue())) {
+				continue;
+			}
+			texts.of(header.getValue(), field)
 				.filter(text -> isCorrect(field, name, text, repeated, errors))
 				.filter(text -> size.add(field, (long) name.length() + text.length()))
-				.ifPresent(text -> texts.put(name, text));
+				.ifPresent(text -> headers.put(name, text));
 		}
-		return texts;
+		return headers;
 	}
 
 	/** @return {@code false} when the header is incorrect; its field then has its error */

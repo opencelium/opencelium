@@ -24,14 +24,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Criteria:** WRQ-02 (fixed values), WRQ-04 (form, text, the media type, XML). **Status:** done
 
 ## Task 3: feat(execution): send the request of an operation node
-- **Criteria:** WRQ-03 (a placeholder), WRQ-05 (a fixed URL), WRQ-06 (the steps before the request), WRQ-09 (the error condition, no credential in a message or log line)
-- **Read:** plan: Interfaces and contracts (the input, the results, the request client, the paths of a response), Risks, decision 1; architecture: 3.3, decisions 49, 50, 52, 53, 62, 69, 76; the connectors-authentication spec
-- **Function:** An `operation` node sends the authentication steps of its connector and then its request, with the values, the limits and the proxy of the connector. An error condition of the invoker gives a failed request. The connector test keeps its behaviour.
-- **Tests:** OperationNodeSendTest, OperationNodeAddressTest, NodeErrorConditionTest (unit with real HTTP, `execution.node`); NodePreparationTest, NodeLogTest, NodeRequestExampleTest (unit, `execution.node`); AuthenticationRunTest (unit with real HTTP, `execution.authentication`)
-- **Hand test:** 1. Run the example test with `GET /private`; expect the login first, and then the request with its token. 2. Change the URL to another host; expect `new-address` and no request. 3. Add an error condition for the status code 200; expect `error-condition`. 4. Test a connector with authentication steps in the application; expect the same result as before.
-- **Size:** approximately 400 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** WRQ-03 (a placeholder), WRQ-05 (a fixed URL), WRQ-06 (the steps before the request), WRQ-09 (the error condition, no credential in a message or log line). **Status:** done
 
 ## Task 4: feat(execution): keep the authentication values for a run
 - **Criteria:** WRQ-06 (the kept value, the status code 401)

@@ -254,6 +254,25 @@ class NodeErrorTest {
 				node(ALIAS, postWith("\"request\": { \"query\": { \"max\": " + jsonOf(atTheLimit + "a") + " } }"))));
 	}
 
+	/**
+	 * The path and the query have {@code /search?text=} and the value, and the euro sign has 9 encoded characters. The
+	 * query parameter {@code last} is incorrect too, and it has no error, because the URL is above the limit.
+	 */
+	@Test
+	void prepareGivesIncorrectValueOnlyForTheUrlFrom1CharacterAboveTheLimitWhenTheEncodedUrlIsLong() {
+		String atTheLimit = "https://tickets.example.com/search?text=" + "a".repeat(10_485_760 - 13 - 9) + "\u20ac";
+		String node = """
+				{ "type": "request", "method": "GET", "url": "%s", "request": { "query": { "last": %s } } }""";
+
+		assertInstanceOf(PreparedNode.class, action.prepare(node(ALIAS, node.formatted(atTheLimit, "1"))));
+		NodePreparationResult result = action.prepare(node(ALIAS, node.formatted(atTheLimit + "a", "{}")));
+
+		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, result);
+		assertEquals("The URL of the node " + ALIAS + " is too long. The encoded URL with the values of its placeholders can"
+				+ " have 10485760 characters. Use a shorter URL or shorter values.",
+				assertInstanceOf(IncorrectNode.class, result).errors().getFirst().message());
+	}
+
 	@Test
 	void prepareGivesTheErrorOfTheUrlAndOfTheLimitWhenTheUrlIsIncorrectAndTheRequestIsTooLarge() {
 		NodeInput node = node(ALIAS, """

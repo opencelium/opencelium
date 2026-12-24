@@ -445,7 +445,7 @@ public final class RequestClient implements AutoCloseable {
 	 */
 	private <T> T execute(PreparedRequest request, RequestLimits limits, ProxyRoute proxy, ResponseReader<T> reader) {
 		long deadline = System.nanoTime() + limits.timeout().toNanos();
-		check(request);
+		RequestHeaders.check(request);
 		CloseableHttpClient httpClient = httpClientOf(limits, proxy);
 		ScheduledFuture<?> closeAtTheTimeLimit = null;
 		try {
@@ -568,24 +568,6 @@ public final class RequestClient implements AutoCloseable {
 		catch (GeneralSecurityException failure) {
 			throw new IllegalStateException("The TLS context without the certificate check does not start.", failure);
 		}
-	}
-
-	/**
-	 * Refuses a method that {@link RequestHeaders#isPermittedMethod} does not accept and a header that
-	 * {@link RequestHeaders#isCorrect} does not accept. The exception shows no method and names no header, because a header
-	 * value can be a credential.
-	 *
-	 * @throws IllegalStateException when the method is not permitted or a header is not valid
-	 */
-	private static void check(PreparedRequest request) {
-		if (!RequestHeaders.isPermittedMethod(request.method())) {
-			throw new IllegalStateException("The request has a method that is not permitted.");
-		}
-		request.headers().forEach((name, value) -> {
-			if (!RequestHeaders.isCorrect(name, value)) {
-				throw new IllegalStateException("The request has a header name or a header value that is not valid.");
-			}
-		});
 	}
 
 	/**

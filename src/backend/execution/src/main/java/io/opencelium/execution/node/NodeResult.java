@@ -19,7 +19,8 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 	/**
 	 * A request of the node failed: an authentication step of its connector or the request of the node itself. Also, after
 	 * an authentication step: the engine cannot make the next step, or a field of the node is incorrect, so the request of
-	 * the node did not go out. The message holds no value, no URL, no header and no body.
+	 * the node did not go out. The message holds no value of the connector, of the workflow or of a response, no URL, no
+	 * header and no body. It can name the path of an error condition with its filter, and a filter can have a value.
 	 *
 	 * @param alias      the alias of the node
 	 * @param round      the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for
@@ -39,6 +40,13 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 		/** Copies the rounds, so that the result does not change after its constructor. */
 		public FailedRequest {
 			round = List.copyOf(round);
+		}
+
+		/** Without the message and the response: a log line shows a record, and the message can name a value of a filter. */
+		@Override
+		public String toString() {
+			return "FailedRequest[alias=" + alias + ", round=" + round + ", path=" + path + ", step=" + step
+					+ ", statusCode=" + statusCode + ", code=" + code + "]";
 		}
 
 	}

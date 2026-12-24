@@ -21,38 +21,43 @@ final class TextPairs {
 
 	private final UnaryOperator<String> encoding;
 
+	private final NodeTexts texts;
+
 	private final NodeErrors errors;
 
 	private final RequestSize size;
 
 	private final StringBuilder pairs = new StringBuilder();
 
-	private TextPairs(UnaryOperator<String> encoding, NodeErrors errors, RequestSize size) {
+	private TextPairs(UnaryOperator<String> encoding, NodeTexts texts, NodeErrors errors, RequestSize size) {
 		this.encoding = encoding;
+		this.texts = texts;
 		this.errors = errors;
 		this.size = size;
 	}
 
 	/**
 	 * @param parameters the values of the query parameters by name
+	 * @param texts      gives the text of each value; an open parameter gives no pair
 	 * @param errors     gets 1 error for each incorrect query parameter
 	 * @param size       counts the names and the texts of the pairs
 	 * @return the pairs in the order of the parameters; an empty text for none. They are complete only without an error.
 	 */
-	static String ofQuery(Map<String, ?> parameters, NodeErrors errors, RequestSize size) {
-		return new TextPairs(text -> UriUtils.encode(text, StandardCharsets.UTF_8), errors, size)
+	static String ofQuery(Map<String, ?> parameters, NodeTexts texts, NodeErrors errors, RequestSize size) {
+		return new TextPairs(text -> UriUtils.encode(text, StandardCharsets.UTF_8), texts, errors, size)
 			.of(parameters, NodeField::queryParameter);
 	}
 
 	/**
 	 * @param fields the values of the fields of a form by name
+	 * @param texts  gives the text of each value; an open field gives no pair
 	 * @param errors gets 1 error for each incorrect field
 	 * @param size   counts the names and the texts of the pairs
 	 * @return the pairs in the order of the fields; an empty text for none. A space is a plus sign. The pairs are complete
 	 *         only without an error.
 	 */
-	static String ofForm(Map<String, ?> fields, NodeErrors errors, RequestSize size) {
-		return new TextPairs(text -> URLEncoder.encode(text, StandardCharsets.UTF_8), errors, size)
+	static String ofForm(Map<String, ?> fields, NodeTexts texts, NodeErrors errors, RequestSize size) {
+		return new TextPairs(text -> URLEncoder.encode(text, StandardCharsets.UTF_8), texts, errors, size)
 			.of(fields, NodeField::formField);
 	}
 
@@ -61,7 +66,9 @@ final class TextPairs {
 			if (errors.areComplete()) {
 				break;
 			}
-			addField(fieldOf.apply(value.getKey()), encoding.apply(value.getKey()), value.getValue());
+			if (!texts.areOpen(value.getValue())) {
+				addField(fieldOf.apply(value.getKey()), encoding.apply(value.getKey()), value.getValue());
+			}
 		}
 		return pairs.toString();
 	}
@@ -82,7 +89,7 @@ final class TextPairs {
 			errors.noValues(field);
 			return false;
 		}
-		Optional<String> text = ValueText.of(element, field, errors).map(encoding);
+		Optional<String> text = texts.of(element, field).map(encoding);
 		if (text.isEmpty() || !size.add(field, (long) name.length() + text.get().length())) {
 			return false;
 		}

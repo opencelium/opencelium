@@ -12,25 +12,23 @@ import java.util.Map;
 import java.util.Set;
 
 import io.opencelium.common.invoker.ConfigItem;
-import io.opencelium.common.invoker.Request;
+import io.opencelium.common.invoker.Operation;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.ResponsePath;
 import io.opencelium.execution.path.StepReference;
-import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestItemNames;
 import io.opencelium.execution.request.RequestOutcome;
 
 /**
- * Reads the facts of 1 request of the run, which a message about the request can name. It reads names, paths and the
- * host from the invoker and from the public values, and it never reads a protected value, a step value, a header or a
- * body, so a fact holds no value.
+ * Reads the facts of 1 request of the run, which a message about the request can name. It reads names and paths from the
+ * invoker, and it never reads a value of the connector, a step value, a header or a body, so a fact holds no value.
  * <p>
  * The items of a request are found as the Request Builder finds the values that it needs: from the placeholders of the
  * request, and from the text of each computed item that a placeholder names. A private item whose text is 1 step
  * reference is a step item, and any other private item is a computed item. The search reads each item once, and it
  * keeps its own stack, so that a long chain of computed items cannot overflow the stack of the thread.
  */
-final class RequestFactsReader {
+public final class RequestFactsReader {
 
 	private static final String PRIVATE = "private";
 
@@ -38,32 +36,33 @@ final class RequestFactsReader {
 	}
 
 	/**
-	 * @param planned   the request of the run, with its operation and the paths that the run asked of its response
-	 * @param outcome   the outcome of the request; it gives the reason and the status code that select the paths
-	 * @param config    the items of the config of the invoker, with the access of each item
-	 * @param connector the public values of the connector
+	 * @param operation  the authentication step or the operation, with its request and its responses
+	 * @param valuePaths the paths that the run asked of the response
+	 * @param outcome    the outcome of the request; it gives the reason and the status code that select the paths
+	 * @param config     the items of the config of the invoker, with the access of each item
+	 * @param host       the host of the request from the public values alone; {@code null} when no host is known
 	 * @return the facts of the request
 	 */
-	static RequestFacts of(RunPlan.Planned planned, RequestOutcome outcome, List<ConfigItem> config,
-			ConnectorParts connector) {
-		Request request = planned.operation().request();
-		String host = RequestAddress.of(request.url(), config, connector.publicValues())
-			.map(RequestAddress::host)
-			.orElse(null);
-		return new RequestFacts(host, itemsOf(request, config), pathsOf(planned, outcome));
+	static RequestFacts of(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome,
+			List<ConfigItem> config, String host) {
+		return new RequestFacts(host, itemsOf(RequestItemNames.of(operation.request()), config),
+				pathsOf(operation, valuePaths, outcome));
 	}
 
 	/**
-	 * The name of each public and protected item that the request names, in the order of first use. A computed item is
-	 * read where it is used, so the items of its text come at its place.
+	 * A computed item is read where it is used, so the items of its text come at its place.
+	 *
+	 * @param names  the name of each item that a request names, in the order of first use
+	 * @param config the items of the config of the invoker, with the access of each item
+	 * @return the name of each public and protected item that the request needs, in the order of first use
 	 */
-	private static List<String> itemsOf(Request request, List<ConfigItem> config) {
+	public static List<String> itemsOf(Set<String> names, List<ConfigItem> config) {
 		Map<String, ConfigItem> byName = new HashMap<>();
 		config.forEach(item -> byName.putIfAbsent(item.name(), item));
 		Set<String> items = new LinkedHashSet<>();
 		Set<String> read = new HashSet<>();
 		Deque<String> pending = new ArrayDeque<>();
-		pushInOrder(RequestItemNames.of(request), pending);
+		pushInOrder(names, pending);
 		while (!pending.isEmpty()) {
 			String name = pending.pop();
 			ConfigItem item = byName.get(name);
@@ -91,14 +90,14 @@ final class RequestFactsReader {
 	 * The paths that the reason of the request is about: the paths of the step references that the run asked of the
 	 * response for no value, and the paths of the error conditions that apply to the status code for an error condition.
 	 */
-	private static List<String> pathsOf(RunPlan.Planned planned, RequestOutcome outcome) {
+	private static List<String> pathsOf(Operation operation, List<InvokerPath> valuePaths, RequestOutcome outcome) {
 		if (outcome.reason() == null) {
 			return List.of();
 		}
 		return switch (outcome.reason()) {
-			case NO_VALUE -> planned.valuePaths().stream().map(InvokerPath::text).toList();
+			case NO_VALUE -> valuePaths.stream().map(InvokerPath::text).toList();
 			case ERROR_CONDITION -> outcome.statusCode() == null ? List.of()
-					: ResponsePath.errorConditionPaths(planned.operation().responses(), outcome.statusCode());
+					: ResponsePath.errorConditionPaths(operation.responses(), outcome.statusCode());
 			case PROXY, NO_CONNECTION, TLS, STATUS_CODE, TIMEOUT, TOO_LARGE -> List.of();
 		};
 	}

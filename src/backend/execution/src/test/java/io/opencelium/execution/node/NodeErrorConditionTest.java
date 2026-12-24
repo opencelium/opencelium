@@ -2,6 +2,9 @@ package io.opencelium.execution.node;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -33,8 +36,10 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationO
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -224,8 +229,44 @@ class NodeErrorConditionTest {
 		return Stream.of(
 				arguments("1,001 levels", exists("body.$.error"), ResponseFixture.jsonOfLevels(1_001).body()),
 				arguments("a number with 1,001 digits", exists("body.$.error"), "{ \"id\": " + "1".repeat(1_001) + " }"),
+				arguments("a comparison with a number with 101 digits", exists("body.$[?(@ == 3)]"),
+						"[" + "7".repeat(101) + "]"),
 				arguments("a path that takes more than 1 second", exists("body." + ResponseFixture.ENDLESS_PATH),
 						ResponseFixture.deepArrays().body()));
+	}
+
+	/**
+	 * Each measure gives 2 MB more. The evaluation measures the memory at every 256th access, so the list is long enough
+	 * for more measures than 1 path can have.
+	 */
+	@Test
+	void sendGivesAboveLimitWhenTheConditionsNeedTooMuchMemory() {
+		AtomicLong allocated = new AtomicLong();
+		answer(200, JSON, "[" + "[1],".repeat(30_000) + "[1]]");
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor();
+				EvaluationThreads threads = new EvaluationThreads(executor,
+						() -> allocated.addAndGet(2L * ResponseFixture.MB))) {
+			NodeResult result = execute(actionWith(threads), aConnector().withResponses(response("200",
+					exists("body.$..error"))));
+
+			assertEquals(NodeErrorCode.ABOVE_LIMIT,
+					assertInstanceOf(NodeResult.FailedRequest.class, result).code());
+		}
+	}
+
+	/** The log can show a record, and a filter of the invoker can name a value that is no text for the log. */
+	@Test
+	void sendGivesAResultWhoseTextHasNoFilterValueWhenThePathOfTheConditionHasAFilter() {
+		answer(200, JSON, "[ { \"key\": \"filter-4711\" } ]");
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				sendWith(List.of(response("200", exists("body.$[?(@.key == 'filter-4711')]")))));
+
+		assertAll(() -> assertTrue(failed.message().contains("filter-4711"), failed.message()),
+				() -> assertFalse(failed.toString().contains("filter-4711"), "the filter value in " + failed),
+				() -> assertTrue(failed.toString().contains(ALIAS), "the alias in " + failed),
+				() -> assertTrue(failed.toString().contains("ERROR_CONDITION"), "the reason in " + failed));
 	}
 
 	private NodeResult sendWith(List<Response> responses) {
@@ -234,6 +275,10 @@ class NodeErrorConditionTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult execute(NodeConnectorFixture connector) {
+		return execute(action, connector);
+	}
+
+	private static NodeResult execute(NodeAction action, NodeConnectorFixture connector) {
 		return action.send(
 				preparedOperation(action,
 						node(ALIAS, operationOf(systemUrl() + "/private"), LIMITS, connector.build())),

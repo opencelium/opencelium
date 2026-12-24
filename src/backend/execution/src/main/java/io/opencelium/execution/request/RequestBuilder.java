@@ -151,8 +151,8 @@ public final class RequestBuilder {
 				query.add(encoded(parameter.name()) + "=" + encoded(text.get()));
 			}
 		}
-		String url = RequestUrl.fill(request.url(), RequestUrl.Braces.PLACEHOLDER,
-				text -> PlaceholderText.replacePlaceholders(text, itemValue), pathValues, values::counted);
+		String url = RequestUrl.fill(request.url(), text -> PlaceholderText.replacePlaceholders(text, itemValue),
+				pathValues, values::counted);
 		if (!query.isEmpty()) {
 			url = url + (url.indexOf('?') < 0 ? "?" : "&") + String.join("&", query);
 		}

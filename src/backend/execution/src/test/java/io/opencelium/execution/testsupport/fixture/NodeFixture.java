@@ -2,6 +2,7 @@ package io.opencelium.execution.testsupport.fixture;
 
 import java.util.Map;
 
+import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeConnector;
@@ -10,6 +11,7 @@ import io.opencelium.execution.node.PreparedNode;
 import io.opencelium.execution.node.PreparedRequestNode;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
@@ -27,7 +29,8 @@ public final class NodeFixture {
 	 * @param evaluations evaluate the paths of the invoker in a response
 	 */
 	public static NodeAction actionWith(EvaluationThreads evaluations) {
-		return new NodeAction(new RequestClient(evaluations));
+		RequestClient client = new RequestClient(evaluations);
+		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations);
 	}
 
 	/** @return the {@code request} node in a run with the default limits */

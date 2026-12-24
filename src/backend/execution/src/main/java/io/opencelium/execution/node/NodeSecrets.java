@@ -13,7 +13,8 @@ public interface NodeSecrets {
 
 	/**
 	 * The action calls this operation only for an {@code operation} node, and only after the address of each request of
-	 * the node is an accepted address of the connector.
+	 * the node is an accepted address of the connector. It calls it again for each request, also for an authentication
+	 * step, so that a value that a request does not send does not stay in the memory while it waits for its response.
 	 *
 	 * @return the text of each protected item of the connector that has a value, by item name
 	 */
