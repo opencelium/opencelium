@@ -6,7 +6,10 @@ import java.util.function.Supplier;
 
 import org.springframework.stereotype.Component;
 
+import io.opencelium.execution.authentication.RequestMessages;
+import io.opencelium.execution.request.FullOutcome;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.request.RequestOutcome;
 import io.opencelium.execution.request.RequestProxy;
 
 /**
@@ -34,10 +37,12 @@ public final class NodeAction {
 	 *                                  part: {@code type} for another node type, {@code method}, {@code url},
 	 *                                  {@code contentType}, {@code request.path} or {@code request.query} for a
 	 *                                  parameter, {@code request.header}, or {@code request.body}, also for a body with
-	 *                                  another format than JSON. The message and its cause show no value of the node.
+	 *                                  another format than JSON. A {@code request} that is no object gives
+	 *                                  {@code request}. The message shows no value of the node, and the exception has no
+	 *                                  cause.
 	 */
 	public PreparedNode prepare(NodeInput input) {
-		throw new UnsupportedOperationException("not implemented");
+		return NodePreparation.of(input);
 	}
 
 	/**
@@ -49,9 +54,31 @@ public final class NodeAction {
 	 * @param proxy gives the global proxy, or none. The action calls it for each request, because the request client
 	 *              zeroes the proxy password after each send.
 	 * @return the response, or the reason of the failed request
+	 * @throws IllegalStateException when the external system answers with a status code that is no status code of HTTP,
+	 *                               for example {@code 000}; the message shows no value
 	 */
 	public NodeResult send(PreparedNode node, List<Integer> round, Supplier<Optional<RequestProxy>> proxy) {
-		throw new UnsupportedOperationException("not implemented");
+		FullOutcome outcome = client.sendForFullResponse(node.request(), node.limits(), proxy.get());
+		if (outcome.reason() == null) {
+			return new NodeResult.Done(outcome.response());
+		}
+		String message = RequestMessages.ofRequestNode(node.alias(), outcome.reason(), outcome.statusCode(),
+				(int) node.limits().timeout().toSeconds());
+		return new NodeResult.FailedRequest(node.alias(), round, node.path(), outcome.statusCode(),
+				codeOf(outcome.reason()), message, outcome.response());
+	}
+
+	private static NodeErrorCode codeOf(RequestOutcome.Reason reason) {
+		return switch (reason) {
+			case PROXY -> NodeErrorCode.PROXY;
+			case NO_CONNECTION -> NodeErrorCode.NO_CONNECTION;
+			case TLS -> NodeErrorCode.TLS;
+			case STATUS_CODE -> NodeErrorCode.STATUS_CODE;
+			case TIMEOUT -> NodeErrorCode.TIMEOUT;
+			case TOO_LARGE -> NodeErrorCode.TOO_LARGE;
+			case ERROR_CONDITION, NO_VALUE ->
+				throw new IllegalStateException("A request node has no error condition and no value path.");
+		};
 	}
 
 }

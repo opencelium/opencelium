@@ -17,4 +17,10 @@ import io.opencelium.execution.path.PathLimits;
  */
 public record NodeInput(String alias, String path, Map<String, ?> node, PathLimits limits) {
 
+	/** Without the node: its URL, a header and its body can hold a credential, and a log line shows a record. */
+	@Override
+	public String toString() {
+		return "NodeInput[alias=" + alias + ", path=" + path + ", limits=" + limits + "]";
+	}
+
 }

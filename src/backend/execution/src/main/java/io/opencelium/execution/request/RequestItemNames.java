@@ -2,7 +2,6 @@ package io.opencelium.execution.request;
 
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import io.opencelium.common.invoker.Body;
@@ -39,8 +38,7 @@ public final class RequestItemNames {
 		addValueNames(request.url(), names);
 		orEmpty(request.params()).forEach(parameter -> addValueNames(parameter.value(), names));
 		for (Header header : orEmpty(request.headers())) {
-			if (header.value() != null
-					&& !RequestBuilder.RESTRICTED_HEADERS.contains(header.name().toLowerCase(Locale.ROOT))) {
+			if (header.value() != null && !RequestHeaders.isWrittenByTheHttpClient(header.name())) {
 				addValueNames(header.value(), names);
 			}
 		}

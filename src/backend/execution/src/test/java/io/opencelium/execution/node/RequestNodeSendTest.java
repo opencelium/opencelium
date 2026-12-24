@@ -172,7 +172,7 @@ class RequestNodeSendTest {
 	void sendIgnoresTheHeadersOfTheNodeThatTheHttpClientWritesItself() {
 		send(postOf("""
 				"request": { "header": { "Host": "other.example.net", "content-length": "3", "Connection": "close",
-				                         "Expect": "100-continue", "Upgrade": "h2c" },
+				                         "Expect": "100-continue", "Transfer-Encoding": "chunked", "Upgrade": "h2c" },
 				             "body": { "id": 4711 } }"""));
 
 		LoggedRequest received = onlyRequest();
@@ -181,6 +181,8 @@ class RequestNodeSendTest {
 				() -> assertEquals(JsonFixture.valueOf("{ \"id\": 4711 }"), JsonFixture.valueOf(bodyOf(received))),
 				() -> assertFalse(valuesOf("Connection", received).contains("close"), "the header Connection"),
 				() -> assertFalse(valuesOf("Expect", received).contains("100-continue"), "the header Expect"),
+				() -> assertFalse(valuesOf("Transfer-Encoding", received).contains("chunked"),
+						"the header Transfer-Encoding"),
 				() -> assertFalse(valuesOf("Upgrade", received).contains("h2c"), "the header Upgrade"));
 	}
 

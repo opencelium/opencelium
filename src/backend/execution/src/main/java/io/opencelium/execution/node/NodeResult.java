@@ -31,6 +31,11 @@ public sealed interface NodeResult {
 	record FailedRequest(String alias, List<Integer> round, String path, Integer statusCode, NodeErrorCode code,
 			String message, ReceivedResponse response) implements NodeResult {
 
+		/** Copies the rounds, so that the result does not change after its constructor. */
+		public FailedRequest {
+			round = List.copyOf(round);
+		}
+
 	}
 
 }

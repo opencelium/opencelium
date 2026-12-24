@@ -17,19 +17,12 @@ The feature has no endpoint for a node, so an example test helps with the hand t
 Until task 8 is done, the preparation refuses each part of a node that has no implementation, for example a parameter, a paging kind or a reference. The exception names the part. Thus the engine sends no incorrect request. Tasks 2, 3 and 5 to 8 remove their parts from this refusal. The refusal of a secret global variable stays until task 8.
 
 ## Task 1: feat(execution): send the request of a raw request node
-- **Criteria:** WRQ-04 (JSON), WRQ-07, WRQ-09 (the status code 404, the response)
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the input, the results, the request client), decisions 2, 4, 5; architecture: 3.3, 6.8, decisions 49, 52, 53, 69, 76; execution-engine-arch: sections 3, 5
-- **Function:** A `request` node with a fixed URL, fixed headers and a JSON body sends its request and gives its response. A failed request gives its reason and its message.
-- **Tests:** NodePreparationTest, NodeRequestExampleTest (unit, `execution.node`); RequestMessagesTest (unit, `execution.authentication`); RequestNodeSendTest, RequestNodeProxyTest, FullResponseTest (unit with real HTTP, `execution.node` and `execution.request`)
-- **Hand test:** 1. Run the example test with `POST /tickets`; expect the request with its JSON body, and the status code 201. 2. Change the path to `/missing`; expect `status-code`, 404 and the response body. 3. Change the port to a closed port; expect `no-connection`. 4. Set the test proxy as the global proxy; expect the request at the proxy. 5. Search the messages for the body; expect nothing.
-- **Size:** approximately 400 lines
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WRQ-04 (JSON), WRQ-07, WRQ-09 (the status code 404, the response). **Status:** done
 
 ## Task 2: feat(execution): send parameters, form and text of a node
 - **Criteria:** WRQ-02 (fixed values), WRQ-04 (form, text, the media type, XML)
 - **Read:** plan: Approach, Interfaces and contracts (the results, the request client and the Request Builder), Risks; architecture: decisions 49, 62, 72; execution-engine-arch: sections 3, 9; the workflows spec (the format of a body)
-- **Function:** A node sends each HTTP method, each fixed header value, its path parameters, its query parameters, and a form or text body. The preparation gives all incorrect fixed fields together, and the external system gets no request.
+- **Function:** A node sends each HTTP method, each fixed URL and header value, its path parameters, its query parameters, and a form or text body. The preparation gives all incorrect fixed fields together, and the external system gets no request.
 - **Tests:** NodePreparationTest, NodeErrorTest, NodeUrlTest, NodeBodyTest, NodeRequestExampleTest (unit, `execution.node`); RequestNodeSendTest (unit with real HTTP, `execution.node`)
 - **Hand test:** 1. Run the example test with a form body with a list; expect 1 field for each element. 2. Send the path parameter `a/b`; expect `a%2Fb` in the URL. 3. Set an empty path parameter and a header with a line break; expect 2 errors and no request. 4. Set the media type `application/xml`; expect `unknown-format`.
 - **Size:** approximately 350 lines

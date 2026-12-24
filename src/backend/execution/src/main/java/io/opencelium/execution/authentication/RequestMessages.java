@@ -25,6 +25,8 @@ public final class RequestMessages {
 
 	private static final String EXAMINE_THE_REQUEST = "Examine the request in the invoker.";
 
+	private static final String EXAMINE_THE_NETWORK = "Examine the host name and the network.";
+
 	private static final String ITS_HOST = "its host";
 
 	/** The largest number of items, and of paths, that a message names. */
@@ -51,7 +53,8 @@ public final class RequestMessages {
 		if (request.kept() || request.reason() == null) {
 			return null;
 		}
-		return cut(filled(request, timeoutSeconds));
+		return cut(causeOf(request.reason(), nameOf(request), request.statusCode(), request.facts(), timeoutSeconds)
+				+ " " + adviceOf(request.reason(), request.facts()));
 	}
 
 	/**
@@ -68,29 +71,47 @@ public final class RequestMessages {
 	 */
 	public static String ofRequestNode(String alias, RequestOutcome.Reason reason, Integer statusCode,
 			int timeoutSeconds) {
-		throw new UnsupportedOperationException("not implemented");
+		String advice = switch (reason) {
+			case STATUS_CODE, TOO_LARGE -> "Examine the request in the workflow.";
+			case NO_CONNECTION -> EXAMINE_THE_NETWORK;
+			case TLS -> "Examine the TLS certificate of the host.";
+			case TIMEOUT -> "Examine the host.";
+			case PROXY -> "Examine the global proxy.";
+			case ERROR_CONDITION, NO_VALUE ->
+				throw new IllegalArgumentException("A request node has no error condition and no value path.");
+		};
+		return cut(causeOf(reason, "of the node " + alias, statusCode, RequestFacts.NONE, timeoutSeconds) + " " + advice);
 	}
 
-	/** The template of the reason, filled with the facts of the request. */
-	private static String filled(SentRequest request, int timeoutSeconds) {
-		String name = nameOf(request);
-		RequestFacts facts = request.facts();
-		return switch (request.reason()) {
-			case STATUS_CODE -> "The request " + name + " got the status code " + request.statusCode() + ". "
-					+ examineItems(facts);
-			case ERROR_CONDITION -> "An error condition of the request " + name + " applies" + atPaths(facts) + ". "
-					+ examineItems(facts);
-			case NO_VALUE -> "The response to the request " + name + " has no value" + atPaths(facts) + ". "
-					+ examineItems(facts);
-			case NO_CONNECTION -> "The request " + name + " cannot connect to " + hostOf(facts)
-					+ ". Examine the host name and the network.";
-			case TLS -> "The TLS connection of the request " + name + " to " + hostOf(facts)
-					+ " failed. Examine the TLS certificate of the host and the TLS certificate check of the connector.";
+	/**
+	 * What occurred. The sentence is the same for a connector and for a {@code request} node.
+	 *
+	 * @param name the name of the request, as the sentence has it after "the request"
+	 */
+	private static String causeOf(RequestOutcome.Reason reason, String name, Integer statusCode, RequestFacts facts,
+			int timeoutSeconds) {
+		return switch (reason) {
+			case STATUS_CODE -> "The request " + name + " got the status code " + statusCode + ".";
+			case ERROR_CONDITION -> "An error condition of the request " + name + " applies" + atPaths(facts) + ".";
+			case NO_VALUE -> "The response to the request " + name + " has no value" + atPaths(facts) + ".";
+			case NO_CONNECTION -> "The request " + name + " cannot connect to " + hostOf(facts) + ".";
+			case TLS -> "The TLS connection of the request " + name + " to " + hostOf(facts) + " failed.";
 			case TIMEOUT -> "The request " + name + " got no full response from " + hostOf(facts) + " in "
-					+ timeoutSeconds + " seconds. Examine the host and the time limit of the connector.";
-			case TOO_LARGE -> "The response body of the request " + name + " is larger than the size limit. "
-					+ EXAMINE_THE_REQUEST;
-			case PROXY -> "The request " + name + " cannot go through the proxy. Examine the proxy of the connector.";
+					+ timeoutSeconds + " seconds.";
+			case TOO_LARGE -> "The response body of the request " + name + " is larger than the size limit.";
+			case PROXY -> "The request " + name + " cannot go through the proxy.";
+		};
+	}
+
+	/** What the OpenCelium user can examine for a request of a connector. */
+	private static String adviceOf(RequestOutcome.Reason reason, RequestFacts facts) {
+		return switch (reason) {
+			case STATUS_CODE, ERROR_CONDITION, NO_VALUE -> examineItems(facts);
+			case NO_CONNECTION -> EXAMINE_THE_NETWORK;
+			case TLS -> "Examine the TLS certificate of the host and the TLS certificate check of the connector.";
+			case TIMEOUT -> "Examine the host and the time limit of the connector.";
+			case TOO_LARGE -> EXAMINE_THE_REQUEST;
+			case PROXY -> "Examine the proxy of the connector.";
 		};
 	}
 

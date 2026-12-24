@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -60,10 +59,6 @@ public final class RequestBuilder {
 	 * documentation, so an application that has both would refuse to start.
 	 */
 	static final String BEAN_NAME = "executionRequestBuilder";
-
-	/** The headers that the HTTP client sets itself, in lower case: a value of a caller would replace or double them. */
-	static final Set<String> RESTRICTED_HEADERS = Set.of("connection", "content-length", "expect", "host",
-			"upgrade");
 
 	private static final String PATH = "path";
 
@@ -180,7 +175,7 @@ public final class RequestBuilder {
 			return headers;
 		}
 		for (Header header : request.headers()) {
-			if (header.value() != null && !RESTRICTED_HEADERS.contains(header.name().toLowerCase(Locale.ROOT))) {
+			if (header.value() != null && !RequestHeaders.isWrittenByTheHttpClient(header.name())) {
 				headers.put(header.name(), PlaceholderText.replacePlaceholders(header.value(), itemValue));
 			}
 		}

@@ -81,6 +81,10 @@ class NodePreparationTest {
 				arguments("a URL without a scheme and a host", "url", withUrl("/tickets/hidden4711")),
 				arguments("a URL with the scheme ftp", "url", withUrl("ftp://tickets.example.com/hidden4711")),
 				arguments("a space in the URL", "url", withUrl("https://tickets.example.com/hidden4711 b")),
+				arguments("a character outside ASCII in the URL", "url",
+						withUrl("https://tickets.example.com/hidden4711-ä")),
+				arguments("a username and a password in the URL", "url",
+						withUrl("https://ada:hidden4711@tickets.example.com/tickets")),
 				arguments("a reference in the URL", "url",
 						withUrl("https://tickets.example.com/{#createCI_1.rs.body.$.hidden4711}")),
 				arguments("an escaped reference in the URL", "url",
@@ -88,13 +92,24 @@ class NodePreparationTest {
 				arguments("a path parameter", "request.path", """
 						{ "type": "request", "method": "GET", "url": "https://tickets.example.com/tickets/:ticketId",
 						  "request": { "path": { "ticketId": "hidden4711" } } }"""),
+				arguments("a path parameter without a value", "request.path",
+						withUrl("https://tickets.example.com/tickets/:hidden4711")),
 				arguments("a query parameter", "request.query", with("""
 						"request": { "query": { "state": "hidden4711" } }""")),
+				arguments("a request that is no object", "request", with("""
+						"request": "hidden4711\"""")),
 				arguments("a reference in contentType", "contentType", with("""
 						"contentType": "{#global.hidden4711}", "request": { "body": { "subject": "Router" } }""")),
 				arguments("a character outside ISO-8859-1 in contentType", "contentType", with("""
 						"contentType": "application/json; profile=\\"hidden4711 €\\"",
 						"request": { "body": { "subject": "Router" } }""")),
+				arguments("an unknown charset in contentType", "contentType", with("""
+						"contentType": "application/json; charset=hidden4711", "request": { "body": { "id": 1 } }""")),
+				arguments("a very long media type in contentType", "contentType", with("""
+						"contentType": "application/json; profile=hidden4711%s", "request": { "body": { "id": 1 } }"""
+					.formatted("a".repeat(1000)))),
+				arguments("a header Content-Type without a subtype", "request.header", with("""
+						"request": { "header": { "Content-Type": "hidden4711" }, "body": { "id": 1 } }""")),
 				arguments("a secret global variable in a header", "request.header", withHeader("""
 						"Authorization": "Bearer {#global.hidden4711}\"""")),
 				arguments("an expression in a header", "request.header", withHeader("""
@@ -109,14 +124,20 @@ class NodePreparationTest {
 						"X-Team": null""")),
 				arguments("a header with a list", "request.header", withHeader("""
 						"X-Team": [ "hidden4711" ]""")),
+				arguments("2 headers whose names differ only in the case", "request.header", withHeader("""
+						"X-Team": "blue", "x-team": "hidden4711\"""")),
 				arguments("a line break in a header", "request.header", withHeader("""
 						"X-Team": "7\\r\\nX-Admin: hidden4711\"""")),
+				arguments("a control character outside ASCII in a header", "request.header", withHeader("""
+						"X-Team": "hidden4711\\u0085\"""")),
 				arguments("a character outside ISO-8859-1 in a header", "request.header", withHeader("""
 						"X-Team": "hidden4711 €\"""")),
 				arguments("a reference in the body", "request.body", with("""
 						"request": { "body": { "ticket": { "tags": [ "new", "CI {#global.hidden4711}" ] } } }""")),
 				arguments("an expression in the body", "request.body", with("""
 						"request": { "body": { "tags": [ { "$oc_expr": "'hidden4711'" } ] } }""")),
+				arguments("an unknown marker in the body", "request.body", with("""
+						"request": { "body": { "subject": { "$oc_other": "hidden4711" } } }""")),
 				arguments("an escaped reference in the body", "request.body", with("""
 						"request": { "body": { "note": "Use {##hidden4711}" } }""")),
 				arguments("a form body", "request.body", with("""

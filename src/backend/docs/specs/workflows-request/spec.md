@@ -65,7 +65,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 - The engine keeps the value of a step item with a `lifetime` only for the run. 2 nodes at the same time send the authentication step 1 time.
 - The engine follows no redirect.
 - A header that the HTTP client writes itself, for example `Host`, has no effect.
-- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first.
+- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first, as in a connector test: it tells more about the cause.
 
 **The paging.** The invokers-pagination spec gives the paging kinds, the last page and the 1 response. An empty body gives the last page. The node gives the start value, or else the invoker (assumption). The installation setting `runs.max-pages` limits the pages of 1 node: `10000` by default, 1 to 100000.
 

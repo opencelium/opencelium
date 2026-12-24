@@ -24,6 +24,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import javax.net.ssl.SSLContext;
@@ -70,7 +71,11 @@ import io.opencelium.execution.path.ResponsePath;
  * of a request never reach another request. The HTTP client retries no request, keeps no cookie, asks for no
  * compression and reads no proxy from the system properties of the JVM: a request goes through a proxy only when the
  * caller gives a {@link RequestProxy}. A status code of an error is no exception: the client reads the status code of
- * each response, and it reads the body of a {@code 2XX} response to count its bytes.
+ * each response, and it reads the body of a {@code 2XX} response at least to count its bytes.
+ * <p>
+ * The client has 2 kinds of operations. Each {@code send} gives a {@link RequestOutcome}, which has no header and no body
+ * of the response. Only {@link #sendForFullResponse} gives the full response, for the last request of a node. The 2 kinds
+ * use the same HTTP client, limits, proxy and reasons.
  * <p>
  * The time limit covers the request, the full response, also the body, and the evaluation of the error conditions. A
  * timer closes the HTTP client of the request at the time limit, so that a blocked wait for the status, the headers or
@@ -89,7 +94,7 @@ import io.opencelium.execution.path.ResponsePath;
  * control character other than a tab, because a line break in a header starts another header. Apache HttpClient writes
  * a header name as it is.
  * <p>
- * The client keeps the body of a {@code 2XX} response, up to the size limit, only when an error condition of the
+ * A {@code send} keeps the body of a {@code 2XX} response, up to the size limit, only when an error condition of the
  * response of the operation that applies to the status code reads the body: it has a path {@code body.$} or a
  * {@code contains} without a path, or when a value path of the caller reads the body. The client decodes the kept body
  * with the charset of the header {@code Content-Type}, else with UTF-8. Without such an error condition and without
@@ -101,15 +106,16 @@ import io.opencelium.execution.path.ResponsePath;
  * error condition applies, with the time limit of the request and the memory limit of a path. The text of a path is the
  * first value that it finds that is a text, a number, {@code true} or {@code false}, or the cookies of
  * {@code header.$.cookies}. A path that finds no such value gives {@link RequestOutcome.Reason#NO_VALUE}, and so do
- * texts with more than {@value ResponsePath#MAX_VALUE_CHARACTERS} characters together. No body and no header leaves the
- * client: the texts of the value paths are the only parts of a response that the outcome holds.
+ * texts with more than {@value ResponsePath#MAX_VALUE_CHARACTERS} characters together. The texts of the value paths are
+ * the only parts of a response that the outcome holds.
  * A caller can also ask for optional paths, for example the path of the lifetime of a step item: the client reads them
  * with the same limits and the same rules for the text, but an optional path that finds no such value gives no reason
  * and no text, and the other texts stay.
  * <p>
  * The reason follows the first row of the order of {@link RequestOutcome.Reason} that applies. Thus the status code of
  * a response outside {@code 2XX} gives {@link RequestOutcome.Reason#STATUS_CODE} before a slow body and before a large
- * body, and the client reads no body of such a response. A body that does not come in full in the time limit or is
+ * body. A {@code send} reads no body of such a response, and {@link #sendForFullResponse} reads it and gives the response
+ * when the body came in full. A body that does not come in full in the time limit or is
  * too large gives its reason before the error conditions, which the client examines only for a complete body. An
  * evaluation of the error conditions that does not end in the time limit gives {@link RequestOutcome.Reason#TIMEOUT}.
  * When the status line came, the outcome has the status code also with {@link RequestOutcome.Reason#TIMEOUT} and with
@@ -169,9 +175,6 @@ public final class RequestClient implements AutoCloseable {
 
 	/** The time after which an idle thread of the timer ends; the timer starts a new one for the next request. */
 	private static final long TIMER_IDLE_SECONDS = 60;
-
-	/** The characters of a token of HTTP other than the letters and the digits. */
-	private static final String TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~";
 
 	private final EvaluationThreads evaluationThreads;
 
@@ -319,7 +322,7 @@ public final class RequestClient implements AutoCloseable {
 	 */
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
-		return execute(request, limits, responses, null, valuePaths, optionalPaths);
+		return execute(request, limits, null, readerOf(limits, responses, valuePaths, optionalPaths));
 	}
 
 	/**
@@ -361,26 +364,7 @@ public final class RequestClient implements AutoCloseable {
 	public RequestOutcome send(PreparedRequest request, RequestLimits limits, List<Response> responses,
 			RequestProxy proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
 		Objects.requireNonNull(proxy, "The request has no proxy.");
-		char[] password = null;
-		try {
-			if (ProxyAddress.bypasses(request.uri().getHost(), proxy.noProxyHosts())) {
-				return execute(request, limits, responses, null, valuePaths, optionalPaths);
-			}
-			if (proxy.username() != null) {
-				password = charsOf(proxy.password());
-			}
-			HttpHost host = new HttpHost("http", proxy.address().host(), proxy.address().port());
-			return execute(request, limits, responses, new ProxyRoute(host, proxy.username(), password), valuePaths,
-					optionalPaths);
-		}
-		finally {
-			if (password != null) {
-				Arrays.fill(password, '\0');
-			}
-			if (proxy.password() != null) {
-				Arrays.fill(proxy.password(), (byte) 0);
-			}
-		}
+		return executeWith(proxy, request, limits, readerOf(limits, responses, valuePaths, optionalPaths));
 	}
 
 	/**
@@ -400,15 +384,54 @@ public final class RequestClient implements AutoCloseable {
 	 */
 	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits,
 			Optional<RequestProxy> proxy) {
-		throw new UnsupportedOperationException("not implemented");
+		ResponseReader<FullOutcome> reader = new ResponseReader<>(reason -> new FullOutcome(reason, null, null),
+				(response, deadline) -> fullOutcomeOf(response, limits.maxResponseBodyBytes(), deadline));
+		return proxy.isPresent() ? executeWith(proxy.get(), request, limits, reader)
+				: execute(request, limits, null, reader);
+	}
+
+	/** The reader of each {@code send}: its outcome has no header and no body of the response. */
+	private ResponseReader<RequestOutcome> readerOf(RequestLimits limits, List<Response> responses,
+			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
+		return new ResponseReader<>(reason -> new RequestOutcome(reason, null),
+				(response, deadline) -> outcomeOf(response, limits.maxResponseBodyBytes(), responses, valuePaths,
+						optionalPaths, deadline));
 	}
 
 	/**
-	 * Sends the request, through the proxy of the route when it has one, and gives the outcome. The context of the
-	 * request holds the proxy credentials, so no other request gets them.
+	 * Sends the request through the proxy, or without it for a no-proxy host, and zeroes the bytes and the characters of
+	 * the proxy password after the send.
 	 */
-	private RequestOutcome execute(PreparedRequest request, RequestLimits limits, List<Response> responses,
-			ProxyRoute proxy, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths) {
+	private <T> T executeWith(RequestProxy proxy, PreparedRequest request, RequestLimits limits,
+			ResponseReader<T> reader) {
+		char[] password = null;
+		try {
+			if (ProxyAddress.bypasses(request.uri().getHost(), proxy.noProxyHosts())) {
+				return execute(request, limits, null, reader);
+			}
+			if (proxy.username() != null) {
+				password = charsOf(proxy.password());
+			}
+			HttpHost host = new HttpHost("http", proxy.address().host(), proxy.address().port());
+			return execute(request, limits, new ProxyRoute(host, proxy.username(), password), reader);
+		}
+		finally {
+			if (password != null) {
+				Arrays.fill(password, '\0');
+			}
+			if (proxy.password() != null) {
+				Arrays.fill(proxy.password(), (byte) 0);
+			}
+		}
+	}
+
+	/**
+	 * Sends the request, through the proxy of the route when it has one, and gives the outcome of the reader. The context
+	 * of the request holds the proxy credentials, so no other request gets them.
+	 *
+	 * @param proxy the proxy of the request; {@code null} for a request without a proxy
+	 */
+	private <T> T execute(PreparedRequest request, RequestLimits limits, ProxyRoute proxy, ResponseReader<T> reader) {
 		long deadline = System.nanoTime() + limits.timeout().toNanos();
 		checkHeaders(request.headers());
 		CloseableHttpClient httpClient = httpClientOf(limits, proxy);
@@ -420,12 +443,12 @@ public final class RequestClient implements AutoCloseable {
 			HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
 			factory.setReadTimeout(limits.timeout());
 			factory.setHttpContextFactory((method, uri) -> context);
-			return exchange(RestClient.builder().requestFactory(factory).build(), request, limits, responses,
-					valuePaths, optionalPaths, deadline, proxy != null, context);
+			return exchange(RestClient.builder().requestFactory(factory).build(), request, reader, deadline,
+					proxy != null, context);
 		}
 		catch (RestClientException failure) {
-			return new RequestOutcome(
-					isPast(deadline) ? RequestOutcome.Reason.TIMEOUT : reasonOf(failure, proxy != null), null);
+			return reader.withoutResponse()
+				.apply(isPast(deadline) ? RequestOutcome.Reason.TIMEOUT : reasonOf(failure, proxy != null));
 		}
 		catch (RuntimeException failure) {
 			// No cause: the text of the exception can hold the URL or a header value.
@@ -536,57 +559,29 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
-	 * Refuses a header name that is no token of HTTP, a header value with a control character other than a tab or with a
-	 * character outside ISO-8859-1, and a header without a name or a value. The exception names no header, because a
+	 * Refuses a header that {@link RequestHeaders#isCorrect} does not accept. The exception names no header, because a
 	 * header value can be a credential.
 	 *
 	 * @throws IllegalStateException when a header is not valid
 	 */
 	private static void checkHeaders(Map<String, String> headers) {
 		headers.forEach((name, value) -> {
-			if (!isToken(name) || !isFieldValue(value)) {
+			if (!RequestHeaders.isCorrect(name, value)) {
 				throw new IllegalStateException("The request has a header name or a header value that is not valid.");
 			}
 		});
 	}
 
-	private static boolean isToken(String name) {
-		if (name == null || name.isEmpty()) {
-			return false;
-		}
-		for (int i = 0; i < name.length(); i++) {
-			char c = name.charAt(i);
-			boolean letterOrDigit = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
-			if (!letterOrDigit && TOKEN_SYMBOLS.indexOf(c) < 0) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static boolean isFieldValue(String value) {
-		if (value == null) {
-			return false;
-		}
-		for (int i = 0; i < value.length(); i++) {
-			char c = value.charAt(i);
-			if (c != '\t' && (c < 0x20 || c == 0x7F || c > 0xFF)) {
-				return false;
-			}
-		}
-		return true;
-	}
-
 	/**
 	 * Sends the request and reads the response in the callback. Neither RestClient nor the callback closes the response
 	 * or its body, because that close reads the rest of the body without a size limit; the close of the HTTP client in
-	 * {@link #send(PreparedRequest, RequestLimits, List)} drops the connection.
+	 * {@link #execute} drops the connection.
 	 *
+	 * @param reader       reads each response of the external system, and never an answer of the proxy
 	 * @param throughProxy {@code true} when the request goes to a proxy
 	 * @param context      the context of the request, which the HTTP client of the request uses
 	 */
-	private RequestOutcome exchange(RestClient client, PreparedRequest request, RequestLimits limits,
-			List<Response> responses, List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, long deadline,
+	private static <T> T exchange(RestClient client, PreparedRequest request, ResponseReader<T> reader, long deadline,
 			boolean throughProxy, HttpClientContext context) {
 		RestClient.RequestBodySpec spec = client.method(HttpMethod.valueOf(request.method()))
 			.uri(request.uri())
@@ -597,9 +592,9 @@ public final class RequestClient implements AutoCloseable {
 		boolean tunnel = "https".equalsIgnoreCase(request.uri().getScheme());
 		return spec.exchange((clientRequest, response) -> {
 			if (throughProxy && answeredByTheProxy(response.getStatusCode().value(), tunnel, context)) {
-				return new RequestOutcome(RequestOutcome.Reason.PROXY, null);
+				return reader.withoutResponse().apply(RequestOutcome.Reason.PROXY);
 			}
-			return outcomeOf(response, limits.maxResponseBodyBytes(), responses, valuePaths, optionalPaths, deadline);
+			return reader.ofResponse().read(response, deadline);
 		}, false);
 	}
 
@@ -625,8 +620,7 @@ public final class RequestClient implements AutoCloseable {
 	private RequestOutcome outcomeOf(ClientHttpResponse response, long maxBodyBytes, List<Response> responses,
 			List<InvokerPath> valuePaths, List<InvokerPath> optionalPaths, long deadline) throws IOException {
 		int statusCode = response.getStatusCode().value();
-		boolean success = statusCode >= 200 && statusCode < 300;
-		if (!success) {
+		if (!isSuccess(statusCode)) {
 			return new RequestOutcome(RequestOutcome.Reason.STATUS_CODE, statusCode);
 		}
 		boolean readsBody = ResponsePath.needsBody(responses, statusCode)
@@ -653,13 +647,30 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
+	 * The outcome with the full response: the body is read for each status code. A status code outside {@code 2XX} is the
+	 * reason also when its body does not come in full.
+	 */
+	private static FullOutcome fullOutcomeOf(ClientHttpResponse response, long maxBodyBytes, long deadline)
+			throws IOException {
+		int statusCode = response.getStatusCode().value();
+		BodyRead read = read(response.getBody(), maxBodyBytes, deadline, charsetOf(response.getHeaders()));
+		RequestOutcome.Reason reason = isSuccess(statusCode) ? read.failure() : RequestOutcome.Reason.STATUS_CODE;
+		return new FullOutcome(reason, statusCode, read.failure() != null ? null
+				: new ReceivedResponse(statusCode, headersOf(response.getHeaders()), read.text()));
+	}
+
+	private static boolean isSuccess(int statusCode) {
+		return statusCode >= 200 && statusCode < 300;
+	}
+
+	/**
 	 * Reads the body to its end or to the first read over the size limit. The result holds the body as text, decoded
 	 * with the charset, only when the charset is given; else the client keeps no byte of the body, and the text is
 	 * empty. A failure of the read after the time limit is the end of the time limit: it comes from the close of the
 	 * body at the time limit. A failure before the time limit, for example a connection that breaks in the body, is a
 	 * failure of the connection with the status code of the response.
 	 *
-	 * @param keptAs the charset to decode the body with; {@code null} when no error condition reads the body
+	 * @param keptAs the charset to decode the body with; {@code null} when the caller reads no part of the body
 	 * @return the failure {@link RequestOutcome.Reason#TIMEOUT} when the body does not end in the time limit, else
 	 *         {@link RequestOutcome.Reason#TOO_LARGE} when it is larger than the size limit, else the reason of the
 	 *         failure of the read; no failure and the text of the body otherwise
@@ -772,6 +783,26 @@ public final class RequestClient implements AutoCloseable {
 		public String toString() {
 			return "ProxyRoute[authenticates=" + authenticates() + "]";
 		}
+
+	}
+
+	/**
+	 * Makes the outcome of 1 operation of the client. The operations differ only in this part of the send.
+	 *
+	 * @param <T>             the outcome
+	 * @param withoutResponse gives the outcome of a request without a response of the external system, by its reason
+	 * @param ofResponse      gives the outcome of a response of the external system
+	 */
+	private record ResponseReader<T>(Function<RequestOutcome.Reason, T> withoutResponse, ResponseRead<T> ofResponse) {
+
+	}
+
+	/** The read of 1 response. */
+	@FunctionalInterface
+	private interface ResponseRead<T> {
+
+		/** @param deadline the end of the time limit as a value of {@link System#nanoTime()} */
+		T read(ClientHttpResponse response, long deadline) throws IOException;
 
 	}
 
