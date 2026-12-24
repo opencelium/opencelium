@@ -138,7 +138,7 @@ A PR contains its one change and nothing else:
 
 ### 5.3 PR size
 
-Small PRs merge faster and revert safer. Measured in changed lines excluding tests and generated code:
+Small PRs merge faster and revert safer. Measured in changed lines of production files, comments included. Tests, Markdown documents and files that a tool writes (for example the Gradle wrapper) do not count:
 
 | Size | Expectation |
 |---|---|
@@ -149,7 +149,7 @@ Small PRs merge faster and revert safer. Measured in changed lines excluding tes
 
 For a task of a spec folder (`docs/specs/<feature>/tasks.md`), this table is the only size rule. It applies to a task as follows:
 
-1. The target of a task is 400 lines, measured as the table says (no tests, no generated code).
+1. The target of a task is 400 lines, measured as described above the table.
 2. A task above 400 lines is split only along a seam that `plan.md` names (for example the data layer and the service layer, or a step and its renderer). A split never produces a PR that cannot be hand-tested or that leaves a class without a caller.
 3. A task above 700 lines stays in `tasks.md` with the note "above 700 lines, the reviewer decides" and the reason; the agent does not split it on its own.
 4. A mechanical change (a rename, a move, a formatter run) is its own PR outside the task list of the feature and does not count toward the task size.
