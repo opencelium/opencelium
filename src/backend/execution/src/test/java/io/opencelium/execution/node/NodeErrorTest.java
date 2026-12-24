@@ -24,7 +24,9 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -157,14 +159,20 @@ class NodeErrorTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("fieldsWithAList")
-	void prepareGivesWrongTypeWhenTheMethodTheUrlOrContentTypeIsAList(String field, String json) {
+	@MethodSource("fieldsWithoutAText")
+	void prepareGivesWrongTypeWhenTheMethodTheUrlOrContentTypeIsAListOrNull(String field, String json) {
 		assertOnlyError(NODE + "/" + field, NodeErrorCode.WRONG_TYPE, action.prepare(node(ALIAS, json)));
 	}
 
 	/** Each argument: the field, and the node. */
-	static Stream<Arguments> fieldsWithAList() {
+	static Stream<Arguments> fieldsWithoutAText() {
 		return Stream.of(
+				arguments("method", """
+						{ "type": "request", "method": null, "url": "https://tickets.example.com/tickets" }"""),
+				arguments("url", """
+						{ "type": "request", "method": "GET", "url": null }"""),
+				arguments("contentType", postWith("""
+						"contentType": null, "request": { "body": { "id": 1 } }""")),
 				arguments("method", """
 						{ "type": "request", "method": [ "hidden4711" ],
 						  "url": "https://tickets.example.com/tickets" }"""),
@@ -172,6 +180,89 @@ class NodeErrorTest {
 						{ "type": "request", "method": "GET", "url": [ "https://hidden4711.example.com/tickets" ] }"""),
 				arguments("contentType", postWith("""
 						"contentType": [ "hidden4711" ], "request": { "body": { "id": 1 } }""")));
+	}
+
+	/**
+	 * The parameters, the headers and a form body have 10,485,760 characters or less together. Each node here is much
+	 * smaller than its request. A field after the incorrect one has no error, so the query parameter {@code last} has none.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("nodesWithTooManyCharacters")
+	void prepareGivesIncorrectValueOnlyForTheFieldThatGoesAboveTheLimitWhenTheRequestIsTooLarge(String place,
+			String path, String json) {
+		NodeInput node = node(ALIAS, json);
+
+		NodePreparationResult result = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> action.prepare(node));
+
+		assertOnlyError(NODE + path, NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/** Each argument: the place of the value, the path of the error, and the node. */
+	static Stream<Arguments> nodesWithTooManyCharacters() {
+		String numbers = "[ " + "1E999, ".repeat(11_000) + "0 ]";
+		String longText = jsonOf("a".repeat(6_000));
+		String longName = "n".repeat(6_000);
+		String twoThousandValues = "[ " + "0, ".repeat(2_000) + "0 ]";
+		return Stream.of(
+				arguments("a path parameter that the URL names 2,000 times", "/request/path/id", """
+						{ "type": "request", "method": "GET", "url": "https://tickets.example.com%s",
+						  "request": { "path": { "id": %s }, "query": { "last": {} } } }"""
+					.formatted("/:id".repeat(2_000), longText)),
+				arguments("a list of numbers in a query parameter", "/request/query/max",
+						postWith("\"request\": { \"query\": { \"max\": " + numbers + ", \"last\": {} } }")),
+				arguments("a long name of a query parameter with a list", "/request/query/" + longName,
+						postWith("\"request\": { \"query\": { \"" + longName + "\": " + twoThousandValues
+								+ ", \"last\": {} } }")),
+				arguments("a list of numbers in a form", "/request/body/max",
+						postWith("\"contentType\": \"application/x-www-form-urlencoded\", \"request\": { \"body\": { \"max\": "
+								+ numbers + ", \"last\": {} } }")),
+				arguments("a query and a form that are too large together", "/request/body/max",
+						postWith("\"contentType\": \"application/x-www-form-urlencoded\", \"request\": { \"query\": { \"max\": [ "
+								+ "1E999, ".repeat(5_500) + "0 ] }, \"body\": { \"max\": [ " + "1E999, ".repeat(5_500)
+								+ "0 ], \"last\": {} } }")));
+	}
+
+	@Test
+	void prepareGivesIncorrectValueOnlyFor1HeaderWhenTheHeadersAreTooLarge() {
+		String headers = IntStream.range(0, 11_000).mapToObj(i -> "\"X-" + i + "\": 1E999")
+			.collect(Collectors.joining(", "));
+
+		NodePreparationResult result = action.prepare(node(ALIAS, postWith("\"request\": { \"header\": { " + headers
+				+ " } }")));
+
+		assertEquals(1, placesOf(result).size());
+		assertTrue(placesOf(result).getFirst().matches(NODE + "/request/header/X-1\\d{4} INCORRECT_VALUE"),
+				placesOf(result).getFirst());
+	}
+
+	@Test
+	void prepareGivesNoErrorWhenTheRequestIsLargeAndBelowTheLimit() {
+		NodeInput node = node(ALIAS, postWith("\"request\": { \"query\": { \"max\": [ " + "1E999, ".repeat(10_000)
+				+ "0 ] } }"));
+
+		assertInstanceOf(PreparedNode.class, action.prepare(node));
+	}
+
+	/** The name {@code max} has 3 of the 10,485,760 characters. */
+	@Test
+	void prepareGivesIncorrectValueFrom1CharacterAboveTheLimitWhenTheRequestIsLarge() {
+		String atTheLimit = "a".repeat(10_485_757);
+
+		assertInstanceOf(PreparedNode.class,
+				action.prepare(node(ALIAS, postWith("\"request\": { \"query\": { \"max\": " + jsonOf(atTheLimit) + " } }"))));
+		assertOnlyError(NODE + "/request/query/max", NodeErrorCode.INCORRECT_VALUE, action.prepare(
+				node(ALIAS, postWith("\"request\": { \"query\": { \"max\": " + jsonOf(atTheLimit + "a") + " } }"))));
+	}
+
+	@Test
+	void prepareGivesTheErrorOfTheUrlAndOfTheLimitWhenTheUrlIsIncorrectAndTheRequestIsTooLarge() {
+		NodeInput node = node(ALIAS, """
+				{ "type": "request", "method": "GET", "url": "ftp://tickets.example.com%s",
+				  "request": { "path": { "id": %s }, "query": { "last": {} } } }"""
+			.formatted("/:id".repeat(2_000), jsonOf("a".repeat(6_000))));
+
+		assertEquals(List.of(NODE + "/url NO_ADDRESS", NODE + "/request/path/id INCORRECT_VALUE"),
+				placesOf(action.prepare(node)));
 	}
 
 	/** An error that is about 2 headers has the place of the second one. */

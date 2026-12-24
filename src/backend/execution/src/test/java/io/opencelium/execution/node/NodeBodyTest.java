@@ -1,5 +1,6 @@
 package io.opencelium.execution.node;
 
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
@@ -150,6 +152,19 @@ class NodeBodyTest {
 	@ValueSource(strings = { "null", "[ \"hidden4711\" ]", "{ \"subject\": \"hidden4711\" }" })
 	void prepareGivesWrongTypeForTheBodyWhenATextIsNullAListOrAnObject(String body) {
 		assertOnlyError(NODE + "/request/body", NodeErrorCode.WRONG_TYPE, resultOf("text/plain", body));
+	}
+
+	/** The writer of a JSON text stops at a limit of the levels. */
+	@Test
+	void prepareGivesIncorrectValueForTheBodyWhenAJsonBodyHasTooManyLevels() {
+		Object body = "hidden4711";
+		for (int level = 0; level < 2_000; level++) {
+			body = List.of(body);
+		}
+		NodeInput node = new NodeInput(ALIAS, NODE, Map.of("type", "request", "method", "POST", "url",
+				"https://tickets.example.com/tickets", "request", Map.of("body", body)), RunFixture.DEFAULT_LIMITS);
+
+		assertOnlyError(NODE + "/request/body", NodeErrorCode.INCORRECT_VALUE, action.prepare(node));
 	}
 
 	/** The field that gives the format has the 1 error of the node, also when it has a second reason. */

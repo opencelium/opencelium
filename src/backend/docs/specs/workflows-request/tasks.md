@@ -21,14 +21,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Criteria:** WRQ-04 (JSON), WRQ-07, WRQ-09 (the status code 404, the response). **Status:** done
 
 ## Task 2: feat(execution): send parameters, form and text of a node
-- **Criteria:** WRQ-02 (fixed values), WRQ-04 (form, text, the media type, XML)
-- **Read:** plan: Approach, Interfaces and contracts (the results, the request client and the Request Builder), Risks; architecture: decisions 49, 62, 72; execution-engine-arch: sections 3, 9; the workflows spec (the format of a body)
-- **Function:** A node sends each HTTP method, each fixed URL and header value, its path parameters, its query parameters, and a form or text body. The preparation gives all incorrect fixed fields together, and the external system gets no request.
-- **Tests:** NodePreparationTest, NodeErrorTest, NodeUrlTest, NodeBodyTest, NodeRequestExampleTest (unit, `execution.node`); RequestNodeSendTest (unit with real HTTP, `execution.node`)
-- **Hand test:** 1. Run the example test with a form body with a list; expect 1 field for each element. 2. Send the path parameter `a/b`; expect `a%2Fb` in the URL. 3. Set an empty path parameter and a header with a line break; expect 2 errors and no request. 4. Set the media type `application/xml`; expect `unknown-format`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WRQ-02 (fixed values), WRQ-04 (form, text, the media type, XML). **Status:** done
 
 ## Task 3: feat(execution): send the request of an operation node
 - **Criteria:** WRQ-03 (a placeholder), WRQ-05 (a fixed URL), WRQ-06 (the steps before the request), WRQ-09 (the error condition, no credential in a message or log line)

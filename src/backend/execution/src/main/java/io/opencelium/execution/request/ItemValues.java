@@ -34,9 +34,9 @@ import io.opencelium.common.invoker.PlaceholderText;
  * {@value #MAX_SEQUENCE_LENGTH} computed items or less. The class counts the items on the way down, so it refuses a
  * longer sequence before it reaches the end, and it counts the items below an item that it made before, so the limit
  * does not depend on the order of the placeholders.</li>
- * <li>The characters that the class counts are {@value #MAX_CHARACTERS} or less in total. It counts each value that a
- * placeholder gets, each time that a placeholder gets it, in each place of the request and in the text of a computed
- * item, so the value of a computed item counts again for each placeholder that names it, and public and protected
+ * <li>The characters that the class counts are {@value RequestLimits#MAX_CHARACTERS} or less in total. It counts each
+ * value that a placeholder gets, each time that a placeholder gets it, in each place of the request and in the text of a
+ * computed item, so the value of a computed item counts again for each placeholder that names it, and public and protected
  * values count too. It also counts each copy of the value of a path parameter that goes into the URL, as the copy
  * goes in ({@link #counted}). The class compares the count with the limit before a value or a copy goes into a text.
  * It refuses the text of a computed item above the limit before it encodes it. It counts nothing else: the 1 encoded
@@ -49,12 +49,6 @@ final class ItemValues {
 
 	/** The most computed items in a sequence in which each item names the next one through a placeholder. */
 	static final int MAX_SEQUENCE_LENGTH = 100;
-
-	/**
-	 * The most characters that the values of the placeholders and the copies of the path parameter values of 1 request
-	 * give in total: 10 MiB of characters.
-	 */
-	static final long MAX_CHARACTERS = 10_485_760;
 
 	private static final String PUBLIC = "public";
 
@@ -124,7 +118,7 @@ final class ItemValues {
 	 */
 	String counted(String text) {
 		characters += text.length();
-		if (characters > MAX_CHARACTERS) {
+		if (characters > RequestLimits.MAX_CHARACTERS) {
 			throw tooManyCharacters();
 		}
 		return text;
@@ -176,7 +170,7 @@ final class ItemValues {
 		depth--;
 		// The placeholder that named the item counts its value next, and the encoded form is never shorter than the
 		// text, so a text above the limit is refused here, before the encoding makes a second copy of it.
-		if (characters + replaced.length() > MAX_CHARACTERS) {
+		if (characters + replaced.length() > RequestLimits.MAX_CHARACTERS) {
 			throw tooManyCharacters();
 		}
 		MadeValue madeValue = new MadeValue(encoded(replaced, item.encode()), sequenceBelow + 1);
@@ -198,7 +192,7 @@ final class ItemValues {
 	/** The message names no part of a value. */
 	private static IllegalArgumentException tooManyCharacters() {
 		return new IllegalArgumentException(
-				"The values of a request have more than " + MAX_CHARACTERS + " characters.");
+				"The values of a request have more than " + RequestLimits.MAX_CHARACTERS + " characters.");
 	}
 
 	/** The message names no item and no part of a value. */

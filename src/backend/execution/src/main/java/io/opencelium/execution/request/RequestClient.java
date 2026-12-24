@@ -3,9 +3,11 @@ package io.opencelium.execution.request;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
+import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -33,6 +35,8 @@ import javax.net.ssl.TrustManager;
 
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.auth.UsernamePasswordCredentials;
+import org.apache.hc.client5.http.classic.HttpClient;
+import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.impl.auth.BasicAuthCache;
 import org.apache.hc.client5.http.impl.auth.BasicScheme;
@@ -44,6 +48,7 @@ import org.apache.hc.client5.http.protocol.HttpClientContext;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.client5.http.ssl.HostnameVerificationPolicy;
 import org.apache.hc.client5.http.ssl.NoopHostnameVerifier;
+import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.apache.hc.core5.http.HttpHost;
 import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.Timeout;
@@ -51,6 +56,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.StreamingHttpOutputMessage;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -92,7 +98,13 @@ import io.opencelium.execution.path.ResponsePath;
  * <p>
  * The client sends no byte of a request with a header name that is no token of HTTP or with a header value that has a
  * control character other than a tab, because a line break in a header starts another header. Apache HttpClient writes
- * a header name as it is.
+ * a header name as it is. The same applies to a method that {@link RequestHeaders#isPermittedMethod} does not accept: a
+ * text that is no token of HTTP, {@code CONNECT} and {@code TRACE}. Each other method goes out as it is, also one that
+ * HTTP does not define, and in the same case of the letters.
+ * <p>
+ * The header {@code Content-Type} goes out as it is, and the client never reads it, so a text that is no media type is no
+ * failure. The client gives the bytes of the body to the HTTP client as a stream with their number: a request with a body
+ * has the header {@code Content-Length} and never a {@code Transfer-Encoding}.
  * <p>
  * A {@code send} keeps the body of a {@code 2XX} response, up to the size limit, only when an error condition of the
  * response of the operation that applies to the status code reads the body: it has a path {@code body.$} or a
@@ -433,14 +445,14 @@ public final class RequestClient implements AutoCloseable {
 	 */
 	private <T> T execute(PreparedRequest request, RequestLimits limits, ProxyRoute proxy, ResponseReader<T> reader) {
 		long deadline = System.nanoTime() + limits.timeout().toNanos();
-		checkHeaders(request.headers());
+		check(request);
 		CloseableHttpClient httpClient = httpClientOf(limits, proxy);
 		ScheduledFuture<?> closeAtTheTimeLimit = null;
 		try {
 			closeAtTheTimeLimit = timer.schedule(() -> httpClient.close(CloseMode.IMMEDIATE),
 					deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
 			HttpClientContext context = contextOf(proxy);
-			HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory(httpClient);
+			HttpComponentsClientHttpRequestFactory factory = new EachMethodRequestFactory(httpClient);
 			factory.setReadTimeout(limits.timeout());
 			factory.setHttpContextFactory((method, uri) -> context);
 			return exchange(RestClient.builder().requestFactory(factory).build(), request, reader, deadline,
@@ -559,13 +571,17 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
-	 * Refuses a header that {@link RequestHeaders#isCorrect} does not accept. The exception names no header, because a
-	 * header value can be a credential.
+	 * Refuses a method that {@link RequestHeaders#isPermittedMethod} does not accept and a header that
+	 * {@link RequestHeaders#isCorrect} does not accept. The exception shows no method and names no header, because a header
+	 * value can be a credential.
 	 *
-	 * @throws IllegalStateException when a header is not valid
+	 * @throws IllegalStateException when the method is not permitted or a header is not valid
 	 */
-	private static void checkHeaders(Map<String, String> headers) {
-		headers.forEach((name, value) -> {
+	private static void check(PreparedRequest request) {
+		if (!RequestHeaders.isPermittedMethod(request.method())) {
+			throw new IllegalStateException("The request has a method that is not permitted.");
+		}
+		request.headers().forEach((name, value) -> {
 			if (!RequestHeaders.isCorrect(name, value)) {
 				throw new IllegalStateException("The request has a header name or a header value that is not valid.");
 			}
@@ -576,6 +592,10 @@ public final class RequestClient implements AutoCloseable {
 	 * Sends the request and reads the response in the callback. Neither RestClient nor the callback closes the response
 	 * or its body, because that close reads the rest of the body without a size limit; the close of the HTTP client in
 	 * {@link #execute} drops the connection.
+	 * <p>
+	 * RestClient reads the header {@code Content-Type} of a request whose body is a byte array, and it sends no request
+	 * when it cannot read the header. It does not read the header for a body that writes itself. It does not count the
+	 * bytes of such a body either, so the request gets their number here.
 	 *
 	 * @param reader       reads each response of the external system, and never an answer of the proxy
 	 * @param throughProxy {@code true} when the request goes to a proxy
@@ -587,7 +607,8 @@ public final class RequestClient implements AutoCloseable {
 			.uri(request.uri())
 			.headers(headers -> request.headers().forEach(headers::set));
 		if (request.body() != null) {
-			spec = spec.body(request.body().getBytes(StandardCharsets.UTF_8));
+			byte[] body = request.body().getBytes(StandardCharsets.UTF_8);
+			spec = spec.headers(headers -> headers.setContentLength(body.length)).body(new BodyBytes(body));
 		}
 		boolean tunnel = "https".equalsIgnoreCase(request.uri().getScheme());
 		return spec.exchange((clientRequest, response) -> {
@@ -762,6 +783,49 @@ public final class RequestClient implements AutoCloseable {
 	private static boolean isFailureToConnect(Throwable cause) {
 		return cause instanceof ConnectException || cause instanceof ConnectTimeoutException
 				|| cause instanceof NoRouteToHostException || cause instanceof UnknownHostException;
+	}
+
+	/**
+	 * Makes a request with each method, as the caller gives it. The factory of Spring makes a request only with 8 methods,
+	 * in upper case.
+	 */
+	private static final class EachMethodRequestFactory extends HttpComponentsClientHttpRequestFactory {
+
+		EachMethodRequestFactory(HttpClient httpClient) {
+			super(httpClient);
+		}
+
+		@Override
+		protected ClassicHttpRequest createHttpUriRequest(HttpMethod method, URI uri) {
+			return new HttpUriRequestBase(method.name(), uri);
+		}
+
+	}
+
+	/**
+	 * A request body that writes itself.
+	 *
+	 * @param bytes the body in UTF-8
+	 */
+	private record BodyBytes(byte[] bytes) implements StreamingHttpOutputMessage.Body {
+
+		@Override
+		public void writeTo(OutputStream request) throws IOException {
+			request.write(bytes);
+		}
+
+		/** The HTTP client can write the bytes again, for example after a proxy asks for its credentials. */
+		@Override
+		public boolean repeatable() {
+			return true;
+		}
+
+		/** Only the size: the body can hold a credential, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "BodyBytes[size=" + bytes.length + "]";
+		}
+
 	}
 
 	/**

@@ -41,13 +41,19 @@ public final class NodeAction {
 	 * <li>A query parameter and a field of a form: an object, and a list with an object or a list in it.</li>
 	 * <li>A header: a list, an object, a name that is no token of HTTP, a character that a header cannot have, and a
 	 * second header with the same name in another case. A header that the HTTP client writes itself gives no error.</li>
-	 * <li>The body: a form that is no object, and a text body that is {@code null}, a list or an object.</li>
+	 * <li>The body: a form that is no object, a text body that is {@code null}, a list or an object, and a JSON body with
+	 * more levels than a run accepts.</li>
 	 * <li>A parameter, a header, a field of a form and a text body: a number whose text without an exponent has more than
 	 * 1000 digits.</li>
 	 * <li>The field that gives the format of the body, {@code contentType} or the header {@code Content-Type}: XML and
 	 * multipart.</li>
+	 * <li>A parameter, a header or a field of a form: the one with which the parameters, the headers and the form have
+	 * more than {@value io.opencelium.execution.request.RequestLimits#MAX_CHARACTERS} characters together in the request.
+	 * The action examines no field after it, so this error is the last one.</li>
 	 * </ul>
-	 * The field {@code method}, {@code url} or {@code contentType} gives an error for a list too.
+	 * The field {@code method} gives an error for each value that is no text. The field {@code url} or {@code contentType}
+	 * gives an error for {@code null}, a list, an object and a number with too many digits. A node without the field
+	 * {@code method} or {@code url} has the error of {@code null}.
 	 *
 	 * @param input the data of the node that are the same for each execution
 	 * @return the node for each of its executions, or its errors

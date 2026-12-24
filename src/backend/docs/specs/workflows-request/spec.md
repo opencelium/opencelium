@@ -33,6 +33,7 @@ Each other case is an error.
 - In `url`, the engine encodes only the characters that a URL does not permit. A username or a password in it is an error (assumption), because a URL is no safe place for a credential.
 - A header value with a control character or one outside ISO-8859-1 is an error (assumption).
 - A number has no exponent in its `text` form: `1e3` gives `1000`. More than 1,000 digits are an error, as in a calculation (assumption).
+- The parameters, the headers and a form body give 10,485,760 characters or less together (assumption). The limit of a request of a connector has the same number. The field that goes above this limit is incorrect, and the engine examines no field after it. Thus a small node cannot fill the memory with a value that it repeats.
 - The engine reads no reference and replaces no placeholder in a value of the run.
 
 **The format of the body.** The workflows spec gives the format and the header `Content-Type`, here from the filled values.

@@ -1,0 +1,157 @@
+package io.opencelium.execution.node;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import io.opencelium.execution.request.RequestLimits;
+
+/**
+ * Collects the errors of 1 node, in the order in which the caller finds them, and writes their messages. A message names
+ * the field and the alias, and it tells the cause and the repair. No operation takes a value of the node, because a value
+ * can be a credential.
+ */
+final class NodeErrors {
+
+	private static final int MAX_ERRORS = 100;
+
+	private static final String ANOTHER_VALUE = "Set another value in the workflow.";
+
+	private final String alias;
+
+	private final String path;
+
+	private final List<NodeError> errors = new ArrayList<>();
+
+	private boolean endedByTheSize;
+
+	/**
+	 * @param alias the alias of the node
+	 * @param path  the JSON Pointer of the node in the workflow
+	 */
+	NodeErrors(String alias, String path) {
+		this.alias = alias;
+		this.path = path;
+	}
+
+	boolean isEmpty() {
+		return errors.isEmpty();
+	}
+
+	/**
+	 * @return {@code true} after {@value #MAX_ERRORS} errors, and after the error for a request that is too large. The node
+	 *         gets no other error then, so the caller can stop.
+	 */
+	boolean areComplete() {
+		return endedByTheSize || errors.size() == MAX_ERRORS;
+	}
+
+	List<NodeError> list() {
+		return errors;
+	}
+
+	void methodWithoutText() {
+		add(NodeField.METHOD, NodeErrorCode.WRONG_TYPE, "must be a text.",
+				"Set a method in the workflow, for example GET.");
+	}
+
+	void incorrectMethod() {
+		add(NodeField.METHOD, NodeErrorCode.INCORRECT_VALUE, "is CONNECT, TRACE or no method of HTTP.",
+				"Set another method in the workflow, for example GET.");
+	}
+
+	void urlWithoutAddress() {
+		add(NodeField.URL, NodeErrorCode.NO_ADDRESS, "has no address.",
+				"Set a URL with http or https, a host and a correct port in the workflow.");
+	}
+
+	void urlWithACredential() {
+		add(NodeField.URL, NodeErrorCode.INCORRECT_VALUE, "has a username or a password.",
+				"Remove it from the URL in the workflow, and use a header for the credential.");
+	}
+
+	/** A field that accepts only 1 value has another value. */
+	void noSingleValue(NodeField field) {
+		add(field, NodeErrorCode.WRONG_TYPE, "must be a text, a number, true or false.", ANOTHER_VALUE);
+	}
+
+	/** A field that accepts 1 or more values has another value. */
+	void noValues(NodeField field) {
+		add(field, NodeErrorCode.WRONG_TYPE, "must be a text, a number, true, false, null or a list of these values.",
+				ANOTHER_VALUE);
+	}
+
+	void tooManyDigits(NodeField field) {
+		add(field, NodeErrorCode.INCORRECT_VALUE,
+				"has a number with more than " + ValueText.MAX_DIGITS + " digits.", "Set another number in the workflow.");
+	}
+
+	/** The text of a path parameter would change the path of the URL. */
+	void noPartOfAPath(NodeField field) {
+		add(field, NodeErrorCode.INCORRECT_VALUE, "cannot be empty, \".\" or \"..\".", ANOTHER_VALUE);
+	}
+
+	/**
+	 * This error is the last one of the node.
+	 *
+	 * @param field the field with which the request is too large
+	 */
+	void tooManyCharacters(NodeField field) {
+		add(field, NodeErrorCode.INCORRECT_VALUE,
+				"makes the request too large. The parameters, the headers and the fields of a form can have "
+						+ RequestLimits.MAX_CHARACTERS + " characters together.",
+				"Use shorter values or fewer values in the workflow.");
+		endedByTheSize = true;
+	}
+
+	void incorrectHeaderName(NodeField field) {
+		add(field, NodeErrorCode.INCORRECT_VALUE, "has an empty name or a name with a character that is not permitted.",
+				"Use only letters, digits and hyphens for the name in the workflow.");
+	}
+
+	void repeatedHeader(NodeField field) {
+		add(field, NodeErrorCode.INCORRECT_VALUE,
+				"has the name of another header, because upper case and lower case are the same.",
+				"Remove 1 of the 2 headers in the workflow.");
+	}
+
+	/** A header, or a media type that goes out as a header, has a character that would break the request. */
+	void incorrectCharacter(NodeField field) {
+		add(field, NodeErrorCode.INCORRECT_VALUE,
+				"has a character that a header cannot have, for example a line break.",
+				"Remove the character in the workflow.");
+	}
+
+	/** @param field the field whose media type gives the format */
+	void unknownFormat(NodeField field) {
+		add(field, NodeErrorCode.UNKNOWN_FORMAT, "The engine cannot write the format of the body of the node " + alias
+				+ ". Set a media type of JSON, of a form or of a text in the workflow.");
+	}
+
+	void formWithoutObject() {
+		add(NodeField.BODY, NodeErrorCode.WRONG_TYPE, "must be an object, because its format is a form.",
+				"Set an object or another media type in the workflow.");
+	}
+
+	void textWithoutSingleValue() {
+		add(NodeField.BODY, NodeErrorCode.WRONG_TYPE,
+				"must be a text, a number, true or false, because its format is a text.",
+				"Set another value or another media type in the workflow.");
+	}
+
+	void tooManyLevels() {
+		add(NodeField.BODY, NodeErrorCode.INCORRECT_VALUE, "has too many levels of objects and lists.",
+				"Remove levels in the workflow.");
+	}
+
+	/** @param cause the end of the sentence that starts with the field and the node */
+	private void add(NodeField field, NodeErrorCode code, String cause, String repair) {
+		add(field, code, "The " + field.name() + " of the node " + alias + " " + cause + " " + repair);
+	}
+
+	private void add(NodeField field, NodeErrorCode code, String message) {
+		if (!areComplete()) {
+			errors.add(new NodeError(alias, path + field.pointer(), code, message));
+		}
+	}
+
+}

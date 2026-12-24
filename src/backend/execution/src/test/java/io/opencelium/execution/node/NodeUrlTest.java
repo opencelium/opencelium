@@ -56,7 +56,6 @@ class NodeUrlTest {
 				arguments("a character outside ASCII", TICKETS + "/Störung/🚀", TICKETS + "/St%C3%B6rung/%F0%9F%9A%80"),
 				arguments("a name in braces", TICKETS + "/{team}?state={state}",
 						TICKETS + "/%7Bteam%7D?state=%7Bstate%7D"),
-				arguments("a name after a colon in braces", TICKETS + "/{tenant:id}/7", TICKETS + "/%7Btenant:id%7D/7"),
 				arguments("square brackets and a vertical bar", TICKETS + "/a[1]?filter[state]=new|open",
 						TICKETS + "/a%5B1%5D?filter%5Bstate%5D=new%7Copen"),
 				arguments("the other characters of ASCII that are not permitted", TICKETS + "/\"<a>^`\\b",
@@ -68,6 +67,7 @@ class NodeUrlTest {
 						TICKETS + "/A%2F7/Router%20%207/%c3%a4"),
 				arguments("the permitted characters next to a space", TICKETS + "/a-._~!$&'()*+,;=:@b c?x=/?:@!$'()*,;",
 						TICKETS + "/a-._~!$&'()*+,;=:@b%20c?x=/?:@!$'()*,;"),
+				arguments("half of a surrogate pair, which is no question mark", TICKETS + "/a\uD83Db/7", TICKETS + "/a%3Fb/7"),
 				arguments("an escaped colon and an escaped brace", TICKETS + "/7\\:close/\\{team}?at=12\\:30",
 						TICKETS + "/7:close/%7Bteam%7D?at=12:30"),
 				arguments("an escaped colon before the port", "https://tickets.example.com\\:8443/tickets",
@@ -128,7 +128,10 @@ class NodeUrlTest {
 				arguments("/:id\\:close", "{ \"id\": 7 }", "/7:close"),
 				arguments("/:id-copy", "{ \"id\": 7 }", "/7-copy"),
 				arguments("/:team/:id", "{ \"team\": \":id\", \"id\": 7 }", "/:id/7"),
-				arguments("/:id/{id}", "{ \"id\": 7 }", "/7/{id}"));
+				arguments("/:id/{id}", "{ \"id\": 7 }", "/7/{id}"),
+				arguments("/{tenant:id}/copies", "{ \"id\": 7 }", "/{tenant7}/copies"),
+				arguments("/\\{tenant:id}/copies", "{ \"id\": 7 }", "/{tenant7}/copies"),
+				arguments("/{tenant/:id", "{ \"id\": 7 }", "/{tenant/7"));
 	}
 
 	@ParameterizedTest(name = "{0}")

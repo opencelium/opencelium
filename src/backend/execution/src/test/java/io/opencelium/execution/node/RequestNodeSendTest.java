@@ -134,9 +134,11 @@ class RequestNodeSendTest {
 			/tickets?source=oc#top, /tickets?source=oc&state=new
 			'',                     /?state=new
 			?source=oc,             /?source=oc&state=new
+			//tickets/7,            //tickets/7?state=new
+			//,                     //?state=new
 			""")
-	void sendGivesTheExternalSystemTheQueryParametersAndNoFragmentWhenTheUrlHasAFragmentOrNoPath(String afterTheHost,
-			String expected) {
+	void sendGivesTheExternalSystemTheQueryParametersAndNoFragmentWhenTheUrlHasAFragmentNoPathOr2SlashesAfterTheHost(
+			String afterTheHost, String expected) {
 		send("""
 				{ "type": "request", "method": "GET", "url": "%s%s", "request": { "query": { "state": "new" } } }"""
 			.formatted(systemUrl(), afterTheHost));
