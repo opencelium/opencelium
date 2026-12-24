@@ -6,7 +6,10 @@ public enum ExceededLimit {
 	/** The size of a body with a JSON media type, {@link PathLimits#maxResponseSizeMb()}. No path reads another body. */
 	RESPONSE_SIZE,
 
-	/** The levels of the body that the path reads: 1,000, a fixed value. The outer object or array is the first level. */
+	/**
+	 * The levels of the body that the path reads: 1,000, a fixed value. The outer object or array is the first level. A
+	 * value that a run keeps as a JSON text can have 1,100 levels, for the lists around the values of a body.
+	 */
 	LEVELS,
 
 	/**

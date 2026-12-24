@@ -11,7 +11,8 @@ import java.time.Duration;
  *                          with another media type has no limit of its size, because no path reads it: it is a text.
  *                          The JSON text of such a body that a run keeps has the 2 other limits.
  * @param maxPathSeconds    the longest time of the evaluations of 1 answer or of 1 kept value, in seconds. The parse of
- *                          the body counts, and the wait for a free thread does not.
+ *                          the body counts, and the wait for a free thread does not. An answer with a value for each
+ *                          round of a LOOP is 1 answer.
  * @param maxPathMemoryMb   the most memory that the evaluation of 1 path can allocate, in MB. The parse of the body and
  *                          the JSON text of a kept value each have their own measure with the same limit, so the walk of
  *                          the path always has the full limit.

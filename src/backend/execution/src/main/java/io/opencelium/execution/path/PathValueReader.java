@@ -11,8 +11,8 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
 
 /**
  * Gives the JSON value that a path finds in a received response, or the JSON text of that value, in the limits of a run.
- * It also gives the value of such a text again. {@link ResponseDocuments} makes the documents that a path reads,
- * {@link RunJson} writes and reads the texts, and {@link PathValue} says what each kind of path gives.
+ * It also gives the value that a path finds in such a text. {@link ResponseDocuments} makes the documents that a path
+ * reads, {@link RunJson} writes and reads the texts, and {@link PathValue} says what each kind of path gives.
  * <p>
  * Jayway evaluates the path, but never a path with a function as a step: for some values, its functions give another
  * value than the path names. It also evaluates no path whose filter has another function than {@code length()}, because
@@ -25,8 +25,6 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
  * message can hold a part of a path or of a value.
  */
 final class PathValueReader {
-
-	private static final String ROOT = "$";
 
 	private final long maxResponseBytes;
 
@@ -58,18 +56,38 @@ final class PathValueReader {
 	PathValue jsonText(InvokerPath path, ReceivedResponse response) {
 		return inTheLimits(() -> {
 			PathValue result = valueIn(response, path);
-			return result instanceof PathValue.Found(Object value)
-					? new PathValue.JsonText(measured(() -> RunJson.textOf(value, guard))) : result;
+			return result instanceof PathValue.Found(Object value) ? textOf(value) : result;
 		});
 	}
 
 	/**
-	 * @param json a JSON text of {@link #jsonText}
-	 * @return the value of the text, or the limit that its read went above
+	 * @param value a JSON value
+	 * @return its JSON text, or the limit that the text went above
 	 */
-	PathValue value(PathValue.JsonText json) {
-		return inTheLimits(() -> new PathValue.Found(
-				measured(() -> RunJson.valueOf(new ResponseDocuments.GuardedReader(json.text(), guard)))));
+	PathValue jsonText(Object value) {
+		return inTheLimits(() -> textOf(value));
+	}
+
+	/**
+	 * @param response the received response
+	 * @return the JSON text of the full body, or the reason why no path reads a part of the body
+	 */
+	PathValue bodyText(ReceivedResponse response) {
+		return inTheLimits(() -> switch (documentOf(PathSource.BODY, response)) {
+			case Document.Json(Object root) -> textOf(root);
+			case Document.Text _ -> new PathValue.NotReadable();
+			case Document.AboveLimit(ExceededLimit limit) -> new PathValue.AboveLimit(limit);
+		});
+	}
+
+	/**
+	 * @param path  a path of the invoker format; its source has no meaning here
+	 * @param texts JSON texts of {@link #jsonText} or of {@link #bodyText}
+	 * @return the value that the path finds in each text, or the reason why it gives none, in the order of the texts. The
+	 *         time limit of the guard counts for all of them together.
+	 */
+	List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts) {
+		return texts.stream().map(json -> inTheLimits(() -> valueIn(json, path))).toList();
 	}
 
 	private PathValue inTheLimits(Supplier<PathValue> evaluation) {
@@ -101,27 +119,40 @@ final class PathValueReader {
 		}
 	}
 
+	private PathValue textOf(Object value) {
+		return measured(() -> RunJson.textOf(value, guard)).<PathValue>map(PathValue.JsonText::new)
+			.orElseGet(() -> new PathValue.AboveLimit(ExceededLimit.LEVELS));
+	}
+
+	private Document documentOf(PathSource source, ReceivedResponse response) {
+		return measured(() -> new ResponseDocuments(response, maxResponseBytes, RunJson.BODIES, JsonObject::new,
+				JsonArray::new, guard).of(source));
+	}
+
 	private PathValue valueIn(ReceivedResponse response, InvokerPath path) {
-		ResponseDocuments documents = new ResponseDocuments(response, maxResponseBytes, RunJson.BODIES, JsonObject::new,
-				JsonArray::new, guard);
-		return switch (measured(() -> documents.of(path.source()))) {
-			case Document.Json(Object root) -> measured(() -> valueIn(root, path, documents));
-			case Document.Text(String text) when path.jsonPath().equals(ROOT) -> new PathValue.Found(text);
+		return switch (documentOf(path.source(), response)) {
+			case Document.Json(Object root) -> measured(() -> valueIn(root, path));
+			case Document.Text(String text) when path.namesTheFullDocument() -> new PathValue.Found(text);
 			case Document.Text _ -> new PathValue.NotReadable();
 			case Document.AboveLimit(ExceededLimit limit) -> new PathValue.AboveLimit(limit);
 		};
 	}
 
-	private static PathValue valueIn(Object root, InvokerPath path, ResponseDocuments documents) {
+	private PathValue valueIn(PathValue.JsonText json, InvokerPath path) {
+		Object root = measured(() -> RunJson.valueOf(new ResponseDocuments.GuardedReader(json.text(), guard)));
+		return path.namesTheFullDocument() ? new PathValue.Found(root) : measured(() -> valueIn(root, path));
+	}
+
+	private PathValue valueIn(Object root, InvokerPath path) {
 		if (path.hasFunctionThatARunRefuses()) {
 			return new PathValue.NoResult();
 		}
 		if (path.isDefinite()) {
 			return path.findsNothingIn(root) ? new PathValue.NoPlace()
-					: new PathValue.Found(find(path, root, documents));
+					: new PathValue.Found(find(path, root));
 		}
 		try {
-			return new PathValue.Found(listOf(find(path, root, documents)));
+			return new PathValue.Found(listOf(find(path, root)));
 		}
 		catch (PathTimeLimitException | PathMemoryLimitException | PathComparisonLimitException limitEnded) {
 			throw limitEnded;
@@ -132,11 +163,11 @@ final class PathValueReader {
 	}
 
 	/** @return the result of Jayway as a JSON value; {@code null} when it finds nothing and in a JSON {@code null} */
-	private static Object find(InvokerPath path, Object root, ResponseDocuments documents) {
+	private Object find(InvokerPath path, Object root) {
 		if (root == null) {
 			return null;
 		}
-		Object result = documents.find(path, root);
+		Object result = ResponseDocuments.find(path, root, JsonObject::new, guard);
 		// Each other result has only the values of the body, which are JSON values.
 		return path.source() == PathSource.HEADER ? withCookiesAsText(result) : result;
 	}

@@ -28,9 +28,10 @@ import io.opencelium.common.invoker.Response;
 /**
  * Evaluates the paths that a caller reads from 1 response on a fixed pool of platform threads, and the caller waits for
  * the result. The request operations are {@link #errorConditionApplies} for the paths of the error conditions, and
- * {@link #valueTexts} for the value paths. The run operations are {@link #value(InvokerPath, ReceivedResponse, PathLimits)}
- * for the JSON value of a path, {@link #jsonText} for the JSON text of that value, and
- * {@link #value(PathValue.JsonText, PathLimits)} for the value of such a text. The pool does 2 things:
+ * {@link #valueTexts} for the value paths. The run operations are {@link #value} for the JSON value of a path. For the
+ * values that a run keeps, they are {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)} for the JSON text of the
+ * value of a path, {@link #jsonText(Object, PathLimits)} for the JSON text of a value, {@link #bodyText} for the one of a
+ * full body, and {@link #values} for the values that a path finds in such texts. The pool does 2 things:
  * <ul>
  * <li>It bounds the number of evaluations at the same time. An evaluation can use much memory and time, and the caller
  * can be 1 of very many virtual threads. The pool has 1 thread for each processor, and at most as many threads as the
@@ -205,38 +206,74 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
-	 * Gives the JSON text of the value that {@link #value(InvokerPath, ReceivedResponse, PathLimits)} finds, with the
-	 * same rules and the same wait. The time limit is for the evaluation and the text together. The text is written on the
-	 * thread of the evaluation, because it can be much larger than the body: a path such as {@code $..*} gives 1 part of
-	 * the body many times.
+	 * Gives the JSON text of the value that {@link #value} finds, with the same rules and the same wait. The time limit
+	 * is for the evaluation and the text together. The text is written on the thread of the evaluation, because it can
+	 * be much larger than the body: a path such as {@code $..*} gives 1 part of the body many times.
 	 *
 	 * @param path     the path
 	 * @param response the received response
 	 * @param limits   the limits of the run
 	 * @return a {@link PathValue.JsonText}, or the reason why the path gives no value; never a {@link PathValue.Found}.
 	 *         No kind and no exception shows a part of the response.
-	 * @throws CancellationException as {@link #value(InvokerPath, ReceivedResponse, PathLimits)} does
+	 * @throws CancellationException as {@link #value} does
 	 */
 	public PathValue jsonText(InvokerPath path, ReceivedResponse response, PathLimits limits) {
 		return evaluate(limits, reader -> reader.jsonText(path, response));
 	}
 
 	/**
-	 * Gives the value of a JSON text of {@link #jsonText}, in new objects and arrays. A text with
-	 * {@value EvaluationGuard#LONG_TEXT} characters or less needs little time and memory, so the calling thread reads it:
-	 * most values are small, and they do not wait for the evaluations of other callers. A thread of the pool reads a
-	 * longer text in the limits of the run, because its value can need many times the memory of the text.
+	 * Gives the JSON text of a value that is not a part of a response, for example of an element in the list of a LOOP.
 	 *
-	 * @param json   the JSON text
+	 * @param value  the JSON value, as {@link PathValue.Found} describes it
 	 * @param limits the limits of the run
-	 * @return a {@link PathValue.Found}, or the limit that the read of a long text went above
-	 * @throws CancellationException for a long text, as {@link #value(InvokerPath, ReceivedResponse, PathLimits)} does
+	 * @return a {@link PathValue.JsonText}, or the limit that the text went above: the time, the memory, or the levels,
+	 *         for a value with more than {@value RunJson#MAX_VALUE_DEPTH} levels
+	 * @throws CancellationException as {@link #value} does
 	 */
-	public PathValue value(PathValue.JsonText json, PathLimits limits) {
-		if (json.text().length() <= EvaluationGuard.LONG_TEXT) {
-			return new PathValue.Found(RunJson.valueOf(new StringReader(json.text())));
+	public PathValue jsonText(Object value, PathLimits limits) {
+		return evaluate(limits, reader -> reader.jsonText(value));
+	}
+
+	/**
+	 * Gives the JSON text of a full body, for a path that the caller does not know yet. {@link #values} then finds the
+	 * same value in the text as {@link #value} finds in the response.
+	 *
+	 * @param response the received response
+	 * @param limits   the limits of the run
+	 * @return a {@link PathValue.JsonText}; {@link PathValue.NotReadable} for a body that is a text, in which only the
+	 *         path {@code $} finds a value; or the limit that the body or its text went above
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PathValue bodyText(ReceivedResponse response, PathLimits limits) {
+		return evaluate(limits, reader -> reader.bodyText(response));
+	}
+
+	/**
+	 * Gives the value that a path finds in each of the JSON texts of 1 answer, in new objects and arrays. The time limit
+	 * is for all texts together, and each text has the full memory limit.
+	 * <p>
+	 * The full values of texts with {@value EvaluationGuard#LONG_TEXT} characters or less together need little time and
+	 * memory, so the calling thread reads them: most values are small, and they do not wait for the evaluations of other
+	 * callers. A thread of the pool does each other read, because a value can need many times the memory of its text.
+	 *
+	 * @param path   the path; {@code $} for the full value of each text. Its source has no meaning here.
+	 * @param texts  texts of {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)}, of
+	 *               {@link #jsonText(Object, PathLimits)} or of {@link #bodyText}
+	 * @param limits the limits of the run
+	 * @return for each text, in the order of the texts, the value or the reason why the path gives none
+	 * @throws CancellationException for a read on a thread of the pool, as {@link #value} does
+	 */
+	public List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts, PathLimits limits) {
+		if (texts.isEmpty()) {
+			return List.of();
 		}
-		return evaluate(limits, reader -> reader.value(json));
+		if (path.namesTheFullDocument()
+				&& texts.stream().mapToLong(json -> json.text().length()).sum() <= EvaluationGuard.LONG_TEXT) {
+			return texts.stream()
+				.<PathValue>map(json -> new PathValue.Found(RunJson.valueOf(new StringReader(json.text()))))
+				.toList();
+		}
+		return evaluate(limits, reader -> reader.values(path, texts));
 	}
 
 	/**
@@ -245,8 +282,8 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param limits     the limits of the run; the time limit starts on the thread of the pool
 	 * @param evaluation the evaluation; it gets the reader with these limits, for the thread that runs it
 	 */
-	private PathValue evaluate(PathLimits limits, Function<PathValueReader, PathValue> evaluation) {
-		FutureTask<PathValue> task = new FutureTask<>(() -> evaluateOnThisThread(limits, evaluation));
+	private <T> T evaluate(PathLimits limits, Function<PathValueReader, T> evaluation) {
+		FutureTask<T> task = new FutureTask<>(() -> evaluateOnThisThread(limits, evaluation));
 		start(task);
 		try {
 			return task.get();
@@ -261,10 +298,10 @@ public final class EvaluationThreads implements AutoCloseable {
 		}
 	}
 
-	private PathValue evaluateOnThisThread(PathLimits limits, Function<PathValueReader, PathValue> evaluation) {
+	private <T> T evaluateOnThisThread(PathLimits limits, Function<PathValueReader, T> evaluation) {
 		EvaluationGuard guard = new EvaluationGuard(TimeLimit.after(limits.maxPathTime(), nanoTime),
 				limits.maxPathMemoryBytes(), allocatedBytes);
-		PathValue result = evaluation.apply(new PathValueReader(limits.maxResponseBytes(), guard));
+		T result = evaluation.apply(new PathValueReader(limits.maxResponseBytes(), guard));
 		if (Thread.currentThread().isInterrupted()) {
 			// The guard ended the evaluation at the interrupt, so its result is not the one of a limit of the run.
 			throw new CancellationException(STOPPED);

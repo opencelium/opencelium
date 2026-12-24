@@ -5,7 +5,10 @@ import java.math.BigDecimal;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
+import io.opencelium.execution.ocel.ValueAnswer;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
@@ -27,6 +30,13 @@ public final class JsonAssertions {
 		catch (JsonProcessingException notJson) {
 			throw new AssertionError("The value is no JSON value.", notJson);
 		}
+	}
+
+	/** Asserts that the answer is a value without the secret mark, whose compact JSON text is the literal. */
+	public static void assertValue(String expectedJson, ValueAnswer answer) {
+		ValueAnswer.Value value = assertInstanceOf(ValueAnswer.Value.class, answer);
+		assertEquals(expectedJson, jsonOf(value.value()));
+		assertFalse(value.secret(), "the secret mark");
 	}
 
 	/** Asserts that the value is a number with the same digits as the literal, also a zero at its end. */

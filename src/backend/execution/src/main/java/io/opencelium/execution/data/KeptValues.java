@@ -1,163 +1,188 @@
 package io.opencelium.execution.data;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
+import io.opencelium.execution.data.KeptResult.None;
+import io.opencelium.execution.data.KeptResult.Single;
+import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.PathValue;
-import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
+import io.opencelium.execution.reference.WorkflowReference.RoundElement;
+import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
- * Holds what the nodes of 1 run read from the results of other nodes, each value until no node can read it again. It
- * knows the references of each node from the start of the run, so it counts the nodes that can still read a value, and the
- * end of the reads of the last one deletes the value.
+ * Holds what the nodes of 1 run read from the results of other nodes and from the lists of the LOOPs, each value until no
+ * node can read it again. {@link ReadPlan} says which end is the last one, and {@link OpenRound} holds the values of a
+ * round.
  * <p>
- * The nodes of parallel branches use it at the same time on different threads. Each operation is short and holds the 1
- * lock of the object, so an operation never sees a part of another one. The evaluation of a path is long, and it is the
- * work of the caller between 2 operations. The last reader of a value can end in that time, so {@link #keep} examines
- * the readers again.
+ * The nodes of parallel branches and of parallel rounds use it at the same time on different threads. Each operation is
+ * short and holds the 1 lock of the object, so an operation never sees a part of another one. The evaluation of a path is
+ * long, and it is the work of the caller between 2 operations. The last reader of a value can end in that time, so
+ * {@link #keep} examines the readers again.
+ * <p>
+ * In each operation, the rounds are the current rounds of the LOOPs around the node, from the outer LOOP to the inner
+ * LOOP. Each operation throws an {@link IllegalStateException} when one of these rounds has ended or has not started, and
+ * an {@link IllegalArgumentException} when the node has another number of LOOPs around it.
  */
 final class KeptValues {
 
-	/** What each node with open reads can read, by the alias of the node. */
-	private final Map<String, Map<DataKey, WorkflowReference>> openReads = new HashMap<>();
+	private final ReadPlan plan;
 
-	/** The alias of each node whose reads have ended. */
-	private final Set<String> endedReaders = new HashSet<>();
+	private final OpenRound run = new OpenRound();
 
-	/** The data of each node that a node with open reads reads, by the alias of the node with the data. */
-	private final Map<String, Map<DataKey, ReadData>> readData = new HashMap<>();
-
-	/** The alias of each node that has a response. */
-	private final Set<String> nodesWithResponse = new HashSet<>();
-
-	/** @param references the references of each node, by the alias of the node; a node can have 1 reference 2 times */
-	KeptValues(Map<String, List<WorkflowReference>> references) {
-		references.forEach((reader, ofReader) -> {
-			Map<DataKey, WorkflowReference> reads = new HashMap<>();
-			ofReader.forEach(reference -> reads.put(DataKey.of(reference), reference));
-			openReads.put(reader, reads);
-			reads.forEach((key, reference) -> {
-				if (reference instanceof NodeData data) {
-					readData.computeIfAbsent(data.alias(), _ -> new HashMap<>())
-						.computeIfAbsent(key, _ -> new ReadData(data)).readers++;
-				}
-			});
-		});
+	KeptValues(ReadPlan plan) {
+		this.plan = plan;
 	}
 
 	/**
 	 * Ends the reads of a node, and deletes each value that no other node can read.
 	 *
-	 * @param reader the alias of the node
-	 * @throws IllegalStateException when the reads of the node have ended
+	 * @throws IllegalStateException when the reads of the node have ended in these rounds
 	 */
-	synchronized void endReads(String reader) {
-		if (!endedReaders.add(Objects.requireNonNull(reader, "alias"))) {
-			throw new IllegalStateException("A node ends 1 time, and the engine wrote a second end.");
-		}
-		Map<DataKey, WorkflowReference> reads = openReads.remove(reader);
-		if (reads == null) {
-			return;
-		}
-		reads.forEach((key, reference) -> {
-			if (reference instanceof NodeData data) {
-				readData.get(data.alias()).computeIfPresent(key, (_, read) -> --read.readers == 0 ? null : read);
-			}
-		});
+	synchronized void endReads(String reader, List<Integer> rounds) {
+		OpenRound round = roundOf(reader, rounds);
+		round.endReads(reader);
+		plan.readsUntilNode(reader).forEach(read -> round.resultsOf(read).endReads());
 	}
 
 	/**
-	 * @param alias the alias of a node that ends
-	 * @return the references to the data of this node that a node can still read, 1 for each key
-	 */
-	synchronized Map<DataKey, NodeData> readsOf(String alias) {
-		Map<DataKey, NodeData> reads = new HashMap<>();
-		readData.getOrDefault(alias, Map.of()).forEach((key, read) -> reads.put(key, read.reference));
-		return reads;
-	}
-
-	/**
-	 * Keeps the values of a node that got a response, but no value whose last reader ended after {@link #readsOf}.
+	 * Ends the reads of a node as {@link #endReads} does. For a LOOP that does not execute, it also ends the reads of each
+	 * node in the LOOP.
 	 *
-	 * @param alias  the alias of the node
-	 * @param values the results of the paths of the references
+	 * @throws IllegalStateException when the reads of the node have ended in these rounds
 	 */
-	synchronized void keep(String alias, Map<DataKey, PathValue> values) {
-		nodesWithResponse.add(alias);
-		Map<DataKey, ReadData> ofNode = readData.getOrDefault(alias, Map.of());
-		values.forEach((key, value) -> {
-			ReadData read = ofNode.get(key);
-			if (read != null) {
-				read.value = value;
-			}
+	synchronized void endReadsWithoutResult(String alias, List<Integer> rounds) {
+		endReads(alias, rounds);
+		endReadsInLoop(alias, roundOf(alias, rounds));
+	}
+
+	private void endReadsInLoop(String loop, OpenRound around) {
+		plan.readsUntilLoop(loop).forEach(read -> around.resultsOf(read).endReads());
+	}
+
+	/** @param elements the element of each round: a JSON text, or the limit that the text went above */
+	synchronized void startLoop(String loop, List<Integer> rounds, List<PathValue> elements) {
+		roundOf(loop, rounds).startLoop(loop, elements);
+		plan.readsOfRounds(loop)
+			.forEach(read -> resultsOf(read, loop, rounds).startLoop(selectedRounds(read, rounds), elements.size()));
+	}
+
+	/**
+	 * Deletes all values that only the nodes in 1 round of a LOOP read, and the element of the round.
+	 *
+	 * @param rounds the rounds around the LOOP, and then the round that ends
+	 */
+	synchronized void endRound(String loop, List<Integer> rounds) {
+		int last = rounds.size() - 1;
+		roundOf(loop, rounds.subList(0, last)).endRound(loop, rounds.get(last));
+	}
+
+	/**
+	 * Deletes each value that only the nodes in the LOOP read.
+	 *
+	 * @throws IllegalStateException when the LOOP has ended or has not started
+	 */
+	synchronized void endLoop(String loop, List<Integer> rounds) {
+		OpenRound around = roundOf(loop, rounds);
+		around.endLoop(loop);
+		endReadsInLoop(loop, around);
+	}
+
+	/** @return the reads of the result of a node that ends, which a node can still do */
+	synchronized List<NodeRead> readsOf(String alias, List<Integer> rounds) {
+		return plan.readsOfNode(alias)
+			.stream()
+			.filter(read -> resultsOf(read, alias, rounds).areRead(selectedRounds(read, rounds)))
+			.toList();
+	}
+
+	/**
+	 * Keeps the results of a node, but no result whose last reader ended after {@link #readsOf}.
+	 *
+	 * @param results the result for each read of {@link #readsOf}, by its key
+	 */
+	synchronized void keep(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
+		// The round of the node can have ended in the meantime. The error comes before the first result is kept.
+		roundOf(alias, rounds);
+		results.forEach((key, result) -> {
+			NodeRead read = plan.readOf(key);
+			resultsOf(read, alias, rounds).keep(selectedRounds(read, rounds), result);
 		});
 	}
 
 	/**
 	 * @param reader    the alias of the node with the reference
 	 * @param reference the reference
-	 * @return the kept result of the reference; empty when the reference reads no data that a node has
-	 * @throws IllegalStateException when the reads of the node have ended, or when the start of the run did not name the
-	 *                               reference for the node
+	 * @return what the run has for the reference in these rounds
+	 * @throws IllegalStateException when the reads of the node have ended in these rounds, or when the start of the run
+	 *                               did not name the reference for the node
 	 */
-	synchronized Optional<PathValue> read(String reader, WorkflowReference reference) {
-		checkOpen(reader);
-		DataKey key = DataKey.of(reference);
-		if (!openReads.getOrDefault(reader, Map.of()).containsKey(key)) {
+	synchronized KeptResult read(String reader, List<Integer> rounds, WorkflowReference reference) {
+		checkOpen(reader, rounds);
+		if (!plan.names(reader, reference)) {
 			throw new IllegalStateException("The start of the run did not name this reference for the node.");
 		}
-		return reference instanceof NodeData data ? Optional.ofNullable(readData.get(data.alias()).get(key).value)
-				: Optional.empty();
+		return switch (reference) {
+			case NodeData _ -> resultsOf(plan.readOf(DataKey.of(reference)), reader, rounds)
+				.select(loop -> plan.roundOf(loop, reader, rounds));
+			case RoundElement element -> new Single(elementOf(element.alias(), reader, rounds));
+			case RoundNumber number -> new Single(new PathValue.Found(plan.roundOf(number.alias(), reader, rounds)));
+			case StartData _ -> new None(MissingReason.NO_PART);
+			case GlobalParam _ -> new None(MissingReason.NO_VARIABLE);
+		};
 	}
 
 	/**
 	 * @param reader the alias of a node that asks for a value
-	 * @throws IllegalStateException when the reads of the node have ended
+	 * @throws IllegalStateException when the reads of the node have ended in these rounds
 	 */
-	synchronized void checkOpen(String reader) {
-		if (endedReaders.contains(reader)) {
-			throw new IllegalStateException("The reads of this node have ended.");
-		}
-	}
-
-	/** @return {@code true} when the node ended with a response */
-	synchronized boolean hasResponse(String alias) {
-		return nodesWithResponse.contains(alias);
+	synchronized void checkOpen(String reader, List<Integer> rounds) {
+		roundOf(reader, rounds).checkOpen(reader);
 	}
 
 	/** @return a copy with each JSON text in this object, also a text that no node can read; a text can be a credential */
 	synchronized Set<String> texts() {
 		Set<String> texts = new HashSet<>();
-		readData.values().forEach(ofNode -> ofNode.values().forEach(read -> {
-			if (read.value instanceof JsonText(String text)) {
-				texts.add(text);
-			}
-		}));
+		run.addTextsTo(texts);
 		return texts;
 	}
 
-	/** 1 part of the result of a node that at least 1 node with open reads reads. */
-	private static final class ReadData {
+	private PathValue elementOf(String loop, String reader, List<Integer> rounds) {
+		List<Integer> aroundLoop = rounds.subList(0, plan.loopsAround(loop).size());
+		return roundOf(loop, aroundLoop).elementOf(loop, plan.roundOf(loop, reader, rounds));
+	}
 
-		private final NodeData reference;
+	/** @param alias the alias of the node with the result, of a reader, or of a LOOP with a selector */
+	private SelectedResults resultsOf(NodeRead read, String alias, List<Integer> rounds) {
+		return roundAt(plan.loopsAround(alias).subList(0, read.commonLoops()), rounds).resultsOf(read);
+	}
 
-		/** The number of nodes with open reads that have the reference. */
-		private int readers;
+	/** @return the rounds of the LOOPs that have a selector, as a copy: the caller can have a list that changes */
+	private static List<Integer> selectedRounds(NodeRead read, List<Integer> rounds) {
+		return List.copyOf(rounds.subList(read.commonLoops(), rounds.size()));
+	}
 
-		/** The result of the path; {@code null} before the end of the node, and when the node does not have the data. */
-		private PathValue value;
-
-		ReadData(NodeData reference) {
-			this.reference = reference;
+	/** @return the round in which the node executes */
+	private OpenRound roundOf(String alias, List<Integer> rounds) {
+		List<String> loops = plan.loopsAround(alias);
+		if (loops.size() != rounds.size()) {
+			throw new IllegalArgumentException("A node has 1 current round for each LOOP around it.");
 		}
+		return roundAt(loops, rounds);
+	}
 
+	private OpenRound roundAt(List<String> loops, List<Integer> rounds) {
+		OpenRound round = run;
+		for (int i = 0; i < loops.size(); i++) {
+			round = round.roundOf(loops.get(i), rounds.get(i));
+		}
+		return round;
 	}
 
 }
