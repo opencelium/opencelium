@@ -13,6 +13,7 @@ Each rule of this feature applies to each request that core sends for a connecto
 
 1. Core makes the value of a computed item before each request. A placeholder of an item without a value gives an empty text. `encode` applies last.
 2. A step item gets the value that the path of its step reference finds in the response of its authentication step. A number, `true` and `false` give their JSON text.
+3. The values of the step items of 1 test, also the kept values, have 10,485,760 characters or less together (assumption). Above this limit, the authentication step fails with `no-value`.
 
 **The authentication steps.**
 
