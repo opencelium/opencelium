@@ -72,9 +72,11 @@ A small feature is easy to review and to keep true. Each artifact of an active f
 
 | Artifact | Budget |
 |---|---|
-| `spec.md` | 9 criteria or less and 1,800 words or less. A criterion is 1 sentence "Given ..., when ..., then ..." with 20 words or less. A criterion with its sub-items has 50 words or less. |
+| `spec.md` | 9 criteria or less. A new spec has 1,800 words or less. A criterion is 1 sentence "Given ..., when ..., then ..." with 20 words or less. A criterion with its sub-items has 50 words or less. |
 | `plan.md` | 2,000 words or less. The approach is 1 paragraph with 150 words or less. A plan has 8 decisions or less, and a decision is only for a real choice. |
 | `tasks.md` | 8 tasks or less. The Tests line names the test classes and their kind. A hand test has 5 steps or less. A done task is a stub of 2 lines. |
+
+The 1,800 words apply until the spec is on `next`. After that, a decision of the reviewer adds its words, and the limit of 9 criteria stays. A rule or an accepted risk never leaves a spec because of a budget. Divide the feature, or ask the reviewer.
 
 A feature that is larger than its budget is 2 features. The plan does not describe the mechanism: the order of the steps, the fields and the algorithms are in the code and in its Javadoc.
 
