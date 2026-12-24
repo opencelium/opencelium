@@ -1,5 +1,7 @@
 package io.opencelium.execution.testsupport.fixture;
 
+import java.util.List;
+
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
@@ -13,6 +15,20 @@ public final class JsonFixture {
 		.build();
 
 	private JsonFixture() {
+	}
+
+	/** @return an empty list in other lists, with this number of levels in all; the outer list is the first level */
+	public static List<Object> listsInEachOther(int levels) {
+		List<Object> lists = List.of();
+		for (int level = 1; level < levels; level++) {
+			lists = List.of(lists);
+		}
+		return lists;
+	}
+
+	/** @return the compact JSON text of {@link #listsInEachOther} */
+	public static String textOfListsInEachOther(int levels) {
+		return "[".repeat(levels) + "]".repeat(levels);
 	}
 
 	/** @return the value of the JSON text: a map, a list, a text, a number, a boolean or {@code null} */

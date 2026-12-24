@@ -80,6 +80,22 @@ public final class Calculation {
 		});
 	}
 
+	/**
+	 * Gives the text of a value as the function {@code text} does, for a value that a node writes into a text. A text stays
+	 * the same, and each other value gives its compact JSON text, with each digit of a number and without an exponent. The
+	 * text of a value with the secret mark has the mark too.
+	 *
+	 * @param value  the value, which can come from an answer of the run or from a calculation
+	 * @param limits the limits, which are the ones of a calculation
+	 * @return the text, or an error at the position 0: for {@code null}, for a number with too many digits, for a value
+	 *         with too many levels, and above a limit
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted, because the node is
+	 *                                                    cancelled. The thread keeps its interrupt flag.
+	 */
+	public CalculationResult<String> text(ValueAnswer.Value value, CalculationLimits limits) {
+		throw new UnsupportedOperationException();
+	}
+
 	private <T> CalculationResult<T> resultOf(PreparedExpression expression, RunValues values, CalculationLimits limits,
 			Function<TreeCalculation, Calculated<T>> calculation) {
 		CalculationMeter meter = new CalculationMeter(limits, nanoTime);

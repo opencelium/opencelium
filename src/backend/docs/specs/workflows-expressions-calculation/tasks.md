@@ -37,7 +37,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Hand test:** 1. Run the example test with `text([1.50, 'a'])` and `toJson(1e3)`; expect the texts `[1.50,"a"]` and `1000`. 2. Calculate `type(null)` and `boolean('0')`; expect the text `null` and the value `false`. 3. Calculate `number('abc')` and `parseJson('{')`; expect `incorrect-value` for the 2 expressions. 4. Calculate `toJson(parseJson('{"a":1,"a":2}'))`; expect the text `{"a":2}`. 5. Calculate `number({#global.token})` with the secret `5` and with the secret `x`; expect the same `secret-not-permitted`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(execution): calculate the functions for texts and lists
 - **Criteria:** WEC-04 (each other function, a text `{token}` in a value), WEC-06 (these functions), WEC-08 (the memory of a result, the digits of a sum), WEC-09 (`concat` and `base64`)

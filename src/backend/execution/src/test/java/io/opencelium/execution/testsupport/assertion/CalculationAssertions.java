@@ -1,5 +1,6 @@
 package io.opencelium.execution.testsupport.assertion;
 
+import java.util.Arrays;
 import java.util.Optional;
 
 import io.opencelium.execution.ocel.CalculationError;
@@ -12,6 +13,7 @@ import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonO
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Compares the result of a calculation with literals. */
 public final class CalculationAssertions {
@@ -22,6 +24,13 @@ public final class CalculationAssertions {
 	/** Asserts that the result is a value without the secret mark, whose compact JSON text is the literal. */
 	public static void assertCalculated(String expectedJson, CalculationResult<?> result) {
 		assertValue(expectedJson, false, result);
+	}
+
+	/** Asserts that the result is a text without the secret mark, which has exactly these characters. */
+	public static void assertText(String expected, CalculationResult<?> result) {
+		Calculated<?> calculated = assertInstanceOf(Calculated.class, result);
+		assertAll(() -> assertEquals(expected, calculated.value()),
+				() -> assertEquals(false, calculated.secret(), "the secret mark"));
 	}
 
 	/** Asserts that the result is a value with the secret mark, whose compact JSON text is the literal. */
@@ -37,6 +46,14 @@ public final class CalculationAssertions {
 	/** Asserts that the result is the error of a missing value at the index, with the reason of the run. */
 	public static void assertMissing(MissingReason reason, int position, CalculationResult<?> result) {
 		assertError(CalculationError.MISSING_VALUE, position, Optional.of(reason), result);
+	}
+
+	/** Asserts that the result is an error whose message is a full sentence with each of these parts. */
+	public static void assertMessageHas(CalculationResult<?> result, String... parts) {
+		String message = assertInstanceOf(Failed.class, result).message();
+		assertAll(() -> assertTrue(message.matches("\\p{Lu}.*\\."), () -> "no full sentence: " + message),
+				() -> assertAll(Arrays.stream(parts)
+					.map(part -> () -> assertTrue(message.contains(part), () -> part + " is not in: " + message))));
 	}
 
 	private static void assertValue(String expectedJson, boolean secret, CalculationResult<?> result) {

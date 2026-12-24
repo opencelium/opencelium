@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.LongConsumer;
 import java.util.function.UnaryOperator;
 
@@ -125,6 +126,19 @@ public final class RunJson {
 	static Optional<String> textOf(Object value, long maxCharacters, EvaluationGuard guard) {
 		GuardedText text = new GuardedText(maxCharacters, guard);
 		return isWritten(value, UnaryOperator.identity(), text) ? Optional.of(text.complete()) : Optional.empty();
+	}
+
+	/**
+	 * Writes a value as its compact JSON text for a caller that has its own limits and its own form of a number.
+	 *
+	 * @param value   the JSON value, as {@link PathValue.Found} describes it
+	 * @param text    gets the text in its parts, each with some thousand characters or less. So the caller can check its
+	 *                limits before it keeps the next part. An exception of the caller ends the write, and it passes.
+	 * @param numbers gives the text of each number, for example without an exponent. An exception of it passes too.
+	 * @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete
+	 */
+	public static boolean write(Object value, Writer text, Function<Number, String> numbers) {
+		throw new UnsupportedOperationException();
 	}
 
 	/** @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete */

@@ -100,10 +100,6 @@ class PreparedExpressionTest {
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
-			number('5')                    ; number
-			text(5)                        ; text
-			boolean('true')                ; boolean
-			type(5)                        ; type
 			lower('A')                     ; lower
 			upper('a')                     ; upper
 			trim('a')                      ; trim
@@ -119,8 +115,6 @@ class PreparedExpressionTest {
 			flatten(['a'])                 ; flatten
 			sum([1])                       ; sum
 			entries({#global.a})           ; entries
-			parseJson('1')                 ; parseJson
-			toJson(1)                      ; toJson
 			base64('a')                    ; base64
 			fromBase64('YQ==')             ; fromBase64
 			""")
@@ -133,6 +127,21 @@ class PreparedExpressionTest {
 			"null orElse lower('A')", "true || lower('A')", "false && (true || lower('A') exists)",
 			"lower('A') == 'a'", "1 < 2 || 5 >= lower('A')" })
 	void prepareRefusesTheExpressionWhenTheFunctionWithoutACalculationIsInAnotherPart(String text) {
+		assertRefused("lower", text);
+	}
+
+	@Test
+	void prepareGivesTheReferencesOfTheArgumentsWhenAFunctionHasACalculation() {
+		assertAll(
+				() -> assertReferences("number({#global.a}) == 5 && boolean({#global.b})", "{#global.a}", "{#global.b}"),
+				() -> assertReferences("type(text([{#global.a}, toJson({#global.b})]))", "{#global.a}", "{#global.b}"),
+				() -> assertReferences("true || parseJson({#global.a}) exists", "{#global.a}"));
+	}
+
+	/** The refusal names the function without a calculation, and not the one around it. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "text(lower('A'))", "toJson([1, lower('A')])", "number(lower('5')) == 5" })
+	void prepareRefusesTheExpressionWhenAnArgumentOfAFunctionWithACalculationHasNone(String text) {
 		assertRefused("lower", text);
 	}
 
