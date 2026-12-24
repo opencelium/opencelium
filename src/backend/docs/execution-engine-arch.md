@@ -114,7 +114,8 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | The global variables that the workflow reads, each with its value at the start. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
 | The start data | The request of the webhook: its query, its headers and its body |
 | The limits of the run | The installation settings |
-| The settings of the workflow | For example the time zone, the full log and the masking rules |
+| The settings of the workflow, for example the time zone, the longest run time and the full log | The applied settings: the choice of the workflow, the admin limit or the default (decision 77) |
+| The masking rules | The workflow |
 | The format number, the latest start time, the key of the run and the signature of core | Core |
 
 ```json
@@ -131,7 +132,8 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
   "operations": { "getTickets_1": { "pagination": {}, "errorConditions": [] } },
   "globals": { "defaultTeam": "Support" },
   "startData": { "body": { "id": 4711 } },
-  "limits": { "max-duration-hours": 24, "max-response-size-mb": 20 },
+  "settings": { "timeZone": "Europe/Berlin", "maxDurationSeconds": 86400, "fullLog": false },
+  "limits": { "max-response-size-mb": 20 },
   "maskingRules": [],
   "runKey": "<ciphertext, for the engine>"
 }
@@ -503,7 +505,7 @@ The engine makes 1 report for each step. A report is 1 line of JSON, and the rep
 | Part | Content | When |
 |---|---|---|
 | The facts | The steps, with the state, the time, the status code and the error code | For each run |
-| The full log | The requests and the responses, and for each field its text, the values that it read and its result | For each test run. For a run from the scheduler or from a webhook, only when the workflow turns it on. A failed node keeps its request and its response in each case. |
+| The full log | The requests and the responses, and for each field its text, the values that it read and its result | For each test run. For each other run, only when the workflow turns it on and the installation permits it (decision 77). A failed node keeps its request and its response in each case. |
 
 **The masking.**
 
@@ -653,7 +655,8 @@ The decision record of the scripts and the selection of the sandbox are [open de
 | The time limit of a request | The OpenCelium user, in the connector. A `request` node has its own time limit. | The request fails. |
 | The size of a response and the number of pages | The installation admin | The request fails. |
 | The time and the memory of 1 path evaluation and of 1 calculation | The installation admin | The node gets an error. |
-| The duration of a run, and all data that 1 run keeps | The installation admin | The run fails. |
+| The duration of a run | The installation admin. The OpenCelium user can set a lower one in the workflow (decision 77). | The run fails. |
+| All data that 1 run keeps | The installation admin | The run fails. |
 
 - A node first waits for the place of the connector and then for the place of the run. In the other order, the requests to 1 slow system hold the places of the run.
 - The time limit of a request starts when the engine sends it, not in the queue. The report shows the time in the queue.
