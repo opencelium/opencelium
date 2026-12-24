@@ -3,9 +3,11 @@ package io.opencelium.execution.path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
@@ -16,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -87,6 +90,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * that.</li>
  * <li>An interrupt of the caller and the close of the threads end the wait for memory.</li>
  * <li>An evaluation whose memory cannot be measured does not wait.</li>
+ * <li>When the JVM loses the measure during an evaluation, the answer is the one of an evaluation without a measure.</li>
  * </ul>
  */
 class EvaluationThreadsTest {
@@ -362,6 +366,21 @@ class EvaluationThreadsTest {
 		assertEquals(new Found("Router"), call(this::smallEvaluation).answer());
 	}
 
+	/** The limits of the 2 evaluations are the full budget, so the small parts of the other threads have no memory. */
+	@Test
+	void jsonTextWaitsForMemoryWhenTheLimitsOfTheLargeEvaluationsLeaveNothingForTheSmallOnes() throws Exception {
+		application(4, HALF_OF_2_GB);
+		PathLimits halfOfTheBudget = new PathLimits(20, 5, 512);
+		LargeValue first = largeEvaluationWithMemory(halfOfTheBudget);
+		LargeValue second = largeValue();
+
+		call(() -> threads.jsonText(second, halfOfTheBudget));
+
+		assertFalse(second.hasMemoryWithin(100), "both evaluations have the full budget");
+		first.letItEnd();
+		assertHasMemory(second);
+	}
+
 	/** The budget has the memory of both large evaluations, so only the 2 threads are short. */
 	@Test
 	void valueGivesTheValueWhenThereAreAsManyLargeEvaluationsAsThreads() throws Exception {
@@ -603,6 +622,82 @@ class EvaluationThreadsTest {
 	}
 
 	/**
+	 * The only thread is busy when the evaluation comes to it with its memory, so its caller leaves before the second
+	 * start. The pool can remove an evaluation from its queue, and another executor cannot: its thread then takes the
+	 * cancelled evaluation.
+	 */
+	@ParameterizedTest(name = "the executor can remove the evaluation: {0}")
+	@ValueSource(booleans = {true, false})
+	void jsonTextGivesTheTextWhenTheCallerBeforeItLeftWhileItsEvaluationWaitedForAThreadWithItsMemory(
+			boolean canRemove) throws Exception {
+		CountDownLatch secondStartWaits = new CountDownLatch(1);
+		AtomicInteger starts = new AtomicInteger();
+		ExecutorService pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
+
+			@Override
+			public void execute(Runnable evaluation) {
+				boolean second = starts.incrementAndGet() == 2;
+				if (second) {
+					super.execute(EvaluationThreadsTest.this::waitForTheRelease);
+				}
+				super.execute(evaluation);
+				if (second) {
+					secondStartWaits.countDown();
+				}
+			}
+
+		};
+		threads = new EvaluationThreads(canRemove ? pool : Executors.unconfigurableExecutorService(pool), memory, now::get,
+				new MemoryBudget(HALF_OF_2_GB));
+		LargeValue value = largeValue();
+		Caller<PathValue> cancelled = call(() -> threads.jsonText(value, LIMITS));
+		assertTrue(secondStartWaits.await(BOUNDED_WAIT.toSeconds(), TimeUnit.SECONDS), "the evaluation has its memory");
+
+		cancelled.thread().interrupt();
+
+		assertEquals(CancellationException.class, cancelled.failure().getClass());
+		release.countDown();
+		assertTheNextLargeEvaluationGivesItsText();
+		assertFalse(value.hasMemoryWithin(0), "the cancelled evaluation never runs");
+	}
+
+	/** The executor throws at the second start of an evaluation, when the evaluation has its memory. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("failuresOfTheExecutor")
+	void jsonTextGivesTheTextWhenTheExecutorRefusesTheEvaluationBeforeItWithItsMemory(String description,
+			Runnable failure, Class<? extends Throwable> exception) throws Exception {
+		AtomicInteger starts = new AtomicInteger();
+		ExecutorService pool = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
+
+			@Override
+			public void execute(Runnable evaluation) {
+				if (starts.incrementAndGet() == 2) {
+					failure.run();
+				}
+				super.execute(evaluation);
+			}
+
+		};
+		threads = new EvaluationThreads(pool, memory, now::get, new MemoryBudget(HALF_OF_2_GB));
+		LargeValue value = largeValue();
+
+		assertEquals(exception, call(() -> threads.jsonText(value, LIMITS)).failure().getClass());
+
+		assertTheNextLargeEvaluationGivesItsText();
+		assertFalse(value.hasMemoryWithin(0), "the evaluation without a thread never runs");
+	}
+
+	static Stream<Arguments> failuresOfTheExecutor() {
+		return Stream.of(failure("the system has no memory for a thread", () -> {
+			throw new OutOfMemoryError();
+		}, OutOfMemoryError.class), failure("the executor refuses the evaluation", () -> {
+			throw new RejectedExecutionException();
+		}, CancellationException.class), failure("the executor fails with another exception", () -> {
+			throw new IllegalThreadStateException();
+		}, IllegalThreadStateException.class));
+	}
+
+	/**
 	 * Each read of the measure gives 60 MB more, so the evaluation of the request stops and starts again with the memory.
 	 * Its second start is busy when its caller leaves. The run needs the memory of the request too.
 	 */
@@ -645,6 +740,29 @@ class EvaluationThreadsTest {
 		assertEquals(new AboveLimit(ExceededLimit.MEMORY), call(this::smallEvaluation).answer());
 		assertFalse(call(() -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), deadline()))
 			.answer());
+	}
+
+	/** A management tool can switch the measure off at each time, so also between 2 checks of the evaluation. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("operationsThatLoseTheMeasure")
+	void operationGivesItsAnswerWithoutAMeasureWhenTheJvmLosesTheMeasureDuringTheEvaluation(String operation,
+			Function<EvaluationThreads, Object> evaluation, Object answer) throws Exception {
+		assertEquals(Set.of(answer), answersWhenTheJvmLosesTheMeasureAtEachRead(evaluation));
+	}
+
+	static Stream<Arguments> operationsThatLoseTheMeasure() {
+		ErrorCondition missing = new ErrorCondition("body.$.missing", true, null, null);
+		ErrorCondition contains = new ErrorCondition(null, null, null, "locked");
+		return Stream.of(
+				operation("a condition with a path",
+						threads -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), deadline()),
+						false),
+				operation("a contains without a path after a condition with a path",
+						threads -> threads.errorConditionApplies(responses(missing, contains), lockedResponse(),
+								deadline()),
+						true),
+				operation("a value of a run", threads -> threads.value(TITLE, json("{\"title\":\"Router\"}"), LIMITS),
+						new AboveLimit(ExceededLimit.MEMORY)));
 	}
 
 	/**
@@ -739,6 +857,26 @@ class EvaluationThreadsTest {
 				new MemoryBudget(budgetBytes));
 	}
 
+	/**
+	 * Does the evaluation again for each read of the measure, and the JVM loses the measure at that read. The first read
+	 * is the start of the evaluation, and the last one comes after its end.
+	 */
+	private Set<Object> answersWhenTheJvmLosesTheMeasureAtEachRead(Function<EvaluationThreads, Object> evaluation)
+			throws Exception {
+		AtomicInteger reads = new AtomicInteger();
+		AtomicInteger lostAt = new AtomicInteger(Integer.MAX_VALUE);
+		threads = new EvaluationThreads(singleThread(), () -> reads.incrementAndGet() < lostAt.get() ? 0 : -1);
+		call(() -> evaluation.apply(threads)).answer();
+		int lastRead = reads.get();
+		Set<Object> answers = new HashSet<>();
+		for (int read = 2; read < lastRead; read++) {
+			reads.set(0);
+			lostAt.set(read);
+			answers.add(call(() -> evaluation.apply(threads)).answer());
+		}
+		return answers;
+	}
+
 	private LargeValue largeValue() {
 		return largeValue(() -> {
 		});
@@ -806,6 +944,10 @@ class EvaluationThreadsTest {
 
 	private static Arguments end(String description, BiConsumer<ThreadMemory, AtomicLong> lastStep, PathValue answer) {
 		return arguments(description, lastStep, answer);
+	}
+
+	private static Arguments failure(String description, Runnable failure, Class<? extends Throwable> exception) {
+		return arguments(description, failure, exception);
 	}
 
 	/** Calls an operation on a virtual thread, as a node does. */

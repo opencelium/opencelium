@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>A wait ends without memory when its time ends, when the thread is interrupted, and when the budget closes. The
  * next caller in the order then gets its memory.</li>
  * <li>The memory goes back 1 time, also when its holder gives it back 2 times.</li>
+ * <li>No caller gets the memory that is reserved, and the rest is the full budget for the callers.</li>
  * </ul>
  */
 @Timeout(30)
@@ -171,6 +172,17 @@ class MemoryBudgetTest {
 		budget.close();
 
 		assertThrows(CancellationException.class, () -> budget.take(1, NO_WAIT));
+	}
+
+	/** The call for 71 has no limit of its wait, so it ends only because it is above the rest. */
+	@Test
+	void takeGivesNoReservedMemoryWhenAPartOfTheBudgetIsReserved() throws Exception {
+		budget.reserve(30);
+
+		assertEquals(70, budget.maxBytes());
+		assertEquals(Optional.empty(), budget.take(71, NO_LIMIT));
+		assertTrue(budget.take(70, NO_WAIT).isPresent());
+		assertEquals(Optional.empty(), budget.take(1, NO_WAIT));
 	}
 
 	/** Each caller counts what all callers have, while it has its own memory. */

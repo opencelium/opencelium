@@ -62,12 +62,13 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 |---|---|---|---|
 | `runs.max-response-size-mb` | A body that a path reads | `20` | 1 to 100 |
 | `runs.max-path-seconds` | Time of the evaluations of 1 answer or 1 kept value | `5` | 1 to 60 (assumption) |
-| `runs.max-path-memory-mb` | Memory for the evaluation of 1 path | `1000` | 128 to 10000 (assumption) |
+| `runs.max-path-memory-mb` | Memory of the evaluations of 1 answer or 1 kept value | `1000` | 128 to 10000 (assumption) |
 
 - A body has 1,000 levels or less, and each number in it has 1,000 digits or less.
 - Each part of a request, the query of the start data and a global variable have the limits of a body (assumption).
 - The limits of a filter in the connectors-test spec apply.
-- All evaluations at the same time, also of connector tests, use half of the application memory or less. An evaluation of a run waits for free memory, and the wait does not count as its time. Above that half, or without a memory measure, it gives `above-limit`.
+- All evaluations at the same time, also of connector tests, use half of the application memory or less. The connectors-test spec has 1 exception for less than 512 MB. An evaluation of a run waits for free memory, and the wait does not count as its time.
+- A small part of that half is only for small evaluations. An evaluation that needs more than the rest gives `above-limit`, and also one without a memory measure. A setting above that half is not an error, because the default must also apply to a small application.
 
 **The connector items.** Only an `operation` node can read the config of a connector, and only of its own connector. An item that is not public, an unknown item and a value in the secret storage give `no-item`.
 

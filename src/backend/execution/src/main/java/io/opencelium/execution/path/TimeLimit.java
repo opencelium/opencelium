@@ -50,9 +50,12 @@ final class TimeLimit {
 		return limited && nanoTime.getAsLong() - deadlineNanos >= 0;
 	}
 
-	/** @return the nanoseconds to the end; 0 or less when the time has ended; only for a time limit with an end */
+	/**
+	 * @return the nanoseconds to the end; 0 or less when the time has ended; {@link Long#MAX_VALUE} for the time limit
+	 *         without an end
+	 */
 	long remainingNanos() {
-		return deadlineNanos - nanoTime.getAsLong();
+		return limited ? deadlineNanos - nanoTime.getAsLong() : Long.MAX_VALUE;
 	}
 
 }

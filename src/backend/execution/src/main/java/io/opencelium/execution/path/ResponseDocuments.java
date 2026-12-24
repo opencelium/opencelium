@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
 
 import com.fasterxml.jackson.core.JsonFactory;
@@ -37,6 +38,13 @@ final class ResponseDocuments {
 
 	/** The levels of a body that a JSON reader of this package permits. The outer object or array is the first level. */
 	static final int MAX_JSON_DEPTH = 1000;
+
+	/**
+	 * The JSON reader collects a long text in parts, and then copies it into a builder, which can have 1 byte for each
+	 * character first and then 2, and from there into the text. Together these copies have 5 bytes or less for each
+	 * character.
+	 */
+	private static final long BYTES_OF_A_COPIED_CHARACTER = 5;
 
 	private static final String CONTENT_TYPE = "Content-Type";
 
@@ -162,7 +170,7 @@ final class ResponseDocuments {
 	private Document readJson(JsonParser parser) throws IOException {
 		try {
 			JsonToken first = parser.nextToken();
-			Object root = first == null ? null : valueAt(first, parser, newObject, newArray);
+			Object root = first == null ? null : valueAt(first, parser, newObject, newArray, guard::checkBefore);
 			// A body without a value, and a body with a second value after the first one, are no JSON.
 			return first == null || parser.nextToken() != null ? new Document.Text(response.body())
 					: new Document.Json(root);
@@ -178,24 +186,26 @@ final class ResponseDocuments {
 	/**
 	 * Reads 1 value with the parser. The method calls itself for each level, and the parser has the limit of the levels.
 	 *
-	 * @param first     the first token of the value, which the parser has read
-	 * @param newObject makes an empty object, which keeps the order of its names
-	 * @param newArray  makes an empty array
+	 * @param first       the first token of the value, which the parser has read
+	 * @param newObject   makes an empty object, which keeps the order of its names
+	 * @param newArray    makes an empty array
+	 * @param checkBefore checks the limits of the evaluation before the copies of a long text. It gets the bytes of the
+	 *                    copies, and it throws the exception of a limit.
 	 */
 	static Object valueAt(JsonToken first, JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
-			Supplier<? extends List<Object>> newArray) throws IOException {
+			Supplier<? extends List<Object>> newArray, LongConsumer checkBefore) throws IOException {
 		return switch (first) {
 			case START_OBJECT -> {
 				Map<String, Object> object = newObject.get();
 				for (String name = parser.nextFieldName(); name != null; name = parser.nextFieldName()) {
-					object.put(name, valueAt(parser.nextToken(), parser, newObject, newArray));
+					object.put(name, valueAt(parser.nextToken(), parser, newObject, newArray, checkBefore));
 				}
 				yield object;
 			}
 			case START_ARRAY -> {
 				List<Object> array = newArray.get();
 				for (JsonToken next = parser.nextToken(); next != JsonToken.END_ARRAY; next = parser.nextToken()) {
-					array.add(valueAt(next, parser, newObject, newArray));
+					array.add(valueAt(next, parser, newObject, newArray, checkBefore));
 				}
 				yield array;
 			}
@@ -204,9 +214,18 @@ final class ResponseDocuments {
 			case VALUE_TRUE -> true;
 			case VALUE_FALSE -> false;
 			case VALUE_NULL -> null;
-			case VALUE_STRING -> parser.getText();
+			case VALUE_STRING -> textAt(parser, checkBefore);
 			default -> throw new IllegalStateException("The JSON reader has no value here.");
 		};
+	}
+
+	/** The length is known before the copies: the parser reads the text to its end for it, and copies nothing. */
+	private static String textAt(JsonParser parser, LongConsumer checkBefore) throws IOException {
+		int length = parser.getTextLength();
+		if (length > EvaluationGuard.LONG_TEXT) {
+			checkBefore.accept(length * BYTES_OF_A_COPIED_CHARACTER);
+		}
+		return parser.getText();
 	}
 
 	/** @return {@code true} when the text has more bytes in UTF-8 than the limit */

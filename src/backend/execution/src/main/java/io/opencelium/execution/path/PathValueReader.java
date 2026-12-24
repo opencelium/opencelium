@@ -21,8 +21,8 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
  * value than the path names. It also evaluates no path whose filter has another function than {@code length()}, because
  * these functions can use much more memory than the body has. Such a path gives {@link PathValue.NoResult}, and a path
  * that Jayway cannot evaluate too.
- * The parse of the body, the evaluation of the path and the JSON text of the value each have the full memory limit, and
- * the time limit of the guard counts for all of them.
+ * The time limit and the memory limit of the guard are for the parse of the body, the evaluation of the path and the JSON
+ * text of the value together.
  * <p>
  * The class is for 1 thread, which must be the thread of the guard. No exception that it catches is kept, because its
  * message can hold a part of a path or of a value.
@@ -124,7 +124,8 @@ final class PathValueReader {
 	 * @param path  a path of the invoker format; its source has no meaning here
 	 * @param texts JSON texts of {@link #jsonText}, of {@link #jsonTextIn} or of {@link #bodyText}
 	 * @return the value that the path finds in each text, or the reason why it gives none, in the order of the texts. The
-	 *         time limit of the guard counts for all of them together.
+	 *         limits of the guard are for all of them together: after the end of the time or of the memory, each next text
+	 *         gives that limit.
 	 */
 	List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts) {
 		return texts.stream().map(json -> inTheLimits(() -> valueIn(json, path))).toList();
@@ -149,7 +150,7 @@ final class PathValueReader {
 		}
 	}
 
-	/** Does 1 part of the evaluation with its own measure of the memory. */
+	/** Does 1 part of the evaluation, but only when the memory of the thread can be measured. */
 	private <T> T measured(Supplier<T> part) {
 		if (!guard.startPath()) {
 			throw new PathMemoryLimitException();
@@ -189,7 +190,7 @@ final class PathValueReader {
 	}
 
 	private Object valueOf(String json) {
-		return measured(() -> RunJson.valueOf(new ResponseDocuments.GuardedReader(json, guard)));
+		return measured(() -> RunJson.valueOf(json, guard));
 	}
 
 	private PathValue textOf(Object value) {

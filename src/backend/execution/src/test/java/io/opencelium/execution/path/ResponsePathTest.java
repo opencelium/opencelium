@@ -677,6 +677,31 @@ class ResponsePathTest {
 	}
 
 	/**
+	 * The text of the object has 450,000 characters with 2 bytes each. Its builder has grown to 1 MB when it needs 1 MB
+	 * more, and 2 MB when the full text is copied. So the evaluation ends before the growth at the first limit, and before
+	 * the copy at the second one.
+	 */
+	@ParameterizedTest(name = "a limit of {0} bytes")
+	@ValueSource(longs = { 1_500_000, 2_500_000 })
+	void valuesGivesNoValueInTheMemoryLimitWhenTheNextCopyOfALongTextIsAboveTheLimit(long limit) {
+		InvokerPath path = InvokerPath.parse("body.$.a");
+		ReceivedResponse received = json("{\"a\":{\"text\":\"" + "\u0416".repeat(LONG_TEXT_LENGTH / 2) + "\"}}");
+		// The first evaluation loads the classes, which also needs memory of the thread.
+		assertEquals(1, ResponsePath.values(path, received).size());
+		LongSupplier allocatedBytes = EvaluationThreads.memoryOfCurrentThread();
+		ReadableResponse response = new ReadableResponse(received,
+				new EvaluationGuard(TimeLimit.none(), limit, allocatedBytes));
+		assertEquals(Existence.FOUND, response.existence(path));
+		long before = allocatedBytes.getAsLong();
+
+		List<String> values = response.values(path);
+
+		long allocated = allocatedBytes.getAsLong() - before;
+		assertAll(() -> assertEquals(List.of(), values),
+				() -> assertTrue(allocated <= limit, allocated + " bytes"));
+	}
+
+	/**
 	 * All paths of 1 response share the body. With {@code append()}, a few paths could make a body of 1 MB so large that
 	 * the memory of the JVM ends.
 	 */

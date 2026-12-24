@@ -27,7 +27,7 @@ class RunLimitSettings {
 		return new SettingDefinition("runs.max-path-seconds", SettingType.INTEGER, 5, 1, 60);
 	}
 
-	/** The most memory that the evaluation of 1 path can use, in MB. */
+	/** The most memory that all path evaluations of 1 answer or of 1 kept value can use together, in MB. */
 	@Bean
 	SettingDefinition runMaxPathMemorySetting() {
 		return new SettingDefinition("runs.max-path-memory-mb", SettingType.INTEGER, 1000, 128, 10_000);

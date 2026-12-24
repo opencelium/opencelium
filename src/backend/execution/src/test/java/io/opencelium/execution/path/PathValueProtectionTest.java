@@ -465,7 +465,7 @@ class PathValueProtectionTest {
 
 		assertAll(() -> assertThrows(PathComparisonLimitException.class, guard::check),
 				() -> assertThrows(PathComparisonLimitException.class, guard::checkNow),
-				() -> assertTrue(guard.hasStopped()));
+				() -> assertTrue(guard.hasStopped(0)));
 
 		guard.endPath();
 		assertDoesNotThrow(guard::checkNow);
