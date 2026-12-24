@@ -119,15 +119,16 @@ class WorkflowEditController {
 	 */
 	@PutMapping(KEY_PATH)
 	@Operation(summary = "Change a workflow",
-			description = "Replaces the name, the description and the draft of a workflow with those of the body, which has"
-					+ " the form of a make. A description or a layout that the body does not have is removed. The workflow"
-					+ " keeps its key, its owner and its ACL entries. The OpenCelium user needs the access level edit on the"
-					+ " workflow. Core compares each node with the stored node of its alias. A node has a change when a"
-					+ " field other than its name differs. The OpenCelium user needs the access level execute on the"
-					+ " connector and on the global variables of each new node and of each changed node, and the workflow"
-					+ " limit of each of these global variables must have the workflow. A placeholder in an expression of"
-					+ " such a node names a public item of its connector. For a node without a change, a missing access"
-					+ " level, a workflow limit without the workflow or another placeholder gives only a warning. But an"
+			description = "Replaces the name, the description, the settings and the draft of a workflow with those of the"
+					+ " body, which has the form of a make. A description, a setting or a layout that the body does not have"
+					+ " is removed. The workflow keeps its key, its owner and its ACL entries. The OpenCelium user needs the"
+					+ " access level edit on the workflow. Core compares each node with the stored node of its alias. A node"
+					+ " has a change when a field other than its name differs. The OpenCelium user needs the access level"
+					+ " execute on the connector and on the global variables of each new node and of each changed node, and"
+					+ " the workflow limit of each of these global variables must have the workflow. A placeholder in an"
+					+ " expression of such a node names a public item of its connector. For a node without a change, a"
+					+ " missing access level, a workflow limit without the workflow or another placeholder gives only a"
+					+ " warning. But an"
 					+ " OpenCelium user who is not the owner and who changes the order, or adds, changes or removes a node,"
 					+ " needs the access level execute on the connector and on the global variables of each node, also of a"
 					+ " node without a change. The response is the read form of the changed workflow, with the next revision"
@@ -177,10 +178,11 @@ class WorkflowEditController {
 	@PatchMapping(KEY_PATH)
 	@Operation(summary = "Change some parts of a workflow",
 			description = "Changes only the parts of the paths of a JSON Patch (RFC 6902). A path is a JSON Pointer (RFC"
-					+ " 6901) that starts with /name, /description or /draft, for example"
+					+ " 6901) that starts with /name, /description, /settings or /draft, for example"
 					+ " /draft/nodes/createCI_1/request/body. The operations use the read form of the workflow, so a"
-					+ " workflow without a description has the description null. Core applies the operations in their order,"
-					+ " each on the result of the one before it. Then it examines the full workflow with the same rules as"
+					+ " workflow without a description has the description null, and a workflow without a choice has the"
+					+ " empty object settings. Core applies the operations in their order, each on the result of the one"
+					+ " before it. Then it examines the full workflow with the same rules as"
 					+ " a change of the full workflow. The OpenCelium user needs the access level edit on the workflow. The"
 					+ " response is the read form of the changed workflow, with the next revision number in the header"
 					+ " ETag. Core keeps the change of all operations or nothing." + DELETED_SENDER_TEXT,
@@ -276,9 +278,9 @@ class WorkflowEditController {
 			@Schema(description = "The operation. The operation copy is not permitted.",
 					requiredMode = Schema.RequiredMode.REQUIRED,
 					allowableValues = { "add", "remove", "replace", "move", "test" }) String op,
-			@Schema(description = "The JSON Pointer (RFC 6901) of the part. Its first step is name, description or draft,"
-					+ " and each step has 50,000 bytes in UTF-8 or less. In an add and in a move, the step - is the place"
-					+ " after the last element of a list. Each other operation needs a part that the workflow has.",
+			@Schema(description = "The JSON Pointer (RFC 6901) of the part. Its first step is name, description, settings or"
+					+ " draft, and each step has 50,000 bytes in UTF-8 or less. In an add and in a move, the step - is the"
+					+ " place after the last element of a list. Each other operation needs a part that the workflow has.",
 					requiredMode = Schema.RequiredMode.REQUIRED) String path,
 			@Schema(description = "Necessary for a move: the JSON Pointer of the part that moves, with the rules of"
 					+ " path. The path is not in this part.") String from,

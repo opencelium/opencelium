@@ -12,7 +12,8 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
 
 /**
  * Applies a JSON Patch (RFC 6902) to a workflow in memory. A patch has the operations {@code add}, {@code remove},
- * {@code replace}, {@code move} and {@code test}, on the name, the description and the draft of the workflow.
+ * {@code replace}, {@code move} and {@code test}, on the name, the description, the settings and the draft of the
+ * workflow.
  */
 final class JsonPatch {
 
@@ -20,7 +21,7 @@ final class JsonPatch {
 	static final int MAX_OPERATIONS = 1_000;
 
 	/** The fields of a workflow that a patch can change. The first step of each path is one of them. */
-	private static final Set<String> PATCHABLE_FIELDS = Set.of("name", "description", "draft");
+	private static final Set<String> PATCHABLE_FIELDS = Set.of("name", "description", "settings", "draft");
 
 	private static final String OP = "op";
 

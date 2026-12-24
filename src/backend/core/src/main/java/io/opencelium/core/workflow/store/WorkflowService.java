@@ -63,8 +63,9 @@ import io.opencelium.execution.reference.ReferencePath;
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
  * unique index of the database decides if the workflow name is in use, so that of 2 writes with the same name at the
  * same time only 1 keeps its workflow. Core keeps the draft as the OpenCelium user built it: it adds no default value,
- * and it only removes the layout of an alias that no node has. The document also gets the names of the global variables
- * that the nodes name, so that the feature of the global variables finds the workflows that use one ({@link WorkflowFacts}).
+ * and it only removes the layout of an alias that no node has. Of the settings, it keeps only the choices. The document
+ * also gets the names of the global variables that the nodes name, so that the feature of the global variables finds the
+ * workflows that use one ({@link WorkflowFacts}).
  * <p>
  * Each operation on 1 workflow finds it with the access condition of the access control, and then asks the access control
  * for the access level that the operation needs. A workflow key that no workflow of the current tenant has and a workflow
@@ -189,8 +190,9 @@ public class WorkflowService implements SharedResource {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
 		WorkflowDocument workflow = new WorkflowDocument(newKey(), owner.tenantId().value(), owner.userId(),
-				fields.name(), WorkflowDocument.nameKeyOf(fields.name()), fields.description(), draft.nodes(),
-				draft.order(), draft.layout(), check.globalVariables(), List.of(), FIRST_REVISION);
+				fields.name(), WorkflowDocument.nameKeyOf(fields.name()), fields.description(),
+				StoredSettings.of(fields.settings()), draft.nodes(), draft.order(), draft.layout(),
+				check.globalVariables(), List.of(), FIRST_REVISION);
 		try {
 			workflows.insert(workflow);
 		}
@@ -260,6 +262,7 @@ public class WorkflowService implements SharedResource {
 			Map<String, Object> fields = new LinkedHashMap<>();
 			fields.put(WorkflowRules.NAME, stored.name());
 			fields.put(WorkflowRules.DESCRIPTION, stored.description());
+			fields.put(WorkflowRules.SETTINGS, stored.settings().toSettings().toFields());
 			fields.put(WorkflowRules.DRAFT, stored.draft().toDraft());
 			return new WorkflowForChange(new WorkflowBody(fields), stored.revision());
 		});
@@ -500,8 +503,8 @@ public class WorkflowService implements SharedResource {
 	private WorkflowView viewOf(UserPrincipal user, WorkflowDocument stored, Map<String, Object> draft, String username,
 			CheckResult check) {
 		AccessLevel level = access.levelOf(user.userId(), ruleOf(stored)).orElseThrow();
-		return new WorkflowView(stored.id(), stored.name(), stored.description(), username, level, draft,
-				check.toResponse().warnings(), stored.revision());
+		return new WorkflowView(stored.id(), stored.name(), stored.description(), username, level,
+				stored.settings().toSettings(), draft, check.toResponse().warnings(), stored.revision());
 	}
 
 	private static String newKey() {

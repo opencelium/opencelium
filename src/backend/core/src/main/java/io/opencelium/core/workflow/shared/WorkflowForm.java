@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * @param name        the workflow name
  * @param description the description
+ * @param settings    the settings
  * @param draft       the nodes, their order and the layout
  * @param key         the workflow key, which only a check uses
  */
@@ -22,9 +23,50 @@ public record WorkflowForm(
 				+ " case-sensitive.", requiredMode = Schema.RequiredMode.REQUIRED) String name,
 		@Schema(description = "A text of 1,000 characters or less without half of a surrogate pair, or null.")
 		String description,
+		@Schema(description = "The settings of the workflow, which are no part of the draft. A body without this field has"
+				+ " no choice, so a change of the full workflow without it removes each choice.") SettingsForm settings,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) DraftForm draft,
 		@Schema(description = "Only for the check of a workflow: the key of a stored workflow, for a comparison of the"
 				+ " nodes with it. Null is no key. A make and a change ignore the field.") String key) {
+
+	/**
+	 * @param timeZone           the zone name
+	 * @param maxDurationSeconds the longest run time in seconds
+	 * @param secondStart        the result of a second start
+	 * @param fullLog            the choices for the full log
+	 */
+	@Schema(name = "WorkflowSettings", description = "The settings of a workflow. Each field is a choice of the OpenCelium"
+			+ " user, and it is optional: without a choice, the default applies. A field with null is an error.")
+	record SettingsForm(
+			@Schema(description = "The time zone of the schedules and of the date functions: a name of the IANA time zone"
+					+ " database that the Java of core has, for example Europe/Berlin or UTC. The name is case-sensitive. An"
+					+ " offset, for example +02:00, is an error, because it does not know the summer time.")
+			String timeZone,
+			@Schema(description = "The longest run time in seconds, a whole number. A longer run fails.", minimum = "1")
+			Long maxDurationSeconds,
+			@Schema(description = "The result of a start of a workflow that has an open run, for each start that is not a"
+					+ " test run. With parallel, the new run starts immediately. With wait, it starts after the open run."
+					+ " With skip, it does not start.", allowableValues = { "parallel", "wait", "skip" }) String secondStart,
+			@Schema(description = "The choices for the full log. An object without a field has no choice.")
+			FullLogForm fullLog) {
+
+	}
+
+	/**
+	 * @param enabled        {@code true} to turn the full log on
+	 * @param keepSuccessful the number of full logs of successful runs
+	 * @param keepFailed     the number of full logs of failed runs
+	 */
+	@Schema(name = "WorkflowFullLog", description = "The choices for the full log, which has the requests and the responses"
+			+ " of a run. Each field is optional, and a field with null is an error.")
+	record FullLogForm(
+			@Schema(description = "With true, the run log keeps the requests and the responses.") Boolean enabled,
+			@Schema(description = "The number of full logs of successful runs that core keeps, a whole number.",
+					minimum = "0") Integer keepSuccessful,
+			@Schema(description = "The number of full logs of failed runs that core keeps, a whole number.",
+					minimum = "0") Integer keepFailed) {
+
+	}
 
 	/**
 	 * @param nodes  the nodes by alias

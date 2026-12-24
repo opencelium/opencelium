@@ -5,8 +5,8 @@ import java.util.Objects;
 import io.opencelium.common.acl.AccessLevel;
 
 /**
- * A workflow of the list for the OpenCelium user who lists. The list shows no part of the draft. The text of the value
- * shows no workflow name, description or username, because a log line can show it.
+ * A workflow of the list for the OpenCelium user who lists. The list shows no settings and no part of the draft. The text
+ * of the value shows no workflow name, description or username, because a log line can show it.
  *
  * @param key         the workflow key
  * @param name        the workflow name

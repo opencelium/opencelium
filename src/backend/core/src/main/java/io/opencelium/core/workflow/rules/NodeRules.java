@@ -1,11 +1,9 @@
 package io.opencelium.core.workflow.rules;
 
-import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -183,41 +181,27 @@ final class NodeRules {
 		FieldTable each = FieldTable.of(necessary(TYPE, ValueRules::anyText),
 				optional(NAME, ValueRules.textOfAtMost(NAME_MAX_LENGTH)));
 		return switch (type) {
-			case OPERATION -> withRequestFields(each, necessary(URL, NodeRules::urlOfAnOperation))
-				.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
-			case REQUEST -> withRequestFields(each, necessary(URL, NodeRules::urlOfARequest));
+			case OPERATION ->
+				withRequestFields(each, necessary(URL, ValueRules.textWith(NodeRules::startsAsUrlOfAnOperation)))
+					.with(necessary(CONNECTOR, ValueRules::anyText), optional("operation", ValueRules::anyText));
+			case REQUEST -> withRequestFields(each, necessary(URL, ValueRules.textWith(NodeRules::startsWithAnAddress)));
 			case IF -> each.with(necessary(CONDITION, ValueRules::anyText));
 			case LOOP -> each.with(necessary(ITEMS, ValueRules::anyText),
-					optional("concurrency", NodeRules::concurrency));
+					optional("concurrency", ValueRules.wholeNumber(MIN_CONCURRENCY, MAX_CONCURRENCY)));
 			case PARALLEL -> each;
 		};
 	}
 
 	/** The fields of a node that sends a request. The 2 types with these fields have different rules for the URL. */
 	private static FieldTable withRequestFields(FieldTable each, Field url) {
-		return each.with(necessary("method", ValueRules::anyText), url, optional("protocol", NodeRules::protocol),
-				optional(CONTENT_TYPE, ValueRules::anyText),
+		return each.with(necessary("method", ValueRules::anyText), url,
+				optional("protocol", ValueRules.textWith(HTTP::equals)), optional(CONTENT_TYPE, ValueRules::anyText),
 				optional(REQUEST_VALUES, ValueRules.object(REQUEST::examine)));
 	}
 
-	private static void urlOfARequest(JsonPart url, Findings errors) {
-		textWith(NodeRules::startsWithAnAddress, url, errors);
-	}
-
 	/** A placeholder gives the value of an item of the connector, and only an operation node has a connector. */
-	private static void urlOfAnOperation(JsonPart url, Findings errors) {
-		textWith(text -> startsWithAnAddress(text) || startsWithAPlaceholder(text), url, errors);
-	}
-
-	private static void protocol(JsonPart protocol, Findings errors) {
-		textWith(HTTP::equals, protocol, errors);
-	}
-
-	/** A text that has the form; a text with another form is an invalid value. */
-	private static void textWith(Predicate<String> form, JsonPart value, Findings errors) {
-		ValueRules.text(value, errors)
-			.filter(form.negate())
-			.ifPresent(_ -> errors.add(value, CheckCode.INVALID_VALUE));
+	private static boolean startsAsUrlOfAnOperation(String url) {
+		return startsWithAnAddress(url) || startsWithAPlaceholder(url);
 	}
 
 	/** The scheme of a URL is not case-sensitive. The rule does not read the reference, only its start. */
@@ -230,16 +214,6 @@ final class NodeRules {
 	private static boolean startsWithAPlaceholder(String url) {
 		int close = url.indexOf(PLACEHOLDER_CLOSE);
 		return close > 0 && url.charAt(0) == PLACEHOLDER_OPEN && PlaceholderText.isItemName(url.substring(1, close));
-	}
-
-	/** A JSON number with a fraction or an exponent is no whole number, so it has the wrong type. */
-	private static void concurrency(JsonPart concurrency, Findings errors) {
-		switch (concurrency.value()) {
-			case Integer number when number >= MIN_CONCURRENCY && number <= MAX_CONCURRENCY -> {
-			}
-			case Integer _, Long _, BigInteger _ -> errors.add(concurrency, CheckCode.OUTSIDE_LIMITS);
-			case null, default -> errors.add(concurrency, CheckCode.WRONG_TYPE);
-		}
 	}
 
 }

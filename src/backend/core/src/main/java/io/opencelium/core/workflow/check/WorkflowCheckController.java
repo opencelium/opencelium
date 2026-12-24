@@ -72,8 +72,8 @@ class WorkflowCheckController {
 	@PostMapping(PATH)
 	@Operation(summary = "Check a workflow",
 			description = "The body is a workflow, as an HTTP client sends it for a make. The response names each error"
-					+ " of its fields, of the fields of its nodes, of the order of its nodes, of the requests, the"
-					+ " expressions and the references of its nodes and of the limits of its draft."
+					+ " of its fields, of its settings, of the fields of its nodes, of the order of its nodes, of the"
+					+ " requests, the expressions and the references of its nodes and of the limits of its draft."
 					+ " A node with a connector on which the"
 					+ " OpenCelium user does not have the access level execute is also an error. The same applies to an"
 					+ " expression with a placeholder that names no public item of the connector of its node, to a node"

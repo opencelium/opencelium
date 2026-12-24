@@ -11,9 +11,9 @@ import io.opencelium.core.workflow.rules.WorkflowRules;
  * Gives the workflows of a deleted OpenCelium user to a new owner, and removes the ACL entries for the deleted
  * OpenCelium user from the workflows of the current tenant, with the steps of {@link OwnerMove}.
  * <p>
- * A moved workflow keeps its description, its draft, its other ACL entries and, unless it gets a new name, its revision
- * number. The move examines no node. When the new owner cannot use the connector of a node, a read of the workflow gives
- * a warning for the node.
+ * A moved workflow keeps its description, its settings, its draft, its other ACL entries and, unless it gets a new name,
+ * its revision number. The move examines no node. When the new owner cannot use the connector of a node, a read of the
+ * workflow gives a warning for the node.
  */
 @Service
 final class WorkflowMove implements OwnedResources {

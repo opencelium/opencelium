@@ -41,7 +41,7 @@ GET /api/workflows/4d1e90/access
 
 If not, core refuses the change with 400. The response has error 6 of the workflows spec or error 1 of the global-variables spec for each such node. The check endpoint gives the same errors. Without this rule, a new node can send the data of a connector to an address of the sender.
 
-A change of only `name`, `description`, `layout` or the `name` of a node does not need this. Core then gives the warnings of the workflows spec.
+A change of only `name`, `description`, `settings`, `layout` or the `name` of a node does not need this. Core then gives the warnings of the workflows spec.
 
 For each change, core reads the sender from the database. A deleted sender gets 401, also a deleted owner. A sender who is not the owner and who has the role `ADMIN` only in the session JWT gets 403.
 

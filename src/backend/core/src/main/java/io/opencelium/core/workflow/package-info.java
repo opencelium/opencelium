@@ -22,16 +22,16 @@
  * <ul>
  * <li>{@code store}, {@code WorkflowService}: the examination of a workflow for an OpenCelium user, the make, the read,
  * the list, the replace and the delete, the stored workflows with their indexes, and the access level that each operation
- * needs. The document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}. It
- * uses {@code rules}, and it takes the connectors that the OpenCelium user can use, and the public items that an
- * expression names, from the name {@code connector::workflows}, and the facts of the global variables that a node names
- * from the name {@code variables::workflows}. The document also keeps the names of these global variables. It also gives
- * the share service the owner and the ACL entries of a workflow, and replaces them, through the contract of the feature
- * {@code share}. {@code WorkflowFacts} implements the 2 contracts of the name {@code variables::in-use}: it gives the
- * workflows that use a global variable, and the workflow keys without access for an OpenCelium user. For the 2 contracts,
- * the access level view is sufficient. {@code WorkflowMove} implements the contract of the name
- * {@code user::owned-resources} with the steps of the name {@code share::move}: it gives the workflows of a deleted
- * OpenCelium user to a new owner.</li>
+ * needs. The document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}, and
+ * only the choices of the settings. It uses {@code rules}, and it takes the connectors that the OpenCelium user can use,
+ * and the public items that an expression names, from the name {@code connector::workflows}, and the facts of the global
+ * variables that a node names from the name {@code variables::workflows}. The document also keeps the names of these
+ * global variables. It also gives the share service the owner and the ACL entries of a workflow, and replaces them,
+ * through the contract of the feature {@code share}. {@code WorkflowFacts} implements the 2 contracts of the name
+ * {@code variables::in-use}: it gives the workflows that use a global variable, and the workflow keys without access for
+ * an OpenCelium user. For the 2 contracts, the access level view is sufficient. {@code WorkflowMove} implements the
+ * contract of the name {@code user::owned-resources} with the steps of the name {@code share::move}: it gives the
+ * workflows of a deleted OpenCelium user to a new owner.</li>
  * <li>{@code edit}: no entry class for other parts. It gives the order of the checks of a change, from the access to the
  * workflow name. It applies a JSON Patch to a workflow in memory, and then takes the steps of a change of the full
  * workflow. It uses {@code store}.</li>
@@ -39,18 +39,20 @@
  * as the response. It uses {@code store}.</li>
  * <li>{@code access}: no entry class for other parts. Each of its endpoints makes 1 call of the share service, which holds
  * the rules of a share, with the service of {@code store} as the shared resource.</li>
- * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow and of its nodes, of the order of the
- * nodes, of the request, the expressions with their placeholders, the references, the connector and the global variables
- * of the nodes, and of the limits of the draft, each with its code. For a change, they compare the nodes with the stored
- * ones, and they are stricter for a sender who is not the owner and who changes the order or a node. It takes the reader
- * of a reference, the reader of an expression, the reader of the names in the path of a URL and the address of a URL from
- * the module {@code execution}, and the rules of a number and of a text that the database keeps from the name
- * {@code tenant::json}. It reads no connector, no global variable and no stored workflow: {@code store} gives it the
- * usable connectors, their public items, the facts of the global variables, and the stored nodes with their order.</li>
+ * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow, of its settings and of its nodes, of the
+ * order of the nodes, of the request, the expressions with their placeholders, the references, the connector and the
+ * global variables of the nodes, and of the limits of the draft, each with its code. For a change, they compare the nodes
+ * with the stored ones, and they are stricter for a sender who is not the owner and who changes the order or a node. It
+ * takes the reader of a reference, the reader of an expression, the reader of the names in the path of a URL and the
+ * address of a URL from the module {@code execution}, and the rules of a number and of a text that the database keeps
+ * from the name {@code tenant::json}. It reads no connector, no global variable and no stored workflow: {@code store}
+ * gives it the usable connectors, their public items, the facts of the global variables, and the stored nodes with their
+ * order.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
- * with their size limit, the comparison of 2 JSON values, the form of the body of a workflow in the OpenAPI document, the
- * read form, the JSON form of the errors and the warnings, and the error responses. It uses no other part.
+ * with their size limit, the comparison of 2 JSON values, the settings of a workflow, the check of a zone name, the form
+ * of the body of a workflow in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and the
+ * error responses. It uses no other part.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

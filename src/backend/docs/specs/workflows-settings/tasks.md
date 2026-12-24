@@ -8,14 +8,7 @@ When a task is done, its PR replaces the task with its done stub.
 No setting has an effect on a run in this feature, because core cannot start a run. The hand tests use the endpoints of the workflows and the settings API.
 
 ## Task 1: feat(core): keep the settings of a workflow
-- **Criteria:** WFS-01, WFS-02, WFS-06
-- **Read:** plan: Modules and packages, Interfaces and contracts (the endpoints, a patch below `/settings`, the rules of the fields, the check of a zone name), decision 6; architecture: 3.4, decisions 40, 61, 62, 70; the workflows spec, the workflows-access spec
-- **Function:** An OpenCelium user saves the settings together with the workflow, and a read gives them again. Core refuses an incorrect setting. The PR also adds the field to the workflows spec, and the change of only the settings to the workflows-access spec.
-- **Tests:** WorkflowSettingsRulesTest (unit, `workflow.rules`); ZoneNameTest (unit, `workflow.shared`); JsonPatchTest (unit, `workflow.edit`); WorkflowSettingsIntegrationTest, WorkflowMoveIntegrationTest (full application, `workflow.store`); SharedWorkflowSettingsIntegrationTest (full application, `workflow.edit`)
-- **Hand test:** 1. Make a workflow with each setting; read it and compare. 2. Change `/settings/timeZone` with a `PATCH`; expect only this change. 3. Send `+02:00` as the time zone; expect 400 with the `path`. 4. Share the workflow with `edit`; expect 200 for a change of the settings. 5. Send a `PUT` without `settings`; expect `{}` in the read.
-- **Size:** approximately 350 lines
-- **Depends on:** nothing
-- **Status:** open
+- **Criteria:** WFS-01, WFS-02, WFS-06. **Status:** done
 
 ## Task 2: feat(core): show the applied settings of a workflow
 - **Criteria:** WFS-07, WFS-08, WFS-09

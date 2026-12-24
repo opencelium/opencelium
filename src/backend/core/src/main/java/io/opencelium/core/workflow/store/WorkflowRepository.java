@@ -116,8 +116,8 @@ class WorkflowRepository implements MovableResources {
 	}
 
 	/**
-	 * Replaces the name, the name key, the description, the draft, the names of its global variables and the revision
-	 * number of the stored workflow, in 1 conditional update: only when the user has the access level
+	 * Replaces the name, the name key, the description, the settings, the draft, the names of its global variables and the
+	 * revision number of the stored workflow, in 1 conditional update: only when the user has the access level
 	 * {@link AccessLevel#EDIT} on it, its stored revision number is the given one, and its owner is the owner of the changed
 	 * workflow. So the nodes and the names of their global variables always agree. A description or a layout that is
 	 * {@code null} is removed, as a make stores no field for it. The owner and the ACL entries stay as the database has
@@ -137,6 +137,7 @@ class WorkflowRepository implements MovableResources {
 	boolean replaceWithAccess(String userId, long revision, WorkflowDocument changed) {
 		Update change = new Update().set(WorkflowDocument.NAME, changed.name())
 			.set(WorkflowDocument.NAME_KEY, changed.nameKey())
+			.set(WorkflowDocument.SETTINGS, changed.settings())
 			.set(WorkflowDocument.NODES, asPlainMap(changed.nodes()))
 			.set(WorkflowDocument.ORDER, changed.order())
 			.set(WorkflowDocument.GLOBAL_VARIABLES, changed.globalVariables())

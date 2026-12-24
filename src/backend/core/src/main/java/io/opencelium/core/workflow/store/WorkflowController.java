@@ -58,7 +58,8 @@ import io.opencelium.core.workflow.shared.WorkflowResponse;
  * lowest one, and without an access level the workflow does not exist for the OpenCelium user.
  */
 @RestController
-@Tag(name = "Workflows", description = "The workflows of an OpenCelium user: the nodes, their order and the layout.")
+@Tag(name = "Workflows", description = "The workflows of an OpenCelium user: the settings, the nodes, their order and the"
+		+ " layout.")
 class WorkflowController {
 
 	private static final String PATH = ApiPath.PREFIX + "/workflows";
@@ -90,7 +91,8 @@ class WorkflowController {
 					+ " and on each global variable that a node names. A new workflow cannot name a global variable with a"
 					+ " workflow limit, because the limit cannot have its workflow key yet. A placeholder in an expression"
 					+ " names a public item of the connector of its node. Core keeps the nodes and their order as the body"
-					+ " gives them, and it compares nothing else of a node with an invoker. A workflow with an error"
+					+ " gives them, and it compares nothing else of a node with an invoker. The settings are optional, and"
+					+ " core adds no default value to them. A workflow with an error"
 					+ " keeps nothing. A sender that was deleted after its login gets the answer to a request without a"
 					+ " valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -138,7 +140,8 @@ class WorkflowController {
 			description = "Gives the read form of the workflow to each OpenCelium user with the access level view or higher"
 					+ " on it: as the owner, through an ACL entry, or through the permission rule tenant admin. The field"
 					+ " access gives this access level. The draft has the nodes, the order and the layout with each key and"
-					+ " each value of the save, the same for each access level. The field warnings gives the warnings of the"
+					+ " each value of the save, the same for each access level. The field settings gives only the choices of"
+					+ " the save, also the same for each access level. The field warnings gives the warnings of the"
 					+ " workflow at the time of the read, also a warning for each node with a connector or a global variable"
 					+ " on which the OpenCelium user does not have the access level execute, or with a global variable whose"
 					+ " workflow limit does not have the workflow, and for each expression with a placeholder that names no"
@@ -188,7 +191,8 @@ class WorkflowController {
 					+ " for each OpenCelium user. The tenant admin gets only the workflows that it owns or that are shared"
 					+ " with it, and the query parameter all=true gives it each workflow of the tenant. Workflows with names"
 					+ " that differ only in upper case and lower case are in the order of the usernames of their owners. An"
-					+ " entry has the access level of the OpenCelium user in the field access, and no part of the draft.")
+					+ " entry has the access level of the OpenCelium user in the field access, no settings and no part of"
+					+ " the draft.")
 	@Parameter(name = "all", in = ParameterIn.QUERY, schema = @Schema(type = "string", allowableValues = "true"),
 			description = "With the value true: the list of each workflow of the tenant, in the same form. Only for the"
 					+ " permission rule tenant admin, and another OpenCelium user gets 403 with the error access-denied."
@@ -235,7 +239,7 @@ class WorkflowController {
 	 */
 	@JsonInclude(JsonInclude.Include.ALWAYS)
 	@Schema(name = "WorkflowListItem", description = "A workflow of the list. Each field is in the entry, also a field"
-			+ " with null. The entry has no part of the draft.")
+			+ " with null. The entry has no settings and no part of the draft.")
 	record ListItem(@Schema(description = "The workflow key.") String key,
 			@Schema(description = "The workflow name.") String name,
 			@Schema(description = "The description, or null.") String description,

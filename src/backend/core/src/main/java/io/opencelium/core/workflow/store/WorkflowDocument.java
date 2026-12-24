@@ -21,6 +21,8 @@ import io.opencelium.core.tenant.TenantDocument;
  * @param name            the workflow name
  * @param nameKey         the workflow name in lower case, the form in which the workflow names of 1 owner differ
  * @param description     the description, or {@code null}
+ * @param settings        the choices of the settings; without a choice also for a stored workflow without this field, which
+ *                        gets it at its next save
  * @param nodes           the nodes by alias, in the form of {@link StoredDraft}
  * @param order           the entries of the order, in the form of {@link StoredDraft}
  * @param layout          the drawing data by alias, in the form of {@link StoredDraft}; {@code null} for a draft without a
@@ -32,7 +34,7 @@ import io.opencelium.core.tenant.TenantDocument;
  */
 @Document(WorkflowDocument.COLLECTION)
 record WorkflowDocument(@Id String id, String tenantId, String owner, String name, String nameKey, String description,
-		@ValueConverter(UnchangedForm.class) org.bson.Document nodes,
+		StoredSettings settings, @ValueConverter(UnchangedForm.class) org.bson.Document nodes,
 		@ValueConverter(UnchangedForm.class) List<org.bson.Document> order,
 		@ValueConverter(UnchangedForm.class) org.bson.Document layout, List<String> globalVariables,
 		List<org.bson.Document> acl, long revision) implements TenantDocument {
@@ -49,6 +51,8 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 
 	static final String DESCRIPTION = "description";
 
+	static final String SETTINGS = "settings";
+
 	static final String NODES = "nodes";
 
 	static final String ORDER = "order";
@@ -62,6 +66,7 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 	static final String REVISION = "revision";
 
 	WorkflowDocument {
+		settings = settings == null ? StoredSettings.NO_CHOICE : settings;
 		globalVariables = globalVariables == null ? List.of() : List.copyOf(globalVariables);
 		acl = acl == null ? List.of() : List.copyOf(acl);
 	}
@@ -80,7 +85,7 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 	}
 
 	/**
-	 * @param fields             the fields of the body of a change, for the name and the description
+	 * @param fields             the fields of the body of a change, for the name, the description and the settings
 	 * @param newDraft           the draft of the same body in its stored form
 	 * @param newGlobalVariables the names of the global variables that the nodes of the same body name
 	 * @return the workflow after the change, with the next revision number; the workflow key, the tenant, the owner and
@@ -88,12 +93,13 @@ record WorkflowDocument(@Id String id, String tenantId, String owner, String nam
 	 */
 	WorkflowDocument changedTo(WorkflowFields fields, StoredDraft newDraft, List<String> newGlobalVariables) {
 		return new WorkflowDocument(id, tenantId, owner, fields.name(), nameKeyOf(fields.name()), fields.description(),
-				newDraft.nodes(), newDraft.order(), newDraft.layout(), newGlobalVariables, acl, revision + 1);
+				StoredSettings.of(fields.settings()), newDraft.nodes(), newDraft.order(), newDraft.layout(),
+				newGlobalVariables, acl, revision + 1);
 	}
 
 	/**
-	 * Without the name, the description, the draft, the names of the global variables and the ACL entries: a log line can
-	 * show the text of a record.
+	 * Without the name, the description, the settings, the draft, the names of the global variables and the ACL entries: a
+	 * log line can show the text of a record.
 	 */
 	@Override
 	public String toString() {

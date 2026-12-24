@@ -17,11 +17,11 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
 import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
 
 /**
- * The rules of a workflow: the fields of its body, the fields of each node by the type of the node, the order of the
- * nodes, the request, the expressions, the references, the connector and the global variables of the nodes, and the
- * limits of its draft. The examination names each error of the body, so that 1 response gives all of them: an incorrect
- * part hides no error of another part. The 1 exception is a draft with too many levels, which has only that error,
- * because the other rules go through the levels with recursion.
+ * The rules of a workflow: the fields of its body, its settings, the fields of each node by the type of the node, the
+ * order of the nodes, the request, the expressions, the references, the connector and the global variables of the nodes,
+ * and the limits of its draft. The examination names each error of the body, so that 1 response gives all of them: an
+ * incorrect part hides no error of another part. The 1 exception is a draft with too many levels, which has only that
+ * error, because the other rules go through the levels with recursion.
  * <p>
  * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use, the public
  * items of these connectors and the facts of the global variables as 3 functions. Their results take part in the same
@@ -44,6 +44,9 @@ public final class WorkflowRules {
 
 	/** The field of the body with the description. */
 	public static final String DESCRIPTION = "description";
+
+	/** The field of the body with the settings of the workflow. */
+	public static final String SETTINGS = "settings";
 
 	/** The field of the body with the draft. */
 	public static final String DRAFT = "draft";
@@ -146,9 +149,9 @@ public final class WorkflowRules {
 	 * <p>
 	 * A run uses the access levels of the owner, so a new node of another OpenCelium user could send the data of a connector
 	 * of the owner to an address of that OpenCelium user. Thus, when the sender is not the owner and the change is more than
-	 * a new name, description, layout or name of a node, a connector and a global variable that the sender cannot use are an
-	 * error at each node, also at a node without a change. A change of the order, a new node, a changed node and a removed
-	 * node are such a change. Each other finding at a node without a change stays as for the owner.
+	 * a new name, description, setting, layout or name of a node, a connector and a global variable that the sender cannot
+	 * use are an error at each node, also at a node without a change. A change of the order, a new node, a changed node and
+	 * a removed node are such a change. Each other finding at a node without a change stays as for the owner.
 	 * <p>
 	 * A reference that reads the headers of a node with a secret global variable is an error at each node, because it would
 	 * copy the secret. A reference in a quoted text of an expression, a path that finds nothing in the value of a global
@@ -246,11 +249,16 @@ public final class WorkflowRules {
 		return findings.toResult(List.of());
 	}
 
-	/** An HTTP client can send the read form of a workflow as the body, so the last 4 fields have no rule. */
+	/**
+	 * An HTTP client can send the read form of a workflow as the body, so the last 4 fields have no rule. The settings come
+	 * before the draft: the nodes can have more errors than the result has space for, and they must not hide the error of a
+	 * setting.
+	 */
 	private static FieldTable bodyFields(UnaryOperator<Set<String>> usableConnectors,
 			UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
+				optional(SETTINGS, ValueRules.object(SettingsRules::examine)),
 				necessary(DRAFT, ValueRules
 					.object((draft, errors) -> draft(draft, usableConnectors, publicItems, globalVariables, errors))),
 				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
