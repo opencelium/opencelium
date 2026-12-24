@@ -31,8 +31,8 @@ public sealed interface PathValue {
 	}
 
 	/**
-	 * The path gives no result: a step of it is a function, for example {@code $.items.length()}, or the evaluation
-	 * fails.
+	 * The path gives no result: a step of it is a function, for example {@code $.items.length()}, a filter of it has
+	 * another function than {@code length()}, or the evaluation fails.
 	 */
 	record NoResult() implements PathValue {
 

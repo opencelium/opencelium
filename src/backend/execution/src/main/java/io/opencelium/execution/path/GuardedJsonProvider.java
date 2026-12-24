@@ -45,8 +45,8 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 
 	private final ComparedValues compared;
 
-	/** The characters of all lists of places that the functions of the path have read until now. */
-	private long charactersOfPlaces;
+	/** The characters that the functions of the path can join, of all values that they have read until now. */
+	private long charactersToJoin;
 
 	/**
 	 * @param newObject makes an empty object of the type that the objects of the body have
@@ -97,20 +97,24 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 	 * A path can name 1 value thousands of times, and then the list of its places has much more text than the body. The
 	 * function {@code concat()} joins the texts of the list without a check, so the check is here, before it reads them.
 	 * The function reads the lists of all its arguments before it joins them, so the check counts them together.
-	 * The walk reads only the arrays of the body, and it joins nothing. A function can read such an array too, and its
-	 * text is not larger than the body.
+	 * The walk reads only the arrays of the body, and it joins nothing. A function can read such an array too, and
+	 * {@link #setArrayIndex} has the check after it.
 	 */
 	@Override
 	public Iterable<?> toIterable(Object obj) {
 		guard.check();
 		Iterable<?> elements = super.toIterable(ComparedValues.original(obj));
 		if (elements instanceof FoundPlaces places) {
-			charactersOfPlaces += places.stream().mapToLong(GuardedJsonProvider::charactersOf).sum();
-			if (charactersOfPlaces > EvaluationGuard.LONG_TEXT) {
-				guard.checkBefore(charactersOfPlaces * BYTES_OF_A_JOINED_CHARACTER);
-			}
+			checkBeforeTheJoinOf(places.stream().mapToLong(GuardedJsonProvider::charactersOf).sum());
 		}
 		return elements;
+	}
+
+	private void checkBeforeTheJoinOf(long characters) {
+		charactersToJoin += characters;
+		if (charactersToJoin > EvaluationGuard.LONG_TEXT) {
+			guard.checkBefore(charactersToJoin * BYTES_OF_A_JOINED_CHARACTER);
+		}
 	}
 
 	/** @return approximately the characters of a text or of a number that can have many digits; 0 for each other value */
@@ -144,17 +148,25 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		return super.getMapValue(obj, key);
 	}
 
+	/**
+	 * Jayway puts the result of a function into a list for each place, and it can make a long text at each of them. The
+	 * text can be much longer than the body, because {@code append()} can put 1 value into an array many times.
+	 */
 	@Override
 	public void setArrayIndex(Object array, int index, Object newValue) {
-		guard.check();
+		if (isLongText(newValue)) {
+			guard.checkNow();
+		}
+		else {
+			guard.check();
+		}
 		Object value = newValue instanceof Set<?> names ? new FoundNames(names) : ComparedValues.original(newValue);
 		super.setArrayIndex(array, index, value);
 	}
 
 	@Override
 	public Object unwrap(Object obj) {
-		if (obj instanceof Collection || obj instanceof Map
-				|| obj instanceof String text && text.length() > EvaluationGuard.LONG_TEXT) {
+		if (obj instanceof Collection || obj instanceof Map || isLongText(obj)) {
 			// A filter now compares the full value, with few accesses to the document.
 			guard.checkNow();
 		}
@@ -162,6 +174,10 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 			guard.check();
 		}
 		return compared.examined(super.unwrap(obj));
+	}
+
+	private static boolean isLongText(Object value) {
+		return value instanceof String text && text.length() > EvaluationGuard.LONG_TEXT;
 	}
 
 	/** The values at the places that a path finds, or the names of these places. An array of the body has another type. */
@@ -173,7 +189,7 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 
 	/**
 	 * The names of an object, which the function {@code keys()} gives. The function {@code concat()} asks for their text
-	 * at each place without a check, so each text checks the limits first.
+	 * at each place and joins the texts without a check, so each text checks the limits first and counts for the join.
 	 */
 	private final class FoundNames extends AbstractSet<Object> {
 
@@ -196,7 +212,9 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		@Override
 		public String toString() {
 			guard.checkNow();
-			return names.toString();
+			String text = names.toString();
+			checkBeforeTheJoinOf(text.length());
+			return text;
 		}
 
 	}

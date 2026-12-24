@@ -61,13 +61,20 @@ public record InvokerPath(PathSource source, String jsonPath) {
 
 	/**
 	 * The start of each function of Jayway, but not {@code length()} without arguments. In each path that the reader of
-	 * Jayway accepts, 1 of these 4 characters is before the name of a function: {@code . ] ) *}. The pattern reads the
-	 * text and not the filter, because the reader keeps the filter to itself, and because it has more than 1 way to read
-	 * quotes: a quote after a name is a part of the name, and it can hide the arguments of a function. So the pattern
-	 * finds a function also in a quoted text, for example in {@code 'a.sum(x)'}, but not in {@code 'sum(x)'}.
+	 * Jayway accepts, 1 of these 4 characters is before the name of a function: {@code . ] ) *}. The exception is a
+	 * function in an argument of another function, which quotes can hide. The pattern then finds the other function, so
+	 * it must refuse each function that has an argument, also {@code length($.a)}.
+	 * <p>
+	 * The pattern reads the text and not the filter, because the reader keeps the filter to itself, and because it has
+	 * more than 1 way to read quotes: a quote after a name is a part of the name, and it can hide the arguments of a
+	 * function. So the pattern finds a function also in a quoted text, for example in {@code 'a.sum(x)'}, but not in
+	 * {@code 'sum(x)'}.
 	 */
 	private static final Pattern OTHER_FUNCTION_THAN_LENGTH = Pattern
 		.compile("(?<=[.\\])*])(?!length\\(\\))(?:" + String.join("|", PathFunctionFactory.FUNCTIONS.keySet()) + ")\\(");
+
+	/** Each filter has this character. */
+	private static final String FILTER = "?";
 
 	/**
 	 * The evaluation gives the places that a path finds, and not their values, so a JSON {@code null} at a place is not
@@ -156,10 +163,11 @@ public record InvokerPath(PathSource source, String jsonPath) {
 	 * in 1 step, which no limit of the evaluation can stop.
 	 *
 	 * @return {@code true} when a step of the path is a function, or when a filter has another function than
-	 *         {@code length()}, also when a quoted text looks like it, for example {@code 'a.sum(x)'}
+	 *         {@code length()}, also when a quoted text of a path with a filter looks like it, for example
+	 *         {@code 'a.sum(x)'}
 	 */
 	public boolean hasFunctionThatARunRefuses() {
-		return OTHER_FUNCTION_THAN_LENGTH.matcher(jsonPath).find()
+		return jsonPath.contains(FILTER) && OTHER_FUNCTION_THAN_LENGTH.matcher(jsonPath).find()
 				|| steps().stream().anyMatch(FunctionPathToken.class::isInstance);
 	}
 

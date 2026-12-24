@@ -17,7 +17,9 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
  * the documents that a path reads, and {@link PathValue} says what each kind of path gives.
  * <p>
  * Jayway evaluates the path, but never a path with a function as a step: for some values, its functions give another
- * value than the path names. Such a path gives {@link PathValue.NoResult}, and a path that Jayway cannot evaluate too.
+ * value than the path names. It also evaluates no path whose filter has another function than {@code length()}, because
+ * these functions can use much more memory than the body has. Such a path gives {@link PathValue.NoResult}, and a path
+ * that Jayway cannot evaluate too.
  * The parse of the body and the evaluation of the path each have the full memory limit, and the time limit of the guard
  * counts for both.
  * <p>
