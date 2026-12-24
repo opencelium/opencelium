@@ -39,7 +39,7 @@ public record WorkflowForm(
 			+ " 34 digits or less, and 4 digits or less in its exponent.")
 	record DraftForm(
 			@Schema(description = "1 node or more, by alias. An alias has 1 to 100 characters: first a letter, and then"
-					+ " letters, digits, _ and -. The words global and webhook are reserved.",
+					+ " letters, digits, _ and -. The words global, webhook and run are reserved.",
 					requiredMode = Schema.RequiredMode.REQUIRED) Map<String, NodeForm> nodes,
 			@Schema(description = "The order of the nodes: a list of entries, in 20 levels or less. The entries of this"
 					+ " list are the first level, and the entries in a list of an entry are 1 level more. The order"
