@@ -17,6 +17,7 @@
 - **The end.** The execution data ends when the process stops the execution of the run. It does not stay after the end of the run.
 - **A kept value does not change.** The execution data gets the result of a node when that node ends. A kept value does not change after that, so parallel rounds read the same values (decision 8).
 - **The rounds.** The execution data keeps the values of each round in which a node executes. A reader in a LOOP gets the values of its own round (decision 61). At the end of a round, only the values for a reader after the LOOP stay.
+- **The list of a LOOP.** Only a node in a LOOP can read an element of its list (decision 61). Thus the execution data deletes an element at the end of its round. It keeps the number of the rounds, because a reader after the LOOP can ask for 1 round.
 - **The answer.** An answer is a value, the value `null`, a missing value with a reason, or an error (decision 68). A reason holds no part of a value.
 - **Only data.** An answer is only data. The engine reads no reference and replaces no placeholder in a text of an answer (decisions 62, 68).
 - **The limits.** The installation setting `runs.max-response-size-mb` gives the largest size of a response body at an execution (decisions 13, 20). The execution data applies it to each body that a path reads. 2 more installation settings limit the time and the memory of the evaluation of a path. The levels of a body have a fixed limit, a value of the code.

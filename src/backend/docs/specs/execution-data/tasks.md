@@ -28,7 +28,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 ## Task 3: feat(execution): give the values of the rounds of a loop
 - **Criteria:** EXD-04, EXD-05, EXD-06 (`no-round`)
 - **Read:** plan: Interfaces and contracts (the writes, the view), Test strategy; architecture: 3.3, decisions 8, 61, 69
-- **Function:** A node in a LOOP gets the element, the number and the results of its own round. A node after the LOOP gets the value of 1 round or of each round. At the end of a round, only the values for a node after the LOOP stay. A value from outside the LOOP stays until the LOOP ends.
+- **Function:** A node in a LOOP gets the element, the number and the results of its own round. A node after the LOOP gets the value of 1 round or of each round. At the end of a round, the execution data deletes its element, and only the values for a node after the LOOP stay. For `[0]` or `[-1]`, only the value of that round stays. A value from outside the LOOP stays until the LOOP ends.
 - **Tests:** ExecutionDataRoundTest, RoundSelectorTest, ParallelRoundsTest, ExecutionDataLastReaderTest, ExecutionDataExampleTest (unit, `execution.data`)
 - **Hand test:** 1. Run the example test; expect the element of round 1 for `{#loop_1.item.$.id}`. 2. Add `{#createCI_2[*].rs.body.$.id}`; expect 3 values, with `null` for the skipped round. 3. Use `[-1]`; expect the last value. 4. Use `[7]`; expect `no-round`. 5. Use `[*][*]` for the inner LOOP; expect a list of lists.
 - **Size:** approximately 300 lines
