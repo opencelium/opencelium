@@ -17,8 +17,9 @@ import java.time.Duration;
  *                          for each round of a LOOP is 1 answer.
  * @param maxPathMemoryMb   the most memory that the evaluations of 1 answer or of 1 kept value can allocate, in MB. The
  *                          parse of the body, the walk of the path and each JSON text count together, and so do all
- *                          texts of an answer with a value for each round of a LOOP. A limit above the memory that the
- *                          application has for 1 evaluation is no error: the evaluation then has that memory.
+ *                          texts of an answer with a value for each round of a LOOP. The parse of a kept body also counts
+ *                          when an evaluation before this one did it. A limit above the memory that the application has for
+ *                          1 evaluation is no error: the evaluation then has that memory.
  */
 public record PathLimits(int maxResponseSizeMb, int maxPathSeconds, int maxPathMemoryMb) {
 

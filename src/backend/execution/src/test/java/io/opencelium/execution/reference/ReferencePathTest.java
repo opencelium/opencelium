@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -61,6 +62,26 @@ class ReferencePathTest {
 			"$['Price.max(EUR)']", "$.items[0]['a.sum(x)'].id" })
 	void readGivesThePathWhenAFilterHasTheFunctionLengthOrANameLooksLikeAFunction(String text) {
 		assertEquals(Optional.of(path(text)), ReferencePath.read(text));
+	}
+
+	/** The 2 parts together give the value of the full path. A point before a bracket belongs to the step of the bracket. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|',
+			value = { "$.names[{#loop_1.index}] | $.names | $[{#loop_1.index}]",
+					"$.names.[{#loop_1.index}] | $.names | $.[{#loop_1.index}]",
+					"$.cis.[{#loop_1.index}].id | $.cis | $.[{#loop_1.index}].id",
+					"$.[{#loop_1.index}].id | $ | $.[{#loop_1.index}].id",
+					"$.['a.b'].['c[0]'].[{#loop_1.index}] | $.['a.b'].['c[0]'] | $.[{#loop_1.index}]",
+					"$['{#loop_1.index}'].[{#loop_1.index}] | $['{#loop_1.index}'] | $.[{#loop_1.index}]",
+					"$.a.[0].b[{#loop_1.index}].c[{#loop_2.index}] | $.a.[0].b | $[{#loop_1.index}].c[{#loop_2.index}]",
+					"$.a.[*].b[{#loop_1.index}] | $.a | $.[*].b[{#loop_1.index}]",
+					"$.a..b[{#loop_1.index}] | $.a | $..b[{#loop_1.index}]" })
+	void definitePartEndsBeforeTheNumberOfTheRoundAndTheRestStartsThere(String text, String definitePart, String rest) {
+		ReferencePath path = ReferencePath.read(text).orElseThrow();
+
+		assertAll(() -> assertEquals(definitePart, path.definitePart().text()),
+				() -> assertEquals(rest, path.fromDefinitePart().text()),
+				() -> assertEquals(path.indexLoops(), path.fromDefinitePart().indexLoops()));
 	}
 
 	@ParameterizedTest(name = "{0}")

@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import io.opencelium.execution.path.MemoryBudget.Portion;
+import io.opencelium.execution.path.MemoryBudget.SharedValue;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -37,6 +38,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * next caller in the order then gets its memory.</li>
  * <li>The memory goes back 1 time, also when its holder gives it back 2 times.</li>
  * <li>No caller gets the memory that is reserved, and the rest is the full budget for the callers.</li>
+ * <li>A shared value has its memory from the portion of its maker. A call frees a value that nobody uses. When a call waits
+ * for the memory of a value in use, no later work gets the value, so uses without a gap never stop the call.</li>
  * </ul>
  */
 @Timeout(30)
@@ -214,8 +217,97 @@ class MemoryBudgetTest {
 		assertTrue(budget.take(100, NO_WAIT).isPresent(), "all memory is free again");
 	}
 
+	/** The memory of a value that nobody uses is free for each call. */
+	@Test
+	void takeFreesASharedValueWhenNoWorkUsesIt() throws Exception {
+		SharedValue<String> shared = sharedValue(40);
+		assertEquals(40, budget.usedBytes());
+		assertTrue(budget.take(60, NO_WAIT).isPresent());
+		assertTrue(shared.isPresent(), "the call has space beside the value");
+
+		assertTrue(budget.take(40, NO_WAIT).isPresent());
+
+		assertFalse(shared.isPresent());
+	}
+
+	/**
+	 * The uses of the value come without a gap: each one starts before the one before it ends. The waiting caller gets the
+	 * memory at the end of the uses from before its call, because no later work gets the value.
+	 */
+	@Test
+	void useGivesNoValueWhenACallWaitsForItsMemory() throws Exception {
+		SharedValue<String> shared = sharedValue(40);
+		assertEquals(Optional.of("value"), shared.use());
+		assertEquals(Optional.of("value"), shared.use());
+		Caller waiting = callerThatWaits(100);
+
+		assertEquals(Optional.empty(), shared.use());
+		assertFalse(shared.isPresent());
+
+		shared.release();
+		assertFalse(waiting.hasEnded(), "1 work still uses the value");
+		assertEquals(40, budget.usedBytes());
+		shared.release();
+		waiting.portion();
+		assertEquals(100, budget.usedBytes());
+	}
+
+	/** The place is empty after that, so later work can make the value again. */
+	@Test
+	void keepKeepsANewValueWhenACallGotTheMemoryOfTheValueBeforeIt() throws Exception {
+		SharedValue<String> shared = sharedValue(40);
+		take(100).close();
+		Portion maker = take(50);
+
+		assertTrue(shared.keep("new value", 30, maker));
+
+		maker.close();
+		assertEquals(Optional.of("new value"), shared.use());
+		assertEquals(30, budget.usedBytes());
+	}
+
+	/** Its maker can work after it kept the value, and then no other work must start with that memory. */
+	@Test
+	void takeDoesNotFreeASharedValueWhenItsMakerHasItsPortion() throws Exception {
+		SharedValue<String> shared = budget.sharedValue();
+		Portion maker = take(100);
+		assertTrue(shared.keep("value", 40, maker));
+		Caller waiting = callerThatWaits(40);
+
+		assertEquals(100, budget.usedBytes());
+		assertFalse(waiting.hasEnded());
+
+		maker.close();
+		waiting.portion();
+	}
+
+	/** The end of the maker is the end of its use too, so the memory comes back 1 time. */
+	@Test
+	void closeOfASharedValueGivesItsMemoryBackAtTheEndOfItsMakerWhenTheMakerHasItsPortion() throws Exception {
+		SharedValue<String> shared = budget.sharedValue();
+		Portion maker = take(100);
+		assertTrue(shared.keep("value", 40, maker));
+
+		shared.close();
+		assertEquals(100, budget.usedBytes());
+
+		maker.close();
+		maker.close();
+		shared.close();
+		assertEquals(0, budget.usedBytes());
+	}
+
 	private Portion take(long bytes) throws InterruptedException {
 		return budget.take(bytes, NO_WAIT).orElseThrow();
+	}
+
+	/** @return a place whose value has this memory and is not in use, because the portion of its maker came back */
+	private SharedValue<String> sharedValue(long bytes) throws InterruptedException {
+		SharedValue<String> shared = budget.sharedValue();
+		Portion maker = take(bytes);
+		assertTrue(shared.keep("value", bytes, maker));
+		maker.close();
+		return shared;
 	}
 
 	/** Starts a caller, and returns when it waits for the memory. So the next caller is after it in the order. */

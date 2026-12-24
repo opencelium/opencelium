@@ -27,12 +27,18 @@ import io.opencelium.execution.reference.WorkflowReference.StartData;
  * In each operation, the rounds are the current rounds of the LOOPs around the node, from the outer LOOP to the inner
  * LOOP. Each operation throws an {@link IllegalStateException} when one of these rounds has ended or has not started, and
  * an {@link IllegalArgumentException} when the node has another number of LOOPs around it.
+ * <p>
+ * After {@link #close()}, each operation throws an {@link IllegalStateException} too. But the end of a node and the start
+ * of a LOOP are 2 or 3 operations with an evaluation between them, and the close can come between them. So
+ * {@link #readsOf}, {@link #keep} and {@link #startLoop}, which follow another operation, have no effect then.
  */
 final class KeptValues {
 
 	private final ReadPlan plan;
 
 	private final OpenRound run = new OpenRound();
+
+	private boolean closed;
 
 	KeptValues(ReadPlan plan) {
 		this.plan = plan;
@@ -66,6 +72,9 @@ final class KeptValues {
 
 	/** @param elements the element of each round: a JSON text, or the limit that the text went above */
 	synchronized void startLoop(String loop, List<Integer> rounds, List<PathValue> elements) {
+		if (closed) {
+			return;
+		}
 		roundOf(loop, rounds).startLoop(loop, elements);
 		plan.readsOfRounds(loop)
 			.forEach(read -> resultsOf(read, loop, rounds).startLoop(selectedRounds(read, rounds), elements.size()));
@@ -94,8 +103,11 @@ final class KeptValues {
 
 	/** @return the references to the result of a node that ends, for which a node can still ask */
 	synchronized List<NodeData> readsOf(String alias, List<Integer> rounds) {
+		if (closed) {
+			return List.of();
+		}
 		return plan.resultsOfNode(alias).stream().filter(reference -> {
-			NodeRead read = plan.readOf(DataKey.of(reference));
+			NodeRead read = plan.readOf(DataKey.ofKeptValue(reference));
 			return resultsOf(read, alias, rounds).areRead(selectedRounds(read, rounds));
 		}).toList();
 	}
@@ -115,6 +127,9 @@ final class KeptValues {
 	 * @param results the result for each reference of {@link #readsOf}, by its key
 	 */
 	synchronized void keep(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
+		if (closed) {
+			return;
+		}
 		// The round of the node can have ended in the meantime. The error comes before the first result is kept.
 		roundOf(alias, rounds);
 		results.forEach((key, result) -> {
@@ -136,8 +151,9 @@ final class KeptValues {
 			throw new IllegalStateException("The start of the run did not name this reference for the node.");
 		}
 		return switch (reference) {
-			case NodeData _, StartData _, GlobalParam _ -> resultsOf(plan.readOf(DataKey.of(reference)), reader, rounds)
-				.select(loop -> plan.roundOf(loop, reader, rounds));
+			case NodeData _, StartData _, GlobalParam _ ->
+				resultsOf(plan.readOf(DataKey.ofKeptValue(reference)), reader, rounds)
+					.select(loop -> plan.roundOf(loop, reader, rounds));
 			case RoundElement element -> new Single(elementOf(element.alias(), reader, rounds));
 			case RoundNumber number -> new Single(new PathValue.Found(plan.roundOf(number.alias(), reader, rounds)));
 		};
@@ -149,6 +165,19 @@ final class KeptValues {
 	 */
 	synchronized void checkOpen(String reader, List<Integer> rounds) {
 		roundOf(reader, rounds).checkOpen(reader);
+	}
+
+	/** Deletes all values, and gives the memory of their evaluations back. A second call has no effect. */
+	synchronized void close() {
+		closed = true;
+		run.delete();
+	}
+
+	/** @throws IllegalStateException when the run has ended */
+	synchronized void checkNotClosed() {
+		if (closed) {
+			throw new IllegalStateException("The run has ended, so it has no value.");
+		}
 	}
 
 	/** @return a copy with each JSON text in this object, also a text that no node can read; a text can be a credential */
@@ -183,6 +212,7 @@ final class KeptValues {
 	}
 
 	private OpenRound roundAt(List<String> loops, List<Integer> rounds) {
+		checkNotClosed();
 		OpenRound round = run;
 		for (int i = 0; i < loops.size(); i++) {
 			round = round.roundOf(loops.get(i), rounds.get(i));

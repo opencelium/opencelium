@@ -30,12 +30,13 @@ final class ReadPlan {
 	/** The LOOPs around each node, from the outer LOOP to the inner LOOP. */
 	private final Map<String, List<String>> loopsAround = new HashMap<>();
 
-	/** The data that each node can ask for. */
+	/** The data that each node can ask for, with the full path of each reference. */
 	private final Map<String, Set<DataKey>> dataOfReader = new HashMap<>();
 
+	/** The reads by the key of the value that the run keeps, as in each of the next maps. */
 	private final Map<DataKey, NodeRead> reads = new HashMap<>();
 
-	/** 1 reference to each part of the result of a node that another node reads, by the alias of the node. */
+	/** 1 reference for each kept value of the result of a node, by the alias of the node. */
 	private final Map<String, Map<DataKey, NodeData>> resultsOfNode = new HashMap<>();
 
 	private final Map<DataKey, StartData> startData = new HashMap<>();
@@ -88,25 +89,25 @@ final class ReadPlan {
 	}
 
 	/**
-	 * @param key the key of a reference that the start of the run named; the reference is to the result of a node, to the
-	 *            start data or to a global variable
-	 * @return the read of the reference
+	 * @param key the key of the kept value for a reference that the start of the run named; the reference is to the result
+	 *            of a node, to the start data or to a global variable
+	 * @return the read of the value
 	 */
 	NodeRead readOf(DataKey key) {
 		return reads.get(key);
 	}
 
-	/** @return 1 reference to each part of the result of the node that a node reads */
+	/** @return 1 reference for each value that the run keeps of the result of the node */
 	Collection<NodeData> resultsOfNode(String alias) {
 		return Collections.unmodifiableCollection(resultsOfNode.getOrDefault(alias, Map.of()).values());
 	}
 
-	/** @return 1 reference to each value of the start data that a node reads */
+	/** @return 1 reference for each value that the run keeps of the start data */
 	Collection<StartData> startData() {
 		return Collections.unmodifiableCollection(startData.values());
 	}
 
-	/** @return 1 reference to each value of a global variable that a node reads */
+	/** @return 1 reference for each value that the run keeps of a global variable */
 	Collection<GlobalParam> globalVariables() {
 		return Collections.unmodifiableCollection(globalVariables.values());
 	}
@@ -152,8 +153,8 @@ final class ReadPlan {
 	}
 
 	private void add(String reader, WorkflowReference reference) {
-		DataKey key = DataKey.of(reference);
-		add(dataOfReader, reader, key);
+		add(dataOfReader, reader, DataKey.of(reference));
+		DataKey key = DataKey.ofKeptValue(reference);
 		switch (reference) {
 			case NodeData data -> {
 				List<String> ofNode = loopsAround(data.alias());

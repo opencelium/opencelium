@@ -12,6 +12,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Response;
+import io.opencelium.execution.path.MemoryBudget.Portion;
 
 /**
  * Evaluates the paths that a caller reads from 1 response on a fixed pool of platform threads, and the caller waits for
@@ -29,7 +31,8 @@ import io.opencelium.common.invoker.Response;
  * keeps, they are {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)} for the JSON text of the value of a path,
  * {@link #jsonTextIn} for the same in a JSON value that is no response, {@link #jsonText(Object, PathLimits)} for the
  * JSON text of a value, {@link #bodyText} for the one of a full body, and {@link #values} for the values that a path finds
- * in such texts.
+ * in such texts. When many paths read 1 large body or 1 large text, {@link #keep} gives a {@link KeptBody}, which all of
+ * them read with 1 parse.
  * <p>
  * An evaluation can use much time and memory, and the caller can be 1 of very many virtual threads. So the evaluations
  * have 1 thread for each processor, and all of them share 1 {@link MemoryBudget}, the half of the heap.
@@ -65,6 +68,8 @@ public final class EvaluationThreads implements AutoCloseable {
 	private static final String STOPPED = "The evaluation of a path was stopped before its end.";
 
 	private final EvaluationSteps steps;
+
+	private final MemoryBudget memory;
 
 	/**
 	 * The evaluations of the application: daemon platform threads {@code path-evaluation-N}, as many as {@link #poolSize}
@@ -114,6 +119,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 */
 	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime,
 			MemoryBudget memory) {
+		this.memory = memory;
 		this.steps = new EvaluationSteps(executor, allocatedBytes, nanoTime, memory);
 	}
 
@@ -257,14 +263,27 @@ public final class EvaluationThreads implements AutoCloseable {
 	/**
 	 * Keeps a body for more than 1 path, so that all of them need 1 parse. The first path of
 	 * {@link #jsonText(InvokerPath, KeptBody, PathLimits)} parses the body. The JSON value of a large body then stays in the
-	 * memory budget until {@link KeptBody#close()}. An evaluation that waits for memory frees it before that, but not while
-	 * a path reads it. The next path then parses the body again.
+	 * memory budget until {@link KeptBody#close()}. An evaluation that waits for memory can end it before that, and then the
+	 * memory comes back when no path reads the JSON value any more. The next path parses the body again, in the order of the
+	 * evaluations that wait for memory.
 	 *
 	 * @param response the received response
 	 * @return the body, which the caller closes after its last path
 	 */
 	public KeptBody keep(ReceivedResponse response) {
-		throw new UnsupportedOperationException();
+		return new KeptBody(reader -> reader.bodyOf(response), memory.sharedValue());
+	}
+
+	/**
+	 * Keeps a JSON text for more than 1 path, for example the text of a list that each round of a LOOP reads. All paths of
+	 * {@link #valuesIn} need 1 parse of the text, as the paths of a body do.
+	 *
+	 * @param json a text of {@link #jsonText(InvokerPath, KeptBody, PathLimits)}, of {@link #jsonTextIn} or of
+	 *             {@link #bodyText}
+	 * @return the text, which the caller closes after its last path
+	 */
+	public KeptBody keep(PathValue.JsonText json) {
+		return new KeptBody(reader -> reader.valueOf(json), memory.sharedValue());
 	}
 
 	/**
@@ -280,7 +299,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @throws CancellationException as {@link #value} does
 	 */
 	public PathValue jsonText(InvokerPath path, KeptBody body, PathLimits limits) {
-		throw new UnsupportedOperationException();
+		return evaluate(limits, List.of(body), (reader, memory) -> reader.jsonText(path, body, memory));
 	}
 
 	/**
@@ -315,17 +334,18 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
-	 * Gives the JSON text of a full body, for a path that the caller does not know yet. {@link #values} then finds the
-	 * same value in the text as {@link #value} finds in the response.
+	 * Gives the JSON text of a full kept body, for a path that the caller does not know yet. {@link #values} then finds the
+	 * same value in the text as {@link #value} finds in the response. The parse of the body is the one of
+	 * {@link #jsonText(InvokerPath, KeptBody, PathLimits)}, and it counts in the same way.
 	 *
-	 * @param response the received response
-	 * @param limits   the limits of the run
+	 * @param body   the kept body, which is not closed
+	 * @param limits the limits of the run
 	 * @return a {@link PathValue.JsonText}; {@link PathValue.NotReadable} for a body that is a text, in which only the
 	 *         path {@code $} finds a value; or the limit that the body or its text went above
 	 * @throws CancellationException as {@link #value} does
 	 */
-	public PathValue bodyText(ReceivedResponse response, PathLimits limits) {
-		return evaluate(limits, reader -> reader.bodyText(response));
+	public PathValue bodyText(KeptBody body, PathLimits limits) {
+		return evaluate(limits, List.of(body), (reader, memory) -> reader.bodyText(body, memory));
 	}
 
 	/**
@@ -357,15 +377,38 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
+	 * Gives the value that a path finds in each of the kept JSON texts of 1 answer, in new objects and arrays, as
+	 * {@link #values} does. The time limit and the memory limit are for all texts together, and the parse of each text counts
+	 * also when this evaluation needs no new parse. The caller can close a text during this call, and the text still gives its
+	 * value.
+	 *
+	 * @param path   the path. Its source has no meaning here.
+	 * @param texts  texts of {@link #keep(PathValue.JsonText)}
+	 * @param limits the limits of the run
+	 * @return for each text, in the order of the texts, the value or the reason why the path gives none
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public List<PathValue> valuesIn(InvokerPath path, List<KeptBody> texts, PathLimits limits) {
+		return evaluate(limits, texts, (reader, memory) -> reader.valuesIn(path, texts, memory));
+	}
+
+	private <T> T evaluate(PathLimits limits, Function<PathValueReader, T> evaluation) {
+		return evaluate(limits, List.of(), (reader, _) -> evaluation.apply(reader));
+	}
+
+	/**
 	 * Runs an evaluation of a run on a thread of the pool and waits for its result without a deadline.
 	 *
 	 * @param limits     the limits of the run
-	 * @param evaluation the evaluation; it gets the reader with these limits, for the thread that runs it
+	 * @param bodies     the kept bodies that the evaluation reads
+	 * @param evaluation the evaluation; it gets the reader with these limits, for the thread that runs it, and the memory
+	 *                   from which a kept body gets its part, or {@code null} when it cannot get one
 	 */
-	private <T> T evaluate(PathLimits limits, Function<PathValueReader, T> evaluation) {
+	private <T> T evaluate(PathLimits limits, List<KeptBody> bodies,
+			BiFunction<PathValueReader, Portion, T> evaluation) {
 		try {
-			return steps.evaluateForRun(limits,
-					guard -> resultUnlessStopped(evaluation, new PathValueReader(limits.maxResponseBytes(), guard)));
+			return steps.evaluateForRun(limits, bodies, (guard, memory) -> resultUnlessStopped(
+					evaluation.apply(new PathValueReader(limits.maxResponseBytes(), guard), memory)));
 		}
 		catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
@@ -376,8 +419,7 @@ public final class EvaluationThreads implements AutoCloseable {
 		}
 	}
 
-	private static <T> T resultUnlessStopped(Function<PathValueReader, T> evaluation, PathValueReader reader) {
-		T result = evaluation.apply(reader);
+	private static <T> T resultUnlessStopped(T result) {
 		if (Thread.currentThread().isInterrupted()) {
 			// The guard ended the evaluation at the interrupt, so its result is not the one of a limit of the run.
 			throw new CancellationException(STOPPED);

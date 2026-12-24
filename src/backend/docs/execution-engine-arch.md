@@ -306,7 +306,8 @@ The engine keeps this 1 entry and no other part of the 2 MB.
 - An entry does not change after its write. Thus parallel rounds and parallel branches read it safely.
 - The execution data keeps a value as a small JSON text, so a number keeps each digit.
 - It keeps the status code, a header and a part of the request in the same way, only for a reader.
-- A full body stays only for a reference to it, or for a path with the number of a round.
+- For a path with the number of a round, only the value at the definite part of the path before that number stays. Example: `$.items[{#loop_1.index}].id` keeps the value at `$.items`.
+- A full body stays only for a reference to it, or when such a path has no definite part or reads the root in a filter.
 - A path above a limit, or a path that finds nothing, does not stop the run at that moment. The entry holds that result, and it has an effect only when a node reads it.
 
 **A node reads through its view.** The view knows the node and its current rounds. `updateTicket_1` in round 3 asks its view for `{#createCI_1.rs.body.$.id}` and gets the entry of round 3. An answer has 1 of 4 forms:

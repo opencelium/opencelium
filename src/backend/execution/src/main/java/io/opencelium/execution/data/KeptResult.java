@@ -4,7 +4,9 @@ import java.util.List;
 import java.util.function.Supplier;
 
 import io.opencelium.execution.ocel.MissingReason;
+import io.opencelium.execution.path.KeptBody;
 import io.opencelium.execution.path.PathValue;
+import io.opencelium.execution.path.PathValue.JsonText;
 
 /** What a run has for a reference, before the evaluation that gives the answer. */
 sealed interface KeptResult {
@@ -13,9 +15,20 @@ sealed interface KeptResult {
 	 * 1 result.
 	 *
 	 * @param value the value of the reference as a JSON text, a number of a round, or the reason why a path gave no
-	 *              value. For a path that the answer evaluates, it is the text of the full part or of the element.
+	 *              value. For a reference to the element of a round, it is the text of the full element.
 	 */
 	record Single(PathValue value) implements KeptResult {
+
+	}
+
+	/**
+	 * The value at the definite part of paths with the number of a round. Each answer evaluates the rest of its path from
+	 * this value, and all answers together need 1 parse of a large value.
+	 *
+	 * @param text the JSON text of the value
+	 * @param body the value for the evaluations. The end of its last reader closes it.
+	 */
+	record DefinitePart(JsonText text, KeptBody body) implements KeptResult {
 
 	}
 

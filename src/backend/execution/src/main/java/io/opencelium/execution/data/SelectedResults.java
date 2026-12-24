@@ -8,10 +8,12 @@ import java.util.Set;
 import java.util.function.ToIntFunction;
 import java.util.stream.IntStream;
 
+import io.opencelium.execution.data.KeptResult.DefinitePart;
 import io.opencelium.execution.data.KeptResult.EachRound;
 import io.opencelium.execution.data.KeptResult.None;
 import io.opencelium.execution.data.KeptResult.Single;
 import io.opencelium.execution.ocel.MissingReason;
+import io.opencelium.execution.path.KeptBody;
 import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.reference.RoundSelector;
 import io.opencelium.execution.reference.RoundSelector.FixedRound;
@@ -54,8 +56,18 @@ final class SelectedResults {
 	void endReads() {
 		if (--openEnds == 0) {
 			numbersOfRounds = Map.of();
-			results = Map.of();
+			delete();
 		}
+	}
+
+	/** Deletes the results, and gives the memory of their evaluations back. */
+	void delete() {
+		results.values().forEach(result -> {
+			if (result instanceof DefinitePart(_, KeptBody body)) {
+				body.close();
+			}
+		});
+		results = Map.of();
 	}
 
 	/**
@@ -125,8 +137,12 @@ final class SelectedResults {
 	/** Adds each JSON text of the results to the set. */
 	void addTextsTo(Set<String> texts) {
 		results.values().forEach(result -> {
-			if (result instanceof Single(JsonText(String text))) {
-				texts.add(text);
+			switch (result) {
+				case Single(JsonText(String text)) -> texts.add(text);
+				case DefinitePart(JsonText(String text), _) -> texts.add(text);
+				default -> {
+					// The result has no text.
+				}
 			}
 		});
 	}

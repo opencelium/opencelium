@@ -1,9 +1,12 @@
 package io.opencelium.execution.data;
 
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import io.opencelium.execution.data.KeptResult.DefinitePart;
 import io.opencelium.execution.data.KeptResult.None;
 import io.opencelium.execution.data.KeptResult.SecretPart;
 import io.opencelium.execution.data.KeptResult.SecretVariable;
@@ -11,28 +14,31 @@ import io.opencelium.execution.data.KeptResult.Single;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.path.KeptBody;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.path.PathSource;
 import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.path.ReceivedResponse;
-import io.opencelium.execution.reference.NodePart;
 import io.opencelium.execution.reference.ReferencePath;
 import io.opencelium.execution.reference.StartPart;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
-import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
  * Finds what a run keeps for a reference in the result of a node or in the data of the start: the value as a JSON text,
  * or why there is none. The text is a copy, so the run needs the result and the data of the start no more.
  * <p>
+ * All paths to the body of a response need 1 parse of it, and so do all paths to the body of the start data, because the
+ * reader keeps the body for them until it has read all of them. In each other part and in a global variable, each path
+ * reads the data again.
+ * <p>
  * Only the node that asks knows the number of a round. So for a path with such a number in a bracket, the run keeps the
- * full part, and the answer evaluates the path in it. The headers have no array, so a path to them finds the same with
- * each number, and the run evaluates it here.
+ * value at the definite part of the path, and the answer evaluates the rest of the path from there. The headers have no
+ * array, so a path to them finds the same with each number, and the run evaluates it here.
  * <p>
  * A run keeps no value of a secret global variable. It keeps the operation that gives the plaintext, and the answer
  * evaluates the path in the plaintext. For a part of a request that got such a value, it keeps only that fact.
@@ -41,6 +47,13 @@ final class ResultReader {
 
 	/** The path that gives the full value. */
 	static final String FULL_VALUE = "$";
+
+	private static final JsonText NULL = new JsonText("null");
+
+	private static final JsonText EMPTY_TEXT = new JsonText("\"\"");
+
+	/** The message of a node without a response and of a run without a webhook; no path reads it. */
+	private static final ReceivedResponse NO_MESSAGE = ReceivedResponse.withoutStatusCode(Map.of(), "");
 
 	private static final KeptResult NOT_EXECUTED = new None(MissingReason.NOT_EXECUTED);
 
@@ -63,8 +76,38 @@ final class ResultReader {
 		this.limits = limits;
 	}
 
-	/** @param response the response that the node got; empty when it got none */
-	KeptResult read(NodeData data, NodeRequest request, Optional<ReceivedResponse> response) {
+	/**
+	 * @param reads    1 reference for each value that the run keeps
+	 * @param response the response that the node got; empty when it got none
+	 * @return the result for each reference, by the key of the kept value
+	 */
+	Map<DataKey, KeptResult> read(Collection<NodeData> reads, NodeRequest request, Optional<ReceivedResponse> response) {
+		Map<DataKey, KeptResult> results = new HashMap<>();
+		try (KeptBody body = evaluations.keep(response.orElse(NO_MESSAGE))) {
+			reads.forEach(data -> results.put(DataKey.ofKeptValue(data), read(data, request, response, body)));
+		}
+		return results;
+	}
+
+	/**
+	 * @param reads   1 reference for each value that the run keeps
+	 * @param webhook the start data; empty for a run that no webhook started
+	 * @return the result for each reference, by the key of the kept value
+	 */
+	Map<DataKey, KeptResult> read(Collection<StartData> reads, Optional<WebhookRequest> webhook) {
+		Map<DataKey, KeptResult> results = new HashMap<>();
+		ReceivedResponse message = webhook
+			.map(request -> ReceivedResponse.withoutStatusCode(request.headers(), request.body()))
+			.orElse(NO_MESSAGE);
+		try (KeptBody body = evaluations.keep(message)) {
+			reads.forEach(data -> results.put(DataKey.ofKeptValue(data),
+					webhook.map(request -> partOf(request, data.part(), data.path(), message, body)).orElse(NO_PART)));
+		}
+		return results;
+	}
+
+	/** @param body the body of the response, for all references of the node */
+	private KeptResult read(NodeData data, NodeRequest request, Optional<ReceivedResponse> response, KeptBody body) {
 		ReferencePath path = data.path();
 		return switch (data.part()) {
 			case REQUEST_PATH -> partOf(request.path(), PathSource.BODY, path);
@@ -73,13 +116,8 @@ final class ResultReader {
 			case REQUEST_BODY -> partOf(request.body(), PathSource.BODY, path);
 			case RESPONSE_STATUS -> response.map(ResultReader::statusOf).orElse(NOT_EXECUTED);
 			case RESPONSE_HEADER -> response.map(received -> headerOf(received, path)).orElse(NOT_EXECUTED);
-			case RESPONSE_BODY -> response.map(received -> bodyOf(received, path)).orElse(NOT_EXECUTED);
+			case RESPONSE_BODY -> response.map(received -> bodyOf(received, body, path)).orElse(NOT_EXECUTED);
 		};
-	}
-
-	/** @param webhook the start data; empty for a run that no webhook started */
-	KeptResult read(StartData data, Optional<WebhookRequest> webhook) {
-		return webhook.map(request -> partOf(request, data.part(), data.path())).orElse(NO_PART);
 	}
 
 	/**
@@ -95,39 +133,34 @@ final class ResultReader {
 			return new SecretVariable(secretVariables.get(param.name()));
 		}
 		return globalVariables.containsKey(param.name())
-				? new Single(valueInJson(globalVariables.get(param.name()), PathSource.BODY, param.path())) : NO_VARIABLE;
+				? valueInJson(globalVariables.get(param.name()), PathSource.BODY, param.path()) : NO_VARIABLE;
 	}
 
 	/**
 	 * Gives the value of a secret global variable for 1 answer. It has the limits of a global variable that is not secret.
 	 *
 	 * @param plaintext the operation of the engine
-	 * @param jsonPath  the full path of the reference, with the number of the round in each bracket
+	 * @param fullPath  the full path of the reference, with the number of the round in each bracket; empty when it is too
+	 *                  long
 	 * @return the value, or the reason why the path gives none; never a {@link JsonText}
 	 * @throws IllegalStateException when the operation fails or gives no text, which is an error of the engine
 	 */
-	PathValue valueInPlaintext(Supplier<String> plaintext, String jsonPath) {
+	PathValue valueInPlaintext(Supplier<String> plaintext, Optional<InvokerPath> fullPath) {
 		String text = textOf(plaintext);
-		return pathOf(PathSource.BODY, jsonPath).map(path -> evaluations.valueInText(text, path, limits))
-			.orElseGet(PathValue.NoPlace::new);
+		return fullPath.map(path -> evaluations.valueInText(text, path, limits)).orElseGet(PathValue.NoPlace::new);
 	}
 
 	/**
 	 * @param kept what the run has for the reference
-	 * @return the path that gives the value in the kept text, when the run keeps the full data for the reference, or in
-	 *         the plaintext of a secret global variable; empty when the kept text is the value
+	 * @return the path that gives the value from the kept text, when the run keeps the value at the definite part for the
+	 *         reference or the element of a round, or in the plaintext of a secret global variable; empty when the kept
+	 *         text is the value
 	 */
 	static Optional<ReferencePath> pathInTheText(WorkflowReference reference, KeptResult kept) {
 		return switch (reference) {
-			case NodeData data when data.part() == NodePart.REQUEST_HEADER
-					|| data.part() == NodePart.RESPONSE_HEADER -> Optional.empty();
-			case NodeData data -> Optional.of(data.path()).filter(ResultReader::needsTheFullPart);
-			case StartData data when data.part() == StartPart.HEADER -> Optional.empty();
-			case StartData data -> Optional.of(data.path()).filter(ResultReader::needsTheFullPart);
 			case GlobalParam param when kept instanceof SecretVariable -> Optional.of(param.path());
-			case GlobalParam param -> Optional.of(param.path()).filter(ResultReader::needsTheFullPart);
 			case RoundElement element -> Optional.of(element.path());
-			case RoundNumber _ -> Optional.empty();
+			default -> DataKey.pathWithARound(reference).map(ReferencePath::fromDefinitePart);
 		};
 	}
 
@@ -145,24 +178,25 @@ final class ResultReader {
 		}
 	}
 
-	private static boolean needsTheFullPart(ReferencePath path) {
-		return !path.indexLoops().isEmpty();
-	}
-
 	/** Each part of a request is a JSON value, whatever its header {@code Content-Type} says. */
 	private KeptResult partOf(RequestPart part, PathSource source, ReferencePath path) {
 		return switch (part) {
 			case RequestPart.None _ -> NO_PART;
-			case RequestPart.Content(Object value) -> new Single(valueInJson(value, source, path));
+			case RequestPart.Content(Object value) -> valueInJson(value, source, path);
 			case RequestPart.Secret _ -> SECRET_PART;
 		};
 	}
 
-	private KeptResult partOf(WebhookRequest webhook, StartPart part, ReferencePath path) {
+	/**
+	 * @param message the headers and the body of the webhook
+	 * @param body    the same body, for all references of the run
+	 */
+	private KeptResult partOf(WebhookRequest webhook, StartPart part, ReferencePath path, ReceivedResponse message,
+			KeptBody body) {
 		return switch (part) {
-			case QUERY -> new Single(valueInJson(webhook.query(), PathSource.BODY, path));
-			case HEADER -> headerOf(ReceivedResponse.withoutStatusCode(webhook.headers(), webhook.body()), path);
-			case BODY -> bodyOf(ReceivedResponse.withoutStatusCode(webhook.headers(), webhook.body()), path);
+			case QUERY -> valueInJson(webhook.query(), PathSource.BODY, path);
+			case HEADER -> headerOf(message, path);
+			case BODY -> bodyOf(message, body, path);
 		};
 	}
 
@@ -187,26 +221,62 @@ final class ResultReader {
 	}
 
 	private KeptResult headerOf(ReceivedResponse response, ReferencePath path) {
-		return new Single(valueIn(response, PathSource.HEADER, path));
+		return new Single(pathOf(PathSource.HEADER, withAnyRound(path))
+			.map(found -> evaluations.jsonText(found, response, limits))
+			.orElseGet(PathValue.NoPlace::new));
 	}
 
-	private KeptResult bodyOf(ReceivedResponse response, ReferencePath path) {
+	/** @param body the body of the response, for all paths */
+	private KeptResult bodyOf(ReceivedResponse response, KeptBody body, ReferencePath path) {
 		if (response.body().isEmpty()) {
 			return NO_PART;
 		}
-		return new Single(needsTheFullPart(path) ? evaluations.bodyText(response, limits)
-				: valueIn(response, PathSource.BODY, path));
+		if (!hasARound(path)) {
+			return new Single(valueInBody(body, path));
+		}
+		ReferencePath definitePart = path.definitePart();
+		// A body that is no JSON is a value as a text, but no path goes on from it.
+		return forEachRound(definitePart,
+				isFullValue(definitePart) ? evaluations.bodyText(body, limits) : valueInBody(body, definitePart));
 	}
 
-	private PathValue valueIn(ReceivedResponse response, PathSource source, ReferencePath path) {
-		return pathOf(source, withAnyRound(path)).map(found -> evaluations.jsonText(found, response, limits))
+	private PathValue valueInBody(KeptBody body, ReferencePath path) {
+		return pathOf(PathSource.BODY, path.text()).map(found -> evaluations.jsonText(found, body, limits))
 			.orElseGet(PathValue.NoPlace::new);
 	}
 
-	private PathValue valueInJson(Object json, PathSource source, ReferencePath path) {
-		String jsonPath = source == PathSource.BODY && needsTheFullPart(path) ? FULL_VALUE : withAnyRound(path);
-		return pathOf(source, jsonPath).map(found -> evaluations.jsonTextIn(json, found, limits))
+	private KeptResult valueInJson(Object json, PathSource source, ReferencePath path) {
+		if (source == PathSource.BODY && hasARound(path)) {
+			ReferencePath definitePart = path.definitePart();
+			return forEachRound(definitePart, valueInJson(json, source, definitePart.text()));
+		}
+		return new Single(valueInJson(json, source, withAnyRound(path)));
+	}
+
+	private PathValue valueInJson(Object json, PathSource source, String jsonPath) {
+		return pathOf(source, jsonPath).map(path -> evaluations.jsonTextIn(json, path, limits))
 			.orElseGet(PathValue.NoPlace::new);
+	}
+
+	/**
+	 * Keeps the value at the definite part, so that the rest of the path finds the same from it as in the full data. A
+	 * {@code null} in the data has no place in it, as a text has none. But the path dialect evaluates no path in a value that
+	 * is {@code null} itself, so an empty text takes its role.
+	 */
+	private KeptResult forEachRound(ReferencePath definitePart, PathValue value) {
+		if (!(value instanceof JsonText text)) {
+			return new Single(value);
+		}
+		boolean isNullInTheData = text.equals(NULL) && !isFullValue(definitePart);
+		return new DefinitePart(text, evaluations.keep(isNullInTheData ? EMPTY_TEXT : text));
+	}
+
+	private static boolean isFullValue(ReferencePath path) {
+		return path.text().equals(FULL_VALUE);
+	}
+
+	private static boolean hasARound(ReferencePath path) {
+		return !path.indexLoops().isEmpty();
 	}
 
 	/** @return the JSONPath; the path has a number of a round only for the headers, where each number finds the same */

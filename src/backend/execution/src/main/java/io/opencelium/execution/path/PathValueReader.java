@@ -5,15 +5,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
+import io.opencelium.execution.path.KeptBody.ParsedBody;
+import io.opencelium.execution.path.MemoryBudget.Portion;
 import io.opencelium.execution.path.ResponseDocuments.Cookies;
 import io.opencelium.execution.path.ResponseDocuments.Document;
 
 /**
  * Gives the JSON value that a path finds in a received response, or the JSON text of that value, in the limits of a run.
  * It also gives the value that a path finds in such a text, and it reads a JSON value that is no response, for example
- * the body of a request, in the same way. For a value that is only a text, it reads and writes no JSON.
+ * the body of a request, in the same way. For a value that is only a text, it reads and writes no JSON. A
+ * {@link KeptBody} needs no new parse while its JSON value is in the memory budget.
  * {@link ResponseDocuments} makes the documents that a path reads, {@link RunJson} writes and reads the texts, and
  * {@link PathValue} says what each kind of path gives.
  * <p>
@@ -52,7 +56,7 @@ final class PathValueReader {
 	 * @return the value, or the reason why the path gives none
 	 */
 	PathValue value(InvokerPath path, ReceivedResponse response) {
-		return inTheLimits(() -> valueIn(response, path));
+		return inTheLimits(() -> valueIn(documentOf(path.source(), response), path));
 	}
 
 	/**
@@ -61,7 +65,18 @@ final class PathValueReader {
 	 * @return the JSON text of the value, or the reason why the path gives none
 	 */
 	PathValue jsonText(InvokerPath path, ReceivedResponse response) {
-		return inTheLimits(() -> textIn(response, path));
+		return inTheLimits(() -> textIn(documentOf(path.source(), response), path));
+	}
+
+	/**
+	 * @param path   a path of the invoker format; its source has no meaning here
+	 * @param body   the kept body
+	 * @param memory the memory of the evaluation, from which the JSON value of the body gets its part; {@code null} when the
+	 *               JSON value cannot stay
+	 * @return the JSON text of the value, or the reason why the path gives none
+	 */
+	PathValue jsonText(InvokerPath path, KeptBody body, Portion memory) {
+		return inTheLimits(() -> read(body, memory, document -> textIn(document, path)));
 	}
 
 	/**
@@ -78,7 +93,7 @@ final class PathValueReader {
 			// the body then counts the bytes.
 			Optional<String> text = measured(() -> RunJson.textOf(json, maxResponseBytes, guard));
 			return text.isEmpty() ? new PathValue.AboveLimit(ExceededLimit.LEVELS)
-					: textIn(responseWith(path.source(), text.get()), path);
+					: textIn(documentOf(path.source(), responseWith(path.source(), text.get())), path);
 		});
 	}
 
@@ -109,15 +124,12 @@ final class PathValueReader {
 	}
 
 	/**
-	 * @param response the received response
+	 * @param body   the kept body
+	 * @param memory as in {@link #jsonText(InvokerPath, KeptBody, Portion)}
 	 * @return the JSON text of the full body, or the reason why no path reads a part of the body
 	 */
-	PathValue bodyText(ReceivedResponse response) {
-		return inTheLimits(() -> switch (documentOf(PathSource.BODY, response)) {
-			case Document.Json(Object root) -> textOf(root);
-			case Document.Text _ -> new PathValue.NotReadable();
-			case Document.AboveLimit(ExceededLimit limit) -> new PathValue.AboveLimit(limit);
-		});
+	PathValue bodyText(KeptBody body, Portion memory) {
+		return inTheLimits(() -> read(body, memory, this::bodyTextIn));
 	}
 
 	/**
@@ -129,6 +141,57 @@ final class PathValueReader {
 	 */
 	List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts) {
 		return texts.stream().map(json -> inTheLimits(() -> valueIn(json, path))).toList();
+	}
+
+	/**
+	 * @param path   a path of the invoker format; its source has no meaning here
+	 * @param bodies the kept bodies
+	 * @param memory as in {@link #jsonText(InvokerPath, KeptBody, Portion)}
+	 * @return the value that the path finds in each body, in new objects and arrays, or the reason why it gives none. The
+	 *         limits of the guard are for all of them together, as in {@link #values}.
+	 */
+	List<PathValue> valuesIn(InvokerPath path, List<KeptBody> bodies, Portion memory) {
+		return bodies.stream()
+			.map(body -> inTheLimits(() -> read(body, memory, document -> copyOf(valueIn(document, path)))))
+			.toList();
+	}
+
+	/**
+	 * Parses the body of a response in the limits of the guard.
+	 *
+	 * @throws PathTimeLimitException   when the time limit ends during the parse
+	 * @throws PathMemoryLimitException when the memory limit ends during the parse, and without a measure of the memory
+	 */
+	Document bodyOf(ReceivedResponse response) {
+		return documentOf(PathSource.BODY, response);
+	}
+
+	/** Parses a JSON text that a run keeps, in the limits of the guard, as {@link #bodyOf} does with a body. */
+	Document valueOf(PathValue.JsonText json) {
+		return new Document.Json(valueOf(json.text()));
+	}
+
+	/**
+	 * Reads the JSON value of a kept body, and parses the body only when it has no JSON value now. The parse counts in each
+	 * case. When the evaluation has memory for it, the JSON value stays for the next paths.
+	 */
+	private PathValue read(KeptBody body, Portion memory, Function<Document, PathValue> path) {
+		Optional<ParsedBody> parsedBefore = body.use(maxResponseBytes);
+		if (parsedBefore.isPresent()) {
+			try {
+				guard.countParse(parsedBefore.get().bytes());
+				return path.apply(parsedBefore.get().document());
+			}
+			finally {
+				body.release();
+			}
+		}
+		long before = guard.allocatedBytes();
+		Document document = body.parse(this);
+		if (memory != null) {
+			body.keep(new ParsedBody(document, guard.allocatedBytes() - before, maxResponseBytes), memory);
+		}
+		return path.apply(document);
 	}
 
 	private PathValue inTheLimits(Supplier<PathValue> evaluation) {
@@ -163,9 +226,17 @@ final class PathValueReader {
 		}
 	}
 
-	private PathValue textIn(ReceivedResponse response, InvokerPath path) {
-		PathValue result = valueIn(response, path);
+	private PathValue textIn(Document document, InvokerPath path) {
+		PathValue result = valueIn(document, path);
 		return result instanceof PathValue.Found(Object value) ? textOf(value) : result;
+	}
+
+	private PathValue bodyTextIn(Document body) {
+		return switch (body) {
+			case Document.Json(Object root) -> textOf(root);
+			case Document.Text _ -> new PathValue.NotReadable();
+			case Document.AboveLimit(ExceededLimit limit) -> new PathValue.AboveLimit(limit);
+		};
 	}
 
 	/** @param json the JSON text of the part that a path with the source reads */
@@ -203,8 +274,31 @@ final class PathValueReader {
 				JsonArray::new, guard).of(source));
 	}
 
-	private PathValue valueIn(ReceivedResponse response, InvokerPath path) {
-		return switch (documentOf(path.source(), response)) {
+	/** Copies a value, because the caller can change it, and the next path reads the same JSON value. */
+	private PathValue copyOf(PathValue result) {
+		return result instanceof PathValue.Found(Object value) ? new PathValue.Found(measured(() -> copyOf(value))) : result;
+	}
+
+	/** The method calls itself for each level, and a JSON value has a limit of the levels. */
+	private Object copyOf(Object value) {
+		guard.check();
+		return switch (value) {
+			case Map<?, ?> object -> {
+				JsonObject copy = new JsonObject();
+				object.forEach((name, part) -> copy.put((String) name, copyOf(part)));
+				yield copy;
+			}
+			case List<?> array -> {
+				JsonArray copy = new JsonArray();
+				array.forEach(part -> copy.add(copyOf(part)));
+				yield copy;
+			}
+			case null, default -> value;
+		};
+	}
+
+	private PathValue valueIn(Document document, InvokerPath path) {
+		return switch (document) {
 			case Document.Json(Object root) -> measured(() -> valueIn(root, path));
 			case Document.Text(String text) when path.namesTheFullDocument() -> new PathValue.Found(text);
 			case Document.Text _ -> new PathValue.NotReadable();

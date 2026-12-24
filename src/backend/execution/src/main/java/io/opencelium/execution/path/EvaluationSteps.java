@@ -1,5 +1,6 @@
 package io.opencelium.execution.path;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
@@ -10,6 +11,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
@@ -29,6 +32,9 @@ import io.opencelium.execution.path.MemoryBudget.Portion;
  * The memory of the second step is never the reserved one, so the evaluations of both steps together never have more
  * than the budget. When the pool has more than 1 thread, 1 of them is always free for the first step. An evaluation that
  * needs little memory then never waits for the ones that need much.
+ * <p>
+ * A {@link KeptBody} gets its JSON value in the second step of 1 evaluation. The other callers of the body wait for that
+ * and hold no memory. They then start with the first step again, which is sufficient for most paths in a parsed body.
  * <p>
  * The memory limit of a run can be more than the budget has for 1 evaluation. The evaluation then gets the memory that the
  * budget has, and it is above its limit when it needs more. When the JVM cannot measure the memory, each evaluation ends
@@ -92,22 +98,58 @@ final class EvaluationSteps implements AutoCloseable {
 	 * with each step, on the thread of the pool, so no wait counts.
 	 *
 	 * @param limits     the limits of the run; the memory limit is for all parts of the evaluation together
-	 * @param evaluation the evaluation; it gets the guard of the thread that runs it. It can run 2 times.
+	 * @param bodies     the kept bodies that the evaluation reads; empty for another evaluation
+	 * @param evaluation the evaluation; it gets the guard of the thread that runs it, and the memory of the second step, or
+	 *                   {@code null} in the first step. It can run more than 1 time.
 	 * @return the answer; never {@code null}
 	 * @throws InterruptedException  when the waiting thread is interrupted, also when the evaluation has ended before
 	 * @throws ExecutionException    when the evaluation fails; its cause is the failure
 	 * @throws CancellationException when {@link #close()} comes before the end of the evaluation
 	 */
-	<T> T evaluateForRun(PathLimits limits, Function<EvaluationGuard, T> evaluation)
+	<T> T evaluateForRun(PathLimits limits, List<KeptBody> bodies, BiFunction<EvaluationGuard, Portion, T> evaluation)
 			throws InterruptedException, ExecutionException {
-		long limit = limits.maxPathMemoryBytes();
-		long largePart = Math.min(limit, largeMemory);
-		return evaluate(TimeLimit.none(), evaluation, () -> guardOfRun(limits, Math.min(limit, smallPart)), largePart,
-				() -> guardOfRun(limits, largePart));
+		long largePart = Math.min(limits.maxPathMemoryBytes(), largeMemory);
+		int parsesOfOthers = 0;
+		while (true) {
+			Optional<KeptBody> toParse = bodies.stream().filter(body -> !body.isParsed()).findFirst();
+			Optional<T> answer = evaluateInSmallPart(TimeLimit.none(),
+					() -> guardOfRun(limits, Math.min(largePart, smallPart), largePart),
+					guard -> evaluation.apply(guard, null));
+			if (answer.isPresent()) {
+				return answer.get();
+			}
+			if (toParse.isEmpty()) {
+				return evaluateInLargePart(limits, largePart, evaluation);
+			}
+			KeptBody body = toParse.get();
+			body.parsing().lockInterruptibly();
+			try {
+				// Another caller can parse the body in the meantime. The first step is then sufficient for most paths, but an
+				// evaluation that waits for memory can end the JSON value before that step. So this caller tries it again
+				// only 1 time for each body.
+				if (!body.isParsed() || ++parsesOfOthers > bodies.size()) {
+					return evaluateInLargePart(limits, largePart, evaluation);
+				}
+			}
+			finally {
+				body.parsing().unlock();
+			}
+		}
 	}
 
-	private EvaluationGuard guardOfRun(PathLimits limits, long maxBytes) {
-		return EvaluationGuard.ofAllParts(TimeLimit.after(limits.maxPathTime(), nanoTime), maxBytes, allocatedBytes);
+	private <T> T evaluateInLargePart(PathLimits limits, long largePart,
+			BiFunction<EvaluationGuard, Portion, T> evaluation) throws InterruptedException, ExecutionException {
+		return evaluateInLargePart(TimeLimit.none(), largePart, () -> guardOfRun(limits, largePart, largePart),
+				evaluation);
+	}
+
+	/**
+	 * @param maxBytes  the memory that the thread can allocate
+	 * @param largePart the memory limit of the evaluation, which also counts the parse of a kept body by another evaluation
+	 */
+	private EvaluationGuard guardOfRun(PathLimits limits, long maxBytes, long largePart) {
+		return EvaluationGuard.ofAllParts(TimeLimit.after(limits.maxPathTime(), nanoTime), maxBytes, largePart,
+				allocatedBytes);
 	}
 
 	/**
@@ -116,7 +158,7 @@ final class EvaluationSteps implements AutoCloseable {
 	 * budget is smaller.
 	 *
 	 * @param timeLimit  the time limit of the request, for all waits and for both steps
-	 * @param evaluation the evaluation, as in {@link #evaluateForRun}
+	 * @param evaluation the evaluation; it gets the guard of the thread that runs it. It can run 2 times.
 	 * @return the answer; never {@code null}
 	 * @throws PathTimeLimitException when the time limit ends before the evaluation ends
 	 * @throws InterruptedException   as {@link #evaluateForRun} does
@@ -125,30 +167,43 @@ final class EvaluationSteps implements AutoCloseable {
 	 */
 	<T> T evaluateForRequest(TimeLimit timeLimit, Function<EvaluationGuard, T> evaluation)
 			throws InterruptedException, ExecutionException {
-		return evaluate(timeLimit, evaluation, () -> EvaluationGuard.ofAllParts(timeLimit, smallPart, allocatedBytes),
-				Math.min(MEMORY_OF_A_REQUEST, largeMemory), () -> new EvaluationGuard(timeLimit, allocatedBytes));
+		Optional<T> answer = evaluateInSmallPart(timeLimit,
+				() -> EvaluationGuard.ofAllParts(timeLimit, smallPart, allocatedBytes), evaluation);
+		return answer.isPresent() ? answer.get()
+				: evaluateInLargePart(timeLimit, Math.min(MEMORY_OF_A_REQUEST, largeMemory),
+						() -> new EvaluationGuard(timeLimit, allocatedBytes), (guard, _) -> evaluation.apply(guard));
 	}
 
 	/**
-	 * @param wait       the time limit of all waits of the caller
-	 * @param smallGuard makes the guard of the first step, on its thread
-	 * @param largePart  the memory that the evaluation can use in the second step
-	 * @param largeGuard makes the guard of the second step, on its thread
+	 * Does the first step.
+	 *
+	 * @param wait  the time limit of the wait for a thread
+	 * @param guard makes the guard of the evaluation, on its thread
+	 * @return the answer; empty when the evaluation needs more than the small part
 	 */
-	private <T> T evaluate(TimeLimit wait, Function<EvaluationGuard, T> evaluation, Supplier<EvaluationGuard> smallGuard,
-			long largePart, Supplier<EvaluationGuard> largeGuard) throws InterruptedException, ExecutionException {
-		Optional<T> answer = resultOf(new Task<>(() -> answerInSmallPart(smallGuard.get(), evaluation)), wait);
-		if (answer.isPresent()) {
-			return answer.get();
-		}
+	private <T> Optional<T> evaluateInSmallPart(TimeLimit wait, Supplier<EvaluationGuard> guard,
+			Function<EvaluationGuard, T> evaluation) throws InterruptedException, ExecutionException {
+		return resultOf(new Task<>(() -> answerInSmallPart(guard.get(), evaluation), new AtomicReference<>()), wait);
+	}
+
+	/**
+	 * Does the second step.
+	 *
+	 * @param wait      the time limit of the waits for memory and for a thread
+	 * @param largePart the memory that the evaluation can use
+	 * @param guard     makes the guard of the evaluation, on its thread
+	 */
+	private <T> T evaluateInLargePart(TimeLimit wait, long largePart, Supplier<EvaluationGuard> guard,
+			BiFunction<EvaluationGuard, Portion, T> evaluation) throws InterruptedException, ExecutionException {
 		// The task exists before the memory, and then gets it without a new object. An OutOfMemoryError between the two
 		// would lose the memory of the budget for ever, because nothing gives back a portion that no task has.
-		Task<T> largeStep = new Task<>(() -> evaluation.apply(largeGuard.get()));
+		AtomicReference<Portion> memoryOfTheTask = new AtomicReference<>();
+		Task<T> largeStep = new Task<>(() -> evaluation.apply(guard.get(), memoryOfTheTask.get()), memoryOfTheTask);
 		Optional<Portion> portion = memory.take(Math.max(largePart, minLargePortion), wait.remainingNanos());
 		if (portion.isEmpty()) {
 			throw new PathTimeLimitException();
 		}
-		largeStep.portion = portion.get();
+		memoryOfTheTask.set(portion.get());
 		return resultOf(largeStep, wait);
 	}
 
@@ -247,14 +302,15 @@ final class EvaluationSteps implements AutoCloseable {
 	 */
 	private static final class Task<T> extends FutureTask<T> {
 
-		/**
-		 * The memory of the second step, which the caller sets before a thread can see the task. {@code null} in the first
-		 * step: its small part belongs to the thread, and not to the evaluation.
-		 */
-		private Portion portion;
+		private final AtomicReference<Portion> memory;
 
-		Task(Callable<T> step) {
+		/**
+		 * @param memory the memory of the second step, which the caller sets before a thread can see the task. Without a
+		 *               portion in the first step: its small part belongs to the thread, and not to the evaluation.
+		 */
+		Task(Callable<T> step, AtomicReference<Portion> memory) {
 			super(step);
+			this.memory = memory;
 		}
 
 		@Override
@@ -269,6 +325,7 @@ final class EvaluationSteps implements AutoCloseable {
 
 		/** A second call has no effect. */
 		private void giveMemoryBack() {
+			Portion portion = memory.get();
 			if (portion != null) {
 				portion.close();
 			}

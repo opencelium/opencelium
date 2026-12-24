@@ -426,7 +426,7 @@ class EvaluationThreadsTest {
 						new JsonText("{\"title\":\"Router\"}")),
 				operation("jsonTextIn", threads -> threads.jsonTextIn(value, TITLE, LIMITS),
 						new JsonText("\"Router\"")),
-				operation("bodyText", threads -> threads.bodyText(router, LIMITS),
+				operation("bodyText", threads -> threads.bodyText(threads.keep(router), LIMITS),
 						new JsonText("{\"title\":\"Router\"}")),
 				operation("values",
 						threads -> threads.values(TITLE, List.of(new JsonText("{\"title\":\"Router\"}")), LIMITS),

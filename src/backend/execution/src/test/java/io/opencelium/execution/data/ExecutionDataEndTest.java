@@ -607,6 +607,10 @@ class ExecutionDataEndTest {
 				arguments("$['place']['names'][{#loop_1.index}]", "[\"A\",\"B\"]", "\"B\""),
 				arguments("$['{#loop_1.index}'][{#loop_1.index}]", "[\"a\",\"b\"]", "\"b\""),
 				arguments("$['$ref'][{#loop_1.index}]", "[\"c\",\"d\"]", "\"d\""),
+				arguments("$.place.names.[{#loop_1.index}]", "[\"A\",\"B\"]", "\"B\""),
+				arguments("$.['names'].[{#loop_1.index}]", "[\"Router\",\"Switch\"]", "\"Switch\""),
+				arguments("$.cis.[{#loop_1.index}].id", CIS_LIST, "2"),
+				arguments("$.cis.[{#loop_1.index}].ips.[{#loop_1.index}]", CIS_LIST, "\"10.0.1.2\""),
 				arguments("$.ports[0][{#loop_1.index}]", "[\"eth0\",\"eth1\"]", "\"eth1\""),
 				arguments("$.ports[-1][{#loop_1.index}]", "[\"ge0\",\"ge1\"]", "\"ge1\""),
 				arguments("$.ports[{#loop_1.index}][{#loop_1.index}]", PORTS, "\"ge1\""),
@@ -620,9 +624,10 @@ class ExecutionDataEndTest {
 				arguments("$.cis[{#loop_1.index}].ips[?(@ == $.ip)]", CIS, "[\"10.0.1.2\"]"));
 	}
 
-	@Test
-	void nodeEndedKeepsTheFullBodyWhenTheNumberOfTheRoundIsDirectlyAfterTheRoot() {
-		String reference = "{#getCIs_1.rs.body.$[{#loop_1.index}].id}";
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$[{#loop_1.index}].id", "$.[{#loop_1.index}].id" })
+	void nodeEndedKeepsTheFullBodyWhenTheNumberOfTheRoundIsDirectlyAfterTheRoot(String path) {
+		String reference = "{#getCIs_1.rs.body." + path + "}";
 		memory.allocateBeforeEachRead(MB);
 		RunFixture run = runWithLoops(Map.of("createCI_1", List.of(reference))).nodeEnds("getCIs_1", json(CIS_LIST));
 		assertEquals(Set.of(CIS_LIST), run.data().keptValues());
