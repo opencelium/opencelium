@@ -384,6 +384,26 @@ public final class RequestClient implements AutoCloseable {
 	}
 
 	/**
+	 * Sends the request and gives the full response of the external system, for each status code. It examines no error
+	 * condition. The limits, the proxy, the reasons and their order are the ones of the other operations. The client
+	 * zeroes the bytes of the proxy password before it returns.
+	 *
+	 * @param request the prepared request
+	 * @param limits  the limits of the request
+	 * @param proxy   the proxy of the request; empty for a request without a proxy
+	 * @return the full response, or the reason of the failed request. A status code outside {@code 2XX} gives the reason
+	 *         {@link RequestOutcome.Reason#STATUS_CODE} also when its body does not come in full, for any reason: the
+	 *         time limit, the size limit or a connection that breaks. The response is there only with a body that came
+	 *         in full.
+	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
+	 *                               message has no part of the request
+	 */
+	public FullOutcome sendForFullResponse(PreparedRequest request, RequestLimits limits,
+			Optional<RequestProxy> proxy) {
+		throw new UnsupportedOperationException("not implemented");
+	}
+
+	/**
 	 * Sends the request, through the proxy of the route when it has one, and gives the outcome. The context of the
 	 * request holds the proxy credentials, so no other request gets them.
 	 */

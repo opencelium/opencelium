@@ -2,6 +2,8 @@ package io.opencelium.execution.authentication;
 
 import java.util.List;
 
+import io.opencelium.execution.request.RequestOutcome;
+
 /**
  * The fixed message of each reason of a failed request of the run of the authentication steps, in English. A message
  * tells the OpenCelium user what to examine, and it names only the name of the request or its ID, the status code, the
@@ -50,6 +52,23 @@ public final class RequestMessages {
 			return null;
 		}
 		return cut(filled(request, timeoutSeconds));
+	}
+
+	/**
+	 * The message for a {@code request} node, which has no connector and no invoker. It names only the alias of the node,
+	 * the status code and the time limit. It never names the host, because a value of the run can give the host.
+	 *
+	 * @param alias          the alias of the node
+	 * @param reason         the reason of the failed request
+	 * @param statusCode     the status code of the response; {@code null} when the status line did not come
+	 * @param timeoutSeconds the time limit of the request in seconds
+	 * @return the message of the reason
+	 * @throws IllegalArgumentException for the reasons {@code ERROR_CONDITION} and {@code NO_VALUE}: a {@code request}
+	 *                                  node has no error condition and no value path
+	 */
+	public static String ofRequestNode(String alias, RequestOutcome.Reason reason, Integer statusCode,
+			int timeoutSeconds) {
+		throw new UnsupportedOperationException("not implemented");
 	}
 
 	/** The template of the reason, filled with the facts of the request. */

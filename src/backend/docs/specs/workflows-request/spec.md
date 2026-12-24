@@ -11,7 +11,7 @@ The engine executes 1 `operation` or `request` node. It has 1 of 3 results:
 
 - **Done**: the response.
 - **Incorrect node**: 1 or more errors. The engine sends no request.
-- **Failed request**: 1 reason, and the response if there is one. An authentication step gives no response.
+- **Failed request**: 1 reason, and the full response if it came. An authentication step gives no response.
 
 **The preparation.** Before the first request of the run, the engine examines each field without a reference or expression. Its error has no `round`. `secret-place` always comes from the preparation.
 
@@ -31,7 +31,7 @@ Each other case is an error.
 - With `?`, a missing value gives `null`. Without `?`, it is an error, and a `null` of the reference is an error outside a full body value.
 - The engine encodes a path parameter as 1 part of the path. An empty text, `.` and `..` are errors there.
 - In `url`, the engine encodes only the characters that a URL does not permit.
-- A header value with a control character or a character outside ISO-8859-1 is an error (assumption).
+- A header value with a control character or one outside ISO-8859-1 is an error (assumption).
 - The engine reads no reference and replaces no placeholder in a value of the run.
 
 **The format of the body.** The workflows spec gives the format and the header `Content-Type`, here from the filled values.
@@ -64,8 +64,8 @@ Each other format is an error. The body uses UTF-8 (assumption).
 - The engine replaces a placeholder, and fills a header with a secret, directly before the request. The errors of that header come then. An item without a value gives an empty text.
 - The engine keeps the value of a step item with a `lifetime` only for the run. 2 nodes at the same time send the authentication step 1 time.
 - The engine follows no redirect.
-- The engine does not send a header that the HTTP client writes itself, for example `Host`.
-- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`.
+- A header that the HTTP client writes itself, for example `Host`, has no effect.
+- The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first.
 
 **The paging.** The invokers-pagination spec gives the paging kinds, the last page and the 1 response. An empty body gives the last page. The node gives the start value, or else the invoker (assumption). The installation setting `runs.max-pages` limits the pages of 1 node: `10000` by default, 1 to 100000.
 
@@ -95,7 +95,7 @@ An error of the execution data or of an expression keeps its fields.
 | `next-address` | The next URL has another address than the first request. |
 | `above-limit` | The read of the response for this node goes above a limit of the execution-data spec. |
 
-The message tells the cause and the repair. No message and no application log line holds a value of the run, a credential, a header or a body.
+The message tells the cause and the repair. No message or application log line holds a value of the run, a credential, a header or a body.
 
 ## Acceptance criteria
 
