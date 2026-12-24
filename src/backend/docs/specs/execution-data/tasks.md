@@ -5,9 +5,9 @@ A feature has 8 tasks or less. The status line is the only status in this folder
 A task that changes the behaviour of a criterion changes spec.md in the same PR.
 When a task is done, its PR replaces the task with its done stub.
 
-Task 1 can start at each time. Task 6 can start after task 2, at the same time as tasks 3 to 5.
+Task 1 can start at each time. Task 6 can start after task 2, at the same time as tasks 2a to 5.
 
-The feature has no endpoint for a value, so 2 test classes help with the hand tests. The example test holds a small workflow with its results, and it prints the answer of each question. The load test prints the time of questions to a large body. The command `./gradlew :execution:test --tests "<class>" --info` shows what they print.
+The feature has no endpoint for a value, so 2 test classes help with the hand tests. The example test holds a small workflow with its results, and it prints the answer of each question. The load test prints the time of the evaluations of a large body. The command `./gradlew :execution:test --tests "<class>" --info` shows what they print.
 
 ## Task 1: feat(core): set the limits of the execution data
 - **Criteria:** EXD-07 (the settings). **Status:** done
@@ -15,21 +15,31 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 ## Task 2: feat(execution): give the values of a response
 - **Criteria:** EXD-01, EXD-06 (nodes outside a LOOP), EXD-07 (the limits of 1 evaluation). **Status:** done
 
+## Task 2a: feat(execution): keep only the values that later nodes read
+- **Criteria:** EXD-01 (the kept values), EXD-07 (an error that no node reads)
+- **Read:** plan: Interfaces and contracts (the start, the writes), decision 2; architecture: 3.3, decision 69
+- **Function:** When a node ends, the execution data keeps only the values of its response that later nodes read. It deletes a value when no node can read it again. A skipped node has no reads.
+- **Tests:** ExecutionDataKeptValuesTest, ExecutionDataLastReaderTest, ExecutionDataLimitsTest, ExecutionDataExampleTest (unit, `execution.data`)
+- **Hand test:** 1. Run the example test; expect the answers of task 2. 2. Read the printed list of the kept values; expect only the values with a later reader. 3. Remove 1 reference of a later node; expect that its value is not in the list. 4. End the last reader; expect an empty list. 5. Give a path above a limit without a read; expect no error.
+- **Size:** approximately 280 lines
+- **Depends on:** task 2
+- **Status:** open
+
 ## Task 3: feat(execution): give the values of the rounds of a loop
 - **Criteria:** EXD-04, EXD-05, EXD-06 (`no-round`)
 - **Read:** plan: Interfaces and contracts (the writes, the view), Test strategy; architecture: 3.3, decisions 8, 61, 69
-- **Function:** A node in a LOOP gets the element, the number and the results of its own round. A node after the LOOP gets the value of 1 round or of each round.
-- **Tests:** ExecutionDataRoundTest, RoundSelectorTest, ParallelRoundsTest, ExecutionDataExampleTest (unit, `execution.data`)
+- **Function:** A node in a LOOP gets the element, the number and the results of its own round. A node after the LOOP gets the value of 1 round or of each round. At the end of a round, the execution data deletes its element, and only the values for a node after the LOOP stay. For `[0]` or `[-1]`, only the value of that round stays. A value from outside the LOOP stays until the LOOP ends.
+- **Tests:** ExecutionDataRoundTest, RoundSelectorTest, ParallelRoundsTest, ExecutionDataLastReaderTest, ExecutionDataExampleTest (unit, `execution.data`)
 - **Hand test:** 1. Run the example test; expect the element of round 1 for `{#loop_1.item.$.id}`. 2. Add `{#createCI_2[*].rs.body.$.id}`; expect 3 values, with `null` for the skipped round. 3. Use `[-1]`; expect the last value. 4. Use `[7]`; expect `no-round`. 5. Use `[*][*]` for the inner LOOP; expect a list of lists.
-- **Size:** approximately 280 lines
-- **Depends on:** task 2
+- **Size:** approximately 300 lines
+- **Depends on:** task 2a
 - **Status:** open
 
 ## Task 4: feat(execution): give the values of requests, start data and items
 - **Criteria:** EXD-02, EXD-03, EXD-06 (`no-part`, `no-variable`, `no-item`), EXD-08
 - **Read:** plan: Interfaces and contracts (the start, the writes); architecture: 3.3, decisions 50, 62, 63, 68, 69
-- **Function:** A reference gives a part of a request, a value of the start data or a global variable. A placeholder in an expression gives a public item of the connector of its own node.
-- **Tests:** ExecutionDataRequestTest, ExecutionDataStartTest, ExecutionDataItemTest, ExecutionDataExampleTest (unit, `execution.data`)
+- **Function:** A reference gives a part of a request, a value of the start data or a global variable. A placeholder in an expression gives a public item of the connector of its own node. Of a request, only the values that later nodes read stay.
+- **Tests:** ExecutionDataRequestTest, ExecutionDataStartTest, ExecutionDataItemTest, ExecutionDataKeptValuesTest, ExecutionDataExampleTest (unit, `execution.data`)
 - **Hand test:** 1. Run the example test; expect the title for `{#createCI_1.rq.body.$.Title}`. 2. Ask for `{#webhook.body.$.id}` and `{#global.limit}`; expect their values. 3. Ask for `{url}` in `createCI_1`; expect the URL. 4. Ask for `{url}` in `raw_1`; expect `no-item`. 5. Ask for `{password}` in `createCI_1`; expect `no-item`.
 - **Size:** approximately 250 lines
 - **Depends on:** task 3
@@ -50,7 +60,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Read:** plan: Interfaces and contracts (the evaluation of a path), Risks, decision 3; architecture: 3.3, decisions 49, 69; the connectors-test spec
 - **Function:** All evaluations of the application stay in 1 memory budget, also the evaluations of a connector test. A small evaluation does not wait for a large one. The task changes the connectors-test spec.
 - **Tests:** MemoryBudgetTest, EvaluationThreadsTest, PathValueTest (unit, `execution.path`); ExecutionDataLoadTest (unit, `execution.data`)
-- **Hand test:** 1. Run the load test; expect that the small questions end before the large one. 2. Set the memory limit in the test above half of the memory; expect `above-limit` for the large question. 3. Start core and test a connector; expect `ok`. 4. Test a connector whose error condition applies; expect `error-condition`.
+- **Hand test:** 1. Run the load test; expect that the small evaluations end before the large one. 2. Set the memory limit in the test above half of the memory; expect `above-limit` for the large evaluation. 3. Start core and test a connector; expect `ok`. 4. Test a connector whose error condition applies; expect `error-condition`.
 - **Size:** approximately 380 lines
 - **Depends on:** task 2
 - **Status:** open
@@ -58,9 +68,9 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 ## Task 7: feat(execution): read a large body many times without a new parse
 - **Criteria:** EXD-01 (a large body in a LOOP); its test for the values is in task 2
 - **Read:** plan: Risks, decision 2; architecture: decisions 12, 69
-- **Function:** Many questions to 1 large body need 1 parse, while the memory budget has space. The end of the run frees that memory.
+- **Function:** Many paths on 1 large body need 1 parse, while the memory budget has space: when its node ends, and in a LOOP for a path with the number of a round. The last reader frees that memory.
 - **Tests:** KeptBodiesTest (unit, `execution.path`); ExecutionDataLoadTest, ExecutionDataEndTest (unit, `execution.data`)
-- **Hand test:** 1. Run the load test; expect 1,000 questions to a body of 20 MB in less than 10 seconds. 2. Give the test 2 bodies and a small budget; expect correct answers and a longer time. 3. Read the line for the end of the run; expect 0 bytes in the budget.
+- **Hand test:** 1. Run the load test; expect 1,000 paths on a body of 20 MB in less than 10 seconds. 2. Give the test 2 bodies and a small budget; expect correct answers and a longer time. 3. Read the line for the last reader; expect 0 bytes in the budget.
 - **Size:** approximately 200 lines
 - **Depends on:** tasks 3, 6
 - **Status:** open
