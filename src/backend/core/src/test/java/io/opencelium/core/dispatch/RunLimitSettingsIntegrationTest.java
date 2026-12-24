@@ -32,8 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <ul>
  * <li>{@code runs.max-response-size-mb}, the largest body that a path reads: 1 to 100, with the default 20.</li>
  * <li>{@code runs.max-path-seconds}, the time of the evaluations of 1 answer: 1 to 60, with the default 5.</li>
- * <li>{@code runs.max-path-memory-mb}, the memory for the evaluation of 1 path: 128 to 10000, with the default
- * 1000.</li>
+ * <li>{@code runs.max-path-memory-mb}, the memory of the evaluations of 1 answer or of 1 kept value together: 128 to
+ * 10000, with the default 1000.</li>
  * </ul>
  * A value outside its bounds changes nothing, and the value {@code null} resets a limit to its default. Each limit is a
  * setting of the installation: core keeps it in the installation settings, and a feature reads it without a current

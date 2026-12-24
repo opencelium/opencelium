@@ -1,6 +1,7 @@
 package io.opencelium.execution.path;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,7 +16,10 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BiFunction;
+import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -30,9 +34,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.path.PathValue.AboveLimit;
 import io.opencelium.execution.path.PathValue.Found;
+import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.path.PathValue.NoPlace;
 import io.opencelium.execution.path.PathValue.NoResult;
 import io.opencelium.execution.path.PathValue.NotReadable;
+import io.opencelium.execution.testsupport.fake.ThreadMemory;
+import io.opencelium.execution.testsupport.fixture.LargeValue;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertSameDigits;
@@ -63,6 +70,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * levels of the body, 1,000 digits of a number, the time, and the memory of the evaluation. The limits of the time and
  * of the memory also stop the parse of the body. Without a measure of the memory, the evaluation is above the memory
  * limit.</li>
+ * <li>The memory of an evaluation counts as a whole: the parse of the body, the walk of the path and each JSON text
+ * that it writes together, and also all texts of 1 answer together. All evaluations at the same time have 1 memory
+ * budget. A limit above that budget is no reason for an answer without a value: the evaluation gives the memory limit
+ * only when it needs more than the budget has for it.</li>
  * <li>A path in a value that is only a text finds nothing in it: {@code $} gives the text, a path that names 1 place finds
  * no place, and a wildcard gives an empty list. The size limit is the one of a body, and the time and the memory have
  * their limits too.</li>
@@ -497,12 +508,14 @@ class PathValueTest {
 
 	/**
 	 * Each read of the measure gives 2 MB more than the read before. The walk through 10,000 items reads it some hundred
-	 * times, so it allocates much more than 128 MB and much less than 10,000 MB.
+	 * times, so it allocates much more than 128 MB and much less than 10,000 MB. The budget has the memory of both.
 	 */
 	@Test
+	@Timeout(20)
 	void valueGivesTheMemoryLimitOnlyWhenTheEvaluationAllocatesMoreThanTheLimit() {
 		AtomicLong allocated = new AtomicLong();
-		EvaluationThreads threads = new EvaluationThreads(executor, () -> allocated.addAndGet(2L * MB));
+		EvaluationThreads threads = new EvaluationThreads(executor, () -> allocated.addAndGet(2L * MB),
+				System::nanoTime, new MemoryBudget(20_000L * MB));
 		InvokerPath path = InvokerPath.parse("body.$..id");
 		ReceivedResponse response = ResponseFixture.jsonOfItems(10_000);
 
@@ -512,6 +525,87 @@ class PathValueTest {
 		assertAll(() -> assertEquals(new AboveLimit(ExceededLimit.MEMORY), above),
 				() -> assertEquals(10_000,
 						assertInstanceOf(List.class, assertInstanceOf(Found.class, below).value()).size()));
+	}
+
+	/** All evaluations together have 1024 MB, and the value needs 100 MB. */
+	@ParameterizedTest(name = "a limit of {0} MB")
+	@ValueSource(ints = { 1024, 1025, 10_000 })
+	@Timeout(20)
+	void jsonTextGivesTheTextWhenTheLimitIsNotBelowTheMemoryOfAllEvaluations(int limitMb) {
+		assertEquals(new JsonText(LargeValue.JSON), jsonTextOfAValueThatNeeds(100L * MB, limitMb));
+	}
+
+	/** The value needs 1 byte more than the 1024 MB that all evaluations have together. So it is below both limits. */
+	@ParameterizedTest(name = "a limit of {0} MB")
+	@ValueSource(ints = { 1025, 10_000 })
+	@Timeout(20)
+	void jsonTextGivesTheMemoryLimitWhenTheValueNeedsMoreThanTheMemoryOfAllEvaluations(int limitMb) {
+		assertEquals(new AboveLimit(ExceededLimit.MEMORY), jsonTextOfAValueThatNeeds(1024L * MB + 1, limitMb));
+	}
+
+	/**
+	 * The evaluation allocates 100 MB in its first part and 100 MB in its last part, so each part alone is below both
+	 * limits. It also counts the next step of a text before the step, which is less than 1 MB here.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("evaluationsWithTwoLargeParts")
+	@Timeout(20)
+	void evaluationGivesTheMemoryLimitOnlyWhenItsPartsTogetherAllocateMoreThanTheLimit(String parts,
+			BiFunction<EvaluationThreads, PathLimits, PathValue> evaluation, PathValue answer) {
+		MemoryOfTwoParts memory = new MemoryOfTwoParts();
+		try (EvaluationThreads threads = new EvaluationThreads(memory.executor(), memory, System::nanoTime,
+				new MemoryBudget(1024L * MB))) {
+			assertEquals(answer, evaluation.apply(threads, new PathLimits(20, 5, 1000)));
+			memory.allocateAlsoInTheLastPart();
+
+			PathValue above = evaluation.apply(threads, new PathLimits(20, 5, 199));
+			PathValue below = evaluation.apply(threads, new PathLimits(20, 5, 201));
+
+			assertAll(() -> assertEquals(new AboveLimit(ExceededLimit.MEMORY), above),
+					() -> assertEquals(answer, below));
+		}
+	}
+
+	static Stream<Arguments> evaluationsWithTwoLargeParts() {
+		String text = "x".repeat(200_000);
+		ReceivedResponse longText = json("{\"text\":\"" + text + "\"}");
+		ReceivedResponse manyItems = ResponseFixture.jsonOfItems(20_000);
+		InvokerPath pathOfTheText = InvokerPath.parse("body.$.text");
+		InvokerPath longWalk = InvokerPath.parse("body.$.items[?(@.id == 2)]");
+		return Stream.of(
+				evaluation("value: the parse and the walk",
+						(threads, limits) -> threads.value(longWalk, manyItems, limits), new Found(List.of())),
+				evaluation("values: the parse and the walk of 1 text",
+						(threads, limits) -> threads.values(longWalk, List.of(new JsonText(manyItems.body())), limits)
+							.getFirst(),
+						new Found(List.of())),
+				evaluation("jsonText: the parse and the text of the value",
+						(threads, limits) -> threads.jsonText(pathOfTheText, longText, limits),
+						new JsonText("\"" + text + "\"")),
+				evaluation("jsonTextIn: the text of the request part and the text of the value",
+						(threads, limits) -> threads.jsonTextIn(Map.of("text", text), pathOfTheText, limits),
+						new JsonText("\"" + text + "\"")),
+				evaluation("bodyText: the parse and the text of the body",
+						(threads, limits) -> threads.bodyText(longText, limits), new JsonText(longText.body())));
+	}
+
+	/** Each read of the measure gives 20 MB more than the read before. An answer has 1 text for each round of a LOOP. */
+	@Test
+	@Timeout(20)
+	void valuesGivesTheMemoryLimitWhenTheTextsOfOneAnswerTogetherAllocateMoreThanTheLimit() {
+		AtomicLong allocated = new AtomicLong();
+		EvaluationThreads threads = new EvaluationThreads(executor, () -> allocated.addAndGet(20L * MB),
+				System::nanoTime, new MemoryBudget(1024L * MB));
+		InvokerPath title = InvokerPath.parse("body.$.title");
+		JsonText text = new JsonText("{\"title\":\"Router\"}");
+
+		List<PathValue> ofOneRound = threads.values(title, List.of(text), new PathLimits(20, 5, 500));
+		List<PathValue> ofManyRounds = threads.values(title, Collections.nCopies(100, text),
+				new PathLimits(20, 5, 500));
+
+		assertAll(() -> assertEquals(List.of(new Found("Router")), ofOneRound),
+				() -> assertTrue(ofManyRounds.contains(new AboveLimit(ExceededLimit.MEMORY)),
+						"the 100 texts together are above the limit"));
 	}
 
 	@Test
@@ -584,6 +678,21 @@ class PathValueTest {
 		assertFalse(new Found(credential).toString().contains(credential));
 	}
 
+	/** All evaluations together have 1024 MB. */
+	private PathValue jsonTextOfAValueThatNeeds(long bytes, int limitMb) {
+		ThreadMemory memory = new ThreadMemory();
+		EvaluationThreads threads = new EvaluationThreads(executor, memory, System::nanoTime,
+				new MemoryBudget(1024L * MB));
+
+		return threads.jsonText(new LargeValue(() -> memory.allocate(bytes)).letItEnd(),
+				new PathLimits(20, 5, limitMb));
+	}
+
+	private static Arguments evaluation(String parts, BiFunction<EvaluationThreads, PathLimits, PathValue> evaluation,
+			PathValue answer) {
+		return arguments(parts, evaluation, answer);
+	}
+
 	/** Gives the only thread of the executor a task until {@link #release}, so each evaluation waits in the queue. */
 	private void holdTheThread() {
 		executor.execute(() -> {
@@ -626,6 +735,52 @@ class PathValueTest {
 	private static ReceivedResponse responseWithHeaders() {
 		return ResponseFixture.headers(Map.of("Location", List.of("/ci/4711"), "Cache-Control",
 				List.of("no-cache", "no-store"), "Set-Cookie", List.of("session=abc123; Path=/; HttpOnly", "theme=dark")));
+	}
+
+	/**
+	 * A memory measure with 100 MB in the first part of an evaluation, and then also 100 MB in its last part. The first
+	 * and the last part of each evaluation of the test read the measure much more than 5 times. So the 5th read is in the
+	 * first part, and the 5th read before the end is in the last part. The number of all reads comes from the evaluation
+	 * before.
+	 */
+	private static final class MemoryOfTwoParts implements LongSupplier {
+
+		private static final long BYTES_OF_A_PART = 100L * MB;
+
+		private static final int DISTANCE = 5;
+
+		private final AtomicLong allocated = new AtomicLong();
+
+		private final AtomicInteger reads = new AtomicInteger();
+
+		private volatile int readInTheLastPart;
+
+		/** @return 1 thread. An evaluation that starts again for more memory is a new task, and its reads start again. */
+		ExecutorService executor() {
+			return new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
+
+				@Override
+				protected void beforeExecute(Thread thread, Runnable evaluation) {
+					reads.set(0);
+				}
+
+			};
+		}
+
+		/** To be called after an evaluation: the next evaluations are the same, so they have the same number of reads. */
+		void allocateAlsoInTheLastPart() {
+			readInTheLastPart = reads.get() - DISTANCE;
+		}
+
+		@Override
+		public long getAsLong() {
+			int read = reads.incrementAndGet();
+			if (read == DISTANCE || read == readInTheLastPart) {
+				allocated.addAndGet(BYTES_OF_A_PART);
+			}
+			return allocated.get();
+		}
+
 	}
 
 }

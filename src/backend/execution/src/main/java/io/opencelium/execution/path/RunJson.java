@@ -2,12 +2,14 @@ package io.opencelium.execution.path;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongConsumer;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
@@ -127,14 +129,32 @@ public final class RunJson {
 	}
 
 	/**
-	 * Reads a text of {@link #textOf}.
+	 * Reads a text of {@link #textOf} without a limit, so the calling thread can be a virtual thread.
 	 *
-	 * @param text gives the text; it can check the limits of an evaluation
+	 * @param text a text with {@value EvaluationGuard#LONG_TEXT} characters or less
 	 * @return the value, in new objects and arrays
 	 */
-	static Object valueOf(Reader text) {
+	static Object valueOf(String text) {
+		return valueOf(new StringReader(text), _ -> {
+			// A short text needs little memory.
+		});
+	}
+
+	/**
+	 * Reads a text of {@link #textOf} in the limits of an evaluation.
+	 *
+	 * @param guard the limits of the evaluation, of the thread that calls the method
+	 * @return the value, in new objects and arrays
+	 * @throws PathTimeLimitException   when the time limit ends before the end of the text
+	 * @throws PathMemoryLimitException when the memory limit ends before the end of the text
+	 */
+	static Object valueOf(String text, EvaluationGuard guard) {
+		return valueOf(new ResponseDocuments.GuardedReader(text, guard), guard::checkBefore);
+	}
+
+	private static Object valueOf(Reader text, LongConsumer checkBefore) {
 		try (JsonParser parser = VALUES.createParser(text)) {
-			return ResponseDocuments.valueAt(parser.nextToken(), parser, JsonObject::new, JsonArray::new);
+			return ResponseDocuments.valueAt(parser.nextToken(), parser, JsonObject::new, JsonArray::new, checkBefore);
 		}
 		catch (IOException | NumberFormatException failure) {
 			throw new IllegalStateException("The JSON text of a value was not read.");
@@ -187,16 +207,14 @@ public final class RunJson {
 		/** A Java text with more characters is not always possible: 1 character can need 2 bytes. */
 		private static final int MAX_CHARACTERS = 1_000_000_000;
 
-		/** The most bytes of 1 character. */
-		private static final long BYTES_OF_A_CHARACTER = 2;
-
-		private final StringBuilder text = new StringBuilder();
+		private final GuardedBuilder text;
 
 		private final long maxCharacters;
 
 		private final EvaluationGuard guard;
 
 		GuardedText(long maxCharacters, EvaluationGuard guard) {
+			this.text = new GuardedBuilder(guard);
 			this.maxCharacters = maxCharacters;
 			this.guard = guard;
 		}
@@ -209,10 +227,10 @@ public final class RunJson {
 			if (text.length() > MAX_CHARACTERS - length) {
 				throw new PathMemoryLimitException();
 			}
-			// The builder copies its text into a buffer of 2 times the size when the next part has no space.
-			boolean grows = text.length() + length > text.capacity();
-			guard.checkBefore(grows ? 2 * BYTES_OF_A_CHARACTER * text.capacity() : 0);
-			text.append(buffer, offset, length);
+			if (!text.append(buffer, offset, length)) {
+				// A limit that has ended stays ended, so this check always throws its exception.
+				guard.checkNow();
+			}
 		}
 
 		@Override
@@ -226,8 +244,7 @@ public final class RunJson {
 		}
 
 		String complete() {
-			guard.checkBefore(BYTES_OF_A_CHARACTER * text.length());
-			return text.toString();
+			return text.complete();
 		}
 
 	}

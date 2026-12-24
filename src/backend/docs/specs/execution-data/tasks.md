@@ -28,14 +28,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Criteria:** EXD-09. **Status:** done
 
 ## Task 6: feat(execution): share the memory between the path evaluations
-- **Criteria:** EXD-07 (all evaluations at the same time)
-- **Read:** plan: Interfaces and contracts (the evaluation of a path), Risks, decision 3; architecture: 3.3, decisions 49, 69, 72; execution-engine-arch: section 13; the connectors-test spec
-- **Function:** All evaluations of the application stay in 1 memory budget, also the evaluations of a connector test. A small evaluation does not wait for a large one. The budget knows nothing about a path, because the engine later gives memory from it to other work of a run. The task changes the connectors-test spec.
-- **Tests:** MemoryBudgetTest, EvaluationThreadsTest, PathValueTest (unit, `execution.path`); ExecutionDataLoadTest (unit, `execution.data`)
-- **Hand test:** 1. Run the load test; expect that the small evaluations end before the large one. 2. Set the memory limit in the test above half of the memory; expect `above-limit` for the large evaluation. 3. Start core and test a connector; expect `ok`. 4. Test a connector whose error condition applies; expect `error-condition`.
-- **Size:** approximately 380 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** EXD-07 (all evaluations at the same time). **Status:** done
 
 ## Task 7: feat(execution): read a large body many times without a new parse
 - **Criteria:** EXD-01 (a large body in a LOOP); its test for the values is in task 2

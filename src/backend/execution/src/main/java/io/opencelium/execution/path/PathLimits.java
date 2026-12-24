@@ -13,11 +13,12 @@ import java.time.Duration;
  *                          no response, for example the body of a request, has this limit for its compact JSON text,
  *                          and a text of {@link EvaluationThreads#valueInText} has it for the text itself.
  * @param maxPathSeconds    the longest time of the evaluations of 1 answer or of 1 kept value, in seconds. The parse of
- *                          the body counts, and the wait for a free thread does not. An answer with a value for each
- *                          round of a LOOP is 1 answer.
- * @param maxPathMemoryMb   the most memory that the evaluation of 1 path can allocate, in MB. The parse of the body and
- *                          the JSON text of a kept value each have their own measure with the same limit, so the walk of
- *                          the path always has the full limit.
+ *                          the body counts, and the wait for a free thread or for memory does not. An answer with a value
+ *                          for each round of a LOOP is 1 answer.
+ * @param maxPathMemoryMb   the most memory that the evaluations of 1 answer or of 1 kept value can allocate, in MB. The
+ *                          parse of the body, the walk of the path and each JSON text count together, and so do all
+ *                          texts of an answer with a value for each round of a LOOP. A limit above the memory that the
+ *                          application has for 1 evaluation is no error: the evaluation then has that memory.
  */
 public record PathLimits(int maxResponseSizeMb, int maxPathSeconds, int maxPathMemoryMb) {
 

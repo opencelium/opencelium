@@ -28,9 +28,9 @@ public enum ExceededLimit {
 	TIME,
 
 	/**
-	 * The memory of the parse of the body, of the walk of the path, or of the JSON text of a kept value,
-	 * {@link PathLimits#maxPathMemoryMb()}. Each of the 3 has its own measure. An evaluation whose memory nothing can
-	 * measure is above this limit too.
+	 * The memory of the parse of the body, of the walk of the path and of the JSON text of a kept value together,
+	 * {@link PathLimits#maxPathMemoryMb()}, or the memory that the application has for 1 evaluation when that is less. An
+	 * evaluation whose memory nothing can measure is above this limit too.
 	 */
 	MEMORY,
 

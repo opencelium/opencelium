@@ -1,6 +1,5 @@
 package io.opencelium.execution.path;
 
-import java.io.StringReader;
 import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.Map;
@@ -8,13 +7,10 @@ import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.LongSupplier;
@@ -33,21 +29,19 @@ import io.opencelium.common.invoker.Response;
  * keeps, they are {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)} for the JSON text of the value of a path,
  * {@link #jsonTextIn} for the same in a JSON value that is no response, {@link #jsonText(Object, PathLimits)} for the
  * JSON text of a value, {@link #bodyText} for the one of a full body, and {@link #values} for the values that a path finds
- * in such texts. The pool does 2 things:
- * <ul>
- * <li>It bounds the number of evaluations at the same time. An evaluation can use much memory and time, and the caller
- * can be 1 of very many virtual threads. The pool has 1 thread for each processor, and at most as many threads as the
- * heap can hold in evaluations at the same time, which are the half of the heap in memory limits of an evaluation of a
- * request operation (see {@link #poolSize(int, long)}). The evaluation of a run has the memory limit of its run.</li>
- * <li>It makes the memory limit work. The JVM measures the memory that a thread allocated only for a platform thread,
- * and not for a virtual thread, so the evaluation must not run on the thread of the caller.</li>
- * </ul>
- * The caller of a request operation gives a deadline. It waits for the result until then, and the wait in the queue
- * counts. When the time ends, the caller gets {@link PathTimeLimitException}, and its task leaves the queue or, if it
- * runs, the guard in the thread of the task sees the same time limit and stops the work. When the caller is
+ * in such texts.
+ * <p>
+ * An evaluation can use much time and memory, and the caller can be 1 of very many virtual threads. So the evaluations
+ * have 1 thread for each processor, and all of them share 1 {@link MemoryBudget}, the half of the heap.
+ * {@link EvaluationSteps} gives them the memory: when there is more than 1 thread, an evaluation that needs little memory
+ * never waits for the ones that need much. The caller does not evaluate itself, because the JVM measures the memory that
+ * a thread allocated only for a platform thread, and not for a virtual thread.
+ * <p>
+ * The caller of a request operation gives a deadline. It waits for the result until then, and each wait for a thread or
+ * for memory counts. When the time ends, the caller gets {@link PathTimeLimitException}, and its task leaves the queue
+ * or, if it runs, the guard in the thread of the task sees the same time limit and stops the work. When the caller is
  * interrupted, it keeps the interrupt flag set and gets {@link PathTimeLimitException} too, also when its evaluation
- * already has a result. It gets the same exception when {@link #close()} takes the evaluation out of the queue or comes
- * before it.
+ * already has a result. It gets the same exception when {@link #close()} ends its wait or comes before it.
  * <p>
  * The caller of a run operation gives the limits of its run. It waits without a deadline, because the time limit starts
  * with the evaluation, and the guard ends the evaluation at that limit. An interrupt of the caller gives a
@@ -58,8 +52,8 @@ import io.opencelium.common.invoker.Response;
  * the class of the failure and no cause, so that no part of the response is in it. An {@link Error} goes to the caller
  * as it is.
  * <p>
- * The pool is a collaborator that the constructor gives, so that a test controls the threads and the measure of the
- * memory. The closing of the bean stops the threads: a bean that implements {@link AutoCloseable} is closed by the
+ * The pool, the measure of the memory, the clock and the budget are collaborators that a constructor gets, so that a test
+ * controls them. The closing of the bean stops the threads: a bean that implements {@link AutoCloseable} is closed by the
  * container.
  */
 @Component(EvaluationThreads.BEAN_NAME)
@@ -70,15 +64,12 @@ public final class EvaluationThreads implements AutoCloseable {
 
 	private static final String STOPPED = "The evaluation of a path was stopped before its end.";
 
-	private final ExecutorService executor;
-
-	private final LongSupplier allocatedBytes;
-
-	private final LongSupplier nanoTime;
+	private final EvaluationSteps steps;
 
 	/**
-	 * The pool of the application: daemon platform threads {@code path-evaluation-N}, as many as {@link #poolSize}
-	 * gives for the processors and the heap of this JVM, and the memory measure of this JVM.
+	 * The evaluations of the application: daemon platform threads {@code path-evaluation-N}, as many as {@link #poolSize}
+	 * gives for the processors and the heap of this JVM, the memory measure of this JVM, and the half of its heap as the
+	 * memory of all evaluations.
 	 */
 	@Autowired
 	public EvaluationThreads() {
@@ -87,43 +78,61 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
-	 * @param executor       runs the evaluations on platform threads: the memory measure works only there
-	 * @param allocatedBytes gives the bytes that the current thread allocated, or -1 when the JVM cannot give them; the
-	 *                       guard of an evaluation calls it on the thread of the executor
+	 * Evaluations with the clock of the JVM, and with the half of the heap of this JVM as the memory of all evaluations.
+	 *
+	 * @param executor       as in {@link #EvaluationThreads(ExecutorService, LongSupplier, LongSupplier, MemoryBudget)}
+	 * @param allocatedBytes as in {@link #EvaluationThreads(ExecutorService, LongSupplier, LongSupplier, MemoryBudget)}
 	 */
 	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes) {
 		this(executor, allocatedBytes, System::nanoTime);
 	}
 
 	/**
-	 * @param executor       runs the evaluations on platform threads: the memory measure works only there
+	 * Evaluations with the half of the heap of this JVM as the memory of all evaluations.
+	 *
+	 * @param executor       as in {@link #EvaluationThreads(ExecutorService, LongSupplier, LongSupplier, MemoryBudget)}
+	 * @param allocatedBytes as in {@link #EvaluationThreads(ExecutorService, LongSupplier, LongSupplier, MemoryBudget)}
+	 * @param nanoTime       as in {@link #EvaluationThreads(ExecutorService, LongSupplier, LongSupplier, MemoryBudget)}
+	 */
+	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime) {
+		this(executor, allocatedBytes, nanoTime, new MemoryBudget(Runtime.getRuntime().maxMemory() / 2));
+	}
+
+	/**
+	 * @param executor       the threads of all evaluations, which are platform threads: the memory measure works only
+	 *                       there. Their number is fixed: a {@link ThreadPoolExecutor}, or an executor with 1 thread. An
+	 *                       evaluation that needs little memory always finds a thread, so the evaluations that need much
+	 *                       memory never have all threads, when there is more than 1.
 	 * @param allocatedBytes gives the bytes that the current thread allocated, or -1 when the JVM cannot give them; the
 	 *                       guard of an evaluation calls it on the thread of the executor
 	 * @param nanoTime       the clock of the time limit of a run operation, which gives nanoseconds as
 	 *                       {@link System#nanoTime()} does
+	 * @param memory         the memory of all evaluations at the same time. An evaluation starts with a small fixed part.
+	 *                       When it needs more, it stops, and it starts again when the budget has the memory of its full
+	 *                       limit. A limit can be above the memory that the budget has for 1 evaluation: it then starts
+	 *                       again with that memory. {@link #close()} closes the budget too, for all its users.
 	 */
-	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime) {
-		this.executor = executor;
-		this.allocatedBytes = allocatedBytes;
-		this.nanoTime = nanoTime;
+	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime,
+			MemoryBudget memory) {
+		this.steps = new EvaluationSteps(executor, allocatedBytes, nanoTime, memory);
 	}
 
 	/**
-	 * The number of threads: the processors, and at most the heap divided by 2 memory limits of an evaluation of a
-	 * request operation, so that these evaluations at the same time can allocate the half of the heap at most. At
-	 * least 1.
+	 * The number of threads: 1 for each processor. The memory budget limits the memory of the evaluations, so the number
+	 * of threads does not. But a heap whose half is less than the memory limit of an evaluation of a request operation has
+	 * 1 thread: such an evaluation can use more than the budget there, so it is the only one.
 	 *
 	 * @param processors   the number of processors of the JVM
 	 * @param maxHeapBytes the largest size of the heap of the JVM, in bytes
 	 */
 	static int poolSize(int processors, long maxHeapBytes) {
-		return (int) Math.max(1, Math.min(processors, maxHeapBytes / (2 * EvaluationGuard.MAX_ALLOCATED_BYTES)));
+		return maxHeapBytes / 2 < EvaluationGuard.MAX_ALLOCATED_BYTES ? 1 : processors;
 	}
 
 	/**
 	 * Evaluates the error conditions of the response that applies to the status code, on a thread of the pool, and
-	 * waits for the result until the deadline. The wait for a free thread counts. A response without an error condition
-	 * gets {@code false} at once, with no thread. See {@link ResponsePath} for the rules of the evaluation.
+	 * waits for the result until the deadline. The wait for a free thread and for memory counts. A response without an
+	 * error condition gets {@code false} at once, with no thread. See {@link ResponsePath} for the rules of the evaluation.
 	 *
 	 * @param responses     the responses of the operation, each with its error conditions
 	 * @param response      the received response
@@ -147,7 +156,7 @@ public final class EvaluationThreads implements AutoCloseable {
 
 	/**
 	 * Reads the text of each value path on a thread of the pool, and waits for the result until the deadline. The wait
-	 * for a free thread counts. A list without a path gets an empty result at once, with no thread. See
+	 * for a free thread and for memory counts. A list without a path gets an empty result at once, with no thread. See
 	 * {@link ResponsePath#valueTexts} for the rules of the read.
 	 *
 	 * @param paths         the value paths, for example the paths of the step references of an authentication step
@@ -195,7 +204,8 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * are 1 text with {@code ", "} between them, and {@code header.$.cookies} gives the cookies. A path of the body reads
 	 * a body with a JSON media type and correct JSON, and each other body is a text, which only the path {@code $} gives.
 	 * <p>
-	 * The time limit starts when a thread of the pool starts the evaluation. The wait for a free thread does not count.
+	 * The time limit starts when a thread of the pool starts the evaluation. The wait for a free thread and for memory does
+	 * not count.
 	 *
 	 * @param path     the path
 	 * @param response the received response
@@ -291,7 +301,7 @@ public final class EvaluationThreads implements AutoCloseable {
 
 	/**
 	 * Gives the value that a path finds in each of the JSON texts of 1 answer, in new objects and arrays. The time limit
-	 * is for all texts together, and each text has the full memory limit.
+	 * and the memory limit are for all texts together.
 	 * <p>
 	 * The full values of texts with {@value EvaluationGuard#LONG_TEXT} characters or less together need little time and
 	 * memory, so the calling thread reads them: most values are small, and they do not wait for the evaluations of other
@@ -311,7 +321,7 @@ public final class EvaluationThreads implements AutoCloseable {
 		if (path.namesTheFullDocument()
 				&& texts.stream().mapToLong(json -> json.text().length()).sum() <= EvaluationGuard.LONG_TEXT) {
 			return texts.stream()
-				.<PathValue>map(json -> new PathValue.Found(RunJson.valueOf(new StringReader(json.text()))))
+				.<PathValue>map(json -> new PathValue.Found(RunJson.valueOf(json.text())))
 				.toList();
 		}
 		return evaluate(limits, reader -> reader.values(path, texts));
@@ -320,18 +330,16 @@ public final class EvaluationThreads implements AutoCloseable {
 	/**
 	 * Runs an evaluation of a run on a thread of the pool and waits for its result without a deadline.
 	 *
-	 * @param limits     the limits of the run; the time limit starts on the thread of the pool
+	 * @param limits     the limits of the run
 	 * @param evaluation the evaluation; it gets the reader with these limits, for the thread that runs it
 	 */
 	private <T> T evaluate(PathLimits limits, Function<PathValueReader, T> evaluation) {
-		FutureTask<T> task = new FutureTask<>(() -> evaluateOnThisThread(limits, evaluation));
-		start(task);
 		try {
-			return unlessInterrupted(task.get());
+			return steps.evaluateForRun(limits,
+					guard -> resultUnlessStopped(evaluation, new PathValueReader(limits.maxResponseBytes(), guard)));
 		}
 		catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
-			abandon(task);
 			throw new CancellationException(STOPPED);
 		}
 		catch (ExecutionException failure) {
@@ -339,10 +347,8 @@ public final class EvaluationThreads implements AutoCloseable {
 		}
 	}
 
-	private <T> T evaluateOnThisThread(PathLimits limits, Function<PathValueReader, T> evaluation) {
-		EvaluationGuard guard = new EvaluationGuard(TimeLimit.after(limits.maxPathTime(), nanoTime),
-				limits.maxPathMemoryBytes(), allocatedBytes);
-		T result = evaluation.apply(new PathValueReader(limits.maxResponseBytes(), guard));
+	private static <T> T resultUnlessStopped(Function<PathValueReader, T> evaluation, PathValueReader reader) {
+		T result = evaluation.apply(reader);
 		if (Thread.currentThread().isInterrupted()) {
 			// The guard ended the evaluation at the interrupt, so its result is not the one of a limit of the run.
 			throw new CancellationException(STOPPED);
@@ -352,19 +358,16 @@ public final class EvaluationThreads implements AutoCloseable {
 
 	/**
 	 * Stops the threads of the pool, also those that evaluate; the guard of an evaluation does not wait for them. An
-	 * evaluation that waits in the queue gets no thread, so its caller does not wait for it either.
+	 * evaluation that waits for a thread or for memory gets none, so its caller does not wait for it either. It also closes
+	 * the memory budget for all its users.
 	 */
 	@Override
 	public void close() {
-		for (Runnable waiting : executor.shutdownNow()) {
-			if (waiting instanceof FutureTask<?> task) {
-				task.cancel(false);
-			}
-		}
+		steps.close();
 	}
 
 	/**
-	 * Runs the evaluation on a thread of the pool and waits for its result.
+	 * Runs the evaluation of a request on a thread of the pool and waits for its result.
 	 *
 	 * @param timeLimit  the time limit of the caller, which the evaluation also reads
 	 * @param evaluation the evaluation; it gets the guard of the thread that runs it
@@ -373,55 +376,19 @@ public final class EvaluationThreads implements AutoCloseable {
 		if (timeLimit.hasEnded()) {
 			throw new PathTimeLimitException();
 		}
-		FutureTask<T> task = new FutureTask<>(() -> evaluation.apply(new EvaluationGuard(timeLimit, allocatedBytes)));
-		start(task);
 		try {
-			return unlessInterrupted(task.get(timeLimit.remainingNanos(), TimeUnit.NANOSECONDS));
-		}
-		catch (TimeoutException timeEnded) {
-			abandon(task);
-			throw new PathTimeLimitException();
+			return steps.evaluateForRequest(timeLimit, evaluation);
 		}
 		catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
-			abandon(task);
 			throw new PathTimeLimitException();
 		}
 		catch (CancellationException closed) {
-			// The close took the task out of the queue, or came before the task, so its evaluation does not end.
+			// The close ended the wait for a thread or for memory, or came before it, so the evaluation does not end.
 			throw new PathTimeLimitException();
 		}
 		catch (ExecutionException failure) {
 			throw failureOf(failure.getCause());
-		}
-	}
-
-	/** Gives the task to the pool. After {@link #close()} no thread takes it, and its caller gets the cancelled task. */
-	private void start(FutureTask<?> task) {
-		try {
-			executor.execute(task);
-		}
-		catch (RejectedExecutionException closed) {
-			task.cancel(false);
-		}
-	}
-
-	/**
-	 * A task that has ended gives its result also to an interrupted thread: {@link FutureTask#get()} looks at the interrupt
-	 * only while it waits. Without this check, a cancelled caller goes on when its evaluation is fast.
-	 */
-	private static <T> T unlessInterrupted(T result) throws InterruptedException {
-		if (Thread.interrupted()) {
-			throw new InterruptedException();
-		}
-		return result;
-	}
-
-	/** Takes the task out of the queue, or interrupts it when it runs; its guard then ends the evaluation. */
-	private void abandon(FutureTask<?> task) {
-		task.cancel(true);
-		if (executor instanceof ThreadPoolExecutor pool) {
-			pool.remove(task);
 		}
 	}
 

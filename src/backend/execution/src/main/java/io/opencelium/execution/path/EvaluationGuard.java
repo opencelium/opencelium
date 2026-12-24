@@ -7,24 +7,28 @@ import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
 /**
- * The limits of the evaluation of the paths of 1 response: the time limit, and the memory that 1 evaluation of 1 path
- * can allocate. The memory limit is {@value #MAX_ALLOCATED_BYTES} bytes for the operations of a request, and a run gives
- * its own. The memory is the number of bytes that the evaluating thread allocated since the start of the path, also the
- * bytes that it frees later, because a path can build very much garbage fast. The number comes from a supplier that gives
- * the bytes that the current thread allocated, or -1 when the JVM cannot give them. The JVM gives the number for a
- * platform thread only, and not for a virtual thread, so the guard works on a platform thread of
- * {@link EvaluationThreads}, and only there. The parse of the body for a run, and the JSON text of a value that the run
- * keeps, each have the same measure as a path.
+ * The limits of the evaluation of the paths of 1 response: the time limit, and the memory that the evaluation can
+ * allocate. The memory is the number of bytes that the evaluating thread allocated since the start of the measure, also
+ * the bytes that it frees later, because a path can build very much garbage fast. There are 2 measures:
+ * <ul>
+ * <li>A guard of {@link #ofAllParts} counts all that the evaluation allocates: the parse of the body, the walk of each
+ * path and each text. Each evaluation of a run has it, and also an evaluation of a request that has only a small part of
+ * the memory.</li>
+ * <li>A guard of a constructor counts each path alone, and not the parse of the body. An evaluation of a request has it,
+ * with {@value #MAX_ALLOCATED_BYTES} bytes for each path, when it has the memory of its full limit.</li>
+ * </ul>
+ * The number comes from a supplier that gives the bytes that the current thread allocated, or -1 when the JVM cannot
+ * give them. The JVM gives the number for a platform thread only, and not for a virtual thread, so the guard works on a
+ * platform thread of {@link EvaluationThreads}, and only there.
  * <p>
  * {@link #check()} is for the walk of the paths, which asks it in each access to the document, and it reads the clock
  * and the memory at every 256th call. {@link #checkNow()} reads both in each call, and {@link #checkBefore} also counts
  * the memory that its caller uses next. Once a limit has ended, it stays ended, and each check gives its exception:
- * {@link PathTimeLimitException} for the time, and
- * {@link PathMemoryLimitException} for the memory. An interrupt of the evaluating thread ends the time too: its caller
- * does not wait any more, or the application stops the threads. When the JVM cannot give the memory of the thread,
- * {@link #startPath()} tells it, and the caller gives no value. {@link #endAtComparison()} ends the evaluation of 1 path
- * at a value that is above a limit of {@link ComparedValues}, and each later check then gives
- * {@link PathComparisonLimitException}.
+ * {@link PathTimeLimitException} for the time, and {@link PathMemoryLimitException} for the memory. An interrupt of the
+ * evaluating thread ends the time too: its caller does not wait any more, or the application stops the threads. When the
+ * JVM cannot give the memory of the thread, {@link #startPath()} tells it, and the caller gives no value.
+ * {@link #endAtComparison()} ends the evaluation of 1 path at a value that is above a limit of {@link ComparedValues},
+ * and each later check then gives {@link PathComparisonLimitException}.
  * <p>
  * The class is for 1 thread only.
  */
@@ -41,6 +45,8 @@ final class EvaluationGuard {
 
 	private static final int CHECK_INTERVAL_MASK = 255;
 
+	private static final long NOT_MEASURED = -1;
+
 	private static final Log LOG = LogFactory.getLog(EvaluationGuard.class);
 
 	private static final AtomicBoolean WARNED = new AtomicBoolean();
@@ -52,8 +58,14 @@ final class EvaluationGuard {
 	/** Gives the bytes that the current thread allocated; -1 when the JVM cannot give them. */
 	private final LongSupplier allocatedBytes;
 
-	/** The bytes that the thread had allocated at the start of the path; -1 outside the evaluation of a path. */
-	private long allocatedAtStart = -1;
+	/** The measure counts all parts of the evaluation together, and not each path alone. */
+	private final boolean countsAllParts;
+
+	/**
+	 * The bytes that the thread had allocated at the start of the measure; negative without a measure: when the JVM cannot
+	 * give the bytes, and between 2 paths when each path counts alone.
+	 */
+	private long allocatedAtStart;
 
 	private boolean timeEnded;
 
@@ -78,42 +90,81 @@ final class EvaluationGuard {
 	}
 
 	/**
-	 * A guard with the limits of a run.
+	 * A guard that counts the memory of each path alone.
 	 *
-	 * @param timeLimit         the time limit of the evaluations of 1 answer
+	 * @param timeLimit         the time limit of all paths together
 	 * @param maxAllocatedBytes the memory that the evaluation of 1 path can allocate, in bytes
 	 * @param allocatedBytes    gives the bytes that the current thread allocated, or -1; the guard calls it on the thread
 	 *                          that evaluates the paths
 	 */
 	EvaluationGuard(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes) {
+		this(timeLimit, maxAllocatedBytes, allocatedBytes, false);
+	}
+
+	private EvaluationGuard(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes,
+			boolean countsAllParts) {
 		this.timeLimit = timeLimit;
 		this.maxAllocatedBytes = maxAllocatedBytes;
 		this.allocatedBytes = allocatedBytes;
+		this.countsAllParts = countsAllParts;
+		this.allocatedAtStart = countsAllParts ? allocatedBytes.getAsLong() : NOT_MEASURED;
 	}
 
 	/**
-	 * Starts the measure of the memory for 1 path. When the memory of the thread cannot be measured, it logs 1 warning
-	 * for the JVM, and the caller gives no result.
+	 * A guard that counts all that the current thread allocates from now on. So the thread that evaluates makes it, at the
+	 * start of the evaluation.
+	 *
+	 * @param timeLimit         the time limit of the evaluation
+	 * @param maxAllocatedBytes the memory that all parts of the evaluation together can allocate, in bytes
+	 * @param allocatedBytes    gives the bytes that the current thread allocated, or -1
+	 */
+	static EvaluationGuard ofAllParts(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes) {
+		return new EvaluationGuard(timeLimit, maxAllocatedBytes, allocatedBytes, true);
+	}
+
+	/**
+	 * Starts 1 path or another part of the evaluation. When each path counts alone, it also starts the measure of the
+	 * memory. When the memory of the thread cannot be measured, it logs 1 warning for the JVM, and the caller gives no
+	 * result.
 	 *
 	 * @return {@code false} when the JVM cannot give the allocated memory of the current thread
 	 */
 	boolean startPath() {
-		long allocated = allocatedBytes.getAsLong();
-		if (allocated < 0) {
+		if (!countsAllParts) {
+			allocatedAtStart = allocatedBytes.getAsLong();
+			memoryEnded = false;
+		}
+		if (allocatedAtStart < 0) {
 			warnOnce();
 			return false;
 		}
-		allocatedAtStart = allocated;
-		memoryEnded = false;
 		return true;
 	}
 
-	/** Ends the measure of the memory for the path, so that a later check does not count its bytes. */
+	/**
+	 * Ends the path. When each path counts alone, a later check does not count its bytes. Else the measure goes on, and a
+	 * memory limit that has ended stays ended for the next paths too.
+	 */
 	void endPath() {
-		allocatedAtStart = -1;
-		memoryEnded = false;
+		if (!countsAllParts) {
+			allocatedAtStart = NOT_MEASURED;
+			memoryEnded = false;
+		}
 		comparisonEnded = false;
 		intervalMask = CHECK_INTERVAL_MASK;
+	}
+
+	/**
+	 * Tells at the end of an evaluation if a new start with more memory can give another answer. The answer itself does not
+	 * tell it: Jayway can suppress the exception of the limit, and an operation of a request gives no result at the limit.
+	 *
+	 * @return {@code true} when the evaluation allocated more than its limit. Also when a check ended the evaluation because
+	 *         the JVM lost the measure: a new start finds no measure from its start, so only its paths give no result.
+	 *         {@code false} when this evaluation had no measure from its start, because a new start then changes nothing.
+	 */
+	boolean needsMoreMemory() {
+		return memoryEnded
+				|| allocatedAtStart >= 0 && allocatedBytes.getAsLong() - allocatedAtStart > maxAllocatedBytes;
 	}
 
 	/**
@@ -129,7 +180,7 @@ final class EvaluationGuard {
 	 * little. After {@link #checkEachCall()} it reads them in each call.
 	 *
 	 * @throws PathTimeLimitException       when the time limit has ended
-	 * @throws PathMemoryLimitException     when the evaluation of the path has allocated more than its limit
+	 * @throws PathMemoryLimitException     when the evaluation has allocated more than its limit
 	 * @throws PathComparisonLimitException when {@link #endAtComparison()} has ended the evaluation of the path
 	 */
 	void check() {
@@ -140,7 +191,7 @@ final class EvaluationGuard {
 
 	/**
 	 * @throws PathTimeLimitException       when the time limit has ended
-	 * @throws PathMemoryLimitException     when the evaluation of the path has allocated more than its limit
+	 * @throws PathMemoryLimitException     when the evaluation has allocated more than its limit
 	 * @throws PathComparisonLimitException when {@link #endAtComparison()} has ended the evaluation of the path
 	 */
 	void checkNow() {
@@ -152,7 +203,7 @@ final class EvaluationGuard {
 	 *
 	 * @param nextBytes the bytes that the step allocates; they count as allocated
 	 * @throws PathTimeLimitException       when the time limit has ended
-	 * @throws PathMemoryLimitException     when the evaluation of the path would have allocated more than its limit
+	 * @throws PathMemoryLimitException     when the evaluation would have allocated more than its limit
 	 * @throws PathComparisonLimitException when {@link #endAtComparison()} has ended the evaluation of the path
 	 */
 	void checkBefore(long nextBytes) {
@@ -175,12 +226,13 @@ final class EvaluationGuard {
 		throw new PathComparisonLimitException();
 	}
 
-	/** @return {@code true} when a limit has ended, or the thread is interrupted; it stays */
-	boolean hasStopped() {
-		return hasStopped(0);
-	}
-
-	private boolean hasStopped(long nextBytes) {
+	/**
+	 * Tells the same as {@link #checkBefore}, for a caller that cannot throw the exception of a limit.
+	 *
+	 * @param nextBytes the bytes that the next step allocates; they count as allocated
+	 * @return {@code true} when a limit has ended or would end in the next step, or the thread is interrupted; it stays
+	 */
+	boolean hasStopped(long nextBytes) {
 		if (comparisonEnded) {
 			return true;
 		}

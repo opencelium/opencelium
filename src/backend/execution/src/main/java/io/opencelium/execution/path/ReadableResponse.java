@@ -163,7 +163,8 @@ final class ReadableResponse {
 	private Examined examineValues(InvokerPath path, Predicate<Object> decides) {
 		guard.checkNow();
 		// The parse is no part of the memory of the path: the limit of 1 MB for the body bounds it, and a later path
-		// reads the same document.
+		// reads the same document. Only a guard that counts all parts can end the memory here, at its limit or when the
+		// JVM loses the measure. The evaluation then starts again with a guard that counts each path alone.
 		if (!(documents.of(path.source()) instanceof Document.Json(Object root)) || !guard.startPath()) {
 			return Examined.NO_RESULT;
 		}
@@ -223,7 +224,6 @@ final class ReadableResponse {
 			guard.checkNow();
 			throw new IllegalStateException("The text of a value cannot be written.");
 		}
-		guard.checkNow();
 		return writer.text();
 	}
 
@@ -262,20 +262,17 @@ final class ReadableResponse {
 	 */
 	private static final class GuardedWriter extends Writer {
 
-		private final StringBuilder text = new StringBuilder();
-
-		private final EvaluationGuard guard;
+		private final GuardedBuilder text;
 
 		GuardedWriter(EvaluationGuard guard) {
-			this.guard = guard;
+			this.text = new GuardedBuilder(guard);
 		}
 
 		@Override
 		public void write(char[] buffer, int offset, int length) throws IOException {
-			if (guard.hasStopped()) {
+			if (!text.append(buffer, offset, length)) {
 				throw new WritingStopped();
 			}
-			text.append(buffer, offset, length);
 		}
 
 		@Override
@@ -286,9 +283,13 @@ final class ReadableResponse {
 		public void close() {
 		}
 
-		/** @return the text that the writer has kept */
+		/**
+		 * @return the text that the writer has kept
+		 * @throws PathMemoryLimitException when the copy of the text would be above the memory limit
+		 * @throws PathTimeLimitException   when the time limit has ended
+		 */
 		String text() {
-			return text.toString();
+			return text.complete();
 		}
 
 		/** Only the length: the text is a part of the response, which can hold a credential. */

@@ -114,9 +114,9 @@ A new fixture of `testsupport` in `execution` takes the role of the engine. It w
 | Many kept values fill the memory. | The budget does not count them. A limit for all data of 1 run is an input for the engine. |
 | 2 large bodies do not fit together, so each path parses again. | Each answer stays correct, and only the time increases. A test measures 1,000 paths on a body of 20 MB. |
 | The end of a node takes more time, also for a value that no node reads. | Each evaluation keeps the limits of EXD-07. |
-| 2 evaluations wait for each other. | An evaluation takes the memory of its full limit in 1 step, and it holds nothing during the wait. |
+| 2 evaluations wait for each other. | An evaluation takes its limit in 1 step, or all that the small parts leave. It holds nothing during the wait. |
 | Many large evaluations of 1 run stop the other runs. | The small part of the budget is only for small evaluations. The large ones get the memory in the order of their starts. |
-| The parse of a body has no limit of its own. | The parse reads the text through the guard of the evaluation. Its memory has its own measure, so the first question and the next one get the same answer. |
+| The parse of a body has no limit of its own. | The parse uses the guard of the evaluation, and its memory counts. A kept JSON value counts its parse for each path, so each question gets the same answer. |
 | The text of an exception holds a part of a body or of a path. | The packages keep only the kind of a failure, as `execution.path` does. No exception is a cause. |
 | The JVM cannot measure the memory of a thread. | The spec gives the answer, and the application writes 1 warning to the log. |
 | A stored node breaks the rule of a secret global variable. | The engine examines the place before a request (decision 64). The execution data still gives the secret mark, and it refuses the read of that part. |
