@@ -4,7 +4,7 @@ import java.util.List;
 
 import io.opencelium.execution.request.RequestAddress;
 
-/** The outcome of the run of the authentication steps of 1 request: the sent requests, no address, or a new address. */
+/** The outcome of the run of a connector test: the sent requests, no address, or a new address. */
 public sealed interface RunOutcome {
 
 	/**
@@ -29,7 +29,7 @@ public sealed interface RunOutcome {
 	 * A request of the run has no address, also the final URL of a request whose address a step value moved. The run
 	 * sent no request after it.
 	 */
-	record NoAddress() implements RunOutcome {
+	record NoAddress() implements RunOutcome, Refusal {
 
 	}
 
@@ -38,7 +38,7 @@ public sealed interface RunOutcome {
 	 *
 	 * @param address the address of the request
 	 */
-	record NewAddress(RequestAddress address) implements RunOutcome {
+	record NewAddress(RequestAddress address) implements RunOutcome, Refusal {
 
 	}
 

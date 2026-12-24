@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.KeptBody.ParsedBody;
 import io.opencelium.execution.path.MemoryBudget.Portion;
 import io.opencelium.execution.path.ResponseDocuments.Cookies;
@@ -17,7 +18,8 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
  * Gives the JSON value that a path finds in a received response, or the JSON text of that value, in the limits of a run.
  * It also gives the value that a path finds in such a text, and it reads a JSON value that is no response, for example
  * the body of a request, in the same way. For a value that is only a text, it reads and writes no JSON. A
- * {@link KeptBody} needs no new parse while its JSON value is in the memory budget.
+ * {@link KeptBody} needs no new parse while its JSON value is in the memory budget. For the error conditions of a
+ * response, it gives the limits of the run to the rules of {@link ResponsePath}.
  * {@link ResponseDocuments} makes the documents that a path reads, {@link RunJson} writes and reads the texts, and
  * {@link PathValue} says what each kind of path gives.
  * <p>
@@ -141,6 +143,15 @@ final class PathValueReader {
 	 */
 	List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts) {
 		return texts.stream().map(json -> inTheLimits(() -> valueIn(json, path))).toList();
+	}
+
+	/**
+	 * @param responses the responses of an operation of an invoker, each with its error conditions
+	 * @param response  the received response
+	 * @return what the error conditions for the status code of the response tell
+	 */
+	ConditionsResult conditions(List<Response> responses, ReceivedResponse response) {
+		return ResponsePath.conditionsInARun(responses, response, maxResponseBytes, guard);
 	}
 
 	/**

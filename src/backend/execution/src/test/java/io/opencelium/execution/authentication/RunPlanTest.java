@@ -16,6 +16,7 @@ import io.opencelium.common.invoker.Header;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Request;
 import io.opencelium.execution.path.InvokerPath;
+import io.opencelium.execution.request.RequestItemNames;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,7 +53,7 @@ class RunPlanTest {
 	void ofGivesTheStepsInTheOrderOfTheStepReferencesWhenTheRequestOfAStepNamesAStepItemOfAnotherStep() {
 		Operation operation = getWithHeader("Bearer {exchangedToken}");
 
-		RunPlan plan = RunPlan.of(operation, List.of(step("exchange", "{sessionId}"), step("session", null)), CONFIG);
+		RunPlan plan = planOf(operation, List.of(step("exchange", "{sessionId}"), step("session", null)), CONFIG);
 
 		assertEquals(Arrays.asList("session", "exchange", null), idsOf(plan));
 	}
@@ -61,7 +62,7 @@ class RunPlanTest {
 	void ofKeepsTheOrderOfTheListWhenNoStepReferenceSeparatesTheNeededSteps() {
 		Operation operation = getWithHeader("{exchangedToken} {sessionId}");
 
-		RunPlan plan = RunPlan.of(operation, List.of(step("exchange", null), step("session", null)), CONFIG);
+		RunPlan plan = planOf(operation, List.of(step("exchange", null), step("session", null)), CONFIG);
 
 		assertEquals(Arrays.asList("exchange", "session", null), idsOf(plan));
 	}
@@ -70,7 +71,7 @@ class RunPlanTest {
 	void ofGivesNoStepThatNoRequestNamesWhenTheListHasMoreSteps() {
 		Operation operation = getWithHeader("Bearer {accessToken}");
 
-		RunPlan plan = RunPlan.of(operation, List.of(step("session", null), step("login", null)), CONFIG);
+		RunPlan plan = planOf(operation, List.of(step("session", null), step("login", null)), CONFIG);
 
 		assertEquals(Arrays.asList("login", null), idsOf(plan));
 	}
@@ -79,7 +80,7 @@ class RunPlanTest {
 	void ofGivesOnlyTheOperationWhenTheStepReferenceNamesAStepThatTheListLacks() {
 		Operation operation = getWithHeader("Bearer {ghostToken}");
 
-		RunPlan plan = RunPlan.of(operation, List.of(step("login", null)), CONFIG);
+		RunPlan plan = planOf(operation, List.of(step("login", null)), CONFIG);
 
 		assertEquals(Arrays.asList((String) null), idsOf(plan));
 	}
@@ -91,7 +92,7 @@ class RunPlanTest {
 		Operation operation = new Operation("post", null, null,
 				new Request("POST", "{url}/tickets", List.of(), List.of(), body), null, List.of());
 
-		RunPlan plan = RunPlan.of(operation, List.of(step("login", null)), CONFIG);
+		RunPlan plan = planOf(operation, List.of(step("login", null)), CONFIG);
 
 		assertEquals(Arrays.asList("login", null), idsOf(plan));
 	}
@@ -99,7 +100,7 @@ class RunPlanTest {
 	/** The header names {@code outer}, which names {@code bearer}, which names the step item. */
 	@Test
 	void ofGivesTheStepWhenTheOperationNamesTheStepItemThroughAChainOfComputedItems() {
-		RunPlan plan = RunPlan.of(getWithHeader("{outer}"), List.of(step("login", null)), CONFIG);
+		RunPlan plan = planOf(getWithHeader("{outer}"), List.of(step("login", null)), CONFIG);
 
 		assertEquals(Arrays.asList("login", null), idsOf(plan));
 	}
@@ -114,7 +115,7 @@ class RunPlanTest {
 		}
 
 		RunPlan plan = assertTimeoutPreemptively(Duration.ofSeconds(30),
-				() -> RunPlan.of(getWithHeader("{chain0}"), List.of(step("login", null)), config));
+				() -> planOf(getWithHeader("{chain0}"), List.of(step("login", null)), config));
 
 		assertEquals(Arrays.asList("login", null), idsOf(plan));
 	}
@@ -127,7 +128,7 @@ class RunPlanTest {
 	void ofGivesEachStepOnceAndEndsWhenTheStepReferencesMakeACycle() {
 		Operation operation = getWithHeader("{exchangedToken}");
 
-		RunPlan plan = assertTimeoutPreemptively(Duration.ofSeconds(30), () -> RunPlan.of(operation,
+		RunPlan plan = assertTimeoutPreemptively(Duration.ofSeconds(30), () -> planOf(operation,
 				List.of(step("session", "{exchangedToken}"), step("exchange", "{sessionId}")), CONFIG));
 
 		List<String> ids = idsOf(plan);
@@ -138,7 +139,7 @@ class RunPlanTest {
 
 	@Test
 	void ofGivesTheStepWithTheStepItemThatTheRequestNamesAndNoOtherStepItemOfTheStep() {
-		RunPlan plan = RunPlan.of(getWithHeader("Bearer {accessToken}"), List.of(step("login", null)), CONFIG);
+		RunPlan plan = planOf(getWithHeader("Bearer {accessToken}"), List.of(step("login", null)), CONFIG);
 
 		RunPlan.Planned login = plan.requests().get(0);
 		assertAll(() -> assertEquals(Map.of("accessToken", InvokerPath.parse("body.$.access_token")), login.itemPaths()),
@@ -151,7 +152,7 @@ class RunPlanTest {
 		List<ConfigItem> config = new ArrayList<>(CONFIG);
 		config.add(stepItem("sameToken", "{#login.body.$.access_token}"));
 
-		RunPlan plan = RunPlan.of(getWithHeader("{accessToken} {sameToken}"), List.of(step("login", null)), config);
+		RunPlan plan = planOf(getWithHeader("{accessToken} {sameToken}"), List.of(step("login", null)), config);
 
 		RunPlan.Planned login = plan.requests().get(0);
 		assertAll(() -> assertEquals(List.of("accessToken", "sameToken"), List.copyOf(login.itemPaths().keySet())),
@@ -160,7 +161,7 @@ class RunPlanTest {
 
 	@Test
 	void ofGivesOnlyTheOperationWhenTheStepItemThatTheRequestNamesIsKept() {
-		RunPlan plan = RunPlan.of(getWithHeader("Bearer {accessToken}"), List.of(step("login", null)), CONFIG,
+		RunPlan plan = planOf(getWithHeader("Bearer {accessToken}"), List.of(step("login", null)), CONFIG,
 				Set.of("accessToken"));
 
 		assertEquals(Arrays.asList((String) null), idsOf(plan));
@@ -169,7 +170,7 @@ class RunPlanTest {
 	/** The request names {@code accessToken}, which is kept, and {@code tokenType}, which is not. */
 	@Test
 	void ofKeepsTheStepWithThePathOfTheItemThatIsNotKeptWhenTheRequestNamesAKeptItemOfTheSameStep() {
-		RunPlan plan = RunPlan.of(getWithHeader("{tokenType} {accessToken}"), List.of(step("login", null)), CONFIG,
+		RunPlan plan = planOf(getWithHeader("{tokenType} {accessToken}"), List.of(step("login", null)), CONFIG,
 				Set.of("accessToken"));
 
 		assertEquals(Arrays.asList("login", null), idsOf(plan));
@@ -188,9 +189,9 @@ class RunPlanTest {
 
 		assertAll(
 				() -> assertEquals(Arrays.asList((String) null),
-						idsOf(RunPlan.of(operation, steps, CONFIG, Set.of("exchangedToken"))), "the item is kept"),
+						idsOf(planOf(operation, steps, CONFIG, Set.of("exchangedToken"))), "the item is kept"),
 				() -> assertEquals(Arrays.asList("exchange", null),
-						idsOf(RunPlan.of(operation, steps, CONFIG, Set.of("sessionId"))), "only the session is kept"));
+						idsOf(planOf(operation, steps, CONFIG, Set.of("sessionId"))), "only the session is kept"));
 	}
 
 	@Test
@@ -200,7 +201,7 @@ class RunPlanTest {
 		config.add(stepItem("shortToken", "{#login.body.$.short}", "{#login.body.$.expires_in}"));
 		config.add(stepItem("foreignToken", "{#login.body.$.foreign}", "{#exchange.body.$.expires_in}"));
 
-		RunPlan plan = RunPlan.of(getWithHeader("{accessToken} {fixedToken} {shortToken} {foreignToken}"),
+		RunPlan plan = planOf(getWithHeader("{accessToken} {fixedToken} {shortToken} {foreignToken}"),
 				List.of(step("login", null)), config);
 
 		RunPlan.Planned login = plan.requests().get(0);
@@ -209,7 +210,7 @@ class RunPlanTest {
 						new ItemLifetime.FromResponse(InvokerPath.parse("body.$.expires_in"))), login.lifetimes()),
 				() -> assertEquals(List.of(InvokerPath.parse("body.$.expires_in")), login.lifetimePaths()),
 				() -> assertEquals(Set.of("fixedToken", "shortToken"), plan.lifetimeItems()),
-				() -> assertEquals(Map.of(), plan.operation().lifetimes()));
+				() -> assertEquals(Map.of(), plan.last().lifetimes()));
 	}
 
 	@Test
@@ -217,10 +218,21 @@ class RunPlanTest {
 		List<ConfigItem> config = new ArrayList<>(CONFIG);
 		config.add(stepItem("fixedToken", "{#login.body.$.fixed}", 3600));
 
-		RunPlan plan = RunPlan.of(getWithHeader("{fixedToken}"), List.of(step("login", null)), config,
+		RunPlan plan = planOf(getWithHeader("{fixedToken}"), List.of(step("login", null)), config,
 				Set.of("fixedToken"));
 
 		assertAll(() -> assertEquals(Set.of(), plan.lifetimeItems()), () -> assertEquals(1, plan.requests().size()));
+	}
+
+	/** The plan of a run whose last request is the operation, without kept values. */
+	private static RunPlan planOf(Operation operation, List<Operation> steps, List<ConfigItem> config) {
+		return planOf(operation, steps, config, Set.of());
+	}
+
+	/** @param kept the names of the step items whose values the run already has */
+	private static RunPlan planOf(Operation operation, List<Operation> steps, List<ConfigItem> config,
+			Set<String> kept) {
+		return RunPlan.of(RequestItemNames.of(operation.request()), steps, config, kept);
 	}
 
 	/** The step ID of each request of the plan in its order; {@code null} for the operation. */

@@ -13,8 +13,9 @@ public record RequestLimits(Duration timeout, boolean tlsCertificateCheck, long 
 
 	/**
 	 * The most characters that the values of 1 request give in total: 10 MiB of characters. For a request of a connector,
-	 * these are the values of the placeholders and the copies of the path parameter values. For a raw request node, these
-	 * are the parameters, the headers and the fields of a form.
+	 * these are the values of the placeholders and the copies of the path parameter values. For a node, these are the
+	 * parameters, the headers and the fields of a form. The values of its placeholders have the same limit in a count of
+	 * their own.
 	 */
 	public static final long MAX_CHARACTERS = 10_485_760;
 

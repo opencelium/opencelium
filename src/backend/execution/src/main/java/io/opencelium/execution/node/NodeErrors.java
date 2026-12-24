@@ -3,6 +3,10 @@ package io.opencelium.execution.node;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.opencelium.execution.authentication.Refusal;
+import io.opencelium.execution.authentication.RunOutcome;
+import io.opencelium.execution.request.ItemLimitException;
+import io.opencelium.execution.request.ItemValues;
 import io.opencelium.execution.request.RequestLimits;
 
 /**
@@ -49,6 +53,19 @@ final class NodeErrors {
 		return errors;
 	}
 
+	/** An authentication step that the node needs cannot go out. */
+	void stepThatCannotGoOut(String stepId, Refusal reason) {
+		String step = "The authentication step " + stepId + " of the connector of the node " + alias + " ";
+		switch (reason) {
+			case RunOutcome.NoAddress _ -> add(NodeField.CONNECTOR, NodeErrorCode.NO_ADDRESS,
+					step + "has no address. Examine its URL in the invoker and the values of the connector.");
+			case RunOutcome.NewAddress _ -> add(NodeField.CONNECTOR, NodeErrorCode.NEW_ADDRESS, step
+					+ "has an address that the connector does not accept. Accept the address in the connector.");
+			case Refusal.IncorrectValue _ -> add(NodeField.CONNECTOR, NodeErrorCode.INCORRECT_VALUE, step
+					+ "has an incorrect value. Examine its request in the invoker and the values of the connector.");
+		}
+	}
+
 	void methodWithoutText() {
 		add(NodeField.METHOD, NodeErrorCode.WRONG_TYPE, "must be a text.",
 				"Set a method in the workflow, for example GET.");
@@ -62,6 +79,11 @@ final class NodeErrors {
 	void urlWithoutAddress() {
 		add(NodeField.URL, NodeErrorCode.NO_ADDRESS, "has no address.",
 				"Set a URL with http or https, a host and a correct port in the workflow.");
+	}
+
+	void urlWithANewAddress() {
+		add(NodeField.URL, NodeErrorCode.NEW_ADDRESS, "has an address that its connector does not accept.",
+				"Use an address of the connector in the workflow.");
 	}
 
 	void urlWithACredential() {
@@ -100,6 +122,37 @@ final class NodeErrors {
 				"makes the request too large. The parameters, the headers and the fields of a form can have "
 						+ RequestLimits.MAX_CHARACTERS + " characters together.",
 				"Use shorter values or fewer values in the workflow.");
+		endedByTheSize = true;
+	}
+
+	/**
+	 * A field names an item that is above a limit.
+	 *
+	 * @param limit the limit; the error for {@code CHARACTERS} is the last one of the node, because each later item is
+	 *              above this limit too
+	 */
+	void aboveAnItemLimit(NodeField field, ItemLimitException.Limit limit) {
+		switch (limit) {
+			case CHARACTERS -> {
+				add(field, NodeErrorCode.INCORRECT_VALUE,
+						"makes the request too large. The values of all placeholders can have "
+								+ RequestLimits.MAX_CHARACTERS + " characters together.",
+						"Use fewer placeholders in the workflow or shorter values in the connector.");
+				endedByTheSize = true;
+			}
+			case SEQUENCE -> add(field, NodeErrorCode.INCORRECT_VALUE,
+					"has a placeholder of an item that needs more than " + ItemValues.MAX_SEQUENCE_LENGTH
+							+ " computed items in a sequence.",
+					"Use fewer computed items in the invoker.");
+		}
+	}
+
+	/** The URL of any node, with the values of its placeholders. This error is the last one of the node. */
+	void tooLongUrl() {
+		add(NodeField.URL, NodeErrorCode.INCORRECT_VALUE,
+				"is too long. The encoded URL with the values of its placeholders can have "
+						+ RequestLimits.MAX_CHARACTERS + " characters.",
+				"Use a shorter URL or shorter values.");
 		endedByTheSize = true;
 	}
 

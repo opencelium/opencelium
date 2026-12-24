@@ -14,12 +14,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.path.EvaluationThreads;
-import io.opencelium.execution.request.RequestClient;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,7 +43,7 @@ class NodeErrorTest {
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
-	private final NodeAction action = new NodeAction(new RequestClient(EVALUATION_THREADS));
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
 
 	@AfterAll
 	static void stopTheThreads() {
@@ -252,6 +252,25 @@ class NodeErrorTest {
 				action.prepare(node(ALIAS, postWith("\"request\": { \"query\": { \"max\": " + jsonOf(atTheLimit) + " } }"))));
 		assertOnlyError(NODE + "/request/query/max", NodeErrorCode.INCORRECT_VALUE, action.prepare(
 				node(ALIAS, postWith("\"request\": { \"query\": { \"max\": " + jsonOf(atTheLimit + "a") + " } }"))));
+	}
+
+	/**
+	 * The path and the query have {@code /search?text=} and the value, and the euro sign has 9 encoded characters. The
+	 * query parameter {@code last} is incorrect too, and it has no error, because the URL is above the limit.
+	 */
+	@Test
+	void prepareGivesIncorrectValueOnlyForTheUrlFrom1CharacterAboveTheLimitWhenTheEncodedUrlIsLong() {
+		String atTheLimit = "https://tickets.example.com/search?text=" + "a".repeat(10_485_760 - 13 - 9) + "\u20ac";
+		String node = """
+				{ "type": "request", "method": "GET", "url": "%s", "request": { "query": { "last": %s } } }""";
+
+		assertInstanceOf(PreparedNode.class, action.prepare(node(ALIAS, node.formatted(atTheLimit, "1"))));
+		NodePreparationResult result = action.prepare(node(ALIAS, node.formatted(atTheLimit + "a", "{}")));
+
+		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, result);
+		assertEquals("The URL of the node " + ALIAS + " is too long. The encoded URL with the values of its placeholders can"
+				+ " have 10485760 characters. Use a shorter URL or shorter values.",
+				assertInstanceOf(IncorrectNode.class, result).errors().getFirst().message());
 	}
 
 	@Test

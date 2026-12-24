@@ -4,22 +4,32 @@ import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.workflow.NodeType;
-import io.opencelium.execution.request.RequestHeaders;
-import io.opencelium.execution.request.RequestNodeUrl;
+import io.opencelium.execution.request.NodeUrlText;
 
 /**
- * The fields of 1 {@code request} node whose values are all in the workflow. The class refuses a node with a part that
- * needs a value of the run or of a connector, and a node in which it cannot find the fields, so that no incorrect request
- * goes out. It does not examine if a value is correct. A refusal names only the field of the part and the alias, because
- * a value of the node can be a credential.
+ * The fields of 1 {@code request} node or {@code operation} node whose values are in the workflow and in the connector of
+ * the node. The class refuses a node with a part that needs a value of the run, and a node in which it cannot find the
+ * fields, so that no incorrect request goes out. It does not examine if a value is correct. A refusal names only the field
+ * of the part and the alias, because a value of the node can be a credential.
+ * <p>
+ * The fields of an {@code operation} node are a copy, because each execution of the node reads them.
  */
 final class FixedFields {
 
 	private static final String TYPE = "type";
+
+	private static final String CONNECTOR = "connector";
+
+	private static final String OPERATION = "operation";
 
 	private static final String METHOD = "method";
 
@@ -39,7 +49,15 @@ final class FixedFields {
 
 	private final String alias;
 
+	private final boolean operation;
+
+	/** The placeholders of the items of the connector; a {@code request} node has none. */
+	private final Placeholders placeholders;
+
 	private final Map<String, ?> node;
+
+	/** The URL; {@code null} when the field is no text. */
+	private final NodeUrlText urlText;
 
 	private final Map<String, ?> request;
 
@@ -47,33 +65,86 @@ final class FixedFields {
 
 	private final Map<String, ?> query;
 
-	private final Map<String, ?> header;
+	private final NodeHeaders headers;
 
 	/** @throws IllegalArgumentException as {@link NodeAction#prepare} describes it */
 	FixedFields(NodeInput input) {
 		alias = input.alias();
-		node = input.node();
-		if (!(node.get(TYPE) instanceof String type) || NodeType.of(type).filter(NodeType.REQUEST::equals).isEmpty()) {
-			throw refusal(TYPE);
-		}
+		operation = isAnOperation(input.node().get(TYPE));
+		Set<String> items = operation ? itemsOf(input.connector()) : Set.of();
+		placeholders = new Placeholders(items);
+		node = operation ? JsonCopy.of(input.node()) : input.node();
 		refuseUnlessFixed(node.get(URL), URL);
 		refuseUnlessFixed(node.get(CONTENT_TYPE), CONTENT_TYPE);
 		request = objectAt(node, REQUEST, REQUEST);
 		path = partOfTheRequest("path");
-		if (node.get(URL) instanceof String url && !RequestNodeUrl.pathNames(url).equals(path.keySet())) {
+		urlText = !(node.get(URL) instanceof String url) ? null
+				: operation ? NodeUrlText.ofOperationNode(url, items) : NodeUrlText.ofRequestNode(url);
+		if (urlText != null && !urlText.pathNames().equals(path.keySet())) {
 			throw refusal("request.path");
 		}
 		refuseUnlessFixed(path, "request.path");
 		query = partOfTheRequest("query");
 		refuseUnlessFixed(query, "request.query");
-		header = partOfTheRequest("header");
-		header.forEach((name, value) -> {
-			// Such a header has no effect, so its value is not necessary.
-			if (!RequestHeaders.isWrittenByTheHttpClient(name)) {
-				refuseUnlessFixed(value, "request.header");
+		// The other headers have no effect, so their values are not necessary.
+		headers = new NodeHeaders(partOfTheRequest("header"));
+		headers.values().forEach(value -> refuseUnlessFixed(value, "request.header"));
+		refuseUnlessFixed(request.get(BODY), "request.body");
+	}
+
+	private boolean isAnOperation(Object type) {
+		return switch (type instanceof String text ? NodeType.of(text).orElse(null) : null) {
+			case OPERATION -> true;
+			case REQUEST -> false;
+			case IF, LOOP, PARALLEL -> throw refusal(TYPE);
+			case null -> throw refusal(TYPE);
+		};
+	}
+
+	/** @return the name of each item of the connector */
+	private Set<String> itemsOf(NodeConnector connector) {
+		if (connector == null) {
+			throw refusal(CONNECTOR);
+		}
+		if (connector.operation() != null && connector.operation().pagination() != null) {
+			throw refusal(OPERATION);
+		}
+		return connector.config().stream().map(ConfigItem::name).collect(Collectors.toUnmodifiableSet());
+	}
+
+	/** @return {@code true} for an {@code operation} node, {@code false} for a {@code request} node */
+	boolean areOfAnOperation() {
+		return operation;
+	}
+
+	/** @return the placeholders that the values of the node can have */
+	Placeholders placeholders() {
+		return placeholders;
+	}
+
+	/**
+	 * @return the name of each item that a value of the request names, in the order of the fields. A value that does not go
+	 *         out names none: the fragment of the URL and a path parameter that only the fragment has, {@code contentType}
+	 *         without a body, and a header that the HTTP client writes itself.
+	 */
+	Set<String> itemNames() {
+		Set<String> names = new LinkedHashSet<>();
+		if (urlText != null) {
+			names.addAll(urlText.itemNames());
+		}
+		if (hasBody()) {
+			names.addAll(placeholders.namesIn(contentType()));
+		}
+		Set<String> namesOfThePath = urlText == null ? Set.of() : urlText.pathCopies().keySet();
+		path.forEach((name, value) -> {
+			if (namesOfThePath.contains(name)) {
+				names.addAll(placeholders.namesIn(value));
 			}
 		});
-		refuseUnlessFixed(request.get(BODY), "request.body");
+		query.values().forEach(value -> names.addAll(placeholders.namesIn(value)));
+		headers.values().forEach(value -> names.addAll(placeholders.namesIn(value)));
+		names.addAll(placeholders.namesIn(body()));
+		return names;
 	}
 
 	Object method() {
@@ -82,6 +153,11 @@ final class FixedFields {
 
 	Object url() {
 		return node.get(URL);
+	}
+
+	/** @return the URL as a text of the node; empty when the field has another JSON type */
+	Optional<NodeUrlText> urlText() {
+		return Optional.ofNullable(urlText);
 	}
 
 	boolean hasContentType() {
@@ -103,8 +179,8 @@ final class FixedFields {
 		return query;
 	}
 
-	Map<String, ?> header() {
-		return header;
+	NodeHeaders headers() {
+		return headers;
 	}
 
 	/** @return {@code true} also for the body {@code null}, which is a JSON value */

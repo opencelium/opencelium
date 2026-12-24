@@ -30,9 +30,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.ProxyAddress;
-import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
@@ -44,6 +44,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -74,7 +75,7 @@ class RequestNodeSendTest {
 
 	private static WireMockServer externalSystem;
 
-	private final NodeAction action = new NodeAction(new RequestClient(EVALUATION_THREADS));
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
 
 	@BeforeAll
 	static void startTheExternalSystem() {
@@ -386,12 +387,13 @@ class RequestNodeSendTest {
 			.withHeader("X-Request-Id", "r-17")
 			.withBody("{ \"error\": \"no such queue\" }"));
 
-		NodeResult result = action.send(prepared(action, node(ALIAS, aPost())), List.of(37, 2), Optional::empty);
+		NodeResult result = action.send(prepared(action, node(ALIAS, aPost())), List.of(37, 2), FakeNodeSecrets.none());
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
 		assertAll(() -> assertEquals("createTicket_1", failed.alias()),
 				() -> assertEquals(List.of(37, 2), failed.round()),
 				() -> assertEquals("/draft/nodes/createTicket_1", failed.path()),
+				() -> assertNull(failed.step(), "the authentication step"),
 				() -> assertEquals(404, failed.statusCode()),
 				() -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
 				() -> assertEquals("The request of the node createTicket_1 got the status code 404. Examine the request"
@@ -431,12 +433,12 @@ class RequestNodeSendTest {
 	@Test
 	void sendGivesTimeoutWithoutAResponseWhenTheResponseDoesNotComeInTheTimeLimit() {
 		answer(aResponse().withStatus(200).withFixedDelay(5_000));
-		PreparedNode prepared = prepared(action, node(ALIAS, aPost()));
-		PreparedNode with2Seconds = new PreparedNode(prepared.alias(), prepared.path(), prepared.request(),
+		PreparedRequestNode prepared = prepared(action, node(ALIAS, aPost()));
+		PreparedRequestNode with2Seconds = new PreparedRequestNode(prepared.alias(), prepared.path(), prepared.request(),
 				new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB));
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-				action.send(with2Seconds, List.of(), Optional::empty));
+				action.send(with2Seconds, List.of(), FakeNodeSecrets.none()));
 
 		assertAll(() -> assertEquals(NodeErrorCode.TIMEOUT, failed.code()),
 				() -> assertNull(failed.statusCode(), "the status code"),
@@ -488,12 +490,12 @@ class RequestNodeSendTest {
 		externalSystem.stubFor(any(urlPathEqualTo("/" + hidden)).willReturn(aResponse().withStatus(statusCode)
 			.withHeader("X-Session", hidden)
 			.withBody("{ \"token\": \"" + hidden + "\" }")));
-		PreparedNode prepared = prepared(action, node(ALIAS, """
+		PreparedRequestNode prepared = prepared(action, node(ALIAS, """
 				{ "type": "request", "method": "POST", "url": "%1$s/%2$s",
 				  "request": { "header": { "X-Api-Key": "%2$s" }, "body": { "password": "%2$s" } } }"""
 			.formatted(systemUrl(), hidden)));
 
-		NodeResult result = action.send(prepared, List.of(), Optional::empty);
+		NodeResult result = action.send(prepared, List.of(), FakeNodeSecrets.none());
 
 		String message = switch (result) {
 			case NodeResult.Done _ -> "";
@@ -508,12 +510,12 @@ class RequestNodeSendTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult send(String json) {
-		return action.send(prepared(action, node(ALIAS, json)), List.of(), Optional::empty);
+		return action.send(prepared(action, node(ALIAS, json)), List.of(), FakeNodeSecrets.none());
 	}
 
 	private NodeResult sendWithALimitOf1Mb() {
 		return action.send(prepared(action, node(ALIAS, aPost(), new PathLimits(1, 5, 1000))), List.of(),
-				Optional::empty);
+				FakeNodeSecrets.none());
 	}
 
 	private static String aPost() {
@@ -576,7 +578,7 @@ class RequestNodeSendTest {
 		try {
 			String url = "http://127.0.0.1:" + server.getAddress().getPort();
 			NodeResult result = action.send(prepared(action, node(ALIAS, json.replace("SYSTEM", url))), List.of(),
-					() -> proxy);
+					FakeNodeSecrets.withProxy(() -> proxy));
 
 			assertInstanceOf(NodeResult.Done.class, result);
 			assertEquals(1, requests.size(), "the number of requests to the external system");

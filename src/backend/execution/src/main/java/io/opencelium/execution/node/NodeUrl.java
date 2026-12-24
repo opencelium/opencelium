@@ -1,0 +1,99 @@
+package io.opencelium.execution.node;
+
+import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
+
+import io.opencelium.execution.request.ItemLimitException;
+import io.opencelium.execution.request.ItemValues;
+import io.opencelium.execution.request.NodeUrlText;
+import io.opencelium.execution.request.RequestAddress;
+import io.opencelium.execution.request.RequestNodeUrl;
+
+/** Examines the address of the URL of a node. The URL gets 1 error or none. */
+final class NodeUrl {
+
+	private NodeUrl() {
+	}
+
+	/** @return the URL of a {@code request} node; its request goes out only when the URL has no error */
+	static Optional<RequestNodeUrl> ofRequestNode(FixedFields fields, NodeErrors errors) {
+		return textOf(fields, errors).flatMap(url -> withoutAPlaceholder(url, errors));
+	}
+
+	/**
+	 * Examines the URL of an {@code operation} node with the public values alone.
+	 *
+	 * @return the address that each request of the node must have; empty when the URL has no address or an address that the
+	 *         connector does not accept
+	 */
+	static Optional<RequestAddress> addressOf(FixedFields fields, NodeConnector connector, NodeErrors errors) {
+		Optional<NodeUrlText> url = textOf(fields, errors);
+		if (url.isEmpty()) {
+			return Optional.empty();
+		}
+		Optional<RequestAddress> address = url.get().address(connector.config(), connector.publicValues());
+		if (address.isEmpty()) {
+			errors.urlWithoutAddress();
+		}
+		else if (!connector.acceptedAddresses().contains(address.get().text())) {
+			errors.urlWithANewAddress();
+			return Optional.empty();
+		}
+		else if (url.get().itemNames().isEmpty()) {
+			withoutAPlaceholder(url.get(), errors);
+		}
+		return address;
+	}
+
+	/**
+	 * @param address the address of the node since its preparation. A value of the user information can move the host, so
+	 *                a URL with another address has an error.
+	 * @param values  the values of the items in this send
+	 * @return the URL with its values; its request goes out only when the URL has no error
+	 */
+	static Optional<RequestNodeUrl> ofASend(NodeUrlText url, RequestAddress address, ItemValues values,
+			NodeErrors errors) {
+		return examined(url, values::valueOf, address::equals, errors);
+	}
+
+	private static Optional<NodeUrlText> textOf(FixedFields fields, NodeErrors errors) {
+		if (fields.urlText().isEmpty() && ValueText.of(fields.url(), NodeField.URL, errors).isPresent()) {
+			// A number, true or false.
+			errors.urlWithoutAddress();
+		}
+		return fields.urlText();
+	}
+
+	private static Optional<RequestNodeUrl> withoutAPlaceholder(NodeUrlText url, NodeErrors errors) {
+		return examined(url, UnaryOperator.identity(), _ -> true, errors);
+	}
+
+	/**
+	 * @param valueOf    gives the value of an item by its name
+	 * @param isExpected tells if the URL can have this address
+	 */
+	private static Optional<RequestNodeUrl> examined(NodeUrlText url, UnaryOperator<String> valueOf,
+			Predicate<RequestAddress> isExpected, NodeErrors errors) {
+		Optional<RequestNodeUrl> filled;
+		try {
+			filled = url.filledWith(valueOf).filter(found -> isExpected.test(found.address()));
+		}
+		catch (ItemLimitException limit) {
+			switch (limit.limit()) {
+				// The values of the URL are the first ones of the request, so they alone are above the limit.
+				case CHARACTERS -> errors.tooLongUrl();
+				case SEQUENCE -> errors.aboveAnItemLimit(NodeField.URL, limit.limit());
+			}
+			return Optional.empty();
+		}
+		if (filled.isEmpty()) {
+			errors.urlWithoutAddress();
+		}
+		else if (filled.get().hasUserInformation()) {
+			errors.urlWithACredential();
+		}
+		return filled;
+	}
+
+}

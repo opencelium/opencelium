@@ -94,8 +94,35 @@ public final class ResponsePath {
 	 * @throws PathTimeLimitException when the time limit of the guard ends
 	 */
 	static boolean anyApplies(List<ErrorCondition> conditions, ReceivedResponse response, EvaluationGuard guard) {
-		ReadableResponse readable = new ReadableResponse(response, guard);
-		return conditions.stream().anyMatch(condition -> applies(condition, readable));
+		return anyApplies(conditions, new ReadableResponse(response, guard));
+	}
+
+	/**
+	 * Evaluates the error conditions of an operation in the limits of a run, on the current thread. The thread must be the
+	 * thread that the guard measures. The conditions share 1 parse of the body.
+	 *
+	 * @param responses    the responses of the operation, each with its error conditions
+	 * @param response     the received response
+	 * @param maxJsonBytes the largest body with a JSON media type that a condition reads, in bytes of its text in UTF-8
+	 * @param guard        the limits of the evaluation
+	 * @return a condition that applies counts more than another one that is above a limit
+	 */
+	static ConditionsResult conditionsInARun(List<Response> responses, ReceivedResponse response, long maxJsonBytes,
+			EvaluationGuard guard) {
+		ReadableResponse readable = ReadableResponse.inARun(response, maxJsonBytes, guard);
+		try {
+			if (anyApplies(conditionsOf(responses, response.statusCode()), readable)) {
+				return new ConditionsResult.Applies(errorConditionPaths(responses, response.statusCode()));
+			}
+		}
+		catch (PathTimeLimitException | PathMemoryLimitException limitEnded) {
+			return new ConditionsResult.AboveLimit();
+		}
+		return readable.isAboveALimit() ? new ConditionsResult.AboveLimit() : new ConditionsResult.DoesNotApply();
+	}
+
+	private static boolean anyApplies(List<ErrorCondition> conditions, ReadableResponse response) {
+		return conditions.stream().anyMatch(condition -> applies(condition, response));
 	}
 
 	/**

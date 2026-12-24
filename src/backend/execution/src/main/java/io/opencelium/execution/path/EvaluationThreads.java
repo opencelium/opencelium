@@ -32,7 +32,7 @@ import io.opencelium.execution.path.MemoryBudget.Portion;
  * {@link #jsonTextIn} for the same in a JSON value that is no response, {@link #jsonText(Object, PathLimits)} for the
  * JSON text of a value, {@link #bodyText} for the one of a full body, and {@link #values} for the values that a path finds
  * in such texts. When many paths read 1 large body or 1 large text, {@link #keep} gives a {@link KeptBody}, which all of
- * them read with 1 parse.
+ * them read with 1 parse. {@link #conditions} evaluates the error conditions for a response of a run.
  * <p>
  * An evaluation can use much time and memory, and the caller can be 1 of very many virtual threads. So the evaluations
  * have 1 thread for each processor, and all of them share 1 {@link MemoryBudget}, the half of the heap.
@@ -374,6 +374,24 @@ public final class EvaluationThreads implements AutoCloseable {
 				.toList();
 		}
 		return evaluate(limits, reader -> reader.values(path, texts));
+	}
+
+	/**
+	 * Evaluates the error conditions of an operation of an invoker for a response of a run. The conditions of 1 response of
+	 * the operation count, and each one applies by the same rules as in {@link #errorConditionApplies}. The limits of the
+	 * run and the wait are the ones of {@link #value}.
+	 *
+	 * @param responses the responses of the operation, each with its error conditions
+	 * @param response  the received response
+	 * @param limits    the limits of the run
+	 * @return what the conditions tell. Without a condition for the status code, no thread reads the response.
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public ConditionsResult conditions(List<Response> responses, ReceivedResponse response, PathLimits limits) {
+		if (ResponsePath.conditionsOf(responses, response.statusCode()).isEmpty()) {
+			return new ConditionsResult.DoesNotApply();
+		}
+		return evaluate(limits, reader -> reader.conditions(responses, response));
 	}
 
 	/**

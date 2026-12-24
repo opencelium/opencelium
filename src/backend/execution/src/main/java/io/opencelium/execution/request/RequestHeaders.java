@@ -4,10 +4,10 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * The rules of the method and of the headers of a request. The request client applies them before it sends a request, and
- * the preparation of a node applies them before the first request of a run. So the client refuses no method and no header
- * that the preparation accepted. The value of the header {@code Content-Type} has no rule of its own: it goes out as it
- * is, also when it is no media type.
+ * The rules of the method and of the headers of a request. The request client applies them before it sends a request. The
+ * run of the authentication steps and the code of a node apply them earlier, to tell which part is incorrect. So the
+ * client refuses no method and no header that they accepted. The value of the header {@code Content-Type} has no rule of
+ * its own: it goes out as it is, also when it is no media type.
  */
 public final class RequestHeaders {
 
@@ -22,6 +22,24 @@ public final class RequestHeaders {
 	private static final String TOKEN_SYMBOLS = "!#$%&'*+-.^_`|~";
 
 	private RequestHeaders() {
+	}
+
+	/**
+	 * Refuses a request with a method that {@link #isPermittedMethod} does not accept or a header that {@link #isCorrect}
+	 * does not accept.
+	 *
+	 * @throws IncorrectRequestException when the method or a header is not correct
+	 */
+	public static void check(PreparedRequest request) {
+		if (!isPermittedMethod(request.method())) {
+			throw new IncorrectRequestException("The request has a method that is not permitted.");
+		}
+		request.headers().forEach((name, value) -> {
+			if (!isCorrect(name, value)) {
+				throw new IncorrectRequestException(
+						"The request has a header name or a header value that is not valid.");
+			}
+		});
 	}
 
 	/**

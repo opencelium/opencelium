@@ -7,28 +7,19 @@ import java.util.function.UnaryOperator;
 
 /**
  * The reader of the {@code :name} parts in the URL of a request. Each {@code :name} in the path that names a path
- * parameter gives the value of that parameter. The caller says what the text around these parts gives and how to read a
- * brace, because only the URL of a connector has placeholders. The check of a workflow finds the names in the path of a
- * URL with this class too, so that it names the same path parameters as the request.
+ * parameter gives the value of that parameter. The caller says what the text around these parts gives. The check of a
+ * workflow finds the names in the path of a URL with this class too, so that it names the same path parameters as the
+ * request.
  * <p>
  * The path starts at the first slash outside a placeholder that is not a part of {@code //}, and it ends at the first
- * question mark outside a placeholder. A {@code :name} is a colon, an ASCII letter and then the longest run of ASCII
+ * question mark outside a placeholder. A placeholder starts at an opening brace that no backslash escapes, and it ends at
+ * the next closing brace, or at the end of the URL without one. {@link NodeUrlText} thus escapes each other brace of a
+ * node before the class reads the URL. A {@code :name} is a colon, an ASCII letter and then the longest run of ASCII
  * letters, digits and underscores. A colon before another character, a colon that a backslash escapes and a colon in a
  * placeholder are plain text, and so is a {@code :name} that names no path parameter. The URL is read once from left to
  * right, and the text between 2 path parameters is 1 piece, so that no placeholder and no escape is cut.
  */
 public final class RequestUrl {
-
-	/** What an opening brace is that no backslash escapes. */
-	enum Braces {
-
-		/** The start of a placeholder, which ends at the next closing brace, or at the end of the URL without one. */
-		PLACEHOLDER,
-
-		/** Plain text, as each closing brace: the URL has no placeholder, and a brace hides no {@code :name}. */
-		PLAIN_TEXT
-
-	}
 
 	private static final char ESCAPE = '\\';
 
@@ -56,28 +47,26 @@ public final class RequestUrl {
 	 *         path has none
 	 */
 	public static Set<String> pathNames(String url) {
-		return pathCopies(url, Braces.PLACEHOLDER).keySet();
+		return pathCopies(url).keySet();
 	}
 
 	/**
-	 * @param url    the URL of a request, with its placeholders and escapes
-	 * @param braces what a brace of the URL is
+	 * @param url the URL of a request, with its placeholders and escapes
 	 * @return how many times the path has each {@code :name}, by name, in the order of the path
 	 */
-	static Map<String, Integer> pathCopies(String url, Braces braces) {
+	static Map<String, Integer> pathCopies(String url) {
 		Map<String, Integer> copies = new LinkedHashMap<>();
-		int colon = nextName(url, startOfPath(url, braces), braces);
+		int colon = nextName(url, endOfHost(url));
 		while (colon >= 0) {
 			int end = endOfName(url, colon + 1);
 			copies.merge(url.substring(colon + 1, end), 1, Integer::sum);
-			colon = nextName(url, end, braces);
+			colon = nextName(url, end);
 		}
 		return copies;
 	}
 
 	/**
 	 * @param url        the URL of a request, or its part from the path on, with its placeholders and escapes
-	 * @param braces     what a brace of the URL is
 	 * @param otherText  takes each piece of the URL around the path parameters, with its placeholders and escapes, and
 	 *                   gives the text that goes into the URL
 	 * @param pathValues the text of each path parameter that has a value, by parameter name
@@ -87,11 +76,11 @@ public final class RequestUrl {
 	 * @return the URL with the values of the path parameters
 	 * @throws IllegalArgumentException when {@code otherText} refuses a piece, or when {@code pathCopy} refuses a copy
 	 */
-	static String fill(String url, Braces braces, UnaryOperator<String> otherText, Map<String, String> pathValues,
+	static String fill(String url, UnaryOperator<String> otherText, Map<String, String> pathValues,
 			UnaryOperator<String> pathCopy) {
 		StringBuilder filled = new StringBuilder(url.length());
 		int copied = 0;
-		int colon = nextName(url, startOfPath(url, braces), braces);
+		int colon = nextName(url, endOfHost(url));
 		while (colon >= 0) {
 			int end = endOfName(url, colon + 1);
 			String value = pathValues.get(url.substring(colon + 1, end));
@@ -99,39 +88,43 @@ public final class RequestUrl {
 				filled.append(otherText.apply(url.substring(copied, colon))).append(pathCopy.apply(value));
 				copied = end;
 			}
-			colon = nextName(url, end, braces);
+			colon = nextName(url, end);
 		}
 		return filled.append(otherText.apply(url.substring(copied))).toString();
 	}
 
-	/** @return the index after the first slash of the path; the length of the URL when it has no path */
-	private static int startOfPath(String url, Braces braces) {
+	/**
+	 * @param url the URL of a request, with its placeholders and escapes
+	 * @return the index of the slash that starts the path, or else of the question mark that starts the query; the length
+	 *         of a URL that has none of them. The value of a placeholder before it can also have a path.
+	 */
+	static int endOfHost(String url) {
 		int i = 0;
 		while (i < url.length() && url.charAt(i) != QUESTION_MARK) {
 			if (url.startsWith(HOST_START, i)) {
 				i += HOST_START.length();
 			}
 			else if (url.charAt(i) == SLASH) {
-				return i + 1;
+				return i;
 			}
 			else {
-				i = next(url, i, braces);
+				i = next(url, i);
 			}
 		}
-		return url.length();
+		return i;
 	}
 
 	/**
-	 * @param from an index in the path
+	 * @param from the index of the end of the host, or an index in the path
 	 * @return the index of the colon of the first {@code :name} from the index to the end of the path; -1 without one
 	 */
-	private static int nextName(String url, int from, Braces braces) {
+	private static int nextName(String url, int from) {
 		int i = from;
 		while (i < url.length() && url.charAt(i) != QUESTION_MARK) {
 			if (url.charAt(i) == COLON && i + 1 < url.length() && isAsciiLetter(url.charAt(i + 1))) {
 				return i;
 			}
-			i = next(url, i, braces);
+			i = next(url, i);
 		}
 		return -1;
 	}
@@ -140,12 +133,12 @@ public final class RequestUrl {
 	 * @return the index after the escape, the placeholder or the other character at the index; the length of the URL
 	 *         for a placeholder without a closing brace
 	 */
-	private static int next(String url, int i, Braces braces) {
+	private static int next(String url, int i) {
 		char character = url.charAt(i);
 		if (character == ESCAPE && i + 1 < url.length() && isEscapable(url.charAt(i + 1))) {
 			return i + 2;
 		}
-		if (character == OPEN && braces == Braces.PLACEHOLDER) {
+		if (character == OPEN) {
 			int close = url.indexOf(CLOSE, i + 1);
 			return close < 0 ? url.length() : close + 1;
 		}
@@ -170,7 +163,7 @@ public final class RequestUrl {
 	}
 
 	/** A backslash before an opening brace or a colon gives that character: it is no placeholder and no name. */
-	private static boolean isEscapable(char character) {
+	static boolean isEscapable(char character) {
 		return character == OPEN || character == COLON;
 	}
 

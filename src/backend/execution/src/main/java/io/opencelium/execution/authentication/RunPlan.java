@@ -15,14 +15,14 @@ import java.util.Set;
 
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
-import io.opencelium.common.invoker.Request;
 import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.StepReference;
 import io.opencelium.execution.request.RequestItemNames;
 
 /**
  * The requests of 1 run of the authentication steps in the order that the run sends them: each authentication step that
- * the request of the operation needs, then the request of the operation.
+ * the last request needs, then the last request. The plan knows the last request only by the items that it names: it can be
+ * the operation of a connector test or the request of a node.
  * <p>
  * A request needs a step when it names a step item of that step, directly or through a computed item, and also when
  * the request of a needed step does. Only a step item that a request of the run names gets a value path, so a step
@@ -38,7 +38,7 @@ import io.opencelium.execution.request.RequestItemNames;
  * <p>
  * The invoker can have many items and steps, so the search is iterative and reads each text a constant number of times.
  *
- * @param requests each request of the run in the order to send it; the last one is the request of the operation
+ * @param requests each request of the run in the order to send it; the last one is the last request, which has no step
  */
 record RunPlan(List<Planned> requests) {
 
@@ -47,27 +47,17 @@ record RunPlan(List<Planned> requests) {
 	}
 
 	/**
-	 * @param operation the operation whose request the run sends last
-	 * @param steps     the authentication steps of the invoker, in the order of the invoker
-	 * @param config    the items of the config of the invoker
-	 * @return the plan of the run
-	 */
-	static RunPlan of(Operation operation, List<Operation> steps, List<ConfigItem> config) {
-		return of(operation, steps, config, Set.of());
-	}
-
-	/**
-	 * @param operation the operation whose request the run sends last
+	 * @param itemNames the name of each item that a placeholder of the last request names
 	 * @param steps     the authentication steps of the invoker, in the order of the invoker
 	 * @param config    the items of the config of the invoker
 	 * @param kept      the names of the step items whose values the run already has: a request needs no step for them
 	 * @return the plan of the run without the steps that only the kept items need
 	 */
-	static RunPlan of(Operation operation, List<Operation> steps, List<ConfigItem> config, Set<String> kept) {
+	static RunPlan of(Set<String> itemNames, List<Operation> steps, List<ConfigItem> config, Set<String> kept) {
 		Discovery discovery = new Discovery(steps, config, kept);
-		discovery.exploreFrom(operation.request());
+		discovery.exploreFrom(itemNames);
 		List<Planned> requests = new ArrayList<>(discovery.inOrder(steps));
-		requests.add(new Planned(null, operation, Map.of(), Map.of(), discovery.keptNamedByTheOperation()));
+		requests.add(new Planned(null, null, Map.of(), Map.of(), discovery.keptNamedByTheLastRequest()));
 		return new RunPlan(requests);
 	}
 
@@ -76,8 +66,8 @@ record RunPlan(List<Planned> requests) {
 		return requests.subList(0, requests.size() - 1);
 	}
 
-	/** @return the request of the operation, which the run sends last */
-	Planned operation() {
+	/** @return the last request: the operation of a connector test or the request of a node */
+	Planned last() {
 		return requests.getLast();
 	}
 
@@ -86,7 +76,7 @@ record RunPlan(List<Planned> requests) {
 	 * items, has no request for it, and a request of this plan names a kept step item of it. A step that only another
 	 * kept step needs is none of them, because no request of this plan needs it.
 	 *
-	 * @param withoutKept the plan of the same operation, steps and config without kept step items
+	 * @param withoutKept the plan of the same last request, steps and config without kept step items
 	 * @return the steps that the plan without kept items sends and this plan does not, which a kept value stands in for,
 	 *         in the order of the plan without kept items
 	 */
@@ -117,15 +107,15 @@ record RunPlan(List<Planned> requests) {
 	/**
 	 * 1 request of the run.
 	 *
-	 * @param stepId    the ID of the authentication step; {@code null} for the request of the operation
-	 * @param operation the authentication step or the operation, with its request and its responses
+	 * @param stepId    the ID of the authentication step; {@code null} for the last request
+	 * @param step      the authentication step, with its request and its responses; {@code null} for the last request
 	 * @param itemPaths the path of the step reference of each step item of this step that a request of the run names and
-	 *                  that is not kept, by item name; empty for the request of the operation
+	 *                  that is not kept, by item name; empty for the last request
 	 * @param lifetimes the lifetime of each step item of {@code itemPaths} that has one, by item name
-	 * @param keptItems the kept step items that the request of this step or operation names itself, directly or through
-	 *                  a computed item; not the items that the request of another step names
+	 * @param keptItems the kept step items that this request names itself, directly or through a computed item; not the
+	 *                  items that another request names
 	 */
-	record Planned(String stepId, Operation operation, Map<String, InvokerPath> itemPaths,
+	record Planned(String stepId, Operation step, Map<String, InvokerPath> itemPaths,
 			Map<String, ItemLifetime> lifetimes, Set<String> keptItems) {
 
 		Planned {
@@ -167,8 +157,8 @@ record RunPlan(List<Planned> requests) {
 		/** The step items whose values the run already has. */
 		private final Set<String> kept;
 
-		/** The kept step items that the request of the operation names. */
-		private final Set<String> keptOfTheOperation = new LinkedHashSet<>();
+		/** The kept step items that the last request names. */
+		private final Set<String> keptOfTheLastRequest = new LinkedHashSet<>();
 
 		/** For each needed step, the kept step items that its request names. */
 		private final Map<String, Set<String>> keptOfSteps = new HashMap<>();
@@ -191,28 +181,29 @@ record RunPlan(List<Planned> requests) {
 			this.kept = Set.copyOf(kept);
 		}
 
-		/** Finds each step that the request needs, and each step that the request of a needed step needs. */
-		void exploreFrom(Request request) {
-			explore(request, null);
+		/** Finds each step that these items need, and each step that the request of a needed step needs. */
+		void exploreFrom(Set<String> itemNames) {
+			explore(itemNames, null);
 			while (!unexplored.isEmpty()) {
 				String id = unexplored.poll();
-				explore(stepsById.get(id).request(), id);
+				explore(RequestItemNames.of(stepsById.get(id).request()), id);
 			}
 		}
 
-		/** @return the kept step items that the request of the operation names */
-		Set<String> keptNamedByTheOperation() {
-			return keptOfTheOperation;
+		/** @return the kept step items that the last request names */
+		Set<String> keptNamedByTheLastRequest() {
+			return keptOfTheLastRequest;
 		}
 
 		/**
-		 * Notes the step items that the request names, with their steps. A kept item needs no step, so it is no part of
+		 * Notes the step items that a request names, with their steps. A kept item needs no step, so it is no part of
 		 * the search; the request notes it as a kept item that it names.
 		 *
-		 * @param owner the ID of the step whose request it is; {@code null} for the request of the operation
+		 * @param itemNames the name of each item that a placeholder of the request names
+		 * @param owner     the ID of the step whose request it is; {@code null} for the last request
 		 */
-		private void explore(Request request, String owner) {
-			stepItemsNamedBy(request).forEach((name, reference) -> {
+		private void explore(Set<String> itemNames, String owner) {
+			stepItemsNamedBy(itemNames).forEach((name, reference) -> {
 				if (kept.contains(name)) {
 					keptNamedBy(owner).add(name);
 					return;
@@ -235,19 +226,19 @@ record RunPlan(List<Planned> requests) {
 			});
 		}
 
-		/** The kept step items that the request of the step names, or that of the operation for no owner. */
+		/** The kept step items that the request of the step names, or the last request for no owner. */
 		private Set<String> keptNamedBy(String owner) {
-			return owner == null ? keptOfTheOperation : keptOfSteps.computeIfAbsent(owner, id -> new LinkedHashSet<>());
+			return owner == null ? keptOfTheLastRequest : keptOfSteps.computeIfAbsent(owner, id -> new LinkedHashSet<>());
 		}
 
 		/**
-		 * The step items that a placeholder of the request names, directly or through a computed item, with their step
+		 * The step items that a request with these items names, directly or through a computed item, with their step
 		 * references. A private item whose text is not 1 step reference is a computed item, and the placeholders of its
 		 * text name the items that it needs.
 		 */
-		private Map<String, StepReference> stepItemsNamedBy(Request request) {
+		private Map<String, StepReference> stepItemsNamedBy(Set<String> itemNames) {
 			Map<String, StepReference> named = new LinkedHashMap<>();
-			Deque<String> pending = new ArrayDeque<>(RequestItemNames.of(request));
+			Deque<String> pending = new ArrayDeque<>(itemNames);
 			Set<String> read = new HashSet<>();
 			while (!pending.isEmpty()) {
 				String name = pending.poll();

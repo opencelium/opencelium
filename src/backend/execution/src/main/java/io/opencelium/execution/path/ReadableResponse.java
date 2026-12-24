@@ -22,7 +22,8 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
  * Gives the texts of the values that a path finds in 1 received response, for an operation of a request, for example the
  * error conditions of a response. {@link ResponseDocuments} makes the documents that a path reads. A body is a document
  * only when it has {@value #MAX_JSON_BYTES} bytes or less in UTF-8, and it is JSON of at most
- * {@value ResponseDocuments#MAX_JSON_DEPTH} nesting levels.
+ * {@value ResponseDocuments#MAX_JSON_DEPTH} nesting levels. In a run, the limit of the bytes and the JSON reader are the
+ * ones of the run.
  * <p>
  * Jayway evaluates a path in full, and the class gives the values that it found 1 at a time to a test, in the order
  * that the path finds them, and it stops at the first value that decides. The value of a function is its result and not
@@ -58,16 +59,42 @@ final class ReadableResponse {
 
 	private final ResponseDocuments documents;
 
+	/** A path gave no result because of a limit. */
+	private boolean aboveALimit;
+
 	/**
 	 * @param response the received response
 	 * @param guard    the limits of the evaluation, of the thread that uses this object
 	 */
 	ReadableResponse(ReceivedResponse response, EvaluationGuard guard) {
+		this(response, MAX_JSON_BYTES, JSON.getFactory(), guard);
+	}
+
+	private ReadableResponse(ReceivedResponse response, long maxJsonBytes, JsonFactory jsonReader,
+			EvaluationGuard guard) {
 		this.response = Objects.requireNonNull(response, "response");
 		this.guard = Objects.requireNonNull(guard, "guard");
 		BodyTexts texts = new BodyTexts(guard);
-		this.documents = new ResponseDocuments(response, MAX_JSON_BYTES, JSON.getFactory(), texts::newObject,
-				texts::newArray, guard);
+		this.documents = new ResponseDocuments(response, maxJsonBytes, jsonReader, texts::newObject, texts::newArray,
+				guard);
+	}
+
+	/**
+	 * @param response     the received response
+	 * @param maxJsonBytes the largest body with a JSON media type that a path of the run reads, in bytes of its text in
+	 *                     UTF-8
+	 * @param guard        the limits of the evaluation, of the thread that uses this object
+	 */
+	static ReadableResponse inARun(ReceivedResponse response, long maxJsonBytes, EvaluationGuard guard) {
+		return new ReadableResponse(response, maxJsonBytes, RunJson.BODIES, guard);
+	}
+
+	/**
+	 * @return {@code true} when a path gave no result because the body or the evaluation of the path is above a limit, so
+	 *         the answer for this path is not known; also when the JVM cannot measure the memory
+	 */
+	boolean isAboveALimit() {
+		return aboveALimit;
 	}
 
 	/** @return the body of the response as text */
@@ -165,7 +192,13 @@ final class ReadableResponse {
 		// The parse is no part of the memory of the path: the limit of 1 MB for the body bounds it, and a later path
 		// reads the same document. Only a guard that counts all parts can end the memory here, at its limit or when the
 		// JVM loses the measure. The evaluation then starts again with a guard that counts each path alone.
-		if (!(documents.of(path.source()) instanceof Document.Json(Object root)) || !guard.startPath()) {
+		Document document = documents.of(path.source());
+		if (!(document instanceof Document.Json(Object root))) {
+			aboveALimit |= document instanceof Document.AboveLimit;
+			return Examined.NO_RESULT;
+		}
+		if (!guard.startPath()) {
+			aboveALimit = true;
 			return Examined.NO_RESULT;
 		}
 		try {
@@ -186,9 +219,13 @@ final class ReadableResponse {
 		catch (PathTimeLimitException timeLimitEnded) {
 			throw timeLimitEnded;
 		}
-		catch (RuntimeException | StackOverflowError failure) {
-			// The memory limit, a failure of Jayway, or a path too deep for the stack. The exception is not kept: its
-			// message can hold a part of the path or of a value.
+		catch (PathMemoryLimitException | PathComparisonLimitException | StackOverflowError limitEnded) {
+			// The stack is memory of the thread too. A path with filters in each other can use all of it.
+			aboveALimit = true;
+			return Examined.NO_RESULT;
+		}
+		catch (RuntimeException failure) {
+			// A failure of Jayway. The exception is not kept: its message can hold a part of the path or of a value.
 			return Examined.NO_RESULT;
 		}
 		finally {
