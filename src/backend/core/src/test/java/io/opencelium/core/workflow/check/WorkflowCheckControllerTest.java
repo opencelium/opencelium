@@ -40,6 +40,7 @@ import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.store.WorkflowService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,7 +85,8 @@ class WorkflowCheckControllerTest {
 	@Test
 	void checkGivesThePositionOnlyAtTheErrorOfTheExpressionWhenAnotherNodeIsIncorrectToo() {
 		given(workflows.check(any(), any())).willAnswer(check -> Optional.of(WorkflowRules
-			.examineNew(check.getArgument(1), UnaryOperator.identity(), UnaryOperator.identity(), _ -> Map.of())
+			.examineNew(check.getArgument(1), new AdminSettings(null, 24, true, 10), UnaryOperator.identity(),
+					UnaryOperator.identity(), _ -> Map.of())
 			.toResponse()));
 		Map<String, String> nodes = new LinkedHashMap<>();
 		nodes.put("if_1", "{ \"type\": \"if\", \"condition\": \"{#webhook.body.$.limit} = 5\" }");

@@ -34,10 +34,11 @@ import io.opencelium.core.workflow.store.WorkflowService;
  * the changed workflow as a JSON text. The service reads the workflow after the body, and it examines the access and the
  * revision number of this read before the first operation, so an operation that fails never hides a change of another
  * HTTP client. The size comes before the rules, so that they examine no workflow that is larger than a body can be.</li>
- * <li>The replace of {@link WorkflowService}: the rules of a workflow with the comparison of its nodes and its order with
- * the stored ones, the size of the workflow in the database, and the conditional write. An HTTP client can hold back its
- * body, so the replace examines the access and the revision number again, before the rules and in the write, and the stored
- * sender directly before the write. The write also finds a new owner and a workflow name in use.</li>
+ * <li>The replace of {@link WorkflowService}: the rules of a workflow with the comparison of its settings, its nodes and
+ * its order with the stored ones, the size of the workflow in the database, and the conditional write. An HTTP client can
+ * hold back its body, so the replace examines the access and the revision number again, before the rules and in the
+ * write, and the stored sender directly before the write. The write also finds a new owner and a workflow name in
+ * use.</li>
  * </ol>
  * No text of a result holds a value of the body.
  */

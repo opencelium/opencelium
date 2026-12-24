@@ -6,8 +6,9 @@ import io.opencelium.execution.ocel.PatternBudget;
 import io.opencelium.execution.ocel.PreparedPattern;
 
 /**
- * The codes of the check of a workflow, each with 1 fixed message. An HTTP client compares the code and never the
- * message, so a code does not change. A message holds no value of a node, because a value can be a credential.
+ * The codes of the check of a workflow, each with 1 fixed message. For {@link #ABOVE_ADMIN_LIMIT}, the rule adds the
+ * setting key and the limit to the fixed message. An HTTP client compares the code and never the message, so a code does
+ * not change. A message holds no value of the workflow, because a value of a node can be a credential.
  */
 public enum CheckCode {
 
@@ -37,6 +38,9 @@ public enum CheckCode {
 	 */
 	INVALID_VALUE("invalid-value", "The value is not one of the values of the field, or it does not have the form of"
 			+ " the field, or the text or the key has half of a surrogate pair."),
+
+	/** A setting of the workflow is above a limit that an installation admin can change. */
+	ABOVE_ADMIN_LIMIT("above-admin-limit", "The value is above an admin limit."),
 
 	/** The alias of a node does not have the form of an alias, or it is a reserved word. */
 	INVALID_ALIAS("invalid-alias", "An alias has 1 to " + Alias.MAX_LENGTH + " characters: first a letter, and then"

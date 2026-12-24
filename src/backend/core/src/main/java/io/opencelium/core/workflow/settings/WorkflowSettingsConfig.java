@@ -9,6 +9,7 @@ import io.opencelium.core.settings.SettingDefinition;
 import io.opencelium.core.settings.SettingOwner;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.settings.SettingType;
+import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.ZoneName;
 
 /**
@@ -22,15 +23,6 @@ class WorkflowSettingsConfig {
 
 	/** The setting key of the time zone of the tenant. */
 	static final String TIME_ZONE = "workflows.time-zone";
-
-	/** The setting key of the longest run time of each workflow in hours. */
-	static final String MAX_DURATION_HOURS = "runs.max-duration-hours";
-
-	/** The setting key of the permission for a full log. */
-	static final String FULL_LOG_PERMITTED = "runs.full-log-permitted";
-
-	/** The setting key of the largest number of full logs of 1 workflow, for each result of a run. */
-	static final String MAX_FULL_LOGS = "runs.max-full-logs";
 
 	/** Longer than each zone name. The rule of the setting refuses each other text. */
 	private static final int TIME_ZONE_MAX_LENGTH = 255;
@@ -49,17 +41,17 @@ class WorkflowSettingsConfig {
 	/** An installation admin can set each limit as high as the number type of a setting permits. */
 	@Bean
 	SettingDefinition runMaxDurationSetting() {
-		return new SettingDefinition(MAX_DURATION_HOURS, SettingType.INTEGER, 24, 1, Integer.MAX_VALUE);
+		return new SettingDefinition(AdminSettings.MAX_DURATION_HOURS, SettingType.INTEGER, 24, 1, Integer.MAX_VALUE);
 	}
 
 	@Bean
 	SettingDefinition runFullLogPermittedSetting() {
-		return new SettingDefinition(FULL_LOG_PERMITTED, SettingType.BOOLEAN, true, 0, 0);
+		return new SettingDefinition(AdminSettings.FULL_LOG_PERMITTED, SettingType.BOOLEAN, true, 0, 0);
 	}
 
 	@Bean
 	SettingDefinition runMaxFullLogsSetting() {
-		return new SettingDefinition(MAX_FULL_LOGS, SettingType.INTEGER, 10, 1, Integer.MAX_VALUE);
+		return new SettingDefinition(AdminSettings.MAX_FULL_LOGS, SettingType.INTEGER, 10, 1, Integer.MAX_VALUE);
 	}
 
 	/** Reads the time zone of the host at the start of core. */

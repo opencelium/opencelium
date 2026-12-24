@@ -92,9 +92,10 @@ class WorkflowController {
 					+ " workflow limit, because the limit cannot have its workflow key yet. A placeholder in an expression"
 					+ " names a public item of the connector of its node. Core keeps the nodes and their order as the body"
 					+ " gives them, and it compares nothing else of a node with an invoker. The settings are optional, and"
-					+ " core adds no default value to them. The field appliedSettings of the response gives the settings"
-					+ " that the next run uses. A workflow with an error keeps nothing. A sender that was deleted after"
-					+ " its login gets the answer to a request without a valid token.",
+					+ " core adds no default value to them. A setting above an admin limit is an error. The field"
+					+ " appliedSettings of the response gives the settings that the next run uses. A workflow with an error"
+					+ " keeps nothing. A sender that was deleted after its login gets the answer to a request without a"
+					+ " valid token.",
 			requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
 					description = "The workflow, at most " + WorkflowBody.MAX_BYTES + " bytes.",
 					content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -146,7 +147,8 @@ class WorkflowController {
 					+ " gives the warnings of the workflow at the time of the read, also a warning for each node with a"
 					+ " connector or a global variable on which the OpenCelium user does not have the access level execute,"
 					+ " or with a global variable whose workflow limit does not have the workflow, and for each expression"
-					+ " with a placeholder that names no public item of the connector any more. The header ETag is the"
+					+ " with a placeholder that names no public item of the connector any more. A setting above an admin"
+					+ " limit also gives a warning, because an installation admin can lower the limit. The header ETag is the"
 					+ " revision number of the workflow, for example \"1\".")
 	@ApiResponse(responseCode = "200", description = "The read form of the workflow. The header ETag is its revision"
 			+ " number.",

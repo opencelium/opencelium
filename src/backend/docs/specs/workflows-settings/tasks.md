@@ -14,11 +14,4 @@ No setting has an effect on a run in this feature, because core cannot start a r
 - **Criteria:** WFS-07, WFS-08, WFS-09. **Status:** done
 
 ## Task 3: feat(core): refuse a workflow setting above an admin limit
-- **Criteria:** WFS-03, WFS-04, WFS-05
-- **Read:** plan: Interfaces and contracts (the rules of the fields), Risks; architecture: 3.4, decisions 19, 62; the workflows spec (the errors and the warnings)
-- **Function:** Core refuses a new choice above an admin limit, and the message gives the limit. After an admin lowers a limit, a stored choice gives a warning.
-- **Tests:** AdminLimitRulesTest (unit, `workflow.rules`); AdminLimitIntegrationTest (full application, `workflow.store`); WorkflowCheckIntegrationTest (full application, `workflow.check`)
-- **Hand test:** 1. Save a longest run time of 25 hours in seconds; expect 400 and the limit in the message. 2. Save 7200 seconds, then set the limit to 1 hour; expect a warning in the read. 3. Change only the workflow name; expect 200 and the warning. 4. Forbid the full log, then turn it on in the workflow; expect 400.
-- **Size:** approximately 150 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** WFS-03, WFS-04, WFS-05. **Status:** done
