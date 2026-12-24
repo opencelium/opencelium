@@ -46,6 +46,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * Another incorrect list or function gives a syntax error at the first incorrect character, or at the length of the text
  * for a missing end. Lists, functions and parentheses count together for the limit of 50 in each other. For the first one
  * above the limit, the position of the error is its start.
+ * <p>
+ * Each list in the tree has the index of its opening bracket, and each function has the index of its name, so that an
+ * error of a calculation can name the place.
  */
 class ExpressionFunctionTest {
 
@@ -92,26 +95,27 @@ class ExpressionFunctionTest {
 	@Test
 	void readGivesTheArgumentsInTheOrderOfTheTextWhenTheyAreExpressions() {
 		assertAll(
-				() -> assertTree(call(ExpressionFunction.REPLACE, A, B, new OrElse(List.of(FixedWord.NULL, A))),
+				() -> assertTree(call(0, ExpressionFunction.REPLACE, A, B, new OrElse(List.of(FixedWord.NULL, A))),
 						"replace('a', 'b', null orElse 'a')"),
 				() -> assertTree(
-						call(ExpressionFunction.CONCAT, call(ExpressionFunction.LOWER, A), new Placeholder(19, 24), B),
+						call(0, ExpressionFunction.CONCAT, call(7, ExpressionFunction.LOWER, A),
+								new Placeholder(19, 24), B),
 						"concat(lower('a'), {url}, 'b')"),
-				() -> assertTree(call(ExpressionFunction.TEXT, comparison(ComparisonOperator.EQUAL, A, B)),
+				() -> assertTree(call(0, ExpressionFunction.TEXT, comparison(9, ComparisonOperator.EQUAL, A, B)),
 						"text('a' == 'b')"),
-				() -> assertTree(call(ExpressionFunction.LENGTH, list(A, B)), "length(['a', 'b'])"));
+				() -> assertTree(call(0, ExpressionFunction.LENGTH, list(7, A, B)), "length(['a', 'b'])"));
 	}
 
 	@Test
 	void readGivesTheElementsInTheOrderOfTheTextWhenTheExpressionIsAList() {
-		assertAll(() -> assertTree(list(), "[]"), () -> assertTree(list(A), "['a']"),
-				() -> assertTree(list(A, B), "['a', 'b']"),
-				() -> assertTree(list(number("1"), FixedWord.TRUE, FixedWord.NULL, new Placeholder(16, 21)),
+		assertAll(() -> assertTree(list(0), "[]"), () -> assertTree(list(0, A), "['a']"),
+				() -> assertTree(list(0, A, B), "['a', 'b']"),
+				() -> assertTree(list(0, number("1"), FixedWord.TRUE, FixedWord.NULL, new Placeholder(16, 21)),
 						"[1, true, null, {url}]"),
-				() -> assertTree(list(list(A), list(), list(list(B))), "[['a'], [], [['b']]]"),
+				() -> assertTree(list(0, list(1, A), list(8), list(12, list(13, B))), "[['a'], [], [['b']]]"),
 				() -> assertTree(
-						list(comparison(ComparisonOperator.EQUAL, A, B), new OrElse(List.of(FixedWord.NULL, A)),
-								call(ExpressionFunction.LOWER, B)),
+						list(0, comparison(5, ComparisonOperator.EQUAL, A, B), new OrElse(List.of(FixedWord.NULL, A)),
+								call(30, ExpressionFunction.LOWER, B)),
 						"['a' == 'b', null orElse 'a', lower('b')]"));
 	}
 
@@ -119,31 +123,34 @@ class ExpressionFunctionTest {
 	void readGivesTheOperatorItsValuesWhenAValueIsAListOrAFunction() {
 		assertAll(
 				() -> assertTree(
-						comparison(ComparisonOperator.IN, call(ExpressionFunction.LOWER, new TextValue("A")), list(A, B)),
+						comparison(11, ComparisonOperator.IN, call(0, ExpressionFunction.LOWER, new TextValue("A")),
+								list(14, A, B)),
 						"lower('A') in ['a', 'b']"),
-				() -> assertTree(new Not(comparison(ComparisonOperator.IN, A, list(B))), "'a' !in ['b']"),
-				() -> assertTree(new Empty(list()), "[] empty"),
-				() -> assertTree(new OrElse(List.of(call(ExpressionFunction.FIRST, list(A)), B)),
+				() -> assertTree(new Not(4, comparison(4, ComparisonOperator.IN, A, list(8, B))), "'a' !in ['b']"),
+				() -> assertTree(new Empty(3, list(0)), "[] empty"),
+				() -> assertTree(new OrElse(List.of(call(0, ExpressionFunction.FIRST, list(6, A)), B)),
 						"first(['a']) orElse 'b'"),
-				() -> assertTree(new Not(call(ExpressionFunction.BOOLEAN, A)), "!boolean('a')"));
+				() -> assertTree(new Not(0, call(1, ExpressionFunction.BOOLEAN, A)), "!boolean('a')"));
 	}
 
 	@Test
-	void readGivesTheSameTreeWhenOnlyTheWhiteSpaceInAListOrAFunctionIsDifferent() {
-		Expression aInTheList = comparison(ComparisonOperator.IN, A, list(A, B));
-		Expression lowerA = call(ExpressionFunction.LOWER, A);
-
-		assertAll(() -> assertTree(aInTheList, "'a' in ['a', 'b']"), () -> assertTree(aInTheList, "'a'in['a','b']"),
-				() -> assertTree(aInTheList, "'a' in [\t'a'\r\n,\n'b' ]"), () -> assertTree(list(), "[ \n ]"),
-				() -> assertTree(lowerA, "lower( \t'a'\r\n)"),
-				() -> assertTree(call(ExpressionFunction.CONCAT, A, B), "concat('a','b')"),
-				() -> assertTree(comparison(ComparisonOperator.EQUAL, lowerA, lowerA), "lower('a')==lower('a')"));
+	void readGivesTheSamePartsWithOtherStartsWhenOnlyTheWhiteSpaceInAListOrAFunctionIsDifferent() {
+		assertAll(() -> assertTree(aInTheList(4, 7), "'a' in ['a', 'b']"),
+				() -> assertTree(aInTheList(3, 5), "'a'in['a','b']"),
+				() -> assertTree(aInTheList(4, 7), "'a' in [\t'a'\r\n,\n'b' ]"),
+				() -> assertTree(list(0), "[ \n ]"),
+				() -> assertTree(call(0, ExpressionFunction.LOWER, A), "lower( \t'a'\r\n)"),
+				() -> assertTree(call(0, ExpressionFunction.CONCAT, A, B), "concat('a','b')"),
+				() -> assertTree(
+						comparison(10, ComparisonOperator.EQUAL, call(0, ExpressionFunction.LOWER, A),
+								call(12, ExpressionFunction.LOWER, A)),
+						"lower('a')==lower('a')"));
 	}
 
 	/** White space can be between the name and the parenthesis. Without a parenthesis, a word is not a function. */
 	@Test
 	void readGivesTheFunctionOnlyWhenAParenthesisIsAfterItsName() {
-		Expression lowerA = call(ExpressionFunction.LOWER, A);
+		Expression lowerA = call(0, ExpressionFunction.LOWER, A);
 
 		assertAll(() -> assertTree(lowerA, "lower ('a')"), () -> assertTree(lowerA, "lower\t\r\n('a')"),
 				() -> assertEquals(new Incorrect(ExpressionError.FUNCTION, 7),
@@ -269,8 +276,8 @@ class ExpressionFunctionTest {
 	@Test
 	void aListAndAFunctionKeepTheirValuesWhenTheListOfTheCallerChanges() {
 		List<Expression> values = new ArrayList<>(List.of(A));
-		ListValue list = new ListValue(values);
-		FunctionCall call = new FunctionCall(ExpressionFunction.LOWER, values);
+		ListValue list = new ListValue(0, values);
+		FunctionCall call = new FunctionCall(0, ExpressionFunction.LOWER, values);
 
 		values.add(B);
 
@@ -307,16 +314,23 @@ class ExpressionFunctionTest {
 		return assertInstanceOf(Correct.class, ExpressionReader.read(text)).tree();
 	}
 
-	private static Expression list(Expression... elements) {
-		return new ListValue(List.of(elements));
+	/** @param start the index of the opening bracket */
+	private static Expression list(int start, Expression... elements) {
+		return new ListValue(start, List.of(elements));
 	}
 
-	private static Expression call(ExpressionFunction function, Expression... arguments) {
-		return new FunctionCall(function, List.of(arguments));
+	/** @param start the index of the name of the function */
+	private static Expression call(int start, ExpressionFunction function, Expression... arguments) {
+		return new FunctionCall(start, function, List.of(arguments));
 	}
 
-	private static Expression comparison(ComparisonOperator operator, Expression left, Expression right) {
-		return new Comparison(operator, left, right);
+	/** @param start the index of the operator */
+	private static Expression comparison(int start, ComparisonOperator operator, Expression left, Expression right) {
+		return new Comparison(start, operator, left, right);
+	}
+
+	private static Expression aInTheList(int start, int startOfTheList) {
+		return comparison(start, ComparisonOperator.IN, A, list(startOfTheList, A, B));
 	}
 
 	private static Expression number(String digits) {

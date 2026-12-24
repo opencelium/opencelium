@@ -33,16 +33,16 @@ public sealed interface Expression {
 	private List<Expression> partsInside() {
 		return switch (this) {
 			case Reference _, Placeholder _, TextValue _, NumberValue _, FixedWord _ -> List.of();
-			case ListValue(List<Expression> elements) -> elements;
-			case FunctionCall(_, List<Expression> arguments) -> arguments;
+			case ListValue(_, List<Expression> elements) -> elements;
+			case FunctionCall(_, _, List<Expression> arguments) -> arguments;
 			case OrElse(List<Expression> values) -> values;
-			case Not(Expression value) -> List.of(value);
-			case Comparison(_, Expression left, Expression right) -> List.of(left, right);
-			case Matches(Expression value, _) -> List.of(value);
-			case Exists(Expression value) -> List.of(value);
-			case Empty(Expression value) -> List.of(value);
-			case And(List<Expression> conditions) -> conditions;
-			case Or(List<Expression> conditions) -> conditions;
+			case Not(_, Expression value) -> List.of(value);
+			case Comparison(_, _, Expression left, Expression right) -> List.of(left, right);
+			case Matches(_, Expression value, _) -> List.of(value);
+			case Exists(_, Expression value) -> List.of(value);
+			case Empty(_, Expression value) -> List.of(value);
+			case And(_, List<Expression> conditions) -> conditions;
+			case Or(_, List<Expression> conditions) -> conditions;
 		};
 	}
 
@@ -105,12 +105,18 @@ public sealed interface Expression {
 	/**
 	 * A list.
 	 *
+	 * @param start    the index of its opening bracket
 	 * @param elements the elements in the order of the text; empty for a list without an element
 	 */
-	record ListValue(List<Expression> elements) implements Expression {
+	record ListValue(int start, List<Expression> elements) implements Expression {
 
 		public ListValue {
 			elements = List.copyOf(elements);
+		}
+
+		/** Without the start, which {@link ExpressionReader} does not give yet. */
+		ListValue(List<Expression> elements) {
+			this(-1, elements);
 		}
 
 	}
@@ -118,13 +124,19 @@ public sealed interface Expression {
 	/**
 	 * A function with its arguments.
 	 *
+	 * @param start     the index of the first character of its name
 	 * @param function  the function
 	 * @param arguments the arguments in the order of the text
 	 */
-	record FunctionCall(ExpressionFunction function, List<Expression> arguments) implements Expression {
+	record FunctionCall(int start, ExpressionFunction function, List<Expression> arguments) implements Expression {
 
 		public FunctionCall {
 			arguments = List.copyOf(arguments);
+		}
+
+		/** Without the start, which {@link ExpressionReader} does not give yet. */
+		FunctionCall(ExpressionFunction function, List<Expression> arguments) {
+			this(-1, function, arguments);
 		}
 
 	}
@@ -146,60 +158,97 @@ public sealed interface Expression {
 	 * The opposite: {@code !} before a value, and {@code !} directly before the word of an operator, for example
 	 * {@code !in}.
 	 *
+	 * @param start the index of the {@code !}
 	 * @param value the value, or the part with the operator
 	 */
-	record Not(Expression value) implements Expression {
+	record Not(int start, Expression value) implements Expression {
+
+		/** Without the start, which {@link ExpressionReader} does not give yet. */
+		Not(Expression value) {
+			this(-1, value);
+		}
 
 	}
 
 	/**
 	 * An operator between 2 values.
 	 *
+	 * @param start    the index of the first character of the operator, which is the {@code !} for the opposite
 	 * @param operator the operator
 	 * @param left     the value before it
 	 * @param right    the value after it
 	 */
-	record Comparison(ComparisonOperator operator, Expression left, Expression right) implements Expression {
+	record Comparison(int start, ComparisonOperator operator, Expression left,
+			Expression right) implements Expression {
+
+		/** Without the start, which {@link ExpressionReader} does not give yet. */
+		Comparison(ComparisonOperator operator, Expression left, Expression right) {
+			this(-1, operator, left, right);
+		}
 
 	}
 
 	/**
 	 * The operator {@code matches}: the full text agrees with the pattern after the operator.
 	 *
+	 * @param start   the index of the first character of the operator, which is the {@code !} for the opposite
 	 * @param value   the value before it
 	 * @param pattern the pattern after it
 	 */
-	record Matches(Expression value, PreparedPattern pattern) implements Expression {
+	record Matches(int start, Expression value, PreparedPattern pattern) implements Expression {
+
+		/** Without the start, which {@link ExpressionReader} does not give yet. */
+		Matches(Expression value, PreparedPattern pattern) {
+			this(-1, value, pattern);
+		}
 
 	}
 
 	/**
 	 * The operator {@code exists}.
 	 *
+	 * @param start the index of the first character of the operator, which is the {@code !} for the opposite
 	 * @param value the value before it
 	 */
-	record Exists(Expression value) implements Expression {
+	record Exists(int start, Expression value) implements Expression {
+
+		/** Without the start, which {@link ExpressionReader} does not give yet. */
+		Exists(Expression value) {
+			this(-1, value);
+		}
 
 	}
 
 	/**
 	 * The operator {@code empty}.
 	 *
+	 * @param start the index of the first character of the operator, which is the {@code !} for the opposite
 	 * @param value the value before it
 	 */
-	record Empty(Expression value) implements Expression {
+	record Empty(int start, Expression value) implements Expression {
+
+		/** Without the start, which {@link ExpressionReader} does not give yet. */
+		Empty(Expression value) {
+			this(-1, value);
+		}
 
 	}
 
 	/**
 	 * The operator {@code &&}.
 	 *
+	 * @param starts     the index of the first character of each operator between 2 conditions, in the order of the text
 	 * @param conditions 2 conditions or more, in the order of the text
 	 */
-	record And(List<Expression> conditions) implements Expression {
+	record And(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public And {
 			conditions = List.copyOf(conditions);
+		}
+
+		/** Without the starts, which {@link ExpressionReader} does not give yet. */
+		And(List<Expression> conditions) {
+			this(List.of(), conditions);
 		}
 
 	}
@@ -207,12 +256,18 @@ public sealed interface Expression {
 	/**
 	 * The operator {@code ||}.
 	 *
+	 * @param starts     the index of the first character of each operator between 2 conditions, in the order of the text
 	 * @param conditions 2 conditions or more, in the order of the text
 	 */
-	record Or(List<Expression> conditions) implements Expression {
+	record Or(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public Or {
 			conditions = List.copyOf(conditions);
+		}
+
+		/** Without the starts, which {@link ExpressionReader} does not give yet. */
+		Or(List<Expression> conditions) {
+			this(List.of(), conditions);
 		}
 
 	}

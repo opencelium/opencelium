@@ -25,7 +25,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Hand test:** 1. Run the example test with `{#getUser_1.rs.body.$.email} orElse 'none'`; expect `none`. 2. Calculate the condition `false && {#getUser_1.rs.body.$.email}`; expect `false` and no question. 3. Calculate the condition `'open'`; expect `wrong-result`. 4. Calculate `{#getUser_1.rs.body.$.email} && true`; expect `missing-value`, the position 0 and `no-place`. 5. Calculate `{#global.token} exists`; expect `secret-not-permitted`. For `lower('A')`, expect a refusal that names `lower`.
 - **Size:** approximately 480 lines. It is above the target, because the first operators need the positions, the result and the errors.
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(execution): compare the values of an expression
 - **Criteria:** WEC-02 (`==` and `!=`), WEC-03 (these operators and `<`, `<=`, `>`, `>=`), WEC-06 (these operators), WEC-08 (the digits of a number), WEC-09 (these operators)

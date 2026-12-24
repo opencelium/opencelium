@@ -1,6 +1,7 @@
 package io.opencelium.execution.ocel;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -53,6 +54,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <p>
  * A text with another form gives a syntax error. Its position is the index of the first incorrect character, from 0, or
  * the length of the text for a missing end. A character is 1 UTF-16 unit, as in a JavaScript text.
+ * <p>
+ * Each operator in the tree has its start, the index of its first character, so that an error of a calculation can name
+ * the place. The {@code !} directly before a word is a part of that operator. A part with several {@code &&} or
+ * {@code ||} has the start of each of them. {@code orElse} has no start, because it causes no error itself.
  */
 class ExpressionReaderTest {
 
@@ -91,12 +96,12 @@ class ExpressionReaderTest {
 	@Test
 	void readGivesThePlaceOfEachReferenceAndPlaceholderWhenTheyAreInAnExpression() {
 		assertAll(
-				() -> assertTree(comparison(ComparisonOperator.EQUAL, new TextValue("\uD83D\uDE00"),
+				() -> assertTree(comparison(5, ComparisonOperator.EQUAL, new TextValue("\uD83D\uDE00"),
 						new Placeholder(8, 13)), "'\uD83D\uDE00' == {url}"),
-				() -> assertTree(comparison(ComparisonOperator.EQUAL, new Reference(0, 26), new Placeholder(30, 35)),
-						"{#createCI_1.rs.body.$.id} == {url}"),
-				() -> assertTree(comparison(ComparisonOperator.EQUAL, new Reference(0, 22), new Reference(26, 41)),
-						"{#webhook.body.$.it's} == {#global.limit}"));
+				() -> assertTree(comparison(27, ComparisonOperator.EQUAL, new Reference(0, 26),
+						new Placeholder(30, 35)), "{#createCI_1.rs.body.$.id} == {url}"),
+				() -> assertTree(comparison(23, ComparisonOperator.EQUAL, new Reference(0, 22),
+						new Reference(26, 41)), "{#webhook.body.$.it's} == {#global.limit}"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -129,14 +134,14 @@ class ExpressionReaderTest {
 	@CsvSource({ "==, EQUAL", "!=, NOT_EQUAL", "<, LESS", "<=, LESS_OR_EQUAL", ">, GREATER", ">=, GREATER_OR_EQUAL",
 			"contains, CONTAINS", "startsWith, STARTS_WITH", "endsWith, ENDS_WITH", "like, LIKE", "in, IN" })
 	void readGivesTheComparisonWhenAnOperatorIsBetween2Values(String text, ComparisonOperator operator) {
-		assertEquals(new Correct(comparison(operator, A, B)), ExpressionReader.read("'a' " + text + " 'b'"));
+		assertEquals(new Correct(comparison(4, operator, A, B)), ExpressionReader.read("'a' " + text + " 'b'"));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource({ "!contains, CONTAINS", "!startsWith, STARTS_WITH", "!endsWith, ENDS_WITH", "!like, LIKE", "!in, IN" })
 	void readGivesTheOppositeWhenAnExclamationMarkIsDirectlyBeforeTheWordOfAComparison(String text,
 			ComparisonOperator operator) {
-		assertEquals(new Correct(new Not(comparison(operator, A, B))),
+		assertEquals(new Correct(new Not(4, comparison(4, operator, A, B))),
 				ExpressionReader.read("'a' " + text + " 'b'"));
 	}
 
@@ -144,20 +149,20 @@ class ExpressionReaderTest {
 	void readGivesTheOperatorOfOneValueWhenExistsOrEmptyIsAfterAValue() {
 		Expression reference = new Reference(0, 15);
 
-		assertAll(() -> assertTree(new Exists(reference), "{#global.limit} exists"),
-				() -> assertTree(new Empty(reference), "{#global.limit} empty"),
-				() -> assertTree(new Not(new Exists(reference)), "{#global.limit} !exists"),
-				() -> assertTree(new Not(new Empty(reference)), "{#global.limit} !empty"));
+		assertAll(() -> assertTree(new Exists(16, reference), "{#global.limit} exists"),
+				() -> assertTree(new Empty(16, reference), "{#global.limit} empty"),
+				() -> assertTree(new Not(16, new Exists(16, reference)), "{#global.limit} !exists"),
+				() -> assertTree(new Not(16, new Empty(16, reference)), "{#global.limit} !empty"));
 	}
 
 	@Test
 	void readGivesTheOppositeWhenAnExclamationMarkIsBeforeAValue() {
-		assertAll(() -> assertTree(new Not(FixedWord.TRUE), "!true"),
-				() -> assertTree(new Not(FixedWord.TRUE), "! true"),
-				() -> assertTree(new Not(new Placeholder(1, 6)), "!{url}"),
-				() -> assertTree(new Not(comparison(ComparisonOperator.EQUAL, FixedWord.TRUE, FixedWord.FALSE)),
+		assertAll(() -> assertTree(new Not(0, FixedWord.TRUE), "!true"),
+				() -> assertTree(new Not(0, FixedWord.TRUE), "! true"),
+				() -> assertTree(new Not(0, new Placeholder(1, 6)), "!{url}"),
+				() -> assertTree(new Not(0, comparison(7, ComparisonOperator.EQUAL, FixedWord.TRUE, FixedWord.FALSE)),
 						"!(true == false)"),
-				() -> assertTree(new Not(new Not(FixedWord.TRUE)), "!(!true)"));
+				() -> assertTree(new Not(0, new Not(2, FixedWord.TRUE)), "!(!true)"));
 	}
 
 	/**
@@ -175,34 +180,39 @@ class ExpressionReaderTest {
 		Expression yes = FixedWord.TRUE;
 		Expression no = FixedWord.FALSE;
 		Expression nothing = FixedWord.NULL;
-		Expression aIsB = comparison(ComparisonOperator.EQUAL, A, B);
 		return Stream.of(
 				// 1 and 2
 				arguments("'a' == null orElse 'b'",
-						comparison(ComparisonOperator.EQUAL, A, new OrElse(List.of(nothing, B)))),
+						comparison(4, ComparisonOperator.EQUAL, A, new OrElse(List.of(nothing, B)))),
 				arguments("null orElse 'a' == 'b'",
-						comparison(ComparisonOperator.EQUAL, new OrElse(List.of(nothing, A)), B)),
-				arguments("null orElse 'a' exists", new Exists(new OrElse(List.of(nothing, A)))),
-				arguments("null orElse 'a' !empty", new Not(new Empty(new OrElse(List.of(nothing, A))))),
-				arguments("!null orElse true", new Not(new OrElse(List.of(nothing, yes)))),
+						comparison(16, ComparisonOperator.EQUAL, new OrElse(List.of(nothing, A)), B)),
+				arguments("null orElse 'a' exists", new Exists(16, new OrElse(List.of(nothing, A)))),
+				arguments("null orElse 'a' !empty", new Not(16, new Empty(16, new OrElse(List.of(nothing, A))))),
+				arguments("!null orElse true", new Not(0, new OrElse(List.of(nothing, yes)))),
 				// 1 and 3
-				arguments("true && null orElse false", new And(List.of(yes, new OrElse(List.of(nothing, no))))),
-				arguments("null orElse false && true", new And(List.of(new OrElse(List.of(nothing, no)), yes))),
+				arguments("true && null orElse false",
+						new And(List.of(5), List.of(yes, new OrElse(List.of(nothing, no))))),
+				arguments("null orElse false && true",
+						new And(List.of(18), List.of(new OrElse(List.of(nothing, no)), yes))),
 				// 1 and 4
-				arguments("true || null orElse false", new Or(List.of(yes, new OrElse(List.of(nothing, no))))),
-				arguments("null orElse false || true", new Or(List.of(new OrElse(List.of(nothing, no)), yes))),
+				arguments("true || null orElse false",
+						new Or(List.of(5), List.of(yes, new OrElse(List.of(nothing, no))))),
+				arguments("null orElse false || true",
+						new Or(List.of(18), List.of(new OrElse(List.of(nothing, no)), yes))),
 				// 2 and 3
-				arguments("true && 'a' == 'b'", new And(List.of(yes, aIsB))),
-				arguments("'a' == 'b' && true", new And(List.of(aIsB, yes))),
-				arguments("!true && 'a' exists", new And(List.of(new Not(yes), new Exists(A)))),
-				arguments("true && !false", new And(List.of(yes, new Not(no)))),
+				arguments("true && 'a' == 'b'", new And(List.of(5), List.of(yes, aIsB(12)))),
+				arguments("'a' == 'b' && true", new And(List.of(11), List.of(aIsB(4), yes))),
+				arguments("!true && 'a' exists", new And(List.of(6), List.of(new Not(0, yes), new Exists(13, A)))),
+				arguments("true && !false", new And(List.of(5), List.of(yes, new Not(8, no)))),
 				// 2 and 4
-				arguments("true || 'a' == 'b'", new Or(List.of(yes, aIsB))),
-				arguments("'a' == 'b' || true", new Or(List.of(aIsB, yes))),
-				arguments("!true || 'a' empty", new Or(List.of(new Not(yes), new Empty(A)))),
+				arguments("true || 'a' == 'b'", new Or(List.of(5), List.of(yes, aIsB(12)))),
+				arguments("'a' == 'b' || true", new Or(List.of(11), List.of(aIsB(4), yes))),
+				arguments("!true || 'a' empty", new Or(List.of(6), List.of(new Not(0, yes), new Empty(13, A)))),
 				// 3 and 4
-				arguments("true || false && null", new Or(List.of(yes, new And(List.of(no, nothing))))),
-				arguments("true && false || null", new Or(List.of(new And(List.of(yes, no)), nothing))));
+				arguments("true || false && null",
+						new Or(List.of(5), List.of(yes, new And(List.of(14), List.of(no, nothing))))),
+				arguments("true && false || null",
+						new Or(List.of(14), List.of(new And(List.of(5), List.of(yes, no)), nothing))));
 	}
 
 	@Test
@@ -211,15 +221,14 @@ class ExpressionReaderTest {
 		Expression no = FixedWord.FALSE;
 		Expression nothing = FixedWord.NULL;
 
-		assertAll(
-				() -> assertTree(new OrElse(List.of(comparison(ComparisonOperator.EQUAL, A, B), yes)),
-						"('a' == 'b') orElse true"),
-				() -> assertTree(new And(List.of(new Or(List.of(yes, no)), nothing)), "(true || false) && null"),
-				() -> assertTree(new And(List.of(yes, new Or(List.of(no, nothing)))), "true && (false || null)"),
-				() -> assertTree(comparison(ComparisonOperator.EQUAL, comparison(ComparisonOperator.EQUAL, A, B), no),
-						"('a' == 'b') == false"),
-				() -> assertTree(comparison(ComparisonOperator.EQUAL, new Not(yes), no), "(!true) == false"),
-				() -> assertTree(new OrElse(List.of(nothing, new Not(yes))), "null orElse (!true)"),
+		assertAll(() -> assertTree(new OrElse(List.of(aIsB(5), yes)), "('a' == 'b') orElse true"),
+				() -> assertTree(new And(List.of(16), List.of(new Or(List.of(6), List.of(yes, no)), nothing)),
+						"(true || false) && null"),
+				() -> assertTree(new And(List.of(5), List.of(yes, new Or(List.of(15), List.of(no, nothing)))),
+						"true && (false || null)"),
+				() -> assertTree(comparison(13, ComparisonOperator.EQUAL, aIsB(5), no), "('a' == 'b') == false"),
+				() -> assertTree(comparison(8, ComparisonOperator.EQUAL, new Not(1, yes), no), "(!true) == false"),
+				() -> assertTree(new OrElse(List.of(nothing, new Not(13, yes))), "null orElse (!true)"),
 				() -> assertTree(yes, "((true))"));
 	}
 
@@ -230,36 +239,47 @@ class ExpressionReaderTest {
 		Expression nothing = FixedWord.NULL;
 
 		assertAll(() -> assertTree(new OrElse(List.of(nothing, A, B)), "null orElse 'a' orElse 'b'"),
-				() -> assertTree(new And(List.of(yes, no, nothing)), "true && false && null"),
-				() -> assertTree(new Or(List.of(yes, no, nothing)), "true || false || null"));
+				() -> assertTree(new And(List.of(5, 14), List.of(yes, no, nothing)), "true && false && null"),
+				() -> assertTree(new Or(List.of(5, 14), List.of(yes, no, nothing)), "true || false || null"));
 	}
 
 	@Test
 	void readGivesTheTreeWhenAnExpressionHasReferencesAndOperatorsOf3Levels() {
+		Expression isOpen = comparison(23, ComparisonOperator.EQUAL, new Reference(0, 22), new TextValue("open"));
+		Expression hasTag = comparison(58, ComparisonOperator.CONTAINS, new Reference(36, 57), new TextValue("vip"));
+
 		assertTree(
-				new Or(List.of(
-						new And(List.of(
-								comparison(ComparisonOperator.EQUAL, new Reference(0, 22), new TextValue("open")),
-								new Not(comparison(ComparisonOperator.CONTAINS, new Reference(36, 57),
-										new TextValue("vip"))))),
-						new Exists(new Reference(77, 100)))),
+				new Or(List.of(74),
+						List.of(new And(List.of(33), List.of(isOpen, new Not(58, hasTag))),
+								new Exists(101, new Reference(77, 100)))),
 				"{#loop_1.item.$.state} == 'open' && {#loop_1.item.$.tags} !contains 'vip'"
 						+ " || {#loop_1.item.$.owner?} exists");
 	}
 
 	@Test
-	void readGivesTheSameTreeWhenOnlyTheWhiteSpaceIsDifferent() {
-		Expression oneIsMinusOne = comparison(ComparisonOperator.EQUAL, number("1"), number("-1"));
-		Expression aInB = comparison(ComparisonOperator.IN, A, B);
-
-		assertAll(() -> assertTree(oneIsMinusOne, "1 == -1"), () -> assertTree(oneIsMinusOne, "1==-1"),
-				() -> assertTree(oneIsMinusOne, " \t\r\n1\t\t==\r\n-1 \t\r\n"),
-				() -> assertTree(oneIsMinusOne, "( 1==-1 )"), () -> assertTree(aInB, "'a'in'b'"),
-				() -> assertTree(aInB, "('a')in('b')"), () -> assertTree(aInB, "'a'\nin\n'b'"),
-				() -> assertTree(new Exists(new Placeholder(0, 5)), "{url}exists"),
-				() -> assertTree(new Not(new Empty(new Placeholder(0, 5))), "{url}!empty"),
-				() -> assertTree(new Or(List.of(new And(List.of(FixedWord.TRUE, FixedWord.FALSE)), FixedWord.NULL)),
+	void readGivesTheSamePartsWithOtherStartsWhenOnlyTheWhiteSpaceIsDifferent() {
+		assertAll(() -> assertTree(oneIsMinusOne(2), "1 == -1"), () -> assertTree(oneIsMinusOne(1), "1==-1"),
+				() -> assertTree(oneIsMinusOne(7), " \t\r\n1\t\t==\r\n-1 \t\r\n"),
+				() -> assertTree(oneIsMinusOne(3), "( 1==-1 )"), () -> assertTree(aInB(3), "'a'in'b'"),
+				() -> assertTree(aInB(5), "('a')in('b')"), () -> assertTree(aInB(4), "'a'\nin\n'b'"),
+				() -> assertTree(new Exists(5, new Placeholder(0, 5)), "{url}exists"),
+				() -> assertTree(new Not(5, new Empty(5, new Placeholder(0, 5))), "{url}!empty"),
+				() -> assertTree(
+						new Or(List.of(11),
+								List.of(new And(List.of(4), List.of(FixedWord.TRUE, FixedWord.FALSE)), FixedWord.NULL)),
 						"true&&false||null"));
+	}
+
+	/** A tree does not change after the read, so more than 1 thread can use it. */
+	@Test
+	void anAndAndAnOrKeepTheirStartsWhenTheListOfTheCallerChanges() {
+		List<Integer> starts = new ArrayList<>(List.of(5));
+		And and = new And(starts, List.of(FixedWord.TRUE, FixedWord.FALSE));
+		Or or = new Or(starts, List.of(FixedWord.TRUE, FixedWord.FALSE));
+
+		starts.add(14);
+
+		assertAll(() -> assertEquals(List.of(5), and.starts()), () -> assertEquals(List.of(5), or.starts()));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -376,12 +396,22 @@ class ExpressionReaderTest {
 		assertEquals(new Correct(tree), ExpressionReader.read(text));
 	}
 
-	private static Expression comparison(ComparisonOperator operator, Expression left, Expression right) {
-		return new Comparison(operator, left, right);
+	/** @param start the index of the operator */
+	private static Expression comparison(int start, ComparisonOperator operator, Expression left, Expression right) {
+		return new Comparison(start, operator, left, right);
 	}
 
-	private static Expression number(String digits) {
-		return new NumberValue(new BigDecimal(digits));
+	private static Expression aIsB(int start) {
+		return comparison(start, ComparisonOperator.EQUAL, A, B);
+	}
+
+	private static Expression aInB(int start) {
+		return comparison(start, ComparisonOperator.IN, A, B);
+	}
+
+	private static Expression oneIsMinusOne(int start) {
+		return comparison(start, ComparisonOperator.EQUAL, new NumberValue(BigDecimal.ONE),
+				new NumberValue(new BigDecimal("-1")));
 	}
 
 }
