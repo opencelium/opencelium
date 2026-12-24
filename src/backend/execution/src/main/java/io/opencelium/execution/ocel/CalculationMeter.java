@@ -12,8 +12,8 @@ import java.util.function.Supplier;
  * Applies the limits of a run to 1 calculation. The calculation tells it each value that it reads or makes, and each
  * step of its work. Above a limit, the meter ends the calculation with a {@link FailedCalculationException}.
  * <ul>
- * <li>The memory is the sum of the {@link MemoryEstimate} of each value, also of a value that the calculation does not
- * use any more.</li>
+ * <li>The memory is the sum of the {@link MemoryEstimate} of each value and of the memory of each comparison with a
+ * pattern, also when the calculation does not use it any more.</li>
  * <li>The time is the time of the work. The clock stops while the calculation waits for an answer of the run, and during
  * each pause. So the calculations of other runs, which work in the pauses, do not end this one.</li>
  * </ul>
@@ -29,8 +29,10 @@ final class CalculationMeter {
 
 	/**
 	 * A look at the clock needs some nanoseconds, and almost all steps some microseconds or less, so the looks need almost
-	 * no time, and there are 1 or more in a millisecond. Only a step that compares 2 large texts or 2 long field names
-	 * needs more. The memory limit is the bound of these steps, because it counts each character.
+	 * no time, and there are 1 or more in a millisecond. Only 2 kinds of steps need more. One compares 2 large texts or 2
+	 * long field names. The memory limit is its bound, because it counts each character. The other compares 1 character with
+	 * each part of a very large pattern. The limits of a pattern are its bound, and the looks are then some milliseconds
+	 * apart.
 	 */
 	private static final int STEPS_BETWEEN_LOOKS = 100;
 

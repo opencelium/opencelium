@@ -1,10 +1,12 @@
 package io.opencelium.execution.ocel;
 
+import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -26,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -74,6 +78,44 @@ class ExpressionPatternTest {
 				() -> assertTrue(alternatives.isFullMatch("a"), "a is no match"),
 				() -> assertTrue(alternatives.isFullMatch("ab"), "ab is no match"),
 				() -> assertFalse(alternatives.isFullMatch("abc"), "abc is a match"));
+	}
+
+	/** A text can count the characters that the comparison reads, so it is not always a {@link String}. */
+	@Test
+	void isFullMatchGivesTheResultOfTheFullTextWhenTheTextIsNoString() {
+		PreparedPattern server = matchesOf("'a' matches 'srv-\\\\d+'").pattern();
+
+		assertAll(() -> assertTrue(server.isFullMatch(new StringBuilder("srv-42")), "srv-42 is no match"),
+				() -> assertFalse(server.isFullMatch(new StringBuilder("xsrv-1")), "xsrv-1 is a match"),
+				() -> assertFalse(server.isFullMatch(new StringBuilder("srv-1x")), "srv-1x is a match"));
+	}
+
+	/** Nothing outside a comparison can stop it, so a text must be able to end it before its last character. */
+	@Test
+	void isFullMatchLetsTheExceptionPassWhenTheTextGivesNoMoreCharacters() {
+		PreparedPattern pattern = matchesOf("'a' matches '[ab]*a[ab]{200}'").pattern();
+		EndedTextException ended = new EndedTextException();
+
+		assertSame(ended, assertThrowsExactly(EndedTextException.class,
+				() -> pattern.isFullMatch(new TextWithAnEnd(1_000_000, 1_000, ended))));
+	}
+
+	/**
+	 * All rounds of a LOOP use 1 pattern, and each comparison at the same time as others can leave its memory there. The
+	 * library uses the memory in the pattern again, so a second comparison that needs new memory shows that the first one
+	 * left none. The 2 queues of this pattern need approximately 0.5 MB, and all other objects some KB.
+	 */
+	@Test
+	void isFullMatchKeepsNoMemoryInThePatternWhenItEnds() {
+		ThreadMXBean jvm = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		PreparedPattern pattern = matchesOf("'a' matches '[ab]*a([ab]{100}){200}'").pattern();
+		pattern.isFullMatch("a");
+
+		long before = jvm.getCurrentThreadAllocatedBytes();
+		pattern.isFullMatch("a");
+		long allocated = jvm.getCurrentThreadAllocatedBytes() - before;
+
+		assertTrue(allocated > 400_000, () -> "the second comparison needed only " + allocated + " bytes");
 	}
 
 	/**
@@ -412,6 +454,41 @@ class ExpressionPatternTest {
 		assertFalse(correct.toString().contains(marker), "the text form of the tree has the marker");
 		assertEquals(new Incorrect(ExpressionError.PATTERN, 12), incorrect);
 		assertFalse(incorrect.toString().contains(marker), "the text form of the error has the marker");
+	}
+
+	private static final class EndedTextException extends RuntimeException {
+
+		private static final long serialVersionUID = 1L;
+
+	}
+
+	/**
+	 * A text with only the letter {@code a}.
+	 *
+	 * @param length the number of its characters
+	 * @param end    the index of the first character that nobody can read
+	 * @param ended  the exception for a read of this character or of one after it
+	 */
+	private record TextWithAnEnd(int length, int end, EndedTextException ended) implements CharSequence {
+
+		@Override
+		public char charAt(int index) {
+			if (index >= end) {
+				throw ended;
+			}
+			return 'a';
+		}
+
+		@Override
+		public CharSequence subSequence(int from, int to) {
+			throw ended;
+		}
+
+		@Override
+		public String toString() {
+			throw ended;
+		}
+
 	}
 
 	/** @return the result; {@code null} when the read ends with an exception or an error */

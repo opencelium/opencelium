@@ -93,7 +93,8 @@ final class FailedCalculationException extends RuntimeException {
 	}
 
 	/**
-	 * The limit has a fixed text, because the language of the computer can change the form of a number.
+	 * A number in a text has too many digits, or a number whose text the operator reads. The limit has a fixed text, because
+	 * the language of the computer can change the form of a number.
 	 *
 	 * @param place the place that reads the number, which can also be in a list or in an object
 	 */
@@ -101,6 +102,13 @@ final class FailedCalculationException extends RuntimeException {
 		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(),
 				place.subject() + " reads only numbers with 1,000 digits or less, but its " + place.valueName()
 						+ " has a number with more digits.");
+	}
+
+	/** @param place the operator that compares a text with a pattern whose search needs too much of the stack */
+	static FailedCalculationException patternTooLarge(ReadingPlace place) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(),
+				place.subject() + " cannot compare its " + place.valueName()
+						+ " with its pattern, because the pattern is too large for the stack of the thread.");
 	}
 
 	/** @param place the place that reads a value with the secret mark and does not copy it */
@@ -130,10 +138,10 @@ final class FailedCalculationException extends RuntimeException {
 				"The reference goes above the limit for " + name + ".");
 	}
 
-	/** @param position the start of the part whose value goes above the limit together with the values before it */
+	/** @param position the start of the part whose memory goes above the limit together with the memory before it */
 	static FailedCalculationException aboveMemory(int position) {
 		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, position,
-				"The values of the calculation go above the limit for the memory of a calculation.");
+				"The calculation goes above the limit for the memory of a calculation.");
 	}
 
 	/** @param position the start of the part that works at the end of the time */

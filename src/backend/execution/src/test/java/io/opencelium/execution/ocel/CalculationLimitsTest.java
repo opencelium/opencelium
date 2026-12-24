@@ -42,8 +42,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * A run gives each calculation 2 limits, and a calculation above a limit gives an error that names this limit:
  * <ul>
- * <li>The memory limit is for all values that 1 calculation reads. A value that it does not read does not count.
- * The position is the start of the reference whose value goes above the limit.</li>
+ * <li>The memory limit is for all values that 1 calculation reads, and for the search with a pattern. A value that it
+ * does not read does not count. The position is the start of the reference whose value goes above the limit, or of the
+ * operator with the pattern.</li>
  * <li>The time limit is for the work of all parts of 1 calculation. The time of the answers of the run does not count.
  * The position is the start of the operator that works at the end of the time.</li>
  * </ul>
@@ -214,6 +215,139 @@ class CalculationLimitsTest {
 		assertAboveTime(result);
 		assertFailed(CalculationError.ABOVE_LIMIT, 8, result);
 		assertEndedBeforeTheLastElement(countedElements.get());
+	}
+
+	/** Only the full text shows that it does not have the letter {@code b}. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#large_1.rs.body.$} contains 'b'                      ; 21
+			true && {#large_1.rs.body.$} !contains 'b'             ; 29
+			{#large_1.rs.body.$} like '*b*'                        ; 21
+			['a', {#large_1.rs.body.$}] !like '*b*'                ; 28
+			{#large_1.rs.body.$} matches '.*b.*'                   ; 21
+			{#large_1.rs.body.$} matches '[ab]*a[ab]{200}'         ; 21
+			false || {#large_1.rs.body.$} !matches '(a|b)*b(a|b)*' ; 30
+			""")
+	void valueGivesAboveLimitWhenTheTimeEndsDuringASearchInALargeText(String expression, int position) {
+		FakeRunValues large = new FakeRunValues().withValue("{#large_1.rs.body.$}", LARGE_TEXT);
+
+		CalculationResult<Object> result = new Calculation(clockWithTimeForEachLook()).value(prepared(expression), large,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+	}
+
+	/**
+	 * At each place of the large text, the first million characters agree and only the last one is different. A search
+	 * without a look at the clock can need hours for it, and nothing can stop it.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#large_1.rs.body.$} contains {#global.part}           ; 21
+			{#large_1.rs.body.$} like {#global.pattern}            ; 21
+			""")
+	void valueGivesAboveLimitWhenAlmostThePartIsAtEachPlaceOfALargeText(String expression, int position) {
+		String part = "a".repeat(1_000_000) + "b";
+		FakeRunValues large = new FakeRunValues().withValue("{#large_1.rs.body.$}", LARGE_TEXT)
+			.withValue("{#global.part}", part)
+			.withValue("{#global.pattern}", "*" + part + "*");
+
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> new Calculation(clockWithTimeForEachLook()).value(prepared(expression), large,
+						new CalculationLimits(500, 1)));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+	}
+
+	/**
+	 * The count of the memory reads each element 1 time, and it needs no time here. Then the search reads the elements
+	 * again: each one needs 0.1 ms, and all of them 10 seconds. No element agrees, so the search must see the end of the
+	 * time in its loop over the elements.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.list} contains 6       ; 15
+			{#global.list} contains null    ; 15
+			6 in {#global.list}             ; 2
+			{#global.list} like '6*'        ; 15
+			""")
+	void valueEndsTheSearchBeforeTheLastElementWhenTheTimeEnds(String expression, int position) {
+		AtomicInteger readElements = new AtomicInteger();
+		FakeRunValues values = new FakeRunValues().withValue("{#global.list}", Form.LIST.valueWith(() -> {
+			if (readElements.incrementAndGet() > MANY) {
+				now.addAndGet(TIME_OF_AN_ELEMENT);
+			}
+		}));
+
+		CalculationResult<Object> result = new Calculation(now::get).value(prepared(expression), values,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+		assertEndedBeforeTheLastElement(readElements.get() - MANY);
+	}
+
+	/** A search that tries each place of the text for each {@code *} again needs billions of attempts here. */
+	@Test
+	void valueGivesFalseInTheTimeLimitWhenAPatternOfLikeHasManyStarsAndDoesNotAgree() {
+		String expression = "{#global.text} like '*a*a*a*a*a*a*a*a*a*a*b'";
+		FakeRunValues text = new FakeRunValues().withValue("{#global.text}", "a".repeat(60));
+
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value(expression, text));
+
+		assertCalculated("false", result);
+	}
+
+	/** The pattern can come from an API. Its stars side by side compare no character, but each of them needs time. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.text} like {#global.stars}     ; 15
+			{#global.list} like {#global.stars}     ; 15
+			""")
+	void valueGivesAboveLimitWhenTheTimeEndsInAPatternOfLikeWithOnlyStarsSideBySide(String expression, int position) {
+		FakeRunValues values = new FakeRunValues().withValue("{#global.text}", "a")
+			.withValue("{#global.list}", List.of("", ""))
+			.withValue("{#global.stars}", "*".repeat(1_000_000) + "b");
+
+		CalculationResult<Object> result = new Calculation(clockWithTimeForEachLook()).value(prepared(expression), values,
+				new CalculationLimits(500, 1));
+
+		assertAboveTime(result);
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+	}
+
+	/**
+	 * The library can need memory for each group of a pattern at each part of the pattern: approximately 85 MB here. The
+	 * calculation counts the largest memory that the pattern can need, for each text. So a text of 1 character gives the
+	 * error too, although its search is small.
+	 */
+	@Test
+	void valueGivesAboveLimitOnlyWhenTheMemoryLimitIsTooSmallForTheSearchWithAPattern() {
+		String expression = "true && 'a' matches '" + "()".repeat(480) + "[ab]*a([ab]{100}){200}'";
+
+		assertAboveMemory(12, value(expression, new FakeRunValues(), new CalculationLimits(10, 60)));
+		assertCalculated("false", value(expression, new FakeRunValues(), new CalculationLimits(500, 60)));
+	}
+
+	/** The text is large, but it is not above a limit, so the search reads all of it and gives the result. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.text} contains 'ab'       ; true
+			{#global.text} contains 'c'        ; false
+			{#global.text} startsWith 'aa'     ; true
+			{#global.text} endsWith 'ab'       ; true
+			{#global.text} like '*AB'          ; true
+			{#global.text} like 'a*c*'         ; false
+			{#global.text} matches 'a*b'       ; true
+			{#global.text} matches 'a*'        ; false
+			""")
+	void valueGivesTheResultWhenASearchReadsALargeTextInTheTimeLimit(String expression, String json) {
+		FakeRunValues large = new FakeRunValues().withValue("{#global.text}", LARGE_TEXT + "b");
+
+		assertCalculated(json, value(expression, large, new CalculationLimits(500, 60)));
 	}
 
 	/** The calculation uses the clock of the JVM, and it ends itself: nothing interrupts it. */

@@ -32,8 +32,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * for all rounds of a LOOP, with its references, or 1 error: an error of the language, or a reference with a wrong form.
  * The position of the second one is the start of the reference.
  * <p>
- * An operator or a function without a calculation gives an exception that names it, at each depth and also at a place
- * that a calculation does not read. So no calculation of such an expression starts.
+ * A function without a calculation gives an exception that names it, at each depth and also at a place that a calculation
+ * does not read. So no calculation of such an expression starts.
  */
 class PreparedExpressionTest {
 
@@ -58,6 +58,14 @@ class PreparedExpressionTest {
 	void prepareGivesTheReferencesOfTheTwoSidesWhenAnOperatorComparesThem() {
 		assertReferences("{#global.a} == [{#global.b}] && 5 < {#global.c}", "{#global.a}", "{#global.b}",
 				"{#global.c}");
+	}
+
+	@Test
+	void prepareGivesTheReferencesOfTheTwoSidesWhenAnOperatorSearchesInAValue() {
+		assertAll(
+				() -> assertReferences("{#global.a} contains {#global.b} || {#global.c} !in [{#global.d}]",
+						"{#global.a}", "{#global.b}", "{#global.c}", "{#global.d}"),
+				() -> assertReferences("{#global.a} matches '{#x}'", "{#global.a}"));
 	}
 
 	@Test
@@ -92,13 +100,6 @@ class PreparedExpressionTest {
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
-			'a' contains 'b'               ; contains
-			'a' !contains 'b'              ; contains
-			'a' startsWith 'b'             ; startsWith
-			'a' endsWith 'b'               ; endsWith
-			'a' like 'b'                   ; like
-			'a' in ['b']                   ; in
-			'a' matches 'b'                ; matches
 			number('5')                    ; number
 			text(5)                        ; text
 			boolean('true')                ; boolean
@@ -123,7 +124,7 @@ class PreparedExpressionTest {
 			base64('a')                    ; base64
 			fromBase64('YQ==')             ; fromBase64
 			""")
-	void prepareRefusesTheExpressionWithTheNameWhenAnOperatorOrAFunctionHasNoCalculation(String text, String name) {
+	void prepareRefusesTheExpressionWithTheNameWhenAFunctionHasNoCalculation(String text, String name) {
 		assertRefused(name, text);
 	}
 

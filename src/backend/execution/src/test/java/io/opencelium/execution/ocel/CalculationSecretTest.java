@@ -92,6 +92,18 @@ class CalculationSecretTest {
 			null == {#global.token}                        ; 5
 			{#global.token} == {#global.none}              ; 16
 			{#global.token} < {#global.none}               ; 16
+			{#global.token} matches '5'                    ; 16
+			{#global.token} !matches '.*'                  ; 16
+			{#global.none} orElse {#global.token} matches '' ; 38
+			null contains {#global.token}                  ; 5
+			{#global.token} contains null                  ; 16
+			null like {#global.token}                      ; 5
+			null in {#global.token}                        ; 5
+			{#global.token} in null                        ; 16
+			[5] contains {#global.token}                   ; 4
+			{#global.token} in ['5', true]                 ; 16
+			5 in [{#global.token}]                         ; 5
+			['5'] like {#global.token}                     ; 6
 			""")
 	void valueGivesTheSameErrorForEachContentWhenAnOperatorOrAListReadsASecret(String expression, int position) {
 		assertSameErrorForEachContent(expression, position);
@@ -99,7 +111,7 @@ class CalculationSecretTest {
 
 	/** The secret on the left side is the first error, so the calculation does not need the right side. */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "==", "<" })
+	@ValueSource(strings = { "==", "<", "contains", "startsWith", "endsWith", "like", "in" })
 	void valueAsksForNoValueOfTheRightSideWhenTheLeftSideIsASecret(String operator) {
 		FakeRunValues values = withToken(SECRET);
 
@@ -110,7 +122,8 @@ class CalculationSecretTest {
 
 	/** 1 of the contents is equal to the number 5. The others are no number, or a number with too many digits. */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "==", "!=", "<", "<=", ">", ">=" })
+	@ValueSource(strings = { "==", "!=", "<", "<=", ">", ">=", "contains", "!contains", "startsWith", "!startsWith",
+			"endsWith", "!endsWith", "like", "!like", "in", "!in" })
 	void valueGivesTheSameErrorForEachContentWhenAnOperatorComparesASecret(String operator) {
 		assertAll(() -> assertSameErrorForEachContent("{#global.token} " + operator + " 5", 16),
 				() -> assertSameErrorForEachContent("5 " + operator + " {#global.token}", 2),
@@ -119,7 +132,8 @@ class CalculationSecretTest {
 
 	/** An exception or a log line can show the message and the text form of a result. */
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "==", "!=", "<", "<=", ">", ">=" })
+	@ValueSource(strings = { "==", "!=", "<", "<=", ">", ">=", "contains", "!contains", "startsWith", "!startsWith",
+			"endsWith", "!endsWith", "like", "!like", "in", "!in" })
 	void noMessageAndNoTextFormShowsTheSecretWhenAnOperatorComparesIt(String operator) {
 		FakeRunValues values = withToken(SECRET);
 
@@ -128,6 +142,17 @@ class CalculationSecretTest {
 
 		assertFalse((left.message() + left).contains(SECRET), "the error of the left side has the secret");
 		assertFalse((right.message() + right).contains(SECRET), "the error of the right side has the secret");
+	}
+
+	/** The last pattern is the start of the secret, so the pattern itself is no secret here. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#global.token} matches '.*'", "{#global.token} !matches '.*'",
+			"{#global.token} matches '[0-9]'", "{#global.token} matches 'Secret.*'" })
+	void noMessageAndNoTextFormShowsTheSecretWhenAPatternComparesIt(String expression) {
+		Failed<?> failed = assertInstanceOf(Failed.class, value(expression, withToken(SECRET)));
+
+		assertFailed(CalculationError.SECRET_NOT_PERMITTED, 16, failed);
+		assertFalse((failed.message() + failed).contains(SECRET), "the error has the secret");
 	}
 
 	@ParameterizedTest(name = "{0}")

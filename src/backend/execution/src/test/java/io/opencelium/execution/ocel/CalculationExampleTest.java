@@ -23,10 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Some expressions to try by hand. The test calculates each expression of {@link #CONDITIONS}, {@link #ITEMS} and
- * {@link #VALUES}. It prints the result and the questions that the calculation asked the run: a value as JSON, an error
- * with its position, its reason and its message, or the refusal of an expression without a calculation. To see another
- * result, change the expressions or the limits and run
+ * Some expressions to try by hand. The test calculates each expression of {@link #CONDITIONS}, {@link #ITEMS},
+ * {@link #VALUES} and {@link #SEARCHES}. It prints the result and the questions that the calculation asked the run: a
+ * value as JSON, an error with its position, its reason and its message, or the refusal of an expression without a
+ * calculation. To see another result, change the expressions or the limits and run
  * {@code ./gradlew :execution:test --tests "*CalculationExampleTest" --info}.
  * <p>
  * The run has these values:
@@ -47,6 +47,9 @@ class CalculationExampleTest {
 	private static final CalculationLimits LIMITS = new CalculationLimits(MEMORY_LIMIT_MB, TIME_LIMIT_SECONDS);
 
 	private static final String LARGE_COMPARISON = "{#large_1.rs.body.$} == 1";
+
+	/** It compares each of the 20 million characters with 200 parts of the pattern, which needs much more than 1 second. */
+	private static final String LARGE_SEARCH = "{#large_1.rs.body.$} matches '[ab]*a[ab]{200}'";
 
 	private static final List<String> CONDITIONS = List.of(
 			"false && {#getUser_1.rs.body.$.email}",
@@ -73,6 +76,21 @@ class CalculationExampleTest {
 			"{#global.token} == 'a'",
 			LARGE_COMPARISON,
 			"lower('A')");
+
+	private static final List<String> SEARCHES = List.of(
+			"{#getUser_1.rs.body.$.tags} contains 'vip'",
+			"{#getUser_1.rs.body.$.tags} !contains 'vip'",
+			"{#getUser_1.rs.body.$} contains 'name'",
+			"{#getUser_1.rs.body.$.name} like 'an*'",
+			"4711 startsWith '47'",
+			"'stra\u00DFe' like 'STRASSE'",
+			"5 in ['5', 6]",
+			"[null] contains null",
+			"'abc' matches 'a.*'",
+			"'abc' matches 'b'",
+			"{#getUser_1.rs.body.$.email} contains 'a'",
+			"true contains 'a'",
+			"{#global.token} matches '.*'");
 
 	private static final String USER = "{\"name\": \"Anna\", \"tags\": null}";
 
@@ -118,6 +136,42 @@ class CalculationExampleTest {
 				() -> assertStart("refused:", values.get("lower('A')")),
 				() -> assertTrue(values.get("lower('A')").contains("lower"), "the refusal does not name the function"),
 				() -> assertFalse((conditions.toString() + items + values).contains(TOKEN), "a line has the secret"));
+	}
+
+	@Test
+	void eachSearchGivesItsResultWhenTheRunHasTheValuesOfTheExample() {
+		Map<String, String> searches = print("value", SEARCHES,
+				(expression, run) -> CalculationFixture.value(expression, run, LIMITS));
+
+		assertAll(
+				() -> assertEquals("false, questions: [{#getUser_1.rs.body.$.tags}]",
+						searches.get("{#getUser_1.rs.body.$.tags} contains 'vip'")),
+				() -> assertEquals("true, questions: [{#getUser_1.rs.body.$.tags}]",
+						searches.get("{#getUser_1.rs.body.$.tags} !contains 'vip'")),
+				() -> assertEquals("true, questions: [{#getUser_1.rs.body.$}]",
+						searches.get("{#getUser_1.rs.body.$} contains 'name'")),
+				() -> assertEquals("true, questions: [{#getUser_1.rs.body.$.name}]",
+						searches.get("{#getUser_1.rs.body.$.name} like 'an*'")),
+				() -> assertEquals("true, questions: []", searches.get("4711 startsWith '47'")),
+				() -> assertEquals("false, questions: []", searches.get("'stra\u00DFe' like 'STRASSE'")),
+				() -> assertEquals("true, questions: []", searches.get("5 in ['5', 6]")),
+				() -> assertEquals("true, questions: []", searches.get("[null] contains null")),
+				() -> assertEquals("true, questions: []", searches.get("'abc' matches 'a.*'")),
+				() -> assertEquals("false, questions: []", searches.get("'abc' matches 'b'")),
+				() -> assertStart("missing-value, position 0, no-place:",
+						searches.get("{#getUser_1.rs.body.$.email} contains 'a'")),
+				() -> assertStart("wrong-type, position 5:", searches.get("true contains 'a'")),
+				() -> assertStart("secret-not-permitted, position 16:", searches.get("{#global.token} matches '.*'")),
+				() -> assertFalse(searches.toString().contains(TOKEN), "a line has the secret"));
+	}
+
+	/** The clock is that of the JVM, as in a run. */
+	@Test
+	void theLargeSearchGivesAboveLimitWhenTheTimeLimitIsOneSecond() {
+		Map<String, String> result = print("value with 1 second", List.of(LARGE_SEARCH),
+				(expression, run) -> CalculationFixture.value(expression, run, new CalculationLimits(500, 1)));
+
+		assertStart("above-limit, position 21:", result.get(LARGE_SEARCH));
 	}
 
 	/** The limits are those of the hand test, so a change of {@link #MEMORY_LIMIT_MB} does not change this test. */

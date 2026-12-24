@@ -1,5 +1,6 @@
 package io.opencelium.execution.ocel;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Duration;
 import java.util.Arrays;
@@ -87,6 +88,20 @@ class CalculationErrorTest {
 			[1] == [{#global.none}]                           ; 8
 			{#global.none} < 5                                ; 0
 			5 >= {#global.none}                               ; 5
+			{#global.none} contains 'a'                       ; 0
+			'a' !contains {#global.none}                      ; 14
+			null contains {#global.none}                      ; 14
+			{#global.none} startsWith 'a'                     ; 0
+			'a' startsWith {#global.none}                     ; 15
+			{#global.none} !endsWith null                     ; 0
+			'a' endsWith {#global.none}                       ; 13
+			{#global.none} like '*'                           ; 0
+			{#global.tags} like {#global.none}                ; 20
+			{#global.none} in [null]                          ; 0
+			5 !in {#global.none}                              ; 6
+			null in [{#global.none}]                          ; 9
+			{#global.none} matches '.*'                       ; 0
+			true && {#global.none} !matches '.*'              ; 8
 			""")
 	void valueGivesTheStartOfTheReferenceWhenItsValueIsMissing(String expression, int position) {
 		assertMissing(MissingReason.NO_VARIABLE, position, value(expression, values));
@@ -155,6 +170,67 @@ class CalculationErrorTest {
 
 		assertFailed(CalculationError.WRONG_TYPE, position, result);
 		assertMessageHas(result, "`" + operator + "`", side, type);
+	}
+
+	/**
+	 * A search in a text accepts texts and numbers. On the left side, {@code contains} also accepts a list and an object,
+	 * and {@code like} a list. {@code in} accepts each value on its left side, but only a list on its right side. The error
+	 * of the left side is the first one, also before {@code null} on the right side.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			true contains 'a'                    ; 5  ; contains   ; left   ; boolean
+			false !contains 'a'                  ; 6  ; contains   ; left   ; boolean
+			'true' contains true                 ; 7  ; contains   ; right  ; boolean
+			'a' contains ['a']                   ; 4  ; contains   ; right  ; list
+			4711 contains {#global.user}         ; 5  ; contains   ; right  ; object
+			{#global.user} contains true         ; 15 ; contains   ; right  ; boolean
+			{#global.user} contains ['name']     ; 15 ; contains   ; right  ; list
+			true startsWith 't'                  ; 5  ; startsWith ; left   ; boolean
+			['a'] startsWith 'a'                 ; 6  ; startsWith ; left   ; list
+			{#global.user} startsWith 'a'        ; 15 ; startsWith ; left   ; object
+			'a' startsWith ['a']                 ; 4  ; startsWith ; right  ; list
+			'a' !startsWith {#global.user}       ; 4  ; startsWith ; right  ; object
+			true endsWith 'e'                    ; 5  ; endsWith   ; left   ; boolean
+			['a'] endsWith 'a'                   ; 6  ; endsWith   ; left   ; list
+			{#global.user} !endsWith 'a'         ; 15 ; endsWith   ; left   ; object
+			'true' endsWith true                 ; 7  ; endsWith   ; right  ; boolean
+			5 endsWith [5]                       ; 2  ; endsWith   ; right  ; list
+			true like 'true'                     ; 5  ; like       ; left   ; boolean
+			{#global.user} like '*'              ; 15 ; like       ; left   ; object
+			'true' like true                     ; 7  ; like       ; right  ; boolean
+			'a' like ['a']                       ; 4  ; like       ; right  ; list
+			['a'] !like {#global.user}           ; 6  ; like       ; right  ; object
+			'a' in 'abc'                         ; 4  ; in         ; right  ; text
+			5 in 5                               ; 2  ; in         ; right  ; number
+			true !in true                        ; 5  ; in         ; right  ; boolean
+			'name' in {#global.user}             ; 7  ; in         ; right  ; object
+			true matches 'true'                  ; 5  ; matches    ; value  ; boolean
+			['a'] matches 'a'                    ; 6  ; matches    ; value  ; list
+			true && {#global.user} !matches '.*' ; 23 ; matches    ; value  ; object
+			true contains null                   ; 5  ; contains   ; left   ; boolean
+			['a'] startsWith null                ; 6  ; startsWith ; left   ; list
+			true like null                       ; 5  ; like       ; left   ; boolean
+			""")
+	void valueGivesTheOperatorTheSideAndTheTypeWhenASearchGetsATypeThatItDoesNotAccept(String expression, int position,
+			String operator, String side, String type) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.WRONG_TYPE, position, result);
+		assertMessageHas(result, "`" + operator + "`", side, type);
+	}
+
+	/** The error of the left side is the first one, so the search does not need the right side. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			true contains {#global.none}         ; 5
+			['a'] startsWith {#global.none}      ; 6
+			false endsWith {#global.none}        ; 6
+			true like {#global.none}             ; 5
+			""")
+	void valueAsksForNoValueOfTheRightSideWhenASearchDoesNotAcceptTheLeftSide(String expression, int position) {
+		assertFailed(CalculationError.WRONG_TYPE, position, value(expression, values));
+		assertEquals(List.of(), values.questions());
 	}
 
 	/**
@@ -237,6 +313,10 @@ class CalculationErrorTest {
 			5 > {#global.aboveExponent}     ; 2  ; >   ; right
 			5 == {#global.longExponent}     ; 2  ; ==  ; right
 			{#global.longExponent} < 5      ; 23 ; <   ; left
+			5 in [{#global.above}]          ; 2  ; in  ; right
+			{#global.above} !in [5]         ; 16 ; in  ; left
+			[{#global.above}] contains 5    ; 18 ; contains ; left
+			[5] contains {#global.above}    ; 4  ; contains ; right
 			""")
 	void valueNamesTheLimitOfTheDigitsWhenANumberInATextHasMoreThanOneThousandDigits(String expression, int position,
 			String operator, String side) {
@@ -257,6 +337,64 @@ class CalculationErrorTest {
 				() -> assertCalculated("false", value("{#global.above} == true", texts)),
 				() -> assertCalculated("false", value("{#global.noNumber} == 5", texts)),
 				() -> assertFailed(CalculationError.INCORRECT_VALUE, 19, value("{#global.noNumber} < 5", texts)));
+	}
+
+	/** A search in a text reads a number with all of its digits: those before the point and after it count together. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.number} startsWith '11'                ; true
+			'11' contains {#global.number}                  ; false
+			{#global.numberWithFraction} contains '1.1'     ; true
+			{#global.numberWithExponent} endsWith '00'      ; true
+			[{#global.numberWithExponent}] like '10*'       ; true
+			{#global.numberWithExponent} matches '10{999}'  ; true
+			""")
+	void valueGivesTheResultWhenASearchReadsANumberWithOneThousandDigits(String expression, String json) {
+		assertCalculated(json, value(expression, longNumbers()));
+	}
+
+	/**
+	 * In the response of an API, each of these numbers has 1,000 digits or less, because it has an exponent. The digits of
+	 * the last 2 numbers can fill the memory.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.aboveNumber} contains '1'              ; 22 ; contains   ; left
+			'1' contains {#global.aboveNumber}              ; 4  ; contains   ; right
+			{#global.aboveWithFraction} startsWith '1'      ; 28 ; startsWith ; left
+			'1' !startsWith {#global.aboveNumber}           ; 4  ; startsWith ; right
+			{#global.aboveWithExponent} endsWith '0'        ; 28 ; endsWith   ; left
+			{#global.aboveWithExponent} like '1*'           ; 28 ; like       ; left
+			[{#global.aboveNumber}] like '1*'               ; 24 ; like       ; left
+			'1' like {#global.aboveNumber}                  ; 4  ; like       ; right
+			{#global.aboveWithExponent} matches '10*'       ; 28 ; matches    ; value
+			{#global.huge} contains '1'                     ; 15 ; contains   ; left
+			{#global.huge} matches '10*'                    ; 15 ; matches    ; value
+			{#global.tiny} like '0.0*'                      ; 15 ; like       ; left
+			""")
+	void valueNamesTheLimitOfTheDigitsWhenASearchReadsANumberWithMoreThanOneThousandDigits(String expression,
+			int position, String operator, String side) {
+		CalculationResult<Object> result = assertTimeoutPreemptively(Duration.ofSeconds(30),
+				() -> value(expression, longNumbers()));
+
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+		assertMessageHas(result, "`" + operator + "`", side, "1,000", "digit");
+	}
+
+	/** A text stays the same, and a list compares its elements without their texts. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.above} contains '11'                   ; true
+			{#global.above} endsWith {#global.longest}      ; true
+			{#global.above} like '1*'                       ; true
+			{#global.above} matches '1+'                    ; true
+			{#global.above} in [{#global.above}]            ; true
+			[{#global.huge}] contains {#global.huge}        ; true
+			{#global.huge} in [5, {#global.tiny}]           ; false
+			""")
+	void valueAppliesNoLimitOfTheDigitsWhenASearchReadsNoNumberInATextAndNoTextOfANumber(String expression,
+			String json) {
+		assertCalculated(json, value(expression, longNumbers()));
 	}
 
 	/** The comparison stops at the first difference, and the left object gives the order of the fields. */
@@ -340,6 +478,13 @@ class CalculationErrorTest {
 			[1, {#call_1.rq.body.$.id}]                         ; 4
 			{#call_1.rq.body.$.id} == null                      ; 0
 			5 < {#call_1.rq.body.$.id}                          ; 4
+			{#call_1.rq.body.$.id} contains 'a'                 ; 0
+			null contains {#call_1.rq.body.$.id}                ; 14
+			'a' startsWith {#call_1.rq.body.$.id}               ; 15
+			{#call_1.rq.body.$.id} endsWith null                ; 0
+			{#call_1.rq.body.$.id} !like '*'                    ; 0
+			null in {#call_1.rq.body.$.id}                      ; 8
+			{#call_1.rq.body.$.id} matches '.*'                 ; 0
 			""")
 	void valueGivesTheErrorOfTheRunAtTheReferenceWhenAnOperatorAcceptsAMissingValue(String expression, int position) {
 		assertFailed(CalculationError.SECRET_IN_REQUEST, position,
@@ -447,7 +592,19 @@ class CalculationErrorTest {
 				arguments(value, "8412750936 >= {#global.text}"), arguments(value, "['MARKER'] <= 8412750936"),
 				arguments(value, "{#global.number} > {#global.object}"), arguments(value, "{#global.digits} == 5"),
 				arguments(value, "8412750936 > {#global.digits}"), arguments(value, "'8412750936e99999999999' < 5"),
-				arguments(value, "'MARKER' == {#global.none}"), arguments(condition, "'MARKER'"),
+				arguments(value, "'MARKER' == {#global.none}"), arguments(value, "'MARKER' contains true"),
+				arguments(value, "8412750936 contains ['MARKER']"),
+				arguments(value, "{#global.object} contains [8412750936]"),
+				arguments(value, "'MARKER' contains {#global.none}"),
+				arguments(value, "[{#global.digits}] contains 8412750936"),
+				arguments(value, "8412750936 in {#global.digits}"), arguments(value, "'MARKER' in {#global.object}"),
+				arguments(value, "['MARKER'] startsWith 'MARKER'"),
+				arguments(value, "8412750936 endsWith ['MARKER']"),
+				arguments(value, "{#global.object} like 'MARKER'"),
+				arguments(value, "['MARKER'] like {#global.object}"),
+				arguments(value, "['MARKER'] matches 'MARKER'"),
+				arguments(value, "{#global.object} matches '8412750936'"),
+				arguments(condition, "'MARKER'"),
 				arguments(condition, "8412750936"), arguments(condition, "{#global.text}"),
 				arguments(condition, "{#global.object}"), arguments(items, "'MARKER'"),
 				arguments(items, "{#global.number}"), arguments(items, "{#global.object}"));
@@ -464,7 +621,7 @@ class CalculationErrorTest {
 				() -> assertFalse(items("[{#global.text}]", markers).toString().contains(marker), "the items"));
 	}
 
-	/** Texts with 1,000 digits, and with more digits, for the full number or for its exponent. */
+	/** Texts and numbers with 1,000 digits, and with more digits, for the full number or for its exponent. */
 	private static FakeRunValues longNumbers() {
 		return new FakeRunValues().withValue("{#global.number}", new BigInteger("1".repeat(1000)))
 			.withValue("{#global.longest}", "1".repeat(1000))
@@ -476,7 +633,14 @@ class CalculationErrorTest {
 			.withValue("{#global.aboveExponent}", "1".repeat(1000) + "e1")
 			.withValue("{#global.longExponent}", "1e" + "9".repeat(1001))
 			.withValue("{#global.fraction}", "-" + "1".repeat(500) + "." + "1".repeat(501))
-			.withValue("{#global.noNumber}", "1".repeat(1001) + "a");
+			.withValue("{#global.noNumber}", "1".repeat(1001) + "a")
+			.withValue("{#global.numberWithFraction}", new BigDecimal("-" + "1".repeat(500) + "." + "1".repeat(500)))
+			.withValue("{#global.numberWithExponent}", new BigDecimal("1e999"))
+			.withValue("{#global.aboveNumber}", new BigDecimal("1".repeat(990) + "e20"))
+			.withValue("{#global.aboveWithFraction}", new BigDecimal("1".repeat(990) + "e-1020"))
+			.withValue("{#global.aboveWithExponent}", new BigDecimal("1e1000"))
+			.withValue("{#global.huge}", new BigDecimal("1e999999999"))
+			.withValue("{#global.tiny}", new BigDecimal("1e-999999999"));
 	}
 
 	private static FakeRunValues withAnswer(ValueAnswer answer) {

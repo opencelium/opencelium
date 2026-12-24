@@ -27,14 +27,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Criteria:** WEC-08 (the 2 limits of 1 calculation, the settings). **Status:** done
 
 ## Task 4: feat(execution): search in the texts and lists of an expression
-- **Criteria:** WEC-02 (`in`, and `contains` in a list), WEC-03 (the operators with a search), WEC-06 (these operators), WEC-08 (the time of a search), WEC-09 (these operators, for example `matches`)
-- **Read:** plan: Interfaces and contracts (the meter, a value with the secret mark), Risks, decision 3; architecture: decisions 68, 71; the workflows-expressions spec (the operators)
-- **Function:** Each operator of the language gives its result. A search in a large text ends at the time limit.
-- **Tests:** CalculationSearchTest, CalculationPatternTest, CalculationErrorTest, CalculationLimitsTest, CalculationSecretTest, CalculationExampleTest, ExpressionPatternTest (unit, `execution.ocel`)
-- **Hand test:** 1. Run the example test with `{#getUser_1.rs.body.$.tags} contains 'vip'`; expect `false`. With `!contains`, expect `true`. 2. Calculate `4711 startsWith '47'` and `'straße' like 'STRASSE'`; expect `true` and `false`. 3. Calculate `5 in ['5', 6]` and `[null] contains null`; expect `true` for the 2 expressions. 4. Calculate `'abc' matches 'a.*'` and `'abc' matches 'b'`; expect `true` and `false`. 5. Calculate `{#large_1.rs.body.$} matches '[ab]*a[ab]{200}'` with a time limit of 1 second; expect `above-limit`.
-- **Size:** approximately 380 lines
-- **Depends on:** task 3
-- **Status:** open
+- **Criteria:** WEC-02 (`in`, and `contains` in a list), WEC-03 (the operators with a search), WEC-06 (these operators), WEC-08 (the time of a search), WEC-09 (these operators, for example `matches`). **Status:** done
 
 ## Task 5: feat(execution): calculate the functions for types and JSON
 - **Criteria:** WEC-04 (`number`, `text`, `boolean`, `type`, `parseJson`, `toJson`), WEC-06 (these functions), WEC-08 (the levels and the digits of a JSON text), WEC-09 (these functions, the text of a value)

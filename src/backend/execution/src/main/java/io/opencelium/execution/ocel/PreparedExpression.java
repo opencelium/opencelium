@@ -5,21 +5,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import io.opencelium.execution.ocel.Expression.And;
-import io.opencelium.execution.ocel.Expression.Comparison;
-import io.opencelium.execution.ocel.Expression.Empty;
-import io.opencelium.execution.ocel.Expression.Exists;
-import io.opencelium.execution.ocel.Expression.FixedWord;
 import io.opencelium.execution.ocel.Expression.FunctionCall;
-import io.opencelium.execution.ocel.Expression.ListValue;
-import io.opencelium.execution.ocel.Expression.Matches;
-import io.opencelium.execution.ocel.Expression.Not;
-import io.opencelium.execution.ocel.Expression.NumberValue;
-import io.opencelium.execution.ocel.Expression.Or;
-import io.opencelium.execution.ocel.Expression.OrElse;
 import io.opencelium.execution.ocel.Expression.Placeholder;
 import io.opencelium.execution.ocel.Expression.Reference;
-import io.opencelium.execution.ocel.Expression.TextValue;
 import io.opencelium.execution.ocel.PreparationResult.IncorrectExpression;
 import io.opencelium.execution.ocel.PreparationResult.IncorrectReference;
 import io.opencelium.execution.ocel.PreparationResult.Prepared;
@@ -51,8 +39,8 @@ public final class PreparedExpression {
 	 * @param text the full text of 1 expression, also a text that is not correct
 	 * @return the prepared expression, or its first error
 	 * @throws IllegalArgumentException when the expression is correct, but {@link Calculation} does not have one of its
-	 *                                  operators or functions, at each depth. The message names this operator or
-	 *                                  function, and it shows no quoted text of the expression.
+	 *                                  functions, at each depth. The message names this function, and it shows no quoted
+	 *                                  text of the expression.
 	 */
 	public static PreparationResult prepare(String text) {
 		return switch (ExpressionReader.read(text)) {
@@ -80,29 +68,12 @@ public final class PreparedExpression {
 		return new Prepared(new PreparedExpression(tree, questions));
 	}
 
-	/** Refuses an operator or a function without a calculation, so that the error comes before the first calculation. */
+	/** Refuses a function without a calculation, so that the error comes before the first calculation. */
 	private static void refuseWithoutCalculation(Expression part) {
-		switch (part) {
-			case Comparison comparison when !hasCalculation(comparison.operator()) ->
-				throw refusal("operator", Operator.textOf(comparison.operator()));
-			case Matches _ -> throw refusal("operator", Operator.MATCHES.text());
-			case FunctionCall call -> throw refusal("function", call.function().text());
-			case Reference _, Placeholder _, TextValue _, NumberValue _, FixedWord _, ListValue _, OrElse _, Not _,
-					Comparison _, Exists _, Empty _, And _, Or _ -> {
-				// The calculation has these parts.
-			}
+		if (part instanceof FunctionCall call) {
+			throw new IllegalArgumentException(
+					"A calculation does not have the function `" + call.function().text() + "`.");
 		}
-	}
-
-	private static boolean hasCalculation(ComparisonOperator operator) {
-		return switch (operator) {
-			case EQUAL, NOT_EQUAL, LESS, LESS_OR_EQUAL, GREATER, GREATER_OR_EQUAL -> true;
-			case CONTAINS, STARTS_WITH, ENDS_WITH, LIKE, IN -> false;
-		};
-	}
-
-	private static IllegalArgumentException refusal(String kind, String name) {
-		return new IllegalArgumentException("A calculation does not have the " + kind + " `" + name + "`.");
 	}
 
 	/**

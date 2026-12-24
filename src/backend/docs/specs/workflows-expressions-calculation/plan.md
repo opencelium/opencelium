@@ -104,7 +104,7 @@ An example test prints the results for the hand tests.
 | A large calculation holds its memory while it waits for the execution data. | Accepted. The wait ends at the time limit of the evaluations before it. |
 | The estimate is too low for a form of value. | The fixed parts come from a measurement. A test compares the estimate of 4 forms with it. |
 | A number uses the processor or the memory. A read of 1,000,000 digits needs 10 seconds, and the sum of `1e999999999` and 1 can fill the memory. | The calculation counts the digits of a text before it reads the number. `sum` and `text` count the digits of the result before they make it. |
-| RE2/J uses the stack for each repetition. | The largest patterns of the check pass on a stack of 1 MB and on a virtual thread. An overflow of the stack gives `above-limit`. |
+| RE2/J uses the stack for each repetition, and memory for each group. | A full stack, for example from `((a?){12}){1000}`, gives `above-limit`. The calculation counts the memory before the search, and the pattern keeps none. |
 | A function changes a value that another round reads. | Each function makes a new value. A test gives each list function a list that refuses a change. |
 | `unique` compares each element with each other one. | It uses a table with 1 form for equal numbers. |
 | A value with many levels fills the stack. | A kept value has 1,100 levels or less. The JSON writer refuses a value with more levels, and the calculation gives `above-limit`. |
