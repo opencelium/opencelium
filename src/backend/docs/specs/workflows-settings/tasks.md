@@ -21,4 +21,4 @@ No setting has an effect on a run in this feature, because core cannot start a r
 - **Hand test:** 1. Save a longest run time of 25 hours in seconds; expect 400 and the limit in the message. 2. Save 7200 seconds, then set the limit to 1 hour; expect a warning in the read. 3. Change only the workflow name; expect 200 and the warning. 4. Forbid the full log, then turn it on in the workflow; expect 400.
 - **Size:** approximately 150 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work

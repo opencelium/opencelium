@@ -10,7 +10,9 @@ import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.core.variables.facts.VariableFacts;
+import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.execution.reference.ReferencePath;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
@@ -134,6 +136,24 @@ public final class WorkflowRules {
 	}
 
 	/**
+	 * Examines a new workflow for the OpenCelium user who sends it, also with the admin limits. It has no stored choice, so
+	 * each choice above an admin limit is an error.
+	 *
+	 * @param body             the body of a workflow, which can break each rule
+	 * @param adminSettings    the admin limits, which the settings of the workflow must not exceed
+	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use, called as for a change
+	 * @param publicItems      gives the public items of the connectors of the nodes for the sender, called as for a change
+	 * @param globalVariables  gives the facts of each name of a global variable for the sender, called as for a change
+	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
+	 *         workflow keeps the rules
+	 */
+	public static CheckResult examineNew(WorkflowBody body, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException("The examination of a new workflow with the admin limits is missing.");
+	}
+
+	/**
 	 * Examines a change of a stored workflow for the OpenCelium user who sends it, and compares its nodes with the stored
 	 * ones. A new or changed node with a connector or a global variable that the sender cannot use is an error, and also one
 	 * with a global variable whose workflow limit does not have the workflow, and one with a secret global variable at a
@@ -195,6 +215,31 @@ public final class WorkflowRules {
 	}
 
 	/**
+	 * Examines a change of a stored workflow for the OpenCelium user who sends it, also with the admin limits. It compares
+	 * the nodes and each choice of the settings with the stored ones. A new or changed choice above an admin limit is an
+	 * error. The same choice without a change is a warning, because an installation admin can lower a limit after the save,
+	 * and that must not stop each later save of the workflow.
+	 *
+	 * @param body             the body of a workflow, which can break each rule
+	 * @param storedSettings   the choices of the stored workflow
+	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value
+	 * @param storedOrder      the entries of the order of the stored workflow, each as a JSON value
+	 * @param sentByTheOwner   {@code true} when the sender is the owner of the stored workflow
+	 * @param adminSettings    the admin limits
+	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use; called 1 time or less
+	 * @param publicItems      gives the public items of the connectors of the nodes for the sender; called 1 time or less
+	 * @param globalVariables  gives the facts of each name of a global variable for the sender; called 1 time or less
+	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
+	 *         workflow keeps the rules
+	 */
+	public static CheckResult examine(WorkflowBody body, WorkflowSettings storedSettings, Map<String, ?> storedNodes,
+			List<?> storedOrder, boolean sentByTheOwner, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException("The examination of a change with the admin limits is missing.");
+	}
+
+	/**
 	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key, each global variable and
 	 * each placeholder of a node with a connector passes. Only this package can call this method and the next one, for the
 	 * same reason as {@link #examine(WorkflowBody)}.
@@ -247,6 +292,25 @@ public final class WorkflowRules {
 		ContentTypeRules.examine(draft, findings);
 		ExpressionRules.quotedReferences(expressions, findings);
 		return findings.toResult(List.of());
+	}
+
+	/**
+	 * Gives the warnings of a stored workflow for an OpenCelium user, also 1 for each stored choice above an admin limit.
+	 *
+	 * @param stored           the fields of a workflow that a save has accepted, with its settings
+	 * @param adminSettings    the admin limits, which can be lower than at the save
+	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
+	 *                         or less
+	 * @param publicItems      gives the public items of the connectors of the nodes for the OpenCelium user; called 1 time
+	 *                         or less
+	 * @param globalVariables  gives the facts of each name of a global variable for the OpenCelium user; called 1 time or
+	 *                         less
+	 * @return the warnings of the workflow, and always an empty list of errors
+	 */
+	public static CheckResult warningsOf(WorkflowBody stored, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		throw new UnsupportedOperationException("The warnings of a stored workflow with the admin limits are missing.");
 	}
 
 	/**

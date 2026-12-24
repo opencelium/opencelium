@@ -308,9 +308,12 @@ class AppliedSettingsIntegrationTest {
 			.containsEntry(APPLIED_SETTINGS, EACH_CHOICE_APPLIED);
 	}
 
-	/** The settings API refuses such a value, so only a change in the database can give it. */
+	/**
+	 * The settings API refuses such a value, so only a change in the database can give it. No request uses the default in
+	 * its place, also not the check, which compares the longest run time of the body with the admin limit.
+	 */
 	@Test
-	void makeReadAndChangeGiveStatus500AndKeepNothingWhenTheStoredValueOfAnAdminSettingIsUnreadable() {
+	void makeReadChangeAndCheckGiveStatus500AndKeepNothingWhenTheStoredValueOfAnAdminSettingIsUnreadable() {
 		LoggedInUser owner = aMember();
 		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withSettings("{}")));
 		Document before = StoredWorkflows.workflow(mongo, key);
@@ -322,11 +325,14 @@ class AppliedSettingsIntegrationTest {
 		MvcTestResult read = WorkflowRequests.read(mvc, owner.sessionJwt(), key);
 		MvcTestResult change = WorkflowRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG,
 				WorkflowFixture.withEachSetting().toString());
+		MvcTestResult check = WorkflowRequests.check(mvc, owner.sessionJwt(),
+				WorkflowFixture.withEachSetting().toString());
 
 		LoginRequests.assertProblem(make, HttpStatus.INTERNAL_SERVER_ERROR, "make-failed");
 		LoginRequests.assertProblem(read, HttpStatus.INTERNAL_SERVER_ERROR, "read-failed");
 		LoginRequests.assertProblem(change, HttpStatus.INTERNAL_SERVER_ERROR, "change-failed");
-		assertThat(List.of(make, read, change)).as("the responses")
+		LoginRequests.assertProblem(check, HttpStatus.INTERNAL_SERVER_ERROR, "check-failed");
+		assertThat(List.of(make, read, change, check)).as("the responses")
 			.allSatisfy(response -> assertThat(response).bodyText().doesNotContain("unreadable-marker"));
 		assertThat(mongo.getCollection(StoredWorkflows.COLLECTION).countDocuments()).as("the stored workflows")
 			.isEqualTo(workflows);
@@ -335,9 +341,7 @@ class AppliedSettingsIntegrationTest {
 
 	/** The default admin changes 1 admin setting through the settings API, and core must keep the change. */
 	private void setAdminSetting(String key, String json) {
-		MvcTestResult change = SettingsRequests.change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc),
-				SettingsRequests.changeBody(key, json));
-		assertThat(change).as("the change of the admin setting %s", key).hasStatusOk();
+		SettingsRequests.set(mvc, key, json);
 	}
 
 	private MvcTestResult make(LoggedInUser owner, ObjectNode workflow) {
