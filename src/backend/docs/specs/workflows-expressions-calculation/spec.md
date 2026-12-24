@@ -140,8 +140,8 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 - An endpoint that calculates an expression.
 
 ## Decisions that apply
-Decisions 3, 8, 9, 13, 20, 22, 24, 37, 61, 62, 64, 68 and 69.
-A new decision is necessary for the limits of a calculation. The architect agent drafts it.
+Decisions 3, 8, 9, 13, 20, 22, 24, 37, 61, 62, 64, 68, 69 and 71.
+The feature closes a part of the open decision "Credential safety of the raw request node". This part is a value with the secret mark in an expression.
 
 ## Open questions
 1. Which functions for dates are necessary? Assumption until the answer comes: none here. They get their own feature, with the time zone of the workflow (assumption).
