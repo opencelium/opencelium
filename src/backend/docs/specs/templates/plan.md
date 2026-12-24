@@ -14,6 +14,7 @@ and the reason. The reviewer confirms each decision before task 1 starts.
 A choice that changes the behaviour goes into spec.md, not into this list.
 
 1. **<Title>.** <Question.> Options: <a>, <b>. Recommended: <a>, because <reason>.
+   Held by: <build: the rule | test: the criterion ID | review: the reason>.
 
 ## Interfaces and contracts
 The new public types, the SPI changes, the endpoints (method, path, purpose,
