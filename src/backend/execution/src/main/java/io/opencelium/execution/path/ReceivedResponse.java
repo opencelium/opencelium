@@ -19,12 +19,25 @@ import static java.util.Collections.unmodifiableMap;
  */
 public record ReceivedResponse(int statusCode, Map<String, List<String>> headers, String body) {
 
+	private static final int NO_STATUS_CODE = 0;
+
 	public ReceivedResponse {
 		Objects.requireNonNull(headers, "headers");
 		Objects.requireNonNull(body, "body");
 		Map<String, List<String>> copy = new LinkedHashMap<>();
 		headers.forEach((name, values) -> copy.put(name, List.copyOf(values)));
 		headers = unmodifiableMap(copy);
+	}
+
+	/**
+	 * Makes a message that is no response, for example the request that a webhook received, readable for a path. The rules
+	 * for its headers and for its body are the ones of a response. No path reads the status code, which is 0.
+	 *
+	 * @param headers each header by its name, with each of its values
+	 * @param body    the body as text; empty for a message without a body
+	 */
+	public static ReceivedResponse withoutStatusCode(Map<String, List<String>> headers, String body) {
+		return new ReceivedResponse(NO_STATUS_CODE, headers, body);
 	}
 
 	/** Only the status code: a header value and the body can hold a credential, and a log line shows a record. */

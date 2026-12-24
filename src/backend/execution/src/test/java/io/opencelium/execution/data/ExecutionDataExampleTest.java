@@ -15,8 +15,10 @@ import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.path.ReceivedResponse;
+import io.opencelium.execution.testsupport.fixture.RequestFixture;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
+import io.opencelium.execution.testsupport.fixture.RunStartFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
@@ -25,15 +27,21 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A small run to try questions by hand. The first test prints the answer of each question of
+ * A small run to try questions by hand. The first test prints the answer of each question of {@link #ITEMS},
  * {@link #QUESTIONS_IN_ROUND_1} and {@link #QUESTIONS}: a value as JSON, or the reason or the error. The second test
  * prints the values that the run keeps after the end of a node. To see another result, change the questions,
  * {@link #REFERENCES} or {@link #LIMITS}, and run
  * {@code ./gradlew :execution:test --tests "*ExecutionDataExampleTest" --info}.
  * <p>
+ * A webhook with {@link #WEBHOOK} started the run of the first test, and that run has the global variable {@code limit}.
+ * The run of the second test has no data from its start.
+ * <p>
  * The nodes of the run, in their order:
  * <ul>
- * <li>{@code createCI_1} made a CI and got the status code 201, the header {@code Location} and a JSON body.</li>
+ * <li>{@code createCI_1} is an {@code operation} node. Its connector has the public item {@code url} and the protected
+ * item {@code password}. It sent {@link #CREATE} and got the status code 201, the header {@code Location} and a JSON
+ * body.</li>
+ * <li>{@code raw_1} is a {@code request} node, which has no connector.</li>
  * <li>{@code if_1} has a condition that is false, so {@code skipped_1} in its first branch did not execute.</li>
  * <li>{@code large_1} got a JSON body of 2 MB with an {@code id}.</li>
  * <li>{@code loop_1} has 3 rounds, with the elements of {@link #ELEMENTS}. In each round:
@@ -53,7 +61,17 @@ class ExecutionDataExampleTest {
 	/** The largest body in MB, the time in seconds, and the memory of a path in MB. */
 	private static final PathLimits LIMITS = new PathLimits(20, 5, 1000);
 
+	/** The alias of a node, and the item that it reads with a placeholder in an expression. */
+	private static final List<Map.Entry<String, String>> ITEMS = List.of(
+			Map.entry("createCI_1", "url"),
+			Map.entry("createCI_1", "password"),
+			Map.entry("raw_1", "url"));
+
 	private static final List<String> QUESTIONS = List.of(
+			"{#webhook.body.$.id}",
+			"{#global.limit}",
+			"{#createCI_1.rq.body.$.Title}",
+			"{#createCI_1.rq.header.$.Authorization}",
 			"{#createCI_1.rs.status}",
 			"{#createCI_1.rs.header.$.Location}",
 			"{#createCI_1.rs.body.$.id}");
@@ -64,7 +82,7 @@ class ExecutionDataExampleTest {
 
 	private static final String ELEMENTS = "[ { \"id\": 101 }, { \"id\": 102 }, { \"id\": 103 } ]";
 
-	private static final List<OrderEntry> ORDER = List.of(new Step("createCI_1"),
+	private static final List<OrderEntry> ORDER = List.of(new Step("createCI_1"), new Step("raw_1"),
 			new If("if_1", List.of(new Step("skipped_1")), List.of()), new Step("large_1"),
 			new Loop("loop_1",
 					List.of(new If("if_2", List.of(new Step("createCI_2")), List.of()),
@@ -77,6 +95,15 @@ class ExecutionDataExampleTest {
 			"skipped_1", List.of("{#createCI_1.rs.body.$.name}"),
 			"updateCI_2", QUESTIONS_IN_ROUND_1,
 			"reader_1", QUESTIONS);
+
+	private static final WebhookRequest WEBHOOK = new WebhookRequest(Map.of("source", "tickets"),
+			Map.of("Content-Type", List.of("application/json")), "{ \"id\": 815 }");
+
+	private static final NodeRequest CREATE = RequestFixture.request("""
+			{
+			  "header": { "Authorization": "{token}" },
+			  "body": { "Title": "Router 7 in A 7", "Room": "A 7" }
+			}""");
 
 	private static final ReceivedResponse CREATED = new ReceivedResponse(201,
 			Map.of("Content-Type", List.of("application/json"), "Location", List.of("/ci/4711")), """
@@ -91,9 +118,16 @@ class ExecutionDataExampleTest {
 	void answerGivesTheValueOfEachQuestionWhenTheNodesOfTheExampleHaveTheirResults() {
 		Map<String, String> answers = new LinkedHashMap<>();
 		try (EvaluationThreads threads = new EvaluationThreads()) {
-			RunFixture run = RunFixture.start(threads, LIMITS, ORDER, REFERENCES)
-				.nodeEnds("createCI_1", CREATED)
-				.nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
+			RunFixture run = RunStartFixture.aStart(REFERENCES)
+				.withLimits(LIMITS)
+				.withOrder(ORDER)
+				.withWebhook(WEBHOOK)
+				.withGlobalVariable("limit", 50)
+				.withPublicValues("createCI_1", Map.of("url", "https://cmdb.example.com"))
+				.run(threads);
+			ITEMS.forEach(item -> answers.put("{" + item.getValue() + "} in " + item.getKey(),
+					textOf(run.askItem(item.getKey(), item.getValue()))));
+			run.nodeEnds("createCI_1", CREATE, CREATED).nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
 			startTheRounds(run);
 			QUESTIONS_IN_ROUND_1.forEach(
 					question -> answers.put(question, textOf(run.ask("updateCI_2", List.of(1), question))));
@@ -103,7 +137,14 @@ class ExecutionDataExampleTest {
 
 		answers.forEach((question, answer) -> System.out.println(question + " -> " + answer));
 
-		assertAll(() -> assertEquals("201", answers.get("{#createCI_1.rs.status}")),
+		assertAll(() -> assertEquals("\"https://cmdb.example.com\"", answers.get("{url} in createCI_1")),
+				() -> assertEquals("no-item", answers.get("{password} in createCI_1")),
+				() -> assertEquals("no-item", answers.get("{url} in raw_1")),
+				() -> assertEquals("815", answers.get("{#webhook.body.$.id}")),
+				() -> assertEquals("50", answers.get("{#global.limit}")),
+				() -> assertEquals("\"Router 7 in A 7\"", answers.get("{#createCI_1.rq.body.$.Title}")),
+				() -> assertEquals("\"{token}\"", answers.get("{#createCI_1.rq.header.$.Authorization}")),
+				() -> assertEquals("201", answers.get("{#createCI_1.rs.status}")),
 				() -> assertEquals("\"/ci/4711\"", answers.get("{#createCI_1.rs.header.$.Location}")),
 				() -> assertEquals("4711", answers.get("{#createCI_1.rs.body.$.id}")),
 				() -> assertEquals("102", answers.get("{#loop_1.item.$.id}")),
@@ -138,12 +179,16 @@ class ExecutionDataExampleTest {
 			.loopEnds("loop_1", List.of());
 	}
 
-	/** Only {@code skipped_1} reads the name, no node reads {@code large_1}, and {@code loop_1} has an empty list here. */
+	/**
+	 * Only {@code skipped_1} reads the name, no node reads the room of the request or {@code large_1}, and
+	 * {@code loop_1} has an empty list here.
+	 */
 	@Test
 	void keptValuesHasOnlyTheValuesWithALaterReaderWhenTheNodesOfTheExampleEnd() {
 		Map<String, Set<String>> kept = new LinkedHashMap<>();
 		try (EvaluationThreads threads = new EvaluationThreads()) {
-			RunFixture run = RunFixture.start(threads, LIMITS, ORDER, REFERENCES).nodeEnds("createCI_1", CREATED);
+			RunFixture run = RunFixture.start(threads, LIMITS, ORDER, REFERENCES)
+				.nodeEnds("createCI_1", CREATE, CREATED);
 			kept.put("createCI_1", run.data().keptValues());
 			run.readsEnd("if_1").readsEnd("skipped_1");
 			kept.put("skipped_1", run.data().keptValues());
@@ -157,9 +202,12 @@ class ExecutionDataExampleTest {
 		kept.forEach((node, values) -> System.out.println("The kept values after " + node + ": " + values));
 
 		assertAll(
-				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711", "\"Router 7\""), kept.get("createCI_1")),
-				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711"), kept.get("skipped_1")),
-				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711"), kept.get("large_1")),
+				() -> assertEquals(Set.of("\"Router 7 in A 7\"", "\"{token}\"", "201", "\"/ci/4711\"", "4711",
+						"\"Router 7\""), kept.get("createCI_1")),
+				() -> assertEquals(Set.of("\"Router 7 in A 7\"", "\"{token}\"", "201", "\"/ci/4711\"", "4711"),
+						kept.get("skipped_1")),
+				() -> assertEquals(Set.of("\"Router 7 in A 7\"", "\"{token}\"", "201", "\"/ci/4711\"", "4711"),
+						kept.get("large_1")),
 				() -> assertEquals(Set.of(), kept.get("reader_1")));
 	}
 

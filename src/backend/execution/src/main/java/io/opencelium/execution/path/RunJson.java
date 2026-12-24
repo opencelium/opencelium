@@ -83,7 +83,18 @@ final class RunJson {
 	 * @throws PathMemoryLimitException when the memory limit ends before the end of the text
 	 */
 	static Optional<String> textOf(Object value, EvaluationGuard guard) {
-		GuardedText text = new GuardedText(guard);
+		return textOf(value, Long.MAX_VALUE, guard);
+	}
+
+	/**
+	 * Writes a value as {@link #textOf(Object, EvaluationGuard)} does, but only until the text is too large. The memory of
+	 * a much larger value is not used.
+	 *
+	 * @param maxCharacters the most characters that the text can have
+	 * @throws PathSizeLimitException when the text has more characters
+	 */
+	static Optional<String> textOf(Object value, long maxCharacters, EvaluationGuard guard) {
+		GuardedText text = new GuardedText(maxCharacters, guard);
 		try (JsonGenerator generator = VALUES.createGenerator(text)) {
 			write(value, generator);
 		}
@@ -163,14 +174,20 @@ final class RunJson {
 
 		private final StringBuilder text = new StringBuilder();
 
+		private final long maxCharacters;
+
 		private final EvaluationGuard guard;
 
-		GuardedText(EvaluationGuard guard) {
+		GuardedText(long maxCharacters, EvaluationGuard guard) {
+			this.maxCharacters = maxCharacters;
 			this.guard = guard;
 		}
 
 		@Override
 		public void write(char[] buffer, int offset, int length) {
+			if (text.length() > maxCharacters - length) {
+				throw new PathSizeLimitException();
+			}
 			if (text.length() > MAX_CHARACTERS - length) {
 				throw new PathMemoryLimitException();
 			}

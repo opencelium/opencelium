@@ -30,8 +30,9 @@ import io.opencelium.common.invoker.Response;
  * the result. The request operations are {@link #errorConditionApplies} for the paths of the error conditions, and
  * {@link #valueTexts} for the value paths. The run operations are {@link #value} for the JSON value of a path. For the
  * values that a run keeps, they are {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)} for the JSON text of the
- * value of a path, {@link #jsonText(Object, PathLimits)} for the JSON text of a value, {@link #bodyText} for the one of a
- * full body, and {@link #values} for the values that a path finds in such texts. The pool does 2 things:
+ * value of a path, {@link #jsonTextIn} for the same in a JSON value that is no response,
+ * {@link #jsonText(Object, PathLimits)} for the JSON text of a value, {@link #bodyText} for the one of a full body, and
+ * {@link #values} for the values that a path finds in such texts. The pool does 2 things:
  * <ul>
  * <li>It bounds the number of evaluations at the same time. An evaluation can use much memory and time, and the caller
  * can be 1 of very many virtual threads. The pool has 1 thread for each processor, and at most as many threads as the
@@ -222,6 +223,24 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
+	 * Gives the JSON text of the value that a path finds in a JSON value that is no response, for example in the body of a
+	 * request. The value has the rules and the limits of a response body with a JSON media type, and its size is the one of
+	 * its compact JSON text. The time limit is for the evaluation and the texts together.
+	 *
+	 * @param json   the JSON value, as {@link PathValue.Found} describes it. For a path of the headers, it is an object with
+	 *               the text of each header, and 2 names that differ only in the case are 1 header with 2 values. The
+	 *               caller changes it only after the end of this method.
+	 * @param path   the path
+	 * @param limits the limits of the run
+	 * @return a {@link PathValue.JsonText}, or the reason why the path gives no value; never a {@link PathValue.Found}, and
+	 *         never a {@link PathValue.NotReadable}. No kind and no exception shows a part of the JSON value.
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PathValue jsonTextIn(Object json, InvokerPath path, PathLimits limits) {
+		return evaluate(limits, reader -> reader.jsonTextIn(json, path));
+	}
+
+	/**
 	 * Gives the JSON text of a value that is not a part of a response, for example of an element in the list of a LOOP.
 	 *
 	 * @param value  the JSON value, as {@link PathValue.Found} describes it
@@ -257,7 +276,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * callers. A thread of the pool does each other read, because a value can need many times the memory of its text.
 	 *
 	 * @param path   the path; {@code $} for the full value of each text. Its source has no meaning here.
-	 * @param texts  texts of {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)}, of
+	 * @param texts  texts of {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)}, of {@link #jsonTextIn}, of
 	 *               {@link #jsonText(Object, PathLimits)} or of {@link #bodyText}
 	 * @param limits the limits of the run
 	 * @return for each text, in the order of the texts, the value or the reason why the path gives none

@@ -12,7 +12,7 @@ sealed interface KeptResult {
 	 * 1 result.
 	 *
 	 * @param value the value of the reference as a JSON text, a number of a round, or the reason why a path gave no
-	 *              value. For a path that the answer evaluates, it is the text of the full body or of the element.
+	 *              value. For a path that the answer evaluates, it is the text of the full part or of the element.
 	 */
 	record Single(PathValue value) implements KeptResult {
 

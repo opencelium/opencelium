@@ -18,9 +18,10 @@ import io.opencelium.execution.reference.RoundSelector.FixedRound;
 import io.opencelium.execution.reference.RoundSelector.SameRound;
 
 /**
- * The results of a node for 1 {@link NodeRead}, in 1 round of the common LOOPs. It keeps the result of each round that
- * the selectors of the reference can select, until the last reader ends. It also keeps the number of rounds of each LOOP
- * that has a selector, because a reader after the LOOP must know the last round.
+ * The results of a node, or the 1 result from the data of the start, for 1 {@link NodeRead}, in 1 round of the common
+ * LOOPs. It keeps the result of each round that the selectors of the reference can select, until the last reader ends. It
+ * also keeps the number of rounds of each LOOP that has a selector, because a reader after the LOOP must know the last
+ * round.
  * <p>
  * The rounds in each method are the ones of the LOOPs with a selector, from the outer LOOP to the inner LOOP. They are
  * empty for a node without such a LOOP. The object that holds it has the lock.
@@ -45,7 +46,7 @@ final class SelectedResults {
 	private Map<List<Integer>, KeptResult> results = new HashMap<>();
 
 	SelectedResults(NodeRead read) {
-		this.selectors = read.reference().rounds();
+		this.selectors = read.rounds();
 		this.openEnds = read.ends();
 	}
 

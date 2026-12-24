@@ -18,7 +18,7 @@ public enum MissingReason {
 	/** The node has no connector, or the connector has no public item with the name and with a value. */
 	NO_ITEM,
 
-	/** A path other than {@code $} reads a body that is a text. */
+	/** A path other than {@code $} reads a body of a response or of the start data that is a text. */
 	NOT_READABLE,
 
 	/** The path gives no result, also in a text or a number. */

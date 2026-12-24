@@ -29,7 +29,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - A definite path gives the value at its place.
 - Each other path, for example with a wildcard, gives a list. For a list of names, each element is 1 object with these names (assumption).
 - An index in a path, for example `[{#loop_2.index}]`, is the number of the current round.
-- A path reads a body with a JSON media type and correct JSON. Each other body is a text.
+- A path reads a body with a JSON media type and correct JSON. Each other body is a text. The body of a request is always a JSON value.
 - The header rules of the invoker-format spec apply to each `header` part. A header with 2 values gives 1 text, with `, ` between them.
 
 **The rounds.**
@@ -48,7 +48,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 | `no-part` | The request, the response or the start data does not have that part. |
 | `no-variable` | The run has no global variable with that name (case-sensitive). |
 | `no-item` | The node has no connector, or the placeholder names no public item with a value. |
-| `not-readable` | A path other than `$` reads a body that is a text. |
+| `not-readable` | A path other than `$` reads a body of a response or of the start data that is a text. |
 | `no-place` | The path gives no result, also in a text or a number. |
 
 **An error.** `?` and `orElse` do not hide an error. 2 cases give an error:
@@ -65,6 +65,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 | `runs.max-path-memory-mb` | Memory for the evaluation of 1 path | `1000` | 128 to 10000 (assumption) |
 
 - A body has 1,000 levels or less, and each number in it has 1,000 digits or less.
+- Each part of a request, the query of the start data and a global variable have the limits of a body (assumption).
 - The limits of a filter in the connectors-test spec apply.
 - All evaluations at the same time, also of connector tests, use half of the application memory or less. An evaluation of a run waits for free memory, and the wait does not count as its time. Above that half, or without a memory measure, it gives `above-limit`.
 
