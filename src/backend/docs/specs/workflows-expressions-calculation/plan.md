@@ -65,7 +65,7 @@ The compiler finds a caller that forgets a kind. An error is not an exception fo
 **The meter** is internal. It has 3 duties:
 
 - It counts the memory before the calculation makes the next part of a value. A function that makes a large value from a small one, for example `replace`, `join` or `split`, thus stops before the memory is full.
-- It looks at the clock at a fixed number of steps. Its clock stops during each question to the contract.
+- It looks at the clock at a fixed number of steps. Its clock stops during each question to the contract. After each millisecond of work, it gives the processor to the next thread, so a long calculation does not stop other runs.
 - It ends the calculation of a cancelled node, in the same way as the contract does.
 
 **A value with the secret mark.** The calculation examines the mark before the type and the content. So the error `secret-not-permitted` is the same for each content.
