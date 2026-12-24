@@ -18,4 +18,4 @@
 - **The data of the start.** The engine has the data of a run from its start. A later change in core reaches no open run by itself (decision 69).
 - **The stop.** The stop of a run is the only message on a run that core sends to the engine during the run.
 
-*(The codec of the job message stays on the [open decisions](../architecture.md#open-decisions) list. The document of the architecture of the execution engine lists the open decisions of this design. Examples are the generation of the worker key file and the events of a worker. The key of the signature of a job message is in decision 77. The names of the settings and the values of the limits are in the specs of their features.)*
+*(The form of the job message is in decision 78. The document of the architecture of the execution engine lists the open decisions of this design. Examples are the generation of the worker key file and the events of a worker. The key of the signature of a job message is in decision 77. Decision 79 gives X25519 and Ed25519 for the 2 key pairs. The names of the settings and the values of the limits are in the specs of their features.)*

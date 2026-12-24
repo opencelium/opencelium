@@ -134,10 +134,11 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
   "startData": { "body": { "id": 4711 } },
   "settings": { "timeZone": "Europe/Berlin", "maxDurationSeconds": 86400, "fullLog": false },
   "limits": { "max-response-size-mb": 20 },
-  "maskingRules": [],
-  "runKey": "<ciphertext, for the engine>"
+  "maskingRules": []
 }
 ```
+
+The example shows the data of a job message before the encryption. The bytes start with the format number and the run ID in readable form. Then come the encrypted key of the run, the encrypted data and the signature of core.
 
 **The 2 transports** (decision 4):
 
@@ -154,7 +155,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 - **The same bytes in the 2 shapes.** The `local` transport makes the bytes that the broker gets, and it gives these bytes to the engine. Thus a field that cannot go through the broker also fails in the monolith. Core and the engine share no object.
 - **Compressed and encrypted.** Core compresses and encrypts the full job message, because the start data and the texts of a workflow are data of a customer. The secrets stay encrypted a second time, with the key of the run. The engine decrypts a secret only at the moment of a request.
 - **A size limit.** An installation setting limits the size of a job message, below the largest message of the broker. Above the limit, the run record shows `failed` with a clear reason. The limit also applies in the monolith, so a workflow runs in the 2 shapes or in none.
-- **A format number.** A worker that does not know the format number refuses the job message, and the run record shows `failed` with the reason. The workers get an upgrade before core.
+- **A format number.** A worker that does not know the format number refuses the job message, and the run record shows `failed` with the reason. The workers get an upgrade before core. Decision 78 says when a change of the form gets a new format number.
 - **A run that waits.** A run that waits for a free place has the state `waiting`. In the monolith, it waits in the engine, and the engine keeps the job message in its folder. With workers, it waits in the queue of the broker. A worker takes a job message only when it has a free place.
 - **The latest start time.** The job message holds the latest time of its start. After that time, core shows the run as `failed`, and no engine starts it.
 - **A second delivery.** A transport can deliver a message a second time, and it marks such a delivery. A `custom` transport must give the same mark. A job message with the mark does not start. The worker tells core. If core has the report "run accepted" for that run, core ignores this message. If not, the run record shows `failed`. Core does not send the job message of a run a second time.
@@ -167,13 +168,15 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 
 | Step | What occurs |
 |---|---|
-| 1 | The run intake examines the signature of core and decrypts the job message. |
-| 2 | It examines the format number and the latest start time. |
+| 1 | The run intake reads the format number and the run ID at the start of the bytes. It refuses an unknown format number. |
+| 2 | It examines the signature of core and decrypts the job message. Then it examines the latest start time. |
 | 3 | It writes the job message to the folder of the run. The secrets stay encrypted. |
 | 4 | In a worker, it confirms the message to the broker. Then it writes the line "accepted" to the journal and reports "run accepted". |
 | 5 | It prepares the workflow. |
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
 | 7 | It waits for a free place. After the latest start time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
+
+The run intake reports each refused job message to core, with the run ID and the reason. Core then shows the run as `failed`.
 
 A crash between step 3 and step 4 leaves a folder without the line "accepted". After a restart, the engine removes such a folder and does not continue that run. Core then shows the run as `failed`: after the second delivery of its job message, or at its latest start time.
 
@@ -734,8 +737,8 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **A whole number with more than 15 digits in a script.**
 - **A workflow that moved to a new owner:** must the new owner confirm it before its first run?
 - **The signal of the live view** with more than 1 core instance.
-- **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
-- **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key.
+- **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). The 2 keys use X25519 and Ed25519 (decision 79). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
+- **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key. The report of a refused job message has no key of the run, so this candidate does not protect it.
 - **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
 - **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts.
