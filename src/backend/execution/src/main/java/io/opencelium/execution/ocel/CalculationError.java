@@ -9,6 +9,9 @@ public enum CalculationError {
 	/** An operator does not accept the type of a value. */
 	WRONG_TYPE,
 
+	/** An operator accepts the type of a value, but not its content: a text that is no number, for example. */
+	INCORRECT_VALUE,
+
 	/** The value of the expression is not one that a condition or the items of a LOOP can have. */
 	WRONG_RESULT,
 

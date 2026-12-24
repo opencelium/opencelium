@@ -28,7 +28,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Hand test:** 1. Run the example test with `5 == '5.0'` and `'5' == '5.0'`; expect `true` and `false`. 2. Calculate `'5' < '10'` and `[5] == ['5']`; expect `true` for the 2 expressions. 3. Calculate `null < 5`; expect `wrong-type` and the position 5. 4. Calculate `'abc' < 5`; expect `incorrect-value` and the position 6. 5. Calculate `{#global.token} == 'a'`; expect `secret-not-permitted`.
 - **Size:** approximately 230 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): limit the time and the memory of a calculation
 - **Criteria:** WEC-08 (the 2 limits of 1 calculation, the settings)
