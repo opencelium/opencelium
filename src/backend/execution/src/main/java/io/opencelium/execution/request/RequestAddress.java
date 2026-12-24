@@ -70,7 +70,7 @@ public record RequestAddress(String scheme, String host, int port) {
 	 * so user information before a {@code @} is no part of the address.
 	 * <p>
 	 * An invoker can name 1 public item millions of times in 1 URL, so the texts of the public items that the
-	 * placeholders give have a limit of {@value ItemValues#MAX_CHARACTERS} characters in total, the limit of the values
+	 * placeholders give have a limit of {@value RequestLimits#MAX_CHARACTERS} characters in total, the limit of the values
 	 * of 1 request. Each placeholder counts its text again, also in the path, and the other characters of the URL do
 	 * not count. The count comes before a text goes into the URL, so the method never builds a text longer than the URL
 	 * and the limit.
@@ -209,14 +209,14 @@ public record RequestAddress(String scheme, String host, int port) {
 			characters += text.length();
 			if (isAboveTheLimit()) {
 				throw new IllegalArgumentException(
-						"The public values of the URLs have more than " + ItemValues.MAX_CHARACTERS + " characters.");
+						"The public values of the URLs have more than " + RequestLimits.MAX_CHARACTERS + " characters.");
 			}
 			return text;
 		}
 
 		/** @return {@code true} when the characters that the replacement counted until now are above the limit */
 		boolean isAboveTheLimit() {
-			return characters > ItemValues.MAX_CHARACTERS;
+			return characters > RequestLimits.MAX_CHARACTERS;
 		}
 
 	}

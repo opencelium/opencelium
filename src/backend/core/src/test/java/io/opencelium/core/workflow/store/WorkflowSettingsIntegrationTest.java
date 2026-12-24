@@ -171,7 +171,7 @@ class WorkflowSettingsIntegrationTest {
 		assertChanged(change, owner, key, Map.of("secondStart", "wait", "fullLog", Map.of("keepFailed", 7)));
 	}
 
-	/** The read form after the patch differs from the one before it only in the time zone. */
+	/** The read form after the patch differs from the one before it only in the time zone, which the next run uses. */
 	@Test
 	void patchChangesOnlyTheTimeZoneWhenThePathIsTheTimeZone() {
 		LoggedInUser owner = aMember();
@@ -184,6 +184,9 @@ class WorkflowSettingsIntegrationTest {
 
 		readForm.put(SETTINGS, Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds", 600, "secondStart", "parallel",
 				"fullLog", Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
+		readForm.put("appliedSettings", Map.of("timeZone", "Asia/Tashkent", "maxDurationSeconds", 600, "secondStart",
+				Map.of("schedule", "parallel", "webhook", "parallel", "user", "parallel"), "fullLog",
+				Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
 		assertThat(patch).as("the patch").hasStatusOk();
 		assertThat(etagsOf(patch)).as("the header ETag").containsExactly(SECOND_ETAG);
 		assertThat(WorkflowRequests.fieldsOf(patch)).as("the read form of the patch").isEqualTo(readForm);

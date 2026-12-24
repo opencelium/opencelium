@@ -124,12 +124,14 @@ class SettingsEndpointTest {
 
 		assertThat(read).hasStatusOk();
 		assertThat(read).bodyJson().extractingPath("$").asMap().containsKeys("broker", "invokers", "ldap", "oidc",
-				"runs", "totp");
+				"runs", "totp", "workflows");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsOnlyKeys("host", "password", "port",
 				"username", "virtual-host");
 		assertThat(read).bodyJson().extractingPath("$.broker").asMap().containsEntry("host", null);
-		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("max-expression-memory-mb",
-				"max-expression-seconds", "max-path-memory-mb", "max-path-seconds", "max-response-size-mb");
+		assertThat(read).bodyJson().extractingPath("$.runs").asMap().containsOnlyKeys("full-log-permitted",
+				"max-duration-hours", "max-expression-memory-mb", "max-expression-seconds", "max-full-logs",
+				"max-path-memory-mb", "max-path-seconds", "max-response-size-mb");
+		assertThat(read).bodyJson().extractingPath("$.workflows").asMap().containsOnlyKeys("time-zone");
 		assertThat(read).bodyText().doesNotContain("broker.");
 	}
 

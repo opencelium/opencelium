@@ -94,14 +94,14 @@ Core makes 1 job message with all data of a run and gives it to the engine 1 tim
 **Before a run**, core does these steps:
 
 1. It gets the start signal from the scheduler, from a webhook or from an OpenCelium user.
-2. It examines the access levels of the owner of the workflow (decision 70) and the workflow limit of each secret global variable (decision 64).
+2. It examines the lock state and the access levels of the owner of the workflow (decision 70). It also examines the required values of each connector and the workflow limit of each global variable (decisions 63, 64).
 3. It gathers the data of the run and selects the version of the workflow.
 4. It makes a new key for the run and encrypts the secrets of the run with it.
 5. It writes the run record and gives the job message to the transport.
 
 If a step is not successful, core writes the run record with the state `failed` and each reason. The engine gets nothing.
 
-The engine has the data of a run from its start. Thus a later change of an ACL entry, of a connector or of a credential reaches no open run by itself.
+The engine has the data of a run from its start. Thus a later change of an ACL entry, of a connector or of a credential reaches no open run. Core also stops no open run after a lock of the owner or after the delete of a connector ([workflows-run-start spec](specs/workflows-run-start/spec.md)).
 
 **The content of the job message:**
 
@@ -147,6 +147,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | The engine that takes the job message | The engine in core | The first worker with a free place. Core selects no worker. |
 | A broker that is not reachable | Not applicable | The run record shows `failed` with this reason. Core does not change to `local`. |
 | The key that opens the key of the run | Core makes the key pair of its engine itself. | The operator copies 1 worker key file to each worker. |
+| The public key of core, for the signature | The engine gets it from core in the same process. | The worker key file holds it. |
 
 **The rules of the job message:**
 
@@ -172,7 +173,7 @@ The engine has the data of a run from its start. Thus a later change of an ACL e
 | 4 | In a worker, it confirms the message to the broker. Then it writes the line "accepted" to the journal and reports "run accepted". |
 | 5 | It prepares the workflow. |
 | 6 | It makes the execution data, with the list of all readers and the values from the start. |
-| 7 | It waits for a free place. Then it starts 1 virtual thread for the run and reports "run started". |
+| 7 | It waits for a free place. After the latest start time, it does not start the run. Before that time, it starts 1 virtual thread for the run and reports "run started". |
 
 A crash between step 3 and step 4 leaves a folder without the line "accepted". After a restart, the engine removes such a folder and does not continue that run. Core then shows the run as `failed`: after the second delivery of its job message, or at its latest start time.
 
@@ -711,11 +712,12 @@ A planned stop of the application waits for the open requests and writes the jou
 
 - The tenant ID comes only from the job message. The engine uses it as a label for its folders and its reports (decision 74).
 - The key of the run encrypts the secrets, the kept values and the buffer file of 1 run. The engine keeps its plaintext in memory only. The `job` file holds it in encrypted form until the end of the run.
+- Core signs each job message with the private key of its own key pair, and the engine examines the signature with the public key of core (decision 77).
 - 1 building block of the engine does all cryptography with key material (decision 73). It opens a job message, decrypts a secret for a request and encrypts the working files.
 - Core takes the tenant of an event from the run record, not from the event.
 - The keys of a tenant do not leave core (decision 14).
 - In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
-- A run uses the access levels of the owner of the workflow on its connectors and its global variables (decision 70). Core examines them before the run. The engine examines the place and the address of each secret before a request (decision 64).
+- A run uses the access levels of the owner of the workflow on its connectors and its global variables (decision 70). Core examines them before the run, and a run does not start for a locked owner. The engine examines the place and the address of each secret before a request (decision 64).
 
 ## 17. Open decisions
 
@@ -731,12 +733,10 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **A whole number with more than 15 digits in a script.**
 - **A workflow that moved to a new owner:** must the new owner confirm it before its first run?
 - **The signal of the live view** with more than 1 core instance.
-- **The keys between core and a worker.** No decision gives the key of the signature of a job message, or the place of the private key of an engine. The generation and the change of the worker key file are also open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
+- **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
 - **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key.
 - **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
-- **A change of an access level during a run.** No decision says if a removed ACL entry, a locked owner or a deleted connector stops a run that waits or an open run.
-- **The read of the invoker at the start of a run.** Core reads the invoker of each connector of a run for the job message. No decision says if the owner of the workflow must have an access level on that invoker (decisions 44, 48).
 - **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts.
 - **The evaluation of a simple path in a large body.** The engine reads the full body into memory as a JSON value to evaluate a path. A body of 20 MB then takes up to 249 MB for a short time. A candidate for a simple path, with only names, numbers and `[*]`, reads the text 1 time and copies only the necessary values. A path with a filter or with `..` stays with the JSONPath library. The 2 ways must give the same answer for each body and each path. A load test of a run must show if the candidate is necessary.
 - **The configuration of a worker.** A worker reads the broker address from the environment or from the yml file. No decision says where it reads its data directory, its worker key file and its limit of runs.

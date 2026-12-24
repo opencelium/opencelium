@@ -23,15 +23,17 @@ The engine executes 1 `operation` or `request` node. It has 1 of 3 results:
 | A text with other characters, for example `Ticket {#loop_1.item.$.id?}` | `null` | An empty text |
 | A text with other characters | Each other value | Its text, as the function `text` gives it |
 | A full query value or header | `null` | No such parameter or header |
-| A full query value | A list | 1 parameter for each element |
+| A full query value | A list | 1 parameter for each element, but none for `null` (assumption) |
 | A full `url`, `contentType`, path parameter, query value or header | A text, a number, `true` or `false` | Its `text` form |
 
 Each other case is an error.
 
 - With `?`, a missing value gives `null`. Without `?`, it is an error, and a `null` of the reference is an error outside a full body value.
 - The engine encodes a path parameter as 1 part of the path. An empty text, `.` and `..` are errors there.
-- In `url`, the engine encodes only the characters that a URL does not permit.
+- In `url`, the engine encodes only the characters that a URL does not permit. A username or a password in it is an error (assumption), because a URL is no safe place for a credential.
 - A header value with a control character or one outside ISO-8859-1 is an error (assumption).
+- A number has no exponent in its `text` form: `1e3` gives `1000`. More than 1,000 digits are an error, as in a calculation (assumption).
+- The parameters, the headers and a form body give 10,485,760 characters or less together (assumption). The limit of a request of a connector has the same number. The field that goes above this limit is incorrect, and the engine examines no field after it. Thus a small node cannot fill the memory with a value that it repeats.
 - The engine reads no reference and replaces no placeholder in a value of the run.
 
 **The format of the body.** The workflows spec gives the format and the header `Content-Type`, here from the filled values.
@@ -64,6 +66,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 - The engine replaces a placeholder, and fills a header with a secret, directly before the request. The errors of that header come then. An item without a value gives an empty text.
 - The engine keeps the value of a step item with a `lifetime` only for the run. 2 nodes at the same time send the authentication step 1 time.
 - The engine follows no redirect.
+- The methods `CONNECT` and `TRACE` are errors (assumption). `CONNECT` opens a tunnel, and an answer to `TRACE` can repeat the credentials of the proxy.
 - A header that the HTTP client writes itself, for example `Host`, has no effect.
 - The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first, as in a connector test: it tells more about the cause.
 
@@ -156,3 +159,4 @@ Decision 76 closes "The limit of paging", and a part of these open decisions:
 
 ## Open questions
 1. What does a page with an XML or text body give? Until the answer comes: a failed request with `unknown-format` (assumption).
+2. Must a save refuse a username or a password in `url` also with a reference or a placeholder? Until the answer comes: a save accepts it, and the engine gives `incorrect-value` (assumption).

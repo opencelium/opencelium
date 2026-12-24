@@ -7,9 +7,9 @@ The action of a node is a new package of `execution` with 3 operations. The firs
 
 | Package | Content |
 |---|---|
-| `execution.node` | The 3 operations of the action, their input, their results and their errors |
+| `execution.node` | The 3 operations of the action, their input, their results and their errors, and the body writers for a node, which give these errors |
 | `execution.paging` | The next value, the last page and the 1 response of WRQ-08. It sends nothing. |
-| `execution.request` | The parts of a URL and of a header, the format that counts, the body writers for a node, and the full response |
+| `execution.request` | The parts of a URL and of a header, the format that counts, and the full response |
 | `execution.authentication` | The authentication steps before the request of a node, the kept values of a run, and the messages of a failed request |
 | `execution.path` | The error conditions and the paths of a page, with the limits of a run |
 | `core.dispatch` | The definition of `runs.max-pages` |

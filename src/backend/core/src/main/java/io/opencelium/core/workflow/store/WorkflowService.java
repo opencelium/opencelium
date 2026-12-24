@@ -32,8 +32,11 @@ import io.opencelium.core.variables.facts.GlobalVariableFacts;
 import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.rules.CheckResult;
 import io.opencelium.core.workflow.rules.WorkflowRules;
+import io.opencelium.core.workflow.settings.AppliedSettingsService;
+import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.CheckResponse;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.core.workflow.shared.WorkflowView;
 import io.opencelium.execution.reference.ReferencePath;
 
@@ -87,6 +90,10 @@ import io.opencelium.execution.reference.ReferencePath;
  * the name of an item that is no public item any more gives a warning too. The read does not look for errors, because the
  * save found none.
  * <p>
+ * The read form also has the applied settings, which the next run of the workflow uses. Core does not keep them: a make, a
+ * read and a replace each calculate them from the choices and from the admin settings at that time. A make and a replace
+ * read the admin settings before the write, so an unreadable admin setting stops the save and core keeps nothing.
+ * <p>
  * A delete needs the access level delete. It asks the access control with the owner and the ACL entries of the workflow,
  * and the delete of the database examines the access level again. When that deletes nothing, a new read of the access
  * tells if the workflow is gone or the access level is too low now. None of these reads the draft.
@@ -130,13 +137,16 @@ public class WorkflowService implements SharedResource {
 
 	private final GlobalVariableFacts globalVariables;
 
+	private final AppliedSettingsService appliedSettings;
+
 	WorkflowService(WorkflowRepository workflows, UsernameLookup users, ResourceAccess access,
-			UsableConnectors connectors, GlobalVariableFacts globalVariables) {
+			UsableConnectors connectors, GlobalVariableFacts globalVariables, AppliedSettingsService appliedSettings) {
 		this.workflows = workflows;
 		this.users = users;
 		this.access = access;
 		this.connectors = connectors;
 		this.globalVariables = globalVariables;
+		this.appliedSettings = appliedSettings;
 	}
 
 	/**
@@ -172,8 +182,8 @@ public class WorkflowService implements SharedResource {
 	 * @param body  the body of the make, not examined yet
 	 * @return what the make did; core keeps nothing for each result other than {@link MakeResult.Made}
 	 * @throws IllegalStateException when the owner is no user of the current tenant, or when a stored ACL entry or a stored
-	 *                               value of a global variable that the body names, or an item of the invoker of a
-	 *                               connector is unreadable; core keeps nothing
+	 *                               value of a global variable that the body names, an item of the invoker of a connector or
+	 *                               the value of an admin setting is unreadable; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
 		CheckResult check = examineNew(owner, body);
@@ -189,6 +199,7 @@ public class WorkflowService implements SharedResource {
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
+		AdminSettings adminSettings = appliedSettings.adminSettings();
 		WorkflowDocument workflow = new WorkflowDocument(newKey(), owner.tenantId().value(), owner.userId(),
 				fields.name(), WorkflowDocument.nameKeyOf(fields.name()), fields.description(),
 				StoredSettings.of(fields.settings()), draft.nodes(), draft.order(), draft.layout(),
@@ -199,7 +210,7 @@ public class WorkflowService implements SharedResource {
 		catch (DuplicateKeyException inUse) {
 			return new MakeResult.NameInUse();
 		}
-		return new MakeResult.Made(viewOf(owner, workflow, draft.toDraft(), username, check));
+		return new MakeResult.Made(viewOf(owner, workflow, draft.toDraft(), username, adminSettings, check));
 	}
 
 	/**
@@ -211,7 +222,8 @@ public class WorkflowService implements SharedResource {
 	 *         current tenant has the key and when the reader has no access to it, so that the caller cannot tell the 2
 	 *         cases apart
 	 * @throws IllegalStateException when a stored ACL entry or a stored value of the workflow, or of a global variable
-	 *                               that the workflow names, or an item of the invoker of a connector is unreadable
+	 *                               that the workflow names, an item of the invoker of a connector or the value of an admin
+	 *                               setting is unreadable
 	 */
 	Optional<WorkflowView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader, key, AccessLevel.VIEW).map(stored -> {
@@ -219,7 +231,7 @@ public class WorkflowService implements SharedResource {
 			CheckResult check = WorkflowRules.warningsOf(
 					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
 					usableBy(reader), publicItemsFor(reader), factsFor(reader, stored.id()));
-			return viewOf(reader, stored, draft, usernameOf(stored.owner()), check);
+			return viewOf(reader, stored, draft, usernameOf(stored.owner()), appliedSettings.adminSettings(), check);
 		});
 	}
 
@@ -282,8 +294,8 @@ public class WorkflowService implements SharedResource {
 	 * @throws org.springframework.security.core.AuthenticationException as for {@link #revisionForChange}, also when the
 	 *                                       sender was deleted during the replace; core keeps nothing
 	 * @throws IllegalStateException         when a stored ACL entry or a stored value of the workflow, or of a global
-	 *                                       variable that the body names, or an item of the invoker of a connector is
-	 *                                       unreadable; core keeps nothing
+	 *                                       variable that the body names, an item of the invoker of a connector or the
+	 *                                       value of an admin setting is unreadable; core keeps nothing
 	 */
 	public ReplaceResult replace(UserPrincipal sender, String key, long revision, WorkflowBody body) {
 		Optional<WorkflowDocument> found = findWithLevel(sender, key, AccessLevel.EDIT);
@@ -304,6 +316,7 @@ public class WorkflowService implements SharedResource {
 			return new ReplaceResult.TooLarge();
 		}
 		WorkflowDocument changed = stored.changedTo(fields, draft, check.globalVariables());
+		AdminSettings adminSettings = appliedSettings.adminSettings();
 		requireStoredSenderForChange(sender, stored.owner());
 		try {
 			if (!workflows.replaceWithAccess(sender.userId(), revision, changed)) {
@@ -316,7 +329,7 @@ public class WorkflowService implements SharedResource {
 			return new ReplaceResult.NameInUse();
 		}
 		return new ReplaceResult.Replaced(
-				viewOf(sender, changed, draft.toDraft(), usernameOf(changed.owner()), check));
+				viewOf(sender, changed, draft.toDraft(), usernameOf(changed.owner()), adminSettings, check));
 	}
 
 	/**
@@ -498,13 +511,16 @@ public class WorkflowService implements SharedResource {
 	/**
 	 * The read form for an OpenCelium user whose access level on the workflow the caller examined, or who made the workflow.
 	 *
-	 * @param username the current username of the owner; {@code null} when the current tenant has no user with its ID
+	 * @param username      the current username of the owner; {@code null} when the current tenant has no user with its ID
+	 * @param adminSettings the values of the admin settings, for the applied settings
 	 */
 	private WorkflowView viewOf(UserPrincipal user, WorkflowDocument stored, Map<String, Object> draft, String username,
-			CheckResult check) {
+			AdminSettings adminSettings, CheckResult check) {
 		AccessLevel level = access.levelOf(user.userId(), ruleOf(stored)).orElseThrow();
-		return new WorkflowView(stored.id(), stored.name(), stored.description(), username, level,
-				stored.settings().toSettings(), draft, check.toResponse().warnings(), stored.revision());
+		WorkflowSettings settings = stored.settings().toSettings();
+		return new WorkflowView(stored.id(), stored.name(), stored.description(), username, level, settings,
+				appliedSettings.applied(settings, adminSettings), draft, check.toResponse().warnings(),
+				stored.revision());
 	}
 
 	private static String newKey() {

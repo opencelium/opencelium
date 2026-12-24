@@ -45,11 +45,10 @@ public final class RequestNodeAddress {
 	 */
 	public static Optional<RequestAddress> of(String url) {
 		String withoutValues = withoutReferences(url);
-		int endOfScheme = withoutValues.indexOf(SCHEME_END);
-		if (endOfScheme < 0) {
+		int endOfHost = endOfHost(withoutValues);
+		if (endOfHost < 0) {
 			return Optional.empty();
 		}
-		int endOfHost = endOfHost(withoutValues, endOfScheme + SCHEME_END.length());
 		String beforeThePath = PlaceholderText.withoutEscapes(withoutValues.substring(0, endOfHost));
 		// The Java reader of a URL permits a character outside ASCII in the user information. Another reader can change it
 		// into an ASCII character, for example a wide slash into the slash that ends the host.
@@ -77,9 +76,17 @@ public final class RequestNodeAddress {
 		return text.append(url, from, url.length()).toString();
 	}
 
-	/** @return the index of the first character from the index that ends the host and the port; else the length */
-	private static int endOfHost(String url, int from) {
-		int i = from;
+	/**
+	 * @param url a URL without a reference
+	 * @return the index of the first character after the host and the port, where the path, the query or the fragment
+	 *         starts; the length of a URL that has none of them, and -1 for a URL without <code>://</code>
+	 */
+	static int endOfHost(String url) {
+		int endOfScheme = url.indexOf(SCHEME_END);
+		if (endOfScheme < 0) {
+			return -1;
+		}
+		int i = endOfScheme + SCHEME_END.length();
 		while (i < url.length() && HOST_ENDS.indexOf(url.charAt(i)) < 0) {
 			i++;
 		}

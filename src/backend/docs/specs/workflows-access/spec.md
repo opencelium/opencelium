@@ -30,7 +30,7 @@ PUT /api/workflows/4d1e90/access   {"everyone": true, "level": "view"}
 GET /api/workflows/4d1e90/access
 ```
 
-**The content.** A share shows each value of each node, with the key of its connector and the names of its global variables. It gives no access level on a connector or on a global variable. Thus a secret must be in a connector or in a secret global variable, not in a node.
+**The content.** A share shows each value of each node, with the key of its connector and the names of its global variables. It also shows the settings of the workflow and its applied settings (workflows-settings spec). It gives no access level on a connector or on a global variable. Thus a secret must be in a connector or in a secret global variable, not in a node.
 
 **A run.** A run uses the access levels of the owner on the connectors and the global variables (execution spec). Thus an OpenCelium user with `execute` on the workflow can start a run without an access level on its connectors.
 
