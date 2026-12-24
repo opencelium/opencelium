@@ -6,17 +6,19 @@ import java.io.Writer;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamWriteConstraints;
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 
 /**
  * The JSON library with the settings of a run. {@link #BODIES} reads the body of a response. {@link #textOf} writes a
- * value of a body as its compact JSON text, and {@link #valueOf} reads that text again: a run keeps a value in this form.
- * The value keeps its JSON type and each digit, and each value that a body can have has such a text.
+ * JSON value as its compact JSON text, and {@link #valueOf} reads that text again: a run keeps a value in this form. The
+ * value keeps its JSON type and each digit, and each value that a body can have has such a text.
  * <p>
  * No exception of the library is kept, because its message can hold a part of a value.
  */
@@ -43,12 +45,18 @@ final class RunJson {
 		.disable(JsonFactory.Feature.CANONICALIZE_FIELD_NAMES)
 		.build();
 
-	/** The list that a path gives is 1 level around the values of the body. */
-	private static final int MAX_VALUE_DEPTH = ResponseDocuments.MAX_JSON_DEPTH + 1;
+	/**
+	 * The levels of a value that a run keeps. The list that a path gives is 1 level around the values of a body, and each
+	 * LOOP around a node can add the list of its rounds, so a value can have some levels more than a body. The read and
+	 * the write of a value call themselves for each level. Without a limit, a value with very many levels would use the
+	 * full stack of the thread.
+	 */
+	static final int MAX_VALUE_DEPTH = ResponseDocuments.MAX_JSON_DEPTH + 100;
 
 	/**
-	 * A value comes from a body in the limits, so its text needs no limit of its own for the digits. The text of a number
-	 * can have more digits than the number in the body, for example for zeros after the point or in the exponent.
+	 * The read and the write have 1 limit of the levels, so each text that this class writes can be read. The digits have
+	 * no limit here. The text of a number can have more digits than the number in the body, for example for zeros after
+	 * the point or in the exponent.
 	 */
 	private static final JsonFactory VALUES = BODIES.rebuild()
 		.streamReadConstraints(BODIES.streamReadConstraints()
@@ -70,19 +78,23 @@ final class RunJson {
 	 *
 	 * @param value the JSON value, as {@link PathValue.Found} describes it
 	 * @param guard the limits of the evaluation, of the thread that calls the method
-	 * @return the compact JSON text of the value
+	 * @return the compact JSON text of the value; empty when the value has more than {@value #MAX_VALUE_DEPTH} levels
 	 * @throws PathTimeLimitException   when the time limit ends before the end of the text
 	 * @throws PathMemoryLimitException when the memory limit ends before the end of the text
 	 */
-	static String textOf(Object value, EvaluationGuard guard) {
+	static Optional<String> textOf(Object value, EvaluationGuard guard) {
 		GuardedText text = new GuardedText(guard);
 		try (JsonGenerator generator = VALUES.createGenerator(text)) {
 			write(value, generator);
 		}
+		catch (StreamConstraintsException tooDeep) {
+			// The writer has no other limit than the one of the levels.
+			return Optional.empty();
+		}
 		catch (IOException failure) {
 			throw new IllegalStateException("The JSON text of a value was not written.");
 		}
-		return text.complete();
+		return Optional.of(text.complete());
 	}
 
 	/**
@@ -100,7 +112,7 @@ final class RunJson {
 		}
 	}
 
-	/** The method calls itself for each level, and the parser of the body has the limit of the levels. */
+	/** The method calls itself for each level, and the writer stops it at the limit of the levels. */
 	private static void write(Object value, JsonGenerator text) throws IOException {
 		switch (value) {
 			case null -> text.writeNull();

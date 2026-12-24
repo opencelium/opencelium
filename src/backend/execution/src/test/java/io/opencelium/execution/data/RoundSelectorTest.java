@@ -1,12 +1,18 @@
 package io.opencelium.execution.data;
 
+import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -328,6 +334,34 @@ class RoundSelectorTest {
 				() -> assertValue("101", run.ask("{#createCI_1[0].rs.body.$.id}")),
 				() -> assertEquals(new AboveLimit(ExceededLimit.RESPONSE_SIZE),
 						run.ask("{#createCI_1[1].rs.body.$.id}")));
+	}
+
+	/**
+	 * Each read of the clock moves it by 10 ms. The body of each round has a long text, so a thread of the pool reads the
+	 * kept value in the time limit. 1 round needs less than the 5 seconds, and the 600 rounds together need more.
+	 */
+	@Test
+	@Timeout(60)
+	void answerNamesTheTimeLimitWhenAllRoundsTogetherNeedMoreTime() {
+		String each = "{#createCI_1[*].rs.body.$.name}";
+		String first = "{#createCI_1[0].rs.body.$.name}";
+		String name = "n".repeat(10_001);
+		int rounds = 600;
+		AtomicLong now = new AtomicLong();
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			EvaluationThreads threads = new EvaluationThreads(executor, () -> 0L,
+					() -> now.addAndGet(Duration.ofMillis(10).toNanos()));
+			RunFixture run = RunFixture
+				.start(threads, DEFAULT_LIMITS, ORDER_WITH_LOOPS, Map.of("reader_1", List.of(each, first)))
+				.loopStarts("loop_1", List.of(), Collections.nCopies(rounds, "element"));
+			for (int round = 0; round < rounds; round++) {
+				run.nodeEnds("createCI_1", List.of(round), json("{\"name\": \"" + name + "\"}"));
+			}
+			endTheOuterLoop(run, rounds);
+
+			assertAll(() -> assertValue("\"" + name + "\"", run.ask(first)),
+					() -> assertEquals(new AboveLimit(ExceededLimit.TIME), run.ask(each)));
+		}
 	}
 
 	/** The engine writes the end of each round of {@code loop_1}, and then the end of the LOOP. */

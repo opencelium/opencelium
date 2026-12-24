@@ -27,8 +27,8 @@ public sealed interface PathValue {
 
 	/**
 	 * A value as its compact JSON text, for example {@code {"id":4711}}. A run keeps a value in this form, because the
-	 * JSON value of a large text needs many times its memory. {@link EvaluationThreads#value(JsonText, PathLimits)} gives
-	 * the value.
+	 * JSON value of a large text needs many times its memory. {@link EvaluationThreads#values} gives the value, and also a
+	 * part of it.
 	 *
 	 * @param text the JSON text
 	 */

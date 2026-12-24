@@ -258,6 +258,36 @@ class ExecutionDataRoundTest {
 		}
 	}
 
+	/**
+	 * The list of a path adds 1 level to a body with 1,000 levels, and the list of the rounds adds 1 more. So an element
+	 * of a LOOP can have more levels than a body: 1,100 levels or less.
+	 */
+	@Test
+	void answerGivesTheElementWhenItHasMoreLevelsThanABody() {
+		RunFixture run = run(Map.of("createCI_1", List.of(ELEMENT))).loopStarts("loop_1", List.of(),
+				List.of(arraysAroundAText(1100)));
+
+		Object value = assertInstanceOf(Value.class, run.ask("createCI_1", List.of(0), ELEMENT)).value();
+		int levels = 0;
+		while (value instanceof List<?> array) {
+			value = array.getFirst();
+			levels++;
+		}
+		assertEquals(1100, levels);
+		assertEquals("deep", value);
+	}
+
+	/** The levels of a kept value have a limit, because the run reads and writes each level with more stack. */
+	@Test
+	void answerNamesTheLevelLimitOnlyForTheElementWithMoreLevelsThanAKeptValueCanHave() {
+		RunFixture run = run(Map.of("createCI_1", List.of(ELEMENT))).loopStarts("loop_1", List.of(),
+				List.of(arraysAroundAText(1101), "flat"));
+
+		assertAll(
+				() -> assertEquals(new AboveLimit(ExceededLimit.LEVELS), run.ask("createCI_1", List.of(0), ELEMENT)),
+				() -> assertValue("\"flat\"", run.ask("createCI_1", List.of(1), ELEMENT)));
+	}
+
 	@Test
 	void loopStartedThrowsIllegalStateExceptionAndKeepsTheListWhenTheLoopStarted() {
 		RunFixture run = run(Map.of("createCI_1", List.of(ELEMENT))).loopStarts("loop_1", List.of(), "[1, 2]");
@@ -324,6 +354,15 @@ class ExecutionDataRoundTest {
 	/** @return a run with the references of each node; no LOOP has a round */
 	private static RunFixture run(Map<String, List<String>> references) {
 		return RunFixture.start(THREADS, DEFAULT_LIMITS, ORDER_WITH_LOOPS, references);
+	}
+
+	/** @return the text {@code deep} in so many arrays, each in the array before it */
+	private static Object arraysAroundAText(int levels) {
+		Object value = "deep";
+		for (int level = 0; level < levels; level++) {
+			value = List.of(value);
+		}
+		return value;
 	}
 
 }

@@ -102,10 +102,20 @@ final class ResponseDocuments {
 	}
 
 	/**
+	 * Evaluates a path in a document of this response, as {@link #find(InvokerPath, Object, Supplier, EvaluationGuard)}
+	 * does.
+	 */
+	Object find(InvokerPath path, Object root) {
+		return find(path, root, newObject, guard);
+	}
+
+	/**
 	 * Evaluates a path in full with Jayway.
 	 *
-	 * @param path a path of the invoker format
-	 * @param root the document; not {@code null}, because Jayway evaluates no JSON {@code null}
+	 * @param path      a path of the invoker format
+	 * @param root      the document; not {@code null}, because Jayway evaluates no JSON {@code null}
+	 * @param newObject makes an empty object of the type that the objects of the document have
+	 * @param guard     the limits of the evaluation, of the thread that calls the method
 	 * @return the result of Jayway: a list of the values that the path finds; for a path that Jayway calls definite, the
 	 *         value itself, or {@code null} when it finds none
 	 * @throws PathTimeLimitException       when the time limit ends during the evaluation
@@ -113,7 +123,8 @@ final class ResponseDocuments {
 	 * @throws PathComparisonLimitException when a value is above a limit of {@link ComparedValues}
 	 * @throws RuntimeException             when Jayway fails; the message can hold a part of the path or of a value
 	 */
-	Object find(InvokerPath path, Object root) {
+	static Object find(InvokerPath path, Object root, Supplier<? extends Map<String, Object>> newObject,
+			EvaluationGuard guard) {
 		guard.checkNow();
 		// Jayway suppresses the failure of the evaluation of a path in most cases, but not for a function that gets a
 		// value of a type that it cannot use.

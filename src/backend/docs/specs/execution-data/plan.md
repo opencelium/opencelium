@@ -93,7 +93,7 @@ Each part of a request is content, or the mark that it got a secret. The type pe
 The definitions in core are the 1 source of the defaults and the valid values, and `execution` has no copy. Core gives the 3 values with each run (decision 69). The feature adds no endpoint, no bootstrap property, no transport change and no dependency.
 
 ## Test strategy
-A new fixture of `testsupport` in `execution` takes the role of the engine. It writes the results of a workflow with 2 LOOPs, 1 IF and 1 Parallel. The tests control the threads, the clock and the memory measure.
+A new fixture of `testsupport` in `execution` takes the role of the engine. It writes the results of a workflow with 3 LOOPs, 2 IFs and 1 Parallel. The tests control the threads, the clock and the memory measure.
 
 | Criterion | Test |
 |---|---|
