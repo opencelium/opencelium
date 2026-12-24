@@ -34,7 +34,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Hand test:** 1. Run the example test with 2 nodes for `GET /private`; expect 1 login and 2 requests. 2. Start the 2 nodes on 2 threads; expect 1 login. 3. Make the external system refuse the first token; expect a second login and 1 repeat. 4. Remove the `lifetime` of the step item; expect 2 logins.
 - **Size:** approximately 200 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(execution): read all pages of a list by number
 - **Criteria:** WRQ-06 (the authentication steps and the status code 401 of a page), WRQ-08 (the paging kinds `offset` and `page`, the limit of the pages, the size limit)

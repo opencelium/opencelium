@@ -4,21 +4,29 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.time.InstantSource;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
@@ -26,6 +34,8 @@ import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
+import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
+import io.opencelium.execution.testsupport.fixture.RunningCall;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -57,14 +67,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * In a URL, {@code SYSTEM} is the external system, {@code OTHER} is the same server with another host name, and
  * {@code CLOSED} is a port without a server. The node of an operation has the connector of
  * {@link io.opencelium.execution.testsupport.fixture.NodeConnectorFixture}, whose authentication step {@code login} gives
- * the item {@code token}. It names an operation of {@link #OPERATIONS}. The password and the token are random values of
- * the test. The external system gives these answers:
+ * the item {@code token}. It names an operation of {@link #OPERATIONS}. The password and the tokens are random values of
+ * the test. The nodes of 1 run share the token for the lifetime of the item. The external system gives these answers:
  * <ul>
  * <li>{@code POST /tickets}: the status code 201 and a JSON body with an {@code id}</li>
  * <li>{@code GET /missing}: the status code 404 and a JSON body</li>
  * <li>{@code GET /tickets/<id>}: the status code 200 and a JSON body with an {@code id}</li>
- * <li>{@code POST /login}: the status code 200 and a JSON body with the {@code token}</li>
- * <li>{@code GET /private}: the status code 200 and a JSON body for this token, and else the status code 401</li>
+ * <li>{@code POST /login}: the status code 200 and a JSON body with a new {@code token}</li>
+ * <li>{@code GET /private}: the status code 200 and a JSON body for the last token, and else the status code 401</li>
  * </ul>
  */
 class NodeRequestExampleTest {
@@ -116,6 +126,12 @@ class NodeRequestExampleTest {
 				  "method": "GET", "url": "{url}/private",
 				  "request": { "header": { "Authorization": "Bearer {token}" } }
 				}""");
+		NODES.put("getPrivate_2", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getPrivate",
+				  "method": "GET", "url": "{url}/private",
+				  "request": { "header": { "Authorization": "Bearer {token}" } }
+				}""");
 		NODES.put("getPrivateFromAnotherHost_1", """
 				{
 				  "type": "operation", "connector": "tickets", "operation": "getPrivate",
@@ -134,9 +150,20 @@ class NodeRequestExampleTest {
 	private static final Map<String, ErrorCondition[]> OPERATIONS = Map.of("getPrivate", new ErrorCondition[0],
 			"getPrivateWithoutAWarning", new ErrorCondition[] { exists("body.$.warning") });
 
+	/** The result of a node {@code GET /private} with the last token. */
+	private static final String DONE = "done 200 { \"id\": 4711, \"warning\": \"old version\" }";
+
 	private static final String PASSWORD = "Password-" + UUID.randomUUID();
 
-	private static final String TOKEN = "Token-" + UUID.randomUUID();
+	/** The tokens that the external system gives in 1 test, in the order of the logins. */
+	private static final List<String> TOKENS = List.of("Token1-" + UUID.randomUUID(), "Token2-" + UUID.randomUUID(),
+			"Token3-" + UUID.randomUUID());
+
+	/** The state of the external system: the last token that it gave. */
+	private static final String LAST_TOKEN = "the last token";
+
+	/** The lifetime of the item {@code token} in seconds, for the nodes of 1 run. */
+	private static final int LIFETIME = 3600;
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -159,14 +186,23 @@ class NodeRequestExampleTest {
 		externalSystem.stubFor(get(urlPathMatching("/tickets/.+")).willReturn(aResponse().withStatus(200)
 			.withHeader("Content-Type", "application/json")
 			.withBody("{ \"id\": 4711 }")));
-		externalSystem.stubFor(post("/login").willReturn(aResponse().withStatus(200)
-			.withHeader("Content-Type", "application/json")
-			.withBody("{ \"token\": \"" + TOKEN + "\" }")));
 		externalSystem.stubFor(get("/private").willReturn(aResponse().withStatus(401)));
-		externalSystem.stubFor(get("/private").withHeader("Authorization", equalTo("Bearer " + TOKEN))
-			.willReturn(aResponse().withStatus(200)
-				.withHeader("Content-Type", "application/json")
-				.withBody("{ \"id\": 4711, \"warning\": \"old version\" }")));
+		String before = Scenario.STARTED;
+		for (String token : TOKENS) {
+			externalSystem.stubFor(post("/login").inScenario(LAST_TOKEN)
+				.whenScenarioStateIs(before)
+				.willSetStateTo(token)
+				.willReturn(aResponse().withStatus(200)
+					.withHeader("Content-Type", "application/json")
+					.withBody("{ \"token\": \"" + token + "\" }")));
+			externalSystem.stubFor(get("/private").withHeader("Authorization", equalTo("Bearer " + token))
+				.inScenario(LAST_TOKEN)
+				.whenScenarioStateIs(token)
+				.willReturn(aResponse().withStatus(200)
+					.withHeader("Content-Type", "application/json")
+					.withBody("{ \"id\": 4711, \"warning\": \"old version\" }")));
+			before = token;
+		}
 		try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }))) {
 			closedSystem = "http://127.0.0.1:" + socket.getLocalPort();
 		}
@@ -176,6 +212,11 @@ class NodeRequestExampleTest {
 	static void stopTheExternalSystem() {
 		externalSystem.stop();
 		EVALUATION_THREADS.close();
+	}
+
+	@BeforeEach
+	void forgetTheLastToken() {
+		externalSystem.resetScenarios();
 	}
 
 	@Test
@@ -270,22 +311,112 @@ class NodeRequestExampleTest {
 		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
 	}
 
+	@Test
+	void sendSends1LoginWhen2NodesOfARunNeedTheToken() {
+		RunKeptValues run = aRun();
+
+		assertEquals(DONE, execute("getPrivate_1", withALifetime(), run));
+		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
+		assertEquals(DONE, execute("getPrivate_2", withALifetime(), run));
+		assertEquals(List.of("GET /private"), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSends1LoginWhen2NodesOfARunNeedTheTokenAtTheSameTime() throws Exception {
+		RunKeptValues run = aRun();
+		CyclicBarrier start = new CyclicBarrier(2);
+		externalSystem.resetRequests();
+
+		List<RunningCall<String>> nodes = Stream.of("getPrivate_1", "getPrivate_2")
+			.map(alias -> RunningCall.start(() -> {
+				start.await(10, TimeUnit.SECONDS);
+				return resultOf(alias, withALifetime(), run);
+			}))
+			.toList();
+		String first = nodes.getFirst().result();
+		String second = nodes.getLast().result();
+		print("getPrivate_1 at the same time as getPrivate_2", first);
+		System.out.println("  the result of getPrivate_2: " + second);
+
+		assertEquals(List.of(DONE, DONE), List.of(first, second));
+		assertEquals(List.of("POST /login", "GET /private", "GET /private"), requestsAtTheExternalSystem());
+	}
+
+	/** Another program sends a login between the 2 nodes, so the external system refuses the first token. */
+	@Test
+	void sendSendsASecondLoginAndRepeatsTheRequestWhenTheExternalSystemRefusesTheFirstToken() {
+		RunKeptValues run = aRun();
+		assertEquals(DONE, execute("getPrivate_1", withALifetime(), run));
+		externalSystem.setScenarioState(LAST_TOKEN, TOKENS.get(1));
+
+		String second = execute("getPrivate_2", withALifetime(), run);
+
+		assertEquals(DONE, second);
+		assertEquals(List.of("GET /private", "POST /login", "GET /private"), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSendsALoginForEachNodeOfARunWhenTheItemHasNoLifetime() {
+		RunKeptValues run = aRun();
+
+		assertEquals(DONE, execute("getPrivate_1", aConnector(systemUrl()), run));
+		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
+		assertEquals(DONE, execute("getPrivate_2", aConnector(systemUrl()), run));
+		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
+	}
+
+	/** @return the kept values of the connector in a new run */
+	private static RunKeptValues aRun() {
+		return new RunKeptValues(InstantSource.system());
+	}
+
+	/** The connector with the operation {@code getPrivate}. A run keeps the value of its item {@code token}. */
+	private static NodeConnectorFixture withALifetime() {
+		return aConnector(systemUrl()).withLifetime("token", LIFETIME);
+	}
+
+	/** Executes the node of the run 1 time, and prints the requests of this execution and the result. */
+	private String execute(String alias, NodeConnectorFixture connector, RunKeptValues run) {
+		externalSystem.resetRequests();
+		String result = resultOf(alias, connector, run);
+		print(alias, result);
+		return result;
+	}
+
+	private String resultOf(String alias, NodeConnectorFixture connector, RunKeptValues run) {
+		return resultOf(node(alias, jsonOf(alias), connector.build()), prepared -> action.send(prepared, List.of(), run,
+				FakeNodeSecrets.withProtectedValue("password", PASSWORD)));
+	}
+
 	/** Executes the node 1 time, and prints the requests of this execution and the result. */
 	private String execute(String alias, Optional<RequestProxy> proxy) {
 		externalSystem.resetRequests();
-		String json = NODES.get(alias)
+		FakeNodeSecrets secrets = new FakeNodeSecrets(Map.of("password", PASSWORD), () -> proxy);
+		String result = resultOf(inputOf(alias, jsonOf(alias)), prepared -> action.send(prepared, List.of(), secrets));
+		print(alias, result);
+		return result;
+	}
+
+	private String resultOf(NodeInput node, Function<PreparedNode, NodeResult> send) {
+		return textOf(switch (action.prepare(node)) {
+			case PreparedNode prepared -> send.apply(prepared);
+			case IncorrectNode incorrect -> incorrect;
+		});
+	}
+
+	/** @return the JSON of the node, with the URL of each system */
+	private static String jsonOf(String alias) {
+		return NODES.get(alias)
 			.replace("SYSTEM", systemUrl())
 			.replace("OTHER", "http://localhost:" + externalSystem.port())
 			.replace("CLOSED", closedSystem);
-		FakeNodeSecrets secrets = new FakeNodeSecrets(Map.of("password", PASSWORD), () -> proxy);
-		String result = textOf(switch (action.prepare(inputOf(alias, json))) {
-			case PreparedNode prepared -> action.send(prepared, List.of(), secrets);
-			case IncorrectNode incorrect -> incorrect;
-		});
-		System.out.println(alias);
+	}
+
+	/** Prints the title, each request since the last reset, and the result. */
+	private static void print(String title, String result) {
+		System.out.println(title);
 		externalSystem.findAll(anyRequestedFor(anyUrl())).forEach(NodeRequestExampleTest::print);
 		System.out.println("  the result: " + result);
-		return result;
 	}
 
 	/** @return the node, with its connector when it names an operation */

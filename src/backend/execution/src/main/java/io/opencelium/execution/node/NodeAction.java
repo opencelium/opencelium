@@ -12,6 +12,7 @@ import io.opencelium.execution.authentication.LastRequest;
 import io.opencelium.execution.authentication.Refusal;
 import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunEnd;
+import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.SentRequest;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.FullOutcome;
@@ -148,6 +149,40 @@ public final class NodeAction {
 			case PreparedRequestNode requestNode -> sendRequestNode(requestNode, round, secrets);
 			case PreparedOperationNode operationNode -> sendOperationNode(operationNode, round, secrets);
 		};
+	}
+
+	/**
+	 * Sends the request of the node as {@link #send(PreparedNode, List, NodeSecrets)} does, with the kept values of the run.
+	 * <p>
+	 * The action sends no authentication step for a valid kept value, and it keeps the value of each step item with a
+	 * lifetime for the next nodes of the run. When 2 nodes need the same value at the same time, only 1 of them sends the
+	 * authentication step. The other one waits for it, but not longer than the time limit of the connector. When a request
+	 * with a kept value gets the status code 401, the action ends this value, sends the authentication steps again and
+	 * repeats the request 1 time.
+	 *
+	 * @param node    the prepared node
+	 * @param round   the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
+	 *                node outside a LOOP
+	 * @param kept    the kept values of the run for the connector of the node; {@code null} for a {@code request} node,
+	 *                which has no connector
+	 * @param secrets gives the protected values of the connector of an {@code operation} node, and the proxy of each
+	 *                request
+	 * @return as {@link #send(PreparedNode, List, NodeSecrets)}
+	 * @throws CancellationException    in 2 cases, which the caller cannot tell apart, so it must not treat the node as not
+	 *                                  sent:
+	 *                                  <ul>
+	 *                                  <li>The thread is interrupted, or the evaluations are closed, while the error
+	 *                                  conditions of an {@code operation} node read the response. The request of the node
+	 *                                  already went out and can have an effect in the external system.</li>
+	 *                                  <li>The thread is interrupted while the node waits for the authentication steps of
+	 *                                  another node. The request of the node did not go out, or the external system refused
+	 *                                  it with the status code 401.</li>
+	 *                                  </ul>
+	 * @throws IllegalArgumentException when an {@code operation} node gets no kept values. The action sends no request then.
+	 * @throws IllegalStateException    as {@link #send(PreparedNode, List, NodeSecrets)}
+	 */
+	public NodeResult send(PreparedNode node, List<Integer> round, RunKeptValues kept, NodeSecrets secrets) {
+		throw new UnsupportedOperationException("The send with the kept values of a run has no implementation yet.");
 	}
 
 	private NodeResult sendRequestNode(PreparedRequestNode node, List<Integer> round, NodeSecrets secrets) {
