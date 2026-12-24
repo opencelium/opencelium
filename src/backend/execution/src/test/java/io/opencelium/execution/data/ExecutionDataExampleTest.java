@@ -3,6 +3,7 @@ package io.opencelium.execution.data;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -19,8 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A small run to try questions by hand. The test prints the answer of each question of {@link #QUESTIONS}: a value as
- * JSON, or the reason or the error. To see another answer, add a question or change {@link #LIMITS}, and run
+ * A small run to try questions by hand. The first test prints the answer of each question of {@link #QUESTIONS}: a value
+ * as JSON, or the reason or the error. The second test prints the values that the run keeps after the end of a node. To
+ * see another result, change {@link #QUESTIONS}, {@link #REFERENCES} or {@link #LIMITS}, and run
  * {@code ./gradlew :execution:test --tests "*ExecutionDataExampleTest" --info}.
  * <p>
  * The nodes of the run, in their order:
@@ -41,6 +43,12 @@ class ExecutionDataExampleTest {
 			"{#createCI_1.rs.header.$.Location}",
 			"{#createCI_1.rs.body.$.id}");
 
+	/** The references of each node. The run knows them from its start. */
+	private static final Map<String, List<String>> REFERENCES = Map.of(
+			"if_1", List.of("{#createCI_1.rs.status}"),
+			"skipped_1", List.of("{#createCI_1.rs.body.$.name}"),
+			"reader_1", QUESTIONS);
+
 	private static final ReceivedResponse CREATED = new ReceivedResponse(201,
 			Map.of("Content-Type", List.of("application/json"), "Location", List.of("/ci/4711")), """
 					{
@@ -54,7 +62,7 @@ class ExecutionDataExampleTest {
 	void answerGivesTheValueOfEachQuestionWhenTheNodesOfTheExampleHaveTheirResults() {
 		Map<String, String> answers = new LinkedHashMap<>();
 		try (EvaluationThreads threads = new EvaluationThreads()) {
-			RunFixture run = RunFixture.start(threads, LIMITS)
+			RunFixture run = RunFixture.start(threads, LIMITS, REFERENCES)
 				.nodeEnds("createCI_1", CREATED)
 				.nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
 			QUESTIONS.forEach(question -> answers.put(question, textOf(run.ask(question))));
@@ -65,6 +73,30 @@ class ExecutionDataExampleTest {
 		assertAll(() -> assertEquals("201", answers.get("{#createCI_1.rs.status}")),
 				() -> assertEquals("\"/ci/4711\"", answers.get("{#createCI_1.rs.header.$.Location}")),
 				() -> assertEquals("4711", answers.get("{#createCI_1.rs.body.$.id}")));
+	}
+
+	/** Only {@code skipped_1} reads the name, and no node reads {@code large_1}. */
+	@Test
+	void keptValuesHasOnlyTheValuesWithALaterReaderWhenTheNodesOfTheExampleEnd() {
+		Map<String, Set<String>> kept = new LinkedHashMap<>();
+		try (EvaluationThreads threads = new EvaluationThreads()) {
+			RunFixture run = RunFixture.start(threads, LIMITS, REFERENCES).nodeEnds("createCI_1", CREATED);
+			kept.put("createCI_1", run.data().keptValues());
+			run.readsEnd("if_1").readsEnd("skipped_1");
+			kept.put("skipped_1", run.data().keptValues());
+			run.nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
+			kept.put("large_1", run.data().keptValues());
+			run.nodeEnds("reader_1", ResponseFixture.withoutBody());
+			kept.put("reader_1", run.data().keptValues());
+		}
+
+		kept.forEach((node, values) -> System.out.println("The kept values after " + node + ": " + values));
+
+		assertAll(
+				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711", "\"Router 7\""), kept.get("createCI_1")),
+				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711"), kept.get("skipped_1")),
+				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711"), kept.get("large_1")),
+				() -> assertEquals(Set.of(), kept.get("reader_1")));
 	}
 
 	private static String textOf(ValueAnswer answer) {

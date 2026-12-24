@@ -1,8 +1,10 @@
 package io.opencelium.execution.data;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import io.opencelium.execution.ocel.MissingReason;
@@ -21,6 +23,7 @@ import io.opencelium.execution.path.PathSource;
 import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.reference.ReferencePath;
+import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
 import io.opencelium.execution.reference.WorkflowReference.RoundElement;
@@ -56,11 +59,27 @@ public final class ExecutionData {
 	}
 
 	/**
+	 * @param evaluations evaluates the path of each reference
+	 * @param limits      the limits of an evaluation for this run, from the start of the run
+	 * @param references  the references of each node, also in its expressions, by the alias of the node; a node that is
+	 *                    not in the map has no reference
+	 */
+	public ExecutionData(EvaluationThreads evaluations, PathLimits limits,
+			Map<String, List<WorkflowReference>> references) {
+		this(evaluations, limits);
+	}
+
+	/**
 	 * Keeps the response of a node that ended.
 	 *
 	 * @param alias    the alias of the node
 	 * @param response the response that the node got
-	 * @throws IllegalStateException when the node has a result: the engine wrote it 2 times. The first result stays.
+	 * @throws IllegalStateException                      when the node has a result: the engine wrote it 2 times. The
+	 *                                                    first result stays.
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
+	 *                                                    evaluates a path, because the node is cancelled. The thread
+	 *                                                    keeps its interrupt flag, the exception shows no value, and the
+	 *                                                    run keeps nothing of the response.
 	 */
 	public void nodeEnded(String alias, ReceivedResponse response) {
 		keep(alias, Optional.of(response));
@@ -77,12 +96,35 @@ public final class ExecutionData {
 	}
 
 	/**
+	 * Ends the reads of a node that has no result: an IF node after its condition, or a node that does not execute. The
+	 * end of each other node also ends its reads.
+	 *
+	 * @param alias the alias of the node
+	 * @throws IllegalStateException when the reads of the node have ended: the engine wrote their end 2 times
+	 */
+	public void readsEnded(String alias) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * @param reader the alias of the node with the references
 	 * @return the values that this node reads
 	 */
 	public RunValues viewOf(String reader) {
 		Objects.requireNonNull(reader, "reader");
 		return this::answerOf;
+	}
+
+	/**
+	 * Shows a test what the run holds. The engine asks only through {@link #viewOf}. A text can be a credential, so no
+	 * log line shows it.
+	 *
+	 * @return a copy with the compact JSON text of each value that the run holds, for example {@code 4711}. It is the
+	 *         content of the store without a look at the readers, so a value that no node can read again is in it until
+	 *         the run deletes the value. A missing value and an error have no text.
+	 */
+	Set<String> keptValues() {
+		throw new UnsupportedOperationException();
 	}
 
 	private void keep(String alias, Optional<ReceivedResponse> response) {

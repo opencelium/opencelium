@@ -56,7 +56,8 @@ class ExecutionDataResponseTest {
 
 	@Test
 	void answerGivesTheStatusCodeAsANumberWhenTheReferenceReadsTheStatus() {
-		RunFixture run = run().nodeEnds("createCI_1", new ReceivedResponse(201, Map.of(), ""));
+		RunFixture run = run("{#createCI_1.rs.status}").nodeEnds("createCI_1",
+				new ReceivedResponse(201, Map.of(), ""));
 
 		assertNumber("201", run.ask("{#createCI_1.rs.status}"));
 	}
@@ -64,7 +65,7 @@ class ExecutionDataResponseTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#createCI_1.rs.header.$.Location}", "{#createCI_1.rs.header.$.location}" })
 	void answerGivesTheHeaderAsATextWhenTheReferenceReadsAHeader(String reference) {
-		RunFixture run = run().nodeEnds("createCI_1",
+		RunFixture run = run(reference).nodeEnds("createCI_1",
 				ResponseFixture.headers(Map.of("Location", List.of("/ci/4711"))));
 
 		assertEquals(new Value("/ci/4711", false), run.ask(reference));
@@ -76,7 +77,7 @@ class ExecutionDataResponseTest {
 					"{#getCI_1.rs.header.$.cookies} | session=abc123; theme=dark",
 					"{#getCI_1.rs.header.$.cookies.session} | abc123" })
 	void answerGivesOneTextWhenAHeaderHasTwoValues(String reference, String expected) {
-		RunFixture run = run().nodeEnds("getCI_1", ResponseFixture.headers(
+		RunFixture run = run(reference).nodeEnds("getCI_1", ResponseFixture.headers(
 				Map.of("Allow", List.of("GET", "PUT"), "Set-Cookie", List.of("session=abc123; Path=/", "theme=dark"))));
 
 		assertEquals(new Value(expected, false), run.ask(reference));
@@ -84,8 +85,9 @@ class ExecutionDataResponseTest {
 
 	@Test
 	void answerGivesTheValueAtThePlaceWithEachDigitWhenTheReferenceReadsANumberOfTheBody() {
-		RunFixture run = run().nodeEnds("createCI_1",
-				json("{\"id\": 4711, \"price\": 1.10, \"serial\": 12345678901234567890123}"));
+		RunFixture run = run("{#createCI_1.rs.body.$.id}", "{#createCI_1.rs.body.$.price}",
+				"{#createCI_1.rs.body.$.serial}")
+			.nodeEnds("createCI_1", json("{\"id\": 4711, \"price\": 1.10, \"serial\": 12345678901234567890123}"));
 
 		assertAll(() -> assertNumber("4711", run.ask("{#createCI_1.rs.body.$.id}")),
 				() -> assertNumber("1.10", run.ask("{#createCI_1.rs.body.$.price}")),
@@ -95,7 +97,7 @@ class ExecutionDataResponseTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("valuesOfABody")
 	void answerGivesTheValueWithItsJsonTypeWhenTheReferenceReadsTheBody(String reference, Object expected) {
-		RunFixture run = run().nodeEnds("createCI_1", json("""
+		RunFixture run = run(reference).nodeEnds("createCI_1", json("""
 				{"code": "4711", "active": true, "place": {"room": "A 7"}, "names": ["eth0", "eth1"],
 				 "ports": [{"name": "eth0"}, {"name": null}]}"""));
 
@@ -114,7 +116,7 @@ class ExecutionDataResponseTest {
 	@ParameterizedTest(name = "{1}")
 	@MethodSource("bodiesInFull")
 	void answerGivesTheFullBodyWhenTheReferenceHasOnlyTheRootOfThePath(ReceivedResponse response, Object expected) {
-		RunFixture run = run().nodeEnds("getCI_1", response);
+		RunFixture run = run("{#getCI_1.rs.body.$}").nodeEnds("getCI_1", response);
 
 		assertEquals(new Value(expected, false), run.ask("{#getCI_1.rs.body.$}"));
 	}
@@ -129,7 +131,8 @@ class ExecutionDataResponseTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("references")
 	void answerGivesAListWhenThePathHasAWildcard(String reference, List<String> expected) {
-		RunFixture run = run().nodeEnds("getCI_1", json("{\"ports\": [{\"name\": \"eth0\"}, {\"name\": \"eth1\"}]}"));
+		RunFixture run = run(reference).nodeEnds("getCI_1",
+				json("{\"ports\": [{\"name\": \"eth0\"}, {\"name\": \"eth1\"}]}"));
 
 		assertEquals(new Value(expected, false), run.ask(reference));
 	}
@@ -143,7 +146,8 @@ class ExecutionDataResponseTest {
 
 	@Test
 	void answerGivesTheValuesOfTheNodeInTheReferenceWhenTwoNodesHaveAResponse() {
-		RunFixture run = run().nodeEnds("getCI_1", json("{\"title\": \"Router\"}"))
+		RunFixture run = run("{#getCI_1.rs.body.$.title}", "{#getCI_2.rs.body.$.title}")
+			.nodeEnds("getCI_1", json("{\"title\": \"Router\"}"))
 			.nodeEnds("getCI_2", json("{\"title\": \"Switch\"}"));
 
 		assertAll(() -> assertEquals(new Value("Router", false), run.ask("{#getCI_1.rs.body.$.title}")),
@@ -155,7 +159,7 @@ class ExecutionDataResponseTest {
 	@ValueSource(strings = { "{#skipped_1.rs.status}", "{#skipped_1.rs.header.$.Location}", "{#skipped_1.rs.body.$}",
 			"{#skipped_1.rs.body.$.id}", "{#skipped_1.rs.body.$..id}" })
 	void answerGivesNotExecutedWhenTheNodeDidNotExecute(String reference) {
-		RunFixture run = run().nodeEnds("createCI_1", json("{\"id\": 4711}"));
+		RunFixture run = run(reference).nodeEnds("createCI_1", json("{\"id\": 4711}"));
 
 		assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask(reference));
 	}
@@ -164,7 +168,7 @@ class ExecutionDataResponseTest {
 	@ValueSource(strings = { "{#createCI_1.rs.status}", "{#createCI_1.rs.header.$.Location}",
 			"{#createCI_1.rs.body.$.id}" })
 	void answerGivesNotExecutedWhenTheNodeGotNoResponse(String reference) {
-		RunFixture run = run().nodeEndsWithoutResponse("createCI_1");
+		RunFixture run = run(reference).nodeEndsWithoutResponse("createCI_1");
 
 		assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask(reference));
 	}
@@ -172,7 +176,8 @@ class ExecutionDataResponseTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#deleteCI_1.rs.body.$}", "{#deleteCI_1.rs.body.$.id}" })
 	void answerGivesNoPartWhenTheResponseHasNoBody(String reference) {
-		RunFixture run = run().nodeEnds("deleteCI_1", ResponseFixture.withoutBody());
+		RunFixture run = run(reference, "{#deleteCI_1.rs.status}").nodeEnds("deleteCI_1",
+				ResponseFixture.withoutBody());
 
 		assertAll(() -> assertEquals(new Missing(MissingReason.NO_PART), run.ask(reference)),
 				() -> assertNumber("204", run.ask("{#deleteCI_1.rs.status}")));
@@ -182,7 +187,8 @@ class ExecutionDataResponseTest {
 	@CsvSource(delimiter = '|', value = { "application/xml | <ci><id>4711</id></ci>", "text/plain | {\"id\": 4711}",
 			"application/json | {\"id\": 4711" })
 	void answerGivesNotReadableWhenAPathReadsABodyThatIsAText(String contentType, String body) {
-		RunFixture run = run().nodeEnds("getCI_1", ResponseFixture.ofType(contentType, body));
+		RunFixture run = run("{#getCI_1.rs.body.$.id}").nodeEnds("getCI_1",
+				ResponseFixture.ofType(contentType, body));
 
 		assertEquals(new Missing(MissingReason.NOT_READABLE), run.ask("{#getCI_1.rs.body.$.id}"));
 	}
@@ -191,7 +197,7 @@ class ExecutionDataResponseTest {
 	@ValueSource(strings = { "{#getCI_1.rs.body.$.unknown}", "{#getCI_1.rs.body.$.title.id}",
 			"{#getCI_1.rs.body.$.id.x}", "{#getCI_1.rs.header.$.Location}", "{#getCI_1.rs.header.$.cookies}" })
 	void answerGivesNoPlaceWhenThePathFindsNoPlace(String reference) {
-		RunFixture run = run().nodeEnds("getCI_1",
+		RunFixture run = run(reference).nodeEnds("getCI_1",
 				json("{\"id\": 4711, \"title\": \"Router\", \"names\": [\"eth0\", \"eth1\"]}"));
 
 		assertEquals(new Missing(MissingReason.NO_PLACE), run.ask(reference));
@@ -200,7 +206,8 @@ class ExecutionDataResponseTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{token}", "{#createCI_1.rs.status}", "{##" })
 	void answerGivesTheSameTextWhenATextOfTheBodyLooksLikeAPlaceholderOrAReference(String text) {
-		RunFixture run = run().nodeEnds("createCI_1", json("{\"title\": \"" + text + "\"}"));
+		RunFixture run = run("{#createCI_1.rs.body.$.title}").nodeEnds("createCI_1",
+				json("{\"title\": \"" + text + "\"}"));
 
 		assertEquals(new Value(text, false), run.ask("{#createCI_1.rs.body.$.title}"));
 	}
@@ -208,7 +215,8 @@ class ExecutionDataResponseTest {
 	@Test
 	void nodeEndedThrowsIllegalStateExceptionAndKeepsTheResponseWhenTheNodeHasAResponse() {
 		String second = "Second-" + UUID.randomUUID();
-		RunFixture run = run().nodeEnds("createCI_1", json("{\"title\": \"Router\"}"));
+		RunFixture run = run("{#createCI_1.rs.body.$.title}").nodeEnds("createCI_1",
+				json("{\"title\": \"Router\"}"));
 
 		IllegalStateException refused = assertThrows(IllegalStateException.class,
 				() -> run.nodeEnds("createCI_1", json("{\"title\": \"" + second + "\"}")));
@@ -219,7 +227,7 @@ class ExecutionDataResponseTest {
 
 	@Test
 	void nodeEndedThrowsIllegalStateExceptionAndKeepsTheResultWhenTheNodeGotNoResponse() {
-		RunFixture run = run().nodeEndsWithoutResponse("createCI_1");
+		RunFixture run = run("{#createCI_1.rs.body.$.id}").nodeEndsWithoutResponse("createCI_1");
 
 		assertThrows(IllegalStateException.class, () -> run.nodeEnds("createCI_1", json("{\"id\": 4711}")));
 
@@ -228,7 +236,8 @@ class ExecutionDataResponseTest {
 
 	@Test
 	void nodeEndedWithoutResponseThrowsIllegalStateExceptionAndKeepsTheResponseWhenTheNodeHasAResponse() {
-		RunFixture run = run().nodeEnds("createCI_1", json("{\"title\": \"Router\"}"));
+		RunFixture run = run("{#createCI_1.rs.body.$.title}").nodeEnds("createCI_1",
+				json("{\"title\": \"Router\"}"));
 
 		assertThrows(IllegalStateException.class, () -> run.nodeEndsWithoutResponse("createCI_1"));
 
@@ -243,8 +252,9 @@ class ExecutionDataResponseTest {
 				() -> assertFalse(new Value(List.of(credential), true).toString().contains(credential)));
 	}
 
-	private static RunFixture run() {
-		return RunFixture.start(THREADS, DEFAULT_LIMITS);
+	/** @return a run whose last node has the references */
+	private static RunFixture run(String... references) {
+		return RunFixture.start(THREADS, DEFAULT_LIMITS, references);
 	}
 
 	private static void assertNumber(String expected, ValueAnswer answer) {

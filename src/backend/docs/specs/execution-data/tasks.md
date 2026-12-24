@@ -23,7 +23,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Run the example test; expect the answers of task 2. 2. Read the printed list of the kept values; expect only the values with a later reader. 3. Remove 1 reference of a later node; expect that its value is not in the list. 4. End the last reader; expect an empty list. 5. Give a path above a limit without a read; expect no error.
 - **Size:** approximately 280 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): give the values of the rounds of a loop
 - **Criteria:** EXD-04, EXD-05, EXD-06 (`no-round`)
