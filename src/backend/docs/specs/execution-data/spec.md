@@ -131,7 +131,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - The failure of a node with a too large response, and the limits of paging and of all data of 1 run.
 
 ## Decisions that apply
-Decisions 3, 8, 9, 11, 12, 13, 20, 22, 24, 37, 38, 39, 44, 46, 48, 51, 61, 62, 63, 64, 65, 68 and 69.
+Decisions 3, 9, 11, 13, 20, 22, 24, 37, 38, 39, 44, 46, 48, 51, 61 to 65, 68, 69 and 72 to 74.
 
 The feature closes a part of 3 open decisions:
 

@@ -9,9 +9,9 @@
 - **The preparation.** Before the first request of a run, the engine reads each text of each node 1 time. It makes the parts of each field, the tree of each expression (decision 68) and the list of the readers (decision 69). A mistake that needs no value of the run fails the run before the first request.
 - **The stop procedure.** 1 procedure applies to a failed node, an internal error, a stop by an OpenCelium user and a limit of the run. No new node and no new round starts. A request that waits for a free place does not go out. An open request ends.
 - **The errors.** A failed request follows the choice of its node. A mistake in the workflow and an internal error stop the run. A LOOP can let a failed round end without a stop of the run.
-- **The threads.** A virtual thread does the work that waits. A calculation on a virtual thread gives the processor to the next thread at a short interval. Work that only calculates for a long time runs on a pool of platform threads.
-- **The limits.** A limit for requests at the same time makes a node wait, and it gives no error. A node waits for the place of its connector before the place of its run.
-- **The memory.** 1 memory budget of the process gives memory to the work that uses much memory (decision 69). Work without memory waits.
+- **The threads.** A virtual thread does the work that waits. Work that only calculates for a long time runs on a pool of platform threads. Thus a long calculation does not hold the threads of other runs.
+- **The limits.** A limit for requests at the same time makes a node wait, and it gives no error. Each process counts only its own requests.
+- **The memory.** Work that uses much memory asks for it before it starts, and work without memory waits (decision 69). The limit of each kind of work is in its own decision.
 - **No order of the writes.** The engine keeps no order between 2 requests to the same connector in 2 branches or in 2 rounds.
 - **The tests.** The tests of the flow control the threads and the clock. They let the branches and the rounds end in each order.
 

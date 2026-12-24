@@ -4,10 +4,10 @@
 
 *Why:* A run log that the engine makes only at the end of a run does not exist after the loss of a worker. A stream that core pushes to each browser must have rules for many reports, for a slow browser and for more than 1 core instance. A read from the database needs none of these rules.
 
-- **The reports.** The engine makes 1 report for each step of a run. A report holds the run, a number, the node and the round.
+- **The reports.** The engine makes the reports of each step of a run. Each report has a number in its run, and core stores a report 1 time.
 - **Masked in the engine.** The engine masks each report before the report leaves it. A report shows no secret. The masking rules of the workflow hide other values, and a rule that the engine cannot apply removes the body.
-- **During the run.** The engine writes the reports to a buffer file and sends them in blocks: through a call in the monolith, as events with workers. A reader of the reports does not stop a run.
-- **The storage.** Core stores the blocks of a run log as tenant documents (decision 16). The facts of the steps and the full requests and responses are 2 kinds of blocks.
+- **During the run.** The engine writes the reports to a buffer file and sends them in blocks: through a call in the monolith, as events with workers. It encrypts the buffer file. A reader of the reports does not stop a run.
+- **The storage.** Core stores the blocks of a run log as tenant documents (decision 16), and it takes the tenant from the run record. The facts of the steps and the full requests and responses are 2 kinds of blocks.
 - **The live view.** The browser asks core for the state of a run and for the reports that it shows. Core pushes no data of a run to a browser.
 - **The debugger.** The debugger of the frontend replays the reports of a live run or of a stored run. The engine has no debugger.
 - **The access.** View and Execute on the workflow give the facts. Edit gives the full requests and responses.
