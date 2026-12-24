@@ -48,9 +48,9 @@ public class AppliedSettingsService {
 	 */
 	public AdminSettings adminSettings() {
 		return new AdminSettings(settings.text(WorkflowSettingsConfig.TIME_ZONE).orElse(null),
-				settings.integer(WorkflowSettingsConfig.MAX_DURATION_HOURS),
-				settings.truthValue(WorkflowSettingsConfig.FULL_LOG_PERMITTED),
-				settings.integer(WorkflowSettingsConfig.MAX_FULL_LOGS));
+				settings.integer(AdminSettings.MAX_DURATION_HOURS),
+				settings.truthValue(AdminSettings.FULL_LOG_PERMITTED),
+				settings.integer(AdminSettings.MAX_FULL_LOGS));
 	}
 
 	/**

@@ -23,7 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * error of a setting. A JSON {@code null} is a value of another JSON type.
  * <p>
  * Each test gives the settings to a workflow that is correct in each other part, so that the workflow has exactly the
- * errors of the settings.
+ * errors of the settings. The examination has the largest admin limits: 2,147,483,647 hours, which are 7,730,941,129,200
+ * seconds, a permitted full log, and 2,147,483,647 full logs.
  */
 class WorkflowSettingsRulesTest {
 
@@ -32,14 +33,11 @@ class WorkflowSettingsRulesTest {
 		assertThat(errorsOf(WorkflowFixture.withEachSetting())).isEmpty();
 	}
 
-	/**
-	 * The longest run time is a 64-bit number, and the 2 numbers of full logs are 32-bit numbers. An admin can permit a
-	 * longest run time of 7,730,941,129,200 seconds.
-	 */
+	/** The largest number of each setting is its largest admin limit. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{}", "{ \"timeZone\": \"UTC\" }", "{ \"maxDurationSeconds\": 1 }",
-			"{ \"maxDurationSeconds\": 7730941129200 }", "{ \"maxDurationSeconds\": 9223372036854775807 }",
-			"{ \"secondStart\": \"parallel\" }", "{ \"secondStart\": \"wait\" }", "{ \"secondStart\": \"skip\" }",
+			"{ \"maxDurationSeconds\": 7730941129200 }", "{ \"secondStart\": \"parallel\" }",
+			"{ \"secondStart\": \"wait\" }", "{ \"secondStart\": \"skip\" }",
 			"{ \"fullLog\": {} }", "{ \"fullLog\": { \"enabled\": false } }",
 			"{ \"fullLog\": { \"keepSuccessful\": 0 } }", "{ \"fullLog\": { \"keepSuccessful\": 2147483647 } }",
 			"{ \"fullLog\": { \"keepFailed\": 0 } }", "{ \"fullLog\": { \"keepFailed\": 2147483647 } }" })
@@ -62,9 +60,8 @@ class WorkflowSettingsRulesTest {
 	}
 
 	/**
-	 * The largest value is the end of the number type of the setting: 64 bits for the longest run time, and 32 bits for
-	 * the 2 numbers of full logs. A reader that keeps only the lower bits of a number reads 1 for some of these values:
-	 * with 32 bits for -4294967295 and 4294967297, and with 64 bits for -18446744073709551615 and 18446744073709551617.
+	 * A reader that keeps only the lower bits of a number reads 1 for some of these values: with 32 bits for -4294967295,
+	 * and with 64 bits for -18446744073709551615.
 	 */
 	@ParameterizedTest(name = "{1}")
 	@CsvSource(delimiter = '|', textBlock = """
@@ -72,20 +69,34 @@ class WorkflowSettingsRulesTest {
 			maxDurationSeconds     | { "maxDurationSeconds": -1 }
 			maxDurationSeconds     | { "maxDurationSeconds": -4294967295 }
 			maxDurationSeconds     | { "maxDurationSeconds": -18446744073709551615 }
+			fullLog/keepSuccessful | { "fullLog": { "keepSuccessful": -1 } }
+			fullLog/keepFailed     | { "fullLog": { "keepFailed": -1 } }
+			""")
+	void examineGivesOutsideLimitsWhenANumberIsBelowItsSmallestValue(String field, String settings) {
+		assertThat(errorsOfSettings(settings))
+			.containsExactly(new Found(null, "/settings/" + field, "outside-limits"));
+	}
+
+	/**
+	 * Some of these numbers also need more bits than the number type of the setting: 64 bits for the longest run time, and
+	 * 32 bits for the 2 numbers of full logs. A reader that keeps only the lower bits reads 1 for 4294967297 and for
+	 * 18446744073709551617.
+	 */
+	@ParameterizedTest(name = "{1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			maxDurationSeconds     | { "maxDurationSeconds": 7730941129201 }
+			maxDurationSeconds     | { "maxDurationSeconds": 9223372036854775807 }
 			maxDurationSeconds     | { "maxDurationSeconds": 9223372036854775808 }
 			maxDurationSeconds     | { "maxDurationSeconds": 18446744073709551617 }
-			fullLog/keepSuccessful | { "fullLog": { "keepSuccessful": -1 } }
 			fullLog/keepSuccessful | { "fullLog": { "keepSuccessful": 2147483648 } }
 			fullLog/keepSuccessful | { "fullLog": { "keepSuccessful": 4294967297 } }
 			fullLog/keepSuccessful | { "fullLog": { "keepSuccessful": 18446744073709551617 } }
-			fullLog/keepFailed     | { "fullLog": { "keepFailed": -1 } }
 			fullLog/keepFailed     | { "fullLog": { "keepFailed": 2147483648 } }
 			fullLog/keepFailed     | { "fullLog": { "keepFailed": 4294967297 } }
 			""")
-	void examineGivesOutsideLimitsWhenANumberIsBelowItsSmallestValueOrAboveItsLargestValue(String field,
-			String settings) {
+	void examineGivesAboveAdminLimitWhenANumberIsAboveTheLargestAdminLimit(String field, String settings) {
 		assertThat(errorsOfSettings(settings))
-			.containsExactly(new Found(null, "/settings/" + field, "outside-limits"));
+			.containsExactly(new Found(null, "/settings/" + field, "above-admin-limit"));
 	}
 
 	@ParameterizedTest(name = "{0}")

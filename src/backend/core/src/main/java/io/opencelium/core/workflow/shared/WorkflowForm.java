@@ -28,7 +28,7 @@ public record WorkflowForm(
 				+ " no choice, so a change of the full workflow without it removes each choice.") SettingsForm settings,
 		@Schema(requiredMode = Schema.RequiredMode.REQUIRED) DraftForm draft,
 		@Schema(description = "Only for the check of a workflow: the key of a stored workflow, for a comparison of the"
-				+ " nodes with it. Null is no key. A make and a change ignore the field.") String key) {
+				+ " settings and the nodes with it. Null is no key. A make and a change ignore the field.") String key) {
 
 	/**
 	 * @param timeZone           the zone name
@@ -37,13 +37,16 @@ public record WorkflowForm(
 	 * @param fullLog            the choices for the full log
 	 */
 	@Schema(name = "WorkflowSettings", description = "The settings of a workflow. Each field is a choice of the OpenCelium"
-			+ " user, and it is optional: without a choice, the default applies. A field with null is an error.")
+			+ " user, and it is optional: without a choice, the default applies. A field with null is an error. An"
+			+ " installation admin sets a limit for the longest run time and for the full log. A new or changed choice above"
+			+ " an admin limit is an error, and a choice without a change gives only a warning.")
 	record SettingsForm(
 			@Schema(description = "The time zone of the schedules and of the date functions: a name of the IANA time zone"
 					+ " database that the Java of core has, for example Europe/Berlin or UTC. The name is case-sensitive. An"
 					+ " offset, for example +02:00, is an error, because it does not know the summer time.")
 			String timeZone,
-			@Schema(description = "The longest run time in seconds, a whole number. A longer run fails.", minimum = "1")
+			@Schema(description = "The longest run time in seconds, a whole number up to the setting"
+					+ " runs.max-duration-hours, where 1 hour is 3600 seconds. A longer run fails.", minimum = "1")
 			Long maxDurationSeconds,
 			@Schema(description = "The result of a start of a workflow that has an open run, for each start that is not a"
 					+ " test run. With parallel, the new run starts immediately. With wait, it starts after the open run."
@@ -61,11 +64,12 @@ public record WorkflowForm(
 	@Schema(name = "WorkflowFullLog", description = "The choices for the full log, which has the requests and the responses"
 			+ " of a run. Each field is optional, and a field with null is an error.")
 	record FullLogForm(
-			@Schema(description = "With true, the run log keeps the requests and the responses.") Boolean enabled,
-			@Schema(description = "The number of full logs of successful runs that core keeps, a whole number.",
-					minimum = "0") Integer keepSuccessful,
-			@Schema(description = "The number of full logs of failed runs that core keeps, a whole number.",
-					minimum = "0") Integer keepFailed) {
+			@Schema(description = "With true, the run log keeps the requests and the responses. The setting"
+					+ " runs.full-log-permitted must permit it.") Boolean enabled,
+			@Schema(description = "The number of full logs of successful runs that core keeps, a whole number up to the"
+					+ " setting runs.max-full-logs.", minimum = "0") Integer keepSuccessful,
+			@Schema(description = "The number of full logs of failed runs that core keeps, a whole number up to the setting"
+					+ " runs.max-full-logs.", minimum = "0") Integer keepFailed) {
 
 	}
 

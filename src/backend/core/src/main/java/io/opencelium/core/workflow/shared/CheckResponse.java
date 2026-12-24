@@ -37,7 +37,8 @@ public record CheckResponse(
 	 *                 JSON form for each other part
 	 * @param path     the JSON Pointer of the incorrect part
 	 * @param code     the code
-	 * @param message  the fixed message of the code
+	 * @param message  the fixed message of the code; for a setting above an admin limit, also with the setting key and the
+	 *                 limit
 	 * @param position the index of the first incorrect character of an expression, or of the start of its first incorrect
 	 *                 placeholder; not in the JSON form for each other part
 	 */
@@ -51,8 +52,9 @@ public record CheckResponse(
 					+ " /draft/nodes/createCI_1/connector. For a missing field, the JSON Pointer that the field would"
 					+ " have.") String path,
 			@Schema(description = "The code: unknown-field, missing-field, wrong-type, outside-limits,"
-					+ " control-character, invalid-value, invalid-alias, unknown-marker, invalid-expression,"
-					+ " expression-function, expression-pattern, expression-outside-limits, placeholder-not-usable,"
+					+ " control-character, invalid-value, above-admin-limit, invalid-alias, unknown-marker,"
+					+ " invalid-expression, expression-function, expression-pattern, expression-outside-limits,"
+					+ " placeholder-not-usable,"
 					+ " expression-not-permitted, reference-in-quoted-text, node-not-in-order, alias-repeated,"
 					+ " alias-unknown, order-too-deep, invalid-reference, reference-unknown-node,"
 					+ " reference-not-before, reference-outside-loop, round-selector-count, url-parameter-mismatch,"
@@ -66,8 +68,12 @@ public record CheckResponse(
 					+ " secret-not-in-header and secret-address-refused are each an error for a new node and for a changed"
 					+ " node, and a warning for a node without a change and in a read. But when an OpenCelium user who is not"
 					+ " the owner changes the order, or adds, changes or removes a node, connector-not-usable and"
-					+ " global-variable-not-usable are an error for each node. Each other code is an error.") String code,
-			@Schema(description = "The fixed message of the code.") String message,
+					+ " global-variable-not-usable are an error for each node. The code above-admin-limit is an error for a"
+					+ " new or changed setting, and a warning for a setting without a change and in a read. Each other code"
+					+ " is an error.") String code,
+			@Schema(description = "The fixed message of the code. For above-admin-limit, it also has the setting key and"
+					+ " the number of the limit, for example 24 hours. For a full log that is not permitted, it has only"
+					+ " the setting key.") String message,
 			@Schema(description = "Only for the codes invalid-expression, expression-function, expression-pattern,"
 					+ " expression-outside-limits and placeholder-not-usable: the index of the first incorrect character in"
 					+ " the text of the expression, from 0. It counts the characters as JavaScript does. For a missing end,"

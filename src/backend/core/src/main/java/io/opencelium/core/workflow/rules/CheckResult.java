@@ -21,14 +21,14 @@ public record CheckResult(List<Finding> errors, List<Finding> warnings, List<Str
 		globalVariables = List.copyOf(globalVariables);
 	}
 
-	/** @return the JSON form of the errors and the warnings, each with its code and the fixed message of the code */
+	/** @return the JSON form of the errors and the warnings, each with its code and its message */
 	public CheckResponse toResponse() {
 		return new CheckResponse(errors.stream().map(CheckResult::entryOf).toList(),
 				warnings.stream().map(CheckResult::entryOf).toList());
 	}
 
 	private static CheckResponse.Entry entryOf(Finding finding) {
-		return new CheckResponse.Entry(finding.alias(), finding.path(), finding.code().code(), finding.code().message(),
+		return new CheckResponse.Entry(finding.alias(), finding.path(), finding.code().code(), finding.message(),
 				finding.position());
 	}
 

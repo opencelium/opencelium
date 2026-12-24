@@ -72,7 +72,7 @@ A **save** is a make or a change. The make and `PUT` have this body:
 ```
 
 - `name` and `description` follow the rules of the connectors spec.
-- `settings` is optional. The workflows-settings spec gives its fields, their rules and the `path` of their errors. It also gives the field `appliedSettings` of the read form.
+- `settings` is optional. The workflows-settings spec gives its fields, their rules, and the `path` of their errors and warnings. It also gives the field `appliedSettings` of the read form.
 - `nodes` holds 1 node or more, by alias. An **alias** is an ID of the invoker-format spec, but not `global`, `webhook` or `run`.
 - `order` holds each alias 1 time, in 20 levels or less.
 - `layout` is optional and holds drawing data by alias. Core removes the entries of unknown aliases.
@@ -141,7 +141,7 @@ Core keeps the nodes and the order as built, and adds no default value.
 - A body with another media type than JSON gets 415.
 - A make gets 201 and a change gets 200, with the read form and the header `ETag`.
 - A read gives `key`, `name`, `description`, `owner`, `settings`, `appliedSettings`, `draft` and the `warnings` for the sender at that time. The list follows the connector list (connectors spec), without `invoker`.
-- The check endpoint takes the body of a make and gives `errors` and `warnings`. With a `key`, it compares the nodes with that workflow.
+- The check endpoint takes the body of a make and gives `errors` and `warnings`. With a `key`, it compares the nodes and the settings with that workflow.
 - A workflow name in use gets 409. A workflow larger than 5 MB (assumption), or too large for the database, gets 413.
 - No application log line holds a value of a node.
 

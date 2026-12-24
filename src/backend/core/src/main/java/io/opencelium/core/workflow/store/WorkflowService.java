@@ -62,6 +62,10 @@ import io.opencelium.execution.reference.ReferencePath;
  * without an access level on the invoker. Another name, and a placeholder in a node without a connector, is an error, and
  * at a node without a change a warning for each sender.
  * <p>
+ * A setting above an admin limit is an error in a check, a make and a replace. The 1 exception is a choice without a
+ * change: a replace, and a check of a body with a workflow key, compare each choice with the stored one, and such a choice
+ * gives a warning.
+ * <p>
  * A make and a replace keep only a workflow without an error. Core measures the draft in the form of the database before
  * the write, so a workflow that is too large for a document has its own result and is no error of the database. The
  * unique index of the database decides if the workflow name is in use, so that of 2 writes with the same name at the
@@ -87,12 +91,13 @@ import io.opencelium.execution.reference.ReferencePath;
  * workflow gives none on its connectors and its global variables. The read calculates the warnings again, because core does
  * not keep them. A node with a connector or a global variable that the reader cannot use at the time of the read gives a
  * warning: the reader can have access to the workflow only, and the access can change after the save. An expression with
- * the name of an item that is no public item any more gives a warning too. The read does not look for errors, because the
- * save found none.
+ * the name of an item that is no public item any more gives a warning too, and also a choice above an admin limit that an
+ * installation admin lowered after the save. The read does not look for errors, because the save found none.
  * <p>
  * The read form also has the applied settings, which the next run of the workflow uses. Core does not keep them: a make, a
- * read and a replace each calculate them from the choices and from the admin settings at that time. A make and a replace
- * read the admin settings before the write, so an unreadable admin setting stops the save and core keeps nothing.
+ * read and a replace each calculate them from the choices and from the admin settings at that time. Each operation reads
+ * the admin settings 1 time, for the examination and for the applied settings, so the 2 always agree. A make and a
+ * replace read them before the write, so an unreadable admin setting stops the save and core keeps nothing.
  * <p>
  * A delete needs the access level delete. It asks the access control with the owner and the ACL entries of the workflow,
  * and the delete of the database examines the access level again. When that deletes nothing, a new read of the access
@@ -163,14 +168,14 @@ public class WorkflowService implements SharedResource {
 	 * @throws ResourceAccessDeniedException when the access level of the sender on the workflow is below
 	 *                                       {@link AccessLevel#EDIT}
 	 * @throws IllegalStateException         when a stored ACL entry or a stored value of the workflow, or of a global
-	 *                                       variable that the body names, or an item of the invoker of a connector is
-	 *                                       unreadable
+	 *                                       variable that the body names, an item of the invoker of a connector or the
+	 *                                       value of an admin setting is unreadable
 	 */
 	public Optional<CheckResponse> check(UserPrincipal sender, WorkflowBody body) {
 		return switch (body.fields().get(WorkflowRules.KEY)) {
-			case null -> Optional.of(examineNew(sender, body).toResponse());
+			case null -> Optional.of(examineNew(sender, body, appliedSettings.adminSettings()).toResponse());
 			case String key -> findWithLevel(sender, key, AccessLevel.EDIT)
-				.map(stored -> examineChange(sender, body, stored).toResponse());
+				.map(stored -> examineChange(sender, body, stored, appliedSettings.adminSettings()).toResponse());
 			default -> Optional.empty();
 		};
 	}
@@ -186,7 +191,8 @@ public class WorkflowService implements SharedResource {
 	 *                               the value of an admin setting is unreadable; core keeps nothing
 	 */
 	MakeResult make(UserPrincipal owner, WorkflowBody body) {
-		CheckResult check = examineNew(owner, body);
+		AdminSettings adminSettings = appliedSettings.adminSettings();
+		CheckResult check = examineNew(owner, body, adminSettings);
 		if (!check.errors().isEmpty()) {
 			return new MakeResult.Invalid(check);
 		}
@@ -199,7 +205,6 @@ public class WorkflowService implements SharedResource {
 		if (username == null) {
 			throw new IllegalStateException("The owner of the make is no user of the current tenant.");
 		}
-		AdminSettings adminSettings = appliedSettings.adminSettings();
 		WorkflowDocument workflow = new WorkflowDocument(newKey(), owner.tenantId().value(), owner.userId(),
 				fields.name(), WorkflowDocument.nameKeyOf(fields.name()), fields.description(),
 				StoredSettings.of(fields.settings()), draft.nodes(), draft.order(), draft.layout(),
@@ -228,10 +233,12 @@ public class WorkflowService implements SharedResource {
 	Optional<WorkflowView> read(UserPrincipal reader, String key) {
 		return findWithLevel(reader, key, AccessLevel.VIEW).map(stored -> {
 			Map<String, Object> draft = stored.draft().toDraft();
+			AdminSettings adminSettings = appliedSettings.adminSettings();
 			CheckResult check = WorkflowRules.warningsOf(
-					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.DRAFT, draft)),
-					usableBy(reader), publicItemsFor(reader), factsFor(reader, stored.id()));
-			return viewOf(reader, stored, draft, usernameOf(stored.owner()), appliedSettings.adminSettings(), check);
+					new WorkflowBody(Map.of(WorkflowRules.NAME, stored.name(), WorkflowRules.SETTINGS,
+							stored.settings().toSettings().toFields(), WorkflowRules.DRAFT, draft)),
+					adminSettings, usableBy(reader), publicItemsFor(reader), factsFor(reader, stored.id()));
+			return viewOf(reader, stored, draft, usernameOf(stored.owner()), adminSettings, check);
 		});
 	}
 
@@ -281,8 +288,8 @@ public class WorkflowService implements SharedResource {
 	}
 
 	/**
-	 * Replaces 1 workflow of the current tenant. The examination compares the nodes and the order with the stored workflow
-	 * of the given revision number.
+	 * Replaces 1 workflow of the current tenant. The examination compares the settings, the nodes and the order with the
+	 * stored workflow of the given revision number.
 	 *
 	 * @param sender   the OpenCelium user who changes the workflow
 	 * @param key      the workflow key
@@ -306,7 +313,8 @@ public class WorkflowService implements SharedResource {
 		if (stored.revision() != revision) {
 			return new ReplaceResult.RevisionMismatch();
 		}
-		CheckResult check = examineChange(sender, body, stored);
+		AdminSettings adminSettings = appliedSettings.adminSettings();
+		CheckResult check = examineChange(sender, body, stored, adminSettings);
 		if (!check.errors().isEmpty()) {
 			return new ReplaceResult.Invalid(check.toResponse());
 		}
@@ -316,7 +324,6 @@ public class WorkflowService implements SharedResource {
 			return new ReplaceResult.TooLarge();
 		}
 		WorkflowDocument changed = stored.changedTo(fields, draft, check.globalVariables());
-		AdminSettings adminSettings = appliedSettings.adminSettings();
 		requireStoredSenderForChange(sender, stored.owner());
 		try {
 			if (!workflows.replaceWithAccess(sender.userId(), revision, changed)) {
@@ -432,15 +439,18 @@ public class WorkflowService implements SharedResource {
 	}
 
 	/** Examines a workflow that is not stored yet: each of its nodes is new, and it has no workflow key. */
-	private CheckResult examineNew(UserPrincipal sender, WorkflowBody body) {
-		return WorkflowRules.examineNew(body, usableBy(sender), publicItemsFor(sender), factsFor(sender, null));
+	private CheckResult examineNew(UserPrincipal sender, WorkflowBody body, AdminSettings adminSettings) {
+		return WorkflowRules.examineNew(body, adminSettings, usableBy(sender), publicItemsFor(sender),
+				factsFor(sender, null));
 	}
 
 	/** Examines a workflow that takes the place of the stored one. */
-	private CheckResult examineChange(UserPrincipal sender, WorkflowBody body, WorkflowDocument stored) {
+	private CheckResult examineChange(UserPrincipal sender, WorkflowBody body, WorkflowDocument stored,
+			AdminSettings adminSettings) {
 		StoredDraft draft = stored.draft();
-		return WorkflowRules.examine(body, draft.toNodes(), draft.toOrder(), isOwner(sender, stored.owner()),
-				usableBy(sender), publicItemsFor(sender), factsFor(sender, stored.id()));
+		return WorkflowRules.examine(body, stored.settings().toSettings(), draft.toNodes(), draft.toOrder(),
+				isOwner(sender, stored.owner()), adminSettings, usableBy(sender), publicItemsFor(sender),
+				factsFor(sender, stored.id()));
 	}
 
 	/** The question of the rules for the connectors that the OpenCelium user can use in a node. */

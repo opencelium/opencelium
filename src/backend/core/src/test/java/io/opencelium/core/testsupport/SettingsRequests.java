@@ -5,6 +5,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * The requests of the settings API, as the HTTP client sends them, with a token as the bearer token.
  */
@@ -37,6 +39,17 @@ public final class SettingsRequests {
 	public static MvcTestResult change(MockMvcTester mvc, String token, MediaType mediaType, String body) {
 		return mvc.patch().uri(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token).contentType(mediaType)
 				.content(body).exchange();
+	}
+
+	/**
+	 * The default admin, who changes the settings of the installation and of the tenant, changes 1 setting, and core must
+	 * keep the change.
+	 *
+	 * @param json the value of the setting as JSON text, for example {@code null} for a reset
+	 */
+	public static void set(MockMvcTester mvc, String settingKey, String json) {
+		MvcTestResult change = change(mvc, LoginRequests.sessionJwtOfTheDefaultAdmin(mvc), changeBody(settingKey, json));
+		assertThat(change).as("the change of the setting %s", settingKey).hasStatusOk();
 	}
 
 	/**

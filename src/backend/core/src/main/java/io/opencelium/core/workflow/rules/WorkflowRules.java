@@ -10,7 +10,9 @@ import java.util.function.UnaryOperator;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.core.variables.facts.VariableFacts;
+import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.core.workflow.shared.WorkflowSettings;
 import io.opencelium.execution.reference.ReferencePath;
 
 import static io.opencelium.core.workflow.rules.FieldTable.Field.necessary;
@@ -25,17 +27,18 @@ import static io.opencelium.core.workflow.rules.FieldTable.Field.optional;
  * <p>
  * The rules read no data of another feature. The caller gives the connectors that the OpenCelium user can use, the public
  * items of these connectors and the facts of the global variables as 3 functions. Their results take part in the same
- * examination, so the limits of the result apply to all errors and warnings together. For a change, the caller also gives
- * the nodes and the order of the stored workflow and tells if the sender is its owner. The rules of the connector, of the
- * placeholders in the expressions and of the global variables are stricter for a new or changed node than for a node
- * without a change. The rules of the connector and of the global variables are also stricter for another sender than for
- * the owner.
+ * examination, so the limits of the result apply to all errors and warnings together. The caller also gives the admin
+ * limits of the settings. For a change, it also gives the settings, the nodes and the order of the stored workflow and
+ * tells if the sender is its owner. The rules of the connector, of the placeholders in the expressions and of the global
+ * variables are stricter for a new or changed node than for a node without a change, and the rules of the admin limits
+ * are stricter for a new or changed choice. The rules of the connector and of the global variables are also stricter for
+ * another sender than for the owner.
  */
 public final class WorkflowRules {
 
 	/**
 	 * The field of the body with the workflow key. It has no rule, because a read form has it too: only the check of a
-	 * workflow uses it, for the stored workflow that it compares the nodes with.
+	 * workflow uses it, for the stored workflow that it compares the settings and the nodes with.
 	 */
 	public static final String KEY = "key";
 
@@ -69,6 +72,10 @@ public final class WorkflowRules {
 	private static final Set<CheckCode> NOT_USABLE = Set.of(CheckCode.CONNECTOR_NOT_USABLE,
 			CheckCode.GLOBAL_VARIABLE_NOT_USABLE);
 
+	/** The largest limits that an installation admin can set, for an examination without admin settings. */
+	private static final AdminSettings LARGEST_LIMITS = new AdminSettings(null, Integer.MAX_VALUE, true,
+			Integer.MAX_VALUE);
+
 	private static final FieldTable DRAFT_FIELDS = FieldTable.of(
 			necessary(NODES, ValueRules.object(WorkflowRules::nodes)),
 			necessary(ORDER, ValueRules.list(OrderRules::examine)),
@@ -79,8 +86,9 @@ public final class WorkflowRules {
 
 	/**
 	 * Examines a new workflow without an OpenCelium user, so each connector key, each global variable and each placeholder
-	 * of a node with a connector passes. Only this package can call this method and the 4 next ones, so that no endpoint
-	 * skips a part of the examination by mistake.
+	 * of a node with a connector passes. Only this package can call this method and the 6 next ones, so that no endpoint
+	 * skips a part of the examination by mistake. They examine the settings with the largest admin limits and without a
+	 * stored choice.
 	 *
 	 * @param body the body of a workflow, which can break each rule
 	 * @return the errors and the warnings of the workflow; no error when the workflow keeps the rules
@@ -115,27 +123,49 @@ public final class WorkflowRules {
 				globalVariables);
 	}
 
+	/** Examines a change of a stored workflow with the public items of the connectors for an OpenCelium user. */
+	static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
+			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return examine(body, WorkflowSettings.NO_CHOICE, storedNodes, storedOrder, sentByTheOwner, LARGEST_LIMITS,
+				usableConnectors, publicItems, globalVariables);
+	}
+
+	/** Examines a new workflow with the public items of the connectors for an OpenCelium user. */
+	static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return examineNew(body, LARGEST_LIMITS, usableConnectors, publicItems, globalVariables);
+	}
+
 	/**
 	 * Examines a new workflow for the OpenCelium user who sends it and who becomes its owner. The rules are those of
-	 * {@link #examine(WorkflowBody, Map, List, boolean, UnaryOperator, UnaryOperator, Function)}, and each node is a new
-	 * node.
+	 * {@link #examine(WorkflowBody, WorkflowSettings, Map, List, boolean, AdminSettings, UnaryOperator, UnaryOperator,
+	 * Function)}. Each node is a new node, and each choice of the settings is a new choice.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
+	 * @param adminSettings    the admin limits, which no choice can exceed
 	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use, called as for a change
 	 * @param publicItems      gives the public items of the connectors of the nodes for the sender, called as for a change
 	 * @param globalVariables  gives the facts of each name of a global variable for the sender, called as for a change
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
 	 *         workflow keeps the rules
 	 */
-	public static CheckResult examineNew(WorkflowBody body, UnaryOperator<Set<String>> usableConnectors,
-			UnaryOperator<Map<String, Set<String>>> publicItems,
+	public static CheckResult examineNew(WorkflowBody body, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
-		return examine(body, Map.of(), List.of(), true, usableConnectors, publicItems, globalVariables);
+		return examine(body, WorkflowSettings.NO_CHOICE, Map.of(), List.of(), true, adminSettings, usableConnectors,
+				publicItems, globalVariables);
 	}
 
 	/**
-	 * Examines a change of a stored workflow for the OpenCelium user who sends it, and compares its nodes with the stored
-	 * ones. A new or changed node with a connector or a global variable that the sender cannot use is an error, and also one
+	 * Examines a change of a stored workflow for the OpenCelium user who sends it, and compares its settings and its nodes
+	 * with the stored ones. A new or changed choice of the settings above an admin limit is an error. The same choice
+	 * without a change is a warning, because an installation admin can lower a limit after the save. The examination
+	 * compares each choice alone, also in the object of the full log.
+	 * <p>
+	 * A new or changed node with a connector or a global variable that the sender cannot use is an error, and also one
 	 * with a global variable whose workflow limit does not have the workflow, and one with a secret global variable at a
 	 * place or for an address that is not permitted. The same node without a change is a warning, because the access and
 	 * the global variable can change after the save, and that must not stop each later save of the workflow. A node has a
@@ -158,9 +188,11 @@ public final class WorkflowRules {
 	 * variable, and a credential header with a global variable that is not secret, are a warning at each node.
 	 *
 	 * @param body             the body of a workflow, which can break each rule
+	 * @param storedSettings   the choices of the stored workflow
 	 * @param storedNodes      the nodes of the stored workflow by alias, each as a JSON value
 	 * @param storedOrder      the entries of the order of the stored workflow, each as a JSON value
 	 * @param sentByTheOwner   {@code true} when the sender is the owner of the stored workflow
+	 * @param adminSettings    the admin limits, which can be lower than at the last save
 	 * @param usableConnectors gives the keys of a set of connector keys that the sender can use. The examination calls it 1
 	 *                         time or less: never for a workflow without a readable connector key, and never when the
 	 *                         result has no space for 1 more error.
@@ -176,9 +208,9 @@ public final class WorkflowRules {
 	 * @return the errors and the warnings of the workflow, and the names of its global variables; no error when the
 	 *         workflow keeps the rules
 	 */
-	public static CheckResult examine(WorkflowBody body, Map<String, ?> storedNodes, List<?> storedOrder,
-			boolean sentByTheOwner, UnaryOperator<Set<String>> usableConnectors,
-			UnaryOperator<Map<String, Set<String>>> publicItems,
+	public static CheckResult examine(WorkflowBody body, WorkflowSettings storedSettings, Map<String, ?> storedNodes,
+			List<?> storedOrder, boolean sentByTheOwner, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		JsonPart workflow = JsonPart.of(body);
 		boolean needsEachNode = !sentByTheOwner
@@ -186,7 +218,7 @@ public final class WorkflowRules {
 		Findings findings = new Findings(node -> NodeComparison.isUnchanged(node, storedNodes),
 				needsEachNode ? NOT_USABLE : Set.of());
 		List<String> names = new ArrayList<>();
-		bodyFields(usableConnectors, publicItems, pathsByName -> {
+		bodyFields(storedSettings, adminSettings, usableConnectors, publicItems, pathsByName -> {
 			// The rules ask 1 time for the facts of all names in the nodes, so the question gives the names of the workflow.
 			names.addAll(pathsByName.keySet());
 			return globalVariables.apply(pathsByName);
@@ -196,8 +228,8 @@ public final class WorkflowRules {
 
 	/**
 	 * Gives the warnings of a stored workflow without an OpenCelium user, so each connector key, each global variable and
-	 * each placeholder of a node with a connector passes. Only this package can call this method and the next one, for the
-	 * same reason as {@link #examine(WorkflowBody)}.
+	 * each placeholder of a node with a connector passes. Only this package can call this method and the 2 next ones, for
+	 * the same reason and with the same admin limits as {@link #examine(WorkflowBody)}.
 	 *
 	 * @param stored the fields of a workflow that a save has accepted
 	 * @return the warnings of the workflow, and always an empty list of errors
@@ -212,18 +244,27 @@ public final class WorkflowRules {
 		return warningsOf(stored, usableConnectors, UnaryOperator.identity(), globalVariables);
 	}
 
+	/** Gives the warnings of a stored workflow with the public items of the connectors for an OpenCelium user. */
+	static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
+			UnaryOperator<Map<String, Set<String>>> publicItems,
+			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
+		return warningsOf(stored, LARGEST_LIMITS, usableConnectors, publicItems, globalVariables);
+	}
+
 	/**
 	 * Gives the warnings of a stored workflow for an OpenCelium user: the warnings of an examination, and 1 more for each
 	 * node with a connector that the OpenCelium user cannot use, for each expression with a placeholder that names no
-	 * public item of the connector of its node, and for each text with a reference to a global variable that breaks a rule.
-	 * These are no errors here, because the access, the invoker and the global variable can change after the save. A
-	 * stored workflow has passed the examination of a save, so this method gives no errors. Of the requests, it examines
-	 * only the media types. The other rules of a request and the other references give no warning, and a small read request
-	 * must not cost the time of all references of a large workflow. It reads the expressions, which can have a warning, up
-	 * to the limits of all patterns together. When that save accepted an expression that is incorrect now, the next save
-	 * gives the error.
+	 * public item of the connector of its node, for each text with a reference to a global variable that breaks a rule, and
+	 * for each choice of the settings above an admin limit. These are no errors here, because the access, the invoker, the
+	 * global variable and the admin limit can change after the save. A stored workflow has passed the examination of a
+	 * save, so this method gives no errors. Of the settings, it examines only the admin limits, so a stored zone name that
+	 * is unknown now gives nothing. Of the requests, it examines only the media types. The other rules of a request and the
+	 * other references give no warning, and a small read request must not cost the time of all references of a large
+	 * workflow. It reads the expressions, which can have a warning, up to the limits of all patterns together. When that
+	 * save accepted a zone name or an expression that is incorrect now, the next save gives the error.
 	 *
-	 * @param stored           the fields of a workflow that a save has accepted
+	 * @param stored           the fields of a workflow that a save has accepted, with its settings
+	 * @param adminSettings    the admin limits, which can be lower than at the save
 	 * @param usableConnectors gives the keys of a set of connector keys that the OpenCelium user can use; called 1 time
 	 *                         or less, and never for a workflow without a connector key
 	 * @param publicItems      gives the public items of the connectors of the nodes for the OpenCelium user, as for a
@@ -234,11 +275,17 @@ public final class WorkflowRules {
 	 *                         a reference to a global variable
 	 * @return the warnings of the workflow, and always an empty list of errors
 	 */
-	public static CheckResult warningsOf(WorkflowBody stored, UnaryOperator<Set<String>> usableConnectors,
-			UnaryOperator<Map<String, Set<String>>> publicItems,
+	public static CheckResult warningsOf(WorkflowBody stored, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		Findings findings = Findings.ofAStoredWorkflow();
-		JsonPart draft = JsonPart.of(stored).at(DRAFT);
+		JsonPart workflow = JsonPart.of(stored);
+		JsonPart settings = workflow.at(SETTINGS);
+		if (settings.value() instanceof Map<?, ?> choices) {
+			// Each choice is the stored one, so each finding is a warning.
+			AdminLimitRules.examine(settings, WorkflowSettings.of(choices), adminSettings, findings);
+		}
+		JsonPart draft = workflow.at(DRAFT);
 		DRAFT_FIELDS.examine(draft, findings);
 		CorrectExpressions expressions = ExpressionRules.examine(draft, findings);
 		connectors(draft, usableConnectors, findings);
@@ -251,14 +298,17 @@ public final class WorkflowRules {
 
 	/**
 	 * An HTTP client can send the read form of a workflow as the body, so the last 5 fields have no rule. The settings come
-	 * before the draft: the nodes can have more errors than the result has space for, and they must not hide the error of a
-	 * setting.
+	 * before the draft: the nodes can have more errors and warnings than the result has space for, and they must not hide
+	 * the finding of a setting.
 	 */
-	private static FieldTable bodyFields(UnaryOperator<Set<String>> usableConnectors,
-			UnaryOperator<Map<String, Set<String>>> publicItems,
+	private static FieldTable bodyFields(WorkflowSettings storedSettings, AdminSettings adminSettings,
+			UnaryOperator<Set<String>> usableConnectors, UnaryOperator<Map<String, Set<String>>> publicItems,
 			Function<Map<String, Set<ReferencePath>>, Map<String, VariableFacts>> globalVariables) {
 		return FieldTable.of(necessary(NAME, WorkflowRules::name), optional(DESCRIPTION, WorkflowRules::description),
-				optional(SETTINGS, ValueRules.object(SettingsRules::examine)),
+				optional(SETTINGS, ValueRules.object((settings, errors) -> {
+					SettingsRules.examine(settings, errors);
+					AdminLimitRules.examine(settings, storedSettings, adminSettings, errors);
+				})),
 				necessary(DRAFT, ValueRules
 					.object((draft, errors) -> draft(draft, usableConnectors, publicItems, globalVariables, errors))),
 				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),

@@ -7,6 +7,7 @@ import java.util.stream.Stream;
 
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +31,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredWorkflows;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
@@ -83,6 +85,12 @@ class WorkflowSettingsIntegrationTest {
 	@Autowired
 	TenantDocuments documents;
 
+	/** Each test starts with the admin limits of a new installation. */
+	@BeforeEach
+	void removeTheAdminLimitsOfAnotherTest() {
+		mongo.getCollection("settings").deleteMany(new Document());
+	}
+
 	@Test
 	void makeAndReadGiveTheSameSettingsAndTheListGivesNoneWhenTheWorkflowHasEachSetting() {
 		LoggedInUser owner = aMember();
@@ -97,14 +105,11 @@ class WorkflowSettingsIntegrationTest {
 			.containsOnlyKeys("key", "name", "description", "owner", "access");
 	}
 
-	/**
-	 * Core adds no default to the choices, also not in the object of the full log. The number 7,730,941,129,200 needs 64
-	 * bits.
-	 */
+	/** Core adds no default to the choices, also not in the object of the full log. */
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{ \"timeZone\": \"UTC\" }", "{ \"maxDurationSeconds\": 86400 }",
-			"{ \"maxDurationSeconds\": 7730941129200 }", "{ \"secondStart\": \"wait\" }",
-			"{ \"fullLog\": { \"enabled\": false } }", "{ \"fullLog\": { \"keepSuccessful\": 0 } }",
+			"{ \"secondStart\": \"wait\" }", "{ \"fullLog\": { \"enabled\": false } }",
+			"{ \"fullLog\": { \"keepSuccessful\": 0 } }",
 			"{ \"secondStart\": \"skip\", \"fullLog\": { \"keepFailed\": 3 } }" })
 	void readGivesOnlyTheChoicesWhenTheWorkflowHasSomeSettings(String settings) {
 		LoggedInUser owner = aMember();
@@ -112,6 +117,19 @@ class WorkflowSettingsIntegrationTest {
 		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withSettings(settings)));
 
 		assertThat(readBy(owner, key, FIRST_ETAG)).containsEntry(SETTINGS, WorkflowRequests.fieldsOf(settings));
+	}
+
+	/** The largest admin limit is 2,147,483,647 hours. These are 7,730,941,129,200 seconds, a number that needs 64 bits. */
+	@Test
+	void readGivesTheLongestRunTimeWhenItNeeds64BitsAndTheAdminLimitPermitsIt() {
+		SettingsRequests.set(mvc, "runs.max-duration-hours", "2147483647");
+		LoggedInUser owner = aMember();
+
+		String key = WorkflowRequests
+			.keyOf(make(owner, WorkflowFixture.withSettings("{ \"maxDurationSeconds\": 7730941129200 }")));
+
+		assertThat(readBy(owner, key, FIRST_ETAG)).containsEntry(SETTINGS,
+				Map.of("maxDurationSeconds", 7_730_941_129_200L));
 	}
 
 	@ParameterizedTest(name = "{0}")

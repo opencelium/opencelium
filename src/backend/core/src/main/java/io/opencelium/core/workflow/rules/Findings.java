@@ -20,7 +20,8 @@ import java.util.function.Predicate;
  * <p>
  * Some rules depend on data that can change after a save, for example on an access level. They must not stop each later
  * save of a stored workflow, so {@code addByChange} makes their finding a warning at a node without a change. The rules
- * of the workflow can name codes that are an error also at such a node.
+ * of the workflow can name codes that are an error also at such a node. A setting is no part of a node, so the rules of
+ * the admin limits compare it with the stored one and add the error or the warning.
  */
 final class Findings {
 
@@ -76,7 +77,16 @@ final class Findings {
 
 	/** Adds an error, which refuses the workflow. */
 	void add(JsonPart part, CheckCode code) {
-		addError(part, code, null);
+		addError(part, code, code.message(), null);
+	}
+
+	/**
+	 * Adds an error, which refuses the workflow.
+	 *
+	 * @param message the message in place of the fixed one of the code, without a value of the workflow
+	 */
+	void add(JsonPart part, CheckCode code, String message) {
+		addError(part, code, message, null);
 	}
 
 	/**
@@ -86,14 +96,14 @@ final class Findings {
 	 * @param position the index of the incorrect character in the text, from 0
 	 */
 	void add(JsonPart part, CheckCode code, int position) {
-		addError(part, code, position);
+		addError(part, code, code.message(), position);
 	}
 
-	private void addError(JsonPart part, CheckCode code, Integer position) {
+	private void addError(JsonPart part, CheckCode code, String message, Integer position) {
 		if (isFull()) {
 			return;
 		}
-		Finding error = findingOf(part, code, position);
+		Finding error = findingOf(part, code, message, position);
 		errors.add(error);
 		pathCharactersOfTheErrors += error.path().length();
 	}
@@ -108,14 +118,23 @@ final class Findings {
 	 * for 1 more in any case, because it counts the errors too.
 	 */
 	void addWarning(JsonPart part, CheckCode code) {
-		addWarning(part, code, null);
+		addWarning(part, code, code.message(), null);
 	}
 
-	private void addWarning(JsonPart part, CheckCode code, Integer position) {
+	/**
+	 * Adds a warning, which does not refuse the workflow.
+	 *
+	 * @param message the message in place of the fixed one of the code, without a value of the workflow
+	 */
+	void addWarning(JsonPart part, CheckCode code, String message) {
+		addWarning(part, code, message, null);
+	}
+
+	private void addWarning(JsonPart part, CheckCode code, String message, Integer position) {
 		if (warnings.size() >= MAX_FINDINGS || pathCharactersOfTheWarnings > MAX_PATH_CHARACTERS) {
 			return;
 		}
-		Finding warning = findingOf(part, code, position);
+		Finding warning = findingOf(part, code, message, position);
 		warnings.add(warning);
 		pathCharactersOfTheWarnings += warning.path().length();
 	}
@@ -142,10 +161,10 @@ final class Findings {
 
 	private void addErrorOrWarning(JsonPart part, CheckCode code, Integer position) {
 		if (!errorsAtEachNode.contains(code) && isInUnchangedNode(part)) {
-			addWarning(part, code, position);
+			addWarning(part, code, code.message(), position);
 		}
 		else {
-			addError(part, code, position);
+			addError(part, code, code.message(), position);
 		}
 	}
 
@@ -183,8 +202,8 @@ final class Findings {
 		return new CheckResult(errors, warningsWithSpace, globalVariables);
 	}
 
-	private static Finding findingOf(JsonPart part, CheckCode code, Integer position) {
-		return new Finding(aliasOf(part), pointer(part.steps()), code, position);
+	private static Finding findingOf(JsonPart part, CheckCode code, String message, Integer position) {
+		return new Finding(aliasOf(part), pointer(part.steps()), code, message, position);
 	}
 
 	/**

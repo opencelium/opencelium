@@ -33,22 +33,41 @@ final class ValueRules {
 			.ifPresent(_ -> errors.add(value, CheckCode.INVALID_VALUE));
 	}
 
-	/**
-	 * The JSON reader gives the smallest number type that holds the number, so a {@link BigInteger} is always outside the
-	 * limits. A JSON number with a fraction or an exponent is no whole number, so it has the wrong type.
-	 *
-	 * @return the rule of a field with a whole number from the smallest to the largest value, both included
-	 */
+	/** @return the rule of a field with a whole number from the smallest to the largest value, both included */
 	static BiConsumer<JsonPart, Findings> wholeNumber(long smallest, long largest) {
+		return wholeNumberWith(number -> number.compareTo(BigInteger.valueOf(smallest)) >= 0
+				&& number.compareTo(BigInteger.valueOf(largest)) <= 0);
+	}
+
+	/** @return the rule of a field with a whole number from the smallest value on, whose largest value is another rule */
+	static BiConsumer<JsonPart, Findings> wholeNumberFrom(long smallest) {
+		return wholeNumberWith(number -> number.compareTo(BigInteger.valueOf(smallest)) >= 0);
+	}
+
+	private static BiConsumer<JsonPart, Findings> wholeNumberWith(Predicate<BigInteger> limits) {
 		return (value, errors) -> {
-			switch (value.value()) {
-				case Integer number when number >= smallest && number <= largest -> {
-				}
-				case Long number when number >= smallest && number <= largest -> {
-				}
-				case Integer _, Long _, BigInteger _ -> errors.add(value, CheckCode.OUTSIDE_LIMITS);
-				case null, default -> errors.add(value, CheckCode.WRONG_TYPE);
+			Optional<BigInteger> number = wholeNumberOf(value);
+			if (number.isEmpty()) {
+				errors.add(value, CheckCode.WRONG_TYPE);
 			}
+			else if (!limits.test(number.get())) {
+				errors.add(value, CheckCode.OUTSIDE_LIMITS);
+			}
+		};
+	}
+
+	/**
+	 * The JSON reader gives the smallest number type that holds the number, so the whole numbers have 3 types. A JSON
+	 * number with a fraction or an exponent is no whole number.
+	 *
+	 * @return the exact number of the value; empty for a value that is no whole number
+	 */
+	static Optional<BigInteger> wholeNumberOf(JsonPart value) {
+		return switch (value.value()) {
+			case Integer number -> Optional.of(BigInteger.valueOf(number));
+			case Long number -> Optional.of(BigInteger.valueOf(number));
+			case BigInteger number -> Optional.of(number);
+			case null, default -> Optional.empty();
 		};
 	}
 

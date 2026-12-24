@@ -12,6 +12,8 @@ import java.util.stream.Stream;
 import com.jayway.jsonpath.JsonPath;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.groups.Tuple;
+import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,6 +42,7 @@ import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
 import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
+import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 
@@ -52,7 +55,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code warnings}. An error has the alias of its node, its JSON Pointer in the body, its code and the fixed message
  * of the code, and a warning has the same form. The endpoint names each error of 1 request, 100 or less, and core
  * keeps nothing. A session JWT is sufficient, also without a role. A reference that its node cannot read is an error,
- * and a make refuses such a workflow with the same errors.
+ * and a make refuses such a workflow with the same errors. The same applies to a setting above an admin limit. With the
+ * workflow key in the body, a setting above a limit is an error only when it differs from the stored workflow, and else a
+ * warning.
  * <p>
  * A body that is not 1 JSON object, and a body with a key that occurs 2 times in 1 object, get the status code 400. A
  * body larger than 5 MB, where 1 MB is 1,048,576 bytes, gets 413, and another media type than JSON gets 415. No log line and no response holds a value of a node.
@@ -88,6 +93,12 @@ class WorkflowCheckIntegrationTest {
 
 	@Autowired
 	TenantDocuments documents;
+
+	/** Each test starts with the admin limits of a new installation: 24 hours, a permitted full log and 10 full logs. */
+	@BeforeEach
+	void removeTheAdminLimitsOfAnotherTest() {
+		mongo.getCollection("settings").deleteMany(new Document());
+	}
 
 	@Test
 	void checkGivesNoErrorAndNoWarningAndKeepsNothingWhenTheWorkflowHasEachNodeType() {
@@ -263,6 +274,55 @@ class WorkflowCheckIntegrationTest {
 		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
 	}
 
+	/** The make is a save, so the test compares its response with the response of the check endpoint. */
+	@Test
+	void checkGivesStatus200WithTheErrorsOfTheMakeAndKeepsNothingWhenEachSettingIsAboveItsAdminLimit() {
+		String sessionJwt = sessionJwtOfAMember();
+		SettingsRequests.set(mvc, "runs.full-log-permitted", "false");
+		ObjectNode workflow = WorkflowFixture.withSettings("""
+				{ "maxDurationSeconds": 90000, "fullLog": { "enabled": true, "keepSuccessful": 11, "keepFailed": 12 } }
+				""");
+		Map<String, Long> before = documentsOfEachCollection();
+
+		MvcTestResult check = WorkflowRequests.check(mvc, sessionJwt, workflow.toString());
+
+		assertThat(check).hasStatusOk();
+		assertThat(errorsOf(check)).extracting(FINDING)
+			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/enabled"),
+					aboveTheLimit("fullLog/keepSuccessful"), aboveTheLimit("fullLog/keepFailed"));
+		assertThat(warningsOf(check)).as("the warnings").isEmpty();
+		MvcTestResult make = WorkflowRequests.make(mvc, sessionJwt, workflow.toString());
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		assertThat(errorsOf(make)).as("the errors of the make").isEqualTo(errorsOf(check));
+		assertThat(documentsOfEachCollection()).as("the documents of each collection").isEqualTo(before);
+	}
+
+	/** After the save, an installation admin lowers the 2 limits below the stored choices. The body changes 1 of them. */
+	@Test
+	void checkComparesTheSettingsWithTheStoredWorkflowOnlyWhenTheBodyHasTheWorkflowKey() {
+		String sessionJwt = sessionJwtOfAMember();
+		String key = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, sessionJwt,
+				WorkflowFixture.withSettings("{ \"maxDurationSeconds\": 7200, \"fullLog\": { \"keepFailed\": 8 } }")
+					.toString()));
+		SettingsRequests.set(mvc, "runs.max-duration-hours", "1");
+		SettingsRequests.set(mvc, "runs.max-full-logs", "5");
+		ObjectNode workflow = WorkflowFixture
+			.withSettings("{ \"maxDurationSeconds\": 7200, \"fullLog\": { \"keepFailed\": 7 } }");
+
+		MvcTestResult withoutTheKey = WorkflowRequests.check(mvc, sessionJwt, workflow.toString());
+		MvcTestResult withTheKey = WorkflowRequests.check(mvc, sessionJwt, workflow.put("key", key).toString());
+
+		assertThat(withoutTheKey).as("the check without the key").hasStatusOk();
+		assertThat(errorsOf(withoutTheKey)).as("the errors without the key").extracting(FINDING)
+			.containsExactlyInAnyOrder(aboveTheLimit("maxDurationSeconds"), aboveTheLimit("fullLog/keepFailed"));
+		assertThat(warningsOf(withoutTheKey)).as("the warnings without the key").isEmpty();
+		assertThat(withTheKey).as("the check with the key").hasStatusOk();
+		assertThat(errorsOf(withTheKey)).as("the errors with the key").extracting(FINDING)
+			.containsExactly(aboveTheLimit("fullLog/keepFailed"));
+		assertThat(warningsOf(withTheKey)).as("the warnings with the key").extracting(FINDING)
+			.containsExactly(aboveTheLimit("maxDurationSeconds"));
+	}
+
 	/** The marker is in the text before a reference, in a path, in an alias, and in a reference with a wrong form. */
 	@Test
 	void checkShowsNoValueInTheResponseAndInTheLogWhenReferencesAreIncorrect(CapturedOutput output) {
@@ -413,6 +473,11 @@ class WorkflowCheckIntegrationTest {
 	private MvcTestResult checkWithMediaType(String sessionJwt, String mediaType, String body) {
 		return mvc.post().uri(WorkflowRequests.CHECK_PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.header(HttpHeaders.CONTENT_TYPE, mediaType).content(body).exchange();
+	}
+
+	/** The finding of a setting above its admin limit, for example of {@code fullLog/enabled}. It has no alias. */
+	private static Tuple aboveTheLimit(String setting) {
+		return tuple(null, "/settings/" + setting, "above-admin-limit");
 	}
 
 	private static List<Map<String, Object>> errorsOf(MvcTestResult check) {

@@ -41,13 +41,13 @@
  * the rules of a share, with the service of {@code store} as the shared resource.</li>
  * <li>{@code rules}, {@code WorkflowRules}: the rules of the fields of a workflow, of its settings and of its nodes, of the
  * order of the nodes, of the request, the expressions with their placeholders, the references, the connector and the
- * global variables of the nodes, and of the limits of the draft, each with its code. For a change, they compare the nodes
- * with the stored ones, and they are stricter for a sender who is not the owner and who changes the order or a node. It
- * takes the reader of a reference, the reader of an expression, the reader of the names in the path of a URL and the
- * address of a URL from the module {@code execution}, and the rules of a number and of a text that the database keeps
- * from the name {@code tenant::json}. It reads no connector, no global variable and no stored workflow: {@code store}
- * gives it the usable connectors, their public items, the facts of the global variables, and the stored nodes with their
- * order.</li>
+ * global variables of the nodes, of the admin limits, and of the limits of the draft, each with its code. For a change,
+ * they compare the settings and the nodes with the stored ones, and they are stricter for a sender who is not the owner
+ * and who changes the order or a node. It takes the reader of a reference, the reader of an expression, the reader of the
+ * names in the path of a URL and the address of a URL from the module {@code execution}, and the rules of a number and of
+ * a text that the database keeps from the name {@code tenant::json}. It reads no connector, no global variable, no admin
+ * setting and no stored workflow: {@code store} gives it the usable connectors, their public items, the facts of the
+ * global variables, the admin limits, and the stored settings and nodes with their order.</li>
  * <li>{@code settings}, {@code AppliedSettingsService}: the read of the admin settings, and the calculation of the settings
  * that the next run of a workflow uses. The part declares the 4 admin settings: the time zone of the tenant, and the 3
  * admin limits of the installation. It reads their values from the feature {@code settings}, and an admin changes them
@@ -55,8 +55,9 @@
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
  * with their size limit, the comparison of 2 JSON values, the choices and the applied settings of a workflow, the values
- * of the admin settings, the check of a zone name, the form of the body of a workflow in the OpenAPI document, the read
- * form, the JSON form of the errors and the warnings, and the error responses. It uses no other part.
+ * of the admin settings with the setting keys of the admin limits, the check of a zone name, the form of the body of a
+ * workflow in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and the error responses.
+ * It uses no other part.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
