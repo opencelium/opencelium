@@ -3,6 +3,12 @@ package io.opencelium.core.connector.shared;
 /** The reason of a test result that is not {@code ok}. Each reason has its text in the API and in the stored result. */
 public enum TestReason {
 
+	/**
+	 * A value has a character that a header cannot have, for example a line break, or is above a limit. Core does not send
+	 * the request.
+	 */
+	INCORRECT_VALUE("incorrect-value"),
+
 	/** Core cannot connect to the proxy, or the proxy refuses the request. */
 	PROXY("proxy"),
 

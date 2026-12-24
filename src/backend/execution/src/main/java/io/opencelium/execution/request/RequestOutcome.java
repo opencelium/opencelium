@@ -44,6 +44,12 @@ public record RequestOutcome(Reason reason, Integer statusCode, Map<InvokerPath,
 	/** The reason of a failed request. */
 	public enum Reason {
 
+		/**
+		 * A value gives a header of the request a character that no header can have, or a value is above a limit, so the
+		 * request did not go out. The request client never gives this reason: it refuses such a request with an exception.
+		 */
+		INCORRECT_VALUE,
+
 		/** The request client cannot connect to the proxy, or the proxy refuses the request. */
 		PROXY,
 

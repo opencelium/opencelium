@@ -121,7 +121,7 @@ final class InvokerRequests {
 		RequestOutcome.Reason reason = outcome.reason();
 		return reason == null || switch (reason) {
 			case STATUS_CODE, ERROR_CONDITION, NO_VALUE -> true;
-			case PROXY, NO_CONNECTION, TLS, TIMEOUT, TOO_LARGE -> false;
+			case INCORRECT_VALUE, PROXY, NO_CONNECTION, TLS, TIMEOUT, TOO_LARGE -> false;
 		};
 	}
 

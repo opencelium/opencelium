@@ -98,7 +98,7 @@ public final class RequestFactsReader {
 			case NO_VALUE -> valuePaths.stream().map(InvokerPath::text).toList();
 			case ERROR_CONDITION -> outcome.statusCode() == null ? List.of()
 					: ResponsePath.errorConditionPaths(operation.responses(), outcome.statusCode());
-			case PROXY, NO_CONNECTION, TLS, STATUS_CODE, TIMEOUT, TOO_LARGE -> List.of();
+			case INCORRECT_VALUE, PROXY, NO_CONNECTION, TLS, STATUS_CODE, TIMEOUT, TOO_LARGE -> List.of();
 		};
 	}
 

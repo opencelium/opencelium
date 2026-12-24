@@ -60,7 +60,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -91,6 +90,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * failed step gives no value. A value never stays without the outcome of its request: when a step value moves the
  * address of a later step, the run drops the values, and when the request of the operation has no address or fails
  * with an exception, the run ends the values that the steps kept, and not when that request has an outcome.
+ * <p>
+ * A value with a line break in a header makes its request incorrect. The run does not send that request and no request
+ * after it, and it lists the request as the last one, failed with {@code INCORRECT_VALUE}, without a status code and a
+ * duration. The facts name its items and the paths of the step references that it uses. The value can come from the
+ * response of a step or from the connector. The run keeps no value of a step then.
  * <p>
  * A request that names a kept value, directly or through a computed item, and gets the status code 401 ends the kept
  * values. The run then asks the kept values again, sends the steps that they no longer make unnecessary, and sends the
@@ -651,19 +655,144 @@ class AuthenticationRunTest {
 				() -> assertEquals(1, keptValues.ends, "the calls to end the values"));
 	}
 
-	/** The token has a line break, so the request client refuses the header of the operation before it sends it. */
-	@Test
-	void runEndsTheKeptValuesAndThrowsWhenTheRequestClientRefusesTheHeaderOfTheOperation() {
-		answerJson(TOKEN_PATH, 200, tokenBody("\"Token-1\\nX-Injected: 1\""));
+	/** The token has a line break, so the operation does not go out, and the run ends the kept token. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("authorizationsWithTheStepItem")
+	void runListsTheOperationWithIncorrectValueAndEndsTheKeptValuesWhenATokenWithALineBreakGoesIntoItsHeader(
+			String form, String authorization) {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"Token-1\\r\\nX-Injected: 1\""));
 		answerTheStatus();
 		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
 
-		assertThrows(IllegalStateException.class,
-				() -> run.run(getStatus("Bearer {accessToken}"), List.of(login()),
-						configWithLifetime(List.of(login()), 3600), connector(), keptValues));
+		RunOutcome outcome = run.run(getStatus(authorization), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
 
+		assertEquals(List.of(new Listed("login", false, null, 200),
+				new Listed(null, false, Reason.INCORRECT_VALUE, null)), listOf(outcome));
+		SentRequest operation = requestsOf(outcome).getLast();
 		assertAll(() -> assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals("getStatus", operation.operationId(), "the ID of the operation"),
+				() -> assertEquals("Get the status", operation.name(), "the name of the operation"),
+				() -> assertNull(operation.durationMs(), "the duration of the operation"),
+				() -> assertEquals(List.of("url"), operation.facts().items(), "the items of the operation"),
+				() -> assertEquals(List.of("body.$.access_token"), operation.facts().paths(),
+						"the paths of the step references of the operation"),
 				() -> assertEquals(1, keptValues.ends, "the calls to end the values"));
+	}
+
+	/**
+	 * The session of the step {@code session} has a line break and goes into a header of the step {@code exchange}. The
+	 * step {@code exchange} does not go out, so the operation does not go out either.
+	 */
+	@Test
+	void runListsTheStepWithIncorrectValueAndDropsTheValuesWhenAValueOfAnotherStepWithALineBreakGoesIntoItsHeader() {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"Session-1\\nX-Injected: 1\"}");
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of());
+		List<Operation> steps = List.of(exchange(), session());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
+				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
+
+		assertEquals(List.of(new Listed("session", false, null, 200),
+				new Listed("exchange", false, Reason.INCORRECT_VALUE, null)), listOf(outcome));
+		SentRequest exchange = requestsOf(outcome).getLast();
+		assertAll(() -> assertEquals(List.of("POST " + LOGIN_PATH), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals("exchange", exchange.operationId(), "the ID of the step"),
+				() -> assertEquals(List.of("body.$.session"), exchange.facts().paths(),
+						"the paths of the step references of the step"),
+				() -> assertTrue(keptValues.dropped, "the values are dropped"),
+				() -> assertEquals(Map.of(), keptValues.kept, "the values that stay"));
+	}
+
+	/** The protected value {@code clientSecret} has a line break and goes into a header of the step {@code login}. */
+	@Test
+	void runListsOnlyTheStepWithIncorrectValueAndSendsNothingWhenAConnectorValueWithALineBreakGoesIntoItsHeader() {
+		answerTheToken();
+		answerTheStatus();
+		ConnectorParts connector = new ConnectorParts(publicValues(), accepted(),
+				() -> Map.of("clientSecret", clientSecret + "\n"), LIMITS, Optional::empty);
+
+		RunOutcome outcome = runOf(getStatus("Bearer {accessToken}"), List.of(login()), connector);
+
+		SentRequest step = onlyRequestOf(outcome);
+		assertAll(() -> assertEquals(List.of(), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals("login", step.stepId(), "the step ID"),
+				() -> assertEquals(Reason.INCORRECT_VALUE, step.reason(), "the reason"),
+				() -> assertNull(step.statusCode(), "the status code"),
+				() -> assertNull(step.durationMs(), "the duration"),
+				() -> assertEquals(List.of("url", "clientSecret"), step.facts().items(), "the items"),
+				() -> assertEquals(List.of(), step.facts().paths(), "the paths"));
+	}
+
+	/**
+	 * The kept session has a line break and goes into a header of the step {@code exchange}. The run sends nothing, lists
+	 * the kept step before the step that it did not send, and ends the kept session, so the next run gets a new one.
+	 */
+	@Test
+	void runListsTheKeptStepAndEndsTheKeptValuesWhenAKeptValueWithALineBreakGoesIntoTheHeaderOfAStep() {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"Session-" + UUID.randomUUID() + "\"}");
+		answerTheToken();
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("sessionId", "Kept-1\nX-Injected: 1"));
+		List<Operation> steps = List.of(exchange(), session());
+
+		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
+				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
+
+		assertEquals(List.of(new Listed("session", true, null, null),
+				new Listed("exchange", false, Reason.INCORRECT_VALUE, null)), listOf(outcome));
+		assertAll(() -> assertEquals(List.of(), requestsAtTheExternalSystem(), "the requests"),
+				() -> assertEquals(1, keptValues.ends, "the calls to end the values"));
+	}
+
+	/**
+	 * The step {@code exchange} needs the token of the sent step {@code login}, which has a line break, and the session of
+	 * the kept step {@code session}, which comes after {@code login} in the order of the run.
+	 */
+	@Test
+	void runListsTheKeptStepBetweenTheSentStepAndTheStepWithIncorrectValueWhenTheKeptStepFollowsTheSentOne() {
+		answerJson(TOKEN_PATH, 200, tokenBody("\"Token-1\\nX-Injected: 1\""));
+		answerTheStatus();
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("sessionId", "Kept-" + UUID.randomUUID()));
+		Operation exchange = new Operation("exchange", null, null,
+				new Request("POST", "{url}" + ADMIN_TOKEN_PATH, List.of(),
+						List.of(new Header("X-Token", null, "{accessToken}"), new Header("X-Session", null, "{sessionId}")),
+						null),
+				null, OK);
+		List<Operation> steps = List.of(login(), session(), exchange);
+
+		RunOutcome outcome = run.run(getStatus("Bearer {exchangedToken}"), steps,
+				configWithLifetime(steps, "sessionId", 3600), connector(), keptValues);
+
+		assertEquals(List.of(new Listed("login", false, null, 200), new Listed("session", true, null, null),
+				new Listed("exchange", false, Reason.INCORRECT_VALUE, null)), listOf(outcome));
+		assertEquals(List.of("POST " + TOKEN_PATH), requestsAtTheExternalSystem(), "the requests");
+	}
+
+	/**
+	 * The external system refuses the kept token with 401, and the step then gives a token with a line break. The outcome
+	 * lists the first attempt and then the repeat, whose operation does not go out.
+	 */
+	@Test
+	void runListsBothAttemptsWhenTheRepeatAfterA401GetsATokenWithALineBreak() {
+		String keptToken = "Kept-" + UUID.randomUUID();
+		answerJson(TOKEN_PATH, 200, tokenBody("\"Token-1\\nX-Injected: 1\""));
+		answerTheStatus();
+		refuseTheStatusWith401For("Bearer " + keptToken);
+		FakeKeptValues keptValues = new FakeKeptValues(Map.of("accessToken", keptToken));
+
+		RunOutcome outcome = run.run(getStatus("Bearer {accessToken}"), List.of(login()),
+				configWithLifetime(List.of(login()), 3600), connector(), keptValues);
+
+		assertEquals(List.of(new Listed("login", true, null, null), new Listed(null, false, Reason.STATUS_CODE, 401),
+				new Listed("login", false, null, 200), new Listed(null, false, Reason.INCORRECT_VALUE, null)),
+				listOf(outcome));
+		assertAll(
+				() -> assertEquals(List.of("GET " + STATUS_PATH, "POST " + TOKEN_PATH), requestsAtTheExternalSystem(),
+						"the requests"),
+				() -> assertEquals(Map.of(), keptValues.kept, "the values that stay"));
 	}
 
 	/** The operation has an outcome, also a failed one, so the values stay. */

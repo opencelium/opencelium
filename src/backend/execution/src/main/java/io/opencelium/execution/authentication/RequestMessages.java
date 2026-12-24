@@ -79,7 +79,7 @@ public final class RequestMessages {
 			case TLS -> "Examine the TLS certificate of the host.";
 			case TIMEOUT -> "Examine the host.";
 			case PROXY -> "Examine the global proxy.";
-			case ERROR_CONDITION, NO_VALUE ->
+			case INCORRECT_VALUE, ERROR_CONDITION, NO_VALUE ->
 				throw new IllegalArgumentException("A request node has no error condition and no value path.");
 		};
 		return cut(causeOf(reason, ofTheNode(alias), statusCode, RequestFacts.NONE, timeoutSeconds) + " " + advice);
@@ -129,6 +129,7 @@ public final class RequestMessages {
 	private static String causeOf(RequestOutcome.Reason reason, String name, Integer statusCode, RequestFacts facts,
 			int timeoutSeconds) {
 		return switch (reason) {
+			case INCORRECT_VALUE -> "";
 			case STATUS_CODE -> "The request " + name + " got the status code " + statusCode + ".";
 			case ERROR_CONDITION -> "An error condition of the request " + name + " applies" + atPaths(facts) + ".";
 			case NO_VALUE -> "The response to the request " + name + " has no value" + atPaths(facts) + ".";
@@ -149,7 +150,7 @@ public final class RequestMessages {
 	 */
 	private static String adviceOf(RequestOutcome.Reason reason, String examineItems, String examineRequest) {
 		return switch (reason) {
-			case STATUS_CODE, ERROR_CONDITION, NO_VALUE -> examineItems;
+			case INCORRECT_VALUE, STATUS_CODE, ERROR_CONDITION, NO_VALUE -> examineItems;
 			case NO_CONNECTION -> EXAMINE_THE_NETWORK;
 			case TLS -> "Examine the TLS certificate of the host and the TLS certificate check of the connector.";
 			case TIMEOUT -> "Examine the host and the time limit of the connector.";

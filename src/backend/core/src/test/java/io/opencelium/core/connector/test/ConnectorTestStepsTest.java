@@ -64,7 +64,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code name}, {@code outcome}, {@code statusCode}, {@code durationMs}, {@code reason} and {@code message}, also a
  * field with {@code null}. The message names the request and the items that it uses, and for a step without a full
  * response in {@code timeoutSeconds}, the host and the time limit. An OpenCelium user with {@code execute} and without
- * an access level on the invoker gets the same message and the same names and IDs. The read and the list show
+ * an access level on the invoker gets the same message and the same names and IDs. A request that a value makes incorrect
+ * is not sent, and it is in the list as the last request, with {@code failed}. The read and the list show
  * {@code step}, {@code reason} and {@code message} of the last test, and not {@code steps}. No message, no response and
  * no log line holds a value of a protected item, a header or a body.
  * <p>
@@ -331,6 +332,80 @@ class ConnectorTestStepsTest {
 			.containsEntry("step", "login")
 			.containsEntry("message", message);
 		assertSteps(test, Expected.withoutResponse("step", "login", TOKEN_DESK_STEP_NAME, "timeout", message));
+	}
+
+	/**
+	 * The token of the step {@code login} has a line break and goes into the header {@code Authorization} of the test
+	 * request. No authentication step failed, so {@code step} is {@code null}. The message names the path of the token, and
+	 * the token is in no response and no log line.
+	 */
+	@Test
+	void connectorTestGivesIncorrectValueAndListsTheTestRequestWithoutASendWhenTheTokenHasALineBreak(
+			CapturedOutput output) {
+		Connector connector = aConnectorOfANewOwner(TOKEN_FILE_NAME, InvokerFiles.tokenDesk(LOGIN_URL));
+		String token = newToken();
+		answerTheToken(token + "\\r\\nX-Injected: 1");
+		answerTheStatus();
+		String message = "The request \"Get the status\" was not sent, because a value has a character that a header cannot"
+				+ " have, or is above a limit. Examine the values of url, and the values that the authentication steps"
+				+ " give at body.$.access_token.";
+
+		MvcTestResult test = test(connector);
+		MvcTestResult read = ConnectorRequests.read(mvc, connector.owner().sessionJwt(), connector.key());
+
+		assertThat(test).as("the test").hasStatusOk();
+		assertThat(resultOf(test)).as("the result of the test")
+			.containsOnlyKeys(RESPONSE_FIELDS)
+			.containsEntry("status", "down")
+			.containsEntry("reason", "incorrect-value")
+			.containsEntry("statusCode", null)
+			.containsEntry("step", null)
+			.containsEntry("message", message);
+		assertSteps(test, Expected.ok("step", "login", TOKEN_DESK_STEP_NAME),
+				Expected.withoutResponse("test", "getStatus", TEST_NAME, "incorrect-value", message));
+		assertThat(requestsAtTheExternalSystem()).as("the requests at the external system")
+			.containsExactly("POST " + TOKEN_PATH);
+		assertThat(read).as("the read").hasStatusOk();
+		assertThat(objectAt(read, "$.test")).as("the result of the read")
+			.containsOnlyKeys(STORED_FIELDS)
+			.containsEntry("status", "down")
+			.containsEntry("reason", "incorrect-value")
+			.containsEntry("message", message);
+		assertThat(LoginRequests.bodyOf(test)).as("the body of the test").doesNotContain(token);
+		assertThat(LoginRequests.bodyOf(read)).as("the body of the read").doesNotContain(token);
+		assertThat(output.getAll()).as("the log").doesNotContain(token);
+	}
+
+	/**
+	 * The protected value of {@code clientSecret} has a line break and goes into a header of the step {@code login}, so
+	 * core sends no request at all, and {@code step} names the step.
+	 */
+	@Test
+	void connectorTestGivesIncorrectValueAndTheStepWhenAConnectorValueWithALineBreakGoesIntoAHeaderOfTheStep(
+			CapturedOutput output) {
+		String clientSecret = "Secret-" + UUID.randomUUID();
+		Connector connector = aConnectorOfANewOwner(TOKEN_FILE_NAME, InvokerFiles.tokenDesk(LOGIN_URL),
+				clientSecret + "\n");
+		answerTheToken(newToken());
+		answerTheStatus();
+		String message = "The request \"Get a token\" was not sent, because a value has a character that a header cannot"
+				+ " have, or is above a limit. Examine the values of url and clientSecret.";
+
+		MvcTestResult test = test(connector);
+
+		assertThat(test).as("the test").hasStatusOk();
+		assertThat(resultOf(test)).as("the result of the test")
+			.containsOnlyKeys(RESPONSE_FIELDS)
+			.containsEntry("status", "down")
+			.containsEntry("reason", "incorrect-value")
+			.containsEntry("statusCode", null)
+			.containsEntry("step", "login")
+			.containsEntry("message", message);
+		assertSteps(test,
+				Expected.withoutResponse("step", "login", TOKEN_DESK_STEP_NAME, "incorrect-value", message));
+		assertThat(requestsAtTheExternalSystem()).as("the requests at the external system").isEmpty();
+		assertThat(LoginRequests.bodyOf(test)).as("the body of the test").doesNotContain(clientSecret);
+		assertThat(output.getAll()).as("the log").doesNotContain(clientSecret);
 	}
 
 	/**
@@ -671,7 +746,10 @@ class ConnectorTestStepsTest {
 			return new Expected(kind, id, name, "failed", statusCode, true, reason, message);
 		}
 
-		/** A request that got no full response and failed with the reason and the message: no status code, no duration. */
+		/**
+		 * A request that was not sent or got no full response, and failed with the reason and the message: no status code,
+		 * no duration.
+		 */
 		static Expected withoutResponse(String kind, String id, String name, String reason, String message) {
 			return new Expected(kind, id, name, "failed", null, false, reason, message);
 		}

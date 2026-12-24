@@ -5,14 +5,21 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -39,6 +46,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * A connector test applies the limits of the connector and gives the status code 200 with the result. When the full
@@ -48,7 +56,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code no-connection}. A TLS certificate that the trust store refuses gives {@code down} with {@code tls}, and after
  * the owner sets {@code tlsCertificateCheck} to {@code false}, the same test gives {@code ok}. When the status line
  * came, the result has the status code of the response, also with {@code timeout} for a body that did not come in full
- * in {@code timeoutSeconds} and with {@code too-large}; only a test without a response gives no status code.
+ * in {@code timeoutSeconds} and with {@code too-large}; only a test without a response gives no status code. A value
+ * that a header cannot have gives {@code down} with {@code incorrect-value}, and core does not send the request.
  * <p>
  * The external system is a WireMock server on {@code 127.0.0.1} with an HTTP port and an HTTPS port. The TLS
  * certificate of the HTTPS port is the self-signed certificate that WireMock has. The invoker of the tests is
@@ -59,6 +68,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class ConnectorTestLimitsTest {
 
 	private static final String STATUS_FILE_NAME = "status-desk.xml";
@@ -144,6 +154,38 @@ class ConnectorTestLimitsTest {
 			.containsEntry("status", "down")
 			.containsEntry("reason", "no-connection")
 			.containsEntry("statusCode", null);
+	}
+
+	/** The protected value {@code apiKey} ends with the character, for example a line break after a copy of a full line. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("charactersThatAHeaderCannotHave")
+	void connectorTestGivesDownWithIncorrectValueAndSendsNoRequestWhenAConnectorValueHasACharacterThatAHeaderCannotHave(
+			String form, String character, CapturedOutput output) {
+		String marker = "Key-" + UUID.randomUUID();
+		Connector connector = aConnectorOfANewOwner(externalSystem.url(),
+				body -> ((ObjectNode) body.get("values")).put("apiKey", marker + character));
+		answerWithABodyOf(0);
+
+		MvcTestResult test = test(connector);
+		MvcTestResult read = ConnectorRequests.read(mvc, connector.owner().sessionJwt(), connector.key());
+
+		assertThat(resultOf(test)).as("the result of the test")
+			.containsEntry("status", "down")
+			.containsEntry("reason", "incorrect-value")
+			.containsEntry("statusCode", null)
+			.containsEntry("step", null)
+			.containsEntry("message", "The request \"Get the status\" was not sent, because a value has a character that a"
+					+ " header cannot have, or is above a limit. Examine the values of url and apiKey.");
+		assertThat(externalSystem.server().findAll(anyRequestedFor(anyUrl()))).as("the requests of the test")
+			.isEmpty();
+		assertThat(LoginRequests.bodyOf(test)).as("the body of the test").doesNotContain(marker);
+		assertThat(LoginRequests.bodyOf(read)).as("the body of the read").doesNotContain(marker);
+		assertThat(output.getAll()).as("the log").doesNotContain(marker);
+	}
+
+	/** Each argument: a description, and the end of the value. */
+	static Stream<Arguments> charactersThatAHeaderCannotHave() {
+		return Stream.of(arguments("a line break", "\n"), arguments("a character outside ISO-8859-1", "\u20AC"));
 	}
 
 	@Test

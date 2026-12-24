@@ -210,13 +210,14 @@ final class ConnectorTestService {
 		boolean refusedCredentials = switch (last.reason()) {
 			case STATUS_CODE -> last.statusCode() == UNAUTHORIZED || last.statusCode() == FORBIDDEN;
 			case ERROR_CONDITION, NO_VALUE -> ofAStep;
-			case PROXY, NO_CONNECTION, TLS, TIMEOUT, TOO_LARGE -> false;
+			case INCORRECT_VALUE, PROXY, NO_CONNECTION, TLS, TIMEOUT, TOO_LARGE -> false;
 		};
 		return refusedCredentials ? TestStatus.AUTH_FAILED : TestStatus.DOWN;
 	}
 
 	private static TestReason reasonOf(RequestOutcome.Reason reason) {
 		return switch (reason) {
+			case INCORRECT_VALUE -> TestReason.INCORRECT_VALUE;
 			case PROXY -> TestReason.PROXY;
 			case NO_CONNECTION -> TestReason.NO_CONNECTION;
 			case TLS -> TestReason.TLS;
