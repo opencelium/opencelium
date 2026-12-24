@@ -29,8 +29,9 @@ import io.opencelium.execution.path.ReadableResponse.Existence;
 public final class ResponsePath {
 
 	/**
-	 * The most characters that the texts of the value paths of 1 response have together. The memory limit of a path ends
-	 * with its evaluation, and the texts stay in the memory after it, so many paths could otherwise fill the memory.
+	 * The most characters that the texts of the value paths of 1 response have together, and also the most that the kept
+	 * and the new values of 1 run of the authentication steps have together. The memory limit of a path ends with its
+	 * evaluation, and the texts stay in the memory after it, so many paths could otherwise fill the memory.
 	 */
 	public static final int MAX_VALUE_CHARACTERS = 10_485_760;
 
