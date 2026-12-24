@@ -16,7 +16,11 @@ import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
 
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,16 +29,14 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The preparation of a {@code request} node gives its request the fixed limits of the node type and the size limit of
- * the run. It refuses each part of a node that the action cannot send, so that no incorrect request goes out. The
+ * the run. It refuses each part that needs a value of the run, another node type, and a request in which the engine
+ * cannot find the fields, so that no incorrect request goes out. A refusal comes before each error of the node. The
  * message of the refusal names the field of the part in the node. It shows no value, because a value can be a
  * credential.
  */
 class NodePreparationTest {
 
 	private static final String ALIAS = "createTicket_1";
-
-	/** A part of the values of the refused nodes. */
-	private static final String HIDDEN = "hidden4711";
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -48,7 +50,7 @@ class NodePreparationTest {
 	/** 5 MB are 5,242,880 bytes. */
 	@Test
 	void prepareGives30SecondsTheTlsCertificateCheckAndTheSizeLimitOfTheRunWhenTheNodeIsARequestNode() {
-		PreparedNode prepared = action.prepare(node(ALIAS, """
+		PreparedNode prepared = prepared(action, node(ALIAS, """
 				{ "type": "request", "method": "GET", "url": "https://tickets.example.com/tickets" }""",
 				new PathLimits(5, 5, 1000)));
 
@@ -59,13 +61,7 @@ class NodePreparationTest {
 	@MethodSource("partsWithoutAnImplementation")
 	void prepareThrowsIllegalArgumentExceptionWithTheFieldAndNoValueWhenTheActionCannotSendAPart(String part,
 			String field, String json) {
-		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
-				() -> action.prepare(node(ALIAS, json)));
-
-		assertAll(part,
-				() -> assertEquals("The engine cannot send the field " + field + " of the node createTicket_1.",
-						refusal.getMessage()),
-				() -> assertFalse(withItsCauses(refusal).contains(HIDDEN), "a value of the node in the exception"));
+		assertRefusal(field, json);
 	}
 
 	/** Each argument: the part, its field in the node, and the node. Each node has only 1 such part. */
@@ -74,103 +70,111 @@ class NodePreparationTest {
 				arguments("an operation node", "type", """
 						{ "type": "operation", "connector": "hidden4711", "operation": "createTicket", "method": "POST",
 						  "url": "https://hidden4711.example.com/tickets" }"""),
-				arguments("the method PROPFIND", "method", """
-						{ "type": "request", "method": "PROPFIND", "url": "https://tickets.example.com/hidden4711" }"""),
-				arguments("the method get in lower case", "method", """
-						{ "type": "request", "method": "get", "url": "https://tickets.example.com/hidden4711" }"""),
-				arguments("a URL without a scheme and a host", "url", withUrl("/tickets/hidden4711")),
-				arguments("a URL with the scheme ftp", "url", withUrl("ftp://tickets.example.com/hidden4711")),
-				arguments("a space in the URL", "url", withUrl("https://tickets.example.com/hidden4711 b")),
-				arguments("a character outside ASCII in the URL", "url",
-						withUrl("https://tickets.example.com/hidden4711-ä")),
-				arguments("a username and a password in the URL", "url",
-						withUrl("https://ada:hidden4711@tickets.example.com/tickets")),
 				arguments("a reference in the URL", "url",
-						withUrl("https://tickets.example.com/{#createCI_1.rs.body.$.hidden4711}")),
+						getOf("https://tickets.example.com/{#createCI_1.rs.body.$.hidden4711}")),
 				arguments("an escaped reference in the URL", "url",
-						withUrl("https://tickets.example.com/{##hidden4711}")),
-				arguments("a path parameter", "request.path", """
-						{ "type": "request", "method": "GET", "url": "https://tickets.example.com/tickets/:ticketId",
-						  "request": { "path": { "ticketId": "hidden4711" } } }"""),
+						getOf("https://tickets.example.com/{##hidden4711}")),
 				arguments("a path parameter without a value", "request.path",
-						withUrl("https://tickets.example.com/tickets/:hidden4711")),
-				arguments("a query parameter", "request.query", with("""
-						"request": { "query": { "state": "hidden4711" } }""")),
-				arguments("a request that is no object", "request", with("""
+						getOf("https://tickets.example.com/tickets/:hidden4711")),
+				arguments("a request that is no object", "request", postWith("""
 						"request": "hidden4711\"""")),
-				arguments("a reference in contentType", "contentType", with("""
+				arguments("a reference in contentType", "contentType", postWith("""
 						"contentType": "{#global.hidden4711}", "request": { "body": { "subject": "Router" } }""")),
-				arguments("a character outside ISO-8859-1 in contentType", "contentType", with("""
-						"contentType": "application/json; profile=\\"hidden4711 €\\"",
-						"request": { "body": { "subject": "Router" } }""")),
-				arguments("an unknown charset in contentType", "contentType", with("""
-						"contentType": "application/json; charset=hidden4711", "request": { "body": { "id": 1 } }""")),
-				arguments("a very long media type in contentType", "contentType", with("""
-						"contentType": "application/json; profile=hidden4711%s", "request": { "body": { "id": 1 } }"""
-					.formatted("a".repeat(1000)))),
-				arguments("a header Content-Type without a subtype", "request.header", with("""
-						"request": { "header": { "Content-Type": "hidden4711" }, "body": { "id": 1 } }""")),
 				arguments("a secret global variable in a header", "request.header", withHeader("""
 						"Authorization": "Bearer {#global.hidden4711}\"""")),
 				arguments("an expression in a header", "request.header", withHeader("""
 						"X-Team": { "$oc_expr": "{#global.hidden4711}" }""")),
 				arguments("an escaped reference in a header", "request.header", withHeader("""
 						"X-Team": "{##hidden4711}\"""")),
-				arguments("a header name that is no token of HTTP", "request.header", withHeader("""
-						"X Team": "hidden4711\"""")),
-				arguments("a header with a number", "request.header", withHeader("""
-						"X-Team": 4711""")),
-				arguments("a header with null", "request.header", withHeader("""
-						"X-Team": null""")),
-				arguments("a header with a list", "request.header", withHeader("""
-						"X-Team": [ "hidden4711" ]""")),
-				arguments("2 headers whose names differ only in the case", "request.header", withHeader("""
-						"X-Team": "blue", "x-team": "hidden4711\"""")),
-				arguments("a line break in a header", "request.header", withHeader("""
-						"X-Team": "7\\r\\nX-Admin: hidden4711\"""")),
-				arguments("a control character outside ASCII in a header", "request.header", withHeader("""
-						"X-Team": "hidden4711\\u0085\"""")),
-				arguments("a character outside ISO-8859-1 in a header", "request.header", withHeader("""
-						"X-Team": "hidden4711 €\"""")),
-				arguments("a reference in the body", "request.body", with("""
+				arguments("a reference in the body", "request.body", postWith("""
 						"request": { "body": { "ticket": { "tags": [ "new", "CI {#global.hidden4711}" ] } } }""")),
-				arguments("an expression in the body", "request.body", with("""
+				arguments("an expression in the body", "request.body", postWith("""
 						"request": { "body": { "tags": [ { "$oc_expr": "'hidden4711'" } ] } }""")),
-				arguments("an unknown marker in the body", "request.body", with("""
+				arguments("an unknown marker in the body", "request.body", postWith("""
 						"request": { "body": { "subject": { "$oc_other": "hidden4711" } } }""")),
-				arguments("an escaped reference in the body", "request.body", with("""
-						"request": { "body": { "note": "Use {##hidden4711}" } }""")),
-				arguments("a form body", "request.body", with("""
-						"contentType": "application/x-www-form-urlencoded",
-						"request": { "body": { "subject": "hidden4711" } }""")),
-				arguments("a form body with the format from the header", "request.body", with("""
-						"request": { "header": { "content-type": "application/x-www-form-urlencoded" },
-						             "body": { "subject": "hidden4711" } }""")),
-				arguments("a form body with a JSON media type in the header", "request.body", with("""
-						"contentType": "application/x-www-form-urlencoded",
-						"request": { "header": { "Content-Type": "application/json" },
-						             "body": { "subject": "hidden4711" } }""")),
-				arguments("a text body", "request.body", with("""
-						"contentType": "text/plain", "request": { "body": "hidden4711" }""")),
-				arguments("an XML body", "request.body", with("""
-						"contentType": "application/xml", "request": { "body": { "subject": "hidden4711" } }""")),
-				arguments("a multipart body", "request.body", with("""
-						"contentType": "multipart/form-data", "request": { "body": { "subject": "hidden4711" } }""")));
+				arguments("an escaped reference in the body", "request.body", postWith("""
+						"request": { "body": { "note": "Use {##hidden4711}" } }""")));
 	}
 
-	/** @param fields the other fields of the node */
-	private static String with(String fields) {
-		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://tickets.example.com/tickets\", "
-				+ fields + " }";
+	/** Each node also has the method {@code TRACE}, which is an error of its own. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("partsNextToAnIncorrectMethod")
+	void prepareThrowsIllegalArgumentExceptionAndGivesNoErrorWhenANodeWithAnErrorHasAPartThatTheActionCannotSend(
+			String part, String field, String json) {
+		assertRefusal(field, json);
+	}
+
+	/** Each argument: the part, its field in the node, and the node. */
+	static Stream<Arguments> partsNextToAnIncorrectMethod() {
+		return Stream.of(
+				arguments("a reference in the URL", "url",
+						traceOf("https://tickets.example.com/tickets/{#createCI_1.rs.body.$.hidden4711}", "{}")),
+				arguments("a path parameter without a value", "request.path",
+						traceOf("https://tickets.example.com/tickets/:hidden4711", "{}")),
+				arguments("a path parameter that the URL does not name", "request.path",
+						traceOf("https://tickets.example.com/tickets/:ticketId", """
+								{ "path": { "ticketId": 7, "id": "hidden4711" } }""")),
+				arguments("a full path that is a text", "request.path", traceWith("\"path\": \"hidden4711\"")),
+				arguments("a reference in a path parameter", "request.path",
+						traceOf("https://tickets.example.com/tickets/:ticketId", """
+								{ "path": { "ticketId": "{#createCI_1.rs.body.$.hidden4711}" } }""")),
+				arguments("an expression in a path parameter", "request.path",
+						traceOf("https://tickets.example.com/tickets/:ticketId", """
+								{ "path": { "ticketId": { "$oc_expr": "'hidden4711'" } } }""")),
+				arguments("a full query that is a list", "request.query", traceWith("\"query\": [ \"hidden4711\" ]")),
+				arguments("a full query that is an expression", "request.query",
+						traceWith("\"query\": { \"$oc_expr\": \"'hidden4711'\" }")),
+				arguments("a reference in a query parameter", "request.query",
+						traceWith("\"query\": { \"state\": \"{#global.hidden4711}\" }")),
+				arguments("an escaped reference in a query parameter", "request.query",
+						traceWith("\"query\": { \"state\": \"{##hidden4711}\" }")),
+				arguments("a reference in the list of a query parameter", "request.query",
+						traceWith("\"query\": { \"tag\": [ \"blue\", \"{#global.hidden4711}\" ] }")),
+				arguments("an expression in a query parameter", "request.query",
+						traceWith("\"query\": { \"state\": { \"$oc_expr\": \"'hidden4711'\" } }")),
+				arguments("an unknown marker in a query parameter", "request.query",
+						traceWith("\"query\": { \"state\": { \"$oc_other\": \"hidden4711\" } }")),
+				arguments("a full header that is null", "request.header", traceWith("\"header\": null")),
+				arguments("a reference in a header", "request.header",
+						traceWith("\"header\": { \"X-Team\": \"{#global.hidden4711}\" }")),
+				arguments("an unknown marker in a header", "request.header",
+						traceWith("\"header\": { \"X-Team\": { \"$oc_other\": \"hidden4711\" } }")),
+				arguments("a reference in a form", "request.body", traceWith("""
+						"header": { "Content-Type": "application/x-www-form-urlencoded" },
+						"body": { "tags": [ "blue", "{#global.hidden4711}" ] }""")),
+				arguments("an expression in place of a full form", "request.body", traceWith("""
+						"header": { "Content-Type": "application/x-www-form-urlencoded" },
+						"body": { "$oc_expr": "{#global.hidden4711}" }""")),
+				arguments("a reference in a text body", "request.body", traceWith("""
+						"header": { "Content-Type": "text/plain" }, "body": "Ticket {#global.hidden4711}\"""")),
+				arguments("a reference in an XML body", "request.body", traceWith("""
+						"header": { "Content-Type": "application/xml" }, "body": { "id": "{#global.hidden4711}" }""")));
+	}
+
+	/** Asserts that the preparation refuses the node with the field, and that the exception shows no value. */
+	private void assertRefusal(String field, String json) {
+		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+				() -> action.prepare(node(ALIAS, json)));
+
+		assertAll(
+				() -> assertEquals("The engine cannot send the field " + field + " of the node createTicket_1.",
+						refusal.getMessage()),
+				() -> assertFalse(withItsCauses(refusal).contains(HIDDEN), "a value of the node in the exception"));
 	}
 
 	/** @param header the name and the value of 1 header, as JSON */
 	private static String withHeader(String header) {
-		return with("\"request\": { \"header\": { " + header + " } }");
+		return postWith("\"request\": { \"header\": { " + header + " } }");
 	}
 
-	private static String withUrl(String url) {
-		return "{ \"type\": \"request\", \"method\": \"GET\", \"url\": \"" + url + "\" }";
+	/** @param parts the parts of the field {@code request}, as JSON */
+	private static String traceWith(String parts) {
+		return traceOf("https://tickets.example.com/tickets", "{ " + parts + " }");
+	}
+
+	/** @param request the field {@code request}, as JSON */
+	private static String traceOf(String url, String request) {
+		return "{ \"type\": \"request\", \"method\": \"TRACE\", \"url\": \"" + url + "\", \"request\": " + request + " }";
 	}
 
 	/** A log line can show the input of the preparation. */

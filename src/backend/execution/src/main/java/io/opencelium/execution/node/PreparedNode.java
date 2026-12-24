@@ -11,6 +11,7 @@ import io.opencelium.execution.request.RequestLimits;
  * @param request the request of the node
  * @param limits  the limits of each request of the node
  */
-public record PreparedNode(String alias, String path, PreparedRequest request, RequestLimits limits) {
+public record PreparedNode(String alias, String path, PreparedRequest request, RequestLimits limits)
+		implements NodePreparationResult {
 
 }

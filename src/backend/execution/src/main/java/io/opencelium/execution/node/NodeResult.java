@@ -5,7 +5,7 @@ import java.util.List;
 import io.opencelium.execution.path.ReceivedResponse;
 
 /** The result of 1 execution of a node. */
-public sealed interface NodeResult {
+public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedRequest, IncorrectNode {
 
 	/**
 	 * The external system accepted the request.

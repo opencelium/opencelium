@@ -2,30 +2,38 @@ package io.opencelium.execution.node;
 
 import java.io.IOException;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import com.sun.net.httpserver.Headers;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
+import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 
@@ -35,7 +43,9 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -44,13 +54,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * A {@code request} node with a fixed URL, fixed headers and a JSON body sends its request, and its result has the full
- * response. A status code outside {@code 2XX}, a response above a limit and a missing connection give a failed request
- * with its code and its message. A failed request also has the response, if it came in full. The status code gives the
- * code before the 2 limits.
+ * A {@code request} node with fixed values sends its request: the method, the URL with its parameters, the headers, and
+ * a JSON, form or text body. An incorrect node sends no request. The result has the full response. A status code outside
+ * {@code 2XX}, a response above a limit and a missing connection give a failed request with its code and its message. A
+ * failed request also has the response, if it came in full. The status code gives the code before the 2 limits.
  * <p>
- * The external system is a WireMock server on the loopback address with a free port, which records each request. Each
- * test sends the node {@value #ALIAS}, without a proxy.
+ * The external system is a WireMock server on the loopback address with a free port, which records each request.
+ * WireMock gives each method in upper case, and it reads no request with an unknown charset. So a test about them has a
+ * plain server of the JDK as the external system. Each test sends the node {@value #ALIAS}, without a proxy when its
+ * name tells nothing else.
  */
 class RequestNodeSendTest {
 
@@ -96,6 +108,168 @@ class RequestNodeSendTest {
 				() -> assertEquals("/tickets/A%2F4711?notify=no&source=oc", received.getUrl()),
 				() -> assertEquals(List.of("Team blue"), received.header("X-Team").values()),
 				() -> assertEquals(List.of("application/json"), received.header("Accept").values()));
+	}
+
+	@Test
+	void sendGivesTheExternalSystemThePathParametersAndTheQueryParametersOfTheNode() {
+		send("""
+				{ "type": "request", "method": "GET", "url": "SYSTEM/tickets/:ticketId/Router 7?source=oc",
+				  "request": { "path": { "ticketId": "a/b" },
+				               "query": { "state": "new & open", "tag": [ "blue", 7 ], "room": null } } }"""
+			.replace("SYSTEM", systemUrl()));
+
+		LoggedRequest received = onlyRequest();
+		assertAll(
+				() -> assertEquals("/tickets/a%2Fb/Router%207?source=oc&state=new%20%26%20open&tag=blue&tag=7",
+						received.getUrl()),
+				() -> assertEquals(List.of("new & open"), received.queryParameter("state").values()),
+				() -> assertEquals(List.of("blue", "7"), received.queryParameter("tag").values()));
+	}
+
+	/** The first column is the text after the host. The query parameter {@code state} goes before the fragment. */
+	@ParameterizedTest(name = "[{0}]")
+	@CsvSource(emptyValue = "", textBlock = """
+			/tickets#top,           /tickets?state=new
+			/tickets#top?at=7,      /tickets?state=new
+			/tickets?source=oc#top, /tickets?source=oc&state=new
+			'',                     /?state=new
+			?source=oc,             /?source=oc&state=new
+			//tickets/7,            //tickets/7?state=new
+			//,                     //?state=new
+			""")
+	void sendGivesTheExternalSystemTheQueryParametersAndNoFragmentWhenTheUrlHasAFragmentNoPathOr2SlashesAfterTheHost(
+			String afterTheHost, String expected) {
+		send("""
+				{ "type": "request", "method": "GET", "url": "%s%s", "request": { "query": { "state": "new" } } }"""
+			.formatted(systemUrl(), afterTheHost));
+
+		assertEquals(expected, onlyRequest().getUrl());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "PROPFIND", "get", "M-SEARCH" })
+	void sendGivesTheExternalSystemTheMethodAsTypedWhenItIsAnotherTokenOfHttp(String method) throws IOException {
+		PlainRequest received = receivedByAPlainServer("""
+				{ "type": "request", "method": "%s", "url": "SYSTEM/tickets" }""".formatted(method), Optional.empty());
+
+		assertEquals(method, received.method());
+	}
+
+	/** The value {@code null} gives no header. A header that the HTTP client writes itself has no effect. */
+	@Test
+	void sendGivesTheExternalSystemTheTextOfEachHeaderValueWhenTheHeadersHaveOtherValuesThanTexts() {
+		send(postOf("""
+				"request": { "header": { "X-Priority": 3, "X-Hours": 12.50, "X-Urgent": true, "X-Closed": false,
+				                         "X-Max": 1E3, "X-Min": 1E-3, "X-Step": 1E-7, "X-Digits": 1E999,
+				                         "X-City": "Zürich\\tNord", "X-Room": null,
+				                         "Host": [ "other.example.net" ], "Connection": "close\\r\\nX-Admin: 1" } }"""));
+
+		LoggedRequest received = onlyRequest();
+		assertAll(() -> assertEquals(List.of("3"), valuesOf("X-Priority", received)),
+				() -> assertEquals(List.of("12.50"), valuesOf("X-Hours", received)),
+				() -> assertEquals(List.of("1000"), valuesOf("X-Max", received)),
+				() -> assertEquals(List.of("0.001"), valuesOf("X-Min", received)),
+				() -> assertEquals(List.of("0.0000001"), valuesOf("X-Step", received)),
+				() -> assertEquals(List.of("1" + "0".repeat(999)), valuesOf("X-Digits", received)),
+				() -> assertEquals(List.of("true"), valuesOf("X-Urgent", received)),
+				() -> assertEquals(List.of("false"), valuesOf("X-Closed", received)),
+				() -> assertEquals(List.of("Zürich\tNord"), valuesOf("X-City", received)),
+				() -> assertFalse(received.containsHeader("X-Room"), "a header with the value null"),
+				() -> assertEquals(List.of("127.0.0.1:" + externalSystem.port()), valuesOf("Host", received)),
+				() -> assertFalse(received.containsHeader("X-Admin"), "a header from the value of another header"));
+	}
+
+	@Test
+	void prepareGivesTheErrorsAndTheExternalSystemGetsNoRequestWhenTheNodeHas2IncorrectFields() {
+		NodePreparationResult result = action.prepare(node(ALIAS, """
+				{ "type": "request", "method": "PUT", "url": "SYSTEM/tickets/:ticketId",
+				  "request": { "path": { "ticketId": "" }, "header": { "X-Team": "blue\\r\\nX-Admin: 1" } } }"""
+			.replace("SYSTEM", systemUrl())));
+
+		assertEquals(List.of("/draft/nodes/createTicket_1/request/path/ticketId INCORRECT_VALUE",
+				"/draft/nodes/createTicket_1/request/header/X-Team INCORRECT_VALUE"), placesOf(result));
+		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	@Test
+	void prepareGivesUnknownFormatAndTheExternalSystemGetsNoRequestWhenTheFormatIsXml() {
+		NodePreparationResult result = action.prepare(node(ALIAS, postOf("""
+				"contentType": "application/xml", "request": { "body": { "subject": "Router" } }""")));
+
+		assertEquals(List.of("/draft/nodes/createTicket_1/contentType UNKNOWN_FORMAT"), placesOf(result));
+		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("formAndTextBodies")
+	void sendGivesTheExternalSystemTheBodyInUtf8WithItsMediaTypeAndItsLengthWhenTheFormatIsAFormOrAText(
+			String mediaType, String body, String expected) {
+		send(postOf("\"contentType\": \"" + mediaType + "\", \"request\": { \"body\": " + body + " }"));
+
+		LoggedRequest received = onlyRequest();
+		assertAll(() -> assertEquals(expected, bodyOf(received)),
+				() -> assertEquals(List.of(mediaType), received.header("Content-Type").values()),
+				() -> assertEquals(List.of(String.valueOf(received.getBody().length)),
+						valuesOf("Content-Length", received)),
+				() -> assertFalse(received.containsHeader("Transfer-Encoding"), "a header Transfer-Encoding"));
+	}
+
+	/** Each argument: the field {@code contentType}, the body of the node, and the body of the request. */
+	static Stream<Arguments> formAndTextBodies() {
+		return Stream.of(
+				arguments("application/x-www-form-urlencoded", """
+						{ "subject": "Router 7", "tags": [ "blue", 7 ], "city": "Zürich", "hours": 12.50 }""",
+						"subject=Router+7&tags=blue&tags=7&city=Z%C3%BCrich&hours=12.50"),
+				arguments("application/x-www-form-urlencoded", "{}", ""),
+				arguments("text/plain", "\"Störung in Zürich\"", "Störung in Zürich"),
+				arguments("text/csv; charset=UTF-8", "12.50", "12.50"));
+	}
+
+	/** A media type is unusual when it has an unknown charset or no subtype, or when it is very long. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("unusualMediaTypes")
+	void sendGivesTheExternalSystemTheMediaTypeAsTypedAndTheBodyWhenTheMediaTypeIsUnusual(String description,
+			String fields, String mediaType, String body) throws IOException {
+		assertReceived(mediaType, body, receivedByAPlainServer(postTo("SYSTEM", fields), Optional.empty()));
+	}
+
+	/** The test proxy refuses a request body without a {@code Content-Length}. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("unusualMediaTypes")
+	void sendGivesTheExternalSystemTheMediaTypeAsTypedAndTheBodyWhenAnUnusualMediaTypeGoesThroughAProxy(
+			String description, String fields, String mediaType, String body) throws IOException {
+		try (TestProxy proxy = new TestProxy()) {
+			RequestProxy globalProxy = new RequestProxy(new ProxyAddress("127.0.0.1", proxy.port()), null, null,
+					List.of());
+
+			PlainRequest received = receivedByAPlainServer(postTo("SYSTEM", fields), Optional.of(globalProxy));
+
+			assertEquals(1, proxy.requests().size(), "the number of requests to the proxy");
+			assertReceived(mediaType, body, received);
+		}
+	}
+
+	/** Each argument: a description, the fields of the node, and the media type and the body of the request. */
+	static Stream<Arguments> unusualMediaTypes() {
+		String longType = "application/json; profile=" + "a".repeat(1000);
+		return Stream.of(
+				arguments("JSON, a header with an unknown charset", """
+						"request": { "header": { "Content-Type": "application/json; charset=unknown" }, "body": 42 }""",
+						"application/json; charset=unknown", "42"),
+				arguments("JSON, a contentType with an unknown charset", """
+						"contentType": "application/json; charset=unknown", "request": { "body": 42 }""",
+						"application/json; charset=unknown", "42"),
+				arguments("JSON, a header without a subtype", """
+						"request": { "header": { "Content-Type": "json" }, "body": 42 }""", "json", "42"),
+				arguments("JSON, a contentType with more than 1000 characters", """
+						"contentType": "%s", "request": { "body": 42 }""".formatted(longType), longType, "42"),
+				arguments("a form, a contentType with an unknown charset", """
+						"contentType": "application/x-www-form-urlencoded; charset=unknown",
+						"request": { "body": { "city": "Zürich" } }""",
+						"application/x-www-form-urlencoded; charset=unknown", "city=Z%C3%BCrich"),
+				arguments("a text, a contentType with an unknown charset", """
+						"contentType": "text/plain; charset=unknown", "request": { "body": "Zürich" }""",
+						"text/plain; charset=unknown", "Zürich"));
 	}
 
 	/** The JSON values are compared, so the spaces and the order of the fields are free. A number keeps its digits. */
@@ -152,13 +326,18 @@ class RequestNodeSendTest {
 						"application/merge-patch+json"),
 				arguments("the header with another format than the field contentType", """
 						"contentType": "application/json",
-						"request": { "header": { "Content-Type": "text/plain" }, "body": { "id": 1 } }""", "text/plain"));
+						"request": { "header": { "Content-Type": "text/plain" }, "body": { "id": 1 } }""", "text/plain"),
+				arguments("the field contentType, with a header that is null", """
+						"contentType": "application/vnd.api+json",
+						"request": { "header": { "Content-Type": null }, "body": { "id": 1 } }""",
+						"application/vnd.api+json"));
 	}
 
 	/** Without a body, the format has no effect. An empty object has no parameter. */
 	@ParameterizedTest(name = "node {index}")
 	@ValueSource(strings = { "\"name\": \"Read the tickets\"", """
-			"contentType": "text/plain", "request": { "path": {}, "query": {} }""" })
+			"contentType": "text/plain", "request": { "path": {}, "query": {} }""", """
+			"contentType": "application/xml; note=\\"€\\"", "request": { "query": { "state": "new" } }""" })
 	void sendGivesTheExternalSystemNoBodyAndNoMediaTypeWhenTheNodeHasNoBody(String fields) {
 		send(postOf(fields));
 
@@ -207,7 +386,7 @@ class RequestNodeSendTest {
 			.withHeader("X-Request-Id", "r-17")
 			.withBody("{ \"error\": \"no such queue\" }"));
 
-		NodeResult result = action.send(action.prepare(node(ALIAS, aPost())), List.of(37, 2), Optional::empty);
+		NodeResult result = action.send(prepared(action, node(ALIAS, aPost())), List.of(37, 2), Optional::empty);
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
 		assertAll(() -> assertEquals("createTicket_1", failed.alias()),
@@ -252,7 +431,7 @@ class RequestNodeSendTest {
 	@Test
 	void sendGivesTimeoutWithoutAResponseWhenTheResponseDoesNotComeInTheTimeLimit() {
 		answer(aResponse().withStatus(200).withFixedDelay(5_000));
-		PreparedNode prepared = action.prepare(node(ALIAS, aPost()));
+		PreparedNode prepared = prepared(action, node(ALIAS, aPost()));
 		PreparedNode with2Seconds = new PreparedNode(prepared.alias(), prepared.path(), prepared.request(),
 				new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB));
 
@@ -309,7 +488,7 @@ class RequestNodeSendTest {
 		externalSystem.stubFor(any(urlPathEqualTo("/" + hidden)).willReturn(aResponse().withStatus(statusCode)
 			.withHeader("X-Session", hidden)
 			.withBody("{ \"token\": \"" + hidden + "\" }")));
-		PreparedNode prepared = action.prepare(node(ALIAS, """
+		PreparedNode prepared = prepared(action, node(ALIAS, """
 				{ "type": "request", "method": "POST", "url": "%1$s/%2$s",
 				  "request": { "header": { "X-Api-Key": "%2$s" }, "body": { "password": "%2$s" } } }"""
 			.formatted(systemUrl(), hidden)));
@@ -319,6 +498,7 @@ class RequestNodeSendTest {
 		String message = switch (result) {
 			case NodeResult.Done _ -> "";
 			case NodeResult.FailedRequest failed -> failed.message();
+			case IncorrectNode incorrect -> incorrect.errors().toString();
 		};
 		assertAll(() -> assertEquals(1, externalSystem.findAll(anyRequestedFor(urlPathEqualTo("/" + hidden))).size()),
 				() -> assertFalse(prepared.toString().contains(hidden), "a value in " + prepared),
@@ -328,11 +508,11 @@ class RequestNodeSendTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult send(String json) {
-		return action.send(action.prepare(node(ALIAS, json)), List.of(), Optional::empty);
+		return action.send(prepared(action, node(ALIAS, json)), List.of(), Optional::empty);
 	}
 
 	private NodeResult sendWithALimitOf1Mb() {
-		return action.send(action.prepare(node(ALIAS, aPost(), new PathLimits(1, 5, 1000))), List.of(),
+		return action.send(prepared(action, node(ALIAS, aPost(), new PathLimits(1, 5, 1000))), List.of(),
 				Optional::empty);
 	}
 
@@ -342,8 +522,12 @@ class RequestNodeSendTest {
 
 	/** @param fields the other fields of the node */
 	private static String postOf(String fields) {
-		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"" + systemUrl() + "/tickets\", " + fields
-				+ " }";
+		return postTo(systemUrl(), fields);
+	}
+
+	/** @param fields the other fields of the node */
+	private static String postTo(String system, String fields) {
+		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"" + system + "/tickets\", " + fields + " }";
 	}
 
 	private static String systemUrl() {
@@ -368,6 +552,58 @@ class RequestNodeSendTest {
 
 	private static String bodyOf(LoggedRequest request) {
 		return new String(request.getBody(), StandardCharsets.UTF_8);
+	}
+
+	/**
+	 * Executes the node 1 time with a plain server of the JDK as the external system, which answers 201. The assertion
+	 * fails when the node is not done, and when the server got no request or more than 1.
+	 *
+	 * @param json  the node, with {@code SYSTEM} in place of the scheme, the host and the port of the server
+	 * @param proxy the global proxy
+	 * @return the request that the server got
+	 */
+	private PlainRequest receivedByAPlainServer(String json, Optional<RequestProxy> proxy) throws IOException {
+		List<PlainRequest> requests = new CopyOnWriteArrayList<>();
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/", exchange -> {
+			try (exchange) {
+				requests.add(new PlainRequest(exchange.getRequestMethod(), exchange.getRequestHeaders(),
+						new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+				exchange.sendResponseHeaders(201, -1);
+			}
+		});
+		server.start();
+		try {
+			String url = "http://127.0.0.1:" + server.getAddress().getPort();
+			NodeResult result = action.send(prepared(action, node(ALIAS, json.replace("SYSTEM", url))), List.of(),
+					() -> proxy);
+
+			assertInstanceOf(NodeResult.Done.class, result);
+			assertEquals(1, requests.size(), "the number of requests to the external system");
+			return requests.getFirst();
+		}
+		finally {
+			server.stop(0);
+		}
+	}
+
+	private static void assertReceived(String mediaType, String body, PlainRequest received) {
+		String length = String.valueOf(body.getBytes(StandardCharsets.UTF_8).length);
+		assertAll(() -> assertEquals(body, received.body()),
+				() -> assertEquals(List.of(mediaType), received.headers().get("Content-Type")),
+				() -> assertEquals(List.of(length), received.headers().get("Content-Length")),
+				() -> assertNull(received.headers().get("Transfer-Encoding"), "the header Transfer-Encoding"));
+	}
+
+	/**
+	 * A request as the plain server reads it.
+	 *
+	 * @param method  the method as it came, in upper case or in lower case
+	 * @param headers the values of each header; a look-up of a name is not case-sensitive
+	 * @param body    the body, decoded from UTF-8
+	 */
+	private record PlainRequest(String method, Headers headers, String body) {
+
 	}
 
 	/** A port of the loopback address on which no server listens: a free port, closed again at once. */

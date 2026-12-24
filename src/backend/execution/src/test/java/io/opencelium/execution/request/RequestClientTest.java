@@ -200,6 +200,21 @@ class RequestClientTest {
 		externalSystem.verify(0, anyRequestedFor(anyUrl()));
 	}
 
+	/**
+	 * A line break in a method would end the first line of the request and start a header. {@code CONNECT} opens a tunnel
+	 * through a proxy, and an answer to {@code TRACE} can repeat the credentials of the proxy.
+	 */
+	@ParameterizedTest(name = "[{0}]")
+	@ValueSource(strings = { "", "GET /", "GET / HTTP/1.1\r\nX-Admin: 1", "CONNECT", "connect", "TRACE", "Trace" })
+	void sendThrowsIllegalStateExceptionAndSendsNoRequestWhenTheMethodIsNotPermitted(String method) {
+		answer(200);
+		PreparedRequest request = new PreparedRequest(method, urlOf(STATUS_PATH), Map.of(), null);
+
+		assertThrows(IllegalStateException.class, () -> client.send(request, LIMITS));
+
+		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
 	/** A line break in a header value would end the header and start another one. */
 	@Test
 	void sendThrowsIllegalStateExceptionAndSendsNoRequestWhenAHeaderValueHasALineBreak() {

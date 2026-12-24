@@ -46,7 +46,7 @@ import io.opencelium.common.invoker.Request;
  * name the next one. So a sequence of computed items, in which each item names the next one, has
  * {@value ItemValues#MAX_SEQUENCE_LENGTH} computed items or less. The count of characters is the sum of each value
  * that a placeholder gets while the request is built, and of each copy of the value of a path parameter that goes into
- * the URL, after its encoding. It is {@value ItemValues#MAX_CHARACTERS} or less. A request above a limit gives no
+ * the URL, after its encoding. It is {@value RequestLimits#MAX_CHARACTERS} or less. A request above a limit gives no
  * prepared request but an {@link IllegalArgumentException}. The comparison of the address before the build reads the
  * public values alone and has its own count with the same limit ({@link RequestAddress#of}): a URL whose public values
  * are above it gives no address, before the builder reads a protected value.
@@ -76,12 +76,12 @@ public final class RequestBuilder {
 	 * @param protectedValues   gives the text of each protected item of the connector, by item name; called 1 time,
 	 *                          and only when the address of the request is an accepted address
 	 * @return the prepared request, no address, or the new address; no address also when the public values that the
-	 *         placeholders of the URL give have more than {@value ItemValues#MAX_CHARACTERS} characters in total
+	 *         placeholders of the URL give have more than {@value RequestLimits#MAX_CHARACTERS} characters in total
 	 * @throws IllegalArgumentException when a header value or a default value has an incorrect placeholder or a step
 	 *                                  reference, when a sequence of computed items is longer than
 	 *                                  {@value ItemValues#MAX_SEQUENCE_LENGTH} items, or when the values of the
 	 *                                  placeholders and the copies of the path parameter values in the URL have more
-	 *                                  than {@value ItemValues#MAX_CHARACTERS} characters in total; the message holds
+	 *                                  than {@value RequestLimits#MAX_CHARACTERS} characters in total; the message holds
 	 *                                  no part of a value or of a text. The protected values are read only for an
 	 *                                  accepted address, so a refusal for a limit comes after that read.
 	 */
@@ -151,7 +151,8 @@ public final class RequestBuilder {
 				query.add(encoded(parameter.name()) + "=" + encoded(text.get()));
 			}
 		}
-		String url = RequestUrl.fill(request.url(), itemValue, pathValues, values::counted);
+		String url = RequestUrl.fill(request.url(), RequestUrl.Braces.PLACEHOLDER,
+				text -> PlaceholderText.replacePlaceholders(text, itemValue), pathValues, values::counted);
 		if (!query.isEmpty()) {
 			url = url + (url.indexOf('?') < 0 ? "?" : "&") + String.join("&", query);
 		}

@@ -27,6 +27,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -99,7 +100,7 @@ class RequestNodeProxyTest {
 	@Test
 	void sendGivesTheProxyItsPasswordEachTimeWhenAPreparedNodeExecutesTwoTimes() {
 		proxy.requireCredentials(USERNAME, password);
-		PreparedNode prepared = action.prepare(aPostTo(httpUrl()));
+		PreparedNode prepared = prepared(action, aPostTo(httpUrl()));
 		Supplier<Optional<RequestProxy>> globalProxy = () -> Optional.of(new RequestProxy(address(), USERNAME,
 				password.getBytes(StandardCharsets.UTF_8), List.of()));
 
@@ -150,7 +151,7 @@ class RequestNodeProxyTest {
 	}
 
 	private NodeResult send(String url, Supplier<Optional<RequestProxy>> globalProxy) {
-		return action.send(action.prepare(aPostTo(url)), List.of(), globalProxy);
+		return action.send(prepared(action, aPostTo(url)), List.of(), globalProxy);
 	}
 
 	private static NodeInput aPostTo(String url) {
