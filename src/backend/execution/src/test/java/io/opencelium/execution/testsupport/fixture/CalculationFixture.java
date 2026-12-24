@@ -17,6 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 /** Prepares and calculates an expression from its text, as the engine does it for a field of a node. */
 public final class CalculationFixture {
 
+	/** The defaults of the settings, for the tests that are not about a limit. */
+	public static final CalculationLimits DEFAULT_LIMITS = new CalculationLimits(500, 5);
+
 	/** A number with the most digits that a calculation reads in a text. The read of 1 such text needs some microseconds. */
 	private static final String LONGEST_NUMBER = "1".repeat(1000);
 
@@ -35,8 +38,13 @@ public final class CalculationFixture {
 	 *         be high.
 	 */
 	public static FakeRunValues longComparison() {
-		return new FakeRunValues().withValue("{#global.texts}", Collections.nCopies(5_000_000, LONGEST_NUMBER))
-			.withValue("{#global.numbers}", Collections.nCopies(5_000_000, new BigInteger(LONGEST_NUMBER)));
+		return comparisonOf(5_000_000);
+	}
+
+	/** @return the values of {@link #LONG_COMPARISON} with this many equal numbers, for a comparison of another length */
+	public static FakeRunValues comparisonOf(int numbers) {
+		return new FakeRunValues().withValue("{#global.texts}", Collections.nCopies(numbers, LONGEST_NUMBER))
+			.withValue("{#global.numbers}", Collections.nCopies(numbers, new BigInteger(LONGEST_NUMBER)));
 	}
 
 	/** @return the prepared expression of the text of 1 correct expression */
@@ -46,17 +54,17 @@ public final class CalculationFixture {
 
 	/** @return the result of the expression as the condition of an IF */
 	public static CalculationResult<Boolean> condition(String expression, RunValues values) {
-		return new Calculation().condition(prepared(expression), values);
+		return condition(expression, values, DEFAULT_LIMITS);
 	}
 
 	/** @return the result of the expression as the items of a LOOP */
 	public static CalculationResult<List<?>> items(String expression, RunValues values) {
-		return new Calculation().items(prepared(expression), values);
+		return items(expression, values, DEFAULT_LIMITS);
 	}
 
 	/** @return the result of the expression as the value of a field that accepts each JSON value */
 	public static CalculationResult<Object> value(String expression, RunValues values) {
-		return new Calculation().value(prepared(expression), values);
+		return value(expression, values, DEFAULT_LIMITS);
 	}
 
 	/** @return the result of the expression as the condition of an IF, in the limits */

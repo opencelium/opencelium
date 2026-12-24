@@ -24,14 +24,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Criteria:** WEC-02 (`==` and `!=`), WEC-03 (these operators and `<`, `<=`, `>`, `>=`), WEC-06 (these operators), WEC-08 (the digits of a number), WEC-09 (these operators). **Status:** done
 
 ## Task 3: feat(execution): limit the time and the memory of a calculation
-- **Criteria:** WEC-08 (the 2 limits of 1 calculation, the settings)
-- **Read:** plan: Interfaces and contracts (the calculation, the meter, the settings), Risks, decisions 1, 3; architecture: 3.4, 6.4, decisions 13, 20, 24, 71; execution-engine-arch: section 13
-- **Function:** The settings API shows and changes the 2 limits. A calculation above a limit gives an error that names the limit, and the other runs continue during a long calculation. The limit for all calculations of a process is in task 7.
-- **Tests:** CalculationLimitsTest, CalculationPauseTest, MemoryEstimateTest, CalculationExampleTest (unit, `execution.ocel`); RunLimitSettingsIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Start core and send `GET /api/settings` as an admin; expect 500 and 5 for the 2 settings. 2. Set `runs.max-expression-seconds` to 30 with `PATCH /api/settings`; expect 30 in the next read. 3. Set it to 61; expect the status code 400 and `invalid-value`. 4. Run the example test with `{#large_1.rs.body.$} == 1` and 10 MB as the memory limit; expect `above-limit`. 5. Set the memory limit of the test to 500 MB; expect `false`.
-- **Size:** approximately 380 lines
-- **Depends on:** task 2
-- **Status:** in work
+- **Criteria:** WEC-08 (the 2 limits of 1 calculation, the settings). **Status:** done
 
 ## Task 4: feat(execution): search in the texts and lists of an expression
 - **Criteria:** WEC-02 (`in`, and `contains` in a list), WEC-03 (the operators with a search), WEC-06 (these operators), WEC-08 (the time of a search), WEC-09 (these operators, for example `matches`)

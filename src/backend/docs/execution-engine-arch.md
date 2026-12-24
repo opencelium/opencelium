@@ -640,7 +640,7 @@ The decision record of the scripts and the selection of the sandbox are [open de
 | The request of a node, an IF node, an expression | The thread of its branch or its round |
 | The evaluation of a path in a large body, a script, the masking of a large report | A small pool of platform threads |
 
-- Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond. A yield is not sufficient: when all processors are busy, the other threads continue to wait.
+- Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
 - Work that only calculates for a long time goes to the pool of platform threads.
 - The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The engine does not interrupt an open request ([section 4](#4-the-flow)).
 

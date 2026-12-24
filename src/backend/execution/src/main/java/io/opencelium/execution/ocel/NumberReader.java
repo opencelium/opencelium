@@ -1,6 +1,7 @@
 package io.opencelium.execution.ocel;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,13 +38,14 @@ final class NumberReader {
 	 *
 	 * @param value the JSON value, as {@link ValueAnswer.Value} describes it
 	 * @param side  the side of the operator with the value
+	 * @param meter counts the characters that the read of a text reads
 	 * @throws FailedCalculationException when the value is no number and no text with a number, or when its text has too
 	 *                                    many digits
 	 */
-	static BigDecimal numberOf(Object value, OperatorSide side) {
+	static BigDecimal numberOf(Object value, OperatorSide side, CalculationMeter meter) {
 		return switch (value) {
 			case Number number -> exactOf(number);
-			case String text -> switch (read(text)) {
+			case String text -> switch (read(text, side, meter)) {
 				case Found(BigDecimal number) -> number;
 				case NoNumber _ -> throw FailedCalculationException.textWithoutNumber(side);
 				case ExponentTooLarge _ -> throw FailedCalculationException.exponentTooLarge(side);
@@ -55,12 +57,22 @@ final class NumberReader {
 
 	/** @return the number with each of its digits; a run gives numbers of different Java types */
 	static BigDecimal exactOf(Number number) {
-		return number instanceof BigDecimal decimal ? decimal : new BigDecimal(number.toString());
+		return switch (number) {
+			case BigDecimal decimal -> decimal;
+			// Without its text: to make and to read the text of a number with very many digits needs much time.
+			case BigInteger integer -> new BigDecimal(integer);
+			default -> new BigDecimal(number.toString());
+		};
 	}
 
-	/** Reads the number in a text. The count of the digits comes before the read of the number, which it limits. */
-	static TextNumber read(String text) {
-		Matcher form = JSON_NUMBER.matcher(text);
+	/**
+	 * Reads the number in a text. The count of the digits comes before the read of the number, which it limits.
+	 *
+	 * @param place the place that reads the text, for the error of the time limit in a large text
+	 * @param meter counts each character that the search for the form of a number reads
+	 */
+	static TextNumber read(String text, ReadingPlace place, CalculationMeter meter) {
+		Matcher form = JSON_NUMBER.matcher(meter.withSteps(text, place.position()));
 		if (!form.matches()) {
 			return new NoNumber();
 		}

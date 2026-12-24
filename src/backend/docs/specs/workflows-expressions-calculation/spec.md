@@ -91,10 +91,11 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 | Setting key | Limit | Default | Valid value |
 |---|---|---|---|
 | `runs.max-expression-memory-mb` | Approximate memory of all values that 1 calculation reads and makes | `500` | 10 to 10000 |
-| `runs.max-expression-seconds` | Time of 1 calculation, without its waits for memory and for the execution data | `5` | 1 to 60 (assumption) |
+| `runs.max-expression-seconds` | Time of 1 calculation, without its waits for memory, for the execution data and for the other runs (assumption) | `5` | 1 to 60 (assumption) |
 
 - All calculations of a process at the same time use 25% of its memory or less, also with a higher setting. The message then names the process.
 - A calculation without free memory waits.
+- A value that the expression reads 2 times counts 2 times (assumption).
 - A number in a sum or in a text has 1,000 digits or less (assumption). When the calculation reads a number in a text, the digits of its exponent count too (assumption).
 - A changed setting applies only to a new run.
 
