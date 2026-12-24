@@ -30,6 +30,8 @@ The calculation goes from left to right and stops at the first error. It asks fo
 - Lists are equal with equal elements in the same order. Objects are equal with the same fields and equal values, in each order.
 - `5 == '5.0'` is `true`, because the text is a form of the number. `'5' == '5.0'` compares 2 texts and is `false`. The same rule applies to elements and fields: `[5] == ['5']` is `true`.
 - `<`, `<=`, `>` and `>=` always compare numbers: `'5' < '10'` is `true`.
+- A text with an exponent that is too large or too small for the calculation is not a number: `'1e99999999999' < 5` gives `incorrect-value` (assumption).
+- `==` and `!=` stop at the first difference, in the order of the fields of the left object. A value after it gives no error (assumption).
 - An operator or a function that reads a text also reads a number, as `text(v)`: `4711 startsWith '47'` is `true` (assumption).
 - `like` compares 1 character with 1 character: `ß` is not equal to `SS`.
 
@@ -93,7 +95,7 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 
 - All calculations of a process at the same time use 25% of its memory or less, also with a higher setting. The message then names the process.
 - A calculation without free memory waits.
-- A number in a sum or in a text has 1,000 digits or less (assumption).
+- A number in a sum or in a text has 1,000 digits or less (assumption). When the calculation reads a number in a text, the digits of its exponent count too (assumption).
 - A changed setting applies only to a new run.
 
 **The secret mark.** A result from a value with the secret mark has the mark too (decision 68). Only `orElse`, `concat` and `base64` accept such a value. Each other operator, function or list gives `secret-not-permitted`, and `condition` and `items` give it too. Thus no result and no error shows a part of the secret. No application log line holds a value of a calculation.

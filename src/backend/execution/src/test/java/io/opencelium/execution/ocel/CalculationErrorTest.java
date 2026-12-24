@@ -1,5 +1,8 @@
 package io.opencelium.execution.ocel;
 
+import java.math.BigInteger;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -27,12 +30,14 @@ import static io.opencelium.execution.testsupport.assertion.CalculationAssertion
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.condition;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.items;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.value;
+import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -75,6 +80,13 @@ class CalculationErrorTest {
 			false || {#global.none}                           ; 9
 			['\uD83D\uDE00', {#global.none}]                  ; 7
 			{#global.yes} && {#global.none} && {#global.none} ; 17
+			{#global.none} == 5                               ; 0
+			{#global.none} == null                            ; 0
+			null == {#global.none}                            ; 8
+			5 != {#global.none}                               ; 5
+			[1] == [{#global.none}]                           ; 8
+			{#global.none} < 5                                ; 0
+			5 >= {#global.none}                               ; 5
 			""")
 	void valueGivesTheStartOfTheReferenceWhenItsValueIsMissing(String expression, int position) {
 		assertMissing(MissingReason.NO_VARIABLE, position, value(expression, values));
@@ -122,6 +134,154 @@ class CalculationErrorTest {
 		String message = messageOf(result);
 		assertAll(() -> assertTrue(message.contains(operator), () -> "the operator is not in: " + message),
 				() -> assertTrue(message.contains(type), () -> "the type is not in: " + message));
+	}
+
+	/** The message names the operator, the side and the type: its left value is a list. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			true < 5                      ; 5  ; <   ; left   ; boolean
+			5 < false                     ; 2  ; <   ; right  ; boolean
+			null <= 5                     ; 5  ; <=  ; left   ; null
+			5 >= {#global.tags}           ; 2  ; >=  ; right  ; null
+			[5] < 6                       ; 4  ; <   ; left   ; list
+			'5' > ['5']                   ; 4  ; >   ; right  ; list
+			{#global.user} >= 5           ; 15 ; >=  ; left   ; object
+			5 <= {#global.user}           ; 2  ; <=  ; right  ; object
+			true && 5 > {#global.list}    ; 10 ; >   ; right  ; list
+			""")
+	void valueGivesTheOperatorTheSideAndTheTypeWhenAnOperatorForNumbersGetsAnotherType(String expression, int position,
+			String operator, String side, String type) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.WRONG_TYPE, position, result);
+		assertMessageHas(result, "`" + operator + "`", side, type);
+	}
+
+	/**
+	 * The operators for numbers accept a text, but only with the JSON form of a number. The digit of the last text is
+	 * Arabic.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			'abc' < 5             ; 6  ; <   ; left
+			5 < 'abc'             ; 2  ; <   ; right
+			'5' >= 'abc'          ; 4  ; >=  ; right
+			'' <= 5               ; 3  ; <=  ; left
+			' 5' < 6              ; 5  ; <   ; left
+			5 > '4 '              ; 2  ; >   ; right
+			'05' < 6              ; 5  ; <   ; left
+			'+5' < 6              ; 5  ; <   ; left
+			'5.' < 6              ; 5  ; <   ; left
+			'.5' < 6              ; 5  ; <   ; left
+			'5d' < 6              ; 5  ; <   ; left
+			'0x5' < 6             ; 6  ; <   ; left
+			'1,000' > 5           ; 8  ; >   ; left
+			'true' < 5            ; 7  ; <   ; left
+			'null' < 5            ; 7  ; <   ; left
+			'[5]' < 6             ; 6  ; <   ; left
+			'\u0665' < 6          ; 4  ; <   ; left
+			""")
+	void valueGivesTheErrorOfTheContentWhenAnOperatorForNumbersGetsATextWithoutANumber(String expression, int position,
+			String operator, String side) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.INCORRECT_VALUE, position, result);
+		assertMessageHas(result, "`" + operator + "`", side, "number");
+	}
+
+	/** The text is a JSON number, but the JVM cannot keep its exponent. So the message names the exponent as the cause. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			'1e99999999999' > 5       ; 16 ; >   ; left
+			5 < '1e99999999999'       ; 2  ; <   ; right
+			'1e-99999999999' <= 5     ; 17 ; <=  ; left
+			5 >= '1e-99999999999'     ; 2  ; >=  ; right
+			""")
+	void valueNamesTheExponentWhenAnOperatorForNumbersGetsATextWithATooLargeExponent(String expression, int position,
+			String operator, String side) {
+		CalculationResult<Object> result = value(expression, values);
+
+		assertFailed(CalculationError.INCORRECT_VALUE, position, result);
+		assertMessageHas(result, "`" + operator + "`", side, "exponent");
+	}
+
+	/** The digits before the point, after it and of the exponent count together, but not the signs and the point. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.longest} == {#global.number}      ; true
+			{#global.number} != {#global.longest}      ; false
+			{#global.longest} > 5                      ; true
+			{#global.longestFraction} < 5              ; true
+			5 == {#global.longestFraction}             ; false
+			{#global.withExponent} == {#global.zero}   ; true
+			{#global.withExponent} > 5                 ; true
+			{#global.withEachPart} < 5                 ; true
+			5 == {#global.withEachPart}                ; false
+			""")
+	void valueGivesTheResultWhenANumberInATextHasOneThousandDigits(String expression, String json) {
+		assertCalculated(json, value(expression, longNumbers()));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
+			{#global.above} == 5            ; 16 ; ==  ; left
+			5 != {#global.above}            ; 2  ; !=  ; right
+			[5] == [{#global.above}]        ; 4  ; ==  ; right
+			{#global.above} < 5             ; 16 ; <   ; left
+			5 <= {#global.above}            ; 2  ; <=  ; right
+			{#global.above} > '5'           ; 16 ; >   ; left
+			5 >= {#global.above}            ; 2  ; >=  ; right
+			{#global.fraction} < 5          ; 19 ; <   ; left
+			5 == {#global.fraction}         ; 2  ; ==  ; right
+			{#global.aboveExponent} == 5    ; 24 ; ==  ; left
+			5 > {#global.aboveExponent}     ; 2  ; >   ; right
+			5 == {#global.longExponent}     ; 2  ; ==  ; right
+			{#global.longExponent} < 5      ; 23 ; <   ; left
+			""")
+	void valueNamesTheLimitOfTheDigitsWhenANumberInATextHasMoreThanOneThousandDigits(String expression, int position,
+			String operator, String side) {
+		CalculationResult<Object> result = value(expression, longNumbers());
+
+		assertFailed(CalculationError.ABOVE_LIMIT, position, result);
+		assertMessageHas(result, "`" + operator + "`", side, "1,000", "digit");
+	}
+
+	/** A text with 1,001 digits and a letter is no number, and 2 texts are equal by their characters. */
+	@Test
+	void valueAppliesNoLimitOfTheDigitsWhenTheComparisonReadsNoNumberInTheText() {
+		FakeRunValues texts = longNumbers();
+
+		assertAll(() -> assertCalculated("true", value("{#global.above} == {#global.above}", texts)),
+				() -> assertCalculated("false", value("{#global.above} == '5'", texts)),
+				() -> assertCalculated("false", value("{#global.above} == null", texts)),
+				() -> assertCalculated("false", value("{#global.above} == true", texts)),
+				() -> assertCalculated("false", value("{#global.noNumber} == 5", texts)),
+				() -> assertFailed(CalculationError.INCORRECT_VALUE, 19, value("{#global.noNumber} < 5", texts)));
+	}
+
+	/** The comparison stops at the first difference, and the left object gives the order of the fields. */
+	@Test
+	void valueGivesNoErrorOfTheDigitsWhenADifferenceComesBeforeTheNumberWithTooManyDigits() {
+		FakeRunValues objects = longNumbers()
+			.withValue("{#global.idFirst}", JsonFixture.valueOf("{\"id\": 1, \"code\": \"" + "1".repeat(1001) + "\"}"))
+			.withValue("{#global.codeFirst}", JsonFixture.valueOf("{\"code\": 5, \"id\": 2}"));
+
+		assertAll(() -> assertCalculated("false", value("[1, {#global.above}] == [2, 5]", objects)),
+				() -> assertCalculated("false", value("{#global.idFirst} == {#global.codeFirst}", objects)),
+				() -> assertCalculated("true", value("{#global.idFirst} != {#global.codeFirst}", objects)),
+				() -> assertFailed(CalculationError.ABOVE_LIMIT, 20,
+						value("{#global.codeFirst} == {#global.idFirst}", objects)));
+	}
+
+	/** To read a number with this many digits needs hours, and nothing can stop it. */
+	@Test
+	void valueGivesTheErrorOfTheLimitInAShortTimeWhenATextHasMillionsOfDigits() {
+		FakeRunValues large = new FakeRunValues().withValue("{#large_1.rs.body.$}", "1".repeat(20 * MB));
+
+		assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
+			assertFailed(CalculationError.ABOVE_LIMIT, 21, value("{#large_1.rs.body.$} == 1", large));
+			assertFailed(CalculationError.ABOVE_LIMIT, 2, value("1 < {#large_1.rs.body.$}", large));
+		});
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -178,6 +338,8 @@ class CalculationErrorTest {
 			({#call_1.rq.body.$.id}) empty                      ; 1
 			true && {#call_1.rq.body.$.id}                      ; 8
 			[1, {#call_1.rq.body.$.id}]                         ; 4
+			{#call_1.rq.body.$.id} == null                      ; 0
+			5 < {#call_1.rq.body.$.id}                          ; 4
 			""")
 	void valueGivesTheErrorOfTheRunAtTheReferenceWhenAnOperatorAcceptsAMissingValue(String expression, int position) {
 		assertFailed(CalculationError.SECRET_IN_REQUEST, position,
@@ -255,6 +417,7 @@ class CalculationErrorTest {
 		String marker = "Marker" + UUID.randomUUID().toString().replace("-", "");
 		FakeRunValues markers = new FakeRunValues().withValue("{#global.text}", marker)
 			.withValue("{#global.number}", 8412750936L)
+			.withValue("{#global.digits}", "8412750936".repeat(101))
 			.withValue("{#global.object}", JsonFixture.valueOf("{\"" + marker + "\": \"" + marker + "\"}"))
 			.withMissing("{#global.none}", MissingReason.NO_VARIABLE)
 			.withAnswer("{#call_1.rq.body.$.id}", new ValueAnswer.SecretInRequest())
@@ -280,7 +443,11 @@ class CalculationErrorTest {
 				arguments(value, "{#global.object} && true"), arguments(value, "['MARKER', {#global.none}]"),
 				arguments(value, "null orElse {#global.none}"), arguments(value, "['MARKER', {url}]"),
 				arguments(value, "['MARKER', {#call_1.rq.body.$.id}]"),
-				arguments(value, "['MARKER', {#call_1.rs.body.$.id}]"), arguments(condition, "'MARKER'"),
+				arguments(value, "['MARKER', {#call_1.rs.body.$.id}]"), arguments(value, "'MARKER' < 5"),
+				arguments(value, "8412750936 >= {#global.text}"), arguments(value, "['MARKER'] <= 8412750936"),
+				arguments(value, "{#global.number} > {#global.object}"), arguments(value, "{#global.digits} == 5"),
+				arguments(value, "8412750936 > {#global.digits}"), arguments(value, "'8412750936e99999999999' < 5"),
+				arguments(value, "'MARKER' == {#global.none}"), arguments(condition, "'MARKER'"),
 				arguments(condition, "8412750936"), arguments(condition, "{#global.text}"),
 				arguments(condition, "{#global.object}"), arguments(items, "'MARKER'"),
 				arguments(items, "{#global.number}"), arguments(items, "{#global.object}"));
@@ -297,8 +464,29 @@ class CalculationErrorTest {
 				() -> assertFalse(items("[{#global.text}]", markers).toString().contains(marker), "the items"));
 	}
 
+	/** Texts with 1,000 digits, and with more digits, for the full number or for its exponent. */
+	private static FakeRunValues longNumbers() {
+		return new FakeRunValues().withValue("{#global.number}", new BigInteger("1".repeat(1000)))
+			.withValue("{#global.longest}", "1".repeat(1000))
+			.withValue("{#global.longestFraction}", "-" + "1".repeat(500) + "." + "1".repeat(500))
+			.withValue("{#global.withExponent}", "1".repeat(999) + "e1")
+			.withValue("{#global.zero}", new BigInteger("1".repeat(999) + "0"))
+			.withValue("{#global.withEachPart}", "-" + "1".repeat(500) + "." + "1".repeat(499) + "E+1")
+			.withValue("{#global.above}", "1".repeat(1001))
+			.withValue("{#global.aboveExponent}", "1".repeat(1000) + "e1")
+			.withValue("{#global.longExponent}", "1e" + "9".repeat(1001))
+			.withValue("{#global.fraction}", "-" + "1".repeat(500) + "." + "1".repeat(501))
+			.withValue("{#global.noNumber}", "1".repeat(1001) + "a");
+	}
+
 	private static FakeRunValues withAnswer(ValueAnswer answer) {
 		return new FakeRunValues().withAnswer("{#call_1.rq.body.$.id}", answer);
+	}
+
+	private static void assertMessageHas(CalculationResult<?> result, String... parts) {
+		String message = messageOf(result);
+		assertAll(Arrays.stream(parts)
+			.map(part -> () -> assertTrue(message.contains(part), () -> part + " is not in: " + message)));
 	}
 
 	private static String messageOf(CalculationResult<?> result) {

@@ -21,14 +21,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Criteria:** WEC-01, WEC-03 (`!`, `&&`, `||`), WEC-05, WEC-06 (the references and these operators), WEC-07, WEC-09 (these operators). **Status:** done
 
 ## Task 2: feat(execution): compare the values of an expression
-- **Criteria:** WEC-02 (`==` and `!=`), WEC-03 (these operators and `<`, `<=`, `>`, `>=`), WEC-06 (these operators), WEC-08 (the digits of a number), WEC-09 (these operators)
-- **Read:** plan: Interfaces and contracts (a value with the secret mark), Risks; architecture: decisions 68, 71; execution-engine-arch: section 7; the workflows-expressions spec (the values, the operators)
-- **Function:** An expression compares 2 values: numbers, texts, lists, objects and `null`. A number as a text is equal to the number.
-- **Tests:** CalculationEqualityTest, CalculationOrderTest, CalculationErrorTest, CalculationSecretTest, CalculationExampleTest (unit, `execution.ocel`)
-- **Hand test:** 1. Run the example test with `5 == '5.0'` and `'5' == '5.0'`; expect `true` and `false`. 2. Calculate `'5' < '10'` and `[5] == ['5']`; expect `true` for the 2 expressions. 3. Calculate `null < 5`; expect `wrong-type` and the position 5. 4. Calculate `'abc' < 5`; expect `incorrect-value` and the position 6. 5. Calculate `{#global.token} == 'a'`; expect `secret-not-permitted`.
-- **Size:** approximately 230 lines
-- **Depends on:** task 1
-- **Status:** open
+- **Criteria:** WEC-02 (`==` and `!=`), WEC-03 (these operators and `<`, `<=`, `>`, `>=`), WEC-06 (these operators), WEC-08 (the digits of a number), WEC-09 (these operators). **Status:** done
 
 ## Task 3: feat(execution): limit the time and the memory of a calculation
 - **Criteria:** WEC-08 (the 2 limits of 1 calculation, the settings)

@@ -83,14 +83,22 @@ public final class PreparedExpression {
 	/** Refuses an operator or a function without a calculation, so that the error comes before the first calculation. */
 	private static void refuseWithoutCalculation(Expression part) {
 		switch (part) {
-			case Comparison comparison -> throw refusal("operator", Operator.textOf(comparison.operator()));
+			case Comparison comparison when !hasCalculation(comparison.operator()) ->
+				throw refusal("operator", Operator.textOf(comparison.operator()));
 			case Matches _ -> throw refusal("operator", Operator.MATCHES.text());
 			case FunctionCall call -> throw refusal("function", call.function().text());
 			case Reference _, Placeholder _, TextValue _, NumberValue _, FixedWord _, ListValue _, OrElse _, Not _,
-					Exists _, Empty _, And _, Or _ -> {
+					Comparison _, Exists _, Empty _, And _, Or _ -> {
 				// The calculation has these parts.
 			}
 		}
+	}
+
+	private static boolean hasCalculation(ComparisonOperator operator) {
+		return switch (operator) {
+			case EQUAL, NOT_EQUAL, LESS, LESS_OR_EQUAL, GREATER, GREATER_OR_EQUAL -> true;
+			case CONTAINS, STARTS_WITH, ENDS_WITH, LIKE, IN -> false;
+		};
 	}
 
 	private static IllegalArgumentException refusal(String kind, String name) {

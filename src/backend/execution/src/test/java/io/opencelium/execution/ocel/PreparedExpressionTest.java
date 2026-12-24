@@ -54,6 +54,12 @@ class PreparedExpressionTest {
 	}
 
 	@Test
+	void prepareGivesTheReferencesOfTheTwoSidesWhenAnOperatorComparesThem() {
+		assertReferences("{#global.a} == [{#global.b}] && 5 < {#global.c}", "{#global.a}", "{#global.b}",
+				"{#global.c}");
+	}
+
+	@Test
 	void prepareGivesNoReferenceWhenTheExpressionHasOnlyPlaceholdersAndQuotedTexts() {
 		assertAll(() -> assertReferences("{url} orElse '{#global.a}'"), () -> assertReferences("[]"));
 	}
@@ -85,12 +91,6 @@ class PreparedExpressionTest {
 
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
-			1 == 2                         ; ==
-			1 != 2                         ; !=
-			1 < 2                          ; <
-			1 <= 2                         ; <=
-			1 > 2                          ; >
-			1 >= 2                         ; >=
 			'a' contains 'b'               ; contains
 			'a' !contains 'b'              ; contains
 			'a' startsWith 'b'             ; startsWith
@@ -128,7 +128,8 @@ class PreparedExpressionTest {
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "!(lower('A'))", "[1, [lower('A')]]", "lower('A') exists", "(lower('A')) empty",
-			"null orElse lower('A')", "true || lower('A')", "false && (true || lower('A') exists)" })
+			"null orElse lower('A')", "true || lower('A')", "false && (true || lower('A') exists)",
+			"lower('A') == 'a'", "1 < 2 || 5 >= lower('A')" })
 	void prepareRefusesTheExpressionWhenTheFunctionWithoutACalculationIsInAnotherPart(String text) {
 		assertRefused("lower", text);
 	}
@@ -180,12 +181,11 @@ class PreparedExpressionTest {
 		assertEquals(expected, prepared(expression).references());
 	}
 
-	/** The name is a full word or a full symbol in the message: {@code <=} does not name {@code <}. */
+	/** The name is a full word in the message: a longer word does not name the function. */
 	private static void assertRefused(String name, String text) {
 		String message = assertThrowsExactly(IllegalArgumentException.class, () -> PreparedExpression.prepare(text))
 			.getMessage();
-		assertTrue(message.matches(".*(?<![\\w<>=!])\\Q" + name + "\\E(?![\\w<>=!]).*"),
-				() -> "the name is not in: " + message);
+		assertTrue(message.matches(".*\\b" + name + "\\b.*"), () -> "the name is not in: " + message);
 	}
 
 }

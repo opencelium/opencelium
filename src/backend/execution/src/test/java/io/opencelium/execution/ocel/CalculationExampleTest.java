@@ -56,6 +56,13 @@ class CalculationExampleTest {
 			"{#getUser_1.rs.body.$.tags} empty",
 			"{#global.token} orElse 'none'",
 			"{#global.token} exists",
+			"5 == '5.0'",
+			"'5' == '5.0'",
+			"'5' < '10'",
+			"[5] == ['5']",
+			"null < 5",
+			"'abc' < 5",
+			"{#global.token} == 'a'",
 			"lower('A')");
 
 	private static final String USER = "{\"name\": \"Anna\", \"tags\": null}";
@@ -89,6 +96,13 @@ class CalculationExampleTest {
 				() -> assertEquals("a value with the secret mark, questions: [{#global.token}]",
 						values.get("{#global.token} orElse 'none'")),
 				() -> assertStart("secret-not-permitted, position 16:", values.get("{#global.token} exists")),
+				() -> assertEquals("true, questions: []", values.get("5 == '5.0'")),
+				() -> assertEquals("false, questions: []", values.get("'5' == '5.0'")),
+				() -> assertEquals("true, questions: []", values.get("'5' < '10'")),
+				() -> assertEquals("true, questions: []", values.get("[5] == ['5']")),
+				() -> assertStart("wrong-type, position 5:", values.get("null < 5")),
+				() -> assertStart("incorrect-value, position 6:", values.get("'abc' < 5")),
+				() -> assertStart("secret-not-permitted, position 16:", values.get("{#global.token} == 'a'")),
 				() -> assertStart("refused:", values.get("lower('A')")),
 				() -> assertTrue(values.get("lower('A')").contains("lower"), "the refusal does not name the function"),
 				() -> assertFalse((conditions.toString() + items + values).contains(TOKEN), "a line has the secret"));

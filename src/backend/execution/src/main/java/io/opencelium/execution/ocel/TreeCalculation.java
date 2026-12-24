@@ -49,6 +49,8 @@ final class TreeCalculation {
 
 	private static final String NOT = "!";
 
+	private static final String REFUSED = "The preparation of an expression refuses this part.";
+
 	private final PreparedExpression expression;
 
 	private final RunValues values;
@@ -95,8 +97,8 @@ final class TreeCalculation {
 			case Empty(int start, Expression value) -> plain(isEmpty(valueOrNullOf(value, Operator.EMPTY, start)));
 			case And(List<Integer> starts, List<Expression> sides) -> plain(!hasSide(false, Operator.AND, starts, sides));
 			case Or(List<Integer> starts, List<Expression> sides) -> plain(hasSide(true, Operator.OR, starts, sides));
-			case Comparison _, Matches _, FunctionCall _ ->
-				throw new IllegalStateException("The preparation of an expression refuses this part.");
+			case Comparison comparison -> plain(isTrue(comparison));
+			case Matches _, FunctionCall _ -> throw new IllegalStateException(REFUSED);
 		};
 	}
 
@@ -153,6 +155,45 @@ final class TreeCalculation {
 			}
 		}
 		return false;
+	}
+
+	private boolean isTrue(Comparison comparison) {
+		return switch (comparison.operator()) {
+			case EQUAL -> hasEqualSides(comparison);
+			case NOT_EQUAL -> !hasEqualSides(comparison);
+			case LESS -> orderOfTheSides(comparison) < 0;
+			case LESS_OR_EQUAL -> orderOfTheSides(comparison) <= 0;
+			case GREATER -> orderOfTheSides(comparison) > 0;
+			case GREATER_OR_EQUAL -> orderOfTheSides(comparison) >= 0;
+			case CONTAINS, STARTS_WITH, ENDS_WITH, LIKE, IN -> throw new IllegalStateException(REFUSED);
+		};
+	}
+
+	private boolean hasEqualSides(Comparison comparison) {
+		OperatorSide left = sideOf(comparison, Side.LEFT);
+		OperatorSide right = sideOf(comparison, Side.RIGHT);
+		Object leftValue = valueOf(comparison.left(), left);
+		Object rightValue = valueOf(comparison.right(), right);
+		return new ValueEquality(left, right).areEqual(leftValue, rightValue);
+	}
+
+	/**
+	 * Reads the 2 sides as numbers. A left side without a number is the first error, so the right side comes after it.
+	 *
+	 * @return a negative number when the left number is smaller, 0 when they are equal, and else a positive number
+	 */
+	private int orderOfTheSides(Comparison comparison) {
+		BigDecimal left = numberOf(comparison.left(), sideOf(comparison, Side.LEFT));
+		BigDecimal right = numberOf(comparison.right(), sideOf(comparison, Side.RIGHT));
+		return left.compareTo(right);
+	}
+
+	private BigDecimal numberOf(Expression part, OperatorSide side) {
+		return NumberReader.numberOf(valueOf(part, side), side);
+	}
+
+	private static OperatorSide sideOf(Comparison comparison, Side side) {
+		return new OperatorSide(Operator.textOf(comparison.operator()), side, comparison.start());
 	}
 
 	private boolean truthValueOf(Expression part, ReadingPlace place) {

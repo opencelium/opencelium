@@ -41,7 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CalculationSecretTest {
 
 	/** A secret is a text. These are texts for which a value without the mark gives different results. */
-	private static final List<String> CONTENTS = List.of("", "true", "5", "[]", "Bearer " + UUID.randomUUID());
+	private static final List<String> CONTENTS = List.of("", "true", "5", "[]", "Bearer " + UUID.randomUUID(),
+			"1".repeat(1001));
 
 	private static final String SECRET = "Secret" + UUID.randomUUID().toString().replace("-", "");
 
@@ -85,14 +86,48 @@ class CalculationSecretTest {
 			{#global.none} orElse {#global.token} exists   ; 38
 			[{#global.token}] orElse 'none'                ; 0
 			({#global.token} exists) orElse true           ; 17
+			({#global.token} orElse 'none') == 'a'         ; 32
+			5 == {#global.none} orElse {#global.token}     ; 2
+			5 == [{#global.token}]                         ; 5
+			null == {#global.token}                        ; 5
+			{#global.token} == {#global.none}              ; 16
+			{#global.token} < {#global.none}               ; 16
 			""")
 	void valueGivesTheSameErrorForEachContentWhenAnOperatorOrAListReadsASecret(String expression, int position) {
-		List<CalculationResult<Object>> results = CONTENTS.stream()
-			.map(content -> value(expression, withToken(content)))
-			.toList();
+		assertSameErrorForEachContent(expression, position);
+	}
 
-		assertFailed(CalculationError.SECRET_NOT_PERMITTED, position, results.getFirst());
-		assertEquals(1, results.stream().distinct().count(), "the number of different errors");
+	/** The secret on the left side is the first error, so the calculation does not need the right side. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "==", "<" })
+	void valueAsksForNoValueOfTheRightSideWhenTheLeftSideIsASecret(String operator) {
+		FakeRunValues values = withToken(SECRET);
+
+		value("{#global.token} " + operator + " {#global.none}", values);
+
+		assertEquals(List.of("{#global.token}"), values.questions());
+	}
+
+	/** 1 of the contents is equal to the number 5. The others are no number, or a number with too many digits. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "==", "!=", "<", "<=", ">", ">=" })
+	void valueGivesTheSameErrorForEachContentWhenAnOperatorComparesASecret(String operator) {
+		assertAll(() -> assertSameErrorForEachContent("{#global.token} " + operator + " 5", 16),
+				() -> assertSameErrorForEachContent("5 " + operator + " {#global.token}", 2),
+				() -> assertSameErrorForEachContent("{#global.token} " + operator + " {#global.token}", 16));
+	}
+
+	/** An exception or a log line can show the message and the text form of a result. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "==", "!=", "<", "<=", ">", ">=" })
+	void noMessageAndNoTextFormShowsTheSecretWhenAnOperatorComparesIt(String operator) {
+		FakeRunValues values = withToken(SECRET);
+
+		Failed<?> left = assertInstanceOf(Failed.class, value("{#global.token} " + operator + " 5", values));
+		Failed<?> right = assertInstanceOf(Failed.class, value("5 " + operator + " {#global.token}", values));
+
+		assertFalse((left.message() + left).contains(SECRET), "the error of the left side has the secret");
+		assertFalse((right.message() + right).contains(SECRET), "the error of the right side has the secret");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -147,6 +182,15 @@ class CalculationSecretTest {
 				"the rule does not find a standard stream");
 		noLogLine.check(classes.withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
 			.importPackages("io.opencelium.execution.ocel"));
+	}
+
+	private static void assertSameErrorForEachContent(String expression, int position) {
+		List<CalculationResult<Object>> results = CONTENTS.stream()
+			.map(content -> value(expression, withToken(content)))
+			.toList();
+
+		assertFailed(CalculationError.SECRET_NOT_PERMITTED, position, results.getFirst());
+		assertEquals(1, results.stream().distinct().count(), "the number of different errors");
 	}
 
 	private static FakeRunValues withToken(String content) {
