@@ -124,7 +124,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 ## Out of scope
 - The calculation of an expression, and the text that a request gets from a value.
 - The JSON form of an XML body.
-- The run log, the files of a run, and a run that continues from a checkpoint (decision 12).
+- The run log, the files of a run, and a run that continues after a restart (decision 74).
 - The checks of the access rights, the workflow limit, the place and the addresses at a run.
 - The content of the start data, for example a credential of a webhook.
 - The change of a global variable by a workflow, scripts, and a binary body.

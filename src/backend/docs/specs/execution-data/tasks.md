@@ -23,7 +23,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 
 ## Task 4: feat(execution): give the values of requests, start data and items
 - **Criteria:** EXD-02, EXD-03, EXD-06 (`no-part`, `no-variable`, `no-item`), EXD-08
-- **Read:** plan: Interfaces and contracts (the start, the writes); architecture: 3.3, decisions 50, 62, 63, 68, 69
+- **Read:** plan: Interfaces and contracts (the start, the writes); architecture: 3.3, decisions 50, 62, 63, 68, 69, 73; execution-engine-arch: sections 2, 6, 15
 - **Function:** A reference gives a part of a request, a value of the start data or a global variable. A placeholder in an expression gives a public item of the connector of its own node. Of a request, only the values that later nodes read stay.
 - **Tests:** ExecutionDataRequestTest, ExecutionDataStartTest, ExecutionDataItemTest, ExecutionDataKeptValuesTest, ExecutionDataExampleTest (unit, `execution.data`)
 - **Hand test:** 1. Run the example test; expect the title for `{#createCI_1.rq.body.$.Title}`. 2. Ask for `{#webhook.body.$.id}` and `{#global.limit}`; expect their values. 3. Ask for `{url}` in `createCI_1`; expect the URL. 4. Ask for `{url}` in `raw_1`; expect `no-item`. 5. Ask for `{password}` in `createCI_1`; expect `no-item`.
@@ -33,7 +33,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 
 ## Task 5: feat(execution): protect the secret values of a run
 - **Criteria:** EXD-09
-- **Read:** plan: Interfaces and contracts (the start, the writes), Risks, decision 4; architecture: 6.5, decisions 13, 64, 68, 69
+- **Read:** plan: Interfaces and contracts (the start, the writes), Risks, decision 4; architecture: 6.5, decisions 13, 64, 68, 69, 73; execution-engine-arch: sections 6, 16
 - **Function:** The value of a secret global variable has the secret mark, and the execution data keeps no plaintext of it. A read of the part of a request that got such a value gives an error.
 - **Tests:** ExecutionDataSecretTest, ExecutionDataLogTest, ExecutionDataExampleTest (unit, `execution.data`)
 - **Hand test:** 1. Run the example test; expect `secret` and no value for `{#global.token}`. 2. Ask for `{#raw_1.rq.header.$.Authorization}`; expect `secret-in-request`. 3. Ask for `{#raw_1.rq.header.$.Accept}`; expect the same error. 4. Ask for `{#raw_1.rq.body.$.id}`; expect its value. 5. Search the output for the plaintext; expect nothing.
@@ -43,8 +43,8 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 
 ## Task 6: feat(execution): share the memory between the path evaluations
 - **Criteria:** EXD-07 (all evaluations at the same time)
-- **Read:** plan: Interfaces and contracts (the evaluation of a path), Risks, decision 3; architecture: 3.3, decisions 49, 69; the connectors-test spec
-- **Function:** All evaluations of the application stay in 1 memory budget, also the evaluations of a connector test. A small evaluation does not wait for a large one. The task changes the connectors-test spec.
+- **Read:** plan: Interfaces and contracts (the evaluation of a path), Risks, decision 3; architecture: 3.3, decisions 49, 69, 72; execution-engine-arch: section 13; the connectors-test spec
+- **Function:** All evaluations of the application stay in 1 memory budget, also the evaluations of a connector test. A small evaluation does not wait for a large one. The budget knows nothing about a path, because the engine later gives memory from it to other work of a run. The task changes the connectors-test spec.
 - **Tests:** MemoryBudgetTest, EvaluationThreadsTest, PathValueTest (unit, `execution.path`); ExecutionDataLoadTest (unit, `execution.data`)
 - **Hand test:** 1. Run the load test; expect that the small evaluations end before the large one. 2. Set the memory limit in the test above half of the memory; expect `above-limit` for the large evaluation. 3. Start core and test a connector; expect `ok`. 4. Test a connector whose error condition applies; expect `error-condition`.
 - **Size:** approximately 380 lines
@@ -53,8 +53,8 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 
 ## Task 7: feat(execution): read a large body many times without a new parse
 - **Criteria:** EXD-01 (a large body in a LOOP); its test for the values is in task 2
-- **Read:** plan: Risks, decision 2; architecture: decisions 12, 69
-- **Function:** Many paths on 1 large body need 1 parse, while the memory budget has space: when its node ends, and in a LOOP for a path with the number of a round. The last reader frees that memory.
+- **Read:** plan: Risks, decision 2; architecture: decisions 69, 74; execution-engine-arch: sections 6, 8
+- **Function:** Many paths on 1 large body need 1 parse, while the memory budget has space: when its node ends, and in a LOOP for a path with the number of a round. For such a path, the execution data keeps only the value at the definite part of the path before that number, not the full body. The last reader frees that memory. The task changes the sentence of the spec on the full body.
 - **Tests:** KeptBodiesTest (unit, `execution.path`); ExecutionDataLoadTest, ExecutionDataEndTest (unit, `execution.data`)
 - **Hand test:** 1. Run the load test; expect 1,000 paths on a body of 20 MB in less than 10 seconds. 2. Give the test 2 bodies and a small budget; expect correct answers and a longer time. 3. Read the line for the last reader; expect 0 bytes in the budget.
 - **Size:** approximately 200 lines
