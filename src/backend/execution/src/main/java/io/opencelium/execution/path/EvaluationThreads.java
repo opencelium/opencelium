@@ -146,7 +146,8 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param response      the received response
 	 * @param deadlineNanos the end of the time limit as a value of {@link System#nanoTime()}, compared by the
 	 *                      difference
-	 * @return the text of each path; empty when at least 1 path finds no text, number, {@code true} or {@code false}
+	 * @return the text of each path; empty when at least 1 path finds no text, number, {@code true} or {@code false},
+	 *         and when the texts have more than {@value ResponsePath#MAX_VALUE_CHARACTERS} characters together
 	 * @throws PathTimeLimitException when the time limit ends before the evaluation ends, also when it has ended before
 	 *                                it and a path is to be read, or when the waiting thread is interrupted, which keeps
 	 *                                its interrupt flag set; the exception holds no part of the response
@@ -159,7 +160,8 @@ public final class EvaluationThreads implements AutoCloseable {
 	/**
 	 * Reads the texts of the value paths as {@link #valueTexts(List, ReceivedResponse, long)} does, with the same
 	 * thread and the same wait, and also the text of each optional path that finds a value. An optional path that finds
-	 * no text, number, {@code true} or {@code false} has no text in the result and fails nothing.
+	 * no text, number, {@code true} or {@code false}, or whose text is above the limit of the characters, has no text in
+	 * the result and fails nothing.
 	 *
 	 * @param paths         the value paths that must find a value
 	 * @param optionalPaths the value paths whose text the caller uses when they find one
@@ -167,7 +169,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param deadlineNanos the end of the time limit as a value of {@link System#nanoTime()}, compared by the
 	 *                      difference
 	 * @return the text of each path of the first list and of each optional path that finds a value; empty when at least
-	 *         1 path of the first list finds no value
+	 *         1 path of the first list finds no value, and when the texts of the first list are above the limit
 	 * @throws PathTimeLimitException as {@link #valueTexts(List, ReceivedResponse, long)} does
 	 */
 	public Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,

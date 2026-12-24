@@ -100,8 +100,9 @@ import io.opencelium.execution.path.ResponsePath;
  * The client reads them after the error conditions, only for a {@code 2XX} response with a complete body to which no
  * error condition applies, with the time limit of the request and the memory limit of a path. The text of a path is the
  * first value that it finds that is a text, a number, {@code true} or {@code false}, or the cookies of
- * {@code header.$.cookies}. A path that finds no such value gives {@link RequestOutcome.Reason#NO_VALUE}. No body and no
- * header leaves the client: the texts of the value paths are the only parts of a response that the outcome holds.
+ * {@code header.$.cookies}. A path that finds no such value gives {@link RequestOutcome.Reason#NO_VALUE}, and so do
+ * texts with more than {@value ResponsePath#MAX_VALUE_CHARACTERS} characters together. No body and no header leaves the
+ * client: the texts of the value paths are the only parts of a response that the outcome holds.
  * A caller can also ask for optional paths, for example the path of the lifetime of a step item: the client reads them
  * with the same limits and the same rules for the text, but an optional path that finds no such value gives no reason
  * and no text, and the other texts stay.
@@ -290,7 +291,8 @@ public final class RequestClient implements AutoCloseable {
 	 *                   authentication step
 	 * @return the outcome of {@link #send(PreparedRequest, RequestLimits, List)} with the text of each value path; the
 	 *         reason {@link RequestOutcome.Reason#NO_VALUE} with the status code when a value path finds no text,
-	 *         number, {@code true} or {@code false}; no value for a failed request
+	 *         number, {@code true} or {@code false}, or when the texts are above the limit of the characters; no value
+	 *         for a failed request
 	 * @throws IllegalStateException when the request fails in another way than a failure of the connection; the
 	 *                               message has no part of the request
 	 */

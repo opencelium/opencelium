@@ -64,7 +64,8 @@ public final class KeptSession {
 	 * @param invoker the revision number of the invoker at the start of the test
 	 * @param items   the names of the items whose values the caller can use
 	 * @param now     the time now
-	 * @return the text of each valid kept value among the items, by item name; empty when none is valid
+	 * @return the text of each valid kept value among the items, by item name; empty when none is valid, and when the
+	 *         valid values have more characters together than the values of 1 run of the authentication steps can have
 	 */
 	public Map<String, String> validValues(long invoker, Set<String> items, Instant now) {
 		if (invoker != invokerRevision) {

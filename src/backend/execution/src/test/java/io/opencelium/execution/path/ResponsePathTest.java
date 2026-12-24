@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
@@ -601,6 +603,37 @@ class ResponsePathTest {
 
 		assertEquals(List.of("{a=".repeat(989) + text + "}".repeat(989)),
 				ResponsePath.values(InvokerPath.parse("body.$.concat($.a)"), json(body)));
+	}
+
+	@ParameterizedTest(name = "{0} characters after 10,485,759")
+	@ValueSource(ints = { 1, 2 })
+	void valueTextsGivesTheTextsOnlyWhenTheyHave10485760CharactersOrLessTogether(int length) {
+		InvokerPath first = InvokerPath.parse("header.$.X-First");
+		InvokerPath second = InvokerPath.parse("header.$.X-Second");
+
+		Optional<Map<InvokerPath, String>> texts = ResponsePath.valueTexts(List.of(first, second),
+				withHeaders("x".repeat(10_485_759), "y".repeat(length)), guard());
+
+		assertEquals(length == 1 ? Optional.of(Set.of(first, second)) : Optional.empty(), texts.map(Map::keySet));
+	}
+
+	@Test
+	void valueTextsGivesTheOtherTextsWhenTheTextOfAnOptionalPathIsAboveTheLimit() {
+		InvokerPath first = InvokerPath.parse("header.$.X-First");
+		InvokerPath second = InvokerPath.parse("header.$.X-Second");
+
+		Optional<Map<InvokerPath, String>> texts = ResponsePath.valueTexts(List.of(first), List.of(second),
+				withHeaders("x".repeat(10_485_759), "yy"), guard());
+
+		assertEquals(Optional.of(Set.of(first)), texts.map(Map::keySet));
+	}
+
+	private static ReceivedResponse withHeaders(String first, String second) {
+		return new ReceivedResponse(200, Map.of("X-First", List.of(first), "X-Second", List.of(second)), "");
+	}
+
+	private static EvaluationGuard guard() {
+		return new EvaluationGuard(TimeLimit.none(), EvaluationThreads.memoryOfCurrentThread());
 	}
 
 	/** The path names 1 value many times, and the reader of the path writes it as a text or joins it each time. */
