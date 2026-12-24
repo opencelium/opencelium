@@ -63,6 +63,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * levels of the body, 1,000 digits of a number, the time, and the memory of the evaluation. The limits of the time and
  * of the memory also stop the parse of the body. Without a measure of the memory, the evaluation is above the memory
  * limit.</li>
+ * <li>A path in a value that is only a text finds nothing in it: {@code $} gives the text, a path that names 1 place finds
+ * no place, and a wildcard gives an empty list. The size limit is the one of a body, and the time and the memory have
+ * their limits too.</li>
  * <li>The wait for a free thread does not count as the time. An interrupt of the waiting thread ends the wait with a
  * {@link CancellationException}.</li>
  * </ul>
@@ -519,6 +522,61 @@ class PathValueTest {
 				threads.value(InvokerPath.parse("body.$..id"), json("{\"id\": 4711}"), LIMITS));
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "Router", "", "4711", "null", "{\"id\": 4711}", " a \"b\" \\ \u00fc\n" })
+	void valueInTextGivesTheTextWhenThePathIsTheRoot(String text) {
+		assertEquals(new Found(text), valueInText(text, "$", LIMITS));
+	}
+
+	/** The text is the one of a JSON object, but it is a text. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$.id", "$['id']", "$[0]" })
+	void valueInTextGivesNoPlaceWhenThePathNamesOnePlace(String path) {
+		assertEquals(new NoPlace(), valueInText("{\"id\": 4711}", path, LIMITS));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$[*]", "$.*", "$..id" })
+	void valueInTextGivesAnEmptyListWhenThePathHasAWildcard(String path) {
+		assertEquals(new Found(List.of()), valueInText("{\"id\": 4711}", path, LIMITS));
+	}
+
+	/** Each character of the text has 2 bytes in UTF-8, so the text has 1 MB with half as many characters. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$", "$.id", "$[*]" })
+	void valueInTextGivesTheSizeLimitOnlyWhenTheTextHasMoreBytesThanTheLimit(String path) {
+		PathLimits oneMb = new PathLimits(1, 5, 1000);
+		String text = "ü".repeat(MB / 2);
+
+		assertAll(() -> assertEquals(inAnyText(text, path), valueInText(text, path, oneMb)),
+				() -> assertEquals(new AboveLimit(ExceededLimit.RESPONSE_SIZE), valueInText(text + "x", path, oneMb)));
+	}
+
+	/** Each read of the clock moves it by 1 second, because the walk of a path in a text is short. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$", "$.id", "$[*]" })
+	void valueInTextGivesTheTimeLimitOnlyWhenTheEvaluationNeedsMoreTimeThanTheLimit(String path) {
+		AtomicLong now = new AtomicLong();
+		EvaluationThreads threads = new EvaluationThreads(executor, () -> 0L,
+				() -> now.addAndGet(Duration.ofSeconds(1).toNanos()));
+		InvokerPath inTheText = new InvokerPath(PathSource.BODY, path);
+
+		PathValue above = threads.valueInText("Router", inTheText, new PathLimits(20, 1, 1000));
+		PathValue below = threads.valueInText("Router", inTheText, new PathLimits(20, 60, 1000));
+
+		assertAll(() -> assertEquals(new AboveLimit(ExceededLimit.TIME), above),
+				() -> assertEquals(inAnyText("Router", path), below));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$", "$.id", "$[*]" })
+	void valueInTextGivesTheMemoryLimitWhenTheMemoryOfTheThreadCannotBeMeasured(String path) {
+		EvaluationThreads threads = new EvaluationThreads(executor, () -> -1L);
+
+		assertEquals(new AboveLimit(ExceededLimit.MEMORY),
+				threads.valueInText("Router", new InvokerPath(PathSource.BODY, path), LIMITS));
+	}
+
 	@Test
 	void toStringShowsNoValueWhenThePathFoundAValue() {
 		String credential = "Credential-" + UUID.randomUUID();
@@ -540,6 +598,20 @@ class PathValueTest {
 
 	private static PathValue value(String path, ReceivedResponse response) {
 		return THREADS.value(InvokerPath.parse(path), response, LIMITS);
+	}
+
+	/** @return what each of these paths gives in a text within the limits */
+	private static PathValue inAnyText(String text, String path) {
+		return switch (path) {
+			case "$" -> new Found(text);
+			case "$.id" -> new NoPlace();
+			case "$[*]" -> new Found(List.of());
+			default -> throw new IllegalArgumentException(path);
+		};
+	}
+
+	private static PathValue valueInText(String text, String path, PathLimits limits) {
+		return THREADS.valueInText(text, new InvokerPath(PathSource.BODY, path), limits);
 	}
 
 	private static Object found(String path, ReceivedResponse response) {

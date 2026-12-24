@@ -8,12 +8,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
+import com.fasterxml.jackson.core.util.BufferRecycler;
+import com.fasterxml.jackson.core.util.JsonRecyclerPools;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -62,8 +65,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * between 2 questions. The rules of a kept value apply too: only a node with the reference gets the value, only until its
  * reads end, and the variable is the one of the start.</li>
  * <li>A plaintext above the limit of a body gives an error that names the limit. An operation that fails is an error of
- * the engine, and it shows nothing of the failure, because the text of a failure can hold the plaintext. The cancel of
- * the node that asks is no such error.</li>
+ * the engine, and it shows only the class of the failure, because the text of a failure can hold the plaintext. The
+ * cancel of the node that asks is no such error.</li>
  * <li>A part of a request that got a secret gives the error {@code secret-in-request} to each reference to it, also for a
  * place without the secret and for a place that the part does not have. The error is no missing value: a {@code ?} does
  * not hide it, and {@code [*]} gives it when 1 round got a secret.</li>
@@ -210,6 +213,49 @@ class ExecutionDataSecretTest {
 				() -> assertEquals(Set.of("50", "1"), run.data().keptValues()));
 	}
 
+	/**
+	 * The JSON library keeps its buffers for each thread and does not clear them. A thread of the evaluations lives as long
+	 * as the application, so a plaintext that goes through such a buffer would stay in the memory after the answer. The
+	 * variable that is not secret goes through them first. So the test shows that it reads the correct buffers, and it does
+	 * not overwrite a plaintext in them.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#global.token}", "{#global.token.$[*]}", "{#global.token.$.id}" })
+	void answerLeavesNoPlaintextInTheBuffersOfTheThreadsWhenTheNodeReadsTheSecret(String reference) throws Exception {
+		String notSecret = "Public-" + UUID.randomUUID();
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try (EvaluationThreads threads = new EvaluationThreads(executor, () -> 0L)) {
+			RunFixture run = RunStartFixture.aStart("{#global.name}", reference)
+				.withGlobalVariable("name", notSecret)
+				.withSecretGlobalVariable("token", () -> plaintext)
+				.run(threads);
+			run.ask("{#global.name}");
+
+			run.ask(reference);
+
+			String ofTheEvaluation = executor.submit(ExecutionDataSecretTest::jsonBuffersOfThisThread).get();
+			String ofTheNode = jsonBuffersOfThisThread();
+			assertAll(() -> assertTrue(ofTheEvaluation.contains(notSecret), "the other text on the evaluation thread"),
+					() -> assertTrue(ofTheNode.contains(notSecret), "the other text on the thread of the node"),
+					() -> assertFalse(ofTheEvaluation.contains(plaintext), "the plaintext on the evaluation thread"),
+					() -> assertFalse(ofTheNode.contains(plaintext), "the plaintext on the thread of the node"));
+		}
+	}
+
+	/** @return the content of each text buffer that the JSON library keeps for the next use on this thread */
+	private static String jsonBuffersOfThisThread() {
+		BufferRecycler buffers = JsonRecyclerPools.defaultPool().acquireAndLinkPooled();
+		StringBuilder content = new StringBuilder();
+		for (int kind : List.of(BufferRecycler.CHAR_TOKEN_BUFFER, BufferRecycler.CHAR_CONCAT_BUFFER,
+				BufferRecycler.CHAR_TEXT_BUFFER, BufferRecycler.CHAR_NAME_COPY_BUFFER)) {
+			char[] buffer = buffers.allocCharBuffer(kind);
+			content.append(buffer).append('\n');
+			buffers.releaseCharBuffer(kind, buffer);
+		}
+		buffers.releaseToPool();
+		return content.toString();
+	}
+
 	@Test
 	void answerThrowsIllegalStateExceptionWhenTheReadsOfTheNodeHaveEnded() {
 		AtomicInteger calls = new AtomicInteger();
@@ -259,6 +305,43 @@ class ExecutionDataSecretTest {
 
 	private static Arguments failure(String description, Function<String, RuntimeException> failureWith) {
 		return arguments(description, failureWith);
+	}
+
+	/** A value {@code null} would be a wrong answer, because the plaintext of a secret is always a text. */
+	@Test
+	void answerThrowsIllegalStateExceptionWhenTheOperationGivesNoText() {
+		RunFixture run = runWithToken(() -> null, TOKEN);
+
+		IllegalStateException failure = assertThrowsExactly(IllegalStateException.class, () -> run.ask(TOKEN));
+
+		assertNull(failure.getCause(), "the cause");
+	}
+
+	/** So an operator can tell a secret that the engine cannot decrypt from an operation that gives nothing. */
+	@Test
+	void answerNamesTheClassOfTheFailureOnlyWhenTheOperationFails() {
+		RunFixture failed = runWithToken(() -> {
+			throw new IllegalArgumentException(plaintext);
+		}, TOKEN);
+		RunFixture withoutText = runWithToken(() -> null, TOKEN);
+
+		String ofTheFailure = assertThrowsExactly(IllegalStateException.class, () -> failed.ask(TOKEN)).getMessage();
+		String ofNoText = assertThrowsExactly(IllegalStateException.class, () -> withoutText.ask(TOKEN)).getMessage();
+
+		assertAll(() -> assertTrue(ofTheFailure.contains(IllegalArgumentException.class.getName()), ofTheFailure),
+				() -> assertFalse(ofNoText.contains("Exception"), ofNoText));
+	}
+
+	/** Without this error, 1 of the 2 maps would decide if the value has the secret mark. */
+	@Test
+	void startThrowsIllegalArgumentExceptionWhenAGlobalVariableIsSecretAndNotSecret() {
+		RunStartFixture start = RunStartFixture.aStart(TOKEN)
+			.withGlobalVariable("token", plaintext)
+			.withSecretGlobalVariable("token", () -> plaintext);
+
+		IllegalArgumentException failure = assertThrowsExactly(IllegalArgumentException.class, start::build);
+
+		assertFalse(stackTraceOf(failure).contains(plaintext), "the plaintext in the exception");
 	}
 
 	/**
@@ -426,6 +509,7 @@ class ExecutionDataSecretTest {
 		RunStartFixture fixture = RunStartFixture.aStart(TOKEN)
 			.withSecretGlobalVariable("token", new Decrypted(plaintext));
 		RunStart start = fixture.build();
+		KeptResult kept = new KeptResult.SecretVariable(new Decrypted(plaintext));
 		RunFixture run = fixture.run(THREADS);
 
 		ValueAnswer answer = run.ask(TOKEN);
@@ -433,6 +517,7 @@ class ExecutionDataSecretTest {
 		assertAll(() -> assertEquals(new Value(plaintext, true), answer),
 				() -> assertFalse(answer.toString().contains(plaintext), "the plaintext in the text of the answer"),
 				() -> assertFalse(start.toString().contains(plaintext), "the plaintext in the text of the start"),
+				() -> assertFalse(kept.toString().contains(plaintext), "the plaintext in the text of the kept result"),
 				() -> assertFalse(run.data().toString().contains(plaintext), "the plaintext in the text of the run"));
 	}
 

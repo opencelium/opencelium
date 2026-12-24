@@ -2,8 +2,11 @@ package io.opencelium.execution.data;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import io.opencelium.execution.data.KeptResult.None;
+import io.opencelium.execution.data.KeptResult.SecretPart;
+import io.opencelium.execution.data.KeptResult.SecretVariable;
 import io.opencelium.execution.data.KeptResult.Single;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
@@ -30,6 +33,9 @@ import io.opencelium.execution.reference.WorkflowReference.StartData;
  * Only the node that asks knows the number of a round. So for a path with such a number in a bracket, the run keeps the
  * full part, and the answer evaluates the path in it. The headers have no array, so a path to them finds the same with
  * each number, and the run evaluates it here.
+ * <p>
+ * A run keeps no value of a secret global variable. It keeps the operation that gives the plaintext, and the answer
+ * evaluates the path in the plaintext. For a part of a request that got such a value, it keeps only that fact.
  */
 final class ResultReader {
 
@@ -41,6 +47,8 @@ final class ResultReader {
 	private static final KeptResult NO_PART = new None(MissingReason.NO_PART);
 
 	private static final KeptResult NO_VARIABLE = new None(MissingReason.NO_VARIABLE);
+
+	private static final KeptResult SECRET_PART = new SecretPart();
 
 	private final EvaluationThreads evaluations;
 
@@ -74,23 +82,49 @@ final class ResultReader {
 		return webhook.map(request -> partOf(request, data.part(), data.path())).orElse(NO_PART);
 	}
 
-	/** @param globalVariables the value of each global variable of the run, by its name; a value can be {@code null} */
-	KeptResult read(GlobalParam param, Map<String, ?> globalVariables) {
+	/**
+	 * Reads a global variable. For a secret one, it calls and evaluates nothing yet: the result is the operation, for
+	 * {@link #valueInPlaintext}.
+	 *
+	 * @param globalVariables the value of each global variable that is not secret, by its name; a value can be
+	 *                        {@code null}
+	 * @param secretVariables the operation that gives the plaintext of each secret global variable, by its name
+	 */
+	KeptResult read(GlobalParam param, Map<String, ?> globalVariables, Map<String, Supplier<String>> secretVariables) {
+		if (secretVariables.containsKey(param.name())) {
+			return new SecretVariable(secretVariables.get(param.name()));
+		}
 		return globalVariables.containsKey(param.name())
 				? new Single(valueInJson(globalVariables.get(param.name()), PathSource.BODY, param.path())) : NO_VARIABLE;
 	}
 
 	/**
-	 * @return the path that gives the value in the kept text, when the run keeps the full data for the reference; empty
-	 *         when the kept text is the value
+	 * Gives the value of a secret global variable for 1 answer. It has the limits of a global variable that is not secret.
+	 *
+	 * @param plaintext the operation of the engine
+	 * @param jsonPath  the full path of the reference, with the number of the round in each bracket
+	 * @return the value, or the reason why the path gives none; never a {@link JsonText}
+	 * @throws IllegalStateException when the operation fails or gives no text, which is an error of the engine
 	 */
-	static Optional<ReferencePath> pathInTheText(WorkflowReference reference) {
+	PathValue valueInPlaintext(Supplier<String> plaintext, String jsonPath) {
+		String text = textOf(plaintext);
+		return pathOf(PathSource.BODY, jsonPath).map(path -> evaluations.valueInText(text, path, limits))
+			.orElseGet(PathValue.NoPlace::new);
+	}
+
+	/**
+	 * @param kept what the run has for the reference
+	 * @return the path that gives the value in the kept text, when the run keeps the full data for the reference, or in
+	 *         the plaintext of a secret global variable; empty when the kept text is the value
+	 */
+	static Optional<ReferencePath> pathInTheText(WorkflowReference reference, KeptResult kept) {
 		return switch (reference) {
 			case NodeData data when data.part() == NodePart.REQUEST_HEADER
 					|| data.part() == NodePart.RESPONSE_HEADER -> Optional.empty();
 			case NodeData data -> Optional.of(data.path()).filter(ResultReader::needsTheFullPart);
 			case StartData data when data.part() == StartPart.HEADER -> Optional.empty();
 			case StartData data -> Optional.of(data.path()).filter(ResultReader::needsTheFullPart);
+			case GlobalParam param when kept instanceof SecretVariable -> Optional.of(param.path());
 			case GlobalParam param -> Optional.of(param.path()).filter(ResultReader::needsTheFullPart);
 			case RoundElement element -> Optional.of(element.path());
 			case RoundNumber _ -> Optional.empty();
@@ -120,7 +154,7 @@ final class ResultReader {
 		return switch (part) {
 			case RequestPart.None _ -> NO_PART;
 			case RequestPart.Content(Object value) -> new Single(valueInJson(value, source, path));
-			case RequestPart.Secret _ -> throw new UnsupportedOperationException("The read of a part with a secret.");
+			case RequestPart.Secret _ -> SECRET_PART;
 		};
 	}
 
@@ -130,6 +164,22 @@ final class ResultReader {
 			case HEADER -> headerOf(ReceivedResponse.withoutStatusCode(webhook.headers(), webhook.body()), path);
 			case BODY -> bodyOf(ReceivedResponse.withoutStatusCode(webhook.headers(), webhook.body()), path);
 		};
+	}
+
+	private static String textOf(Supplier<String> plaintext) {
+		String text;
+		try {
+			text = plaintext.get();
+		}
+		catch (RuntimeException failure) {
+			// No message and no cause: the text of the exception can hold the plaintext.
+			throw new IllegalStateException("The operation for the plaintext of a secret global variable failed with an"
+					+ " exception of the class " + failure.getClass().getName() + ".");
+		}
+		if (text == null) {
+			throw new IllegalStateException("The operation for the plaintext of a secret global variable gave no text.");
+		}
+		return text;
 	}
 
 	private static KeptResult statusOf(ReceivedResponse response) {

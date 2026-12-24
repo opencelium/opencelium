@@ -9,9 +9,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import io.opencelium.execution.data.KeptResult.EachRound;
 import io.opencelium.execution.data.KeptResult.None;
+import io.opencelium.execution.data.KeptResult.SecretPart;
+import io.opencelium.execution.data.KeptResult.SecretVariable;
 import io.opencelium.execution.data.KeptResult.Single;
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.ocel.RunValues;
@@ -39,8 +42,14 @@ import io.opencelium.execution.reference.WorkflowReference;
  * When a node ends, the run evaluates each reference of a later node to its request or to its response. It keeps only the
  * values that it finds, as JSON texts, and nothing else of the 2. Only a path with the number of a round in a bracket
  * needs the full part, for example the full body: the run evaluates it when a node asks. In the same way, the run
- * evaluates each reference to the start data and to a global variable 1 time, at its start. So a later change of these
- * data changes no answer, and a question does not read a large body of the start data again.
+ * evaluates each reference to the start data and to a global variable that is not secret 1 time, at its start. So a later
+ * change of these data changes no answer, and a question does not read a large body of the start data again.
+ * <p>
+ * The run keeps no plaintext of a secret global variable. It has the operation of the engine that gives the plaintext. For
+ * each question, it calls the operation and evaluates the path of the reference in the plaintext, and it makes no JSON
+ * text of it. Each value from it has the secret mark. An operation that fails or gives no text is an error of the engine.
+ * The run also keeps nothing of a part of a request that got such a value: each reference to that part gives an error,
+ * also to a place in it without the secret.
  * <p>
  * A value stays until the reads of its last reader end, and it does not change in that time. A reference without a value,
  * or above a limit, has no effect until a node asks for it. A second end of a node, a question after the end of the node
@@ -79,8 +88,9 @@ public final class ExecutionData {
 	private final KeptValues values;
 
 	/**
-	 * Starts a run, and evaluates each reference to the start data and to a global variable. A value above a limit has no
-	 * effect until a node asks for it. The run holds no object of the caller after that.
+	 * Starts a run, and evaluates each reference to the start data and to a global variable that is not secret. A value
+	 * above a limit has no effect until a node asks for it. After that, the run holds no object of the caller except the
+	 * operations of the secret global variables that a node reads.
 	 *
 	 * @param evaluations evaluates the path of each reference
 	 * @param start       all data of the run from its start
@@ -105,7 +115,8 @@ public final class ExecutionData {
 		Map<DataKey, KeptResult> found = new HashMap<>();
 		plan.startData().forEach(data -> found.put(DataKey.of(data), results.read(data, start.webhook())));
 		plan.globalVariables()
-			.forEach(param -> found.put(DataKey.of(param), results.read(param, start.globalVariables())));
+			.forEach(param -> found.put(DataKey.of(param),
+					results.read(param, start.globalVariables(), start.secretVariables())));
 		return found;
 	}
 
@@ -118,7 +129,8 @@ public final class ExecutionData {
 	 * @param rounds the number of the current round of each LOOP around this LOOP, from the outer LOOP to the inner LOOP;
 	 *               empty when no LOOP is around it. The first round of a LOOP is 0.
 	 * @param items  the element of each round, which is a JSON value as {@link Value} describes it; empty for a LOOP with
-	 *               0 rounds
+	 *               0 rounds. A value with the secret mark is not permitted as the list: the run keeps each element as a
+	 *               text, so the caller refuses such a list before this call.
 	 * @throws IllegalStateException                      when the reads of the LOOP node have ended in these rounds: the
 	 *                                                    engine wrote the start 2 times. The first list stays.
 	 * @throws java.util.concurrent.CancellationException when the thread is interrupted while the run writes the text of
@@ -245,7 +257,7 @@ public final class ExecutionData {
 	 *         number of a round, the text is the full part, for example the full body. The items of the connectors are not
 	 *         in the set. The set is the content of the store without a look at the readers, so a value that no node can
 	 *         read again is in it until the run deletes the value. 2 equal values, for example of 2 rounds, are 1 text. A
-	 *         missing value, an error and the number of the rounds have no text.
+	 *         missing value, an error, the number of the rounds and a secret global variable have no text.
 	 */
 	Set<String> keptValues() {
 		return values.texts();
@@ -253,8 +265,10 @@ public final class ExecutionData {
 
 	private ValueAnswer answerOf(String reader, List<Integer> rounds, ValueQuestion question) {
 		return switch (question) {
-			case ReferenceValue(WorkflowReference reference) ->
-				answerOf(values.read(reader, rounds, reference), pathInTheTexts(reference, reader, rounds));
+			case ReferenceValue(WorkflowReference reference) -> {
+				KeptResult kept = values.read(reader, rounds, reference);
+				yield answerOf(kept, pathInTheTexts(reference, kept, reader, rounds));
+			}
 			case ItemValue(String item) -> {
 				values.checkOpen(reader, rounds);
 				String text = publicValues.getOrDefault(reader, Map.of()).get(item);
@@ -263,9 +277,9 @@ public final class ExecutionData {
 		};
 	}
 
-	/** @return the JSONPath that gives the value of the reference in each kept text */
-	private String pathInTheTexts(WorkflowReference reference, String reader, List<Integer> rounds) {
-		return ResultReader.pathInTheText(reference)
+	/** @return the JSONPath that gives the value of the reference in each kept text, or in the plaintext of a secret */
+	private String pathInTheTexts(WorkflowReference reference, KeptResult kept, String reader, List<Integer> rounds) {
+		return ResultReader.pathInTheText(reference, kept)
 			.map(path -> path.inRound(loop -> plan.roundOf(loop, reader, rounds)))
 			.orElse(ResultReader.FULL_VALUE);
 	}
@@ -277,25 +291,36 @@ public final class ExecutionData {
 		List<PathValue> found = ResultReader.pathOf(PathSource.BODY, jsonPath)
 			.map(path -> evaluations.values(path, texts, limits))
 			.orElseGet(() -> Collections.nCopies(texts.size(), new PathValue.NoPlace()));
-		return answerOf(kept, found.iterator());
+		return answerOf(kept, found.iterator(), jsonPath);
 	}
 
 	private static void addTexts(KeptResult kept, List<JsonText> texts) {
 		switch (kept) {
 			case Single(JsonText text) -> texts.add(text);
-			case Single _, None _ -> {
+			case Single _, None _, SecretVariable _, SecretPart _ -> {
 			}
 			case EachRound(List<KeptResult> rounds) -> rounds.forEach(round -> addTexts(round, texts));
 		}
 	}
 
-	/** @param found the result of the path in each text of {@link #addTexts}, in the same order */
-	private static ValueAnswer answerOf(KeptResult kept, Iterator<PathValue> found) {
+	/**
+	 * @param found    the result of the path in each text of {@link #addTexts}, in the same order
+	 * @param jsonPath the path, for the plaintext of a secret global variable, which the run gets only here
+	 */
+	private ValueAnswer answerOf(KeptResult kept, Iterator<PathValue> found, String jsonPath) {
 		return switch (kept) {
 			case Single(PathValue result) -> answerOf(result, found);
 			case None(MissingReason reason) -> new Missing(reason);
-			case EachRound(List<KeptResult> rounds) -> listOf(rounds, found);
+			case SecretVariable(Supplier<String> plaintext) ->
+				withSecretMark(answerOf(results.valueInPlaintext(plaintext, jsonPath), found));
+			case SecretPart _ -> new ValueAnswer.SecretInRequest();
+			case EachRound(List<KeptResult> rounds) -> listOf(rounds, found, jsonPath);
 		};
+	}
+
+	/** A missing value and an error hold no value, so they have no mark. */
+	private static ValueAnswer withSecretMark(ValueAnswer answer) {
+		return answer instanceof Value(Object value, _) ? new Value(value, true) : answer;
 	}
 
 	private static ValueAnswer answerOf(PathValue result, Iterator<PathValue> found) {
@@ -308,11 +333,14 @@ public final class ExecutionData {
 		};
 	}
 
-	/** A missing value of a round is {@code null} in the list. An error is no missing value, so it is the answer. */
-	private static ValueAnswer listOf(List<KeptResult> rounds, Iterator<PathValue> found) {
+	/**
+	 * A missing value of a round is {@code null} in the list. An error is no missing value, so it is the answer. No round
+	 * has a secret global variable, because these variables are outside each LOOP. So the list has no secret mark.
+	 */
+	private ValueAnswer listOf(List<KeptResult> rounds, Iterator<PathValue> found, String jsonPath) {
 		List<Object> list = new ArrayList<>(rounds.size());
 		for (KeptResult round : rounds) {
-			ValueAnswer answer = answerOf(round, found);
+			ValueAnswer answer = answerOf(round, found, jsonPath);
 			switch (answer) {
 				case Value(Object value, _) -> list.add(value);
 				case Missing _ -> list.add(null);
