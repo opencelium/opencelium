@@ -72,7 +72,7 @@ A **save** is a make or a change. The make and `PUT` have this body:
 ```
 
 - `name` and `description` follow the rules of the connectors spec.
-- `nodes` holds 1 node or more, by alias. An **alias** is an ID of the invoker-format spec, but not `global` or `webhook`.
+- `nodes` holds 1 node or more, by alias. An **alias** is an ID of the invoker-format spec, but not `global`, `webhook` or `run`.
 - `order` holds each alias 1 time, in 20 levels or less.
 - `layout` is optional and holds drawing data by alias. Core removes the entries of unknown aliases.
 
