@@ -237,13 +237,17 @@ Why the backend is shaped this way — modules, deployment shapes, recorded desi
 - A repository is in the package of its feature (decision 16).
 - A REST endpoint has a path under `/api`. Its error response has the problem-details form of RFC 9457 with the field `code`. The code of the endpoint describes it for the OpenAPI document and names the error codes of each status code; `ApiDocsTest` fails `./gradlew build` when a description is missing ([architecture.md, decisions 19 and 43](docs/architecture.md#7-architecture-decisions), design guide rule 13).
 - Both deployment shapes must keep working: monolith (`oc-app.jar`, in-process `local` transport) and distributed (`oc-app.jar` + `oc-worker.jar`, broker transport via the SPI).
-- The 6 build rules of [architecture.md section 6.9](docs/architecture.md#69-build-checks) are ArchUnit tests. The `BuildRulesTest` class of each module fails `./gradlew build` when a class breaks a rule, and the report names the rule and the class. Never weaken or skip a rule test to make a build green. Rules 1 and 2 apply to each module, all 6 to `core`:
+- The build rules of [architecture.md section 6.9](docs/architecture.md#69-build-checks) are ArchUnit tests. The `BuildRulesTest` class of each module fails `./gradlew build` when a class breaks a rule, and the report names the rule and the class. Never weaken or skip a rule test to make a build green. Section 6.9 names the modules of each rule:
   - no `@Value`
   - cryptography with key material only in `core.secrets`; a password hash and a random value that is not a key are outside the rule
   - no plaintext secret-named fields on `@Document` classes; a secret reference and a name that ends with `Hash` or `Id` pass
   - only the settings service reads and writes the `settings` collection and the `tenant_settings` collection
   - a class reads and writes a tenant document only through the tenant-document access of `core.tenant`. Section 6.9 names the building blocks outside the rule and the 3 exceptions, which are operations of the start.
   - an endpoint method takes each request header by its name, never all headers or the full request (`HttpEntity`), and never the header `Authorization` or `Cookie`
+  - only `core.authz` examines a role; an endpoint names one of its permission rules, for example `@MemberOnly`
+  - only the request client of `execution.request` makes an HTTP client; the OIDC client of `core.auth.oidc` is outside the rule
+  - in `execution`, only `execution.path` uses the library Jayway JsonPath
+  - in `execution`, a static field holds each regular expression of the JDK; for the text of a user, use RE2/J or `indexOf`
 - The feature packages of `core` have boundaries (decision 36). The `package-info.java` of a feature lists each other feature that it can use. To use another feature, add it to the list. To open a type of a sub-package to other features, give it a name with `@NamedInterface`. A feature that uses a named type adds `<feature>::<name>` to its list. `FeatureBoundariesTest` fails `./gradlew build` in these cases:
   - a feature package has no list, or it is open
   - a feature uses a feature that its list does not name
