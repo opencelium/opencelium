@@ -9,7 +9,8 @@ import java.time.Duration;
  *
  * @param maxResponseSizeMb the largest body with a JSON media type that a path reads, in MB of its text in UTF-8. A body
  *                          with another media type has no limit of its size, because no path reads it: it is a text.
- *                          The JSON text of such a body that a run keeps has the 2 other limits.
+ *                          The JSON text of such a body that a run keeps has the 2 other limits. A JSON value that is
+ *                          no response, for example the body of a request, has this limit for its compact JSON text.
  * @param maxPathSeconds    the longest time of the evaluations of 1 answer or of 1 kept value, in seconds. The parse of
  *                          the body counts, and the wait for a free thread does not. An answer with a value for each
  *                          round of a LOOP is 1 answer.

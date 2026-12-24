@@ -1,5 +1,6 @@
 package io.opencelium.execution.data;
 
+import java.math.BigInteger;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,8 +50,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * looks like a reference stays that text too.</li>
  * <li>Without a value, the answer has 1 reason: the request does not have the part, or the path finds no place, also in a
  * body that is a text. A node without a response still has its request.</li>
- * <li>A body above the size or the levels that a path can read gives an error, but only to the node that reads the body.
- * The end of the node gives no error, and the other parts keep their values.</li>
+ * <li>A part above the size, the levels or the digits that a path can read gives an error, but only to the node that
+ * reads the part. The end of the node gives no error, and the other parts keep their values.</li>
  * <li>In a LOOP, each round has its own request, with the same round selectors and the same index in a path as for a
  * response.</li>
  * <li>A request does not change after its node ends, and no text form and no error shows a value.</li>
@@ -216,6 +217,19 @@ class ExecutionDataRequestTest {
 				() -> assertValue("\"new\"", run.ask(state)));
 	}
 
+	@Test
+	void answerNamesTheLimitOnlyForTheQueryWhenTheQueryOfTheRequestIsAboveIt() {
+		String query = "{#createCI_1.rq.query.$.state}";
+		NodeRequest request = new NodeRequest(new RequestPart.None(),
+				new RequestPart.Content(Map.of("state", "new", "text", "x".repeat(MB + 1))), new RequestPart.None(),
+				new RequestPart.Content(Map.of("id", 4711)));
+		RunFixture run = RunFixture.start(THREADS, ONE_MB, query, ID).nodeEnds("createCI_1", request,
+				ResponseFixture.withoutBody());
+
+		assertAll(() -> assertEquals(new AboveLimit(ExceededLimit.RESPONSE_SIZE), run.ask(query)),
+				() -> assertValue("4711", run.ask(ID)));
+	}
+
 	/** Each text alone has more than 1 MB in UTF-8, and the last one has 2 bytes for each character. */
 	static Stream<Arguments> bodiesAboveALimit() {
 		String fullBody = "{#createCI_1.rq.body.$}";
@@ -226,7 +240,9 @@ class ExecutionDataRequestTest {
 				arguments(ExceededLimit.LEVELS, fullBody, "1,001 levels", deep),
 				arguments(ExceededLimit.RESPONSE_SIZE, ID, "more than 1 MB", large),
 				arguments(ExceededLimit.RESPONSE_SIZE, fullBody, "more than 1 MB", large),
-				arguments(ExceededLimit.RESPONSE_SIZE, ID, "2 bytes for each character", largeInUtf8));
+				arguments(ExceededLimit.RESPONSE_SIZE, ID, "2 bytes for each character", largeInUtf8),
+				arguments(ExceededLimit.DIGITS, ID, "a number with 1,001 digits",
+						Map.of("id", 4711, "number", new BigInteger("1".repeat(1001)))));
 	}
 
 	@Test

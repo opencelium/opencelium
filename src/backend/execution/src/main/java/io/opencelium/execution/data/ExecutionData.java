@@ -10,7 +10,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.data.KeptResult.EachRound;
 import io.opencelium.execution.data.KeptResult.None;
 import io.opencelium.execution.data.KeptResult.Single;
@@ -24,84 +23,90 @@ import io.opencelium.execution.ocel.ValueQuestion.ItemValue;
 import io.opencelium.execution.ocel.ValueQuestion.ReferenceValue;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ExceededLimit;
-import io.opencelium.execution.path.InvokerPath;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.path.PathSource;
 import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.path.PathValue.JsonText;
 import io.opencelium.execution.path.ReceivedResponse;
-import io.opencelium.execution.reference.NodePart;
 import io.opencelium.execution.reference.WorkflowReference;
-import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
-import io.opencelium.execution.reference.WorkflowReference.NodeData;
-import io.opencelium.execution.reference.WorkflowReference.RoundElement;
-import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
-import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
- * Keeps the values that the nodes of 1 run read from the results of other nodes and from the lists of the LOOPs, and
- * gives a node the value of each of its references. The engine makes it at the start of a run with the order of the
- * workflow and the references of each node, and it writes the end of each node, of each round and of each LOOP 1 time.
- * The values can be credentials, so no text form, no reason and no error message shows one.
+ * Keeps the values that the nodes of 1 run read, and gives a node the value of each of its references and of each item of
+ * its connector. The values are from the requests and the responses of other nodes, from the lists of the LOOPs, and from
+ * the start of the run. The engine makes it with the data of the start, and it writes the end of each node, of each round
+ * and of each LOOP 1 time. The values can be credentials, so no text form, no reason and no error message shows one.
  * <p>
- * When a node ends, the run evaluates each reference of a later node to its response. It keeps only the values that it
- * finds, as JSON texts, and nothing else of the response. Only a path with the number of a round in a bracket needs the
- * full body: the run evaluates it when a node asks. A value stays until the reads of its last reader end, and it does not
- * change in that time. A reference without a value, or above a limit, has no effect until a node asks for it. A second
- * end of a node, a question after the end of the node that asks, and a question with a reference that the start did not
- * name are errors of the engine: the value can be deleted, so a missing value would be a wrong answer.
+ * When a node ends, the run evaluates each reference of a later node to its request or to its response. It keeps only the
+ * values that it finds, as JSON texts, and nothing else of the 2. Only a path with the number of a round in a bracket
+ * needs the full part, for example the full body: the run evaluates it when a node asks. In the same way, the run
+ * evaluates each reference to the start data and to a global variable 1 time, at its start. So a later change of these
+ * data changes no answer, and a question does not read a large body of the start data again.
+ * <p>
+ * A value stays until the reads of its last reader end, and it does not change in that time. A reference without a value,
+ * or above a limit, has no effect until a node asks for it. A second end of a node, a question after the end of the node
+ * that asks, and a question with a reference that the start did not name are errors of the engine: the value can be
+ * deleted, so a missing value would be a wrong answer.
  * <p>
  * A node in a LOOP reads the element of its own round, and the results that other nodes have in that round. For a node
  * after the LOOP, the run keeps the result of each round that the reference can select. A value from outside the LOOP
  * stays until the LOOP ends, because each round can read it.
+ * <p>
+ * An item is the text of a public item of the connector of the node that asks. The run knows only the items from its
+ * start, so each other item is a missing value. A text of the run that looks like a placeholder or like a reference is
+ * only data, and it stays that text.
  * <p>
  * In each operation, the rounds of a node are the numbers of the current round of each LOOP around it, from the outer
  * LOOP to the inner LOOP. They are empty when no LOOP is around it, and the first round of a LOOP is 0. A wrong number of
  * rounds, or a node that the order does not name, gives an {@link IllegalArgumentException}. A round that has ended or
  * that the LOOP does not have gives an {@link IllegalStateException}.
  * <p>
- * It knows no other data of the run: the request of a node, the start data, a global variable and an item of a connector
- * are missing values.
- * <p>
  * The nodes of parallel branches and of parallel rounds end and ask at the same time on different threads, and the class
  * is safe for that. An evaluation can be long, and no other node of the run waits for its end.
  */
 public final class ExecutionData {
 
-	/** The path that gives the full value. */
-	private static final String FULL_VALUE = "$";
-
 	private final EvaluationThreads evaluations;
 
 	private final PathLimits limits;
 
+	/** The text of each public item, by the alias of the node with the connector and then by the name of the item. */
+	private final Map<String, Map<String, String>> publicValues = new HashMap<>();
+
 	private final ReadPlan plan;
+
+	private final ResultReader results;
 
 	private final KeptValues values;
 
 	/**
-	 * @param evaluations evaluates the path of each reference
-	 * @param limits      the limits of an evaluation for this run, from the start of the run
-	 * @param order       the order of the workflow, which gives the LOOPs around each node
-	 * @param references  the references of each node, also in its expressions, by the alias of the node; a node that is
-	 *                    not in the map has no reference. The check of the workflow examined that each reader can read its
-	 *                    data.
-	 */
-	public ExecutionData(EvaluationThreads evaluations, PathLimits limits, List<OrderEntry> order,
-			Map<String, List<WorkflowReference>> references) {
-		this.evaluations = Objects.requireNonNull(evaluations, "evaluations");
-		this.limits = Objects.requireNonNull(limits, "limits");
-		this.plan = new ReadPlan(Objects.requireNonNull(order, "order"),
-				Objects.requireNonNull(references, "references"));
-		this.values = new KeptValues(plan);
-	}
-
-	/**
+	 * Starts a run, and evaluates each reference to the start data and to a global variable. A value above a limit has no
+	 * effect until a node asks for it. The run holds no object of the caller after that.
+	 *
 	 * @param evaluations evaluates the path of each reference
 	 * @param start       all data of the run from its start
+	 * @throws IllegalArgumentException                   when the order of the workflow does not name a node of the
+	 *                                                    references
+	 * @throws java.util.concurrent.CancellationException when the thread is interrupted while the run evaluates a path,
+	 *                                                    because the run is cancelled. The thread keeps its interrupt
+	 *                                                    flag, and the exception shows no value.
 	 */
 	public ExecutionData(EvaluationThreads evaluations, RunStart start) {
-		throw new UnsupportedOperationException("The start data, the global variables and the items of a run");
+		this.evaluations = Objects.requireNonNull(evaluations, "evaluations");
+		this.limits = start.limits();
+		// An OpenCelium user can choose names with 1 hash code, and a map of Map.copyOf finds such a name in a long time.
+		start.publicValues().forEach((alias, texts) -> publicValues.put(alias, new HashMap<>(texts)));
+		this.plan = new ReadPlan(start.order(), start.references());
+		this.results = new ResultReader(evaluations, limits);
+		this.values = new KeptValues(plan);
+		values.keepFromStart(resultsOf(start));
+	}
+
+	private Map<DataKey, KeptResult> resultsOf(RunStart start) {
+		Map<DataKey, KeptResult> found = new HashMap<>();
+		plan.startData().forEach(data -> found.put(DataKey.of(data), results.read(data, start.webhook())));
+		plan.globalVariables()
+			.forEach(param -> found.put(DataKey.of(param), results.read(param, start.globalVariables())));
+		return found;
 	}
 
 	/**
@@ -154,30 +159,6 @@ public final class ExecutionData {
 	}
 
 	/**
-	 * Ends the reads of a node that got a response in its current rounds, and keeps the values of the response that other
-	 * nodes can still read.
-	 *
-	 * @param alias    the alias of the node
-	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner
-	 *                 LOOP; empty when no LOOP is around it
-	 * @param response the response that the node got
-	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
-	 *                                                    ended. The first result stays.
-	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
-	 *                                                    evaluates a path, because the node is cancelled. The thread
-	 *                                                    keeps its interrupt flag, the exception shows no value, and the
-	 *                                                    run keeps nothing of the response. The reads of the node have
-	 *                                                    ended.
-	 */
-	public void nodeEnded(String alias, List<Integer> rounds, ReceivedResponse response) {
-		Objects.requireNonNull(response, "response");
-		values.endReads(alias, rounds);
-		Map<DataKey, KeptResult> results = new HashMap<>();
-		values.readsOf(alias, rounds).forEach(read -> results.put(read.key(), resultOf(read.reference(), response)));
-		values.keep(alias, rounds, results);
-	}
-
-	/**
 	 * Ends the reads of a node that got a response in its current rounds, and keeps the values of its request and of the
 	 * response that other nodes can still read.
 	 *
@@ -195,21 +176,8 @@ public final class ExecutionData {
 	 *                                                    of the node have ended.
 	 */
 	public void nodeEnded(String alias, List<Integer> rounds, NodeRequest request, ReceivedResponse response) {
-		throw new UnsupportedOperationException("The values of the request of a node");
-	}
-
-	/**
-	 * Ends the reads of a node that sent its request in its current rounds and got no response, for example at a time
-	 * limit.
-	 *
-	 * @param alias  the alias of the node
-	 * @param rounds the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
-	 *               empty when no LOOP is around it
-	 * @throws IllegalStateException when the node has ended in these rounds, or when the round has ended. The first
-	 *                               result stays.
-	 */
-	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds) {
-		values.endReads(alias, rounds);
+		Objects.requireNonNull(response, "response");
+		endNode(alias, rounds, request, Optional.of(response));
 	}
 
 	/**
@@ -229,7 +197,17 @@ public final class ExecutionData {
 	 *                                                    ended.
 	 */
 	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds, NodeRequest request) {
-		throw new UnsupportedOperationException("The values of the request of a node");
+		endNode(alias, rounds, request, Optional.empty());
+	}
+
+	private void endNode(String alias, List<Integer> rounds, NodeRequest request,
+			Optional<ReceivedResponse> response) {
+		Objects.requireNonNull(request, "request");
+		values.endReads(alias, rounds);
+		Map<DataKey, KeptResult> found = new HashMap<>();
+		values.readsOf(alias, rounds)
+			.forEach(data -> found.put(DataKey.of(data), results.read(data, request, response)));
+		values.keep(alias, rounds, found);
 	}
 
 	/**
@@ -264,83 +242,40 @@ public final class ExecutionData {
 	 *
 	 * @return a copy with the compact JSON text of each value that the run holds, for example {@code 4711}. Each element
 	 *         of a LOOP is a text of its own until the end of its round, also when no node reads it. For a path with the
-	 *         number of a round, the text is the full body. The set is the content of the store without a look at the
-	 *         readers, so a value that no node can read again is in it until the run deletes the value. 2 equal values,
-	 *         for example of 2 rounds, are 1 text. A missing value, an error and the number of the rounds have no text.
+	 *         number of a round, the text is the full part, for example the full body. The items of the connectors are not
+	 *         in the set. The set is the content of the store without a look at the readers, so a value that no node can
+	 *         read again is in it until the run deletes the value. 2 equal values, for example of 2 rounds, are 1 text. A
+	 *         missing value, an error and the number of the rounds have no text.
 	 */
 	Set<String> keptValues() {
 		return values.texts();
-	}
-
-	/** @return what the run keeps of the response for the reference */
-	private KeptResult resultOf(NodeData data, ReceivedResponse response) {
-		return switch (data.part()) {
-			case REQUEST_PATH, REQUEST_QUERY, REQUEST_HEADER, REQUEST_BODY -> new None(MissingReason.NO_PART);
-			case RESPONSE_STATUS -> new Single(new JsonText(Integer.toString(response.statusCode())));
-			case RESPONSE_HEADER -> new Single(resultAt(PathSource.HEADER, data, response));
-			case RESPONSE_BODY -> {
-				if (response.body().isEmpty()) {
-					yield new None(MissingReason.NO_PART);
-				}
-				yield new Single(needsTheFullBody(data) ? evaluations.bodyText(response, limits)
-						: resultAt(PathSource.BODY, data, response));
-			}
-		};
-	}
-
-	/**
-	 * Tells if only the reader knows the path: the path has the number of a round of the reader. The headers have no
-	 * array, so a path to them finds the same with each number, and it needs no number of the reader.
-	 */
-	private static boolean needsTheFullBody(NodeData data) {
-		return data.part() == NodePart.RESPONSE_BODY && !data.path().indexLoops().isEmpty();
-	}
-
-	private PathValue resultAt(PathSource source, NodeData data, ReceivedResponse response) {
-		return pathOf(source, data.path().inRound(_ -> 0)).map(path -> evaluations.jsonText(path, response, limits))
-			.orElseGet(PathValue.NoPlace::new);
-	}
-
-	/**
-	 * @return the path; empty when the text is longer than a path of the path dialect. The path of a reference to a header
-	 *         can have 2 characters more, and the number of a round can have more digits than the check of the reference
-	 *         counted.
-	 */
-	private static Optional<InvokerPath> pathOf(PathSource source, String jsonPath) {
-		try {
-			return Optional.of(new InvokerPath(source, jsonPath));
-		}
-		catch (IllegalArgumentException tooLong) {
-			return Optional.empty();
-		}
 	}
 
 	private ValueAnswer answerOf(String reader, List<Integer> rounds, ValueQuestion question) {
 		return switch (question) {
 			case ReferenceValue(WorkflowReference reference) ->
 				answerOf(values.read(reader, rounds, reference), pathInTheTexts(reference, reader, rounds));
-			case ItemValue _ -> {
+			case ItemValue(String item) -> {
 				values.checkOpen(reader, rounds);
-				yield new Missing(MissingReason.NO_ITEM);
+				String text = publicValues.getOrDefault(reader, Map.of()).get(item);
+				yield text == null ? new Missing(MissingReason.NO_ITEM) : new Value(text, false);
 			}
 		};
 	}
 
 	/** @return the JSONPath that gives the value of the reference in each kept text */
 	private String pathInTheTexts(WorkflowReference reference, String reader, List<Integer> rounds) {
-		return switch (reference) {
-			case NodeData data when needsTheFullBody(data) ->
-				data.path().inRound(loop -> plan.roundOf(loop, reader, rounds));
-			case RoundElement element -> element.path().inRound(loop -> plan.roundOf(loop, reader, rounds));
-			case NodeData _, RoundNumber _, StartData _, GlobalParam _ -> FULL_VALUE;
-		};
+		return ResultReader.pathInTheText(reference)
+			.map(path -> path.inRound(loop -> plan.roundOf(loop, reader, rounds)))
+			.orElse(ResultReader.FULL_VALUE);
 	}
 
 	/** Evaluates the path in all texts of the answer together, because they have 1 time limit. */
 	private ValueAnswer answerOf(KeptResult kept, String jsonPath) {
 		List<JsonText> texts = new ArrayList<>();
 		addTexts(kept, texts);
-		List<PathValue> found = pathOf(PathSource.BODY, jsonPath).map(path -> evaluations.values(path, texts, limits))
+		List<PathValue> found = ResultReader.pathOf(PathSource.BODY, jsonPath)
+			.map(path -> evaluations.values(path, texts, limits))
 			.orElseGet(() -> Collections.nCopies(texts.size(), new PathValue.NoPlace()));
 		return answerOf(kept, found.iterator());
 	}

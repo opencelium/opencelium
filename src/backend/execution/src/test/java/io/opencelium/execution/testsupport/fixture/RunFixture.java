@@ -3,6 +3,7 @@ package io.opencelium.execution.testsupport.fixture;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 
 import io.opencelium.common.workflow.OrderEntry;
@@ -78,6 +79,9 @@ public final class RunFixture {
 			new If("if_2", List.of(new Loop("loop_3", List.of(new Step("report_1")))), List.of()),
 			new Step("reader_1"));
 
+	/** The request of a node that ends in a test about its response only. */
+	private static final NodeRequest REQUEST_WITHOUT_A_PART = RequestFixture.request("{}");
+
 	/** The last node of the workflow, which reads the results of the other nodes. */
 	static final String READER = "reader_1";
 
@@ -111,7 +115,8 @@ public final class RunFixture {
 	 */
 	public static RunFixture start(EvaluationThreads evaluations, PathLimits limits, List<OrderEntry> order,
 			Map<String, List<String>> references) {
-		return new RunFixture(new ExecutionData(evaluations, limits, order, read(references)));
+		return start(evaluations,
+				new RunStart(limits, order, read(references), Optional.empty(), Map.of(), Map.of()));
 	}
 
 	/** @return a run that starts with the data; no node has a result, and no LOOP has a round */
@@ -126,8 +131,7 @@ public final class RunFixture {
 
 	/** The node ends with a response in its current rounds. */
 	public RunFixture nodeEnds(String alias, List<Integer> rounds, ReceivedResponse response) {
-		data.nodeEnded(alias, rounds, response);
-		return this;
+		return nodeEnds(alias, rounds, REQUEST_WITHOUT_A_PART, response);
 	}
 
 	/** The node ends with a response to its request. */
@@ -148,7 +152,7 @@ public final class RunFixture {
 
 	/** The node ends in its current rounds, and it got no response to its request. */
 	public RunFixture nodeEndsWithoutResponse(String alias, List<Integer> rounds) {
-		data.nodeEndedWithoutResponse(alias, rounds);
+		data.nodeEndedWithoutResponse(alias, rounds, REQUEST_WITHOUT_A_PART);
 		return this;
 	}
 

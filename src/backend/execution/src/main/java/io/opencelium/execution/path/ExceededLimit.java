@@ -3,7 +3,10 @@ package io.opencelium.execution.path;
 /** The limit that the evaluation of a path went above. */
 public enum ExceededLimit {
 
-	/** The size of a body with a JSON media type, {@link PathLimits#maxResponseSizeMb()}. No path reads another body. */
+	/**
+	 * The size of a body with a JSON media type, or of a JSON value that a path reads as such a body,
+	 * {@link PathLimits#maxResponseSizeMb()}. No path reads another body.
+	 */
 	RESPONSE_SIZE,
 
 	/**

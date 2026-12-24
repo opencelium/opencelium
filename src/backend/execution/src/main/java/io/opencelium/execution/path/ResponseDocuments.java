@@ -24,12 +24,12 @@ import io.opencelium.common.invoker.BodyKind;
  * The body and the headers of 1 received response as the JSON documents that a path reads. The body is a document only
  * when the header {@code Content-Type} names a JSON media type, the text is not larger than the limit of the caller, and
  * the JSON reader of the caller can read it. The headers are 1 object with the header names as keys, which are not
- * case-sensitive, and the values of 1 header joined with {@code ", "}. The key {@code cookies} is an object with the
- * {@code name=value} part of each header {@code Set-Cookie}, and as a text it is these parts with {@code "; "} between
- * them. The caller gives the types of the objects and of the arrays of the body, because their text form is different for
- * a run and for an operation of a request.
+ * case-sensitive, and the values of 1 header joined with {@code ", "}. 2 names that differ only in the case are 1 header.
+ * The key {@code cookies} is an object with the {@code name=value} part of each header {@code Set-Cookie}, and as a text
+ * it is these parts with {@code "; "} between them. The caller gives the types of the objects and of the arrays of the
+ * body, because their text form is different for a run and for an operation of a request.
  * <p>
- * The parse of the body and the walk of a path check the limits of {@link EvaluationGuard}. The class builds each
+ * The parse of the body, the object of the headers and the walk of a path check the limits of {@link EvaluationGuard}. The class builds each
  * document at most once, when a path first needs it. It is for 1 thread, which must be the thread of the guard. No
  * exception that it catches is kept, because the message of a JSON reader holds a part of the text that it read.
  */
@@ -250,14 +250,20 @@ final class ResponseDocuments {
 	}
 
 	private Map<String, Object> headerDocument() {
-		Map<String, Object> document = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		Map<String, List<String>> valuesByName = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		List<String> cookiePairs = new ArrayList<>();
 		Map<String, Object> cookiesByName = new LinkedHashMap<>();
 		response.headers().forEach((name, values) -> {
-			document.put(name, String.join(", ", values));
+			guard.check();
+			valuesByName.computeIfAbsent(name, _ -> new ArrayList<>()).addAll(values);
 			if (SET_COOKIE.equalsIgnoreCase(name)) {
 				values.forEach(value -> addCookie(value, cookiePairs, cookiesByName));
 			}
+		});
+		Map<String, Object> document = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+		valuesByName.forEach((name, values) -> {
+			guard.check();
+			document.put(name, String.join(", ", values));
 		});
 		if (!cookiePairs.isEmpty()) {
 			document.put(COOKIES, new Cookies(cookiesByName, String.join("; ", cookiePairs)));

@@ -19,6 +19,12 @@ public sealed interface RequestPart {
 	 */
 	record Content(Object value) implements RequestPart {
 
+		/** No value: it can be a credential, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "Content[]";
+		}
+
 	}
 
 }

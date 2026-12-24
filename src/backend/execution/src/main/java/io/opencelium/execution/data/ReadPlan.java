@@ -1,6 +1,8 @@
 package io.opencelium.execution.data;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -9,7 +11,11 @@ import java.util.Set;
 
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.reference.WorkflowReference;
+import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.reference.WorkflowReference.NodeData;
+import io.opencelium.execution.reference.WorkflowReference.RoundElement;
+import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
+import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
  * Says for 1 run which node reads which data, and which end is the last one of these reads. The order and the references
@@ -17,7 +23,7 @@ import io.opencelium.execution.reference.WorkflowReference.NodeData;
  * <p>
  * The reads of a node end with the node in its round. But each round of a LOOP reads a value from outside the LOOP again.
  * So for such a value, the reads of all nodes in the LOOP end with the outermost LOOP that is around the reader and not
- * around the node with the value.
+ * around the node with the value. The start data and the global variables are outside each LOOP.
  */
 final class ReadPlan {
 
@@ -29,7 +35,12 @@ final class ReadPlan {
 
 	private final Map<DataKey, NodeRead> reads = new HashMap<>();
 
-	private final Map<String, Set<DataKey>> readsOfNode = new HashMap<>();
+	/** 1 reference to each part of the result of a node that another node reads, by the alias of the node. */
+	private final Map<String, Map<DataKey, NodeData>> resultsOfNode = new HashMap<>();
+
+	private final Map<DataKey, StartData> startData = new HashMap<>();
+
+	private final Map<DataKey, GlobalParam> globalVariables = new HashMap<>();
 
 	private final Map<String, Set<DataKey>> readsUntilNode = new HashMap<>();
 
@@ -76,14 +87,28 @@ final class ReadPlan {
 		return dataOfReader.getOrDefault(reader, Set.of()).contains(DataKey.of(reference));
 	}
 
-	/** @return the read of a reference to the result of a node, which the start of the run named */
+	/**
+	 * @param key the key of a reference that the start of the run named; the reference is to the result of a node, to the
+	 *            start data or to a global variable
+	 * @return the read of the reference
+	 */
 	NodeRead readOf(DataKey key) {
 		return reads.get(key);
 	}
 
-	/** @return the reads of the result of the node */
-	List<NodeRead> readsOfNode(String alias) {
-		return readsIn(readsOfNode, alias);
+	/** @return 1 reference to each part of the result of the node that a node reads */
+	Collection<NodeData> resultsOfNode(String alias) {
+		return Collections.unmodifiableCollection(resultsOfNode.getOrDefault(alias, Map.of()).values());
+	}
+
+	/** @return 1 reference to each value of the start data that a node reads */
+	Collection<StartData> startData() {
+		return Collections.unmodifiableCollection(startData.values());
+	}
+
+	/** @return 1 reference to each value of a global variable that a node reads */
+	Collection<GlobalParam> globalVariables() {
+		return Collections.unmodifiableCollection(globalVariables.values());
 	}
 
 	/** @return the reads of the node that end with the node in its round */
@@ -129,18 +154,35 @@ final class ReadPlan {
 	private void add(String reader, WorkflowReference reference) {
 		DataKey key = DataKey.of(reference);
 		add(dataOfReader, reader, key);
-		if (reference instanceof NodeData data) {
-			List<String> ofNode = loopsAround(data.alias());
-			List<String> ofReader = loopsAround(reader);
-			int commonLoops = ofNode.size() - data.rounds().size();
-			boolean isAnEnd = ofReader.size() == commonLoops ? add(readsUntilNode, reader, key)
-					: add(readsUntilLoop, ofReader.get(commonLoops), key);
-			add(readsOfNode, data.alias(), key);
-			ofNode.subList(commonLoops, ofNode.size()).forEach(loop -> add(readsOfRounds, loop, key));
-			if (isAnEnd) {
-				reads.merge(key, new NodeRead(key, data, commonLoops, 1),
-						(read, end) -> new NodeRead(key, data, commonLoops, read.ends() + end.ends()));
+		switch (reference) {
+			case NodeData data -> {
+				List<String> ofNode = loopsAround(data.alias());
+				int commonLoops = ofNode.size() - data.rounds().size();
+				resultsOfNode.computeIfAbsent(data.alias(), _ -> new HashMap<>()).put(key, data);
+				ofNode.subList(commonLoops, ofNode.size()).forEach(loop -> add(readsOfRounds, loop, key));
+				addRead(reader, new NodeRead(key, data.rounds(), commonLoops, 1));
 			}
+			case StartData data -> {
+				startData.put(key, data);
+				addRead(reader, new NodeRead(key, List.of(), 0, 1));
+			}
+			case GlobalParam param -> {
+				globalVariables.put(key, param);
+				addRead(reader, new NodeRead(key, List.of(), 0, 1));
+			}
+			case RoundElement _, RoundNumber _ -> {
+				// The end of the round is the end of these reads.
+			}
+		}
+	}
+
+	/** @param read the read with 1 end, which is the end of this reader or of a LOOP around it */
+	private void addRead(String reader, NodeRead read) {
+		List<String> ofReader = loopsAround(reader);
+		boolean isAnEnd = ofReader.size() == read.commonLoops() ? add(readsUntilNode, reader, read.key())
+				: add(readsUntilLoop, ofReader.get(read.commonLoops()), read.key());
+		if (isAnEnd) {
+			reads.merge(read.key(), read, (present, _) -> present.withOneMoreEnd());
 		}
 	}
 

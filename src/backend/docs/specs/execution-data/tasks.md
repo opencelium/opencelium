@@ -22,14 +22,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Criteria:** EXD-04, EXD-05, EXD-06 (`no-round`). **Status:** done
 
 ## Task 4: feat(execution): give the values of requests, start data and items
-- **Criteria:** EXD-02, EXD-03, EXD-06 (`no-part`, `no-variable`, `no-item`), EXD-08
-- **Read:** plan: Interfaces and contracts (the start, the writes); architecture: 3.3, decisions 50, 62, 63, 68, 69, 73; execution-engine-arch: sections 2, 6, 15
-- **Function:** A reference gives a part of a request, a value of the start data or a global variable. A placeholder in an expression gives a public item of the connector of its own node. Of a request, only the values that later nodes read stay.
-- **Tests:** ExecutionDataRequestTest, ExecutionDataStartTest, ExecutionDataItemTest, ExecutionDataKeptValuesTest, ExecutionDataExampleTest (unit, `execution.data`)
-- **Hand test:** 1. Run the example test; expect the title for `{#createCI_1.rq.body.$.Title}`. 2. Ask for `{#webhook.body.$.id}` and `{#global.limit}`; expect their values. 3. Ask for `{url}` in `createCI_1`; expect the URL. 4. Ask for `{url}` in `raw_1`; expect `no-item`. 5. Ask for `{password}` in `createCI_1`; expect `no-item`.
-- **Size:** approximately 250 lines
-- **Depends on:** task 3
-- **Status:** in work
+- **Criteria:** EXD-02, EXD-03, EXD-06 (`no-part`, `no-variable`, `no-item`), EXD-08. **Status:** done
 
 ## Task 5: feat(execution): protect the secret values of a run
 - **Criteria:** EXD-09

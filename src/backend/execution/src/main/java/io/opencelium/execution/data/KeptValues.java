@@ -5,9 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import io.opencelium.execution.data.KeptResult.None;
 import io.opencelium.execution.data.KeptResult.Single;
-import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.PathValue;
 import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
@@ -17,9 +15,9 @@ import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
- * Holds what the nodes of 1 run read from the results of other nodes and from the lists of the LOOPs, each value until no
- * node can read it again. {@link ReadPlan} says which end is the last one, and {@link OpenRound} holds the values of a
- * round.
+ * Holds what the nodes of 1 run read from the results of other nodes, from the lists of the LOOPs and from the data of
+ * the start, each value until no node can read it again. {@link ReadPlan} says which end is the last one, and
+ * {@link OpenRound} holds the values of a round.
  * <p>
  * The nodes of parallel branches and of parallel rounds use it at the same time on different threads. Each operation is
  * short and holds the 1 lock of the object, so an operation never sees a part of another one. The evaluation of a path is
@@ -94,18 +92,27 @@ final class KeptValues {
 		endReadsInLoop(loop, around);
 	}
 
-	/** @return the reads of the result of a node that ends, which a node can still do */
-	synchronized List<NodeRead> readsOf(String alias, List<Integer> rounds) {
-		return plan.readsOfNode(alias)
-			.stream()
-			.filter(read -> resultsOf(read, alias, rounds).areRead(selectedRounds(read, rounds)))
-			.toList();
+	/** @return the references to the result of a node that ends, for which a node can still ask */
+	synchronized List<NodeData> readsOf(String alias, List<Integer> rounds) {
+		return plan.resultsOfNode(alias).stream().filter(reference -> {
+			NodeRead read = plan.readOf(DataKey.of(reference));
+			return resultsOf(read, alias, rounds).areRead(selectedRounds(read, rounds));
+		}).toList();
+	}
+
+	/**
+	 * Keeps the values of the start data and of the global variables, which no node and no LOOP changes.
+	 *
+	 * @param results the result for each reference to these data, by its key
+	 */
+	synchronized void keepFromStart(Map<DataKey, KeptResult> results) {
+		results.forEach((key, result) -> run.resultsOf(plan.readOf(key)).keep(List.of(), result));
 	}
 
 	/**
 	 * Keeps the results of a node, but no result whose last reader ended after {@link #readsOf}.
 	 *
-	 * @param results the result for each read of {@link #readsOf}, by its key
+	 * @param results the result for each reference of {@link #readsOf}, by its key
 	 */
 	synchronized void keep(String alias, List<Integer> rounds, Map<DataKey, KeptResult> results) {
 		// The round of the node can have ended in the meantime. The error comes before the first result is kept.
@@ -129,12 +136,10 @@ final class KeptValues {
 			throw new IllegalStateException("The start of the run did not name this reference for the node.");
 		}
 		return switch (reference) {
-			case NodeData _ -> resultsOf(plan.readOf(DataKey.of(reference)), reader, rounds)
+			case NodeData _, StartData _, GlobalParam _ -> resultsOf(plan.readOf(DataKey.of(reference)), reader, rounds)
 				.select(loop -> plan.roundOf(loop, reader, rounds));
 			case RoundElement element -> new Single(elementOf(element.alias(), reader, rounds));
 			case RoundNumber number -> new Single(new PathValue.Found(plan.roundOf(number.alias(), reader, rounds)));
-			case StartData _ -> new None(MissingReason.NO_PART);
-			case GlobalParam _ -> new None(MissingReason.NO_VARIABLE);
 		};
 	}
 

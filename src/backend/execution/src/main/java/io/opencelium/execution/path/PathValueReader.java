@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 import io.opencelium.execution.path.ResponseDocuments.Cookies;
@@ -11,8 +12,9 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
 
 /**
  * Gives the JSON value that a path finds in a received response, or the JSON text of that value, in the limits of a run.
- * It also gives the value that a path finds in such a text. {@link ResponseDocuments} makes the documents that a path
- * reads, {@link RunJson} writes and reads the texts, and {@link PathValue} says what each kind of path gives.
+ * It also gives the value that a path finds in such a text, and it reads a JSON value that is no response, for example
+ * the body of a request, in the same way. {@link ResponseDocuments} makes the documents that a path reads,
+ * {@link RunJson} writes and reads the texts, and {@link PathValue} says what each kind of path gives.
  * <p>
  * Jayway evaluates the path, but never a path with a function as a step: for some values, its functions give another
  * value than the path names. It also evaluates no path whose filter has another function than {@code length()}, because
@@ -25,6 +27,10 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
  * message can hold a part of a path or of a value.
  */
 final class PathValueReader {
+
+	/** The header of a JSON value that a path reads as the body of a response. */
+	private static final Map<String, List<String>> JSON_MEDIA_TYPE = Map.of("Content-Type",
+			List.of("application/json"));
 
 	private final long maxResponseBytes;
 
@@ -54,9 +60,24 @@ final class PathValueReader {
 	 * @return the JSON text of the value, or the reason why the path gives none
 	 */
 	PathValue jsonText(InvokerPath path, ReceivedResponse response) {
+		return inTheLimits(() -> textIn(response, path));
+	}
+
+	/**
+	 * Reads a JSON value as the body of a response with a JSON media type, or as the headers of a response. So the value
+	 * has the limits and the rules of a response, and the path never reads an object of the caller.
+	 *
+	 * @param json a JSON value; for a path of the headers, an object with the text of each header
+	 * @param path a path of the invoker format
+	 * @return the JSON text of the value that the path finds, or the reason why the path gives none
+	 */
+	PathValue jsonTextIn(Object json, InvokerPath path) {
 		return inTheLimits(() -> {
-			PathValue result = valueIn(response, path);
-			return result instanceof PathValue.Found(Object value) ? textOf(value) : result;
+			// Each character has at least 1 byte, so the writer stops at the limit of the bytes or after it. The reader of
+			// the body then counts the bytes.
+			Optional<String> text = measured(() -> RunJson.textOf(json, maxResponseBytes, guard));
+			return text.isEmpty() ? new PathValue.AboveLimit(ExceededLimit.LEVELS)
+					: textIn(responseWith(path.source(), text.get()), path);
 		});
 	}
 
@@ -82,7 +103,7 @@ final class PathValueReader {
 
 	/**
 	 * @param path  a path of the invoker format; its source has no meaning here
-	 * @param texts JSON texts of {@link #jsonText} or of {@link #bodyText}
+	 * @param texts JSON texts of {@link #jsonText}, of {@link #jsonTextIn} or of {@link #bodyText}
 	 * @return the value that the path finds in each text, or the reason why it gives none, in the order of the texts. The
 	 *         time limit of the guard counts for all of them together.
 	 */
@@ -99,6 +120,9 @@ final class PathValueReader {
 		}
 		catch (PathComparisonLimitException valueTooLarge) {
 			return new PathValue.AboveLimit(ExceededLimit.COMPARISON);
+		}
+		catch (PathSizeLimitException textTooLarge) {
+			return new PathValue.AboveLimit(ExceededLimit.RESPONSE_SIZE);
 		}
 		catch (PathMemoryLimitException | StackOverflowError memoryEnded) {
 			// The stack is memory of the thread too. A path with filters in each other can use all of it.
@@ -117,6 +141,36 @@ final class PathValueReader {
 		finally {
 			guard.endPath();
 		}
+	}
+
+	private PathValue textIn(ReceivedResponse response, InvokerPath path) {
+		PathValue result = valueIn(response, path);
+		return result instanceof PathValue.Found(Object value) ? textOf(value) : result;
+	}
+
+	/** @param json the JSON text of the part that a path with the source reads */
+	private ReceivedResponse responseWith(PathSource source, String json) {
+		return switch (source) {
+			case BODY -> ReceivedResponse.withoutStatusCode(JSON_MEDIA_TYPE, json);
+			case HEADER -> {
+				Object headers = valueOf(json);
+				yield measured(() -> ReceivedResponse.withoutStatusCode(headersOf(headers), ""));
+			}
+		};
+	}
+
+	/** @param json an object with the text of each header */
+	private Map<String, List<String>> headersOf(Object json) {
+		Map<String, List<String>> headers = new LinkedHashMap<>();
+		((Map<?, ?>) json).forEach((name, text) -> {
+			guard.check();
+			headers.put((String) name, List.of((String) text));
+		});
+		return headers;
+	}
+
+	private Object valueOf(String json) {
+		return measured(() -> RunJson.valueOf(new ResponseDocuments.GuardedReader(json, guard)));
 	}
 
 	private PathValue textOf(Object value) {
@@ -139,7 +193,7 @@ final class PathValueReader {
 	}
 
 	private PathValue valueIn(PathValue.JsonText json, InvokerPath path) {
-		Object root = measured(() -> RunJson.valueOf(new ResponseDocuments.GuardedReader(json.text(), guard)));
+		Object root = valueOf(json.text());
 		return path.namesTheFullDocument() ? new PathValue.Found(root) : measured(() -> valueIn(root, path));
 	}
 

@@ -2,6 +2,7 @@ package io.opencelium.execution.data;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import io.opencelium.common.workflow.OrderEntry;
@@ -9,8 +10,9 @@ import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.reference.WorkflowReference;
 
 /**
- * All data that the engine gives to the execution data of a run, 1 time, at the start of the run. A later change of a
- * global variable or of a connector changes no answer of the run.
+ * All data that the engine gives to the execution data of a run, 1 time, at the start of the run. The record holds the
+ * objects of the caller and no copy, so the caller changes them only after the constructor of {@link ExecutionData} has
+ * ended. A later change of a global variable or of a connector changes no answer of the run.
  *
  * @param limits          the limits of an evaluation for this run
  * @param order           the order of the workflow, which gives the LOOPs around each node
@@ -28,5 +30,21 @@ import io.opencelium.execution.reference.WorkflowReference;
 public record RunStart(PathLimits limits, List<OrderEntry> order, Map<String, List<WorkflowReference>> references,
 		Optional<WebhookRequest> webhook, Map<String, ?> globalVariables,
 		Map<String, Map<String, String>> publicValues) {
+
+	public RunStart {
+		Objects.requireNonNull(limits, "limits");
+		Objects.requireNonNull(order, "order");
+		Objects.requireNonNull(references, "references");
+		Objects.requireNonNull(webhook, "webhook");
+		Objects.requireNonNull(globalVariables, "globalVariables");
+		Objects.requireNonNull(publicValues, "publicValues");
+	}
+
+	/** Only the limits and the numbers: the data of a run can hold a credential, and a log line shows a record. */
+	@Override
+	public String toString() {
+		return "RunStart[limits=" + limits + ", webhook=" + webhook.isPresent() + ", globalVariables="
+				+ globalVariables.size() + ", nodesWithPublicValues=" + publicValues.size() + "]";
+	}
 
 }

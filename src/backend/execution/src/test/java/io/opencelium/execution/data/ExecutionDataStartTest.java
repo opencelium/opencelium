@@ -2,9 +2,12 @@ package io.opencelium.execution.data;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -33,6 +36,8 @@ import static io.opencelium.execution.testsupport.fixture.RunFixture.ORDER_WITH_
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -43,12 +48,13 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * <li>{@code global} gives a global variable, or the value at a place in it. The name is case-sensitive.</li>
  * <li>A change of a global variable, of the start data or of an item of a connector after the start of the run changes no
  * answer.</li>
+ * <li>The run keeps only the values that a node can still read.</li>
  * <li>A value keeps its JSON type and each digit, and a JSON {@code null} is the value {@code null}. An index in a path
  * is the number of the current round.</li>
  * <li>Without a value, the answer has 1 reason: the run has no start data or no body in it, the run has no global variable
  * with that name, the body is a text, or the path finds no place.</li>
- * <li>A body above the size or the levels that a path can read gives an error, but only to the node that reads the body.
- * The run still starts, and the other parts of the start data keep their values.</li>
+ * <li>A body, a query or a global variable above the size or the levels that a path can read gives an error, but only to
+ * the node that reads it. The run still starts, and the other data of the start keep their values.</li>
  * </ul>
  */
 class ExecutionDataStartTest {
@@ -92,6 +98,18 @@ class ExecutionDataStartTest {
 			.run(THREADS);
 
 		assertValue("{\"id\":4711,\"price\":1.10}", run.ask("{#webhook.body.$}"));
+	}
+
+	@Test
+	void answerGivesOneTextWhenTwoNamesOfAWebhookHeaderDifferOnlyInTheCase() {
+		Map<String, List<String>> headers = new LinkedHashMap<>();
+		headers.put("X-Tag", List.of("network"));
+		headers.put("x-tag", List.of("core", "edge"));
+		RunFixture run = RunStartFixture.aStart("{#webhook.header.$.X-Tag}")
+			.withWebhook(new WebhookRequest(Map.of(), headers, ""))
+			.run(THREADS);
+
+		assertValue("\"network, core, edge\"", run.ask("{#webhook.header.$.X-Tag}"));
 	}
 
 	/** The last body has a JSON media type, but no correct JSON. */
@@ -304,6 +322,78 @@ class ExecutionDataStartTest {
 		run.readsEnd("updateCI_1");
 
 		assertValue("\"4711\"", run.ask("reader_1", reference));
+	}
+
+	/** The run also has a query parameter and a global variable in the limit. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{#webhook.query.$.id}", "{#global.large.$.id}" })
+	void answerNamesTheLimitWhenTheQueryOrAGlobalVariableIsAboveIt(String reference) {
+		Map<String, Object> large = Map.of("id", 4711, "text", "x".repeat(MB + 1));
+		RunFixture run = RunStartFixture.aStart(reference, "{#global.limit}")
+			.withLimits(ONE_MB)
+			.withWebhook(new WebhookRequest(large, Map.of(), ""))
+			.withGlobalVariable("large", large)
+			.withGlobalVariable("limit", 50)
+			.run(THREADS);
+
+		assertAll(() -> assertEquals(new AboveLimit(ExceededLimit.RESPONSE_SIZE), run.ask(reference)),
+				() -> assertValue("50", run.ask("{#global.limit}")));
+	}
+
+	/** The reader ends in each round, but the next round reads the value again. */
+	@Test
+	void keptValuesHasAValueOfTheStartUntilTheLoopEndsWhenANodeInTheLoopReadsIt() {
+		String reference = "{#webhook.body.$.id}";
+		RunFixture run = RunStartFixture.aStart(Map.of("createCI_1", List.of(reference)))
+			.withOrder(ORDER_WITH_LOOPS)
+			.withWebhook(webhook("application/json", "{\"id\": 4711}"))
+			.run(THREADS)
+			.loopStarts("loop_1", List.of(), "[1, 2]");
+
+		for (int round = 0; round < 2; round++) {
+			assertValue("4711", run.ask("createCI_1", List.of(round), reference));
+			run.readsEnd("createCI_1", List.of(round)).roundEnds("loop_1", List.of(round));
+		}
+		Set<String> afterTheLastRound = run.data().keptValues();
+		run.loopEnds("loop_1", List.of());
+
+		assertAll(() -> assertEquals(Set.of("4711"), afterTheLastRound),
+				() -> assertEquals(Set.of(), run.data().keptValues()));
+	}
+
+	/** No node reads the title, the state and the variable {@code other}, and the last node reads only the ID. */
+	@Test
+	void keptValuesHasOnlyTheValuesOfTheStartThatANodeCanStillRead() {
+		RunFixture run = RunStartFixture
+			.aStart(Map.of("updateCI_1", List.of("{#webhook.body.$.id}", "{#global.limit}"), "reader_1",
+					List.of("{#webhook.body.$.id}")))
+			.withWebhook(new WebhookRequest(Map.of("state", "new"),
+					Map.of("Content-Type", List.of("application/json")), "{\"id\": 4711, \"title\": \"Router 7\"}"))
+			.withGlobalVariable("limit", 50)
+			.withGlobalVariable("other", "another value")
+			.run(THREADS);
+		Set<String> atTheStart = run.data().keptValues();
+
+		run.readsEnd("updateCI_1");
+		Set<String> afterTheFirstReader = run.data().keptValues();
+		run.readsEnd("reader_1");
+
+		assertAll(() -> assertEquals(Set.of("4711", "50"), atTheStart),
+				() -> assertEquals(Set.of("4711"), afterTheFirstReader),
+				() -> assertEquals(Set.of(), run.data().keptValues()));
+	}
+
+	@Test
+	void runThrowsCancellationExceptionWhenTheRunIsCancelledAtItsStart() {
+		RunStartFixture start = RunStartFixture.aStart("{#global.limit}").withGlobalVariable("limit", 50);
+
+		Thread.currentThread().interrupt();
+		try {
+			assertThrows(CancellationException.class, () -> start.run(THREADS));
+		}
+		finally {
+			assertTrue(Thread.interrupted(), "the interrupt flag of the thread");
+		}
 	}
 
 	@ParameterizedTest(name = "{0} in round {1}")
