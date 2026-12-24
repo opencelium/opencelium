@@ -38,4 +38,4 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Run the load test; expect 1,000 paths on a body of 20 MB in less than 10 seconds. 2. Give the test 2 bodies and a small budget; expect correct answers and a longer time. 3. Read the line for the last reader; expect 0 bytes in the budget.
 - **Size:** approximately 200 lines
 - **Depends on:** tasks 3, 6
-- **Status:** open
+- **Status:** in work

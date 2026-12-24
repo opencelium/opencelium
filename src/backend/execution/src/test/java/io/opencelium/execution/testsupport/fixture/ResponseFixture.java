@@ -2,6 +2,8 @@ package io.opencelium.execution.testsupport.fixture;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import io.opencelium.execution.path.ReceivedResponse;
 
@@ -71,6 +73,18 @@ public final class ResponseFixture {
 	/** @return a JSON object with the number of small objects in {@code items}; each object has the {@code id} 1 */
 	public static ReceivedResponse jsonOfItems(int items) {
 		return json("{\"items\": [" + "{\"id\": 1},".repeat(items - 1) + "{\"id\": 1}]}");
+	}
+
+	/**
+	 * @param firstId the {@code id} of the first object; each next object has the next number
+	 * @return a JSON object with the number of objects in {@code items}, each with an {@code id} and a {@code text} of the
+	 *         length
+	 */
+	public static ReceivedResponse jsonOfNumberedItems(int firstId, int items, int textLength) {
+		String text = "x".repeat(textLength);
+		return json(IntStream.range(firstId, firstId + items)
+			.mapToObj(id -> "{\"id\":" + id + ",\"text\":\"" + text + "\"}")
+			.collect(Collectors.joining(",", "{\"items\":[", "]}")));
 	}
 
 	/** @return 999 arrays, each in the array before it */

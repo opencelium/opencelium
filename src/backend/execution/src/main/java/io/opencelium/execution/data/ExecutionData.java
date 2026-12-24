@@ -72,7 +72,7 @@ import io.opencelium.execution.reference.WorkflowReference;
  * The nodes of parallel branches and of parallel rounds end and ask at the same time on different threads, and the class
  * is safe for that. An evaluation can be long, and no other node of the run waits for its end.
  */
-public final class ExecutionData {
+public final class ExecutionData implements AutoCloseable {
 
 	private final EvaluationThreads evaluations;
 
@@ -234,6 +234,18 @@ public final class ExecutionData {
 	 */
 	public void readsEnded(String alias, List<Integer> rounds) {
 		values.endReadsWithoutResult(alias, rounds);
+	}
+
+	/**
+	 * Ends the run, also a run that stops before its last reader ends. The run then has no kept value and no memory of the
+	 * evaluations. The engine calls it after its last node, so each other operation and each question after it is an error
+	 * of the engine, and gives an {@link IllegalStateException}: a missing value would be a wrong answer. An operation or a
+	 * question that started before it ends without an exception, gives its memory back, and leaves no kept value. A second
+	 * call has no effect.
+	 */
+	@Override
+	public void close() {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

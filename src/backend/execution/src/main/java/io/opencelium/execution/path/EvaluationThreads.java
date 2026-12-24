@@ -255,6 +255,35 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
+	 * Keeps a body for more than 1 path, so that all of them need 1 parse. The first path of
+	 * {@link #jsonText(InvokerPath, KeptBody, PathLimits)} parses the body. The JSON value of a large body then stays in the
+	 * memory budget until {@link KeptBody#close()}. An evaluation that waits for memory frees it before that, but not while
+	 * a path reads it. The next path then parses the body again.
+	 *
+	 * @param response the received response
+	 * @return the body, which the caller closes after its last path
+	 */
+	public KeptBody keep(ReceivedResponse response) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
+	 * Gives the JSON text of the value that a path finds in a kept body, with the rules, the limits and the wait of
+	 * {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)}. The memory of the parse counts for each path, also when
+	 * the path needs no new parse. So the answer does not depend on the paths before it.
+	 *
+	 * @param path   a path of the body
+	 * @param body   the kept body, which is not closed
+	 * @param limits the limits of the run
+	 * @return a {@link PathValue.JsonText}, or the reason why the path gives no value; never a {@link PathValue.Found}.
+	 *         No kind and no exception shows a part of the body.
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PathValue jsonText(InvokerPath path, KeptBody body, PathLimits limits) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Gives the JSON text of the value that a path finds in a JSON value that is no response, for example in the body of a
 	 * request. The value has the rules and the limits of a response body with a JSON media type, and its size is the one of
 	 * its compact JSON text. The time limit is for the evaluation and the texts together.

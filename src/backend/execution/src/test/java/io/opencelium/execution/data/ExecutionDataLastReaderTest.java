@@ -503,16 +503,16 @@ class ExecutionDataLastReaderTest {
 						Set.of("\"admin\"")));
 	}
 
-	/** Each round needs another place of the body, so the run keeps the full body for the LOOP. */
+	/** Each round needs another place of the list, so the run keeps the full list for the LOOP, and not the full body. */
 	@Test
-	void keptValuesHasTheFullBodyUntilTheLoopEndsWhenThePathHasTheNumberOfTheRound() {
-		String body = "{\"id\":4711,\"names\":[\"Router\",\"Switch\"]}";
+	void keptValuesHasOnlyTheListUntilTheLoopEndsWhenThePathHasTheNumberOfTheRound() {
 		String reference = "{#getCIs_1.rs.body.$.names[{#loop_1.index}]}";
-		RunFixture run = runWithLoops(Map.of("createCI_1", List.of(reference))).nodeEnds("getCIs_1", json(body))
+		RunFixture run = runWithLoops(Map.of("createCI_1", List.of(reference)))
+			.nodeEnds("getCIs_1", json("{\"id\":4711,\"names\":[\"Router\",\"Switch\"]}"))
 			.loopStarts("loop_1", List.of(), "[1, 2]")
 			.roundEnds("loop_1", List.of(0))
 			.roundEnds("loop_1", List.of(1));
-		assertEquals(Set.of(body), run.data().keptValues());
+		assertEquals(Set.of("[\"Router\",\"Switch\"]"), run.data().keptValues());
 
 		run.loopEnds("loop_1", List.of());
 

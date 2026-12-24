@@ -55,6 +55,16 @@ public final class MemoryBudget implements AutoCloseable {
 	}
 
 	/**
+	 * Tells how much memory the callers have now, for example to see that nothing holds memory after the end of a run.
+	 *
+	 * @return the memory of all calls of {@link #take} that did not come back, in bytes, also the memory of the JSON values
+	 *         that stay for later paths. The reserved memory does not count.
+	 */
+	public long usedBytes() {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Reserves memory for the caller until the end of the budget. No call of {@link #take} gets it, so the caller uses it
 	 * without a wait. The rest is the full budget for the calls of {@link #take}. A caller reserves before the first
 	 * {@link #take}, because a user of the budget can read {@link #maxBytes()} only 1 time and keep the number.
