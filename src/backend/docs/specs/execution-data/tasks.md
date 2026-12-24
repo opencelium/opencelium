@@ -54,7 +54,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 ## Task 7: feat(execution): read a large body many times without a new parse
 - **Criteria:** EXD-01 (a large body in a LOOP); its test for the values is in task 2
 - **Read:** plan: Risks, decision 2; architecture: decisions 69, 74; execution-engine-arch: sections 6, 8
-- **Function:** Many paths on 1 large body need 1 parse, while the memory budget has space: when its node ends, and in a LOOP for a path with the number of a round. For such a path, the execution data keeps only the value at the definite part of the path before that number, not the full body. The last reader frees that memory. The task changes the sentence of the spec on the full body.
+- **Function:** Many paths on 1 large body need 1 parse, while the memory budget has space: when its node ends, and in a LOOP for a path with the number of a round. For such a path, the execution data keeps only the value at the definite part of the path before that number, not the full body. The last reader frees that memory. The task changes the sentence on the full body in the spec, in decision 69 and in section 6 of execution-engine-arch.
 - **Tests:** KeptBodiesTest (unit, `execution.path`); ExecutionDataLoadTest, ExecutionDataEndTest (unit, `execution.data`)
 - **Hand test:** 1. Run the load test; expect 1,000 paths on a body of 20 MB in less than 10 seconds. 2. Give the test 2 bodies and a small budget; expect correct answers and a longer time. 3. Read the line for the last reader; expect 0 bytes in the budget.
 - **Size:** approximately 200 lines
