@@ -1,0 +1,44 @@
+package io.opencelium.core.workflow.shared;
+
+import java.util.Optional;
+
+/**
+ * The result of a second start: a start of a workflow that has an open run. The field {@code secondStart} of the settings
+ * of a workflow holds its text.
+ */
+public enum SecondStart {
+
+	/** The new run starts immediately. */
+	PARALLEL("parallel"),
+
+	/** The new run starts after the open run. */
+	WAIT("wait"),
+
+	/** The new run does not start. */
+	SKIP("skip");
+
+	private final String text;
+
+	SecondStart(String text) {
+		this.text = text;
+	}
+
+	/**
+	 * @param text the text of the field {@code secondStart}, for example {@code skip}
+	 * @return the result with the text; empty when none has it. Capital letters and small letters are different.
+	 */
+	public static Optional<SecondStart> of(String text) {
+		for (SecondStart secondStart : values()) {
+			if (secondStart.text.equals(text)) {
+				return Optional.of(secondStart);
+			}
+		}
+		return Optional.empty();
+	}
+
+	/** @return the text of the field: a fixed text, never the name of the constant */
+	public String text() {
+		return text;
+	}
+
+}

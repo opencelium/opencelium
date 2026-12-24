@@ -212,7 +212,12 @@ class WorkflowSettingsIntegrationTest {
 				arguments("a move in the settings", "{ \"fullLog\": { \"enabled\": true, \"keepFailed\": 6 } }",
 						"[ { \"op\": \"move\", \"from\": \"/settings/fullLog/keepFailed\","
 								+ " \"path\": \"/settings/fullLog/keepSuccessful\" } ]",
-						Map.of("fullLog", Map.of("enabled", true, "keepSuccessful", 6))));
+						Map.of("fullLog", Map.of("enabled", true, "keepSuccessful", 6))),
+				arguments("a move of a 64-bit number to a 32-bit number",
+						"{ \"maxDurationSeconds\": 5, \"fullLog\": { \"enabled\": true } }",
+						"[ { \"op\": \"move\", \"from\": \"/settings/maxDurationSeconds\","
+								+ " \"path\": \"/settings/fullLog/keepFailed\" } ]",
+						Map.of("fullLog", Map.of("enabled", true, "keepFailed", 5))));
 	}
 
 	@Test

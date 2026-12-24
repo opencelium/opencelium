@@ -1,13 +1,15 @@
 package io.opencelium.core.workflow.rules;
 
+import java.math.BigInteger;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 
 import io.opencelium.core.tenant.json.StoredJson;
 
 /**
- * The rules that many fields of a workflow share: the JSON type of a value, and the characters and the length of a
- * text. A JSON {@code null} is a value of another type than a text, an object and a list.
+ * The rules that many fields of a workflow share: the JSON type of a value, the characters, the length and the form of a
+ * text, and the limits of a whole number. A JSON {@code null} is a value of another type than each of these types.
  */
 final class ValueRules {
 
@@ -23,6 +25,38 @@ final class ValueRules {
 	static BiConsumer<JsonPart, Findings> textOfAtMost(int maxLength) {
 		return (value, errors) -> text(value, errors).filter(text -> length(text) > maxLength)
 			.ifPresent(_ -> errors.add(value, CheckCode.OUTSIDE_LIMITS));
+	}
+
+	/** @return the rule of a field with a text that has the form; a text with another form is an invalid value */
+	static BiConsumer<JsonPart, Findings> textWith(Predicate<String> form) {
+		return (value, errors) -> text(value, errors).filter(form.negate())
+			.ifPresent(_ -> errors.add(value, CheckCode.INVALID_VALUE));
+	}
+
+	/**
+	 * The JSON reader gives the smallest number type that holds the number, so a {@link BigInteger} is always outside the
+	 * limits. A JSON number with a fraction or an exponent is no whole number, so it has the wrong type.
+	 *
+	 * @return the rule of a field with a whole number from the smallest to the largest value, both included
+	 */
+	static BiConsumer<JsonPart, Findings> wholeNumber(long smallest, long largest) {
+		return (value, errors) -> {
+			switch (value.value()) {
+				case Integer number when number >= smallest && number <= largest -> {
+				}
+				case Long number when number >= smallest && number <= largest -> {
+				}
+				case Integer _, Long _, BigInteger _ -> errors.add(value, CheckCode.OUTSIDE_LIMITS);
+				case null, default -> errors.add(value, CheckCode.WRONG_TYPE);
+			}
+		};
+	}
+
+	/** The rule of a field with {@code true} or {@code false}. */
+	static void truthValue(JsonPart value, Findings errors) {
+		if (!(value.value() instanceof Boolean)) {
+			errors.add(value, CheckCode.WRONG_TYPE);
+		}
 	}
 
 	/** @return the rule of a field with an object, which the given rule then examines */

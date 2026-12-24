@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
  * @param description the description, or {@code null}
  * @param owner       the username of the owner, or {@code null} when the owner does not exist any more
  * @param access      the access level of the OpenCelium user who sends the request, in lower case
+ * @param settings    the settings, with only the choices of the save; empty without a choice
  * @param draft       the nodes, their order and the layout
  * @param warnings    the warnings of the workflow
  */
@@ -31,6 +32,9 @@ public record WorkflowResponse(@Schema(description = "The workflow key.") String
 		String owner,
 		@Schema(description = "The access level of the OpenCelium user on the workflow: view, execute, edit, delete or"
 				+ " admin.") String access,
+		@Schema(description = "The settings of the workflow, with only the choices of the save. Core adds no default value,"
+				+ " so a workflow without a choice has an empty object. A fullLog without a choice is not in it.",
+				implementation = WorkflowForm.SettingsForm.class) Map<String, Object> settings,
 		@Schema(description = "The nodes, their order and the layout, as the save gave them. Core adds no default value.",
 				implementation = WorkflowForm.DraftForm.class) Map<String, Object> draft,
 		@Schema(description = "The warnings of the workflow, 100 or less; empty for a workflow without a warning.")
@@ -47,10 +51,14 @@ public record WorkflowResponse(@Schema(description = "The workflow key.") String
 		return ResponseEntity.status(status)
 			.eTag("\"" + workflow.revision() + "\"")
 			.body(new WorkflowResponse(workflow.key(), workflow.name(), workflow.description(), workflow.owner(),
-					workflow.access().name().toLowerCase(Locale.ROOT), workflow.draft(), workflow.warnings()));
+					workflow.access().name().toLowerCase(Locale.ROOT), workflow.settings().toFields(),
+					workflow.draft(), workflow.warnings()));
 	}
 
-	/** Without the name, the description, the owner and the draft: Spring writes the body of a response to the log. */
+	/**
+	 * Without the name, the description, the owner, the settings and the draft: Spring writes the body of a response to the
+	 * log.
+	 */
 	@Override
 	public String toString() {
 		return "WorkflowResponse[key=" + key + ", access=" + access + "]";

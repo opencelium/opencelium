@@ -5,6 +5,7 @@ import java.util.Map;
 
 import io.opencelium.core.workflow.rules.WorkflowRules;
 import io.opencelium.core.workflow.shared.WorkflowBody;
+import io.opencelium.core.workflow.shared.WorkflowSettings;
 
 /**
  * The fields of the body of a workflow that core keeps. The other fields of a body come from a read form, and a save
@@ -12,16 +13,19 @@ import io.opencelium.core.workflow.shared.WorkflowBody;
  *
  * @param name        the workflow name
  * @param description the description; {@code null} when the body gives none
+ * @param settings    the settings; without a choice when the body gives none
  * @param draft       the nodes, their order and the layout, each as a JSON value; the layout has no entry of an alias
  *                    that no node has
  */
-record WorkflowFields(String name, String description, Map<String, ?> draft) {
+record WorkflowFields(String name, String description, WorkflowSettings settings, Map<String, ?> draft) {
 
 	/** @param body the body of a workflow without an error, so each field has its JSON type */
 	static WorkflowFields of(WorkflowBody body) {
 		Map<String, Object> fields = body.fields();
 		return new WorkflowFields((String) fields.get(WorkflowRules.NAME),
 				(String) fields.get(WorkflowRules.DESCRIPTION),
+				fields.get(WorkflowRules.SETTINGS) instanceof Map<?, ?> settings ? WorkflowSettings.of(settings)
+						: WorkflowSettings.NO_CHOICE,
 				withoutUnknownAliasesInTheLayout((Map<?, ?>) fields.get(WorkflowRules.DRAFT)));
 	}
 
