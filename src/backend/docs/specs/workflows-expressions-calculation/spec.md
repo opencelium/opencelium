@@ -51,7 +51,7 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 | `boolean(v)` | It accepts `true`, `false`, 1 and 0, also in a text (assumption). |
 | `text(v)` | A text stays the same. Each other value gives the text of `toJson`. |
 | `toJson(v)` | JSON without white space, with the fields in their order and only the necessary escapes. A number keeps each digit and has no exponent: `1e3` gives `1000`, and `1.50` gives `1.50`. |
-| `parseJson(t)` | The limits of a JSON body in the execution-data spec apply. The last field with a name counts. |
+| `parseJson(t)` | The limits of the levels and digits of a body apply (execution-data spec). The last field with a name counts. |
 | `concat`, `join` | They read each value as `text(v)`. |
 | `trim` | It removes each Unicode white space. |
 | `lower`, `upper` | The language of the computer has no effect. |
@@ -80,7 +80,7 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 | `secret-in-request` | The error of the execution-data spec |
 | `above-limit` | The calculation or the execution data goes above a limit. |
 
-- `position` is the start of the reference, the placeholder, the operator or the function. For `wrong-result`, it is 0.
+- `position` is the start of the reference, the placeholder, the operator, the function or the list. In each other case, it is 0.
 - The message is a full sentence with the cause. For example: "The operator `<` compares 2 numbers, but its left value is a list." It names an exceeded limit.
 - The message holds no value of the run and no quoted text of the expression.
 
@@ -89,9 +89,10 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 | Setting key | Limit | Default | Valid value |
 |---|---|---|---|
 | `runs.max-expression-memory-mb` | Approximate memory of all values that 1 calculation reads and makes | `500` | 10 to 10000 |
-| `runs.max-expression-seconds` | Time of 1 calculation, without the time for the answers of the execution data | `5` | 1 to 60 (assumption) |
+| `runs.max-expression-seconds` | Time of 1 calculation, without its waits for memory and for the execution data | `5` | 1 to 60 (assumption) |
 
-- 1 calculation uses 25% of the memory of its process or less, also with a higher setting. The message then names the process.
+- All calculations of a process at the same time use 25% of its memory or less, also with a higher setting. The message then names the process.
+- A calculation without free memory waits.
 - A number in a sum or in a text has 1,000 digits or less (assumption).
 - A changed setting applies only to a new run.
 
@@ -124,8 +125,9 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
   1. An object as the value of `items` gives the same error.
 - **WEC-08** Given a calculation above a limit, when a run does it, then the result must be the error `above-limit`.
   1. The other runs continue.
-  2. An incorrect value of a setting gets the error of the settings-and-secrets spec.
-  3. The message names the limit that applied.
+  2. The settings-and-secrets spec gives the error of an incorrect setting.
+  3. The message names this limit.
+  4. A waiting calculation then gives its result.
 
 ### The protection
 
@@ -138,11 +140,10 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 - The effect of an error on the run, and the alias, the round and the path in that error.
 - The error `secret-not-permitted` at a save.
 - Functions for dates, arithmetic operators and scripts.
-- The memory of all calculations of a process together.
 - An endpoint that calculates an expression.
 
 ## Decisions that apply
-Decisions 3, 8, 9, 13, 20, 22, 24, 37, 61, 62, 64, 68, 69 and 71.
+Decisions 3, 9, 13, 20, 22, 24, 37, 61, 62, 64, 68, 69, 71, 72, 73 and 75.
 The feature closes a part of the open decision "Credential safety of the raw request node". This part is a value with the secret mark in an expression.
 
 ## Open questions
