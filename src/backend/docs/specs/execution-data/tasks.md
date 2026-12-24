@@ -35,7 +35,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Run the load test; expect that the small evaluations end before the large one. 2. Set the memory limit in the test above half of the memory; expect `above-limit` for the large evaluation. 3. Start core and test a connector; expect `ok`. 4. Test a connector whose error condition applies; expect `error-condition`.
 - **Size:** approximately 380 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(execution): read a large body many times without a new parse
 - **Criteria:** EXD-01 (a large body in a LOOP); its test for the values is in task 2

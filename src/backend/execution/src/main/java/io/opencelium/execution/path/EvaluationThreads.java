@@ -109,6 +109,24 @@ public final class EvaluationThreads implements AutoCloseable {
 	}
 
 	/**
+	 * @param executor       the threads of all evaluations, which are platform threads: the memory measure works only
+	 *                       there. An evaluation that needs little memory always finds a thread, so the evaluations that
+	 *                       need much memory never have all threads, when there is more than 1.
+	 * @param allocatedBytes gives the bytes that the current thread allocated, or -1 when the JVM cannot give them; the
+	 *                       guard of an evaluation calls it on the thread of the executor
+	 * @param nanoTime       the clock of the time limit of a run operation, which gives nanoseconds as
+	 *                       {@link System#nanoTime()} does
+	 * @param memory         the memory of all evaluations at the same time. An evaluation starts with a small fixed part.
+	 *                       When it needs more, it stops, and it starts again when the budget has the memory of its full
+	 *                       limit. A limit can be above the memory that the budget has for 1 evaluation: it then starts
+	 *                       again with that memory. {@link #close()} closes the budget too.
+	 */
+	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime,
+			MemoryBudget memory) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * The number of threads: the processors, and at most the heap divided by 2 memory limits of an evaluation of a
 	 * request operation, so that these evaluations at the same time can allocate the half of the heap at most. At
 	 * least 1.

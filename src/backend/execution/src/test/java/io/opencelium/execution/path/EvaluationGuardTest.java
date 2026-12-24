@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The guard stops an evaluation above the limits that it gets:
  * <ul>
  * <li>The memory limit applies to the bytes that the thread allocates in the evaluation of 1 path. The bytes before the
- * start of the path do not count, and the next path has the full limit again.</li>
+ * start of the path do not count. In an operation of a request, the next path has the full limit again.</li>
  * <li>The time limit applies to all paths of 1 answer together. The guard reads the time from the clock that the time
  * limit has.</li>
  * </ul>

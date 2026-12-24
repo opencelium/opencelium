@@ -339,7 +339,10 @@ class PathValueProtectionTest {
 				threads.value(InvokerPath.parse("body." + path), json(body), new PathLimits(20, 5, 128)));
 	}
 
-	/** The texts of the list have 10 MB. No function joins them, so they do not count as memory of the evaluation. */
+	/**
+	 * The texts of the list have 10 MB, and the parse of the body needs that memory 1 time. No function joins the texts,
+	 * so the walk of the path does not need it again, and the evaluation stays far below its limit of 32 MB.
+	 */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', value = { "$..name | []", "$.texts[?(@ == 'x')] | []",
 			"$..[?(@.codes.length() == 2)].id | [7]" })
