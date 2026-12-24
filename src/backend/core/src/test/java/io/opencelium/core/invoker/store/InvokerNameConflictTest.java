@@ -212,6 +212,16 @@ class InvokerNameConflictTest {
 			return MAX_SIZE_MB;
 		}
 
+		@Override
+		public boolean truthValue(String key) {
+			throw new IllegalArgumentException("No setting with a truth value in this test: " + key);
+		}
+
+		@Override
+		public Optional<String> text(String key) {
+			throw new IllegalArgumentException("No text setting in this test: " + key);
+		}
+
 	}
 
 	/**

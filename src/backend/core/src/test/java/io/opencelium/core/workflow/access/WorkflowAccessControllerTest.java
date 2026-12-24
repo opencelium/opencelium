@@ -37,6 +37,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.connector.nodes.UsableConnectors;
+import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.share.AccessView;
 import io.opencelium.core.share.ShareError;
 import io.opencelium.core.share.ShareResult;
@@ -64,8 +65,8 @@ import static org.mockito.BDDMockito.given;
  * refusal.
  * <p>
  * The slice has the endpoints and each component of the workflows, with an OpenCelium user in the security context.
- * The share service, the usernames, the access control, the connectors, the global variables and the database are
- * mocks: no case of the slice reads or keeps an ACL entry. It has no security filter chain and no tenant.
+ * The share service, the usernames, the access control, the connectors, the global variables, the settings and the
+ * database are mocks: no case of the slice reads or keeps an ACL entry. It has no security filter chain and no tenant.
  */
 @WebMvcTest(controllers = WorkflowAccessController.class,
 		// The application has no Spring Security user with a generated password, and the slice has none too.
@@ -106,6 +107,9 @@ class WorkflowAccessControllerTest {
 
 	@MockitoBean
 	UsernameLookup users;
+
+	@MockitoBean
+	SettingReader settings;
 
 	@MockitoBean
 	ResourceAccess access;

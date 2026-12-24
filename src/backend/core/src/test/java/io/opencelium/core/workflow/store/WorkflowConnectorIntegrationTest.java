@@ -248,7 +248,8 @@ class WorkflowConnectorIntegrationTest {
 		assertThat(read).as("the read below execute").hasStatusOk();
 		assertThat(read.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly("\"1\"");
 		assertThat(WorkflowRequests.fieldsOf(read))
-			.containsOnlyKeys("key", "name", "description", "owner", "access", "settings", "draft", "warnings")
+			.containsOnlyKeys("key", "name", "description", "owner", "access", "settings", "appliedSettings", "draft",
+					"warnings")
 			.containsEntry("access", "admin")
 			.containsEntry("draft", WorkflowRequests.fieldsOf(workflow).get("draft"));
 		assertThat(warningsOf(read)).singleElement().satisfies(warning -> {
