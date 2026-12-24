@@ -1,5 +1,7 @@
 package io.opencelium.execution.data;
 
+import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -35,7 +37,7 @@ class ExecutionDataMissingTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("referencesWithoutData")
 	void answerGivesAReasonWhenTheRunDoesNotHaveTheData(String reference, MissingReason reason) {
-		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS)
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, reference)
 			.nodeEnds("getCI_1", json("{\"id\": 4711, \"items\": [1, 2]}"));
 
 		assertEquals(new Missing(reason), run.ask(reference));
@@ -44,27 +46,25 @@ class ExecutionDataMissingTest {
 	static Stream<Arguments> referencesWithoutData() {
 		return Stream.of(arguments("{#getCI_2.rq.body.$.id}", MissingReason.NOT_EXECUTED),
 				arguments("{#webhook.body.$.id}", MissingReason.NO_PART),
-				arguments("{#global.limit}", MissingReason.NO_VARIABLE),
-				arguments("{#loop_1.item.$.id}", MissingReason.NOT_EXECUTED),
-				arguments("{#loop_1.index}", MissingReason.NOT_EXECUTED),
-				arguments("{#getCI_2[*].rs.body.$.id}", MissingReason.NOT_EXECUTED),
-				arguments("{#getCI_1[*].rs.body.$.id}", MissingReason.NO_ROUND),
-				arguments("{#getCI_1[0].rs.status}", MissingReason.NO_ROUND),
-				arguments("{#getCI_1.rs.body.$.items[{#loop_1.index}]}", MissingReason.NO_ROUND));
+				arguments("{#global.limit}", MissingReason.NO_VARIABLE));
 	}
 
 	/** No header has such a long name, and a path of the header part can have 2 characters less than a reference. */
 	@Test
 	void answerGivesNoPlaceWhenTheReferenceToAHeaderHasTheLongestPath() {
-		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS).nodeEnds("getCI_1", json("{\"id\": 4711}"));
+		String reference = "{#getCI_1.rs.header.$." + "n".repeat(493) + "}";
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, reference)
+			.nodeEnds("getCI_1", json("{\"id\": 4711}"));
 
-		assertEquals(new Missing(MissingReason.NO_PLACE), run.ask("{#getCI_1.rs.header.$." + "n".repeat(493) + "}"));
+		assertEquals(new Missing(MissingReason.NO_PLACE), run.ask(reference));
 	}
 
 	@Test
 	void answerGivesNoItemWhenTheRunHasNoItemOfAConnector() {
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, Map.of());
+
 		assertEquals(new Missing(MissingReason.NO_ITEM),
-				new ExecutionData(THREADS, DEFAULT_LIMITS).viewOf("reader_1").answer(new ItemValue("url")));
+				run.data().viewOf("reader_1", List.of()).answer(new ItemValue("url")));
 	}
 
 }

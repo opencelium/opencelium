@@ -89,7 +89,7 @@ An error of the execution data or of an expression keeps its fields.
 | `too-many-pages` | The list has more pages than the limit. |
 | `repeated-page` | A next value occurs 2 times. |
 | `next-address` | The next URL has another address than the first request. |
-| `above-limit` | The evaluation of the response goes above a limit of the execution-data spec. |
+| `above-limit` | The evaluation of the response for this node, not for a later node, goes above a limit of the execution-data spec. |
 
 The message tells the cause and the repair. No message and no application log line holds a value of the run, a credential, a header or a body.
 

@@ -6,7 +6,10 @@ public enum ExceededLimit {
 	/** The size of a body with a JSON media type, {@link PathLimits#maxResponseSizeMb()}. No path reads another body. */
 	RESPONSE_SIZE,
 
-	/** The levels of the body that the path reads: 1,000, a fixed value. The outer object or array is the first level. */
+	/**
+	 * The levels of the body that the path reads: 1,000, a fixed value. The outer object or array is the first level. A
+	 * value that a run keeps as a JSON text can have 1,100 levels, for the lists around the values of a body.
+	 */
 	LEVELS,
 
 	/**
@@ -15,12 +18,16 @@ public enum ExceededLimit {
 	 */
 	DIGITS,
 
-	/** The time of the parse of the body and of the walk of the path together, {@link PathLimits#maxPathSeconds()}. */
+	/**
+	 * The time of the parse of the body, of the walk of the path and of the JSON text of a kept value together,
+	 * {@link PathLimits#maxPathSeconds()}.
+	 */
 	TIME,
 
 	/**
-	 * The memory of the parse of the body, or the memory of the walk of the path, {@link PathLimits#maxPathMemoryMb()}.
-	 * Each of the 2 has its own measure. An evaluation whose memory nothing can measure is above this limit too.
+	 * The memory of the parse of the body, of the walk of the path, or of the JSON text of a kept value,
+	 * {@link PathLimits#maxPathMemoryMb()}. Each of the 3 has its own measure. An evaluation whose memory nothing can
+	 * measure is above this limit too.
 	 */
 	MEMORY,
 

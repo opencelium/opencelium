@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import io.opencelium.common.connector.KeptValues;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
+import io.opencelium.execution.path.ResponsePath;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestAddress;
 import io.opencelium.execution.request.RequestBuilder;
@@ -63,7 +64,10 @@ import io.opencelium.execution.request.StepItemValues;
  * value is a text of the run for its request, as the value of a step item is.
  * <p>
  * The run asks the request client for the paths of the step items that a request of the run names, and for no other
- * path of a step, with the paths of their lifetimes as optional paths. A request goes through the proxy of the
+ * path of a step, with the paths of their lifetimes as optional paths. The values of the step items stay in the memory
+ * until the last request, so the kept and the new values of an attempt have
+ * {@value ResponsePath#MAX_VALUE_CHARACTERS} characters or less together. A step whose values go above this limit fails
+ * as a step that gives no value, and the run keeps no value of it. A request goes through the proxy of the
  * connector, which the run asks for at each send, because the request client zeroes the proxy password after it.
  */
 @Component
@@ -204,13 +208,12 @@ public final class AuthenticationRun {
 					return new StepsResult.Ended(refused.outcome(), false);
 				}
 				case Attempt.Made made -> {
-					RequestOutcome outcome = made.outcome();
-					sent.add(sentOf(planned, made, config, connector));
+					RequestOutcome outcome = takeValues(planned, made.outcome(), stepValues, keep);
+					sent.add(sentOf(planned, new Attempt.Made(outcome, made.durationMs()), config, connector));
 					if (outcome.reason() != null) {
 						return new StepsResult.Ended(new RunOutcome.Sent(withKeptSteps(sent, all, plan, false)),
 								refusesAKeptValue(outcome, planned));
 					}
-					takeValues(planned, outcome, stepValues, keep);
 				}
 			}
 		}
@@ -268,21 +271,34 @@ public final class AuthenticationRun {
 	/**
 	 * Puts the value of each step item of the step into the step values, and gives it to the kept values when the item
 	 * has a lifetime that the invoker or the response gives. The call is at the full response of the step, because the
-	 * lifetime starts then.
+	 * lifetime starts then. A failed step has no values.
+	 *
+	 * @return the outcome of the step; no value when the step values are above the limit of the characters, and then the
+	 *         kept values got none of the step
 	 */
-	private static void takeValues(RunPlan.Planned planned, RequestOutcome outcome, Map<String, String> stepValues,
-			KeptValues.Keep keep) {
+	private static RequestOutcome takeValues(RunPlan.Planned planned, RequestOutcome outcome,
+			Map<String, String> stepValues, KeptValues.Keep keep) {
+		if (outcome.reason() != null) {
+			return outcome;
+		}
+		Map<String, String> values = new HashMap<>();
 		planned.itemPaths().forEach((item, path) -> {
 			String value = outcome.values().get(path);
-			if (value == null) {
-				return;
+			if (value != null) {
+				values.put(item, value);
 			}
-			stepValues.put(item, value);
+		});
+		stepValues.putAll(values);
+		if (stepValues.values().stream().mapToLong(String::length).sum() > ResponsePath.MAX_VALUE_CHARACTERS) {
+			return new RequestOutcome(RequestOutcome.Reason.NO_VALUE, outcome.statusCode());
+		}
+		values.forEach((item, value) -> {
 			ItemLifetime lifetime = planned.lifetimes().get(item);
 			if (lifetime != null) {
 				lifetime.secondsIn(outcome).ifPresent(seconds -> keep.value(item, value, seconds));
 			}
 		});
+		return outcome;
 	}
 
 	/**

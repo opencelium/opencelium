@@ -156,6 +156,11 @@ public record InvokerPath(PathSource source, String jsonPath) {
 		return steps().stream().allMatch(InvokerPath::namesOnePlace);
 	}
 
+	/** @return {@code true} when the path is only the root, so that it gives the full document */
+	boolean namesTheFullDocument() {
+		return ROOT.equals(jsonPath);
+	}
+
 	/**
 	 * Tells if the path has a function that no reference of a workflow can have, and that a run does not call: each
 	 * function as a step, for example {@code $.items.length()}, and in a filter each function other than
@@ -188,7 +193,7 @@ public record InvokerPath(PathSource source, String jsonPath) {
 		}
 		if (json == null) {
 			// Jayway evaluates no null. A null has no place in it, so only the path of the full value finds it.
-			return !ROOT.equals(jsonPath);
+			return !namesTheFullDocument();
 		}
 		List<?> places = JsonPath.compile(jsonPath).read(json, PLACES);
 		return places.isEmpty();

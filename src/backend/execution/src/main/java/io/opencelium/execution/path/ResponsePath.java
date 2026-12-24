@@ -28,6 +28,13 @@ import io.opencelium.execution.path.ReadableResponse.Existence;
  */
 public final class ResponsePath {
 
+	/**
+	 * The most characters that the texts of the value paths of 1 response have together, and also the most that the kept
+	 * and the new values of 1 run of the authentication steps have together. The memory limit of a path ends with its
+	 * evaluation, and the texts stay in the memory after it, so many paths could otherwise fill the memory.
+	 */
+	public static final int MAX_VALUE_CHARACTERS = 10_485_760;
+
 	private static final String DEFAULT_STATUS = "default";
 
 	private ResponsePath() {
@@ -100,7 +107,8 @@ public final class ResponsePath {
 	 * @param response the received response
 	 * @param guard    the limits of the evaluation
 	 * @return the text of each path; empty when at least 1 path finds no such value, also when it finds an object, an
-	 *         array or null, when its body is no JSON body that a path reads, and when its evaluation gives no result
+	 *         array or null, when its body is no JSON body that a path reads, and when its evaluation gives no result;
+	 *         also empty when the texts have more than {@value #MAX_VALUE_CHARACTERS} characters together
 	 * @throws PathTimeLimitException when the time limit of the guard ends
 	 */
 	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, ReceivedResponse response,
@@ -111,33 +119,42 @@ public final class ResponsePath {
 	/**
 	 * Reads the text of each path as {@link #valueTexts(List, ReceivedResponse, EvaluationGuard)} does, and also the
 	 * text of each optional path. A path that finds no such value is an error for the first list and no error for the
-	 * optional list: the optional path then has no text in the result, and the other texts stay.
+	 * optional list: the optional path then has no text in the result, and the other texts stay. The same applies to an
+	 * optional path whose text would give more than {@value #MAX_VALUE_CHARACTERS} characters together with the texts
+	 * before it.
 	 *
 	 * @param paths         the paths that must find a value
 	 * @param optionalPaths the paths whose text the caller uses when they find a value
 	 * @param response      the received response
 	 * @param guard         the limits of the evaluation
 	 * @return the text of each path of the first list and of each optional path that finds a value; empty when a path of
-	 *         the first list finds no value
+	 *         the first list finds no value, and when the texts of the first list are above the limit
 	 * @throws PathTimeLimitException when the time limit of the guard ends
 	 */
 	static Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
 			ReceivedResponse response, EvaluationGuard guard) {
 		ReadableResponse readable = new ReadableResponse(response, guard);
 		Map<InvokerPath, String> texts = new LinkedHashMap<>();
+		int characters = 0;
 		for (InvokerPath path : paths) {
 			if (texts.containsKey(path)) {
 				continue;
 			}
 			Optional<String> text = readable.firstScalarText(path);
-			if (text.isEmpty()) {
+			if (text.isEmpty() || text.get().length() > MAX_VALUE_CHARACTERS - characters) {
 				return Optional.empty();
 			}
 			texts.put(path, text.get());
+			characters += text.get().length();
 		}
 		for (InvokerPath path : optionalPaths) {
-			if (!texts.containsKey(path)) {
-				readable.firstScalarText(path).ifPresent(text -> texts.put(path, text));
+			if (texts.containsKey(path)) {
+				continue;
+			}
+			Optional<String> text = readable.firstScalarText(path);
+			if (text.isPresent() && text.get().length() <= MAX_VALUE_CHARACTERS - characters) {
+				texts.put(path, text.get());
+				characters += text.get().length();
 			}
 		}
 		return Optional.of(texts);

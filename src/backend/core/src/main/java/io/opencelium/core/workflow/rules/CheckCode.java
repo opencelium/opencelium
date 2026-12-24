@@ -40,7 +40,8 @@ public enum CheckCode {
 
 	/** The alias of a node does not have the form of an alias, or it is a reserved word. */
 	INVALID_ALIAS("invalid-alias", "An alias has 1 to " + Alias.MAX_LENGTH + " characters: first a letter, and then"
-			+ " letters, digits, _ and -. The words " + Alias.GLOBAL + " and " + Alias.WEBHOOK + " are reserved."),
+			+ " letters, digits, _ and -. The words " + Alias.GLOBAL + ", " + Alias.WEBHOOK + " and " + Alias.RUN
+			+ " are reserved."),
 
 	/** A key starts with {@code $oc_} and is not the key of an expression. */
 	UNKNOWN_MARKER("unknown-marker", "A key that starts with " + ExpressionRules.MARKER_START + " can only be "

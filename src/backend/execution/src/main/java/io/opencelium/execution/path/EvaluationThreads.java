@@ -1,5 +1,6 @@
 package io.opencelium.execution.path;
 
+import java.io.StringReader;
 import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +28,10 @@ import io.opencelium.common.invoker.Response;
 /**
  * Evaluates the paths that a caller reads from 1 response on a fixed pool of platform threads, and the caller waits for
  * the result. The request operations are {@link #errorConditionApplies} for the paths of the error conditions, and
- * {@link #valueTexts} for the value paths. {@link #value} gives a run the JSON value of a path. The pool does 2 things:
+ * {@link #valueTexts} for the value paths. The run operations are {@link #value} for the JSON value of a path. For the
+ * values that a run keeps, they are {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)} for the JSON text of the
+ * value of a path, {@link #jsonText(Object, PathLimits)} for the JSON text of a value, {@link #bodyText} for the one of a
+ * full body, and {@link #values} for the values that a path finds in such texts. The pool does 2 things:
  * <ul>
  * <li>It bounds the number of evaluations at the same time. An evaluation can use much memory and time, and the caller
  * can be 1 of very many virtual threads. The pool has 1 thread for each processor, and at most as many threads as the
@@ -42,7 +46,7 @@ import io.opencelium.common.invoker.Response;
  * interrupted, it keeps the interrupt flag set and gets {@link PathTimeLimitException} too: its evaluation does not end.
  * The same is true when {@link #close()} takes the evaluation out of the queue or comes before it.
  * <p>
- * The caller of {@link #value} gives the limits of its run. It waits without a deadline, because the time limit starts
+ * The caller of a run operation gives the limits of its run. It waits without a deadline, because the time limit starts
  * with the evaluation, and the guard ends the evaluation at that limit. An interrupt of the waiting thread gives a
  * {@link CancellationException}, and its task leaves the queue or stops.
  * <p>
@@ -91,7 +95,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param executor       runs the evaluations on platform threads: the memory measure works only there
 	 * @param allocatedBytes gives the bytes that the current thread allocated, or -1 when the JVM cannot give them; the
 	 *                       guard of an evaluation calls it on the thread of the executor
-	 * @param nanoTime       the clock of the time limit of {@link #value}, which gives nanoseconds as
+	 * @param nanoTime       the clock of the time limit of a run operation, which gives nanoseconds as
 	 *                       {@link System#nanoTime()} does
 	 */
 	public EvaluationThreads(ExecutorService executor, LongSupplier allocatedBytes, LongSupplier nanoTime) {
@@ -146,7 +150,8 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param response      the received response
 	 * @param deadlineNanos the end of the time limit as a value of {@link System#nanoTime()}, compared by the
 	 *                      difference
-	 * @return the text of each path; empty when at least 1 path finds no text, number, {@code true} or {@code false}
+	 * @return the text of each path; empty when at least 1 path finds no text, number, {@code true} or {@code false},
+	 *         and when the texts have more than {@value ResponsePath#MAX_VALUE_CHARACTERS} characters together
 	 * @throws PathTimeLimitException when the time limit ends before the evaluation ends, also when it has ended before
 	 *                                it and a path is to be read, or when the waiting thread is interrupted, which keeps
 	 *                                its interrupt flag set; the exception holds no part of the response
@@ -159,7 +164,8 @@ public final class EvaluationThreads implements AutoCloseable {
 	/**
 	 * Reads the texts of the value paths as {@link #valueTexts(List, ReceivedResponse, long)} does, with the same
 	 * thread and the same wait, and also the text of each optional path that finds a value. An optional path that finds
-	 * no text, number, {@code true} or {@code false} has no text in the result and fails nothing.
+	 * no text, number, {@code true} or {@code false}, or whose text is above the limit of the characters, has no text in
+	 * the result and fails nothing.
 	 *
 	 * @param paths         the value paths that must find a value
 	 * @param optionalPaths the value paths whose text the caller uses when they find one
@@ -167,7 +173,7 @@ public final class EvaluationThreads implements AutoCloseable {
 	 * @param deadlineNanos the end of the time limit as a value of {@link System#nanoTime()}, compared by the
 	 *                      difference
 	 * @return the text of each path of the first list and of each optional path that finds a value; empty when at least
-	 *         1 path of the first list finds no value
+	 *         1 path of the first list finds no value, and when the texts of the first list are above the limit
 	 * @throws PathTimeLimitException as {@link #valueTexts(List, ReceivedResponse, long)} does
 	 */
 	public Optional<Map<InvokerPath, String>> valueTexts(List<InvokerPath> paths, List<InvokerPath> optionalPaths,
@@ -196,7 +202,88 @@ public final class EvaluationThreads implements AutoCloseable {
 	 *                               {@link #close()} stops the evaluation, and for each call after it.
 	 */
 	public PathValue value(InvokerPath path, ReceivedResponse response, PathLimits limits) {
-		FutureTask<PathValue> task = new FutureTask<>(() -> valueOnThisThread(path, response, limits));
+		return evaluate(limits, reader -> reader.value(path, response));
+	}
+
+	/**
+	 * Gives the JSON text of the value that {@link #value} finds, with the same rules and the same wait. The time limit
+	 * is for the evaluation and the text together. The text is written on the thread of the evaluation, because it can
+	 * be much larger than the body: a path such as {@code $..*} gives 1 part of the body many times.
+	 *
+	 * @param path     the path
+	 * @param response the received response
+	 * @param limits   the limits of the run
+	 * @return a {@link PathValue.JsonText}, or the reason why the path gives no value; never a {@link PathValue.Found}.
+	 *         No kind and no exception shows a part of the response.
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PathValue jsonText(InvokerPath path, ReceivedResponse response, PathLimits limits) {
+		return evaluate(limits, reader -> reader.jsonText(path, response));
+	}
+
+	/**
+	 * Gives the JSON text of a value that is not a part of a response, for example of an element in the list of a LOOP.
+	 *
+	 * @param value  the JSON value, as {@link PathValue.Found} describes it
+	 * @param limits the limits of the run
+	 * @return a {@link PathValue.JsonText}, or the limit that the text went above: the time, the memory, or the levels,
+	 *         for a value with more than {@value RunJson#MAX_VALUE_DEPTH} levels
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PathValue jsonText(Object value, PathLimits limits) {
+		return evaluate(limits, reader -> reader.jsonText(value));
+	}
+
+	/**
+	 * Gives the JSON text of a full body, for a path that the caller does not know yet. {@link #values} then finds the
+	 * same value in the text as {@link #value} finds in the response.
+	 *
+	 * @param response the received response
+	 * @param limits   the limits of the run
+	 * @return a {@link PathValue.JsonText}; {@link PathValue.NotReadable} for a body that is a text, in which only the
+	 *         path {@code $} finds a value; or the limit that the body or its text went above
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PathValue bodyText(ReceivedResponse response, PathLimits limits) {
+		return evaluate(limits, reader -> reader.bodyText(response));
+	}
+
+	/**
+	 * Gives the value that a path finds in each of the JSON texts of 1 answer, in new objects and arrays. The time limit
+	 * is for all texts together, and each text has the full memory limit.
+	 * <p>
+	 * The full values of texts with {@value EvaluationGuard#LONG_TEXT} characters or less together need little time and
+	 * memory, so the calling thread reads them: most values are small, and they do not wait for the evaluations of other
+	 * callers. A thread of the pool does each other read, because a value can need many times the memory of its text.
+	 *
+	 * @param path   the path; {@code $} for the full value of each text. Its source has no meaning here.
+	 * @param texts  texts of {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)}, of
+	 *               {@link #jsonText(Object, PathLimits)} or of {@link #bodyText}
+	 * @param limits the limits of the run
+	 * @return for each text, in the order of the texts, the value or the reason why the path gives none
+	 * @throws CancellationException for a read on a thread of the pool, as {@link #value} does
+	 */
+	public List<PathValue> values(InvokerPath path, List<PathValue.JsonText> texts, PathLimits limits) {
+		if (texts.isEmpty()) {
+			return List.of();
+		}
+		if (path.namesTheFullDocument()
+				&& texts.stream().mapToLong(json -> json.text().length()).sum() <= EvaluationGuard.LONG_TEXT) {
+			return texts.stream()
+				.<PathValue>map(json -> new PathValue.Found(RunJson.valueOf(new StringReader(json.text()))))
+				.toList();
+		}
+		return evaluate(limits, reader -> reader.values(path, texts));
+	}
+
+	/**
+	 * Runs an evaluation of a run on a thread of the pool and waits for its result without a deadline.
+	 *
+	 * @param limits     the limits of the run; the time limit starts on the thread of the pool
+	 * @param evaluation the evaluation; it gets the reader with these limits, for the thread that runs it
+	 */
+	private <T> T evaluate(PathLimits limits, Function<PathValueReader, T> evaluation) {
+		FutureTask<T> task = new FutureTask<>(() -> evaluateOnThisThread(limits, evaluation));
 		start(task);
 		try {
 			return task.get();
@@ -211,15 +298,15 @@ public final class EvaluationThreads implements AutoCloseable {
 		}
 	}
 
-	private PathValue valueOnThisThread(InvokerPath path, ReceivedResponse response, PathLimits limits) {
+	private <T> T evaluateOnThisThread(PathLimits limits, Function<PathValueReader, T> evaluation) {
 		EvaluationGuard guard = new EvaluationGuard(TimeLimit.after(limits.maxPathTime(), nanoTime),
 				limits.maxPathMemoryBytes(), allocatedBytes);
-		PathValue value = new PathValueReader(response, limits.maxResponseBytes(), guard).value(path);
+		T result = evaluation.apply(new PathValueReader(limits.maxResponseBytes(), guard));
 		if (Thread.currentThread().isInterrupted()) {
 			// The guard ended the evaluation at the interrupt, so its result is not the one of a limit of the run.
 			throw new CancellationException(STOPPED);
 		}
-		return value;
+		return result;
 	}
 
 	/**

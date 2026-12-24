@@ -13,6 +13,8 @@ import java.util.Set;
 
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.common.secret.SecretReference;
@@ -263,6 +265,49 @@ class ConnectorSessionServiceTest {
 		assertThat(secrets.writes).as("the reads of the secret storage").containsExactly("read:kept-token");
 		assertThat(read.get().endToken()).as("the end token").isPresent();
 		assertThat(service.end(SENDER, KEY, read.get().endToken().get())).as("the end with the token").isTrue();
+	}
+
+	/**
+	 * Tests that overlap can each keep a value in the limit, and the connector session then holds more than the limit.
+	 * The first value has 10,485,755 characters, so a second value of 5 characters is in the limit and 1 of 6 is not.
+	 */
+	@ParameterizedTest(name = "a second value of {0} characters")
+	@ValueSource(ints = { 5, 6 })
+	void validValuesGivesTheKeptValuesOnlyWhenTheyHave10485760CharactersOrLessTogether(int length) {
+		aStoredConnectorWithExecute(
+				new StoredSession(INVOKER_REVISION,
+						List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)),
+								new StoredKept("sessionId", "kept-session", NOW.plusSeconds(60)))),
+				REVISION);
+		secrets.kept.put("kept-token", "k".repeat(10_485_755));
+		secrets.kept.put("kept-session", "s".repeat(length));
+
+		Map<String, String> values = service.readSession(SENDER, tested())
+			.orElseThrow()
+			.validValues(INVOKER_REVISION, Set.of("accessToken", "sessionId"), NOW);
+
+		assertThat(values.keySet()).isEqualTo(length == 5 ? Set.of("accessToken", "sessionId") : Set.of());
+	}
+
+	/** The first 2 values are above the limit together, so the third one stays encrypted. */
+	@Test
+	void validValuesDecryptsNoFurtherValueWhenTheKeptValuesAreAboveTheLimit() {
+		aStoredConnectorWithExecute(
+				new StoredSession(INVOKER_REVISION,
+						List.of(new StoredKept("accessToken", "kept-token", NOW.plusSeconds(60)),
+								new StoredKept("sessionId", "kept-session", NOW.plusSeconds(60)),
+								new StoredKept("adminToken", "kept-admin", NOW.plusSeconds(60)))),
+				REVISION);
+		secrets.kept.put("kept-token", "k".repeat(10_485_760));
+		secrets.kept.put("kept-session", "s");
+		secrets.kept.put("kept-admin", "a");
+
+		service.readSession(SENDER, tested())
+			.orElseThrow()
+			.validValues(INVOKER_REVISION, Set.of("accessToken", "sessionId", "adminToken"), NOW);
+
+		assertThat(secrets.writes).as("the reads of the secret storage")
+			.containsExactly("read:kept-token", "read:kept-session");
 	}
 
 	@Test

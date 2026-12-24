@@ -1,0 +1,200 @@
+package io.opencelium.execution.path;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.StreamReadConstraints;
+import com.fasterxml.jackson.core.StreamWriteConstraints;
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
+
+/**
+ * The JSON library with the settings of a run. {@link #BODIES} reads the body of a response. {@link #textOf} writes a
+ * JSON value as its compact JSON text, and {@link #valueOf} reads that text again: a run keeps a value in this form. The
+ * value keeps its JSON type and each digit, and each value that a body can have has such a text.
+ * <p>
+ * No exception of the library is kept, because its message can hold a part of a value.
+ */
+final class RunJson {
+
+	/**
+	 * The digits of a number that a body can have. The time to read or to write a longer one grows with the square of the
+	 * digits, and no check can stop it.
+	 */
+	private static final int MAX_DIGITS = 1000;
+
+	/**
+	 * A body can have a name or a text of each length, because the size of the body limits them. Equal names of 2 objects
+	 * are not 1 shared text: the table for shared names keeps the names of a response after the end of the run, and it
+	 * refuses a body in which many names have 1 hash code.
+	 */
+	static final JsonFactory BODIES = JsonFactory.builder()
+		.streamReadConstraints(StreamReadConstraints.builder()
+			.maxNestingDepth(ResponseDocuments.MAX_JSON_DEPTH)
+			.maxNumberLength(MAX_DIGITS)
+			.maxNameLength(Integer.MAX_VALUE)
+			.maxStringLength(Integer.MAX_VALUE)
+			.build())
+		.disable(JsonFactory.Feature.CANONICALIZE_FIELD_NAMES)
+		.build();
+
+	/**
+	 * The levels of a value that a run keeps. The list that a path gives is 1 level around the values of a body, and each
+	 * LOOP around a node can add the list of its rounds, so a value can have some levels more than a body. The read and
+	 * the write of a value call themselves for each level. Without a limit, a value with very many levels would use the
+	 * full stack of the thread.
+	 */
+	static final int MAX_VALUE_DEPTH = ResponseDocuments.MAX_JSON_DEPTH + 100;
+
+	/**
+	 * The read and the write have 1 limit of the levels, so each text that this class writes can be read. The digits have
+	 * no limit here. The text of a number can have more digits than the number in the body, for example for zeros after
+	 * the point or in the exponent.
+	 */
+	private static final JsonFactory VALUES = BODIES.rebuild()
+		.streamReadConstraints(BODIES.streamReadConstraints()
+			.rebuild()
+			.maxNestingDepth(MAX_VALUE_DEPTH)
+			.maxNumberLength(Integer.MAX_VALUE)
+			.build())
+		.streamWriteConstraints(StreamWriteConstraints.builder().maxNestingDepth(MAX_VALUE_DEPTH).build())
+		.build();
+
+	private static final char EXPONENT = 'E';
+
+	private RunJson() {
+	}
+
+	/**
+	 * Writes a value. The value of a path can name 1 part of the body many times, for example with {@code $..*}, and its
+	 * text has that part each time. So the text can be much larger than the body, and the guard limits it.
+	 *
+	 * @param value the JSON value, as {@link PathValue.Found} describes it
+	 * @param guard the limits of the evaluation, of the thread that calls the method
+	 * @return the compact JSON text of the value; empty when the value has more than {@value #MAX_VALUE_DEPTH} levels
+	 * @throws PathTimeLimitException   when the time limit ends before the end of the text
+	 * @throws PathMemoryLimitException when the memory limit ends before the end of the text
+	 */
+	static Optional<String> textOf(Object value, EvaluationGuard guard) {
+		GuardedText text = new GuardedText(guard);
+		try (JsonGenerator generator = VALUES.createGenerator(text)) {
+			write(value, generator);
+		}
+		catch (StreamConstraintsException tooDeep) {
+			// The writer has no other limit than the one of the levels.
+			return Optional.empty();
+		}
+		catch (IOException failure) {
+			throw new IllegalStateException("The JSON text of a value was not written.");
+		}
+		return Optional.of(text.complete());
+	}
+
+	/**
+	 * Reads a text of {@link #textOf}.
+	 *
+	 * @param text gives the text; it can check the limits of an evaluation
+	 * @return the value, in new objects and arrays
+	 */
+	static Object valueOf(Reader text) {
+		try (JsonParser parser = VALUES.createParser(text)) {
+			return ResponseDocuments.valueAt(parser.nextToken(), parser, JsonObject::new, JsonArray::new);
+		}
+		catch (IOException | NumberFormatException failure) {
+			throw new IllegalStateException("The JSON text of a value was not read.");
+		}
+	}
+
+	/** The method calls itself for each level, and the writer stops it at the limit of the levels. */
+	private static void write(Object value, JsonGenerator text) throws IOException {
+		switch (value) {
+			case null -> text.writeNull();
+			case Map<?, ?> object -> {
+				text.writeStartObject();
+				for (Map.Entry<?, ?> member : object.entrySet()) {
+					text.writeFieldName((String) member.getKey());
+					write(member.getValue(), text);
+				}
+				text.writeEndObject();
+			}
+			case List<?> array -> {
+				text.writeStartArray();
+				for (Object element : array) {
+					write(element, text);
+				}
+				text.writeEndArray();
+			}
+			case String string -> text.writeString(string);
+			case Boolean truth -> text.writeBoolean(truth);
+			case BigDecimal number -> text.writeNumber(textOf(number));
+			case Number number -> text.writeNumber(number.toString());
+			default -> throw new IllegalStateException("The path gave a value that is no JSON value.");
+		}
+	}
+
+	/**
+	 * The text form of Java puts a point after the first digit of a number with an exponent. The exponent is then larger
+	 * than the one in the body, and can be too large for each reader. Here, the exponent stays the one of the last digit.
+	 */
+	private static String textOf(BigDecimal number) {
+		String text = number.toString();
+		return text.indexOf(EXPONENT) < 0 ? text
+				: number.unscaledValue().toString() + EXPONENT + -(long) number.scale();
+	}
+
+	/**
+	 * Takes the text from the JSON writer, which has no check of its own, and checks the limits of the evaluation at each
+	 * part that it gets. A part has some thousand characters.
+	 */
+	private static final class GuardedText extends Writer {
+
+		/** A Java text with more characters is not always possible: 1 character can need 2 bytes. */
+		private static final int MAX_CHARACTERS = 1_000_000_000;
+
+		/** The most bytes of 1 character. */
+		private static final long BYTES_OF_A_CHARACTER = 2;
+
+		private final StringBuilder text = new StringBuilder();
+
+		private final EvaluationGuard guard;
+
+		GuardedText(EvaluationGuard guard) {
+			this.guard = guard;
+		}
+
+		@Override
+		public void write(char[] buffer, int offset, int length) {
+			if (text.length() > MAX_CHARACTERS - length) {
+				throw new PathMemoryLimitException();
+			}
+			// The builder copies its text into a buffer of 2 times the size when the next part has no space.
+			boolean grows = text.length() + length > text.capacity();
+			guard.checkBefore(grows ? 2 * BYTES_OF_A_CHARACTER * text.capacity() : 0);
+			text.append(buffer, offset, length);
+		}
+
+		@Override
+		public void flush() {
+			// The text is complete after each part.
+		}
+
+		@Override
+		public void close() {
+			// The text has no resource.
+		}
+
+		String complete() {
+			guard.checkBefore(BYTES_OF_A_CHARACTER * text.length());
+			return text.toString();
+		}
+
+	}
+
+}

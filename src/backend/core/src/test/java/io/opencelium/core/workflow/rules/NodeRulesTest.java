@@ -274,7 +274,7 @@ class NodeRulesTest {
 	}
 
 	static Stream<String> correctAliases() {
-		return Stream.of("a", "Z", "get-Tickets_1", "global_1", "a".repeat(100));
+		return Stream.of("a", "Z", "get-Tickets_1", "global_1", "run_1", "a".repeat(100));
 	}
 
 	/** The path is a JSON Pointer, so {@code ~} is {@code ~0} and {@code /} is {@code ~1} in it. */
@@ -288,7 +288,7 @@ class NodeRulesTest {
 	static Stream<Arguments> incorrectAliases() {
 		return Stream.concat(
 				Stream.of("", "1_request", "_request", "-request", "get tickets", "get.tickets", "\u00FCbung", "global",
-						"webhook", "a".repeat(101)).map(alias -> arguments(alias, alias)),
+						"webhook", "run", "a".repeat(101)).map(alias -> arguments(alias, alias)),
 				Stream.of(arguments("get/tickets~1", "get~1tickets~01")));
 	}
 

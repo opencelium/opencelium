@@ -102,10 +102,20 @@ final class ResponseDocuments {
 	}
 
 	/**
+	 * Evaluates a path in a document of this response, as {@link #find(InvokerPath, Object, Supplier, EvaluationGuard)}
+	 * does.
+	 */
+	Object find(InvokerPath path, Object root) {
+		return find(path, root, newObject, guard);
+	}
+
+	/**
 	 * Evaluates a path in full with Jayway.
 	 *
-	 * @param path a path of the invoker format
-	 * @param root the document; not {@code null}, because Jayway evaluates no JSON {@code null}
+	 * @param path      a path of the invoker format
+	 * @param root      the document; not {@code null}, because Jayway evaluates no JSON {@code null}
+	 * @param newObject makes an empty object of the type that the objects of the document have
+	 * @param guard     the limits of the evaluation, of the thread that calls the method
 	 * @return the result of Jayway: a list of the values that the path finds; for a path that Jayway calls definite, the
 	 *         value itself, or {@code null} when it finds none
 	 * @throws PathTimeLimitException       when the time limit ends during the evaluation
@@ -113,7 +123,8 @@ final class ResponseDocuments {
 	 * @throws PathComparisonLimitException when a value is above a limit of {@link ComparedValues}
 	 * @throws RuntimeException             when Jayway fails; the message can hold a part of the path or of a value
 	 */
-	Object find(InvokerPath path, Object root) {
+	static Object find(InvokerPath path, Object root, Supplier<? extends Map<String, Object>> newObject,
+			EvaluationGuard guard) {
 		guard.checkNow();
 		// Jayway suppresses the failure of the evaluation of a path in most cases, but not for a function that gets a
 		// value of a type that it cannot use.
@@ -151,7 +162,7 @@ final class ResponseDocuments {
 	private Document readJson(JsonParser parser) throws IOException {
 		try {
 			JsonToken first = parser.nextToken();
-			Object root = first == null ? null : valueAt(first, parser);
+			Object root = first == null ? null : valueAt(first, parser, newObject, newArray);
 			// A body without a value, and a body with a second value after the first one, are no JSON.
 			return first == null || parser.nextToken() != null ? new Document.Text(response.body())
 					: new Document.Json(root);
@@ -167,21 +178,24 @@ final class ResponseDocuments {
 	/**
 	 * Reads 1 value with the parser. The method calls itself for each level, and the parser has the limit of the levels.
 	 *
-	 * @param first the first token of the value, which the parser has read
+	 * @param first     the first token of the value, which the parser has read
+	 * @param newObject makes an empty object, which keeps the order of its names
+	 * @param newArray  makes an empty array
 	 */
-	private Object valueAt(JsonToken first, JsonParser parser) throws IOException {
+	static Object valueAt(JsonToken first, JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
+			Supplier<? extends List<Object>> newArray) throws IOException {
 		return switch (first) {
 			case START_OBJECT -> {
 				Map<String, Object> object = newObject.get();
 				for (String name = parser.nextFieldName(); name != null; name = parser.nextFieldName()) {
-					object.put(name, valueAt(parser.nextToken(), parser));
+					object.put(name, valueAt(parser.nextToken(), parser, newObject, newArray));
 				}
 				yield object;
 			}
 			case START_ARRAY -> {
 				List<Object> array = newArray.get();
 				for (JsonToken next = parser.nextToken(); next != JsonToken.END_ARRAY; next = parser.nextToken()) {
-					array.add(valueAt(next, parser));
+					array.add(valueAt(next, parser, newObject, newArray));
 				}
 				yield array;
 			}
@@ -335,10 +349,11 @@ final class ResponseDocuments {
 	}
 
 	/**
-	 * Gives the text of a body to the JSON reader, which has no check of its own, and checks the limits of the evaluation
-	 * at each part that it gives. A part has some thousand characters, so a large body has some thousand checks.
+	 * Gives a JSON text, for example a body, to the JSON reader, which has no check of its own, and checks the limits of
+	 * the evaluation at each part that it gives. A part has some thousand characters, so a large text has some thousand
+	 * checks.
 	 */
-	private static final class GuardedReader extends StringReader {
+	static final class GuardedReader extends StringReader {
 
 		private final EvaluationGuard guard;
 

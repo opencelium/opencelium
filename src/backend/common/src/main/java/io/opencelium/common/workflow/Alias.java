@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 /**
  * The form of the alias of a node: an ASCII letter first, and then ASCII letters, digits, {@code _} and {@code -},
  * {@value #MAX_LENGTH} characters or less. It is the form of an ID of an invoker. A reference to a node starts with its
- * alias, so the 2 words that start a reference to other data are no alias.
+ * alias, so the 2 words that start a reference to other data are no alias. The word {@value #RUN} is no alias either.
  */
 public final class Alias {
 
@@ -19,7 +19,13 @@ public final class Alias {
 	/** The first word of a reference to the start data of a workflow. */
 	public static final String WEBHOOK = "webhook";
 
-	private static final Set<String> RESERVED = Set.of(GLOBAL, WEBHOOK);
+	/**
+	 * A word that no reference can start with: no data has it. It is reserved so that a later reference to the data of a
+	 * run does not collide with the alias of a node in a stored workflow.
+	 */
+	public static final String RUN = "run";
+
+	private static final Set<String> RESERVED = Set.of(GLOBAL, WEBHOOK, RUN);
 
 	private static final Pattern ID_FORM = Pattern.compile("[A-Za-z][A-Za-z0-9_-]{0," + (MAX_LENGTH - 1) + "}");
 

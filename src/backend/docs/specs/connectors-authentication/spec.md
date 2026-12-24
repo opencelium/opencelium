@@ -13,6 +13,7 @@ Each rule of this feature applies to each request that core sends for a connecto
 
 1. Core makes the value of a computed item before each request. A placeholder of an item without a value gives an empty text. `encode` applies last.
 2. A step item gets the value that the path of its step reference finds in the response of its authentication step. A number, `true` and `false` give their JSON text.
+3. The values of the step items of 1 test, also the kept values, have 10,485,760 characters or less together (assumption). Above this limit, the authentication step fails with `no-value`. If the kept values alone are above this limit, core does not use them.
 
 **The authentication steps.**
 
@@ -51,7 +52,7 @@ The response to a test also has the list `steps`, with 1 entry for each request 
 | `durationMs` | The time until the full response in milliseconds, or `null` |
 | `reason` and `message` | The reason and its message of `failed`, or `null` |
 
-**A failed authentication step.** The reasons of the connectors-test spec apply, with 1 more reason. `no-value` occurs when the path of a step reference finds no text, number, `true` or `false`. In an authentication step, these reasons give the status `auth-failed`:
+**A failed authentication step.** The reasons of the connectors-test spec apply, with 1 more reason. `no-value` occurs when the path of a step reference finds no text, number, `true` or `false`, or when the values are above the limit. In an authentication step, these reasons give the status `auth-failed`:
 
 - `status-code` with the status code 401 or 403.
 - `error-condition`.

@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.ToIntFunction;
 
 import io.opencelium.common.workflow.Alias;
 import io.opencelium.execution.path.InvokerPath;
@@ -46,7 +47,7 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 	private static final String OR = "||";
 
 	/** The number in place of an index: each number of a round has the same form as this one. */
-	private static final char ANY_NUMBER = '0';
+	private static final int ANY_NUMBER = 0;
 
 	public ReferencePath {
 		Objects.requireNonNull(text, "text");
@@ -66,8 +67,27 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 		if (!text.startsWith(ROOT)) {
 			return Optional.empty();
 		}
-		StringBuilder withNumbers = new StringBuilder(text.length());
 		List<String> indexLoops = new ArrayList<>();
+		return withNumbers(text, loop -> {
+			indexLoops.add(loop);
+			return ANY_NUMBER;
+		}).filter(ReferencePath::namesAValue).map(_ -> new ReferencePath(text, indexLoops));
+	}
+
+	/**
+	 * Gives the path for 1 round, for example {@code $.result[2].id}.
+	 *
+	 * @param roundOf gives the number of the current round of a LOOP by the alias of the LOOP
+	 * @return the JSONPath with a number in place of each index
+	 */
+	public String inRound(ToIntFunction<String> roundOf) {
+		return withNumbers(text, roundOf)
+			.orElseThrow(() -> new IllegalStateException("The path of a reference has an incorrect index."));
+	}
+
+	/** @return the path with a number in place of each index; empty when an index is incorrect */
+	private static Optional<String> withNumbers(String text, ToIntFunction<String> roundOf) {
+		StringBuilder withNumbers = new StringBuilder(text.length());
 		PathQuotes quotes = new PathQuotes();
 		int i = 0;
 		while (i < text.length()) {
@@ -85,11 +105,10 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 			if (loop.isEmpty()) {
 				return Optional.empty();
 			}
-			indexLoops.add(loop.get());
-			withNumbers.append(ANY_NUMBER);
+			withNumbers.append(roundOf.applyAsInt(loop.get()));
 			i = close;
 		}
-		return namesAValue(withNumbers.toString()) ? Optional.of(new ReferencePath(text, indexLoops)) : Optional.empty();
+		return Optional.of(withNumbers.toString());
 	}
 
 	/**

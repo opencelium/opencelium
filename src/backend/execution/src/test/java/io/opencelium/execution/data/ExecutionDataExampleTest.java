@@ -3,9 +3,14 @@ package io.opencelium.execution.data;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
+import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.If;
+import io.opencelium.common.workflow.OrderEntry.Loop;
+import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
@@ -15,12 +20,15 @@ import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
+import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A small run to try questions by hand. The test prints the answer of each question of {@link #QUESTIONS}: a value as
- * JSON, or the reason or the error. To see another answer, add a question or change {@link #LIMITS}, and run
+ * A small run to try questions by hand. The first test prints the answer of each question of
+ * {@link #QUESTIONS_IN_ROUND_1} and {@link #QUESTIONS}: a value as JSON, or the reason or the error. The second test
+ * prints the values that the run keeps after the end of a node. To see another result, change the questions,
+ * {@link #REFERENCES} or {@link #LIMITS}, and run
  * {@code ./gradlew :execution:test --tests "*ExecutionDataExampleTest" --info}.
  * <p>
  * The nodes of the run, in their order:
@@ -28,7 +36,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * <li>{@code createCI_1} made a CI and got the status code 201, the header {@code Location} and a JSON body.</li>
  * <li>{@code if_1} has a condition that is false, so {@code skipped_1} in its first branch did not execute.</li>
  * <li>{@code large_1} got a JSON body of 2 MB with an {@code id}.</li>
- * <li>{@code reader_1} is the last node, and it asks the questions.</li>
+ * <li>{@code loop_1} has 3 rounds, with the elements of {@link #ELEMENTS}. In each round:
+ * <ul>
+ * <li>{@code createCI_2} is in an IF. It got the {@code id} 5001 in round 0 and 5003 in round 2, and it did not execute
+ * in round 1.</li>
+ * <li>{@code loop_2} is the inner LOOP. Its node {@code createPort_1} got the {@code id} 1 and 2 in round 0 and 3 in
+ * round 2. In round 1, the inner LOOP has 0 rounds.</li>
+ * <li>{@code updateCI_2} asks the questions of the round, in round 1.</li>
+ * </ul>
+ * </li>
+ * <li>{@code reader_1} is the last node, and it asks the other questions.</li>
  * </ul>
  */
 class ExecutionDataExampleTest {
@@ -40,6 +57,26 @@ class ExecutionDataExampleTest {
 			"{#createCI_1.rs.status}",
 			"{#createCI_1.rs.header.$.Location}",
 			"{#createCI_1.rs.body.$.id}");
+
+	private static final List<String> QUESTIONS_IN_ROUND_1 = List.of(
+			"{#loop_1.item.$.id}",
+			"{#loop_1.index}");
+
+	private static final String ELEMENTS = "[ { \"id\": 101 }, { \"id\": 102 }, { \"id\": 103 } ]";
+
+	private static final List<OrderEntry> ORDER = List.of(new Step("createCI_1"),
+			new If("if_1", List.of(new Step("skipped_1")), List.of()), new Step("large_1"),
+			new Loop("loop_1",
+					List.of(new If("if_2", List.of(new Step("createCI_2")), List.of()),
+							new Loop("loop_2", List.of(new Step("createPort_1"))), new Step("updateCI_2"))),
+			new Step("reader_1"));
+
+	/** The references of each node. The run knows them from its start. */
+	private static final Map<String, List<String>> REFERENCES = Map.of(
+			"if_1", List.of("{#createCI_1.rs.status}"),
+			"skipped_1", List.of("{#createCI_1.rs.body.$.name}"),
+			"updateCI_2", QUESTIONS_IN_ROUND_1,
+			"reader_1", QUESTIONS);
 
 	private static final ReceivedResponse CREATED = new ReceivedResponse(201,
 			Map.of("Content-Type", List.of("application/json"), "Location", List.of("/ci/4711")), """
@@ -54,9 +91,13 @@ class ExecutionDataExampleTest {
 	void answerGivesTheValueOfEachQuestionWhenTheNodesOfTheExampleHaveTheirResults() {
 		Map<String, String> answers = new LinkedHashMap<>();
 		try (EvaluationThreads threads = new EvaluationThreads()) {
-			RunFixture run = RunFixture.start(threads, LIMITS)
+			RunFixture run = RunFixture.start(threads, LIMITS, ORDER, REFERENCES)
 				.nodeEnds("createCI_1", CREATED)
 				.nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
+			startTheRounds(run);
+			QUESTIONS_IN_ROUND_1.forEach(
+					question -> answers.put(question, textOf(run.ask("updateCI_2", List.of(1), question))));
+			endTheRounds(run);
 			QUESTIONS.forEach(question -> answers.put(question, textOf(run.ask(question))));
 		}
 
@@ -64,7 +105,62 @@ class ExecutionDataExampleTest {
 
 		assertAll(() -> assertEquals("201", answers.get("{#createCI_1.rs.status}")),
 				() -> assertEquals("\"/ci/4711\"", answers.get("{#createCI_1.rs.header.$.Location}")),
-				() -> assertEquals("4711", answers.get("{#createCI_1.rs.body.$.id}")));
+				() -> assertEquals("4711", answers.get("{#createCI_1.rs.body.$.id}")),
+				() -> assertEquals("102", answers.get("{#loop_1.item.$.id}")),
+				() -> assertEquals("1", answers.get("{#loop_1.index}")));
+	}
+
+	/** The nodes in the 3 rounds of {@code loop_1} have their results, and no round has ended. */
+	private static void startTheRounds(RunFixture run) {
+		run.loopStarts("loop_1", List.of(), ELEMENTS)
+			.nodeEnds("createCI_2", List.of(0), json("{\"id\": 5001}"))
+			.readsEnd("createCI_2", List.of(1))
+			.nodeEnds("createCI_2", List.of(2), json("{\"id\": 5003}"));
+		createPorts(run, 0, List.of(1, 2));
+		createPorts(run, 1, List.of());
+		createPorts(run, 2, List.of(3));
+	}
+
+	/** {@code loop_2} has 1 round for each {@code id} in this round of {@code loop_1}. */
+	private static void createPorts(RunFixture run, int round, List<Integer> ids) {
+		run.loopStarts("loop_2", List.of(round), ids);
+		for (int port = 0; port < ids.size(); port++) {
+			run.nodeEnds("createPort_1", List.of(round, port), json("{\"id\": " + ids.get(port) + "}"))
+				.roundEnds("loop_2", List.of(round, port));
+		}
+		run.loopEnds("loop_2", List.of(round));
+	}
+
+	private static void endTheRounds(RunFixture run) {
+		run.roundEnds("loop_1", List.of(0))
+			.roundEnds("loop_1", List.of(1))
+			.roundEnds("loop_1", List.of(2))
+			.loopEnds("loop_1", List.of());
+	}
+
+	/** Only {@code skipped_1} reads the name, no node reads {@code large_1}, and {@code loop_1} has an empty list here. */
+	@Test
+	void keptValuesHasOnlyTheValuesWithALaterReaderWhenTheNodesOfTheExampleEnd() {
+		Map<String, Set<String>> kept = new LinkedHashMap<>();
+		try (EvaluationThreads threads = new EvaluationThreads()) {
+			RunFixture run = RunFixture.start(threads, LIMITS, ORDER, REFERENCES).nodeEnds("createCI_1", CREATED);
+			kept.put("createCI_1", run.data().keptValues());
+			run.readsEnd("if_1").readsEnd("skipped_1");
+			kept.put("skipped_1", run.data().keptValues());
+			run.nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
+			kept.put("large_1", run.data().keptValues());
+			run.loopStarts("loop_1", List.of(), "[]").loopEnds("loop_1", List.of());
+			run.nodeEnds("reader_1", ResponseFixture.withoutBody());
+			kept.put("reader_1", run.data().keptValues());
+		}
+
+		kept.forEach((node, values) -> System.out.println("The kept values after " + node + ": " + values));
+
+		assertAll(
+				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711", "\"Router 7\""), kept.get("createCI_1")),
+				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711"), kept.get("skipped_1")),
+				() -> assertEquals(Set.of("201", "\"/ci/4711\"", "4711"), kept.get("large_1")),
+				() -> assertEquals(Set.of(), kept.get("reader_1")));
 	}
 
 	private static String textOf(ValueAnswer answer) {

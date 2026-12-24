@@ -67,7 +67,8 @@ public record RequestOutcome(Reason reason, Integer statusCode, Map<InvokerPath,
 
 		/**
 		 * A value path finds no text, number, {@code true} or {@code false} in a {@code 2XX} response with a complete
-		 * body and no error condition: it finds an object, an array, null or nothing, or the body is not JSON.
+		 * body and no error condition: it finds an object, an array, null or nothing, or the body is not JSON. Also: the
+		 * values that the caller needs have more characters together than the limit.
 		 */
 		NO_VALUE
 
