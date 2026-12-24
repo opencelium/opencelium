@@ -126,6 +126,22 @@ class WorkflowMoveIntegrationTest {
 			.isEqualTo(ownBefore);
 	}
 
+	@Test
+	void deleteKeepsTheSettingsOfTheWorkflowWhenTheWorkflowMovesToTheNewOwner() {
+		LoggedInUser admin = anAdmin();
+		LoggedInUser ben = aMember();
+		LoggedInUser carl = aMember();
+		String key = make(ben, WorkflowFixture.withEachSetting());
+
+		assertDeleted(UserRequests.delete(mvc, admin.sessionJwt(), ben.userId(), carl.userId()));
+
+		assertThat(readBy(carl, key, FIRST_ETAG)).as("the read of the new owner")
+			.containsEntry("owner", LoginRequests.usernameOf(mongo, carl))
+			.containsEntry("settings",
+					Map.of("timeZone", "Europe/Berlin", "maxDurationSeconds", 600, "secondStart", "parallel", "fullLog",
+							Map.of("enabled", true, "keepSuccessful", 4, "keepFailed", 5)));
+	}
+
 	/** The list without {@code all=true} gives a tenant admin only its own workflows and the shared ones. */
 	@Test
 	void deleteGivesTheWorkflowToTheSenderWhenAnAdminDeletesTheOwnerWithoutANewOwner() {

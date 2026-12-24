@@ -38,6 +38,14 @@ public final class StoredWorkflows {
 		assertThat(changed).as("the stored workflows with the new value of %s", field).isEqualTo(1L);
 	}
 
+	/** Removes a field from the document of the workflow, which must exist and must have the field. */
+	public static void removeField(MongoTemplate mongo, String key, String field) {
+		long changed = mongo.getCollection(COLLECTION)
+			.updateOne(new Document("_id", key), new Document("$unset", new Document(field, "")))
+			.getModifiedCount();
+		assertThat(changed).as("the stored workflows without the field %s", field).isEqualTo(1L);
+	}
+
 	/**
 	 * Gives the workflow an owner that no OpenCelium user has, as after a make that ran at the same time as the delete
 	 * of the OpenCelium user. The revision number and each other field stay as they are.

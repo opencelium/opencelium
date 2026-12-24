@@ -11,8 +11,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The bodies of a workflow for a test: a workflow with each node type, a workflow with a raw request at each place of an
- * order, and a workflow with the nodes that a test gives. A body is a JSON tree, so that a test adds, changes or
- * removes a part before it sends the body with {@code toString()}.
+ * order, a workflow with each setting, and a workflow with the nodes that a test gives. A body is a JSON tree, so that a
+ * test adds, changes or removes a part before it sends the body with {@code toString()}.
  */
 public final class WorkflowFixture {
 
@@ -102,6 +102,15 @@ public final class WorkflowFixture {
 			}
 			""";
 
+	private static final String EACH_SETTING = """
+			{
+			  "timeZone": "Europe/Berlin",
+			  "maxDurationSeconds": 600,
+			  "secondStart": "parallel",
+			  "fullLog": { "enabled": true, "keepSuccessful": 4, "keepFailed": 5 }
+			}
+			""";
+
 	private static final String FILL = "FILL";
 
 	private WorkflowFixture() {
@@ -138,6 +147,28 @@ public final class WorkflowFixture {
 	 */
 	public static ObjectNode withEachBlock() {
 		return (ObjectNode) JSON.readTree(EACH_BLOCK);
+	}
+
+	/**
+	 * A correct workflow with 1 raw request, the node {@code request_1}, and with each setting. No setting has its default,
+	 * so that a default does not look like the value of the workflow. The exception is the time zone: its default is the
+	 * time zone of the tenant or of the host, which can also be {@code Europe/Berlin}.
+	 */
+	public static ObjectNode withEachSetting() {
+		return withSettings(EACH_SETTING);
+	}
+
+	/**
+	 * A correct workflow with 1 raw request, the node {@code request_1}, and with the settings.
+	 *
+	 * @param settings the JSON text of the field {@code settings}, which can break each rule of the settings
+	 */
+	public static ObjectNode withSettings(String settings) {
+		ObjectNode workflow = withNode("request_1", """
+				{ "type": "request", "method": "GET", "url": "https://api.example.com/tickets" }
+				""");
+		workflow.set("settings", JSON.readTree(settings));
+		return workflow;
 	}
 
 	/**

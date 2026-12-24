@@ -26,9 +26,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * it.</li>
  * <li>An invalid patch, which is incorrect for each workflow: more than 1,000 operations, another operation, a missing
  * field, a {@code move} of a value into itself, or an incorrect {@code path} or {@code from}. These 2 are incorrect when
- * they are no JSON Pointer, when they are not on {@code /name}, {@code /description} and {@code /draft}, and when a
- * step has more than 50,000 bytes in UTF-8 without its escape sequences. The JSON reader of a workflow refuses a
- * longer key, so a {@code PUT} could not send the patched workflow again.</li>
+ * they are no JSON Pointer, when they are not on {@code /name}, {@code /description}, {@code /settings} and
+ * {@code /draft}, and when a step has more than 50,000 bytes in UTF-8 without its escape sequences. The JSON reader of
+ * a workflow refuses a longer key, so a {@code PUT} could not send the patched workflow again.</li>
  * <li>A failed operation, which does not agree with the workflow, for example a part that the workflow does not have,
  * or a {@code test} with another value.</li>
  * </ul>
@@ -187,6 +187,62 @@ class JsonPatchTest {
 				"""), workflow("{ 'name': 'Sync tickets', 'description': 'Each hour.', 'draft': { 'nodes': {} } }"));
 
 		assertThat(fieldsOf(result)).isEmpty();
+	}
+
+	/** The read form of a workflow without a choice has the field {@code settings} with an empty object. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("patchesOfTheSettings")
+	void applyChangesOnlyThePartOfThePathWhenThePathIsOnTheSettings(String form, String settings, String patch,
+			String expected) {
+		PatchResult result = JsonPatch.apply(patch(patch),
+				workflow("{ 'name': 'Sync tickets', 'settings': " + settings + ", 'draft': { 'a': 1 } }"));
+
+		assertThat(fieldsOf(result))
+			.isEqualTo(json("{ 'name': 'Sync tickets', 'settings': " + expected + ", 'draft': { 'a': 1 } }"));
+	}
+
+	static Stream<Arguments> patchesOfTheSettings() {
+		return Stream.of(
+				arguments("a replace of a choice", "{ 'timeZone': 'Europe/Berlin', 'secondStart': 'skip' }",
+						"[ { 'op': 'replace', 'path': '/settings/timeZone', 'value': 'Asia/Tashkent' } ]",
+						"{ 'timeZone': 'Asia/Tashkent', 'secondStart': 'skip' }"),
+				arguments("an add of the first choice", "{}",
+						"[ { 'op': 'add', 'path': '/settings/timeZone', 'value': 'Asia/Tashkent' } ]",
+						"{ 'timeZone': 'Asia/Tashkent' }"),
+				arguments("a remove of a choice", "{ 'timeZone': 'Europe/Berlin', 'secondStart': 'skip' }",
+						"[ { 'op': 'remove', 'path': '/settings/secondStart' } ]", "{ 'timeZone': 'Europe/Berlin' }"),
+				arguments("a test and a replace in the full log", "{ 'fullLog': { 'enabled': false, 'keepFailed': 3 } }",
+						"[ { 'op': 'test', 'path': '/settings/fullLog/enabled', 'value': false },"
+								+ " { 'op': 'replace', 'path': '/settings/fullLog/enabled', 'value': true } ]",
+						"{ 'fullLog': { 'enabled': true, 'keepFailed': 3 } }"),
+				arguments("a move in the settings", "{ 'fullLog': { 'enabled': true, 'keepFailed': 3 } }",
+						"[ { 'op': 'move', 'from': '/settings/fullLog/keepFailed',"
+								+ " 'path': '/settings/fullLog/keepSuccessful' } ]",
+						"{ 'fullLog': { 'enabled': true, 'keepSuccessful': 3 } }"),
+				arguments("a replace of all settings", "{ 'timeZone': 'Europe/Berlin', 'secondStart': 'skip' }",
+						"[ { 'op': 'replace', 'path': '/settings', 'value': { 'maxDurationSeconds': 600 } } ]",
+						"{ 'maxDurationSeconds': 600 }"));
+	}
+
+	/** A workflow without a choice for the full log has no object for the add. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("failedOperationsOnTheSettings")
+	void applyGivesTheFailedOperationWhenTheOperationDoesNotAgreeWithTheSettings(String form, String operation) {
+		PatchResult result = JsonPatch.apply(patch("[ " + operation + " ]"), workflow(
+				"{ 'name': 'Sync tickets', 'settings': { 'timeZone': 'Europe/Berlin' }, 'draft': { 'a': 1 } }"));
+
+		assertThat(result).isEqualTo(new PatchResult.Failed(0));
+	}
+
+	static Stream<Arguments> failedOperationsOnTheSettings() {
+		return Stream.of(
+				arguments("an add below a full log that is not there",
+						"{ 'op': 'add', 'path': '/settings/fullLog/enabled', 'value': true }"),
+				arguments("a replace of an unknown choice",
+						"{ 'op': 'replace', 'path': '/settings/secondStart', 'value': 'wait' }"),
+				arguments("a remove of an unknown choice", "{ 'op': 'remove', 'path': '/settings/secondStart' }"),
+				arguments("a test with another value",
+						"{ 'op': 'test', 'path': '/settings/timeZone', 'value': 'Asia/Tashkent' }"));
 	}
 
 	@ParameterizedTest(name = "{0}")

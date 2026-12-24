@@ -15,7 +15,7 @@ No setting has an effect on a run in this feature, because core cannot start a r
 - **Hand test:** 1. Make a workflow with each setting; read it and compare. 2. Change `/settings/timeZone` with a `PATCH`; expect only this change. 3. Send `+02:00` as the time zone; expect 400 with the `path`. 4. Share the workflow with `edit`; expect 200 for a change of the settings. 5. Send a `PUT` without `settings`; expect `{}` in the read.
 - **Size:** approximately 350 lines
 - **Depends on:** nothing
-- **Status:** open
+- **Status:** in work
 
 ## Task 2: feat(core): show the applied settings of a workflow
 - **Criteria:** WFS-07, WFS-08, WFS-09

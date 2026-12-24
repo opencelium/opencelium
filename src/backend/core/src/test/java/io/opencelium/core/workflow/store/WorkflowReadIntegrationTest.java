@@ -104,7 +104,7 @@ class WorkflowReadIntegrationTest {
 		assertThat(read).hasStatusOk().hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
 		assertThat(read.getResponse().getHeaders(HttpHeaders.ETAG)).as("the header ETag").containsExactly("\"1\"");
 		assertThat(WorkflowRequests.fieldsOf(read))
-			.containsOnlyKeys("key", "name", "description", "owner", "access", "draft", "warnings")
+			.containsOnlyKeys("key", "name", "description", "owner", "access", "settings", "draft", "warnings")
 			.containsEntry("key", key)
 			.containsEntry("name", "Sync tickets to CMDB")
 			.containsEntry("description", "Makes a CI for each open ticket.")
