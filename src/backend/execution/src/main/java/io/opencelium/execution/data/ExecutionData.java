@@ -1,11 +1,11 @@
 package io.opencelium.execution.data;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.ocel.RunValues;
@@ -31,14 +31,21 @@ import io.opencelium.execution.reference.WorkflowReference.RoundNumber;
 import io.opencelium.execution.reference.WorkflowReference.StartData;
 
 /**
- * Keeps the results of the nodes of 1 run in memory, and gives a later node the value of each reference to them. The
- * engine makes it at the start of a run and writes the result of each node 1 time, when the node ends. A result does not
- * change after that. The values can be credentials, so no text form, no reason and no error message shows one.
+ * Keeps the values that the nodes of 1 run read from the results of other nodes, and gives a node the value of each of
+ * its references. The engine makes it at the start of a run with the references of each node, and it writes the end of
+ * each node 1 time. The values can be credentials, so no text form, no reason and no error message shows one.
  * <p>
- * It keeps the response of a node, and it knows no other data of the run: the request of a node, a round of a LOOP, the
- * start data, a global variable and an item of a connector are missing values.
+ * When a node ends, the run evaluates each reference of a later node to its response. It keeps only the values that it
+ * finds, as JSON texts, and nothing else of the response. A value stays until the reads of its last reader end, and it
+ * does not change in that time. A reference without a value, or above a limit, has no effect until a node asks for it. A
+ * second end of a node, a question after the end of the node that asks, and a question with a reference that the start
+ * did not name are errors of the engine: the value can be deleted, so a missing value would be a wrong answer.
  * <p>
- * The nodes of parallel branches end and ask at the same time on different threads, and the class is safe for that.
+ * It knows no other data of the run: the request of a node, a round of a LOOP, the start data, a global variable and an
+ * item of a connector are missing values.
+ * <p>
+ * The nodes of parallel branches end and ask at the same time on different threads, and the class is safe for that. An
+ * evaluation can be long, and no other node of the run waits for its end.
  */
 public final class ExecutionData {
 
@@ -46,17 +53,7 @@ public final class ExecutionData {
 
 	private final PathLimits limits;
 
-	/** The response of each node that ended, by the alias of the node; empty for a node that got none. */
-	private final Map<String, Optional<ReceivedResponse>> responses = new ConcurrentHashMap<>();
-
-	/**
-	 * @param evaluations evaluates the path of each reference
-	 * @param limits      the limits of an evaluation for this run, from the start of the run
-	 */
-	public ExecutionData(EvaluationThreads evaluations, PathLimits limits) {
-		this.evaluations = Objects.requireNonNull(evaluations, "evaluations");
-		this.limits = Objects.requireNonNull(limits, "limits");
-	}
+	private final KeptValues values;
 
 	/**
 	 * @param evaluations evaluates the path of each reference
@@ -66,33 +63,42 @@ public final class ExecutionData {
 	 */
 	public ExecutionData(EvaluationThreads evaluations, PathLimits limits,
 			Map<String, List<WorkflowReference>> references) {
-		this(evaluations, limits);
+		this.evaluations = Objects.requireNonNull(evaluations, "evaluations");
+		this.limits = Objects.requireNonNull(limits, "limits");
+		this.values = new KeptValues(Objects.requireNonNull(references, "references"));
 	}
 
 	/**
-	 * Keeps the response of a node that ended.
+	 * Ends the reads of a node that got a response, and keeps the values of the response that other nodes can still
+	 * read.
 	 *
 	 * @param alias    the alias of the node
 	 * @param response the response that the node got
-	 * @throws IllegalStateException                      when the node has a result: the engine wrote it 2 times. The
+	 * @throws IllegalStateException                      when the node has ended: the engine wrote its end 2 times. The
 	 *                                                    first result stays.
 	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
 	 *                                                    evaluates a path, because the node is cancelled. The thread
 	 *                                                    keeps its interrupt flag, the exception shows no value, and the
-	 *                                                    run keeps nothing of the response.
+	 *                                                    run keeps nothing of the response. The reads of the node have
+	 *                                                    ended.
 	 */
 	public void nodeEnded(String alias, ReceivedResponse response) {
-		keep(alias, Optional.of(response));
+		Objects.requireNonNull(response, "response");
+		values.endReads(alias);
+		Map<DataKey, PathValue> found = new HashMap<>();
+		values.readsOf(alias)
+			.forEach((key, data) -> resultOf(data, response).ifPresent(result -> found.put(key, result)));
+		values.keep(alias, found);
 	}
 
 	/**
-	 * Keeps the end of a node that sent its request and got no response, for example at a time limit.
+	 * Ends the reads of a node that sent its request and got no response, for example at a time limit.
 	 *
 	 * @param alias the alias of the node
-	 * @throws IllegalStateException when the node has a result: the engine wrote it 2 times. The first result stays.
+	 * @throws IllegalStateException when the node has ended: the engine wrote its end 2 times. The first result stays.
 	 */
 	public void nodeEndedWithoutResponse(String alias) {
-		keep(alias, Optional.empty());
+		values.endReads(alias);
 	}
 
 	/**
@@ -103,16 +109,16 @@ public final class ExecutionData {
 	 * @throws IllegalStateException when the reads of the node have ended: the engine wrote their end 2 times
 	 */
 	public void readsEnded(String alias) {
-		throw new UnsupportedOperationException();
+		values.endReads(alias);
 	}
 
 	/**
 	 * @param reader the alias of the node with the references
-	 * @return the values that this node reads
+	 * @return the values that this node reads, until the end of its reads
 	 */
 	public RunValues viewOf(String reader) {
 		Objects.requireNonNull(reader, "reader");
-		return this::answerOf;
+		return question -> answerOf(reader, question);
 	}
 
 	/**
@@ -124,59 +130,71 @@ public final class ExecutionData {
 	 *         the run deletes the value. A missing value and an error have no text.
 	 */
 	Set<String> keptValues() {
-		throw new UnsupportedOperationException();
+		return values.texts();
 	}
 
-	private void keep(String alias, Optional<ReceivedResponse> response) {
-		if (responses.putIfAbsent(alias, response) != null) {
-			throw new IllegalStateException("A node has 1 result, and the engine wrote a second one.");
-		}
-	}
-
-	private ValueAnswer answerOf(ValueQuestion question) {
-		return switch (question) {
-			case ReferenceValue(NodeData data) -> answerOf(data);
-			case ReferenceValue(RoundElement _), ReferenceValue(RoundNumber _) -> new Missing(MissingReason.NOT_EXECUTED);
-			case ReferenceValue(StartData _) -> new Missing(MissingReason.NO_PART);
-			case ReferenceValue(GlobalParam _) -> new Missing(MissingReason.NO_VARIABLE);
-			case ItemValue _ -> new Missing(MissingReason.NO_ITEM);
-		};
-	}
-
-	private ValueAnswer answerOf(NodeData data) {
-		Optional<ReceivedResponse> kept = responses.getOrDefault(data.alias(), Optional.empty());
-		if (kept.isEmpty()) {
-			return new Missing(MissingReason.NOT_EXECUTED);
-		}
-		if (!data.rounds().isEmpty() || !data.path().indexLoops().isEmpty()) {
+	/** @return the result of the path of the reference; empty when the response does not have the data */
+	private Optional<PathValue> resultOf(NodeData data, ReceivedResponse response) {
+		if (namesARound(data)) {
 			// The response belongs to no round, so it is not the value of the round that the reference names.
-			return new Missing(MissingReason.NO_ROUND);
+			return Optional.empty();
 		}
-		ReceivedResponse response = kept.get();
 		return switch (data.part()) {
-			case REQUEST_PATH, REQUEST_QUERY, REQUEST_HEADER, REQUEST_BODY -> new Missing(MissingReason.NO_PART);
-			case RESPONSE_STATUS -> new Value(response.statusCode(), false);
-			case RESPONSE_HEADER -> answerAt(PathSource.HEADER, data.path(), response);
-			case RESPONSE_BODY -> response.body().isEmpty() ? new Missing(MissingReason.NO_PART)
-					: answerAt(PathSource.BODY, data.path(), response);
+			case REQUEST_PATH, REQUEST_QUERY, REQUEST_HEADER, REQUEST_BODY -> Optional.empty();
+			case RESPONSE_STATUS -> Optional.of(new PathValue.JsonText(Integer.toString(response.statusCode())));
+			case RESPONSE_HEADER -> Optional.of(resultAt(PathSource.HEADER, data.path(), response));
+			case RESPONSE_BODY -> response.body().isEmpty() ? Optional.empty()
+					: Optional.of(resultAt(PathSource.BODY, data.path(), response));
 		};
 	}
 
-	private ValueAnswer answerAt(PathSource source, ReferencePath place, ReceivedResponse response) {
+	private PathValue resultAt(PathSource source, ReferencePath place, ReceivedResponse response) {
 		InvokerPath path;
 		try {
 			path = new InvokerPath(source, place.text());
 		}
 		catch (IllegalArgumentException tooLong) {
 			// A reference to a header can have 2 characters more than a path of the path dialect.
-			return new Missing(MissingReason.NO_PLACE);
+			return new PathValue.NoPlace();
 		}
-		return switch (evaluations.value(path, response, limits)) {
+		return evaluations.jsonText(path, response, limits);
+	}
+
+	private ValueAnswer answerOf(String reader, ValueQuestion question) {
+		return switch (question) {
+			case ReferenceValue(WorkflowReference reference) -> values.read(reader, reference)
+				.map(this::answerOf)
+				.orElseGet(() -> new Missing(reasonOf(reference)));
+			case ItemValue _ -> {
+				values.checkOpen(reader);
+				yield new Missing(MissingReason.NO_ITEM);
+			}
+		};
+	}
+
+	private ValueAnswer answerOf(PathValue result) {
+		return switch (result) {
+			case PathValue.JsonText text -> answerOf(evaluations.value(text, limits));
 			case PathValue.Found(Object value) -> new Value(value, false);
 			case PathValue.NoPlace _, PathValue.NoResult _ -> new Missing(MissingReason.NO_PLACE);
 			case PathValue.NotReadable _ -> new Missing(MissingReason.NOT_READABLE);
 			case PathValue.AboveLimit(ExceededLimit limit) -> new ValueAnswer.AboveLimit(limit);
 		};
+	}
+
+	/** @return why the run keeps no result for the reference */
+	private MissingReason reasonOf(WorkflowReference reference) {
+		return switch (reference) {
+			case NodeData data when !values.hasResponse(data.alias()) -> MissingReason.NOT_EXECUTED;
+			case NodeData data -> namesARound(data) ? MissingReason.NO_ROUND : MissingReason.NO_PART;
+			case RoundElement _, RoundNumber _ -> MissingReason.NOT_EXECUTED;
+			case StartData _ -> MissingReason.NO_PART;
+			case GlobalParam _ -> MissingReason.NO_VARIABLE;
+		};
+	}
+
+	private static boolean namesARound(NodeData data) {
+		return !data.rounds().isEmpty() || !data.path().indexLoops().isEmpty();
 	}
 
 }

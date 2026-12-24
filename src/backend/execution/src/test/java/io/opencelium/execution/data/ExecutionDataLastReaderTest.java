@@ -6,17 +6,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -60,9 +67,17 @@ class ExecutionDataLastReaderTest {
 
 	private static final EvaluationThreads THREADS = new EvaluationThreads();
 
+	/** The thread of the evaluations of a test that acts during an evaluation. */
+	private final ExecutorService executor = Executors.newSingleThreadExecutor();
+
 	@AfterAll
 	static void closeTheThreads() {
 		THREADS.close();
+	}
+
+	@AfterEach
+	void stopTheEvaluations() {
+		executor.shutdownNow();
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -218,6 +233,90 @@ class ExecutionDataLastReaderTest {
 		assertThrows(IllegalStateException.class, () -> run.nodeEnds("skipped_1", json("{\"id\": 4711}")));
 
 		assertEquals(new Missing(MissingReason.NOT_EXECUTED), run.ask("{#skipped_1.rs.body.$.id}"));
+	}
+
+	/**
+	 * The memory measure is a part of each evaluation, so the only reader ends while the run evaluates its path. A run
+	 * that holds a lock during the evaluation does not come to the end of this test.
+	 */
+	@Test
+	@Timeout(30)
+	void nodeEndedKeepsNoValueWhenTheLastReaderEndsDuringTheEvaluation() {
+		RunFixture run = runThatDoesDuringAnEvaluation(started -> started.readsEnd("skipped_1"),
+				Map.of("skipped_1", List.of(ID), "reader_1", List.of(TITLE)));
+
+		run.nodeEnds("createCI_1", json("{\"id\": 4711, \"title\": \"Router\"}"));
+
+		assertAll(() -> assertEquals(Set.of("\"Router\""), run.data().keptValues()),
+				() -> assertEquals(new Value("Router", false), run.ask(TITLE)));
+	}
+
+	/** The second end comes while the run evaluates the path for the first one. */
+	@Test
+	@Timeout(30)
+	void nodeEndedThrowsIllegalStateExceptionWhenTheNodeEndsAgainDuringTheEvaluation() {
+		AtomicReference<IllegalStateException> refused = new AtomicReference<>();
+		RunFixture run = runThatDoesDuringAnEvaluation(
+				started -> refused.set(assertThrows(IllegalStateException.class,
+						() -> started.nodeEnds("createCI_1", json("{\"id\": 4712}")))),
+				Map.of("reader_1", List.of(ID)));
+
+		run.nodeEnds("createCI_1", json("{\"id\": 4711}"));
+
+		assertAll(() -> assertNotNull(refused.get(), "the second end"),
+				() -> assertEquals(Set.of("4711"), run.data().keptValues()),
+				() -> assertNumber("4711", run.ask(ID)));
+	}
+
+	/**
+	 * The cancelled node does not read again, so the value that only this node read is deleted. The status code needs no
+	 * evaluation, so the first evaluation is the one of the title. It waits until the cancelled node stops it.
+	 */
+	@Test
+	@Timeout(30)
+	void keptValuesHasNoValueWhenTheOnlyReaderIsCancelledAtItsEnd() {
+		Thread node = Thread.currentThread();
+		RunFixture run = runThatDoesDuringAnEvaluation(_ -> {
+			node.interrupt();
+			waitForAnInterrupt();
+		}, Map.of("getCI_1", List.of("{#createCI_1.rs.status}"), "reader_1", List.of("{#getCI_1.rs.body.$.title}")));
+		run.nodeEnds("createCI_1", json("{\"id\": 4711}"));
+		assertEquals(Set.of("200"), run.data().keptValues());
+
+		try {
+			assertThrows(CancellationException.class,
+					() -> run.nodeEnds("getCI_1", json("{\"title\": \"Switch\"}")));
+		}
+		finally {
+			// The next test uses this thread.
+			Thread.interrupted();
+		}
+
+		assertEquals(Set.of(), run.data().keptValues());
+	}
+
+	private static void waitForAnInterrupt() {
+		try {
+			new CountDownLatch(1).await();
+		}
+		catch (InterruptedException stopped) {
+			Thread.currentThread().interrupt();
+		}
+	}
+
+	/** @return a run that does the action 1 time, on the thread of its first evaluation */
+	private RunFixture runThatDoesDuringAnEvaluation(Consumer<RunFixture> action,
+			Map<String, List<String>> references) {
+		AtomicReference<RunFixture> run = new AtomicReference<>();
+		AtomicBoolean done = new AtomicBoolean();
+		EvaluationThreads threads = new EvaluationThreads(executor, () -> {
+			if (done.compareAndSet(false, true)) {
+				action.accept(run.get());
+			}
+			return 0L;
+		});
+		run.set(RunFixture.start(threads, DEFAULT_LIMITS, references));
+		return run.get();
 	}
 
 	/** @return a run with the references of each node, in which the node {@code createCI_1} ended */

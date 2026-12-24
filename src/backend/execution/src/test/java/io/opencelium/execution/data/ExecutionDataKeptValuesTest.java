@@ -1,6 +1,7 @@
 package io.opencelium.execution.data;
 
 import java.lang.ref.WeakReference;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -124,6 +125,15 @@ class ExecutionDataKeptValuesTest {
 				value("a value with 1,001 levels", "$['title','deep']",
 						"{\"title\": \"Router\", \"deep\": " + "[".repeat(999) + "]".repeat(999) + "}",
 						value -> assertEquals(List.of(Map.of("title", "Router", "deep", arrays(999))), value)));
+	}
+
+	/** The text form of Java has the exponent 2147483648 for this number, and no reader accepts such an exponent. */
+	@Test
+	void answerGivesTheNumberWhenItsExponentIsTheLargestOne() {
+		String number = "12e2147483647";
+		RunFixture run = run("{#getCI_1.rs.body.$.number}").nodeEnds("getCI_1", json("{\"number\": " + number + "}"));
+
+		assertEquals(new Value(new BigDecimal(number), false), run.ask("{#getCI_1.rs.body.$.number}"));
 	}
 
 	private static Arguments value(String description, String path, String body, Consumer<Object> assertion) {

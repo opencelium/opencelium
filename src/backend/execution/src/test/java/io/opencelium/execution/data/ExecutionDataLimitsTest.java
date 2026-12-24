@@ -115,6 +115,23 @@ class ExecutionDataLimitsTest {
 		assertEquals(new AboveLimit(ExceededLimit.MEMORY), run.ask("{#getCIs_1.rs.body.$..id}"));
 	}
 
+	/**
+	 * The path gives each of the 999 values in the body. The text of 1 MB is a part of each value, so the kept text of
+	 * this list has 999 MB.
+	 */
+	@Test
+	void answerNamesTheMemoryLimitWhenTheKeptTextIsMuchLargerThanTheBody() {
+		String body = "[".repeat(999) + "\"" + "x".repeat(MB) + "\"" + "]".repeat(999);
+		try (EvaluationThreads threads = new EvaluationThreads()) {
+			RunFixture run = RunFixture
+				.start(threads, new PathLimits(20, 5, 128), "{#getCIs_1.rs.body.$..*}", "{#getCIs_1.rs.status}")
+				.nodeEnds("getCIs_1", json(body));
+
+			assertAll(() -> assertEquals(Set.of("200"), run.data().keptValues()),
+					() -> assertEquals(new AboveLimit(ExceededLimit.MEMORY), run.ask("{#getCIs_1.rs.body.$..*}")));
+		}
+	}
+
 	@Test
 	void answerGivesTheErrorWhenTheReferencePermitsAMissingValue() {
 		RunFixture run = RunFixture.start(threads(), ONE_MB, "{#large_1.rs.body.$.id?}")

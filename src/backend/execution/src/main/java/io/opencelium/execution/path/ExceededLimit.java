@@ -15,12 +15,16 @@ public enum ExceededLimit {
 	 */
 	DIGITS,
 
-	/** The time of the parse of the body and of the walk of the path together, {@link PathLimits#maxPathSeconds()}. */
+	/**
+	 * The time of the parse of the body, of the walk of the path and of the JSON text of a kept value together,
+	 * {@link PathLimits#maxPathSeconds()}.
+	 */
 	TIME,
 
 	/**
-	 * The memory of the parse of the body, or the memory of the walk of the path, {@link PathLimits#maxPathMemoryMb()}.
-	 * Each of the 2 has its own measure. An evaluation whose memory nothing can measure is above this limit too.
+	 * The memory of the parse of the body, of the walk of the path, or of the JSON text of a kept value,
+	 * {@link PathLimits#maxPathMemoryMb()}. Each of the 3 has its own measure. An evaluation whose memory nothing can
+	 * measure is above this limit too.
 	 */
 	MEMORY,
 
