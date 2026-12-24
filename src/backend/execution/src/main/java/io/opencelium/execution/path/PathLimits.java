@@ -24,7 +24,7 @@ public record PathLimits(int maxResponseSizeMb, int maxPathSeconds, int maxPathM
 	private static final long BYTES_OF_1_MB = 1024L * 1024;
 
 	/** @return {@link #maxResponseSizeMb} in bytes */
-	long maxResponseBytes() {
+	public long maxResponseBytes() {
 		return maxResponseSizeMb * BYTES_OF_1_MB;
 	}
 

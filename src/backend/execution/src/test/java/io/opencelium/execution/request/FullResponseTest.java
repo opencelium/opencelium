@@ -1,0 +1,290 @@
+package io.opencelium.execution.request;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URI;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Stream;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.testsupport.fake.TestProxy;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.any;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+
+/**
+ * The request client gives the full response of the last request of a node: the status code, each header and the body,
+ * for each status code. A response that does not come in full gives only its reason and its status code. A status code
+ * outside {@code 2XX} gives {@code STATUS_CODE} before {@code TIMEOUT} and {@code TOO_LARGE}, as for a connector test.
+ * An answer of the proxy is no response.
+ * <p>
+ * The external system is a WireMock server on the loopback address with a free port.
+ */
+class FullResponseTest {
+
+	private static final long SIZE_LIMIT = 1024;
+
+	private static final RequestLimits LIMITS = new RequestLimits(Duration.ofSeconds(10), true, SIZE_LIMIT);
+
+	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
+
+	private static WireMockServer externalSystem;
+
+	private final RequestClient client = new RequestClient(EVALUATION_THREADS);
+
+	@BeforeAll
+	static void startTheExternalSystem() {
+		externalSystem = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+		externalSystem.start();
+	}
+
+	@AfterAll
+	static void stopTheExternalSystem() {
+		externalSystem.stop();
+		EVALUATION_THREADS.close();
+	}
+
+	@BeforeEach
+	void forgetTheAnswersAndTheRequests() {
+		externalSystem.resetAll();
+	}
+
+	@Test
+	void sendForFullResponseGivesTheStatusCodeEachHeaderAndTheBodyWhenTheStatusCodeIs2xx() {
+		answer(aResponse().withStatus(201)
+			.withHeader("Location", "/tickets/4711")
+			.withHeader("Set-Cookie", "a=1; Path=/", "b=2")
+			.withBody("{ \"id\": 4711 }"));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertAll(() -> assertNull(outcome.reason(), "the reason"), () -> assertEquals(201, outcome.statusCode()),
+				() -> assertEquals(201, outcome.response().statusCode()),
+				() -> assertEquals(List.of("/tickets/4711"), outcome.response().headers().get("Location")),
+				() -> assertEquals(List.of("a=1; Path=/", "b=2"), outcome.response().headers().get("Set-Cookie")),
+				() -> assertEquals("{ \"id\": 4711 }", outcome.response().body()));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(ints = { 302, 401, 404, 500 })
+	void sendForFullResponseGivesStatusCodeAndTheResponseWhenTheStatusCodeIsOutside2xx(int statusCode) {
+		answer(aResponse().withStatus(statusCode)
+			.withHeader("X-Request-Id", "r-17")
+			.withBody("{ \"error\": \"no such queue\" }"));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertAll(() -> assertEquals(RequestOutcome.Reason.STATUS_CODE, outcome.reason()),
+				() -> assertEquals(statusCode, outcome.statusCode()),
+				() -> assertEquals(statusCode, outcome.response().statusCode()),
+				() -> assertEquals(List.of("r-17"), outcome.response().headers().get("X-Request-Id")),
+				() -> assertEquals("{ \"error\": \"no such queue\" }", outcome.response().body()));
+	}
+
+	@Test
+	void sendForFullResponseGivesAnEmptyBodyWhenTheStatusCodeIs204() {
+		answer(aResponse().withStatus(204));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertAll(() -> assertNull(outcome.reason(), "the reason"),
+				() -> assertEquals(204, outcome.response().statusCode()),
+				() -> assertEquals("", outcome.response().body()));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("charsets")
+	void sendForFullResponseDecodesTheBodyWithTheCharsetOfItsMediaTypeAndElseWithUtf8(String contentType,
+			Charset charset) {
+		answer(aResponse().withStatus(200)
+			.withHeader("Content-Type", contentType)
+			.withBody("Störung in Zürich".getBytes(charset)));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertEquals("Störung in Zürich", outcome.response().body());
+	}
+
+	static Stream<Arguments> charsets() {
+		return Stream.of(Arguments.of("text/plain; charset=ISO-8859-1", StandardCharsets.ISO_8859_1),
+				Arguments.of("application/json", StandardCharsets.UTF_8));
+	}
+
+	@Test
+	void sendForFullResponseGivesTheFullBodyWhenTheBodyHasExactlyTheSizeLimit() {
+		answer(aResponse().withStatus(200).withBody("x".repeat(1024)));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertEquals("x".repeat(1024), outcome.response().body());
+	}
+
+	@Test
+	void sendForFullResponseGivesTooLargeAndNoResponseWhenTheBodyIsLargerThanTheSizeLimit() {
+		answer(aResponse().withStatus(200).withBody("x".repeat(1025)));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertEquals(new FullOutcome(RequestOutcome.Reason.TOO_LARGE, 200, null), outcome);
+	}
+
+	@Test
+	void sendForFullResponseGivesStatusCodeAndNoResponseWhenTheBodyOfA404IsLargerThanTheSizeLimit() {
+		answer(aResponse().withStatus(404).withBody("x".repeat(1025)));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertEquals(new FullOutcome(RequestOutcome.Reason.STATUS_CODE, 404, null), outcome);
+	}
+
+	@Test
+	void sendForFullResponseGivesTimeoutAndNoResponseWhenTheBodyOfA200DoesNotComeInTheTimeLimit() {
+		assertEquals(new FullOutcome(RequestOutcome.Reason.TIMEOUT, 200, null), outcomeOfASlowBody(200));
+	}
+
+	@Test
+	void sendForFullResponseGivesStatusCodeAndNoResponseWhenTheBodyOfA404DoesNotComeInTheTimeLimit() {
+		assertEquals(new FullOutcome(RequestOutcome.Reason.STATUS_CODE, 404, null), outcomeOfASlowBody(404));
+	}
+
+	/** The server closes the connection after the first of 100 bytes. The fault of WireMock always has a 200. */
+	@Test
+	void sendForFullResponseGivesStatusCodeAndNoResponseWhenTheConnectionBreaksInTheBodyOfA404() throws IOException {
+		try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
+				ServerSocket server = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+			threads.submit(() -> answer404WithTheFirstByteOnly(server));
+			PreparedRequest request = new PreparedRequest("GET",
+					URI.create("http://127.0.0.1:" + server.getLocalPort() + "/tickets"), Map.of(), null);
+
+			FullOutcome outcome = client.sendForFullResponse(request, LIMITS, Optional.empty());
+
+			assertEquals(new FullOutcome(RequestOutcome.Reason.STATUS_CODE, 404, null), outcome);
+		}
+	}
+
+	/** The top-level domain {@code invalid} is reserved, so no DNS server knows the host. */
+	@Test
+	void sendForFullResponseGivesNoConnectionAndNoResponseWhenTheHostIsUnknown() {
+		PreparedRequest request = new PreparedRequest("GET", URI.create("http://tickets.invalid/"), Map.of(), null);
+
+		FullOutcome outcome = client.sendForFullResponse(request, LIMITS, Optional.empty());
+
+		assertEquals(new FullOutcome(RequestOutcome.Reason.NO_CONNECTION, null, null), outcome);
+	}
+
+	@Test
+	void sendForFullResponseGivesTheResponseAndZeroesTheProxyPasswordWhenTheRequestGoesThroughAProxy() {
+		answer(aResponse().withStatus(404).withBody("no such ticket"));
+		String password = "Proxy-" + UUID.randomUUID();
+		byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
+
+		try (TestProxy proxy = new TestProxy()) {
+			proxy.requireCredentials("oc-proxy", password);
+			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
+					Optional.of(new RequestProxy(addressOf(proxy), "oc-proxy", passwordBytes, List.of())));
+
+			assertEquals("no such ticket", outcome.response().body());
+			assertEquals(1, proxy.requests().size(), "the requests to the proxy");
+		}
+		assertArrayEquals(new byte[passwordBytes.length], passwordBytes, "the bytes of the proxy password");
+	}
+
+	@Test
+	void sendForFullResponseGivesProxyAndNoResponseWhenTheProxyAnswers407() {
+		answer(aResponse().withStatus(200));
+
+		try (TestProxy proxy = new TestProxy()) {
+			proxy.requireCredentials("oc-proxy", "Proxy-" + UUID.randomUUID());
+			FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS,
+					Optional.of(new RequestProxy(addressOf(proxy), null, null, List.of())));
+
+			assertEquals(new FullOutcome(RequestOutcome.Reason.PROXY, null, null), outcome);
+		}
+		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	/** A log line can show the outcome. */
+	@Test
+	void sendForFullResponseGivesAnOutcomeWhoseTextShowsNoHeaderAndNoBody() {
+		String token = "Token-" + UUID.randomUUID();
+		answer(aResponse().withStatus(200).withHeader("X-Session", token).withBody("{ \"token\": \"" + token + "\" }"));
+
+		FullOutcome outcome = client.sendForFullResponse(aGet(), LIMITS, Optional.empty());
+
+		assertEquals(List.of(token), outcome.response().headers().get("X-Session"));
+		assertFalse(outcome.toString().contains(token), "a value in " + outcome);
+	}
+
+	/**
+	 * The status and the headers come after 100 ms, and the full body only after 10 seconds. The send must end at the
+	 * time limit of 2 seconds.
+	 */
+	private FullOutcome outcomeOfASlowBody(int statusCode) {
+		answer(aResponse().withStatus(statusCode).withBody("x".repeat(100)).withChunkedDribbleDelay(100, 10_000));
+		RequestLimits with2Seconds = new RequestLimits(Duration.ofSeconds(2), true, SIZE_LIMIT);
+
+		return assertTimeout(Duration.ofSeconds(5),
+				() -> client.sendForFullResponse(aGet(), with2Seconds, Optional.empty()));
+	}
+
+	private static void answer(ResponseDefinitionBuilder response) {
+		externalSystem.stubFor(any(anyUrl()).willReturn(response));
+	}
+
+	/** Reads the request to the end of its headers, sends the status, the headers and 1 byte, and closes the socket. */
+	private static Void answer404WithTheFirstByteOnly(ServerSocket server) throws IOException {
+		try (Socket socket = server.accept()) {
+			BufferedReader request = new BufferedReader(
+					new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+			String line = request.readLine();
+			while (line != null && !line.isEmpty()) {
+				line = request.readLine();
+			}
+			socket.getOutputStream()
+				.write("HTTP/1.1 404 Not Found\r\nContent-Length: 100\r\n\r\na".getBytes(StandardCharsets.US_ASCII));
+		}
+		return null;
+	}
+
+	private static PreparedRequest aGet() {
+		return new PreparedRequest("GET", URI.create("http://127.0.0.1:" + externalSystem.port() + "/tickets"), Map.of(),
+				null);
+	}
+
+	private static ProxyAddress addressOf(TestProxy proxy) {
+		return new ProxyAddress("127.0.0.1", proxy.port());
+	}
+
+}

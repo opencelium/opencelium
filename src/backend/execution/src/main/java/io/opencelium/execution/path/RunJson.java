@@ -2,6 +2,7 @@ package io.opencelium.execution.path;
 
 import java.io.IOException;
 import java.io.Reader;
+import java.io.StringWriter;
 import java.io.Writer;
 import java.math.BigDecimal;
 import java.util.List;
@@ -22,7 +23,7 @@ import com.fasterxml.jackson.core.exc.StreamConstraintsException;
  * <p>
  * No exception of the library is kept, because its message can hold a part of a value.
  */
-final class RunJson {
+public final class RunJson {
 
 	/**
 	 * The digits of a number that a body can have. The time to read or to write a longer one grows with the square of the
@@ -73,6 +74,18 @@ final class RunJson {
 	}
 
 	/**
+	 * Writes a value of the workflow itself, for example the body of a node without a reference. The size of a workflow
+	 * limits such a value, so its text needs no limit of an evaluation, and the calling thread writes it.
+	 *
+	 * @param value the JSON value, as {@link PathValue.Found} describes it
+	 * @return the compact JSON text of the value; empty when the value has more than {@value #MAX_VALUE_DEPTH} levels
+	 */
+	public static Optional<String> textOf(Object value) {
+		StringWriter text = new StringWriter();
+		return isWritten(value, text) ? Optional.of(text.toString()) : Optional.empty();
+	}
+
+	/**
 	 * Writes a value. The value of a path can name 1 part of the body many times, for example with {@code $..*}, and its
 	 * text has that part each time. So the text can be much larger than the body, and the guard limits it.
 	 *
@@ -95,17 +108,22 @@ final class RunJson {
 	 */
 	static Optional<String> textOf(Object value, long maxCharacters, EvaluationGuard guard) {
 		GuardedText text = new GuardedText(maxCharacters, guard);
+		return isWritten(value, text) ? Optional.of(text.complete()) : Optional.empty();
+	}
+
+	/** @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete */
+	private static boolean isWritten(Object value, Writer text) {
 		try (JsonGenerator generator = VALUES.createGenerator(text)) {
 			write(value, generator);
 		}
 		catch (StreamConstraintsException tooDeep) {
 			// The writer has no other limit than the one of the levels.
-			return Optional.empty();
+			return false;
 		}
 		catch (IOException failure) {
 			throw new IllegalStateException("The JSON text of a value was not written.");
 		}
-		return Optional.of(text.complete());
+		return true;
 	}
 
 	/**

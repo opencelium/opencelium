@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -35,6 +36,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The messages of the reasons {@code no-connection}, {@code tls}, {@code timeout}, {@code too-large} and {@code proxy}
  * name no item on purpose: a value of an item cannot cause them. Each message names only the parts that the facts of
  * the request give, so it has no {@code null} and no placeholder without a value.
+ * <p>
+ * A {@code request} node has no connector and no invoker, so its messages have a second form. They name the alias of the
+ * node and "its host", and they advise to examine a part that this node has.
  * <p>
  * The request of most tests is the authentication step {@code login} with the name {@code Get token}, to the host
  * {@code desk.example.com}, with the items {@code client_id} and {@code client_secret}, and a connector with the time
@@ -302,6 +306,43 @@ class RequestMessagesTest {
 		String cut = message.substring(0, message.length() - "...".length());
 		assertFalse(Character.isHighSurrogate(cut.charAt(cut.length() - 1)),
 				"the last char before the dots is half of a character");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("messagesOfARequestNode")
+	void ofRequestNodeGivesTheMessageWithoutAConnectorAndAnInvokerWhenTheRequestOfTheNodeFailed(Reason reason,
+			Integer statusCode, String expected) {
+		assertEquals(expected, RequestMessages.ofRequestNode("createTicket_1", reason, statusCode, 30));
+	}
+
+	/** Each argument: the reason, the status code, and the message. */
+	static Stream<Arguments> messagesOfARequestNode() {
+		return Stream.of(
+				arguments(Reason.STATUS_CODE, 404,
+						"The request of the node createTicket_1 got the status code 404. Examine the request in the"
+								+ " workflow."),
+				arguments(Reason.NO_CONNECTION, null,
+						"The request of the node createTicket_1 cannot connect to its host. Examine the host name and the"
+								+ " network."),
+				arguments(Reason.TLS, null,
+						"The TLS connection of the request of the node createTicket_1 to its host failed. Examine the TLS"
+								+ " certificate of the host."),
+				arguments(Reason.TIMEOUT, null,
+						"The request of the node createTicket_1 got no full response from its host in 30 seconds. Examine"
+								+ " the host."),
+				arguments(Reason.TOO_LARGE, 200,
+						"The response body of the request of the node createTicket_1 is larger than the size limit."
+								+ " Examine the request in the workflow."),
+				arguments(Reason.PROXY, null,
+						"The request of the node createTicket_1 cannot go through the proxy. Examine the global proxy."));
+	}
+
+	/** A {@code request} node has no error condition and no value path. */
+	@ParameterizedTest(name = "{0}")
+	@EnumSource(value = Reason.class, names = { "ERROR_CONDITION", "NO_VALUE" })
+	void ofRequestNodeThrowsIllegalArgumentExceptionWhenARequestNodeNeverHasTheReason(Reason reason) {
+		assertThrows(IllegalArgumentException.class,
+				() -> RequestMessages.ofRequestNode("createTicket_1", reason, 200, 30));
 	}
 
 	/**
