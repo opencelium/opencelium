@@ -13,4 +13,4 @@
 - **The access.** View and Execute on the workflow give the facts. Edit gives the full requests and responses.
 - **A test run.** A test run goes the same path as each other run, also to a worker.
 
-*(The choice of the full log and its admin limits are in decision 77. The life of a run log, its limits and the masking rules are in the spec of the feature. An external log tool stays possible behind the contract of the storage.)*
+*(The life of a run log, its limits and the masking rules are in the spec of the feature. An external log tool stays possible behind the contract of the storage.)*

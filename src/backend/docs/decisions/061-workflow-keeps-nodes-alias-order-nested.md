@@ -18,4 +18,4 @@
 - **As built.** Core keeps the nodes and the order as the OpenCelium user built them. Core adds no default value to a node.
 - **The model.** The workflow model of `common` holds the nodes and the order, and it holds no edge.
 
-*(The access to the connector of a node is in decision 62. The released form of a workflow and the workflow snapshot of a job message are not part of this decision. The field of the workflow document with the names of its global variables is in decision 65. The reader of an expression, the values of an expression at a run and the placeholder in an expression are in decision 68. The settings of a workflow outside its draft are in decision 77.)*
+*(The access to the connector of a node is in decision 62. The released form of a workflow and the workflow snapshot of a job message are not part of this decision. The field of the workflow document with the names of its global variables is in decision 65. The reader of an expression, the values of an expression at a run and the placeholder in an expression are in decision 68.)*
