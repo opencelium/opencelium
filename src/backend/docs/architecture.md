@@ -340,7 +340,7 @@ The settings API gives the settings of the 2 owners. The rule "installation admi
 | Value of a secret global variable | 2 | Secret of the tenant (decision 64) |
 | Default LOOP parallelism | 3 | Runtime setting |
 | Limits of the execution data: the size of a body, and the time and the memory of the evaluation of a path | 3 | Runtime setting (installation setting, decision 69) |
-| Limits of the calculation of an expression: the values and the time of 1 calculation | 3 | Runtime setting (installation setting, decision 71) |
+| Limits of the calculation of an expression: the memory of the values and the time of 1 calculation | 3 | Runtime setting (installation setting, decision 71) |
 
 The broker connection is the most important example of a value with 2 parts. Its plain parts are a runtime setting (question 3). Its password is a secret (question 2) that the setting refers to. This is what makes the transport (decision 4) settable from the UI without a restart. There is **no transport property** (decision 4). Core finds the transport from the broker setting. Thus the broker setting and the selected transport always agree. Workers are the one exception to database settings. They have no database and no UI, so they read the broker address from the environment or from the yml file.
 

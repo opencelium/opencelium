@@ -88,9 +88,10 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 
 | Setting key | Limit | Default | Valid value |
 |---|---|---|---|
-| `runs.max-expression-size-mb` | The JSON text of all values that 1 calculation reads and makes | `50` | 1 to 1000 (assumption) |
+| `runs.max-expression-memory-mb` | Approximate memory of all values that 1 calculation reads and makes | `500` | 10 to 10000 |
 | `runs.max-expression-seconds` | Time of 1 calculation, without the time for the answers of the execution data | `5` | 1 to 60 (assumption) |
 
+- 1 calculation uses 25% of the memory of its process or less, also with a higher setting. The message then names the process.
 - A number in a sum or in a text has 1,000 digits or less (assumption).
 - A changed setting applies only to a new run.
 
@@ -124,6 +125,7 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 - **WEC-08** Given a calculation above a limit, when a run does it, then the result must be the error `above-limit`.
   1. The other runs continue.
   2. An incorrect value of a setting gets the error of the settings-and-secrets spec.
+  3. The message names the limit that applied.
 
 ### The protection
 
