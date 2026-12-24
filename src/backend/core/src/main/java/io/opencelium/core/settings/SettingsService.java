@@ -45,8 +45,9 @@ import io.opencelium.core.tenant.CurrentTenant;
  * shows {@value #MASK} for it, and no method of this class gives the plaintext. A list setting keeps a secret
  * reference in the secret field of each item, and a read shows {@value #MASK} there.
  * <p>
- * A feature outside the package reads a list setting or an integer setting through {@link SettingReader}, which this
- * class implements and which has no method that changes a setting.
+ * A feature outside the package reads a list setting, an integer setting, a setting that is {@code true} or
+ * {@code false}, or a text setting through {@link SettingReader}, which this class implements and which has no method
+ * that changes a setting. A tenant setting gives the value of the current tenant there too.
  */
 final class SettingsService implements SettingReader {
 
@@ -166,9 +167,7 @@ final class SettingsService implements SettingReader {
 	 */
 	@Override
 	public List<Map<String, Object>> items(String key) {
-		SettingDefinition definition = registry.definition(key)
-			.filter(declared -> declared.type() == SettingType.LIST)
-			.orElseThrow(() -> new IllegalArgumentException("The setting key " + key + " is not a list setting."));
+		SettingDefinition definition = definitionOf(key, SettingType.LIST);
 		Object stored = storedValue(definition);
 		if (stored == null) {
 			return definition.defaultValue() instanceof List<?> defaults ? itemsOf(defaults) : List.of();
@@ -179,30 +178,50 @@ final class SettingsService implements SettingReader {
 	/** The integer of a setting for a feature: the database value, or the default when the database has none. */
 	@Override
 	public int integer(String key) {
-		SettingDefinition definition = registry.definition(key)
-			.filter(declared -> declared.type() == SettingType.INTEGER)
-			.orElseThrow(() -> new IllegalArgumentException("The setting key " + key + " is not an integer setting."));
-		Object stored = storedValue(definition);
-		if (stored != null) {
-			if (stored instanceof Number number) {
-				return number.intValue();
-			}
-			throw new IllegalStateException("The stored value of the integer setting " + key + " is not a number.");
-		}
-		if (definition.defaultValue() instanceof Number number) {
-			return number.intValue();
-		}
-		throw new IllegalStateException("The integer setting " + key + " has no value and no default.");
+		return valueFor(key, SettingType.INTEGER, Number.class).orElseThrow(() -> withoutAValue(key)).intValue();
 	}
 
+	/** The truth value of a setting for a feature: the database value, or the default when the database has none. */
 	@Override
 	public boolean truthValue(String key) {
-		throw new UnsupportedOperationException("The read of a truth value has no implementation yet.");
+		return valueFor(key, SettingType.BOOLEAN, Boolean.class).orElseThrow(() -> withoutAValue(key));
 	}
 
+	/** The text of a setting for a feature: the database value, or the default when the database has none. */
 	@Override
 	public Optional<String> text(String key) {
-		throw new UnsupportedOperationException("The read of a text has no implementation yet.");
+		return valueFor(key, SettingType.TEXT, String.class);
+	}
+
+	/**
+	 * The value of a setting with 1 value for a feature: the database value, or the default when the database has none.
+	 *
+	 * @param form the Java type of a value of the setting type
+	 * @return the value; nothing when the setting has no database value and no default
+	 * @throws IllegalArgumentException when no setting of the type has the setting key
+	 * @throws IllegalStateException    when the value has another form; the text does not hold the value
+	 */
+	private <T> Optional<T> valueFor(String key, SettingType type, Class<T> form) {
+		SettingDefinition definition = definitionOf(key, type);
+		Object stored = storedValue(definition);
+		Object value = stored == null ? definition.defaultValue() : stored;
+		if (value != null && !form.isInstance(value)) {
+			throw new IllegalStateException("The value of the setting " + key + " has not the form of the type " + type
+					+ ".");
+		}
+		return Optional.ofNullable(form.cast(value));
+	}
+
+	/** The definition of a setting that a feature reads as a value of the type. */
+	private SettingDefinition definitionOf(String key, SettingType type) {
+		return registry.definition(key)
+			.filter(declared -> declared.type() == type)
+			.orElseThrow(() -> new IllegalArgumentException("No setting of the type " + type + " has the setting key "
+					+ key + "."));
+	}
+
+	private static IllegalStateException withoutAValue(String key) {
+		return new IllegalStateException("The setting " + key + " has no value and no default.");
 	}
 
 	/**

@@ -1,5 +1,7 @@
 package io.opencelium.core.workflow.shared;
 
+import java.time.Duration;
+
 /**
  * The values of the admin settings that the settings of a workflow need: the time zone of the tenant, and the 3 admin
  * limits of the installation.
@@ -11,5 +13,10 @@ package io.opencelium.core.workflow.shared;
  *                         failed runs
  */
 public record AdminSettings(String timeZone, int maxDurationHours, boolean fullLogPermitted, int maxFullLogs) {
+
+	/** @return the longest run time of each workflow in seconds, which needs 64 bits for a large number of hours */
+	public long maxDurationSeconds() {
+		return Duration.ofHours(maxDurationHours).toSeconds();
+	}
 
 }

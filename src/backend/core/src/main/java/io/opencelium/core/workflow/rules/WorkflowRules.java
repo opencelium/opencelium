@@ -250,7 +250,7 @@ public final class WorkflowRules {
 	}
 
 	/**
-	 * An HTTP client can send the read form of a workflow as the body, so the last 4 fields have no rule. The settings come
+	 * An HTTP client can send the read form of a workflow as the body, so the last 5 fields have no rule. The settings come
 	 * before the draft: the nodes can have more errors than the result has space for, and they must not hide the error of a
 	 * setting.
 	 */
@@ -262,7 +262,8 @@ public final class WorkflowRules {
 				necessary(DRAFT, ValueRules
 					.object((draft, errors) -> draft(draft, usableConnectors, publicItems, globalVariables, errors))),
 				optional(KEY, WorkflowRules::ignored), optional("owner", WorkflowRules::ignored),
-				optional("access", WorkflowRules::ignored), optional("warnings", WorkflowRules::ignored));
+				optional("access", WorkflowRules::ignored), optional("appliedSettings", WorkflowRules::ignored),
+				optional("warnings", WorkflowRules::ignored));
 	}
 
 	/** A text of 1 to {@value #NAME_MAX_LENGTH} characters without a control character. */

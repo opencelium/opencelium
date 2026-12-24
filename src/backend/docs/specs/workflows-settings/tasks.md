@@ -11,14 +11,7 @@ No setting has an effect on a run in this feature, because core cannot start a r
 - **Criteria:** WFS-01, WFS-02, WFS-06. **Status:** done
 
 ## Task 2: feat(core): show the applied settings of a workflow
-- **Criteria:** WFS-07, WFS-08, WFS-09
-- **Read:** plan: Modules and packages, Interfaces and contracts (the applied settings, the admin settings, the 2 new reads of a setting), Risks, decision 1; architecture: 3.4, 6.4, decisions 20, 24, 36, 51; the settings-and-secrets spec
-- **Function:** An admin sets the time zone of the tenant and the admin limits through the settings API. A read of a workflow shows the settings that its next run uses. The PR also adds the field to the workflows spec.
-- **Tests:** AppliedSettingsTest (unit, `workflow.settings`); SettingsServiceReadTest (unit, `settings`); WorkflowAdminSettingsIntegrationTest (full application, `workflow.settings`); AppliedSettingsIntegrationTest (full application, `workflow.store`)
-- **Hand test:** 1. Read the settings of a new installation; expect the 4 defaults. 2. Read a workflow without a choice; expect the time zone of the host. 3. Set `workflows.time-zone` to `Asia/Tashkent`; expect it in the next read. 4. Set `runs.max-duration-hours` to 1; expect 3600 seconds in the next read. 5. Send the read form as a `PUT`; expect no new choice.
-- **Size:** approximately 350 lines
-- **Depends on:** task 1
-- **Status:** in work
+- **Criteria:** WFS-07, WFS-08, WFS-09. **Status:** done
 
 ## Task 3: feat(core): refuse a workflow setting above an admin limit
 - **Criteria:** WFS-03, WFS-04, WFS-05

@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -305,6 +306,31 @@ class AppliedSettingsIntegrationTest {
 
 		assertThat(readBy(reader, key)).containsEntry("access", "view")
 			.containsEntry(APPLIED_SETTINGS, EACH_CHOICE_APPLIED);
+	}
+
+	/** The settings API refuses such a value, so only a change in the database can give it. */
+	@Test
+	void makeReadAndChangeGiveStatus500AndKeepNothingWhenTheStoredValueOfAnAdminSettingIsUnreadable() {
+		LoggedInUser owner = aMember();
+		String key = WorkflowRequests.keyOf(make(owner, WorkflowFixture.withSettings("{}")));
+		Document before = StoredWorkflows.workflow(mongo, key);
+		long workflows = mongo.getCollection(StoredWorkflows.COLLECTION).countDocuments();
+		mongo.getCollection("settings").insertOne(new Document("_id", "installation").append("runs",
+				new Document("max-duration-hours", "unreadable-marker")));
+
+		MvcTestResult make = make(owner, WorkflowFixture.withSettings("{}").put("name", "Sync orders"));
+		MvcTestResult read = WorkflowRequests.read(mvc, owner.sessionJwt(), key);
+		MvcTestResult change = WorkflowRequests.change(mvc, owner.sessionJwt(), key, FIRST_ETAG,
+				WorkflowFixture.withEachSetting().toString());
+
+		LoginRequests.assertProblem(make, HttpStatus.INTERNAL_SERVER_ERROR, "make-failed");
+		LoginRequests.assertProblem(read, HttpStatus.INTERNAL_SERVER_ERROR, "read-failed");
+		LoginRequests.assertProblem(change, HttpStatus.INTERNAL_SERVER_ERROR, "change-failed");
+		assertThat(List.of(make, read, change)).as("the responses")
+			.allSatisfy(response -> assertThat(response).bodyText().doesNotContain("unreadable-marker"));
+		assertThat(mongo.getCollection(StoredWorkflows.COLLECTION).countDocuments()).as("the stored workflows")
+			.isEqualTo(workflows);
+		assertThat(StoredWorkflows.workflow(mongo, key)).as("the stored workflow").isEqualTo(before);
 	}
 
 	/** The default admin changes 1 admin setting through the settings API, and core must keep the change. */

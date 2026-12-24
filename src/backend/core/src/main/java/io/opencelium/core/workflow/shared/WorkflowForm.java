@@ -15,8 +15,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param draft       the nodes, their order and the layout
  * @param key         the workflow key, which only a check uses
  */
-@Schema(name = "WorkflowForm", description = "A workflow. The fields owner, access and warnings of a read form have no"
-		+ " effect, and the field key has an effect only in the check of a workflow. The body has no other field.")
+@Schema(name = "WorkflowForm", description = "A workflow. The fields owner, access, appliedSettings and warnings of a"
+		+ " read form have no effect, and the field key has an effect only in the check of a workflow. The body has no"
+		+ " other field.")
 public record WorkflowForm(
 		@Schema(description = "The workflow name: 1 to 100 characters without a control character and without half of a"
 				+ " surrogate pair. The workflow names of 1 owner are different, and the comparison is not"

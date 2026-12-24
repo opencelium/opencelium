@@ -23,11 +23,11 @@
  * <li>{@code store}, {@code WorkflowService}: the examination of a workflow for an OpenCelium user, the make, the read,
  * the list, the replace and the delete, the stored workflows with their indexes, and the access level that each operation
  * needs. The document keeps the nodes, the order and the layout in the stored form of the name {@code tenant::json}, and
- * only the choices of the settings. It uses {@code rules}, and it takes the connectors that the OpenCelium user can use,
- * and the public items that an expression names, from the name {@code connector::workflows}, and the facts of the global
- * variables that a node names from the name {@code variables::workflows}. The document also keeps the names of these
- * global variables. It also gives the share service the owner and the ACL entries of a workflow, and replaces them,
- * through the contract of the feature {@code share}. {@code WorkflowFacts} implements the 2 contracts of the name
+ * only the choices of the settings. It uses {@code rules} and {@code settings}. It takes the connectors that the OpenCelium
+ * user can use, and the public items that an expression names, from the name {@code connector::workflows}, and the facts
+ * of the global variables that a node names from the name {@code variables::workflows}. The document also keeps the names
+ * of these global variables. It also gives the share service the owner and the ACL entries of a workflow, and replaces
+ * them, through the contract of the feature {@code share}. {@code WorkflowFacts} implements the 2 contracts of the name
  * {@code variables::in-use}: it gives the workflows that use a global variable, and the workflow keys without access for
  * an OpenCelium user. For the 2 contracts, the access level view is sufficient. {@code WorkflowMove} implements the
  * contract of the name {@code user::owned-resources} with the steps of the name {@code share::move}: it gives the
@@ -48,11 +48,15 @@
  * from the name {@code tenant::json}. It reads no connector, no global variable and no stored workflow: {@code store}
  * gives it the usable connectors, their public items, the facts of the global variables, and the stored nodes with their
  * order.</li>
+ * <li>{@code settings}, {@code AppliedSettingsService}: the read of the admin settings, and the calculation of the settings
+ * that the next run of a workflow uses. The part declares the 4 admin settings: the time zone of the tenant, and the 3
+ * admin limits of the installation. It reads their values from the feature {@code settings}, and an admin changes them
+ * through the settings API. It reads no stored workflow: {@code store} gives it the choices.</li>
  * </ul>
  * <b>Shared by the parts:</b> {@code shared} holds the strict reader of the JSON body of a workflow and of a JSON Patch
- * with their size limit, the comparison of 2 JSON values, the settings of a workflow, the check of a zone name, the form
- * of the body of a workflow in the OpenAPI document, the read form, the JSON form of the errors and the warnings, and the
- * error responses. It uses no other part.
+ * with their size limit, the comparison of 2 JSON values, the choices and the applied settings of a workflow, the values
+ * of the admin settings, the check of a zone name, the form of the body of a workflow in the OpenAPI document, the read
+ * form, the JSON form of the errors and the warnings, and the error responses. It uses no other part.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

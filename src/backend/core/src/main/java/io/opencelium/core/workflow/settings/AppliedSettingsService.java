@@ -5,6 +5,8 @@ import java.time.ZoneId;
 import io.opencelium.core.settings.SettingReader;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.AppliedSettings;
+import io.opencelium.core.workflow.shared.AppliedSettings.SecondStarts;
+import io.opencelium.core.workflow.shared.SecondStart;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
 
 /**
@@ -12,6 +14,17 @@ import io.opencelium.core.workflow.shared.WorkflowSettings;
  * them from the same calculation, so a run does what the read shows.
  */
 public class AppliedSettingsService {
+
+	/**
+	 * The second start of a workflow without a choice. The next start from a schedule does the same work, so core can skip
+	 * one. A skipped start from a webhook or from an OpenCelium user would lose its data.
+	 */
+	private static final SecondStarts DEFAULT_SECOND_STARTS = new SecondStarts(SecondStart.SKIP, SecondStart.WAIT,
+			SecondStart.WAIT);
+
+	private static final int DEFAULT_KEEP_SUCCESSFUL = 2;
+
+	private static final int DEFAULT_KEEP_FAILED = 3;
 
 	private final SettingReader settings;
 
@@ -27,12 +40,17 @@ public class AppliedSettingsService {
 	}
 
 	/**
-	 * Reads the admin settings from the database at each call, so a change is visible at the next call.
+	 * Reads the admin settings from the database at each call, so a change is visible at the next call. An operation calls
+	 * this method 1 time and uses the result for each of its steps.
 	 *
 	 * @return the time zone of the current tenant and the admin limits of the installation
+	 * @throws IllegalStateException when the database value of an admin setting has not the type of the setting
 	 */
 	public AdminSettings adminSettings() {
-		throw new UnsupportedOperationException("The read of the admin settings has no implementation yet.");
+		return new AdminSettings(settings.text(WorkflowSettingsConfig.TIME_ZONE).orElse(null),
+				settings.integer(WorkflowSettingsConfig.MAX_DURATION_HOURS),
+				settings.truthValue(WorkflowSettingsConfig.FULL_LOG_PERMITTED),
+				settings.integer(WorkflowSettingsConfig.MAX_FULL_LOGS));
 	}
 
 	/**
@@ -44,7 +62,40 @@ public class AppliedSettingsService {
 	 * @return for each setting the choice, the admin limit when the choice or the default is above it, or the default
 	 */
 	public AppliedSettings applied(WorkflowSettings choices, AdminSettings admin) {
-		throw new UnsupportedOperationException("The calculation of the applied settings has no implementation yet.");
+		return new AppliedSettings(timeZone(choices.timeZone(), admin.timeZone()),
+				maxDurationSeconds(choices.maxDurationSeconds(), admin.maxDurationSeconds()),
+				secondStarts(choices.secondStart()), fullLog(choices.fullLog(), admin));
+	}
+
+	/**
+	 * @param choice   the zone name of the workflow, or {@code null}
+	 * @param ofTenant the zone name of the tenant, or {@code null}
+	 */
+	private String timeZone(String choice, String ofTenant) {
+		if (choice != null) {
+			return choice;
+		}
+		return ofTenant != null ? ofTenant : hostTimeZone.getId();
+	}
+
+	/** The admin limit is also the default. */
+	private static long maxDurationSeconds(Long choice, long limit) {
+		return choice == null ? limit : Math.min(choice, limit);
+	}
+
+	private static SecondStarts secondStarts(SecondStart choice) {
+		return choice == null ? DEFAULT_SECOND_STARTS : new SecondStarts(choice, choice, choice);
+	}
+
+	/** A full log that is not permitted keeps its numbers: they apply again when an installation admin permits it. */
+	private static AppliedSettings.FullLog fullLog(WorkflowSettings.FullLog choices, AdminSettings admin) {
+		return new AppliedSettings.FullLog(admin.fullLogPermitted() && Boolean.TRUE.equals(choices.enabled()),
+				numberOfLogs(choices.keepSuccessful(), DEFAULT_KEEP_SUCCESSFUL, admin.maxFullLogs()),
+				numberOfLogs(choices.keepFailed(), DEFAULT_KEEP_FAILED, admin.maxFullLogs()));
+	}
+
+	private static int numberOfLogs(Integer choice, int defaultNumber, int limit) {
+		return Math.min(choice == null ? defaultNumber : choice, limit);
 	}
 
 }
