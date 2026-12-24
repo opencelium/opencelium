@@ -586,7 +586,7 @@ class PathValueTest {
 						(threads, limits) -> threads.jsonTextIn(Map.of("text", text), pathOfTheText, limits),
 						new JsonText("\"" + text + "\"")),
 				evaluation("bodyText: the parse and the text of the body",
-						(threads, limits) -> threads.bodyText(longText, limits), new JsonText(longText.body())));
+						(threads, limits) -> threads.bodyText(threads.keep(longText), limits), new JsonText(longText.body())));
 	}
 
 	/** Each read of the measure gives 20 MB more than the read before. An answer has 1 text for each round of a LOOP. */

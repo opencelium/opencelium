@@ -48,8 +48,16 @@ final class OpenRound {
 
 	/** @throws IllegalStateException when the LOOP has no round now */
 	void endLoop(String loop) {
-		loop(loop);
+		loop(loop).deleteRounds();
 		loops.remove(loop);
+	}
+
+	/** Deletes the results and the LOOPs in this round, and gives the memory of their evaluations back. */
+	void delete() {
+		results.values().forEach(SelectedResults::delete);
+		results.clear();
+		loops.values().forEach(OpenLoop::deleteRounds);
+		loops.clear();
 	}
 
 	/**
@@ -119,7 +127,14 @@ final class OpenRound {
 		void endRound(int number) {
 			element(number);
 			elements.set(number, null);
-			rounds.remove(number);
+			OpenRound ended = rounds.remove(number);
+			if (ended != null) {
+				ended.delete();
+			}
+		}
+
+		void deleteRounds() {
+			rounds.values().forEach(OpenRound::delete);
 		}
 
 		void addTextsTo(Set<String> texts) {

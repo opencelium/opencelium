@@ -13,7 +13,7 @@ import org.apache.commons.logging.LogFactory;
  * <ul>
  * <li>A guard of {@link #ofAllParts} counts all that the evaluation allocates: the parse of the body, the walk of each
  * path and each text. Each evaluation of a run has it, and also an evaluation of a request that has only a small part of
- * the memory.</li>
+ * the memory. When an evaluation reads a JSON value that another one parsed, {@link #countParse} adds that parse.</li>
  * <li>A guard of a constructor counts each path alone, and not the parse of the body. An evaluation of a request has it,
  * with {@value #MAX_ALLOCATED_BYTES} bytes for each path, when it has the memory of its full limit.</li>
  * </ul>
@@ -53,7 +53,11 @@ final class EvaluationGuard {
 
 	private final TimeLimit timeLimit;
 
-	private final long maxAllocatedBytes;
+	/** The memory that the thread can allocate. */
+	private long maxAllocatedBytes;
+
+	/** What the limit of the evaluation leaves after each {@link #countParse}. The thread can have less memory. */
+	private long maxBytesWithParses;
 
 	/** Gives the bytes that the current thread allocated; -1 when the JVM cannot give them. */
 	private final LongSupplier allocatedBytes;
@@ -98,13 +102,14 @@ final class EvaluationGuard {
 	 *                          that evaluates the paths
 	 */
 	EvaluationGuard(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes) {
-		this(timeLimit, maxAllocatedBytes, allocatedBytes, false);
+		this(timeLimit, maxAllocatedBytes, maxAllocatedBytes, allocatedBytes, false);
 	}
 
-	private EvaluationGuard(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes,
-			boolean countsAllParts) {
+	private EvaluationGuard(TimeLimit timeLimit, long maxAllocatedBytes, long maxBytesWithParses,
+			LongSupplier allocatedBytes, boolean countsAllParts) {
 		this.timeLimit = timeLimit;
 		this.maxAllocatedBytes = maxAllocatedBytes;
+		this.maxBytesWithParses = maxBytesWithParses;
 		this.allocatedBytes = allocatedBytes;
 		this.countsAllParts = countsAllParts;
 		this.allocatedAtStart = countsAllParts ? allocatedBytes.getAsLong() : NOT_MEASURED;
@@ -119,7 +124,41 @@ final class EvaluationGuard {
 	 * @param allocatedBytes    gives the bytes that the current thread allocated, or -1
 	 */
 	static EvaluationGuard ofAllParts(TimeLimit timeLimit, long maxAllocatedBytes, LongSupplier allocatedBytes) {
-		return new EvaluationGuard(timeLimit, maxAllocatedBytes, allocatedBytes, true);
+		return ofAllParts(timeLimit, maxAllocatedBytes, maxAllocatedBytes, allocatedBytes);
+	}
+
+	/**
+	 * A guard as {@link #ofAllParts(TimeLimit, long, LongSupplier)} gives it, for an evaluation that can read JSON values
+	 * that other evaluations parsed.
+	 *
+	 * @param timeLimit          the time limit of the evaluation
+	 * @param maxAllocatedBytes  the memory that the thread can allocate, in bytes
+	 * @param maxBytesWithParses the memory that the thread can allocate together with the parses of these JSON values, in
+	 *                           bytes. It is the limit that the evaluation has when it parses the values itself.
+	 * @param allocatedBytes     gives the bytes that the current thread allocated, or -1
+	 */
+	static EvaluationGuard ofAllParts(TimeLimit timeLimit, long maxAllocatedBytes, long maxBytesWithParses,
+			LongSupplier allocatedBytes) {
+		return new EvaluationGuard(timeLimit, maxAllocatedBytes, maxBytesWithParses, allocatedBytes, true);
+	}
+
+	/**
+	 * Counts the parse of a JSON value that another evaluation did, as if this evaluation did it. So the memory limit of an
+	 * evaluation does not depend on the evaluations before it.
+	 *
+	 * @param bytes the memory of the parse, in bytes
+	 * @throws PathTimeLimitException   when the time limit has ended
+	 * @throws PathMemoryLimitException when the evaluation is above its limit with this parse
+	 */
+	void countParse(long bytes) {
+		maxBytesWithParses -= bytes;
+		maxAllocatedBytes = Math.min(maxAllocatedBytes, maxBytesWithParses);
+		checkNow();
+	}
+
+	/** @return the bytes that the evaluation allocated until now; not correct when the JVM cannot give them */
+	long allocatedBytes() {
+		return allocatedBytes.getAsLong() - allocatedAtStart;
 	}
 
 	/**

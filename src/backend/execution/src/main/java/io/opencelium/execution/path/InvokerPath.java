@@ -15,6 +15,7 @@ import com.jayway.jsonpath.internal.path.CompiledPath;
 import com.jayway.jsonpath.internal.path.FunctionPathToken;
 import com.jayway.jsonpath.internal.path.PathCompiler;
 import com.jayway.jsonpath.internal.path.PathToken;
+import com.jayway.jsonpath.internal.path.PredicatePathToken;
 import com.jayway.jsonpath.internal.path.PropertyPathToken;
 
 /**
@@ -72,6 +73,13 @@ public record InvokerPath(PathSource source, String jsonPath) {
 	 */
 	private static final Pattern OTHER_FUNCTION_THAN_LENGTH = Pattern
 		.compile("(?<=[.\\])*])(?!length\\(\\))(?:" + String.join("|", PathFunctionFactory.FUNCTIONS.keySet()) + ")\\(");
+
+	/**
+	 * A {@code $} at the start of a value in a filter, which is the root of the document. The {@code $} of a name comes after
+	 * a point, a quote or another character of the name. The pattern reads the text, because the reader of Jayway keeps the
+	 * filter to itself. So it can find a {@code $} in a quoted text too, for example in {@code 'a $'}, but it misses no root.
+	 */
+	private static final Pattern ROOT_IN_A_FILTER = Pattern.compile("(?<=[^\\p{L}\\p{N}_.'\"])\\$");
 
 	/** Each filter has this character. */
 	private static final String FILTER = "?";
@@ -154,6 +162,21 @@ public record InvokerPath(PathSource source, String jsonPath) {
 	 */
 	public boolean isDefinite() {
 		return steps().stream().allMatch(InvokerPath::namesOnePlace);
+	}
+
+	/**
+	 * Counts the steps from the root that name 1 place together, as {@link #isDefinite()} reads a step. The other steps find
+	 * the same values when they start at that place. A filter that reads the root, for example
+	 * {@code $.items[?(@.id == $.wanted)]}, needs the full document, so a path with such a filter has no place to start at.
+	 *
+	 * @return the number of steps before the first step that can name more than 1 place; 0 when a filter reads the root
+	 */
+	public int definiteSteps() {
+		List<PathToken> steps = steps();
+		if (steps.stream().anyMatch(PredicatePathToken.class::isInstance) && ROOT_IN_A_FILTER.matcher(jsonPath).find()) {
+			return 0;
+		}
+		return (int) steps.stream().takeWhile(InvokerPath::namesOnePlace).count();
 	}
 
 	/** @return {@code true} when the path is only the root, so that it gives the full document */

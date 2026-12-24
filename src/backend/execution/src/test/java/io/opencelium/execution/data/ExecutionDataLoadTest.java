@@ -4,18 +4,25 @@ import java.lang.management.ManagementFactory;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import com.sun.management.ThreadMXBean;
 
+import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.Loop;
+import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.ocel.ValueAnswer;
 import io.opencelium.execution.ocel.ValueAnswer.AboveLimit;
 import io.opencelium.execution.ocel.ValueAnswer.Value;
@@ -23,14 +30,17 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ExceededLimit;
 import io.opencelium.execution.path.MemoryBudget;
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.assertValue;
+import static io.opencelium.execution.testsupport.assertion.MemoryAssertions.assertNoMemoryUsed;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -40,7 +50,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <li>The large body gives its value when all evaluations together have the memory that it needs. Else it gives the
  * memory limit, and the small bodies give their values.</li>
  * </ul>
- * The test prints the time from the start to the end of each evaluation. This command shows the lines:
+ * 1 run reads many values of large bodies, with the real memory too:
+ * <ul>
+ * <li>1,000 paths on a body of 20 MB need less than 10 seconds, because they need 1 parse.</li>
+ * <li>When a LOOP reads 2 such bodies and the budget has no space for both, each round still gets its values, and only the
+ * time increases. The last reader frees all memory.</li>
+ * </ul>
+ * The test prints the time of each part, and the bytes in the budget after the last reader. This command shows the lines:
  * {@code ./gradlew :execution:test --tests "ExecutionDataLoadTest" --info}
  */
 class ExecutionDataLoadTest {
@@ -58,6 +74,25 @@ class ExecutionDataLoadTest {
 
 	/** The memory is the default of the setting. The time is sufficient for a slow computer. */
 	private static final PathLimits LIMITS = new PathLimits(20, 60, 1000);
+
+	/** The time of the hand test for the paths of 1 node on 1 body. With a parse for each path, they need much more. */
+	private static final Duration LONGEST_TIME_OF_1000_PATHS = Duration.ofSeconds(10);
+
+	/** Only 1 evaluation with {@link #LIMITS_OF_THE_LOOP} has space here, and no body beside it. */
+	private static final int NO_SPACE_FOR_TWO_BODIES_MB = 200;
+
+	/** In 1 GB, an evaluation with this limit has space beside 2 bodies. */
+	private static final PathLimits LIMITS_OF_THE_LOOP = new PathLimits(20, 60, 300);
+
+	/** 2 nodes, and then a LOOP with 1 node. */
+	private static final List<OrderEntry> ORDER_WITH_TWO_BODIES = List.of(new Step("getCIs_1"), new Step("getPorts_1"),
+			new Loop("loop_1", List.of(new Step("createCI_1"))));
+
+	private static final String CI = "{#getCIs_1.rs.body.$.items[{#loop_1.index}].id}";
+
+	private static final String PORT = "{#getPorts_1.rs.body.$.items[{#loop_1.index}].id}";
+
+	private static final int ROUNDS = 10;
 
 	private static final int SMALL_EVALUATIONS = 100;
 
@@ -111,9 +146,73 @@ class ExecutionDataLoadTest {
 		assertEquals(new AboveLimit(ExceededLimit.MEMORY), large.get(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS));
 	}
 
+	@Test
+	void nodeEndedNeedsLessThan10SecondsWhen1000PathsReadABodyOf20Mb() {
+		applicationWithoutAStop(MEMORY_OF_ALL_EVALUATIONS_MB);
+		String[] references = IntStream.range(0, 1_000)
+			.mapToObj(place -> "{#large_1.rs.body.$.items[" + place + "].id}")
+			.toArray(String[]::new);
+		RunFixture run = run(references);
+		ReceivedResponse body = bodyOf20Mb(0);
+		long startOfTheEnd = System.nanoTime();
+
+		assertTimeoutPreemptively(LONGEST_TIME_OF_1000_PATHS, () -> run.nodeEnds("large_1", body));
+
+		System.out.println("1000 paths on a body of 20 MB: the node ended after " + millisecondsSince(startOfTheEnd)
+				+ " ms");
+		for (int place = 0; place < 1_000; place++) {
+			assertValue(Integer.toString(place), run.ask(references[place]));
+		}
+	}
+
+	/** The time is not asserted, because it depends on the computer: compare the lines of the 2 budgets. */
+	@ParameterizedTest(name = "a budget of {0} MB")
+	@ValueSource(ints = { MEMORY_OF_ALL_EVALUATIONS_MB, NO_SPACE_FOR_TWO_BODIES_MB })
+	void answerGivesTheValuesAndTheLastReaderFreesTheMemoryWhenALoopReadsTwoBodiesOf20Mb(int budgetMb) {
+		MemoryBudget budget = applicationWithoutAStop(budgetMb);
+		RunFixture run = RunFixture
+			.start(threads, LIMITS_OF_THE_LOOP, ORDER_WITH_TWO_BODIES, Map.of("createCI_1", List.of(CI, PORT)))
+			.nodeEnds("getCIs_1", bodyOf20Mb(0))
+			.nodeEnds("getPorts_1", bodyOf20Mb(5_000))
+			.loopStarts("loop_1", List.of(), IntStream.range(0, ROUNDS).boxed().toList());
+		long startOfTheRounds = System.nanoTime();
+
+		for (int round = 0; round < ROUNDS; round++) {
+			assertValue(Integer.toString(round), run.ask("createCI_1", List.of(round), CI));
+			assertValue(Integer.toString(5_000 + round), run.ask("createCI_1", List.of(round), PORT));
+			run.roundEnds("loop_1", List.of(round));
+		}
+
+		String line = "2 bodies of 20 MB in a budget of " + budgetMb + " MB: ";
+		System.out.println(line + ROUNDS + " rounds ended after " + millisecondsSince(startOfTheRounds) + " ms with "
+				+ budget.usedBytes() + " bytes in the budget");
+		run.loopEnds("loop_1", List.of());
+		assertNoMemoryUsed(budget);
+		System.out.println(line + "the last reader ended with " + budget.usedBytes() + " bytes in the budget");
+	}
+
 	private void application(int memoryOfAllEvaluationsMb) {
-		threads = new EvaluationThreads(Executors.newFixedThreadPool(4), memory, System::nanoTime,
-				new MemoryBudget((long) memoryOfAllEvaluationsMb * MB));
+		application(memoryOfAllEvaluationsMb, memory);
+	}
+
+	/** The evaluations have the real memory measure of the JVM, and no evaluation waits for the small ones. */
+	private MemoryBudget applicationWithoutAStop(int memoryOfAllEvaluationsMb) {
+		return application(memoryOfAllEvaluationsMb, LargeEvaluationMeasure.JVM::getCurrentThreadAllocatedBytes);
+	}
+
+	private MemoryBudget application(int memoryOfAllEvaluationsMb, LongSupplier measure) {
+		MemoryBudget budget = new MemoryBudget((long) memoryOfAllEvaluationsMb * MB);
+		threads = new EvaluationThreads(Executors.newFixedThreadPool(4), measure, System::nanoTime, budget);
+		return budget;
+	}
+
+	/** @return 1,000 objects with 20,000 characters each; the first one has the {@code id} */
+	private static ReceivedResponse bodyOf20Mb(int firstId) {
+		return ResponseFixture.jsonOfNumberedItems(firstId, 1_000, 20_000);
+	}
+
+	private static long millisecondsSince(long nanoTime) {
+		return Duration.ofNanos(System.nanoTime() - nanoTime).toMillis();
 	}
 
 	/** Each small body is in its own run, and all runs ask at the same time. */
@@ -139,8 +238,8 @@ class ExecutionDataLoadTest {
 		return answer;
 	}
 
-	private RunFixture run(String reference) {
-		return RunFixture.start(threads, LIMITS, reference);
+	private RunFixture run(String... references) {
+		return RunFixture.start(threads, LIMITS, references);
 	}
 
 	private void print(String evaluation, ValueAnswer answer) {

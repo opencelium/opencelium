@@ -80,7 +80,9 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - An answer is only data. A text in it, for example `{token}`, is never a placeholder or a reference.
 - No application log line, no reason and no error message holds a value of the execution data.
 
-**The life of the execution data.** The execution data is in memory, only during 1 run. Of a result, it keeps only the values that later nodes read, until no node can read them again. A full body stays only for a reference to it, or for a path with the number of a round. A kept value does not change. The monolith and a worker give the same answers.
+**The life of the execution data.** The execution data is in memory, only during 1 run. Of a result, it keeps only the values that later nodes read, until no node can read them again. A kept value does not change. The monolith and a worker give the same answers.
+
+A path with the number of a round keeps the value at its definite part before that number, not the full body. For example, `$.items[{#loop_1.index}].id` keeps the value at `$.items`. The definite part ends before the first step that can give more than 1 value. A full body stays only for a reference to it, or when the path has no such part or reads the root in a filter.
 
 ## Acceptance criteria
 

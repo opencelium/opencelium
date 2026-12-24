@@ -36,6 +36,8 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 
 	private static final String INDEX_END = ".index}";
 
+	private static final char POINT = '.';
+
 	private static final char OPEN_BRACKET = '[';
 
 	private static final char CLOSE_BRACKET = ']';
@@ -83,6 +85,59 @@ public record ReferencePath(String text, List<String> indexLoops) implements Com
 	public String inRound(ToIntFunction<String> roundOf) {
 		return withNumbers(text, roundOf)
 			.orElseThrow(() -> new IllegalStateException("The path of a reference has an incorrect index."));
+	}
+
+	/**
+	 * Gives the longest start of the path that names 1 place, and the same place in each round, for example
+	 * {@code $.result} for <code>$.result[{#loop_1.index}].id</code>. It ends before the first index, and before the first
+	 * step that can name more than 1 place. The value at this place is sufficient for all rounds: {@link #fromDefinitePart()}
+	 * reads the rest.
+	 *
+	 * @return a path without an index; {@code $} when only the full value is sufficient, for example for a filter that reads
+	 *         the root
+	 */
+	public ReferencePath definitePart() {
+		return new ReferencePath(text.substring(0, endOfDefinitePart()), List.of());
+	}
+
+	/**
+	 * @return the path from the value at {@link #definitePart()} to the value of 1 round, for example
+	 *         <code>$[{#loop_1.index}].id</code>; it has all indexes of this path
+	 */
+	public ReferencePath fromDefinitePart() {
+		return new ReferencePath(ROOT + text.substring(endOfDefinitePart()), indexLoops);
+	}
+
+	/**
+	 * The path dialect says how many steps name 1 place, and this method finds the end of the last one in the text. Each of
+	 * these steps starts with a point or with a bracket outside a quoted text.
+	 */
+	private int endOfDefinitePart() {
+		int definiteSteps = new InvokerPath(PathSource.BODY, inRound(_ -> ANY_NUMBER)).definiteSteps();
+		PathQuotes quotes = new PathQuotes();
+		int steps = 0;
+		for (int i = ROOT.length(); i < text.length(); i++) {
+			if (quotes.next(text.charAt(i)) || !startsAStep(i)) {
+				continue;
+			}
+			if (steps == definiteSteps || isTheStepOfAnIndex(i)) {
+				return i;
+			}
+			steps++;
+		}
+		return text.length();
+	}
+
+	/** A bracket directly after a point, for example in {@code $.['id']}, is in the step of the point. */
+	private boolean startsAStep(int i) {
+		char character = text.charAt(i);
+		return character == POINT || character == OPEN_BRACKET && text.charAt(i - 1) != POINT;
+	}
+
+	/** The bracket of an index can also come after a point, for example in <code>$.names.[{#loop_1.index}]</code>. */
+	private boolean isTheStepOfAnIndex(int start) {
+		int bracket = text.charAt(start) == POINT ? start + 1 : start;
+		return text.startsWith(OPEN_BRACKET + INDEX_START, bracket);
 	}
 
 	/** @return the path with a number in place of each index; empty when an index is incorrect */

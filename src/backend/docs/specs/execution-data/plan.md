@@ -14,9 +14,7 @@ A new package of `execution` holds the execution data of 1 run. The engine makes
 
 - The execution data is an execution feature, so it cannot be in `core` or `worker`. It cannot be in `common`, because it uses the path dialect.
 - `execution.data` uses `execution.ocel`, `execution.reference`, `execution.path` and the workflow model of `common`. None of them uses `execution.data`.
-- `core.dispatch` is the package of the Execution Dispatcher (section 3.4). The settings are its first part. It uses the feature `settings` only.
-
-The 2 deployment shapes use the same package.
+- `core.dispatch` is the package of the Execution Dispatcher (section 3.4). It uses `settings` only.
 
 ## Decisions
 
@@ -73,7 +71,7 @@ No kind shows a value in its text form.
 - for each `operation` node, the public values of its connector
 - the 3 limits.
 
-The Request Builder gets the same public values for an address (decision 50). Thus the split of the items has 1 place, and the execution data gets no protected value. Each other node type has no public values, so it gives `no-item`.
+The Request Builder gets the same public values for an address (decision 50). Thus the execution data gets no protected value. Each other node type has no public values, so it gives `no-item`.
 
 **The writes of the engine.** Each write occurs 1 time for a node and its rounds. A second write is an error of the engine, and it stops the run. The same applies to a question with a reference that the start did not name, or of a node after its reads end.
 
@@ -81,16 +79,17 @@ The Request Builder gets the same public values for an address (decision 50). Th
 - After a node: its request and its response, or its request only. This also ends its reads.
 - For an IF node after its condition, and for a skipped node: the end of its reads.
 - After a round and after a LOOP: the end of the reads in it.
+- After the last node, also of a run that stops: the end of the run. It ends all reads and deletes all values.
 
-Each part of a request is content, or the mark that it got a secret. The type permits only 1 of them. A list with the secret mark is also not permitted.
+Each part of a request is content, or the mark that it got a secret. A list with the secret mark is also not permitted.
 
 **The view of a reader.** The engine asks for a view with the alias of a node and the numbers of its current rounds. The view implements the contract. The engine asks for an `rs` or `rq` value only after its node ends (decision 61).
 
-**The evaluation of a path** (`execution.path`). 1 more operation gives the JSON value of a path. It tells apart: a value, `null`, no place, a body that is a text, and each limit. A definite path in a JSON value that the budget keeps needs no second thread. The request client keeps its operations and its limits, and it takes the memory from the same budget. Its 2 rules stay: the number of processors, and 1 evaluation at a time on an application with less than 256 MB (connectors-test spec). A cancelled node stops its wait.
+**The evaluation of a path** (`execution.path`). 1 more operation gives the JSON value of a path. It tells apart: a value, `null`, no place, a body that is a text, and each limit. 1 operation keeps a body for many paths until its caller closes it. An evaluation that waits for memory ends kept bodies; later paths parse them again. The request client keeps its operations and its limits, and it takes the memory from the same budget. Its 2 rules stay: the number of processors, and 1 evaluation at a time on an application with less than 256 MB (connectors-test spec). A cancelled node stops its wait.
 
 **The settings** (EXD-07). Each limit is a runtime setting, and its owner is the installation (decisions 20, 69).
 
-The definitions in core are the 1 source of the defaults and the valid values, and `execution` has no copy. Core gives the 3 values with each run (decision 69). The feature adds no endpoint, no bootstrap property, no transport change and no dependency.
+The definitions in core are the 1 source of the defaults and the valid values, and `execution` has no copy. Core gives the 3 values with each run (decision 69). The feature adds no endpoint, bootstrap property, transport change or dependency.
 
 ## Test strategy
 A new fixture of `testsupport` in `execution` takes the role of the engine. It writes the results of a workflow with 3 LOOPs, 2 IFs and 1 Parallel. The tests control the threads, the clock and the memory measure.
