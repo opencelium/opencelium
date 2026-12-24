@@ -636,7 +636,7 @@ The decision record of the scripts and the selection of the sandbox are [open de
 | The request of a node, an IF node, an expression | The thread of its branch or its round |
 | The evaluation of a path in a large body, a script, the masking of a large report | A small pool of platform threads |
 
-- Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond.
+- Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond. A yield is not sufficient: when all processors are busy, the other threads continue to wait.
 - Work that only calculates for a long time goes to the pool of platform threads.
 - The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The engine does not interrupt an open request ([section 4](#4-the-flow)).
 
@@ -658,7 +658,7 @@ The decision record of the scripts and the selection of the sandbox are [open de
 - A changed limit applies to a new run only.
 - Each process counts only its own requests. With 3 workers, a connector limit of 5 permits 15 requests.
 
-**The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69). The limit of the sum is an [open decision](#17-open-decisions).
+**The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69), and the calculations use their own part (decision 71). The limit of the sum is an [open decision](#17-open-decisions).
 
 ## 14. The working files, a restart and a crash
 
