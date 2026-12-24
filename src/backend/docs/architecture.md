@@ -511,10 +511,12 @@ The decisions are recorded so that they are not discussed again without a reason
 A decision gets a record only when these 3 points are true:
 
 1. It is a choice between 2 or more options, and the record names each rejected option.
-2. It applies to more than 1 feature, also when only a later feature must follow it.
-3. The spec and the code cannot show the reason.
+2. More than 1 feature must follow it, or each later feature must follow it.
+3. The code does not show the reason, and the reason does not belong to the spec of 1 feature.
 
-Each other decision goes into the spec or the plan of its feature. A record has 150 words or less, with its title: the choice, the reason, the rejected options and the accepted risks. It does not describe the behaviour of a feature. When a choice changes, correct its record, or write the number of the new record in it. When a spec changes a sentence of an older record, the same pull request corrects that sentence and adds no record.
+Each other decision goes into the spec or the plan of its feature. A record has 150 words or less, with its title: the choice, the reason, the rejected options and the accepted risks. It does not describe the behaviour of 1 feature.
+
+When a choice changes, correct its record in place: the old choice becomes a rejected option, and the number stays. Only when another record takes over the whole subject, write the number of that record in it. When a spec changes a sentence of an older record, the same pull request corrects that sentence and adds no record.
 
 Each record has its own file in the folder [`decisions/`](decisions/) and a row in this table. A new record gets the next number.
 

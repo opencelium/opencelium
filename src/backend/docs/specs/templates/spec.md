@@ -25,8 +25,8 @@ A tester can answer yes or no.
 
 ## Decisions that apply
 Decisions <n>, <n> of the architecture document.
-A new record is necessary for <choice>, because the 3 points of section 7 are
-true. The architect agent drafts it.
+A new record is necessary for <choice>. These features must follow it:
+<features>. Rejected: <option>, because <reason>. The architect agent drafts it.
 
 ## Open questions
 1. <Question.> Assumption until the answer comes: <assumption> (assumption).

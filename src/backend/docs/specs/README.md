@@ -14,7 +14,7 @@ The templates are in `templates/`: [spec.md](templates/spec.md), [plan.md](templ
 
 ## The lifecycle
 
-1. **Spec.** The agent asks the reviewer each open question and writes the answers into `spec.md`. Then gate 1 examines the spec. The reviewer approves it, and the PM answers the product questions. The reviewer merges the spec PR.
+1. **Spec.** The agent asks the reviewer each open question and writes the answers into `spec.md`. Then gate 1 examines the spec. The reviewer approves it, and the PM answers the product questions. When an answer after gate 1 changes a rule of the spec, gate 1 examines the spec again. The reviewer merges the spec PR.
 2. **Plan.** The agent drafts `plan.md`. Gate 2 examines the plan. The reviewer confirms each decision before task 1 starts.
 3. **Tasks.** The agent drafts `tasks.md`. The reviewer examines the cut into PRs.
 4. **Each task.** Commit 1 has the tests that the agent writes from the criteria of the task. Gate 3 examines the tests. Commit 2 has the implementation. Gate 4 examines the diff. The reviewer squash-merges the PR, and the same PR replaces the task with its done stub in `tasks.md`.
