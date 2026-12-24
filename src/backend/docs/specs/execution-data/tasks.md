@@ -32,7 +32,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Run the example test; expect `secret` and no value for `{#global.token}`. 2. Ask for `{#raw_1.rq.header.$.Authorization}`; expect `secret-in-request`. 3. Ask for `{#raw_1.rq.header.$.Accept}`; expect the same error. 4. Ask for `{#raw_1.rq.body.$.id}`; expect its value. 5. Search the output for the plaintext; expect nothing.
 - **Size:** approximately 180 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
 
 ## Task 6: feat(execution): share the memory between the path evaluations
 - **Criteria:** EXD-07 (all evaluations at the same time)

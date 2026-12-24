@@ -120,6 +120,7 @@ final class ResultReader {
 		return switch (part) {
 			case RequestPart.None _ -> NO_PART;
 			case RequestPart.Content(Object value) -> new Single(valueInJson(value, source, path));
+			case RequestPart.Secret _ -> throw new UnsupportedOperationException("The read of a part with a secret.");
 		};
 	}
 

@@ -27,4 +27,12 @@ public sealed interface RequestPart {
 
 	}
 
+	/**
+	 * The part got the value of a secret global variable, for example in the text <code>Bearer {#global.token}</code> of a
+	 * header. The engine gives only this mark and no content, so the run cannot keep the plaintext.
+	 */
+	record Secret() implements RequestPart {
+
+	}
+
 }
