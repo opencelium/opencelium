@@ -253,18 +253,18 @@ Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, a
 
 | Step | What occurs | In the example |
 |---|---|---|
-| 1. Fill the values | Each reference, each expression and each script gives its value. The node reports all incorrect fields together. | `ticketId` = `4711`, `CI` = `9001` |
-| 2. Examine the address | The address of the filled URL must be an accepted address of the connector (decision 50). | `tickets.example.com` is accepted. |
+| 1. Fill the values | Each reference, each expression and each script gives its value. The node reports all incorrect fields together. A header with a secret global variable gets its value, or its error, in step 5. | `ticketId` = `4711`, `CI` = `9001` |
+| 2. Examine the address | The address of the filled URL must be an accepted address of the connector (decision 50). For a `request` node with a secret global variable, it must be an address of that global variable (decision 64). | `tickets.example.com` is accepted. |
 | 3. Wait for a free place | First the place of the connector, then the place of the run ([section 13](#13-the-threads-the-limits-and-the-memory)) | |
 | 4. Send the authentication steps | Only if a kept value is missing, and 1 time for 2 nodes at the same time (decision 53) | |
-| 5. Put in the secrets and send | A placeholder becomes its value only here. | `POST https://tickets.example.com/tickets/4711/close` |
-| 6. Read the other pages | Only for an operation with pagination. The result is 1 response (decision 39). | |
-| 7. Read the response | The status code, then the error conditions of the invoker operation | `200`, and no error condition applies |
+| 5. Put in the secrets and send | A placeholder and a secret global variable become their value only here. | `POST https://tickets.example.com/tickets/4711/close` |
+| 6. Read the response | The status code, then the error conditions of the invoker operation | `200`, and no error condition applies |
+| 7. Read the other pages | Only for an operation with pagination. Steps 4 to 6 apply to each page. The result is 1 response (decisions 39, 76). | |
 | 8. Give the result | The execution data keeps the values that later nodes read. The engine makes a report. | |
 
 **A reference and a placeholder are different:**
 
-- `{#...}` is a reference: a value of the run. Step 1 fills it.
+- `{#...}` is a reference: a value of the run. Step 1 fills it, or step 5 in a header with a secret global variable.
 - `{...}` is a placeholder: a value of the connector. Step 5 fills it.
 
 The engine divides a field into its parts only in the preparation. A value that comes in is only data, and the engine does not read it as a field again. If a ticket has the title `{token}`, the engine sends the text `{token}` and not the value of the placeholder.
@@ -457,6 +457,8 @@ There are 3 kinds of errors:
 }
 ```
 
+An error of the preparation has no `round`. A failed request has the same form, with its status code and the authentication step that failed ([spec of the request of a node](specs/workflows-request/spec.md)).
+
 **A node that continues.** With `onError: continue`, a failed request does not stop the run. A later node can read 2 values of the failed node:
 
 | Reference | Value |
@@ -464,7 +466,7 @@ There are 3 kinds of errors:
 | `{#getUser_1.failed}` | `true` or `false`. It has a value in each case, also after a timeout without a response. |
 | `{#getUser_1.error.code}` | The error code, for example `timeout`. `null` if the node did not fail. |
 
-**The repeat of a request.** The engine repeats no request by itself during a run. A repeat is a choice of the OpenCelium user on the node. 2 repeats are automatic: 1 repeat after the status code `401` with a kept value (decision 53), and a `GET` request after a crash.
+**The repeat of a request.** The engine repeats no request by itself during a run. A repeat is a choice of the OpenCelium user on the node. 2 repeats are automatic: 1 repeat after the status code `401` with a kept value, for each page (decisions 53, 76), and a `GET` request after a crash.
 
 **An error in a Parallel node or in a LOOP node.** With `stop`, the other branches and the other rounds start nothing new, and the run fails. With `continue` on the node, only this node counts as failed, and its branch or its round continues.
 
@@ -728,7 +730,7 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The signal of the live view** with more than 1 core instance.
 - **The keys between core and a worker.** No decision gives the key of the signature of a job message, or the place of the private key of an engine. The generation and the change of the worker key file are also open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
 - **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key.
-- **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
+- **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections, and so does 1 node with 10,000 pages. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
 - **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
 - **A change of an access level during a run.** No decision says if a removed ACL entry, a locked owner or a deleted connector stops a run that waits or an open run.
 - **The read of the invoker at the start of a run.** Core reads the invoker of each connector of a run for the job message. No decision says if the owner of the workflow must have an access level on that invoker (decisions 44, 48).

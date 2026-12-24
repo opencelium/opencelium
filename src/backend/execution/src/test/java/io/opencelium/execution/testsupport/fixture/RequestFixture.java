@@ -2,6 +2,7 @@ package io.opencelium.execution.testsupport.fixture;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import io.opencelium.execution.data.NodeRequest;
 import io.opencelium.execution.data.RequestPart;
@@ -20,6 +21,20 @@ public final class RequestFixture {
 	public static NodeRequest request(String json) {
 		Map<?, ?> parts = (Map<?, ?>) JsonFixture.valueOf(json);
 		return new NodeRequest(part(parts, "path"), part(parts, "query"), part(parts, "header"), part(parts, "body"));
+	}
+
+	/**
+	 * @param secretPart the part that got the value of a secret global variable: {@code path}, {@code query},
+	 *                   {@code header} or {@code body}
+	 * @param json       the other parts of the request, as for {@link #request}
+	 * @return the request, in which the engine marked the part
+	 */
+	public static NodeRequest requestWithSecretIn(String secretPart, String json) {
+		Map<?, ?> parts = (Map<?, ?>) JsonFixture.valueOf(json);
+		Function<String, RequestPart> partOf = name -> name.equals(secretPart) ? new RequestPart.Secret()
+				: part(parts, name);
+		return new NodeRequest(partOf.apply("path"), partOf.apply("query"), partOf.apply("header"),
+				partOf.apply("body"));
 	}
 
 	/** @return a request that has only the body */

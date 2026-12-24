@@ -147,7 +147,7 @@ class ExecutionDataCalculationTest {
 	private RunFixture aRun(Map<String, PreparedExpression> expressions) {
 		Map<String, List<WorkflowReference>> references = new HashMap<>();
 		expressions.forEach((alias, expression) -> references.put(alias, expression.references()));
-		RunStart start = new RunStart(LIMITS, ORDER, references, Optional.empty(), Map.of("limit", 50),
+		RunStart start = new RunStart(LIMITS, ORDER, references, Optional.empty(), Map.of("limit", 50), Map.of(),
 				Map.of(READER, Map.of("url", "https://cmdb.example.com")));
 		return RunFixture.start(THREADS, start)
 			.nodeEnds("getUser_1", json(USER))

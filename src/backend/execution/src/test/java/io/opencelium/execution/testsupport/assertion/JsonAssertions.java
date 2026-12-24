@@ -10,6 +10,7 @@ import io.opencelium.execution.ocel.ValueAnswer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Compares a JSON value of a run with a literal. The Java type of a number is free, so a number is compared by its
@@ -37,6 +38,13 @@ public final class JsonAssertions {
 		ValueAnswer.Value value = assertInstanceOf(ValueAnswer.Value.class, answer);
 		assertEquals(expectedJson, jsonOf(value.value()));
 		assertFalse(value.secret(), "the secret mark");
+	}
+
+	/** Asserts that the answer is a value with the secret mark, whose compact JSON text is the literal. */
+	public static void assertSecretValue(String expectedJson, ValueAnswer answer) {
+		ValueAnswer.Value value = assertInstanceOf(ValueAnswer.Value.class, answer);
+		assertEquals(expectedJson, jsonOf(value.value()));
+		assertTrue(value.secret(), "the secret mark");
 	}
 
 	/** Asserts that the value is a number with the same digits as the literal, also a zero at its end. */

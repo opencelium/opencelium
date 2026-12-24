@@ -143,7 +143,7 @@ final class ResponseDocuments {
 		if (!hasJsonMediaType()) {
 			return new Document.Text(response.body());
 		}
-		if (isLargerThanTheLimit(response.body())) {
+		if (isLargerThan(response.body(), maxJsonBytes)) {
 			return new Document.AboveLimit(ExceededLimit.RESPONSE_SIZE);
 		}
 		guard.checkNow();
@@ -210,9 +210,9 @@ final class ResponseDocuments {
 	}
 
 	/** @return {@code true} when the text has more bytes in UTF-8 than the limit */
-	private boolean isLargerThanTheLimit(String text) {
+	static boolean isLargerThan(String text, long maxBytes) {
 		// Each character has at least 1 byte, so a longer text is too large without a count.
-		if (text.length() > maxJsonBytes) {
+		if (text.length() > maxBytes) {
 			return true;
 		}
 		long bytes = 0;
@@ -232,7 +232,7 @@ final class ResponseDocuments {
 			else {
 				bytes += 3;
 			}
-			if (bytes > maxJsonBytes) {
+			if (bytes > maxBytes) {
 				return true;
 			}
 		}

@@ -11,4 +11,4 @@
 - **The next URL.** A next URL has the scheme, the host and the port of the first request of the operation. If not, paging stops with an error. The engine follows no redirect of a page request to another scheme, host or port. Thus the credentials of a connector go only to the external system of the first request.
 - **The version of the format.** The pagination is a new optional element, so it keeps `formatVersion` 1. In each path of an invoker, `header.$.link.NAME` gives the URL of the link with the relation type `NAME` (RFC 8288). This meaning is a part of version 1 of the format. It is the second exception to the version rule of decision 37, and decision 38 holds the first.
 
-*(The limit of paging is on the [open decisions](../architecture.md#open-decisions) list. The pagination for a node of a workflow is in decision 62.)*
+*(The limit of paging is in decision 76. The pagination for a node of a workflow is in decision 62.)*

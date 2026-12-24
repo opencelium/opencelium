@@ -25,14 +25,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Criteria:** EXD-02, EXD-03, EXD-06 (`no-part`, `no-variable`, `no-item`), EXD-08. **Status:** done
 
 ## Task 5: feat(execution): protect the secret values of a run
-- **Criteria:** EXD-09
-- **Read:** plan: Interfaces and contracts (the start, the writes), Risks, decision 4; architecture: 6.5, decisions 13, 64, 68, 69, 73; execution-engine-arch: sections 6, 16
-- **Function:** The value of a secret global variable has the secret mark, and the execution data keeps no plaintext of it. A read of the part of a request that got such a value gives an error.
-- **Tests:** ExecutionDataSecretTest, ExecutionDataLogTest, ExecutionDataExampleTest (unit, `execution.data`)
-- **Hand test:** 1. Run the example test; expect `secret` and no value for `{#global.token}`. 2. Ask for `{#raw_1.rq.header.$.Authorization}`; expect `secret-in-request`. 3. Ask for `{#raw_1.rq.header.$.Accept}`; expect the same error. 4. Ask for `{#raw_1.rq.body.$.id}`; expect its value. 5. Search the output for the plaintext; expect nothing.
-- **Size:** approximately 180 lines
-- **Depends on:** task 4
-- **Status:** open
+- **Criteria:** EXD-09. **Status:** done
 
 ## Task 6: feat(execution): share the memory between the path evaluations
 - **Criteria:** EXD-07 (all evaluations at the same time)
