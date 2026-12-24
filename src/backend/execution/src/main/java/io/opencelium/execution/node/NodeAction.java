@@ -5,7 +5,6 @@ import java.util.concurrent.CancellationException;
 
 import org.springframework.stereotype.Component;
 
-import io.opencelium.common.connector.KeptValues;
 import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.authentication.ConnectorParts;
 import io.opencelium.execution.authentication.LastRequest;
@@ -107,7 +106,8 @@ public final class NodeAction {
 	}
 
 	/**
-	 * Sends the request of the node 1 time and reads the full response.
+	 * Sends the request of the node and reads the full response. The request goes out 1 time, or 2 times when the external
+	 * system refuses a kept value.
 	 * <p>
 	 * For an {@code operation} node, the action first sends the authentication steps that the node needs: the ones whose
 	 * step items its placeholders name, directly or through a computed item. Then it replaces each placeholder by the value
@@ -127,38 +127,16 @@ public final class NodeAction {
 	 * ID too. When no request went out, it gives 1 error at the field {@code connector}. The errors of the other fields do
 	 * not come with this error, because the action did not fill them yet.
 	 * <p>
-	 * The time limit and the TLS certificate check of the connector apply to each request. The response to the request of
-	 * the node has the size limit of the run. The error conditions of the operation of the invoker apply to a {@code 2XX}
-	 * response, with the limits of the run.
-	 *
-	 * @param node    the prepared node
-	 * @param round   the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
-	 *                node outside a LOOP
-	 * @param secrets gives the protected values of the connector of an {@code operation} node, and the proxy of each
-	 *                request
-	 * @return the response, the reason of the failed request, or the errors that the action found before the first request
-	 * @throws CancellationException when the thread is interrupted, or the evaluations are closed, while the error
-	 *                               conditions of an {@code operation} node read the response. The request of the node
-	 *                               already went out and can have an effect in the external system, so the caller must
-	 *                               not treat the node as not sent.
-	 * @throws IllegalStateException when the external system answers with a status code that is no status code of HTTP,
-	 *                               for example {@code 000}; the message shows no value
-	 */
-	public NodeResult send(PreparedNode node, List<Integer> round, NodeSecrets secrets) {
-		return switch (node) {
-			case PreparedRequestNode requestNode -> sendRequestNode(requestNode, round, secrets);
-			case PreparedOperationNode operationNode -> sendOperationNode(operationNode, round, secrets);
-		};
-	}
-
-	/**
-	 * Sends the request of the node as {@link #send(PreparedNode, List, NodeSecrets)} does, with the kept values of the run.
-	 * <p>
 	 * The action sends no authentication step for a valid kept value, and it keeps the value of each step item with a
 	 * lifetime for the next nodes of the run. When 2 nodes need the same value at the same time, only 1 of them sends the
 	 * authentication step. The other one waits for it, but not longer than the time limit of the connector. When a request
 	 * with a kept value gets the status code 401, the action ends this value, sends the authentication steps again and
-	 * repeats the request 1 time.
+	 * repeats the request 1 time. When the request of the node cannot go out, for example because of an incorrect field,
+	 * the action also ends the kept values that the node used.
+	 * <p>
+	 * The time limit and the TLS certificate check of the connector apply to each request. The response to the request of
+	 * the node has the size limit of the run. The error conditions of the operation of the invoker apply to a {@code 2XX}
+	 * response, with the limits of the run.
 	 *
 	 * @param node    the prepared node
 	 * @param round   the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
@@ -167,22 +145,26 @@ public final class NodeAction {
 	 *                which has no connector
 	 * @param secrets gives the protected values of the connector of an {@code operation} node, and the proxy of each
 	 *                request
-	 * @return as {@link #send(PreparedNode, List, NodeSecrets)}
+	 * @return the response, the reason of the failed request, or the errors that the action found before the first request
 	 * @throws CancellationException    in 2 cases, which the caller cannot tell apart, so it must not treat the node as not
 	 *                                  sent:
 	 *                                  <ul>
 	 *                                  <li>The thread is interrupted, or the evaluations are closed, while the error
 	 *                                  conditions of an {@code operation} node read the response. The request of the node
 	 *                                  already went out and can have an effect in the external system.</li>
-	 *                                  <li>The thread is interrupted while the node waits for the authentication steps of
-	 *                                  another node. The request of the node did not go out, or the external system refused
-	 *                                  it with the status code 401.</li>
+	 *                                  <li>The thread is interrupted before or while the node waits for its turn to send the
+	 *                                  authentication steps. The request of the node did not go out, or the external system
+	 *                                  refused it with the status code 401.</li>
 	 *                                  </ul>
 	 * @throws IllegalArgumentException when an {@code operation} node gets no kept values. The action sends no request then.
-	 * @throws IllegalStateException    as {@link #send(PreparedNode, List, NodeSecrets)}
+	 * @throws IllegalStateException    when the external system answers with a status code that is no status code of HTTP,
+	 *                                  for example {@code 000}; the message shows no value
 	 */
 	public NodeResult send(PreparedNode node, List<Integer> round, RunKeptValues kept, NodeSecrets secrets) {
-		throw new UnsupportedOperationException("The send with the kept values of a run has no implementation yet.");
+		return switch (node) {
+			case PreparedRequestNode requestNode -> sendRequestNode(requestNode, round, secrets);
+			case PreparedOperationNode operationNode -> sendOperationNode(operationNode, round, kept, secrets);
+		};
 	}
 
 	private NodeResult sendRequestNode(PreparedRequestNode node, List<Integer> round, NodeSecrets secrets) {
@@ -196,12 +178,17 @@ public final class NodeAction {
 				NodeErrorCode.of(outcome.reason()), message, outcome.response());
 	}
 
-	private NodeResult sendOperationNode(PreparedOperationNode node, List<Integer> round, NodeSecrets secrets) {
+	private NodeResult sendOperationNode(PreparedOperationNode node, List<Integer> round, RunKeptValues kept,
+			NodeSecrets secrets) {
+		if (kept == null) {
+			throw new IllegalArgumentException("The operation node " + node.alias() + " has no kept values of the run.");
+		}
 		NodeConnector connector = node.connector();
 		ConnectorParts parts = new ConnectorParts(connector.publicValues(), connector.acceptedAddresses(),
 				secrets::protectedValues, connector.limits(), secrets::proxy);
 		LastRequest<NodeResult> last = new OperationNodeRequest(node, round, parts, client, evaluations);
-		return switch (run.run(last, connector.authentication(), connector.config(), parts, KeptValues.none())) {
+		return switch (run.run(last, connector.authentication(), connector.config(), parts,
+				kept.forExecution(connector.limits().timeout()))) {
 			case RunEnd.Last<NodeResult>(IncorrectNode incorrect, boolean afterAnotherOne) ->
 				notSent(node, round, null, incorrect, afterAnotherOne);
 			case RunEnd.Last<NodeResult>(NodeResult result, _) -> result;

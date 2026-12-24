@@ -150,14 +150,15 @@ class RunKeptValuesTest {
 		assertEquals(Map.of(), validValues("token"));
 	}
 
-	/** All values of the step items of 1 request have 10,485,760 characters or less together. */
+	/** The limit is for all step items of the connector, so many step items cannot fill the memory. */
 	@ParameterizedTest(name = "a second value with {0} characters")
 	@CsvSource({ "485760, true", "485761, false" })
-	void useGivesTheValidValuesOnlyWhenTheyHave10485760CharactersOrLessTogether(int length, boolean given) {
+	void useKeepsASecondValueOnlyWhenAllKeptValuesHave10485760CharactersOrLessTogether(int length, boolean kept) {
 		keep("token", "a".repeat(10_000_000), 3600);
 		keep("sessionId", "b".repeat(length), 3600);
 
-		assertEquals(given ? Set.of("token", "sessionId") : Set.of(), validValues("token", "sessionId").keySet());
+		assertEquals(kept ? Set.of("token", "sessionId") : Set.of("token"),
+				validValues("token", "sessionId").keySet());
 	}
 
 	@Test

@@ -387,7 +387,8 @@ class RequestNodeSendTest {
 			.withHeader("X-Request-Id", "r-17")
 			.withBody("{ \"error\": \"no such queue\" }"));
 
-		NodeResult result = action.send(prepared(action, node(ALIAS, aPost())), List.of(37, 2), FakeNodeSecrets.none());
+		NodeResult result = action.send(prepared(action, node(ALIAS, aPost())), List.of(37, 2), null,
+				FakeNodeSecrets.none());
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
 		assertAll(() -> assertEquals("createTicket_1", failed.alias()),
@@ -438,7 +439,7 @@ class RequestNodeSendTest {
 				new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB));
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-				action.send(with2Seconds, List.of(), FakeNodeSecrets.none()));
+				action.send(with2Seconds, List.of(), null, FakeNodeSecrets.none()));
 
 		assertAll(() -> assertEquals(NodeErrorCode.TIMEOUT, failed.code()),
 				() -> assertNull(failed.statusCode(), "the status code"),
@@ -495,7 +496,7 @@ class RequestNodeSendTest {
 				  "request": { "header": { "X-Api-Key": "%2$s" }, "body": { "password": "%2$s" } } }"""
 			.formatted(systemUrl(), hidden)));
 
-		NodeResult result = action.send(prepared, List.of(), FakeNodeSecrets.none());
+		NodeResult result = action.send(prepared, List.of(), null, FakeNodeSecrets.none());
 
 		String message = switch (result) {
 			case NodeResult.Done _ -> "";
@@ -510,11 +511,11 @@ class RequestNodeSendTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult send(String json) {
-		return action.send(prepared(action, node(ALIAS, json)), List.of(), FakeNodeSecrets.none());
+		return action.send(prepared(action, node(ALIAS, json)), List.of(), null, FakeNodeSecrets.none());
 	}
 
 	private NodeResult sendWithALimitOf1Mb() {
-		return action.send(prepared(action, node(ALIAS, aPost(), new PathLimits(1, 5, 1000))), List.of(),
+		return action.send(prepared(action, node(ALIAS, aPost(), new PathLimits(1, 5, 1000))), List.of(), null,
 				FakeNodeSecrets.none());
 	}
 
@@ -577,7 +578,7 @@ class RequestNodeSendTest {
 		server.start();
 		try {
 			String url = "http://127.0.0.1:" + server.getAddress().getPort();
-			NodeResult result = action.send(prepared(action, node(ALIAS, json.replace("SYSTEM", url))), List.of(),
+			NodeResult result = action.send(prepared(action, node(ALIAS, json.replace("SYSTEM", url))), List.of(), null,
 					FakeNodeSecrets.withProxy(() -> proxy));
 
 			assertInstanceOf(NodeResult.Done.class, result);

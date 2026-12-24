@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
-import java.time.InstantSource;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +50,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -365,11 +365,6 @@ class NodeRequestExampleTest {
 		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
 	}
 
-	/** @return the kept values of the connector in a new run */
-	private static RunKeptValues aRun() {
-		return new RunKeptValues(InstantSource.system());
-	}
-
 	/** The connector with the operation {@code getPrivate}. A run keeps the value of its item {@code token}. */
 	private static NodeConnectorFixture withALifetime() {
 		return aConnector(systemUrl()).withLifetime("token", LIFETIME);
@@ -392,7 +387,8 @@ class NodeRequestExampleTest {
 	private String execute(String alias, Optional<RequestProxy> proxy) {
 		externalSystem.resetRequests();
 		FakeNodeSecrets secrets = new FakeNodeSecrets(Map.of("password", PASSWORD), () -> proxy);
-		String result = resultOf(inputOf(alias, jsonOf(alias)), prepared -> action.send(prepared, List.of(), secrets));
+		String result = resultOf(inputOf(alias, jsonOf(alias)),
+				prepared -> action.send(prepared, List.of(), aRun(), secrets));
 		print(alias, result);
 		return result;
 	}

@@ -11,8 +11,9 @@ import java.util.Set;
  * The object is for 1 connector, so a caller that has the object needs no key of the connector. The caller of a request
  * gives it to the code that sends the authentication steps, because that code runs in the engine, which has no
  * database and no secret storage: the implementation of the application that keeps the values gives the object, and
- * an application without such an implementation uses {@link #none()}. The implementation is called on the thread of the
- * caller, so it keeps the context of that thread, for example the current tenant.
+ * an application without such an implementation uses {@link #none()}. For the nodes of 1 run, the engine has its own
+ * implementation, which keeps the values in the memory. The implementation is called on the thread of the caller, so it
+ * keeps the context of that thread, for example the current tenant.
  * <p>
  * A kept value never stays without the outcome of the request that uses it. When the steps end without an outcome, the
  * send calls {@link Keep#drop()}, and nothing is kept. When the request after the steps gives no outcome, the code that
@@ -27,8 +28,9 @@ public interface KeptValues {
 	 * can let 1 send at a time run for 1 connector, and a send that starts later finds the values that the earlier send
 	 * kept: the implementation takes the valid values from the stored connector session after any wait. An
 	 * implementation can limit that wait; a send that gets no turn in that time runs anyway, and it can then send a step
-	 * that another send sends too. The request that follows the steps is not part of the send, so no request waits for
-	 * its response inside this call.
+	 * that another send sends too. When the thread is interrupted during the wait, the implementation throws an unchecked
+	 * exception and does not run the send. The request that follows the steps is not part of the send, so no request waits
+	 * for its response inside this call.
 	 *
 	 * @param items the names of the step items with a lifetime that the request can use; the implementation gives no
 	 *              value of another item

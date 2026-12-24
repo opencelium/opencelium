@@ -1,8 +1,10 @@
 package io.opencelium.execution.testsupport.fixture;
 
+import java.time.InstantSource;
 import java.util.Map;
 
 import io.opencelium.execution.authentication.AuthenticationRun;
+import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.node.IncorrectNode;
 import io.opencelium.execution.node.NodeAction;
 import io.opencelium.execution.node.NodeConnector;
@@ -31,6 +33,11 @@ public final class NodeFixture {
 	public static NodeAction actionWith(EvaluationThreads evaluations) {
 		RequestClient client = new RequestClient(evaluations);
 		return new NodeAction(new AuthenticationRun(new RequestBuilder(), client), client, evaluations);
+	}
+
+	/** @return the kept values of the connector in a new run; the nodes that get the same object are in the same run */
+	public static RunKeptValues aRun() {
+		return new RunKeptValues(InstantSource.system());
 	}
 
 	/** @return the {@code request} node in a run with the default limits */

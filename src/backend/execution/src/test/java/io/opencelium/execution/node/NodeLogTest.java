@@ -25,6 +25,7 @@ import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonO
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.login;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
@@ -177,7 +178,8 @@ class NodeLogTest {
 			return switch (action.prepare(node("getPrivate_1", json, connector.build()))) {
 				case PreparedNode prepared -> {
 					assertFalse(prepared.toString().contains(secret), "the value in the text of the prepared node");
-					yield action.send(prepared, List.of(), FakeNodeSecrets.withProtectedValue("password", password));
+					yield action.send(prepared, List.of(), aRun(),
+							FakeNodeSecrets.withProtectedValue("password", password));
 				}
 				case IncorrectNode incorrect -> incorrect;
 			};

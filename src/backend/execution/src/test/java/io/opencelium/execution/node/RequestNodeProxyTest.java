@@ -105,8 +105,8 @@ class RequestNodeProxyTest {
 		FakeNodeSecrets secrets = FakeNodeSecrets.withProxy(() -> Optional.of(new RequestProxy(address(), USERNAME,
 				password.getBytes(StandardCharsets.UTF_8), List.of())));
 
-		NodeResult first = action.send(prepared, List.of(0), secrets);
-		NodeResult second = action.send(prepared, List.of(1), secrets);
+		NodeResult first = action.send(prepared, List.of(0), null, secrets);
+		NodeResult second = action.send(prepared, List.of(1), null, secrets);
 
 		assertInstanceOf(NodeResult.Done.class, first, "the first execution");
 		assertInstanceOf(NodeResult.Done.class, second, "the second execution");
@@ -153,7 +153,7 @@ class RequestNodeProxyTest {
 	}
 
 	private NodeResult send(String url, Supplier<Optional<RequestProxy>> globalProxy) {
-		return action.send(prepared(action, aPostTo(url)), List.of(), FakeNodeSecrets.withProxy(globalProxy));
+		return action.send(prepared(action, aPostTo(url)), List.of(), null, FakeNodeSecrets.withProxy(globalProxy));
 	}
 
 	private static NodeInput aPostTo(String url) {
