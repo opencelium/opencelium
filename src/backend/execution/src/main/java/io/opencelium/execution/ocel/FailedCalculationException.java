@@ -1,0 +1,97 @@
+package io.opencelium.execution.ocel;
+
+import java.util.Optional;
+
+import io.opencelium.execution.ocel.ReadingPlace.Field;
+import io.opencelium.execution.path.ExceededLimit;
+
+/**
+ * Ends a calculation at its first error. It stays in this package: the caller gets the error as a result.
+ * <p>
+ * Each message is a full sentence for an OpenCelium user. A value of a run and a text of an expression can be a
+ * credential, so no method here gets one: a message has only the type of a value, and the name of an operator or of a
+ * field. The exception has no cause and no stack trace, because a run can calculate an expression many times.
+ */
+final class FailedCalculationException extends RuntimeException {
+
+	private static final long serialVersionUID = 1L;
+
+	private final CalculationError error;
+
+	private final int position;
+
+	/** {@code null} for each other error than a missing value. */
+	private final MissingReason reason;
+
+	private FailedCalculationException(CalculationError error, int position, MissingReason reason, String message) {
+		super(message, null, false, false);
+		this.error = error;
+		this.position = position;
+		this.reason = reason;
+	}
+
+	private FailedCalculationException(CalculationError error, int position, String message) {
+		this(error, position, null, message);
+	}
+
+	/** @param position the start of the reference or of the placeholder without a value */
+	static FailedCalculationException missingValue(MissingReason reason, int position) {
+		return new FailedCalculationException(CalculationError.MISSING_VALUE, position, reason, switch (reason) {
+			case NOT_EXECUTED -> "The reference has no value, because its node or its LOOP did not execute, or because"
+					+ " the node got no response.";
+			case NO_ROUND -> "The reference has no value, because its LOOP does not have the round.";
+			case NO_PART -> "The reference has no value, because the request, the response or the start data does not have"
+					+ " the part.";
+			case NO_VARIABLE -> "The reference has no value, because the run has no global variable with the name.";
+			case NO_ITEM -> "The placeholder has no value, because the node has no connector, or because the connector has"
+					+ " no public item with the name and with a value.";
+			case NOT_READABLE -> "The reference has no value, because its path cannot read a body that is a text.";
+			case NO_PLACE -> "The reference has no value, because its path gives no result.";
+		});
+	}
+
+	/**
+	 * The value has a type that the place does not accept. The error of a field has a kind of its own.
+	 *
+	 * @param place    the place that does not accept the value
+	 * @param accepted the values that the place accepts, for example {@code a list}
+	 * @param type     the type of the value
+	 */
+	static FailedCalculationException wrongType(ReadingPlace place, String accepted, ValueType type) {
+		CalculationError error = place instanceof Field ? CalculationError.WRONG_RESULT : CalculationError.WRONG_TYPE;
+		return new FailedCalculationException(error, place.position(), place.subject() + " accepts only " + accepted
+				+ ", but its " + place.valueName() + " is " + type.description() + ".");
+	}
+
+	/** @param place the place that reads a value with the secret mark and does not copy it */
+	static FailedCalculationException secretNotPermitted(ReadingPlace place) {
+		return new FailedCalculationException(CalculationError.SECRET_NOT_PERMITTED, place.position(),
+				place.subject() + " does not accept a secret, but its " + place.valueName()
+						+ " comes from a secret global variable.");
+	}
+
+	/** @param position the start of the reference to the part of the request */
+	static FailedCalculationException secretInRequest(int position) {
+		return new FailedCalculationException(CalculationError.SECRET_IN_REQUEST, position,
+				"The reference reads a part of a request that got the value of a secret global variable.");
+	}
+
+	/** @param position the start of the reference whose evaluation went above the limit */
+	static FailedCalculationException aboveLimit(ExceededLimit limit, int position) {
+		String name = switch (limit) {
+			case RESPONSE_SIZE -> "the size of a body";
+			case LEVELS -> "the levels of a body";
+			case DIGITS -> "the digits of a number";
+			case TIME -> "the time of a path";
+			case MEMORY -> "the memory of a path";
+			case COMPARISON -> "a value that a filter compares";
+		};
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, position,
+				"The reference goes above the limit for " + name + ".");
+	}
+
+	<T> CalculationResult.Failed<T> result() {
+		return new CalculationResult.Failed<>(error, position, Optional.ofNullable(reason), getMessage());
+	}
+
+}

@@ -109,7 +109,7 @@ final class CorrectExpressions {
 	/** A pattern is a quoted text too. */
 	private static boolean holdsAQuotedReference(Expression part) {
 		return part instanceof TextValue(String text) && text.contains(NodeRules.REFERENCE_START)
-				|| part instanceof Matches(_, PreparedPattern pattern) && pattern.contains(NodeRules.REFERENCE_START);
+				|| part instanceof Matches(_, _, PreparedPattern pattern) && pattern.contains(NodeRules.REFERENCE_START);
 	}
 
 	/**

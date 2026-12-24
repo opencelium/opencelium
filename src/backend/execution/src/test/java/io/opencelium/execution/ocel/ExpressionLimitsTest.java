@@ -2,6 +2,8 @@ package io.opencelium.execution.ocel;
 
 import java.math.BigDecimal;
 import java.util.Collections;
+import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -115,13 +117,18 @@ class ExpressionLimitsTest {
 				arguments("an exponent of 11 digits", "1e99999999999", 0));
 	}
 
-	/** Without 1 part for the full chain, the tree would be as deep as the number of its operators. */
+	/**
+	 * Without 1 part for the full chain, the tree would be as deep as the number of its operators. The first operator
+	 * {@code &&} or {@code ||} is at the index 4, and each other one is 6 characters after the one before it.
+	 */
 	@Test
 	void readGivesOnePartWithEachValueWhenAChainFillsTheExpression() {
+		List<Integer> starts = IntStream.iterate(4, start -> start + 6).limit(1_666).boxed().toList();
+
 		assertAll(
-				() -> assertEquals(new Correct(new And(Collections.nCopies(1_667, FixedWord.TRUE))),
+				() -> assertEquals(new Correct(new And(starts, Collections.nCopies(1_667, FixedWord.TRUE))),
 						ExpressionReader.read("true&&".repeat(1_666) + "true")),
-				() -> assertEquals(new Correct(new Or(Collections.nCopies(1_667, FixedWord.TRUE))),
+				() -> assertEquals(new Correct(new Or(starts, Collections.nCopies(1_667, FixedWord.TRUE))),
 						ExpressionReader.read("true||".repeat(1_666) + "true")),
 				() -> assertEquals(
 						new Correct(new OrElse(Collections.nCopies(1_000, new NumberValue(BigDecimal.ONE)))),

@@ -43,7 +43,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * too.
  * <p>
  * The position of each of these errors is the start of the value after the operator. For a pattern, this is its opening
- * quote.
+ * quote. The operator in the tree has its own start, so that an error of a calculation can name the place.
  */
 class ExpressionPatternTest {
 
@@ -97,6 +97,16 @@ class ExpressionPatternTest {
 		Not opposite = assertInstanceOf(Not.class, treeOf("'a' !matches '[0-9]+'"));
 
 		assertEquals(A, assertInstanceOf(Matches.class, opposite.value()).value());
+	}
+
+	/** The {@code !} is a part of its operator, so the 2 parts of the tree have the same start. */
+	@Test
+	void readGivesTheStartOfTheOperatorWhenItIsMatchesOrItsOpposite() {
+		Not opposite = assertInstanceOf(Not.class, treeOf("('a') !matches 'b'"));
+
+		assertAll(() -> assertEquals(4, matchesOf("'a' matches 'b'").start()),
+				() -> assertEquals(3, matchesOf("'a'matches'b'").start()), () -> assertEquals(6, opposite.start()),
+				() -> assertEquals(6, assertInstanceOf(Matches.class, opposite.value()).start()));
 	}
 
 	@Test

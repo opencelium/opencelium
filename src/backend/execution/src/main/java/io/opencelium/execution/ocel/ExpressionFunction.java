@@ -103,6 +103,11 @@ public enum ExpressionFunction {
 		return Optional.ofNullable(BY_NAME.get(name));
 	}
 
+	/** @return the name of the function in an expression */
+	String text() {
+		return text;
+	}
+
 	/** @return {@code true} when the function can have this number of arguments */
 	boolean takes(int arguments) {
 		return arguments >= minArguments && arguments <= maxArguments;

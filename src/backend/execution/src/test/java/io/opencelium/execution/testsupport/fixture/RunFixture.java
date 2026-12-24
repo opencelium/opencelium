@@ -271,7 +271,8 @@ public final class RunFixture {
 		return read;
 	}
 
-	private static WorkflowReference read(String text) {
+	/** @return the reference that the text of 1 correct reference names */
+	public static WorkflowReference read(String text) {
 		if (WorkflowReference.readText(text).iterator().next() instanceof Found found) {
 			return found.reference();
 		}
