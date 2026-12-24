@@ -10,7 +10,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.LongSupplier;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.LockSupport;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.ThrowingConsumer;
@@ -47,7 +48,11 @@ class CalculationPauseTest {
 
 	private static final int NEW_CALCULATIONS = 20;
 
-	private static final int BOUNDED_WAIT_SECONDS = 10;
+	/**
+	 * Much more than a test that passes needs, also on a computer with much other work. It is less than the time after which
+	 * the first of {@link #LONG_CALCULATIONS} on 1 carrier thread ends.
+	 */
+	private static final int BOUNDED_WAIT_SECONDS = 60;
 
 	/**
 	 * The test keeps each carrier thread but 1 busy, so the long calculation and the small ones share the last one. Many
@@ -102,26 +107,44 @@ class CalculationPauseTest {
 	}
 
 	/**
-	 * The clock is 10 times faster than a real one, so the limit is 100 ms. The calculation needs approximately 2 ms of
-	 * work, but it gets the carrier thread for only a part of each 40 ms.
+	 * The test controls the clock, so the speed of the computer has no effect. The calculation needs 1 ms for each look at
+	 * the clock, which is much less than its limit together. The other run has the same carrier thread, so it works only in
+	 * the pauses of the calculation, and it needs 50 ms each time.
 	 */
 	@Test
-	void valueGivesItsResultWhenTheCalculationsOfOtherRunsMakeItLongerThanItsTimeLimit() throws Exception {
-		FakeRunValues values = comparisonOf(100);
-		LongSupplier clock = () -> 10 * System.nanoTime();
-		withLongCalculationsOnOneCarrier(nodes -> {
-			long start = clock.getAsLong();
+	void valueGivesItsResultWhenTheOtherRunsWorkLongerInItsPausesThanItsTimeLimit() throws Exception {
+		AtomicLong now = new AtomicLong();
+		AtomicLong timeOfTheOtherRun = new AtomicLong();
+		AtomicBoolean released = new AtomicBoolean();
+		Calculation calculation = new Calculation(() -> now.addAndGet(Duration.ofMillis(1).toNanos()));
+		try (ExecutorService nodes = Executors.newVirtualThreadPerTaskExecutor()) {
+			try {
+				keepAllCarriersButOneBusy(nodes, released);
+				nodes.execute(() -> {
+					while (!released.get()) {
+						now.addAndGet(Duration.ofMillis(50).toNanos());
+						timeOfTheOtherRun.addAndGet(Duration.ofMillis(50).toNanos());
+						// The same pause as in a calculation: with 1 of the 2 parts, the calculation can wait forever.
+						LockSupport.parkNanos(1);
+						Thread.yield();
+					}
+				});
 
-			CalculationResult<Object> result = nodes
-				.submit(() -> new Calculation(clock).value(prepared(LONG_COMPARISON), values,
-						new CalculationLimits(500, 1)))
-				.get(BOUNDED_WAIT_SECONDS, TimeUnit.SECONDS);
+				CalculationResult<Object> result = nodes
+					.submit(() -> calculation.value(prepared(LONG_COMPARISON), comparisonOf(20),
+							new CalculationLimits(500, 1)))
+					.get(BOUNDED_WAIT_SECONDS, TimeUnit.SECONDS);
 
-			Duration duration = Duration.ofNanos(clock.getAsLong() - start);
-			assertCalculated("true", result);
-			assertTrue(duration.compareTo(Duration.ofSeconds(1)) > 0,
-					() -> "the other runs did not make the calculation longer than its limit: " + duration);
-		});
+				assertCalculated("true", result);
+				assertTrue(timeOfTheOtherRun.get() > Duration.ofSeconds(1).toNanos(),
+						"the other run worked for less time than the limit");
+			}
+			finally {
+				// The close of the executor waits for each thread, also after a failed assertion.
+				released.set(true);
+				nodes.shutdownNow();
+			}
+		}
 	}
 
 	@Test
