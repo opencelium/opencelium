@@ -235,6 +235,28 @@ class WorkflowMakeIntegrationTest {
 		assertThat(workflowsOf(sender)).as("the workflows of the sender").isZero();
 	}
 
+	/** The message names each reserved word, so that the user finds a permitted alias at once. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "global", "webhook", "run" })
+	void makeGivesInvalidAliasAndKeepsNothingWhenTheAliasOfANodeIsAReservedWord(String alias) {
+		LoggedInUser sender = aMember();
+
+		MvcTestResult make = WorkflowRequests.make(mvc, sender.sessionJwt(),
+				WorkflowFixture.withNode(alias, REQUEST).toString());
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, "invalid-workflow");
+		List<Map<String, Object>> errors = JsonPath.read(LoginRequests.bodyOf(make), "$.errors");
+		assertThat(errors)
+			.extracting(error -> error.get("alias"), error -> error.get("path"), error -> error.get("code"))
+			.containsExactly(tuple(alias, "/draft/nodes/" + alias, "invalid-alias"));
+		assertThat(errors.getFirst().get("message")).as("the message")
+			.asString()
+			.containsPattern("\\bglobal\\b")
+			.containsPattern("\\bwebhook\\b")
+			.containsPattern("\\brun\\b");
+		assertThat(workflowsOf(sender)).as("the workflows of the sender").isZero();
+	}
+
 	/**
 	 * The database adds 33 zeros to this number, and it changes half of a surrogate pair into another character. The
 	 * JSON escape is the only form of that half in a body.

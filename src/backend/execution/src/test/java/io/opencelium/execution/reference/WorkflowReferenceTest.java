@@ -245,6 +245,8 @@ class WorkflowReferenceTest {
 			"{#loop_1.item.id}", "{#loop_1.number}", "{#loop_1.index.id}", "{#webhook}", "{#webhook.path.$.id}",
 			"{#webhook.status}", "{#webhook.rs.body.$.id}", "{#webhook.body.id}", "{#global}", "{#global.}",
 			"{#global.limit.max}", "{#global.my limit}",
+			// The reserved word run, which no node can have as its alias and which has no data.
+			"{#run.rs.body.$.id}", "{#run.startedAt}",
 			// A path without its start.
 			"{#createCI_1.rs.body}", "{#createCI_1.rs.body.id}", "{#loop_1.item}" })
 	void readTextGivesIncorrectWhenTheReferenceHasAWrongForm(String text) {
