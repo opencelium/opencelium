@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.execution.data.RunStart;
@@ -21,6 +22,8 @@ public final class RunStartFixture {
 	private final Map<String, List<String>> references;
 
 	private final Map<String, Map<String, String>> publicValues = new HashMap<>();
+
+	private final Map<String, Supplier<String>> secretVariables = new HashMap<>();
 
 	private PathLimits limits = RunFixture.DEFAULT_LIMITS;
 
@@ -82,6 +85,16 @@ public final class RunStartFixture {
 	}
 
 	/**
+	 * The run has 1 more secret global variable. A second call with the same name changes the map that the run got.
+	 *
+	 * @param plaintext gives the plaintext, as the engine decrypts it for a question
+	 */
+	public RunStartFixture withSecretGlobalVariable(String name, Supplier<String> plaintext) {
+		secretVariables.put(name, plaintext);
+		return this;
+	}
+
+	/**
 	 * @param alias the alias of a connector-operation node
 	 * @param texts the text of each public item of its connector that has a value, by item name
 	 */
@@ -92,7 +105,8 @@ public final class RunStartFixture {
 
 	/** @return the data as the run gets it */
 	public RunStart build() {
-		return new RunStart(limits, order, RunFixture.read(references), webhook, globalVariables, publicValues);
+		return new RunStart(limits, order, RunFixture.read(references), webhook, globalVariables, secretVariables,
+				publicValues);
 	}
 
 	/** @return a run that starts with the data; no node has a result, and no LOOP has a round */

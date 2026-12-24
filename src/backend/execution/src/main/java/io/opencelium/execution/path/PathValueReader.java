@@ -13,8 +13,9 @@ import io.opencelium.execution.path.ResponseDocuments.Document;
 /**
  * Gives the JSON value that a path finds in a received response, or the JSON text of that value, in the limits of a run.
  * It also gives the value that a path finds in such a text, and it reads a JSON value that is no response, for example
- * the body of a request, in the same way. {@link ResponseDocuments} makes the documents that a path reads,
- * {@link RunJson} writes and reads the texts, and {@link PathValue} says what each kind of path gives.
+ * the body of a request, in the same way. For a value that is only a text, it reads and writes no JSON.
+ * {@link ResponseDocuments} makes the documents that a path reads, {@link RunJson} writes and reads the texts, and
+ * {@link PathValue} says what each kind of path gives.
  * <p>
  * Jayway evaluates the path, but never a path with a function as a step: for some values, its functions give another
  * value than the path names. It also evaluates no path whose filter has another function than {@code length()}, because
@@ -79,6 +80,24 @@ final class PathValueReader {
 			return text.isEmpty() ? new PathValue.AboveLimit(ExceededLimit.LEVELS)
 					: textIn(responseWith(path.source(), text.get()), path);
 		});
+	}
+
+	/**
+	 * Evaluates a path in a value that is a text. The JSON library does not get the text, because it does not clear its
+	 * buffers.
+	 *
+	 * @param text the value, whose size is the one of its bytes in UTF-8
+	 * @param path a path of the invoker format; its source has no meaning here
+	 * @return the value that the path finds, or the reason why the path gives none
+	 */
+	PathValue valueInText(String text, InvokerPath path) {
+		return inTheLimits(() -> measured(() -> {
+			if (ResponseDocuments.isLargerThan(text, maxResponseBytes)) {
+				return new PathValue.AboveLimit(ExceededLimit.RESPONSE_SIZE);
+			}
+			guard.checkNow();
+			return valueIn(text, path);
+		}));
 	}
 
 	/**

@@ -28,11 +28,12 @@ import io.opencelium.common.invoker.Response;
 /**
  * Evaluates the paths that a caller reads from 1 response on a fixed pool of platform threads, and the caller waits for
  * the result. The request operations are {@link #errorConditionApplies} for the paths of the error conditions, and
- * {@link #valueTexts} for the value paths. The run operations are {@link #value} for the JSON value of a path. For the
- * values that a run keeps, they are {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)} for the JSON text of the
- * value of a path, {@link #jsonTextIn} for the same in a JSON value that is no response,
- * {@link #jsonText(Object, PathLimits)} for the JSON text of a value, {@link #bodyText} for the one of a full body, and
- * {@link #values} for the values that a path finds in such texts. The pool does 2 things:
+ * {@link #valueTexts} for the value paths. The run operations are {@link #value} for the JSON value of a path, and
+ * {@link #valueInText} for the same in a value that is a text and that the run does not keep. For the values that a run
+ * keeps, they are {@link #jsonText(InvokerPath, ReceivedResponse, PathLimits)} for the JSON text of the value of a path,
+ * {@link #jsonTextIn} for the same in a JSON value that is no response, {@link #jsonText(Object, PathLimits)} for the
+ * JSON text of a value, {@link #bodyText} for the one of a full body, and {@link #values} for the values that a path finds
+ * in such texts. The pool does 2 things:
  * <ul>
  * <li>It bounds the number of evaluations at the same time. An evaluation can use much memory and time, and the caller
  * can be 1 of very many virtual threads. The pool has 1 thread for each processor, and at most as many threads as the
@@ -204,6 +205,25 @@ public final class EvaluationThreads implements AutoCloseable {
 	 */
 	public PathValue value(InvokerPath path, ReceivedResponse response, PathLimits limits) {
 		return evaluate(limits, reader -> reader.value(path, response));
+	}
+
+	/**
+	 * Gives the JSON value that a path finds in a value that is a text, for example in a credential, with the same wait as
+	 * {@link #value}. The text is never read as JSON, so it has no place in it: only the path {@code $} gives the text, and
+	 * a wildcard gives an empty list.
+	 * <p>
+	 * The evaluation makes no JSON text, also not for a part of it. The JSON library keeps its buffers for each thread and
+	 * does not clear them, so a credential would stay in the memory of a thread of the pool after the answer.
+	 *
+	 * @param text   the value. The size limit of a body is the limit of its bytes in UTF-8, and it applies to each path.
+	 * @param path   the path; its source has no meaning here
+	 * @param limits the limits of the run
+	 * @return a {@link PathValue.Found}, or the reason why the path gives no value; never a {@link PathValue.JsonText}, and
+	 *         never a {@link PathValue.NotReadable}. No kind and no exception shows a part of the text.
+	 * @throws CancellationException as {@link #value} does
+	 */
+	public PathValue valueInText(String text, InvokerPath path, PathLimits limits) {
+		return evaluate(limits, reader -> reader.valueInText(text, path));
 	}
 
 	/**

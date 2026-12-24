@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
@@ -25,23 +26,26 @@ import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * A small run to try questions by hand. The first test prints the answer of each question of {@link #ITEMS},
- * {@link #QUESTIONS_IN_ROUND_1} and {@link #QUESTIONS}: a value as JSON, or the reason or the error. The second test
- * prints the values that the run keeps after the end of a node. To see another result, change the questions,
- * {@link #REFERENCES} or {@link #LIMITS}, and run
+ * {@link #QUESTIONS_IN_ROUND_1} and {@link #QUESTIONS}: a value as JSON, {@code secret} for a value with the secret mark,
+ * or the reason or the error. The second test prints the values that the run keeps after the end of a node. To see
+ * another result, change the questions, {@link #REFERENCES} or {@link #LIMITS}, and run
  * {@code ./gradlew :execution:test --tests "*ExecutionDataExampleTest" --info}.
  * <p>
- * A webhook with {@link #WEBHOOK} started the run of the first test, and that run has the global variable {@code limit}.
- * The run of the second test has no data from its start.
+ * A webhook with {@link #WEBHOOK} started the run of the first test, and that run has the global variable {@code limit}
+ * and the secret global variable {@code token}. The plaintext of the secret starts with {@code Credential-}, so a search of
+ * the output for this text must find nothing. The run of the second test has no data from its start.
  * <p>
  * The nodes of the run, in their order:
  * <ul>
  * <li>{@code createCI_1} is an {@code operation} node. Its connector has the public item {@code url} and the protected
  * item {@code password}. It sent {@link #CREATE} and got the status code 201, the header {@code Location} and a JSON
  * body.</li>
- * <li>{@code raw_1} is a {@code request} node, which has no connector.</li>
+ * <li>{@code raw_1} is a {@code request} node, which has no connector. It sent {@link #SEND}, whose header
+ * {@code Authorization} got the secret.</li>
  * <li>{@code if_1} has a condition that is false, so {@code skipped_1} in its first branch did not execute.</li>
  * <li>{@code large_1} got a JSON body of 2 MB with an {@code id}.</li>
  * <li>{@code loop_1} has 3 rounds, with the elements of {@link #ELEMENTS}. In each round:
@@ -67,6 +71,8 @@ class ExecutionDataExampleTest {
 			Map.entry("createCI_1", "password"),
 			Map.entry("raw_1", "url"));
 
+	private static final String TOKEN = "{#global.token}";
+
 	private static final List<String> QUESTIONS = List.of(
 			"{#webhook.body.$.id}",
 			"{#global.limit}",
@@ -74,7 +80,11 @@ class ExecutionDataExampleTest {
 			"{#createCI_1.rq.header.$.Authorization}",
 			"{#createCI_1.rs.status}",
 			"{#createCI_1.rs.header.$.Location}",
-			"{#createCI_1.rs.body.$.id}");
+			"{#createCI_1.rs.body.$.id}",
+			TOKEN,
+			"{#raw_1.rq.header.$.Authorization}",
+			"{#raw_1.rq.header.$.Accept}",
+			"{#raw_1.rq.body.$.id}");
 
 	private static final List<String> QUESTIONS_IN_ROUND_1 = List.of(
 			"{#loop_1.item.$.id}",
@@ -91,6 +101,7 @@ class ExecutionDataExampleTest {
 
 	/** The references of each node. The run knows them from its start. */
 	private static final Map<String, List<String>> REFERENCES = Map.of(
+			"raw_1", List.of(TOKEN),
 			"if_1", List.of("{#createCI_1.rs.status}"),
 			"skipped_1", List.of("{#createCI_1.rs.body.$.name}"),
 			"updateCI_2", QUESTIONS_IN_ROUND_1,
@@ -105,6 +116,13 @@ class ExecutionDataExampleTest {
 			  "body": { "Title": "Router 7 in A 7", "Room": "A 7" }
 			}""");
 
+	/**
+	 * The node has the headers {@code Accept} and {@code Authorization}, and the second one is
+	 * <code>Bearer {#global.token}</code>. So the engine gives the run a mark and not the headers.
+	 */
+	private static final NodeRequest SEND = RequestFixture.requestWithSecretIn("header",
+			"{ \"body\": { \"id\": 42 } }");
+
 	private static final ReceivedResponse CREATED = new ReceivedResponse(201,
 			Map.of("Content-Type", List.of("application/json"), "Location", List.of("/ci/4711")), """
 					{
@@ -116,6 +134,7 @@ class ExecutionDataExampleTest {
 
 	@Test
 	void answerGivesTheValueOfEachQuestionWhenTheNodesOfTheExampleHaveTheirResults() {
+		String plaintext = "Credential-" + UUID.randomUUID();
 		Map<String, String> answers = new LinkedHashMap<>();
 		try (EvaluationThreads threads = new EvaluationThreads()) {
 			RunFixture run = RunStartFixture.aStart(REFERENCES)
@@ -123,11 +142,15 @@ class ExecutionDataExampleTest {
 				.withOrder(ORDER)
 				.withWebhook(WEBHOOK)
 				.withGlobalVariable("limit", 50)
+				.withSecretGlobalVariable("token", () -> plaintext)
 				.withPublicValues("createCI_1", Map.of("url", "https://cmdb.example.com"))
 				.run(threads);
 			ITEMS.forEach(item -> answers.put("{" + item.getValue() + "} in " + item.getKey(),
 					textOf(run.askItem(item.getKey(), item.getValue()))));
-			run.nodeEnds("createCI_1", CREATE, CREATED).nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
+			run.nodeEnds("createCI_1", CREATE, CREATED);
+			answers.put(TOKEN + " in raw_1", textOf(run.ask("raw_1", TOKEN)));
+			run.nodeEnds("raw_1", SEND, ResponseFixture.withoutBody())
+				.nodeEnds("large_1", ResponseFixture.jsonOfBytes(2 * MB));
 			startTheRounds(run);
 			QUESTIONS_IN_ROUND_1.forEach(
 					question -> answers.put(question, textOf(run.ask("updateCI_2", List.of(1), question))));
@@ -147,6 +170,12 @@ class ExecutionDataExampleTest {
 				() -> assertEquals("201", answers.get("{#createCI_1.rs.status}")),
 				() -> assertEquals("\"/ci/4711\"", answers.get("{#createCI_1.rs.header.$.Location}")),
 				() -> assertEquals("4711", answers.get("{#createCI_1.rs.body.$.id}")),
+				() -> assertEquals("secret", answers.get("{#global.token} in raw_1")),
+				() -> assertEquals("secret", answers.get("{#global.token}")),
+				() -> assertEquals("secret-in-request", answers.get("{#raw_1.rq.header.$.Authorization}")),
+				() -> assertEquals("secret-in-request", answers.get("{#raw_1.rq.header.$.Accept}")),
+				() -> assertEquals("42", answers.get("{#raw_1.rq.body.$.id}")),
+				() -> assertFalse(answers.toString().contains(plaintext), "the plaintext in the output"),
 				() -> assertEquals("102", answers.get("{#loop_1.item.$.id}")),
 				() -> assertEquals("1", answers.get("{#loop_1.index}")));
 	}
@@ -213,7 +242,7 @@ class ExecutionDataExampleTest {
 
 	private static String textOf(ValueAnswer answer) {
 		return switch (answer) {
-			case ValueAnswer.Value value -> jsonOf(value.value());
+			case ValueAnswer.Value value -> value.secret() ? "secret" : jsonOf(value.value());
 			case ValueAnswer.Missing missing -> nameOf(missing.reason());
 			case ValueAnswer.SecretInRequest _ -> "secret-in-request";
 			case ValueAnswer.AboveLimit above -> "above-limit: " + nameOf(above.limit());
