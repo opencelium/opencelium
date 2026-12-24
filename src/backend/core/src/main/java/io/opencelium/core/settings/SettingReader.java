@@ -2,6 +2,7 @@ package io.opencelium.core.settings;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * The read of an installation setting for a feature outside this package. It gives the value of the database, or the
@@ -34,5 +35,31 @@ public interface SettingReader {
 	 *                                  database is not a number
 	 */
 	int integer(String key);
+
+	/**
+	 * The value of a setting that is {@code true} or {@code false}, read from the database at each call as
+	 * {@link #integer} does.
+	 *
+	 * @param key the setting key of a setting of the type {@link SettingType#BOOLEAN}
+	 * @return the value of the database, or the default when the database has none
+	 * @throws IllegalArgumentException when no setting has the setting key, or the setting has another type
+	 * @throws IllegalStateException    when the database has no value and the setting has no default, or the value of the
+	 *                                  database is neither {@code true} nor {@code false}
+	 */
+	boolean truthValue(String key);
+
+	/**
+	 * The value of a text setting, read from the database at each call as {@link #integer} does. The value of a tenant
+	 * setting is that of the current tenant. A secret setting is no text setting: the read never gives its secret
+	 * reference.
+	 *
+	 * @param key the setting key of a setting of the type {@link SettingType#TEXT}
+	 * @return the value of the database, or the default when the database has none; nothing when the setting has no
+	 *         default either
+	 * @throws IllegalArgumentException when no setting has the setting key, or the setting has another type
+	 * @throws IllegalStateException    when the value of the database is not a text; the message names the setting key and
+	 *                                  not the value
+	 */
+	Optional<String> text(String key);
 
 }

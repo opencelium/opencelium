@@ -595,6 +595,8 @@ class NodeRulesTest {
 			.put("owner", "bob")
 			.put("access", "view")
 			.putArray("warnings");
+		workflow.putObject("settings");
+		workflow.putObject("appliedSettings").put("timeZone", "Europe/Berlin").put("maxDurationSeconds", 86_400);
 
 		assertThat(errorsOf(workflow)).isEmpty();
 	}

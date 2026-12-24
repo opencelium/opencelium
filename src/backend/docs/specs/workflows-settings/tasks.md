@@ -18,7 +18,7 @@ No setting has an effect on a run in this feature, because core cannot start a r
 - **Hand test:** 1. Read the settings of a new installation; expect the 4 defaults. 2. Read a workflow without a choice; expect the time zone of the host. 3. Set `workflows.time-zone` to `Asia/Tashkent`; expect it in the next read. 4. Set `runs.max-duration-hours` to 1; expect 3600 seconds in the next read. 5. Send the read form as a `PUT`; expect no new choice.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): refuse a workflow setting above an admin limit
 - **Criteria:** WFS-03, WFS-04, WFS-05

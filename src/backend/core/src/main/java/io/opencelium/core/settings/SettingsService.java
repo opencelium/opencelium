@@ -195,6 +195,16 @@ final class SettingsService implements SettingReader {
 		throw new IllegalStateException("The integer setting " + key + " has no value and no default.");
 	}
 
+	@Override
+	public boolean truthValue(String key) {
+		throw new UnsupportedOperationException("The read of a truth value has no implementation yet.");
+	}
+
+	@Override
+	public Optional<String> text(String key) {
+		throw new UnsupportedOperationException("The read of a text has no implementation yet.");
+	}
+
 	/**
 	 * Changes the installation settings of the map. It needs no current tenant.
 	 *
