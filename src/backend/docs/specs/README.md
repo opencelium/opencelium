@@ -14,7 +14,7 @@ The templates are in `templates/`: [spec.md](templates/spec.md), [plan.md](templ
 
 ## The lifecycle
 
-1. **Spec.** The agent drafts `spec.md` from the ticket or from the idea. Gate 1 examines the spec. The reviewer approves it, and the PM answers the product questions. The reviewer merges the spec PR.
+1. **Spec.** The agent asks the reviewer each open question and writes the answers into `spec.md`. Then gate 1 examines the spec. The reviewer approves it, and the PM answers the product questions. When an answer after gate 1 changes a rule of the spec, gate 1 examines the spec again. The reviewer merges the spec PR.
 2. **Plan.** The agent drafts `plan.md`. Gate 2 examines the plan. The reviewer confirms each decision before task 1 starts.
 3. **Tasks.** The agent drafts `tasks.md`. The reviewer examines the cut into PRs.
 4. **Each task.** Commit 1 has the tests that the agent writes from the criteria of the task. Gate 3 examines the tests. Commit 2 has the implementation. Gate 4 examines the diff. The reviewer squash-merges the PR, and the same PR replaces the task with its done stub in `tasks.md`.
@@ -25,7 +25,8 @@ The diagram shows the same flow with the 4 gates.
 ```mermaid
 flowchart TB
     subgraph SPEC["1. Spec"]
-        T["Ticket or idea"] --> S["spec.md draft"]
+        T["Ticket or idea"] --> Q1["the reviewer answers the open questions"]
+        Q1 --> S["spec.md draft with the answers"]
         S --> G1{"Gate 1<br/>the architect agent examines the spec"}
         G1 -- "findings" --> S
         G1 -- "no findings" --> A1["the reviewer approves the spec<br/>the PM answers the product questions<br/>the reviewer merges the spec PR"]
@@ -60,7 +61,7 @@ flowchart TB
 
 | Gate | When | The agent | The reviewer |
 |---|---|---|---|
-| 1 | After the spec draft | The architect agent examines the spec against the decisions of the architecture document | The reviewer approves the spec |
+| 1 | After the answers are in the spec draft | The architect agent examines the spec against the decisions of the architecture document | The reviewer approves the spec |
 | 2 | After the plan draft | The architect agent examines the module placement and the decisions | The reviewer confirms each decision |
 | 3 | After the test commit of a task | The code reviewer agent compares the tests with the criteria | The reviewer reviews the tests |
 | 4 | After the implementation commit | The code reviewer agent reviews the diff | The reviewer reviews the diff and does the hand test |
@@ -71,7 +72,7 @@ A small feature is easy to review and to keep true. Each artifact of an active f
 
 | Artifact | Budget |
 |---|---|
-| `spec.md` | 9 criteria or less and 1,500 words or less. A criterion is 1 sentence "Given ..., when ..., then ..." with 20 words or less. A criterion with its sub-items has 50 words or less. |
+| `spec.md` | 9 criteria or less and 1,800 words or less. A criterion is 1 sentence "Given ..., when ..., then ..." with 20 words or less. A criterion with its sub-items has 50 words or less. |
 | `plan.md` | 2,000 words or less. The approach is 1 paragraph with 150 words or less. A plan has 8 decisions or less, and a decision is only for a real choice. |
 | `tasks.md` | 8 tasks or less. The Tests line names the test classes and their kind. A hand test has 5 steps or less. A done task is a stub of 2 lines. |
 
@@ -98,6 +99,7 @@ The light lane is a small feature folder `<feature>-<subject>/` with `spec.md` a
 - A behaviour change and its spec change are in the same PR.
 - A spec and a plan have no status, no date and no commit hash. The task list is the only place with a status.
 - The `_archive` folder holds the plan and the task list of each closed feature. These documents do not change.
-- A decision with an effect on the whole system moves to its own file in [decisions/](../decisions/) and to a row of the table in [architecture.md, section 7](../architecture.md#7-architecture-decisions). The architect agent drafts the record.
+- A decision about the behaviour goes into `spec.md`, with its reason in 1 sentence and each accepted risk. A later decision changes `spec.md` first, then `plan.md`, then `tasks.md`.
+- A decision gets a record in [decisions/](../decisions/) only when the 3 points of [architecture.md, section 7](../architecture.md#7-architecture-decisions) are true. The architect agent drafts the record.
 - The Jira ticket carries the summary and a link to `spec.md`. A document does not name a ticket.
 - The documents in this folder are in STE. The rules are in the [writing guide](../writing-guide.md).

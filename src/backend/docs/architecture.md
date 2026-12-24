@@ -508,7 +508,17 @@ Spring Modulith examines the boundaries of the feature packages of `core` (decis
 
 The decisions are recorded so that they are not discussed again without a reason. Each decision can be changed, on purpose. The numbers do not change and are not used again.
 
-Each decision has its own file in the folder [`decisions/`](decisions/). For a new decision, add a file with the next number and a row to this table.
+A decision gets a record only when these 3 points are true:
+
+1. It is a choice between 2 or more options, and the record names each rejected option.
+2. More than 1 feature must follow it, or each later feature must follow it.
+3. The code does not show the reason, and the reason does not belong to the spec of 1 feature.
+
+Each other decision goes into the spec or the plan of its feature. A record has 150 words or less, with its title: the choice, the reason, the rejected options and the accepted risks. It does not describe the behaviour of 1 feature.
+
+When a choice changes, correct its record in place: the old choice becomes a rejected option, and the number stays. Only when another record takes over the whole subject, write the number of that record in it. When a spec changes a sentence of an older record, the same pull request corrects that sentence and adds no record.
+
+Each record has its own file in the folder [`decisions/`](decisions/) and a row in this table. A new record gets the next number.
 
 | No. | Decision |
 | --- | --- |
@@ -591,7 +601,7 @@ Each decision has its own file in the folder [`decisions/`](decisions/). For a n
 
 ### Open decisions
 
-These decisions are open on purpose. The first feature that needs one closes it:
+These decisions are open on purpose. The first feature that needs one closes it, and the same pull request removes it from this list. A question of only 1 feature goes into the open questions of its spec, not into this list.
 
 - **Where the transport implementations go.** `local` goes to `execution`. `amqp` goes to `execution` or to its own package, but not to `core`. If it is in `core`, the workers cannot use it.
 - **ACL detailed design:** an ACL entry for a group. The ACL of a data-store entry and secret encryption are also open. No decision says which OpenCelium user passes the rule "tenant admin" in the cloud mode (decision 41). No decision says which roles the Service Portal gives to an OpenCelium user of the cloud mode (decision 55). No decision says which access level permits a workflow to write a global variable (decision 63). No decision says if the rule "tenant admin" gives an access level to the owner of a workflow at a run (decision 70). No decision says if a run starts for a workflow of a locked owner (decision 70).

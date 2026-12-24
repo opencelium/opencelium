@@ -9,7 +9,8 @@ architecture document that apply.
 
 ## Scope
 What the feature does, in 1 paragraph or in a list. Each sentence has
-25 words or less.
+25 words or less. The reason of a decision is 1 sentence next to its rule.
+The paragraph **Accepted risks** gives each risk that the reviewer accepts.
 
 ## Acceptance criteria
 A spec has 9 criteria or less. Each criterion has an ID and the form
@@ -24,7 +25,8 @@ A tester can answer yes or no.
 
 ## Decisions that apply
 Decisions <n>, <n> of the architecture document.
-A new decision is necessary for <question>. The architect agent drafts it.
+A new record is necessary for <choice>. These features must follow it:
+<features>. Rejected: <option>, because <reason>. The architect agent drafts it.
 
 ## Open questions
 1. <Question.> Assumption until the answer comes: <assumption> (assumption).
