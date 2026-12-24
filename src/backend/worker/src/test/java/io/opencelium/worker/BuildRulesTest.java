@@ -1,5 +1,6 @@
 package io.opencelium.worker;
 
+import java.net.URI;
 import java.net.URL;
 import java.net.URLConnection;
 import java.security.Key;
@@ -10,6 +11,7 @@ import java.security.KeyStore;
 import java.security.Signature;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
@@ -17,7 +19,9 @@ import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.UrlResource;
 
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
@@ -65,11 +69,18 @@ class BuildRulesTest {
 			"org.apache.hc.client5..", "org.springframework.http.client..", "org.springframework.web.client..",
 			"org.springframework.web.service..")
 		.or(equivalentTo(URL.class))
+		.or(equivalentTo(UrlResource.class))
 		.or(assignableTo(URLConnection.class))
 		.as("an HTTP client of the JDK, of Apache or of Spring, or a URL that opens a connection");
 
+	/** A library opens the URL that it gets, so no class makes a URL from an address. */
+	private static final DescribedPredicate<JavaAccess<?>> URL_OF_AN_ADDRESS = describe("a URL that opens a connection",
+			access -> access.getTargetOwner().isEquivalentTo(URI.class) && "toURL".equals(access.getName()));
+
 	static final ArchRule ONE_HTTP_CLIENT = noClasses().should()
 		.dependOnClassesThat(HTTP_CLIENT)
+		.orShould()
+		.accessTargetWhere(URL_OF_AN_ADDRESS)
 		.as("Only execution.request makes an HTTP client")
 		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
 				+ " use the request client of execution.request");
