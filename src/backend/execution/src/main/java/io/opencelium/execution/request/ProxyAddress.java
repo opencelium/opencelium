@@ -44,6 +44,8 @@ public record ProxyAddress(String host, int port) {
 	/** The scheme {@code http}, a host without a colon, a slash, a question mark, a number sign or an at sign, a port. */
 	private static final Pattern PROXY_URL = Pattern.compile(SCHEME + "://([^:/?#@\\[\\]\\s]+)(?::([0-9]{1,5}))?");
 
+	private static final Pattern LABEL_SEPARATOR = Pattern.compile("\\.");
+
 	private static final Pattern HOST_NAME_LABEL = Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?");
 
 	private static final Pattern DIGITS = Pattern.compile("[0-9]+");
@@ -125,7 +127,7 @@ public record ProxyAddress(String host, int port) {
 	 * not all digits, so a text whose last label is all digits must be an IPv4 address.
 	 */
 	private static boolean isHostNameOrIpv4Address(String host) {
-		String[] labels = host.split("\\.", -1);
+		String[] labels = LABEL_SEPARATOR.split(host, -1);
 		for (String label : labels) {
 			if (!HOST_NAME_LABEL.matcher(label).matches()) {
 				return false;

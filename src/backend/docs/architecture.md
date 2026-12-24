@@ -467,7 +467,7 @@ The intended result: most product logic (the flow, IF, LOOP, data mapping) is in
 
 ### 6.9 Build checks
 
-ArchUnit rules make these 6 rules build failures. Decisions 21, 25, 29, 33, 34, 51 and 73 give the limits of the rules.
+ArchUnit rules make these rules build failures. Decisions 21, 22, 25, 29, 33, 34, 37, 49, 51, 68 and 73 give the limits of the rules.
 
 1. No class uses `@Value`.
 2. Only `core.secrets` and 1 building block of `execution` use key material for cryptography (decisions 21, 73). Only `core.secrets` calculates a TOTP code with a TOTP secret (decision 34).
@@ -475,8 +475,12 @@ ArchUnit rules make these 6 rules build failures. Decisions 21, 25, 29, 33, 34, 
 4. Only the settings service reads and writes the `settings` collection and the `tenant_settings` collection (decision 51).
 5. A class reads and writes a tenant document only through the tenant-document access of `core.tenant` (decisions 15, 25).
 6. An endpoint method takes each request header by its name, never all headers or the full request, and never the header `Authorization` or `Cookie`. Spring writes each argument to the log at the level TRACE, and the header `Authorization` holds the session JWT.
+7. Only `core.authz` examines a role of the sender of a request (decision 22). An endpoint names a permission rule of `core.authz`. A security filter chain has no rule for a role. Only `core.auth.session` can also read these roles: it writes them into the session JWT and shows them to their OpenCelium user. The roles of a stored OpenCelium user are outside the rule, because the user management reads and changes them.
+8. Only the package `execution.request` makes an HTTP client or opens a URL (decision 49). A different client sends a request without the check of the accepted addresses, the proxy and the limits (decisions 50, 52). The OIDC client of `core.auth.oidc` is outside the rule, because it calls the IdP of a setting.
+9. In `execution`, only `execution.path` uses the library Jayway JsonPath. Its filter `=~` runs a regular expression without a time limit, and `execution.path` refuses that filter (decision 37).
+10. In `execution`, a static field holds each regular expression of the JDK, and its text is fixed. No method and no function makes one from a text of a workflow or of an invoker, because it can run without an end. The patterns of OCEL use the library RE2/J (decision 68).
 
-Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rule 6 applies to `core` only, because only `core` has a REST API.
+Rules 1 and 2 apply to each module. Rules 3 to 5 apply to `core` only, because only `core` has a database. Rules 6 and 7 apply to `core` only, because only `core` has a REST API. Rule 8 applies to `core`, `execution` and `worker`. Rules 9 and 10 apply to `execution` only, because the engine reads the paths and calculates the expressions there.
 
 The rule for the tenant documents does not apply to the data of the installation (decision 20). These building blocks are outside the rule:
 

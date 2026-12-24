@@ -1,5 +1,8 @@
 package io.opencelium.core;
 
+import java.net.URI;
+import java.net.URL;
+import java.net.URLConnection;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -40,6 +43,7 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.EvaluationResult;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.UrlResource;
 import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.ExecutableAggregationOperation;
@@ -56,10 +60,20 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.RepositoryDefinition;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.annotation.CurrentSecurityContext;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.oauth2.jwt.JwtDecoders;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.web.access.expression.WebExpressionAuthorizationManager;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.StoredSender;
 import io.opencelium.core.secrets.keys.DekAccess;
 import io.opencelium.core.secrets.keys.DekWrapper;
 import io.opencelium.core.secrets.keys.RootKey;
@@ -68,6 +82,7 @@ import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.conditions.ArchConditions.haveNameMatching;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.all;
@@ -76,7 +91,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The 6 build rules of core: each rule passes on the classes of core, and fails on a sample class that breaks it; the
+ * The build rules of core: each rule passes on the classes of core, and fails on a sample class that breaks it; the
  * report of a failure names the rule and the class. The samples are in the test package {@code io.opencelium.buildrules}
  * and not in the package of the code that they break: in {@code io.opencelium.core}, the repository scan of Spring
  * Boot would make a bean of the sample repository interface in each full-application test.
@@ -317,6 +332,103 @@ class BuildRulesTest {
 	 */
 	static final ArchRule EACH_HEADER_BY_ITS_NAME = noMethods().should(takeAllHeadersOrACredential())
 		.as("Each request header by its name");
+
+	/**
+	 * The annotations and the expression that hold a role check. A permission rule of core.authz has such an
+	 * annotation, and an endpoint has the permission rule.
+	 */
+	private static final DescribedPredicate<JavaClass> ROLE_CHECKS = resideInAnyPackage(
+			"org.springframework.security.access.prepost..", "org.springframework.security.access.annotation..",
+			"jakarta.annotation.security..")
+		.or(equivalentTo(WebExpressionAuthorizationManager.class));
+
+	/** The methods that give the authorities of a login or examine a role, for a login or for a path. */
+	private static final Set<String> ROLE_METHODS = Set.of("getAuthorities", "getAuthority", "isUserInRole", "hasRole",
+			"hasAnyRole", "hasAllRoles", "hasAuthority", "hasAnyAuthority", "hasAllAuthorities");
+
+	private static final DescribedPredicate<JavaClass> LOGIN_TYPES = resideInAnyPackage(
+			"org.springframework.security..", "jakarta.servlet..", "org.springframework.web.context.request..")
+		.or(assignableTo(Authentication.class))
+		.or(assignableTo(UserDetails.class))
+		.or(assignableTo(GrantedAuthority.class));
+
+	private static final DescribedPredicate<JavaAccess<?>> ROLE_ACCESS = describe(
+			"a method that gives the authorities of a login or examines a role",
+			access -> ROLE_METHODS.contains(access.getName()) && LOGIN_TYPES.test(access.getTargetOwner()));
+
+	/** An endpoint that lets Spring read the roles of the login into a parameter. */
+	private static final DescribedPredicate<JavaClass> ROLES_AS_A_PARAMETER = describe(
+			"takes the roles of the login as a parameter",
+			type -> type.getMethods().stream().flatMap(method -> method.getParameters().stream())
+				.anyMatch(BuildRulesTest::takesRoles));
+
+	private static final DescribedPredicate<JavaClass> SESSION = resideInAPackage("io.opencelium.core.auth.session..")
+		.or(equivalentTo(UserPrincipal.class));
+
+	/**
+	 * A read of the roles of the sender of a request. The session is outside this part: it writes the roles into the
+	 * session JWT and shows them to their own OpenCelium user, and it decides nothing with them.
+	 */
+	private static final DescribedPredicate<JavaAccess<?>> ROLES_OF_THE_SENDER = describe(
+			"the roles of the sender of a request",
+			access -> "roles".equals(access.getName())
+					&& (access.getTargetOwner().isEquivalentTo(UserPrincipal.class)
+							|| access.getTargetOwner().isEquivalentTo(StoredSender.class))
+					&& !SESSION.test(access.getOriginOwner()));
+
+	/**
+	 * Rule 7: the access control is the only place that examines a role of the sender of a request. An endpoint names a
+	 * permission rule of core.authz, and no security filter chain has a role check for a path. The roles of a stored
+	 * OpenCelium user are outside the rule: the user management reads and changes them.
+	 */
+	static final ArchRule ROLES_ONLY_IN_AUTHZ = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.core.authz..")
+		.should()
+		.dependOnClassesThat(ROLE_CHECKS)
+		.orShould()
+		.accessTargetWhere(ROLE_ACCESS)
+		.orShould()
+		.accessTargetWhere(ROLES_OF_THE_SENDER)
+		.orShould(ArchCondition.from(ROLES_AS_A_PARAMETER))
+		.as("Only core.authz examines a role of the sender")
+		.because("a role check in another place does not follow a change of the permission rules; put a rule annotation"
+				+ " of core.authz on the endpoint, for example @MemberOnly");
+
+	private static final DescribedPredicate<JavaClass> HTTP_CLIENT = resideInAnyPackage("java.net.http..",
+			"org.apache.hc.client5..", "org.springframework.http.client..", "org.springframework.web.client..",
+			"org.springframework.web.service..")
+		.or(equivalentTo(URL.class))
+		.or(equivalentTo(UrlResource.class))
+		.or(assignableTo(URLConnection.class))
+		.as("an HTTP client of the JDK, of Apache or of Spring, or a URL that opens a connection");
+
+	/** A library opens the URL that it gets, so no class makes a URL from an address. */
+	private static final DescribedPredicate<JavaAccess<?>> URL_OF_AN_ADDRESS = describe("a URL that opens a connection",
+			access -> access.getTargetOwner().isEquivalentTo(URI.class) && "toURL".equals(access.getName()));
+
+	/** A JWT decoder that makes an HTTP client of its own to get the public keys. */
+	private static final DescribedPredicate<JavaAccess<?>> DECODER_WITH_A_CLIENT = describe(
+			"a JWT decoder that gets the public keys",
+			access -> access.getTargetOwner().isEquivalentTo(JwtDecoders.class)
+					|| access.getTargetOwner().isEquivalentTo(NimbusJwtDecoder.class)
+							&& Set.of("withJwkSetUri", "withIssuerLocation").contains(access.getName()));
+
+	/**
+	 * Rule 8: core sends a request to the system of a connector only through the request client of the execution
+	 * module. The OIDC client is outside the rule: it calls the identity provider of a setting, not the system of a
+	 * connector.
+	 */
+	static final ArchRule ONE_HTTP_CLIENT = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.core.auth.oidc..")
+		.should()
+		.dependOnClassesThat(HTTP_CLIENT)
+		.orShould()
+		.accessTargetWhere(URL_OF_AN_ADDRESS)
+		.orShould()
+		.accessTargetWhere(DECODER_WITH_A_CLIENT)
+		.as("Only execution.request and core.auth.oidc make an HTTP client")
+		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
+				+ " use the request client of execution.request");
 
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfCoreIsImported() {
@@ -605,6 +717,96 @@ class BuildRulesTest {
 		EACH_HEADER_BY_ITS_NAME.check(sample(SAMPLES + "NamedHeaderSample"));
 	}
 
+	@Test
+	void rolesOnlyInAuthzPassesWhenTheCodeOfCoreIsImported() {
+		ROLES_ONLY_IN_AUTHZ.check(CORE);
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAClassOutsideReadsTheRolesOfThePrincipal() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "PrincipalRolesSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAClassOutsideReadsTheRolesOfTheStoredSender() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "StoredSenderRolesSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAClassOutsideReadsTheAuthoritiesOfALogin() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "AuthoritiesSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAnEndpointHasARoleCheck() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "RoleAnnotationSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAFilterChainHasARoleCheckForAPath() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "PathRoleSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAnEndpointAsksTheWebRequestForARole() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "WebRequestRoleSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenTheRoleCheckOfAPathIsAnExpression() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "PathExpressionSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAnEndpointTakesTheRolesOfThePrincipal() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "PrincipalExpressionSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAnEndpointTakesTheAuthoritiesOfTheContext() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "ContextExpressionSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzPassesWhenAnEndpointNamesAPermissionRule() {
+		ROLES_ONLY_IN_AUTHZ.check(sample(SAMPLES + "PermissionRuleSample"));
+	}
+
+	@Test
+	void oneHttpClientPassesWhenTheCodeOfCoreIsImported() {
+		ONE_HTTP_CLIENT.check(CORE);
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassMakesAClientOfTheJdk() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "JdkClientSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassMakesAClientOfSpring() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "SpringClientSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAJwtDecoderGetsThePublicKeys() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "JwksClientSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAResourceOpensItsUrl() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "UrlResourceSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenALibraryGetsAUrl() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "UrlArgumentSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassOpensAUrl() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "UrlStreamSample");
+	}
+
 	/**
 	 * The type of a parameter with {@code @RequestHeader} decides, and not its name: Spring gives a map and
 	 * {@code HttpHeaders} all headers, also when the annotation has a name.
@@ -633,6 +835,16 @@ class BuildRulesTest {
 
 	private static boolean isCredentialHeader(String name) {
 		return HttpHeaders.AUTHORIZATION.equalsIgnoreCase(name) || HttpHeaders.COOKIE.equalsIgnoreCase(name);
+	}
+
+	private static boolean takesRoles(JavaParameter parameter) {
+		return Stream.concat(
+				parameter.tryGetAnnotationOfType(AuthenticationPrincipal.class).map(AuthenticationPrincipal::expression)
+					.stream(),
+				parameter.tryGetAnnotationOfType(CurrentSecurityContext.class).map(CurrentSecurityContext::expression)
+					.stream())
+			.map(expression -> expression.toLowerCase(Locale.ROOT))
+			.anyMatch(expression -> expression.contains("roles") || expression.contains("authorities"));
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

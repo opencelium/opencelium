@@ -1,21 +1,32 @@
 package io.opencelium.execution;
 
+import java.net.URI;
+import java.net.URL;
+import java.net.URLConnection;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.Signature;
+import java.util.Scanner;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaAccess;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.domain.JavaStaticInitializer;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.EvaluationResult;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.UrlResource;
 
+import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
@@ -23,8 +34,9 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The build rules of this module: no {@code @Value}, and no key material, because only the package core.secrets of
- * core holds key material. Each rule passes on the classes of the module and fails on a sample class that breaks it;
+ * The build rules of this module: no {@code @Value}; no key material, because only the package core.secrets of core
+ * holds key material; 1 HTTP client; 1 user of Jayway JsonPath; and no regular expression of the JDK from a text of a
+ * workflow or of an invoker. Each rule passes on the classes of the module and fails on a sample class that breaks it;
  * the report of a failure names the rule and the class. The module has no class of its own yet,
  * so a rule accepts an empty import of its code.
  */
@@ -61,6 +73,59 @@ class BuildRulesTest {
 		.as("Cryptography with key material only in core.secrets")
 		.allowEmptyShould(true);
 
+	private static final DescribedPredicate<JavaClass> HTTP_CLIENT = resideInAnyPackage("java.net.http..",
+			"org.apache.hc.client5..", "org.springframework.http.client..", "org.springframework.web.client..",
+			"org.springframework.web.service..")
+		.or(equivalentTo(URL.class))
+		.or(equivalentTo(UrlResource.class))
+		.or(assignableTo(URLConnection.class))
+		.as("an HTTP client of the JDK, of Apache or of Spring, or a URL that opens a connection");
+
+	/** A library opens the URL that it gets, so no class makes a URL from an address. */
+	private static final DescribedPredicate<JavaAccess<?>> URL_OF_AN_ADDRESS = describe("a URL that opens a connection",
+			access -> access.getTargetOwner().isEquivalentTo(URI.class) && "toURL".equals(access.getName()));
+
+	static final ArchRule ONE_HTTP_CLIENT = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.execution.request..")
+		.should()
+		.dependOnClassesThat(HTTP_CLIENT)
+		.orShould()
+		.accessTargetWhere(URL_OF_AN_ADDRESS)
+		.as("Only execution.request makes an HTTP client")
+		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
+				+ " use the request client of execution.request");
+
+	static final ArchRule JSON_PATH_ONLY_IN_PATH = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.execution.path..")
+		.should()
+		.dependOnClassesThat()
+		.resideInAPackage("com.jayway.jsonpath..")
+		.as("Jayway JsonPath only in execution.path")
+		.because("its filter =~ runs a regular expression without a time limit, and only execution.path refuses it;"
+				+ " read the value through execution.path");
+
+	/** The methods of a text that read their argument as a regular expression. */
+	private static final Set<String> TEXT_METHODS = Set.of("matches", "replaceAll", "replaceFirst", "split",
+			"splitWithDelimiters");
+
+	/**
+	 * A regular expression of the JDK whose text can come from a caller. Only a direct call that sets a static field
+	 * has a fixed text. A lambda or a method reference in a static field or in an enum constant is a function, and its
+	 * caller gives the text.
+	 */
+	private static final DescribedPredicate<JavaAccess<?>> EXPRESSION_OF_A_CALLER = describe(
+			"a regular expression of the JDK outside a static field",
+			access -> makesAnExpression(access) && !setsAStaticField(access));
+
+	/** The test fixtures are outside the rule: they are test code, and no text of a workflow reaches them. */
+	static final ArchRule FIXED_REGULAR_EXPRESSIONS = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.execution.testsupport..")
+		.should()
+		.accessTargetWhere(EXPRESSION_OF_A_CALLER)
+		.as("Each regular expression of the JDK is a static field")
+		.because("a regular expression from a workflow or an invoker can run without an end; keep a fixed one in a"
+				+ " static field, and use RE2/J or indexOf for the text of a user");
+
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfTheModuleIsImported() {
 		NO_VALUE_ANNOTATION.check(MODULE);
@@ -79,6 +144,89 @@ class BuildRulesTest {
 	@Test
 	void cryptographyOnlyInSecretsFailsWhenAClassUsesACipher() {
 		assertFails(CRYPTOGRAPHY_ONLY_IN_SECRETS, "io.opencelium.buildrules.CipherSample");
+	}
+
+	@Test
+	void oneHttpClientPassesWhenTheCodeOfTheModuleIsImported() {
+		ONE_HTTP_CLIENT.check(MODULE);
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassMakesAClientOfApache() {
+		assertFails(ONE_HTTP_CLIENT, "io.opencelium.buildrules.ApacheClientSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassOpensAUrl() {
+		assertFails(ONE_HTTP_CLIENT, "io.opencelium.buildrules.UrlStreamSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAResourceOpensItsUrl() {
+		assertFails(ONE_HTTP_CLIENT, "io.opencelium.buildrules.UrlResourceSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenALibraryGetsAUrl() {
+		assertFails(ONE_HTTP_CLIENT, "io.opencelium.buildrules.UrlArgumentSample");
+	}
+
+	@Test
+	void jsonPathOnlyInPathPassesWhenTheCodeOfTheModuleIsImported() {
+		JSON_PATH_ONLY_IN_PATH.check(MODULE);
+	}
+
+	@Test
+	void jsonPathOnlyInPathFailsWhenAClassOutsideReadsAPath() {
+		assertFails(JSON_PATH_ONLY_IN_PATH, "io.opencelium.buildrules.JsonPathSample");
+	}
+
+	@Test
+	void fixedRegularExpressionsPassesWhenTheCodeOfTheModuleIsImported() {
+		FIXED_REGULAR_EXPRESSIONS.check(MODULE);
+	}
+
+	@Test
+	void fixedRegularExpressionsFailsWhenAMethodCompilesATextOfItsCaller() {
+		assertFails(FIXED_REGULAR_EXPRESSIONS, "io.opencelium.buildrules.CallerPatternSample");
+	}
+
+	@Test
+	void fixedRegularExpressionsFailsWhenAMethodSplitsAtATextOfItsCaller() {
+		assertFails(FIXED_REGULAR_EXPRESSIONS, "io.opencelium.buildrules.CallerSplitSample");
+	}
+
+	@Test
+	void fixedRegularExpressionsFailsWhenTheFunctionOfAnEnumConstantSplits() {
+		assertFails(FIXED_REGULAR_EXPRESSIONS, "io.opencelium.buildrules.LambdaSplitSample");
+	}
+
+	@Test
+	void fixedRegularExpressionsFailsWhenAStaticFieldHoldsTheCompiler() {
+		assertFails(FIXED_REGULAR_EXPRESSIONS, "io.opencelium.buildrules.ReferencePatternSample");
+	}
+
+	@Test
+	void fixedRegularExpressionsFailsWhenAScannerReadsTheSeparator() {
+		assertFails(FIXED_REGULAR_EXPRESSIONS, "io.opencelium.buildrules.ScannerSample");
+	}
+
+	@Test
+	void fixedRegularExpressionsPassesWhenTheExpressionIsAStaticField() {
+		FIXED_REGULAR_EXPRESSIONS.check(sample("io.opencelium.buildrules.StaticPatternSample"));
+	}
+
+	/** A scanner reads its separator and its search text as regular expressions. */
+	private static boolean makesAnExpression(JavaAccess<?> access) {
+		JavaClass owner = access.getTargetOwner();
+		return owner.isEquivalentTo(Pattern.class) && Set.of("compile", "matches").contains(access.getName())
+				|| owner.isEquivalentTo(String.class) && TEXT_METHODS.contains(access.getName())
+				|| owner.isEquivalentTo(Scanner.class);
+	}
+
+	private static boolean setsAStaticField(JavaAccess<?> access) {
+		return access.getOrigin() instanceof JavaStaticInitializer && access instanceof JavaMethodCall
+				&& !access.isDeclaredInLambda();
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */
