@@ -1,25 +1,25 @@
-package io.opencelium.core.connector.test;
+package io.opencelium.execution.authentication;
 
 import java.util.List;
 
-import io.opencelium.execution.authentication.RequestFacts;
-import io.opencelium.execution.authentication.SentRequest;
-
 /**
- * The fixed message of each reason of a failed request of a connector test, in English. A message tells the OpenCelium
- * user what to examine, and it names only the name of the request or its ID, the status code, the time limit of the
- * connector, the host of the request, the paths of the step references or of the error conditions, and the names of the
- * items that the request uses. It holds no value, no header and no body.
+ * The fixed message of each reason of a failed request of the run of the authentication steps, in English. A message
+ * tells the OpenCelium user what to examine, and it names only the name of the request or its ID, the status code, the
+ * time limit of the connector, the host of the request, the paths of the step references or of the error conditions,
+ * and the names of the items that the request uses. It holds no value, no header and no body.
+ * <p>
+ * The messages are here and not in core, because a worker has no core. Thus the same failed request has the same
+ * message in each application.
  * <p>
  * The request is named by its name in double quotes, else by its ID: the step ID of an authentication step, or the ID
- * of the test operation. A reason that a value of an item can cause ends with the items that the request uses, or with
- * the advice to examine the request in the invoker when it uses none. A reason that no value can cause, for example a
+ * of the operation. A reason that a value of an item can cause ends with the items that the request uses, or with the
+ * advice to examine the request in the invoker when it uses none. A reason that no value can cause, for example a
  * connection that fails, names no item. A part that the facts of the request do not give is left out, so no message has
  * an empty part. A message names at most 5 items and 5 paths, and then the number of the others, and it has at most
- * 2000 characters, cut at the end with {@code ...}, so that the stored result stays small also for an invoker with many
+ * 2000 characters, cut at the end with {@code ...}, so that a stored result stays small also for an invoker with many
  * items or error conditions, or with a long name, host or item name.
  */
-final class TestMessages {
+public final class RequestMessages {
 
 	private static final String EXAMINE_THE_REQUEST = "Examine the request in the invoker.";
 
@@ -29,7 +29,7 @@ final class TestMessages {
 	private static final int MAX_NAMED_PARTS = 5;
 
 	/**
-	 * The largest length of a message: the stored result keeps it, and a name, a host or an item name of an invoker has
+	 * The largest length of a message: a stored result keeps it, and a name, a host or an item name of an invoker has
 	 * no length limit of its own.
 	 */
 	private static final int MAX_MESSAGE_CHARS = 2000;
@@ -37,15 +37,15 @@ final class TestMessages {
 	/** The end of a message that was cut. */
 	private static final String CUT_MARK = "...";
 
-	private TestMessages() {
+	private RequestMessages() {
 	}
 
 	/**
-	 * @param request        a request of the test, with the facts that the message can name
+	 * @param request        a request of the run, with the facts that the message can name
 	 * @param timeoutSeconds the time limit of the connector in seconds
 	 * @return the message of the reason of the request; {@code null} for a successful request and for a kept step
 	 */
-	static String of(SentRequest request, int timeoutSeconds) {
+	public static String of(SentRequest request, int timeoutSeconds) {
 		if (request.kept() || request.reason() == null) {
 			return null;
 		}
@@ -91,7 +91,7 @@ final class TestMessages {
 		return message.substring(0, end) + CUT_MARK;
 	}
 
-	/** The name in double quotes; for a request without a name, the ID of the step or of the test operation. */
+	/** The name in double quotes; for a request without a name, the ID of the step or of the operation. */
 	private static String nameOf(SentRequest request) {
 		String name = request.name();
 		return name == null || name.isBlank() ? request.operationId() : "\"" + name + "\"";
@@ -115,7 +115,7 @@ final class TestMessages {
 	/**
 	 * The parts as {@code a}, {@code a and b} or {@code a, b and c}, with the last word of the call as the joiner. Above
 	 * {@value #MAX_NAMED_PARTS} parts, the first ones and the number of the others, as {@code a, b, c, d, e and 2 more}:
-	 * the stored result keeps the message, and an invoker can have many items and error conditions.
+	 * a stored result keeps the message, and an invoker can have many items and error conditions.
 	 */
 	private static String joined(List<String> parts, String lastJoiner) {
 		if (parts.size() > MAX_NAMED_PARTS) {

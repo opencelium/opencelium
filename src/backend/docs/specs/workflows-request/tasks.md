@@ -7,8 +7,6 @@ When a task is done, its PR replaces the task with its done stub.
 
 Tasks 1 to 6 do not need the calculation of an expression. Task 7 waits for a task of the feature workflows-expressions-calculation, and task 8 also for a task of the feature execution-data.
 
-The move of the fixed messages (plan, decision 4) is a mechanical change without new behaviour. It is 1 PR before task 1, outside this list (CONTRIBUTING.md, section 5.3).
-
 The feature has no endpoint for a node, so an example test helps with the hand tests. It starts a small external system on the loopback address and executes the nodes of a small workflow. It prints each request that the external system gets, and each result. The command `./gradlew :execution:test --tests "*NodeRequestExampleTest" --info` shows what it prints. The external system gives these answers:
 
 - `POST /tickets` gives the status code 201 and a JSON body with an `id`.
