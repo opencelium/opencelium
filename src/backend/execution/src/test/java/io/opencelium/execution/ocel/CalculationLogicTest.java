@@ -1,6 +1,8 @@
 package io.opencelium.execution.ocel;
 
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -159,6 +161,19 @@ class CalculationLogicTest {
 	void valueAsksForNoValueWhenAWrongTypeIsBeforeTheReference(String expression) {
 		assertEquals(CalculationError.WRONG_TYPE, errorOf(value(expression, values)));
 		assertEquals(List.of(), values.questions());
+	}
+
+	/**
+	 * The engine calculates on the virtual thread of the node. An expression has 50 parts or less in each other, and here
+	 * each of them has an operator of each level. This is the deepest tree of these operators, and it fits on the stack.
+	 */
+	@Test
+	void valueGivesTheResultOnAVirtualThreadWhenTheExpressionHasTheDeepestTree() throws Exception {
+		String deepest = "[false || true && null orElse ".repeat(50) + "null" + " !exists]".repeat(50);
+
+		try (ExecutorService nodes = Executors.newVirtualThreadPerTaskExecutor()) {
+			assertCalculated("[false]", nodes.submit(() -> value(deepest, values)).get());
+		}
 	}
 
 	/** Each expression gets values of its own, so the questions of another one do not count. */

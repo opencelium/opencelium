@@ -2,6 +2,7 @@ package io.opencelium.execution.ocel;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
@@ -133,7 +134,7 @@ class CalculationExampleTest {
 
 	/** For example {@code missing-value}. */
 	private static String nameOf(Enum<?> constant) {
-		return constant.name().toLowerCase().replace('_', '-');
+		return constant.name().toLowerCase(Locale.ROOT).replace('_', '-');
 	}
 
 	private static void assertStart(String start, String line) {

@@ -18,14 +18,7 @@ The example test has these values:
 Until task 6 is done, some operators and functions have no calculation. The preparation of an expression refuses such an operator or function with an exception that names it. Thus no calculation starts, and no incorrect value is possible. A save does not change. Tasks 2, 4, 5 and 6 remove their operators or functions from this refusal, and task 6 removes the refusal.
 
 ## Task 1: feat(execution): calculate a condition with missing values
-- **Criteria:** WEC-01, WEC-03 (`!`, `&&`, `||`), WEC-05, WEC-06 (the references and these operators), WEC-07, WEC-09 (these operators)
-- **Read:** plan: Modules and packages, Interfaces and contracts (from the prepared expression to the values for a report, a value with the secret mark), Risks; architecture: 3.3, decisions 61, 64, 68, 69, 71; execution-engine-arch: sections 3, 7; the workflows-expressions spec (the values, the operators)
-- **Function:** A condition, the items of a LOOP and a value for a field give their result, or 1 error with its position. The expression can have references, `orElse`, `exists`, `empty`, `!`, `&&` and `||`. From this PR, only `orElse` accepts a value with the secret mark.
-- **Tests:** PreparedExpressionTest, CalculationLogicTest, CalculationMissingValueTest, CalculationErrorTest, CalculationSecretTest, CalculationExampleTest (unit, `execution.ocel`); ExecutionDataCalculationTest (unit, `execution.data`). Changed for the positions: ExpressionReaderTest, ExpressionFunctionTest, ExpressionLimitsTest, ExpressionPatternTest
-- **Hand test:** 1. Run the example test with `{#getUser_1.rs.body.$.email} orElse 'none'`; expect `none`. 2. Calculate the condition `false && {#getUser_1.rs.body.$.email}`; expect `false` and no question. 3. Calculate the condition `'open'`; expect `wrong-result`. 4. Calculate `{#getUser_1.rs.body.$.email} && true`; expect `missing-value`, the position 0 and `no-place`. 5. Calculate `{#global.token} exists`; expect `secret-not-permitted`. For `lower('A')`, expect a refusal that names `lower`.
-- **Size:** approximately 480 lines. It is above the target, because the first operators need the positions, the result and the errors.
-- **Depends on:** nothing
-- **Status:** in work
+- **Criteria:** WEC-01, WEC-03 (`!`, `&&`, `||`), WEC-05, WEC-06 (the references and these operators), WEC-07, WEC-09 (these operators). **Status:** done
 
 ## Task 2: feat(execution): compare the values of an expression
 - **Criteria:** WEC-02 (`==` and `!=`), WEC-03 (these operators and `<`, `<=`, `>`, `>=`), WEC-06 (these operators), WEC-08 (the digits of a number), WEC-09 (these operators)

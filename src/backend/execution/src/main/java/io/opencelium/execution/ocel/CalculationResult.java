@@ -18,6 +18,12 @@ public sealed interface CalculationResult<T> {
 	 */
 	record Calculated<T>(T value, boolean secret) implements CalculationResult<T> {
 
+		/** Only the mark: a log line shows a record. */
+		@Override
+		public String toString() {
+			return "Calculated[secret=" + secret + "]";
+		}
+
 	}
 
 	/**

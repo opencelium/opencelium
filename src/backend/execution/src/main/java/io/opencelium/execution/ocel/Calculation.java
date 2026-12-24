@@ -1,6 +1,10 @@
 package io.opencelium.execution.ocel;
 
 import java.util.List;
+import java.util.function.Supplier;
+
+import io.opencelium.execution.ocel.CalculationResult.Calculated;
+import io.opencelium.execution.ocel.PartValue.Present;
 
 /**
  * Calculates the value of an expression with the values of 1 node. It goes from left to right, stops at the first error,
@@ -20,7 +24,7 @@ public final class Calculation {
 	 * @return the truth value; an error for each other value, and for a value with the secret mark
 	 */
 	public CalculationResult<Boolean> condition(PreparedExpression expression, RunValues values) {
-		throw new UnsupportedOperationException();
+		return resultOf(() -> new Calculated<>(new TreeCalculation(expression, values).condition(), false));
 	}
 
 	/**
@@ -32,7 +36,7 @@ public final class Calculation {
 	 *         each value that is no list, and for a value with the secret mark.
 	 */
 	public CalculationResult<List<?>> items(PreparedExpression expression, RunValues values) {
-		throw new UnsupportedOperationException();
+		return resultOf(() -> new Calculated<>(new TreeCalculation(expression, values).items(), false));
 	}
 
 	/**
@@ -43,7 +47,19 @@ public final class Calculation {
 	 * @return the JSON value, as {@link ValueAnswer.Value} describes it, or an error
 	 */
 	public CalculationResult<Object> value(PreparedExpression expression, RunValues values) {
-		throw new UnsupportedOperationException();
+		return resultOf(() -> {
+			Present present = new TreeCalculation(expression, values).value();
+			return new Calculated<>(present.value(), present.secret());
+		});
+	}
+
+	private static <T> CalculationResult<T> resultOf(Supplier<Calculated<T>> calculation) {
+		try {
+			return calculation.get();
+		}
+		catch (FailedCalculationException failed) {
+			return failed.result();
+		}
 	}
 
 }

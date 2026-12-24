@@ -5,8 +5,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import java.util.function.Function;
-import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 import io.opencelium.execution.ocel.Expression.And;
@@ -24,7 +24,7 @@ import io.opencelium.execution.ocel.Expression.OrElse;
  */
 enum Operator {
 
-	OR_ELSE("orElse", 1, new Form.Chain(OrElse::new)),
+	OR_ELSE("orElse", 1, new Form.Chain((_, values) -> new OrElse(values))),
 
 	EQUAL("==", 2, new Form.Between(ComparisonOperator.EQUAL)),
 
@@ -101,6 +101,20 @@ enum Operator {
 		return Optional.empty();
 	}
 
+	/** @return the text of the operator that gives the comparison, for example {@code <=} */
+	static String textOf(ComparisonOperator comparison) {
+		return Arrays.stream(values())
+			.filter(operator -> operator.form instanceof Form.Between(ComparisonOperator own) && own == comparison)
+			.findFirst()
+			.orElseThrow()
+			.text;
+	}
+
+	/** @return the text of the operator in an expression, without a {@code !} for its opposite */
+	String text() {
+		return text;
+	}
+
 	/** @return the number of characters of the operator */
 	int length() {
 		return text.length();
@@ -129,8 +143,11 @@ enum Operator {
 		/**
 		 * 2 values or more, with the operator between them. 1 part holds all of them, so a long chain does not make the
 		 * tree deeper.
+		 *
+		 * @param part gives the part of the tree from the start of each operator and from the values, both in the order of
+		 *             the text
 		 */
-		record Chain(Function<List<Expression>, Expression> part) implements Form {
+		record Chain(BiFunction<List<Integer>, List<Expression>, Expression> part) implements Form {
 
 		}
 
@@ -144,8 +161,12 @@ enum Operator {
 
 		}
 
-		/** Only 1 value, before the operator. */
-		record After(UnaryOperator<Expression> part) implements Form {
+		/**
+		 * Only 1 value, before the operator.
+		 *
+		 * @param part gives the part of the tree from the start of the operator and from the value
+		 */
+		record After(BiFunction<Integer, Expression, Expression> part) implements Form {
 
 		}
 

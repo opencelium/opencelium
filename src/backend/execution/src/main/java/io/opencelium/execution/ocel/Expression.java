@@ -114,11 +114,6 @@ public sealed interface Expression {
 			elements = List.copyOf(elements);
 		}
 
-		/** Without the start, which {@link ExpressionReader} does not give yet. */
-		ListValue(List<Expression> elements) {
-			this(-1, elements);
-		}
-
 	}
 
 	/**
@@ -134,15 +129,11 @@ public sealed interface Expression {
 			arguments = List.copyOf(arguments);
 		}
 
-		/** Without the start, which {@link ExpressionReader} does not give yet. */
-		FunctionCall(ExpressionFunction function, List<Expression> arguments) {
-			this(-1, function, arguments);
-		}
-
 	}
 
 	/**
-	 * The operator {@code orElse}: the first value that is not missing and not {@code null}.
+	 * The operator {@code orElse}: the first value that is not missing and not {@code null}. It has no start, because it
+	 * accepts each value and causes no error itself.
 	 *
 	 * @param values 2 values or more, in the order of the text
 	 */
@@ -163,11 +154,6 @@ public sealed interface Expression {
 	 */
 	record Not(int start, Expression value) implements Expression {
 
-		/** Without the start, which {@link ExpressionReader} does not give yet. */
-		Not(Expression value) {
-			this(-1, value);
-		}
-
 	}
 
 	/**
@@ -181,11 +167,6 @@ public sealed interface Expression {
 	record Comparison(int start, ComparisonOperator operator, Expression left,
 			Expression right) implements Expression {
 
-		/** Without the start, which {@link ExpressionReader} does not give yet. */
-		Comparison(ComparisonOperator operator, Expression left, Expression right) {
-			this(-1, operator, left, right);
-		}
-
 	}
 
 	/**
@@ -197,11 +178,6 @@ public sealed interface Expression {
 	 */
 	record Matches(int start, Expression value, PreparedPattern pattern) implements Expression {
 
-		/** Without the start, which {@link ExpressionReader} does not give yet. */
-		Matches(Expression value, PreparedPattern pattern) {
-			this(-1, value, pattern);
-		}
-
 	}
 
 	/**
@@ -212,11 +188,6 @@ public sealed interface Expression {
 	 */
 	record Exists(int start, Expression value) implements Expression {
 
-		/** Without the start, which {@link ExpressionReader} does not give yet. */
-		Exists(Expression value) {
-			this(-1, value);
-		}
-
 	}
 
 	/**
@@ -226,11 +197,6 @@ public sealed interface Expression {
 	 * @param value the value before it
 	 */
 	record Empty(int start, Expression value) implements Expression {
-
-		/** Without the start, which {@link ExpressionReader} does not give yet. */
-		Empty(Expression value) {
-			this(-1, value);
-		}
 
 	}
 
@@ -243,12 +209,8 @@ public sealed interface Expression {
 	record And(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public And {
+			starts = List.copyOf(starts);
 			conditions = List.copyOf(conditions);
-		}
-
-		/** Without the starts, which {@link ExpressionReader} does not give yet. */
-		And(List<Expression> conditions) {
-			this(List.of(), conditions);
 		}
 
 	}
@@ -262,12 +224,8 @@ public sealed interface Expression {
 	record Or(List<Integer> starts, List<Expression> conditions) implements Expression {
 
 		public Or {
+			starts = List.copyOf(starts);
 			conditions = List.copyOf(conditions);
-		}
-
-		/** Without the starts, which {@link ExpressionReader} does not give yet. */
-		Or(List<Expression> conditions) {
-			this(List.of(), conditions);
 		}
 
 	}

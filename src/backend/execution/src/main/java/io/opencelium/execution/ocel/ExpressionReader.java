@@ -151,9 +151,10 @@ public final class ExpressionReader {
 		int level = 0;
 		Expression left;
 		if (lastLevel >= Operator.LEVEL_OF_NOT && isAt(NOT)) {
+			int start = position;
 			position++;
 			level = Operator.LEVEL_OF_NOT;
-			left = new Not(part(level - 1));
+			left = new Not(start, part(level - 1));
 		}
 		else {
 			left = value();
@@ -177,22 +178,24 @@ public final class ExpressionReader {
 		Operator operator = current.operator();
 		Expression part = switch (operator.form()) {
 			case Operator.Form.Chain chain -> {
+				List<Integer> starts = new ArrayList<>();
 				List<Expression> values = new ArrayList<>();
 				values.add(left);
 				while (next != null && next.operator() == operator) {
+					starts.add(next.start());
 					values.add(part(operator.level() - 1));
 				}
-				yield chain.part().apply(values);
+				yield chain.part().apply(starts, values);
 			}
 			case Operator.Form.Between between ->
-				new Comparison(between.comparison(), left, part(operator.level() - 1));
-			case Operator.Form.BeforeAPattern _ -> new Matches(left, pattern());
+				new Comparison(current.start(), between.comparison(), left, part(operator.level() - 1));
+			case Operator.Form.BeforeAPattern _ -> new Matches(current.start(), left, pattern());
 			case Operator.Form.After after -> {
 				readOperator();
-				yield after.part().apply(left);
+				yield after.part().apply(current.start(), left);
 			}
 		};
-		return current.opposite() ? new Not(part) : part;
+		return current.opposite() ? new Not(current.start(), part) : part;
 	}
 
 	/** Reads the operator after a value. A text that is no operator is incorrect from its first character. */
@@ -237,7 +240,7 @@ public final class ExpressionReader {
 		}
 		return switch (text.charAt(position)) {
 			case OPEN_PARENTHESIS -> group();
-			case OPEN_BRACKET -> new ListValue(valuesUpTo(CLOSE_BRACKET, position));
+			case OPEN_BRACKET -> new ListValue(position, valuesUpTo(CLOSE_BRACKET, position));
 			case OPEN_BRACE -> text.startsWith(REFERENCE_START, position) ? reference() : placeholder();
 			case QUOTE -> quotedText();
 			case MINUS, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' -> number();
@@ -422,7 +425,7 @@ public final class ExpressionReader {
 		if (!function.takes(arguments.size())) {
 			throw incorrectFunction(start);
 		}
-		return new FunctionCall(function, arguments);
+		return new FunctionCall(start, function, arguments);
 	}
 
 	/** @return the letters and the digits from the index up to the first other character; empty when it has none */
