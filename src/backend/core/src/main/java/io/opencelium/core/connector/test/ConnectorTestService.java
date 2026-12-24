@@ -24,6 +24,7 @@ import io.opencelium.core.invoker.items.InvokerTestParts;
 import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.execution.authentication.AuthenticationRun;
 import io.opencelium.execution.authentication.ConnectorParts;
+import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunOutcome;
 import io.opencelium.execution.authentication.SentRequest;
 import io.opencelium.execution.request.RequestLimits;
@@ -193,7 +194,8 @@ final class ConnectorTestService {
 				: request.reason() == null ? TestStep.Outcome.OK : TestStep.Outcome.FAILED;
 		return new TestStep(request.stepId() == null ? TestStep.Kind.TEST : TestStep.Kind.STEP, request.operationId(),
 				request.name(), outcome, request.statusCode(), request.durationMs(),
-				request.reason() == null ? null : reasonOf(request.reason()), TestMessages.of(request, timeoutSeconds));
+				request.reason() == null ? null : reasonOf(request.reason()),
+				RequestMessages.of(request, timeoutSeconds));
 	}
 
 	/**

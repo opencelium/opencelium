@@ -40,7 +40,7 @@ The 2 deployment shapes use the same packages.
 
    Recommended: (a). Option (b) doubles the requests, and some external systems limit the tokens. The repeat applies to each page, because a token can end in the middle of a long list. Candidate for section 7, in record 76.
 
-4. **The messages of a failed request.** The fixed messages of the reasons are in the connector feature of core, but a worker has no core. Where does a node get its message? Options:
+4. **The messages of a failed request.** The fixed messages of the reasons were in the connector feature of core, but a worker has no core. Where does a node get its message? Options:
    - (a) The messages move to `execution.authentication`, and the connector test uses them there. The messages that name the connector get a second form for a `request` node.
    - (b) The action has its own messages.
    - (c) The engine gives the code, and core makes the message for the run log.

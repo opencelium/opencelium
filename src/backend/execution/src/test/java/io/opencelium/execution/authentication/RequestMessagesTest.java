@@ -1,4 +1,4 @@
-package io.opencelium.core.connector.test;
+package io.opencelium.execution.authentication;
 
 import java.util.List;
 import java.util.stream.Stream;
@@ -9,25 +9,28 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import io.opencelium.execution.authentication.RequestFacts;
-import io.opencelium.execution.authentication.SentRequest;
 import io.opencelium.execution.request.RequestOutcome.Reason;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * Each reason of a failed request of a connector test has 1 fixed message in English, which tells the OpenCelium user
- * what to examine. The message names the request by its name in double quotes; without a name, by the step ID, and for
- * the test request by the ID of the test operation. The items are the names of the public and protected items that the
- * request uses, as "a", "a and b", "a, b and c"; a request without such an item gets "Examine the request in the
- * invoker." in place of the sentence of the items. The paths of the step references or of the error conditions are
- * joined the same way, with "or". A message names at most 5 items and 5 paths, and then the number of the others, as
- * "a, b, c, d, e and 2 more", so an invoker with many items or error conditions cannot make a large stored message.
- * A message has at most 2000 characters: a longer one is cut at the end, before a character and not inside it, and ends
- * with "...". Thus a long name, host or item name of the invoker cannot make a large stored message either.
- * The message of the time limit names {@code timeoutSeconds} of the connector. A
- * successful request and a kept step have no message.
+ * Each reason of a failed request of the run of the authentication steps has 1 fixed message in English, which tells
+ * the OpenCelium user what to examine. The message names the request by its name in double quotes; without a name, by
+ * the step ID, and for the request of the operation by the ID of the operation. The items are the names of the public
+ * and protected items that the request uses, as "a", "a and b", "a, b and c"; a request without such an item gets
+ * "Examine the request in the invoker." in place of the sentence of the items. The paths of the step references or of
+ * the error conditions are joined the same way, with "or". A message names at most 5 items and 5 paths, and then the
+ * number of the others, as "a, b, c, d, e and 2 more", so an invoker with many items or error conditions cannot make a
+ * large stored message. A message has at most 2000 characters: a longer one is cut at the end, before a character and
+ * not inside it, and ends with "...". Thus a long name, host or item name of the invoker cannot make a large stored
+ * message either. The message of the time limit names {@code timeoutSeconds} of the connector. A successful request and
+ * a kept step have no message.
  * <p>
  * The messages of the reasons {@code no-connection}, {@code tls}, {@code timeout}, {@code too-large} and {@code proxy}
  * name no item on purpose: a value of an item cannot cause them. Each message names only the parts that the facts of
@@ -37,7 +40,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code desk.example.com}, with the items {@code client_id} and {@code client_secret}, and a connector with the time
  * limit of 45 seconds.
  */
-class TestMessagesTest {
+class RequestMessagesTest {
 
 	private static final int TIMEOUT_SECONDS = 45;
 
@@ -55,7 +58,7 @@ class TestMessagesTest {
 			List<String> paths, String expected) {
 		SentRequest request = aFailedStep("Get token", reason, statusCode, ITEMS, paths);
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message of %s", reason).isEqualTo(expected);
+		assertEquals(expected, RequestMessages.of(request, TIMEOUT_SECONDS), "the message of " + reason);
 	}
 
 	/** Each argument: the reason, the status code, the paths of the facts, and the message. */
@@ -92,8 +95,8 @@ class TestMessagesTest {
 			List<String> items, String joined) {
 		SentRequest request = aFailedStep("Get token", Reason.STATUS_CODE, 403, items, List.of());
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message with %s", form)
-			.isEqualTo("The request \"Get token\" got the status code 403. Examine the values of " + joined + ".");
+		assertEquals("The request \"Get token\" got the status code 403. Examine the values of " + joined + ".",
+				RequestMessages.of(request, TIMEOUT_SECONDS), "the message with " + form);
 	}
 
 	/** Each argument: a description, the item names of the facts, and the text of the items in the message. */
@@ -117,7 +120,7 @@ class TestMessagesTest {
 			List<String> paths, String expected) {
 		SentRequest request = aFailedStep("Get token", reason, statusCode, List.of(), paths);
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message of %s", reason).isEqualTo(expected);
+		assertEquals(expected, RequestMessages.of(request, TIMEOUT_SECONDS), "the message of " + reason);
 	}
 
 	/** Each argument: the reason, the status code, the paths of the facts, and the message without items. */
@@ -139,7 +142,7 @@ class TestMessagesTest {
 			String expected) {
 		SentRequest request = aFailedStep("Get token", reason, 200, List.of("apiKey"), paths);
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message with %s", form).isEqualTo(expected);
+		assertEquals(expected, RequestMessages.of(request, TIMEOUT_SECONDS), "the message with " + form);
 	}
 
 	/** Each argument: a description, the reason, the paths of the facts, and the message. */
@@ -167,36 +170,35 @@ class TestMessagesTest {
 	void ofNamesTheTimeLimitOfTheConnectorWhenTheRequestGetsNoFullResponseInTime() {
 		SentRequest request = aFailedStep("Get token", Reason.TIMEOUT, null, ITEMS, List.of());
 
-		assertThat(TestMessages.of(request, 7)).as("the message of the time limit of 7 seconds")
-			.isEqualTo("The request \"Get token\" got no full response from the host desk.example.com in 7 seconds."
-					+ " Examine the host and the time limit of the connector.");
+		assertEquals("The request \"Get token\" got no full response from the host desk.example.com in 7 seconds."
+				+ " Examine the host and the time limit of the connector.", RequestMessages.of(request, 7),
+				"the message of the time limit of 7 seconds");
 	}
 
 	@Test
 	void ofNamesTheStepIdWhenTheStepHasNoName() {
 		SentRequest request = aFailedStep(null, Reason.STATUS_CODE, 401, ITEMS, List.of());
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message")
-			.isEqualTo("The request login got the status code 401. Examine the values of client_id and client_secret.");
+		assertEquals("The request login got the status code 401. Examine the values of client_id and client_secret.",
+				RequestMessages.of(request, TIMEOUT_SECONDS), "the message");
 	}
 
 	@Test
-	void ofNamesTheIdOfTheTestOperationWhenTheTestRequestHasNoName() {
+	void ofNamesTheIdOfTheOperationWhenItsRequestHasNoName() {
 		SentRequest request = new SentRequest(null, "getStatus", null, false, Reason.NO_CONNECTION, null, null,
 				new RequestFacts(HOST, ITEMS, List.of()));
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message")
-			.isEqualTo("The request getStatus cannot connect to the host desk.example.com. Examine the host name and"
-					+ " the network.");
+		assertEquals("The request getStatus cannot connect to the host desk.example.com. Examine the host name and"
+				+ " the network.", RequestMessages.of(request, TIMEOUT_SECONDS), "the message");
 	}
 
 	@Test
-	void ofNamesTheTestRequestByItsNameWhenTheTestRequestHasAName() {
+	void ofNamesTheRequestOfTheOperationByItsNameWhenItHasAName() {
 		SentRequest request = new SentRequest(null, "getStatus", "Get the status", false, Reason.STATUS_CODE, 500, 12L,
 				new RequestFacts(HOST, List.of("url"), List.of()));
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message")
-			.isEqualTo("The request \"Get the status\" got the status code 500. Examine the values of url.");
+		assertEquals("The request \"Get the status\" got the status code 500. Examine the values of url.",
+				RequestMessages.of(request, TIMEOUT_SECONDS), "the message");
 	}
 
 	@Test
@@ -204,7 +206,7 @@ class TestMessagesTest {
 		SentRequest request = new SentRequest("login", "login", "Get token", false, null, 200, 12L,
 				new RequestFacts(HOST, ITEMS, List.of()));
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message of a successful request").isNull();
+		assertNull(RequestMessages.of(request, TIMEOUT_SECONDS), "the message of a successful request");
 	}
 
 	@Test
@@ -212,7 +214,7 @@ class TestMessagesTest {
 		SentRequest request = new SentRequest("login", "login", "Get token", true, null, null, null,
 				new RequestFacts(HOST, ITEMS, List.of()));
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message of a kept step").isNull();
+		assertNull(RequestMessages.of(request, TIMEOUT_SECONDS), "the message of a kept step");
 	}
 
 	/**
@@ -235,21 +237,26 @@ class TestMessagesTest {
 		};
 		SentRequest request = aFailedStep("Get token", reason, statusCode, ITEMS, paths);
 
-		String message = TestMessages.of(request, TIMEOUT_SECONDS);
+		String message = RequestMessages.of(request, TIMEOUT_SECONDS);
 
-		assertThat(message).as("the message of %s", reason)
-			.isNotNull()
-			.contains("\"Get token\"")
-			.doesNotContain("null", "{", "}");
+		assertNotNull(message, "the message of " + reason);
+		assertAll("the message of " + reason + ": " + message,
+				() -> assertTrue(message.contains("\"Get token\""), "the name of the request"),
+				() -> assertFalse(message.contains("null"), "no null"),
+				() -> assertFalse(message.contains("{"), "no start of a placeholder"),
+				() -> assertFalse(message.contains("}"), "no end of a placeholder"));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("longParts")
 	void ofCutsTheMessageTo2000CharactersWhenAPartOfTheInvokerIsLong(String form, SentRequest request,
 			String start) {
-		String message = TestMessages.of(request, TIMEOUT_SECONDS);
+		String message = RequestMessages.of(request, TIMEOUT_SECONDS);
 
-		assertThat(message).as("the message with %s", form).hasSize(2000).startsWith(start).endsWith("...");
+		assertAll("the message with " + form,
+				() -> assertEquals(2000, message.length(), "the length of the message"),
+				() -> assertTrue(message.startsWith(start), "the start of the message"),
+				() -> assertTrue(message.endsWith("..."), "the mark of the cut"));
 	}
 
 	/** Each argument: a description, a failed request with 1 part of 3000 characters, and the start of the message. */
@@ -274,10 +281,11 @@ class TestMessagesTest {
 		String name = "n".repeat(2000 - fixedParts.length());
 		SentRequest request = aFailedStep(name, Reason.STATUS_CODE, 401, ITEMS, List.of());
 
-		assertThat(TestMessages.of(request, TIMEOUT_SECONDS)).as("the message of 2000 characters")
-			.hasSize(2000)
-			.isEqualTo("The request \"" + name + "\" got the status code 401. Examine the values of client_id and"
-					+ " client_secret.");
+		String message = RequestMessages.of(request, TIMEOUT_SECONDS);
+
+		assertEquals(2000, message.length(), "the length of the message");
+		assertEquals("The request \"" + name + "\" got the status code 401. Examine the values of client_id and"
+				+ " client_secret.", message, "the message of 2000 characters");
 	}
 
 	@Test
@@ -287,13 +295,13 @@ class TestMessagesTest {
 		String name = "a" + "\uD83D\uDE00".repeat(1500);
 		SentRequest request = aFailedStep(name, Reason.STATUS_CODE, 401, ITEMS, List.of());
 
-		String message = TestMessages.of(request, TIMEOUT_SECONDS);
+		String message = RequestMessages.of(request, TIMEOUT_SECONDS);
 
-		assertThat(message).as("the message with a long name of emoji").endsWith("...");
-		assertThat(message.length()).as("the length of the message, cut 1 char earlier").isEqualTo(1999);
+		assertTrue(message.endsWith("..."), "the mark of the cut in the message with a long name of emoji");
+		assertEquals(1999, message.length(), "the length of the message, cut 1 char earlier");
 		String cut = message.substring(0, message.length() - "...".length());
-		assertThat(Character.isHighSurrogate(cut.charAt(cut.length() - 1)))
-			.as("the last char before the dots is half of a character").isFalse();
+		assertFalse(Character.isHighSurrogate(cut.charAt(cut.length() - 1)),
+				"the last char before the dots is half of a character");
 	}
 
 	/**
