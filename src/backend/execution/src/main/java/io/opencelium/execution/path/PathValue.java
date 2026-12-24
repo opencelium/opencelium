@@ -1,8 +1,8 @@
 package io.opencelium.execution.path;
 
 /**
- * What a path finds in a response, as a JSON value. A value of a response can be a credential, so no kind shows a value
- * in its text form.
+ * What a path finds in a response: a JSON value, or the JSON text of that value for a run that keeps it. A value of a
+ * response can be a credential, so no kind shows a value in its text form.
  */
 public sealed interface PathValue {
 
@@ -21,6 +21,23 @@ public sealed interface PathValue {
 		@Override
 		public String toString() {
 			return "Found[]";
+		}
+
+	}
+
+	/**
+	 * A value as its compact JSON text, for example {@code {"id":4711}}. A run keeps a value in this form, because the
+	 * JSON value of a large text needs many times its memory. {@link EvaluationThreads#value(JsonText, PathLimits)} gives
+	 * the value.
+	 *
+	 * @param text the JSON text
+	 */
+	record JsonText(String text) implements PathValue {
+
+		/** Only the length: a log line shows a record. */
+		@Override
+		public String toString() {
+			return "JsonText[length=" + text.length() + "]";
 		}
 
 	}

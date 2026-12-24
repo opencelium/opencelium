@@ -13,7 +13,8 @@ import org.apache.commons.logging.LogFactory;
  * bytes that it frees later, because a path can build very much garbage fast. The number comes from a supplier that gives
  * the bytes that the current thread allocated, or -1 when the JVM cannot give them. The JVM gives the number for a
  * platform thread only, and not for a virtual thread, so the guard works on a platform thread of
- * {@link EvaluationThreads}, and only there. The parse of the body for a run has the same measure as a path.
+ * {@link EvaluationThreads}, and only there. The parse of the body for a run, and the JSON text of a value that the run
+ * keeps, each have the same measure as a path.
  * <p>
  * {@link #check()} is for the walk of the paths, which asks it in each access to the document, and it reads the clock
  * and the memory at every 256th call. {@link #checkNow()} reads both in each call, and {@link #checkBefore} also counts

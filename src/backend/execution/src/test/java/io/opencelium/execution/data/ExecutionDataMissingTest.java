@@ -1,5 +1,6 @@
 package io.opencelium.execution.data;
 
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -35,7 +36,7 @@ class ExecutionDataMissingTest {
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("referencesWithoutData")
 	void answerGivesAReasonWhenTheRunDoesNotHaveTheData(String reference, MissingReason reason) {
-		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS)
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, reference)
 			.nodeEnds("getCI_1", json("{\"id\": 4711, \"items\": [1, 2]}"));
 
 		assertEquals(new Missing(reason), run.ask(reference));
@@ -56,15 +57,17 @@ class ExecutionDataMissingTest {
 	/** No header has such a long name, and a path of the header part can have 2 characters less than a reference. */
 	@Test
 	void answerGivesNoPlaceWhenTheReferenceToAHeaderHasTheLongestPath() {
-		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS).nodeEnds("getCI_1", json("{\"id\": 4711}"));
+		String reference = "{#getCI_1.rs.header.$." + "n".repeat(493) + "}";
+		RunFixture run = RunFixture.start(THREADS, DEFAULT_LIMITS, reference)
+			.nodeEnds("getCI_1", json("{\"id\": 4711}"));
 
-		assertEquals(new Missing(MissingReason.NO_PLACE), run.ask("{#getCI_1.rs.header.$." + "n".repeat(493) + "}"));
+		assertEquals(new Missing(MissingReason.NO_PLACE), run.ask(reference));
 	}
 
 	@Test
 	void answerGivesNoItemWhenTheRunHasNoItemOfAConnector() {
 		assertEquals(new Missing(MissingReason.NO_ITEM),
-				new ExecutionData(THREADS, DEFAULT_LIMITS).viewOf("reader_1").answer(new ItemValue("url")));
+				new ExecutionData(THREADS, DEFAULT_LIMITS, Map.of()).viewOf("reader_1").answer(new ItemValue("url")));
 	}
 
 }

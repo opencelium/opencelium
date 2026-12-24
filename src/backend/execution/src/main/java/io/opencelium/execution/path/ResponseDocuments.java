@@ -151,7 +151,7 @@ final class ResponseDocuments {
 	private Document readJson(JsonParser parser) throws IOException {
 		try {
 			JsonToken first = parser.nextToken();
-			Object root = first == null ? null : valueAt(first, parser);
+			Object root = first == null ? null : valueAt(first, parser, newObject, newArray);
 			// A body without a value, and a body with a second value after the first one, are no JSON.
 			return first == null || parser.nextToken() != null ? new Document.Text(response.body())
 					: new Document.Json(root);
@@ -167,21 +167,24 @@ final class ResponseDocuments {
 	/**
 	 * Reads 1 value with the parser. The method calls itself for each level, and the parser has the limit of the levels.
 	 *
-	 * @param first the first token of the value, which the parser has read
+	 * @param first     the first token of the value, which the parser has read
+	 * @param newObject makes an empty object, which keeps the order of its names
+	 * @param newArray  makes an empty array
 	 */
-	private Object valueAt(JsonToken first, JsonParser parser) throws IOException {
+	static Object valueAt(JsonToken first, JsonParser parser, Supplier<? extends Map<String, Object>> newObject,
+			Supplier<? extends List<Object>> newArray) throws IOException {
 		return switch (first) {
 			case START_OBJECT -> {
 				Map<String, Object> object = newObject.get();
 				for (String name = parser.nextFieldName(); name != null; name = parser.nextFieldName()) {
-					object.put(name, valueAt(parser.nextToken(), parser));
+					object.put(name, valueAt(parser.nextToken(), parser, newObject, newArray));
 				}
 				yield object;
 			}
 			case START_ARRAY -> {
 				List<Object> array = newArray.get();
 				for (JsonToken next = parser.nextToken(); next != JsonToken.END_ARRAY; next = parser.nextToken()) {
-					array.add(valueAt(next, parser));
+					array.add(valueAt(next, parser, newObject, newArray));
 				}
 				yield array;
 			}
@@ -335,10 +338,11 @@ final class ResponseDocuments {
 	}
 
 	/**
-	 * Gives the text of a body to the JSON reader, which has no check of its own, and checks the limits of the evaluation
-	 * at each part that it gives. A part has some thousand characters, so a large body has some thousand checks.
+	 * Gives a JSON text, for example a body, to the JSON reader, which has no check of its own, and checks the limits of
+	 * the evaluation at each part that it gives. A part has some thousand characters, so a large text has some thousand
+	 * checks.
 	 */
-	private static final class GuardedReader extends StringReader {
+	static final class GuardedReader extends StringReader {
 
 		private final EvaluationGuard guard;
 

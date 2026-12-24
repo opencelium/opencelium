@@ -6,22 +6,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-
 import io.opencelium.execution.path.ResponseDocuments.Cookies;
 import io.opencelium.execution.path.ResponseDocuments.Document;
 
 /**
- * Gives the JSON value that a path finds in 1 received response, in the limits of a run. {@link ResponseDocuments} makes
- * the documents that a path reads, and {@link PathValue} says what each kind of path gives.
+ * Gives the JSON value that a path finds in a received response, or the JSON text of that value, in the limits of a run.
+ * It also gives the value of such a text again. {@link ResponseDocuments} makes the documents that a path reads,
+ * {@link RunJson} writes and reads the texts, and {@link PathValue} says what each kind of path gives.
  * <p>
  * Jayway evaluates the path, but never a path with a function as a step: for some values, its functions give another
  * value than the path names. It also evaluates no path whose filter has another function than {@code length()}, because
  * these functions can use much more memory than the body has. Such a path gives {@link PathValue.NoResult}, and a path
  * that Jayway cannot evaluate too.
- * The parse of the body and the evaluation of the path each have the full memory limit, and the time limit of the guard
- * counts for both.
+ * The parse of the body, the evaluation of the path and the JSON text of the value each have the full memory limit, and
+ * the time limit of the guard counts for all of them.
  * <p>
  * The class is for 1 thread, which must be the thread of the guard. No exception that it catches is kept, because its
  * message can hold a part of a path or of a value.
@@ -30,53 +28,53 @@ final class PathValueReader {
 
 	private static final String ROOT = "$";
 
-	/**
-	 * The digits of a number that a body can have. The time to read or to write a longer one grows with the square of the
-	 * digits, and no check can stop it.
-	 */
-	private static final int MAX_DIGITS = 1000;
-
-	/**
-	 * A body can have a name or a text of each length, because the size of the body limits them. Equal names of 2 objects
-	 * are not 1 shared text: the table for shared names keeps the names of a response after the end of the run, and it
-	 * refuses a body in which many names have 1 hash code.
-	 */
-	private static final JsonFactory JSON = JsonFactory.builder()
-		.streamReadConstraints(StreamReadConstraints.builder()
-			.maxNestingDepth(ResponseDocuments.MAX_JSON_DEPTH)
-			.maxNumberLength(MAX_DIGITS)
-			.maxNameLength(Integer.MAX_VALUE)
-			.maxStringLength(Integer.MAX_VALUE)
-			.build())
-		.disable(JsonFactory.Feature.CANONICALIZE_FIELD_NAMES)
-		.build();
+	private final long maxResponseBytes;
 
 	private final EvaluationGuard guard;
 
-	private final ResponseDocuments documents;
-
 	/**
-	 * @param response         the received response
 	 * @param maxResponseBytes the largest body with a JSON media type that a path reads, in bytes of its text in UTF-8
 	 * @param guard            the limits of the time and of the memory, of the thread that uses this object
 	 */
-	PathValueReader(ReceivedResponse response, long maxResponseBytes, EvaluationGuard guard) {
+	PathValueReader(long maxResponseBytes, EvaluationGuard guard) {
+		this.maxResponseBytes = maxResponseBytes;
 		this.guard = guard;
-		this.documents = new ResponseDocuments(response, maxResponseBytes, JSON, JsonObject::new, JsonArray::new, guard);
 	}
 
 	/**
-	 * @param path a path of the invoker format
+	 * @param path     a path of the invoker format
+	 * @param response the received response
 	 * @return the value, or the reason why the path gives none
 	 */
-	PathValue value(InvokerPath path) {
+	PathValue value(InvokerPath path, ReceivedResponse response) {
+		return inTheLimits(() -> valueIn(response, path));
+	}
+
+	/**
+	 * @param path     a path of the invoker format
+	 * @param response the received response
+	 * @return the JSON text of the value, or the reason why the path gives none
+	 */
+	PathValue jsonText(InvokerPath path, ReceivedResponse response) {
+		return inTheLimits(() -> {
+			PathValue result = valueIn(response, path);
+			return result instanceof PathValue.Found(Object value)
+					? new PathValue.JsonText(measured(() -> RunJson.textOf(value, guard))) : result;
+		});
+	}
+
+	/**
+	 * @param json a JSON text of {@link #jsonText}
+	 * @return the value of the text, or the limit that its read went above
+	 */
+	PathValue value(PathValue.JsonText json) {
+		return inTheLimits(() -> new PathValue.Found(
+				measured(() -> RunJson.valueOf(new ResponseDocuments.GuardedReader(json.text(), guard)))));
+	}
+
+	private PathValue inTheLimits(Supplier<PathValue> evaluation) {
 		try {
-			return switch (measured(() -> documents.of(path.source()))) {
-				case Document.Json(Object root) -> measured(() -> valueIn(root, path));
-				case Document.Text(String text) when path.jsonPath().equals(ROOT) -> new PathValue.Found(text);
-				case Document.Text _ -> new PathValue.NotReadable();
-				case Document.AboveLimit(ExceededLimit limit) -> new PathValue.AboveLimit(limit);
-			};
+			return evaluation.get();
 		}
 		catch (PathTimeLimitException timeEnded) {
 			return new PathValue.AboveLimit(ExceededLimit.TIME);
@@ -103,15 +101,27 @@ final class PathValueReader {
 		}
 	}
 
-	private PathValue valueIn(Object root, InvokerPath path) {
+	private PathValue valueIn(ReceivedResponse response, InvokerPath path) {
+		ResponseDocuments documents = new ResponseDocuments(response, maxResponseBytes, RunJson.BODIES, JsonObject::new,
+				JsonArray::new, guard);
+		return switch (measured(() -> documents.of(path.source()))) {
+			case Document.Json(Object root) -> measured(() -> valueIn(root, path, documents));
+			case Document.Text(String text) when path.jsonPath().equals(ROOT) -> new PathValue.Found(text);
+			case Document.Text _ -> new PathValue.NotReadable();
+			case Document.AboveLimit(ExceededLimit limit) -> new PathValue.AboveLimit(limit);
+		};
+	}
+
+	private static PathValue valueIn(Object root, InvokerPath path, ResponseDocuments documents) {
 		if (path.hasFunctionThatARunRefuses()) {
 			return new PathValue.NoResult();
 		}
 		if (path.isDefinite()) {
-			return path.findsNothingIn(root) ? new PathValue.NoPlace() : new PathValue.Found(find(path, root));
+			return path.findsNothingIn(root) ? new PathValue.NoPlace()
+					: new PathValue.Found(find(path, root, documents));
 		}
 		try {
-			return new PathValue.Found(listOf(find(path, root)));
+			return new PathValue.Found(listOf(find(path, root, documents)));
 		}
 		catch (PathTimeLimitException | PathMemoryLimitException | PathComparisonLimitException limitEnded) {
 			throw limitEnded;
@@ -122,7 +132,7 @@ final class PathValueReader {
 	}
 
 	/** @return the result of Jayway as a JSON value; {@code null} when it finds nothing and in a JSON {@code null} */
-	private Object find(InvokerPath path, Object root) {
+	private static Object find(InvokerPath path, Object root, ResponseDocuments documents) {
 		if (root == null) {
 			return null;
 		}

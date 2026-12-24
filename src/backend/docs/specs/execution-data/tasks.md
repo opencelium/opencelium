@@ -16,14 +16,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Criteria:** EXD-01, EXD-06 (nodes outside a LOOP), EXD-07 (the limits of 1 evaluation). **Status:** done
 
 ## Task 2a: feat(execution): keep only the values that later nodes read
-- **Criteria:** EXD-01 (the kept values), EXD-07 (an error that no node reads)
-- **Read:** plan: Interfaces and contracts (the start, the writes), decision 2; architecture: 3.3, decision 69
-- **Function:** When a node ends, the execution data keeps only the values of its response that later nodes read. It deletes a value when no node can read it again. A skipped node has no reads.
-- **Tests:** ExecutionDataKeptValuesTest, ExecutionDataLastReaderTest, ExecutionDataLimitsTest, ExecutionDataExampleTest (unit, `execution.data`)
-- **Hand test:** 1. Run the example test; expect the answers of task 2. 2. Read the printed list of the kept values; expect only the values with a later reader. 3. Remove 1 reference of a later node; expect that its value is not in the list. 4. End the last reader; expect an empty list. 5. Give a path above a limit without a read; expect no error.
-- **Size:** approximately 280 lines
-- **Depends on:** task 2
-- **Status:** open
+- **Criteria:** EXD-01 (the kept values), EXD-07 (an error that no node reads). **Status:** done
 
 ## Task 3: feat(execution): give the values of the rounds of a loop
 - **Criteria:** EXD-04, EXD-05, EXD-06 (`no-round`)
