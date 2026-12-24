@@ -24,6 +24,7 @@ import io.opencelium.execution.ocel.Expression.TextValue;
 import io.opencelium.execution.ocel.PartValue.Missing;
 import io.opencelium.execution.ocel.PartValue.Present;
 import io.opencelium.execution.ocel.ReadingPlace.Field;
+import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
 import io.opencelium.execution.ocel.ReadingPlace.ListElement;
 import io.opencelium.execution.ocel.ReadingPlace.OperatorSide;
 import io.opencelium.execution.ocel.ReadingPlace.Side;
@@ -103,8 +104,8 @@ final class TreeCalculation {
 			case Comparison comparison -> plain(isTrue(comparison));
 			case Matches(int start, Expression value, PreparedPattern pattern) ->
 				plain(agreesWith(pattern, value, new OperatorSide(Operator.MATCHES.text(), Side.ONLY, start)));
-			case FunctionCall _ ->
-				throw new IllegalStateException("The preparation of an expression refuses each function.");
+			case FunctionCall(int start, ExpressionFunction function, List<Expression> arguments) ->
+				plain(resultOf(function, start, arguments));
 		};
 	}
 
@@ -204,6 +205,14 @@ final class TreeCalculation {
 
 	private BigDecimal numberOf(Expression part, OperatorSide side) {
 		return NumberReader.numberOf(valueOf(part, side), side, meter);
+	}
+
+	/** Each function with a rule has 1 argument. The value of the function has no secret mark, because it accepts none. */
+	private Object resultOf(ExpressionFunction function, int start, List<Expression> arguments) {
+		FunctionRule rule = function.rule()
+			.orElseThrow(() -> new IllegalStateException("The preparation refuses a function without a rule."));
+		FunctionArgument place = new FunctionArgument(function.text(), start);
+		return rule.resultOf(valueOf(arguments.getFirst(), place), place, meter);
 	}
 
 	/** Reads the left side. The search itself reads the right side, because an error of the left value comes first. */

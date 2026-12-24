@@ -56,7 +56,7 @@ final class MemoryEstimate {
 	 */
 	static long of(Object value) {
 		return switch (value) {
-			case String text -> TEXT + CHARACTER * text.length();
+			case String text -> ofText(text.length());
 			case BigDecimal decimal -> DECIMAL + ofDigits(decimal.unscaledValue());
 			case BigInteger integer -> SMALL_NUMBER + ofDigits(integer);
 			case Number _ -> SMALL_NUMBER;
@@ -69,9 +69,29 @@ final class MemoryEstimate {
 		};
 	}
 
+	/** @return the bytes of a text with this number of characters */
+	static long ofText(int characters) {
+		return TEXT + ofCharacters(characters);
+	}
+
+	/** @return the bytes that this number of characters adds to a text */
+	static long ofCharacters(int characters) {
+		return CHARACTER * characters;
+	}
+
 	/** @return the bytes of a list with this number of elements, without the elements */
 	static long ofList(int elements) {
 		return elements == 0 ? LIST : LIST + SPACE_OF_A_FILLED_LIST + ELEMENT * elements;
+	}
+
+	/** @return the bytes that the next element adds to a list with this number of elements, without the element */
+	static long ofNextElement(int elements) {
+		return ofList(elements + 1) - ofList(elements);
+	}
+
+	/** @return the bytes that a field adds to an object, with its name and without its value */
+	static long ofField(String name) {
+		return FIELD + ofText(name.length());
 	}
 
 	/** @return the bytes for the digits of a number; 0 when they fit in 64 bits, because the number itself has them */

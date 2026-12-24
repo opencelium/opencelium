@@ -6,22 +6,26 @@ import java.util.Map;
 /** The types of a JSON value of a run. The message of an error names the type and never the value. */
 enum ValueType {
 
-	TEXT("a text"),
+	TEXT("text", "a text"),
 
-	NUMBER("a number"),
+	NUMBER("number", "a number"),
 
-	BOOLEAN("a boolean"),
+	BOOLEAN("boolean", "a boolean"),
 
-	LIST("a list"),
+	LIST("list", "a list"),
 
-	OBJECT("an object"),
+	OBJECT("object", "an object"),
 
-	NULL("`null`");
+	NULL("null", "`null`");
+
+	/** The name of the type in an expression, which the function {@code type} gives. */
+	private final String text;
 
 	/** The type in a sentence. */
 	private final String description;
 
-	ValueType(String description) {
+	ValueType(String text, String description) {
+		this.text = text;
 		this.description = description;
 	}
 
@@ -38,6 +42,12 @@ enum ValueType {
 		};
 	}
 
+	/** @return the name of the type in an expression */
+	String text() {
+		return text;
+	}
+
+	/** @return the type in the sentence of an error */
 	String description() {
 		return description;
 	}

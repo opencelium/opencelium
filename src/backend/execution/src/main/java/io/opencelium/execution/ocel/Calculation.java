@@ -6,11 +6,13 @@ import java.util.function.LongSupplier;
 
 import io.opencelium.execution.ocel.CalculationResult.Calculated;
 import io.opencelium.execution.ocel.PartValue.Present;
+import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
 
 /**
  * Calculates the value of an expression with the values of 1 node, in the limits of its run. It goes from left to right,
  * stops at the first error, and asks for a value only when it must have that value. It has 1 operation for each kind of a
- * field, so each caller gets only a value that its field permits.
+ * field, so each caller gets only a value that its field permits. One more operation gives the text of a value, for a node
+ * that writes the value into a text.
  * <p>
  * A calculation runs on the thread of its caller, which is the virtual thread of the node. During a long calculation, the
  * threads of the other runs get the processor again and again.
@@ -19,6 +21,9 @@ import io.opencelium.execution.ocel.PartValue.Present;
  * pass.
  */
 public final class Calculation {
+
+	/** A value that a node writes into a text gets the errors of the function, but it is in no part of an expression. */
+	private static final FunctionArgument VALUE_IN_A_TEXT = new FunctionArgument(ExpressionFunction.TEXT.text(), 0);
 
 	private final LongSupplier nanoTime;
 
@@ -93,15 +98,23 @@ public final class Calculation {
 	 *                                                    cancelled. The thread keeps its interrupt flag.
 	 */
 	public CalculationResult<String> text(ValueAnswer.Value value, CalculationLimits limits) {
-		throw new UnsupportedOperationException();
+		return resultOf(limits, meter -> {
+			meter.addValue(value.value(), VALUE_IN_A_TEXT.position());
+			return new Calculated<>(ValueText.ofEachType(value.value(), VALUE_IN_A_TEXT, meter), value.secret());
+		});
 	}
 
 	private <T> CalculationResult<T> resultOf(PreparedExpression expression, RunValues values, CalculationLimits limits,
 			Function<TreeCalculation, Calculated<T>> calculation) {
+		return resultOf(limits, meter -> calculation.apply(new TreeCalculation(expression, values, meter)));
+	}
+
+	private <T> CalculationResult<T> resultOf(CalculationLimits limits,
+			Function<CalculationMeter, Calculated<T>> calculation) {
 		CalculationMeter meter = new CalculationMeter(limits, nanoTime);
 		CalculationResult<T> result;
 		try {
-			result = calculation.apply(new TreeCalculation(expression, values, meter));
+			result = calculation.apply(meter);
 		}
 		catch (FailedCalculationException failed) {
 			result = failed.result();

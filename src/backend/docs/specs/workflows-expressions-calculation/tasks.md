@@ -30,14 +30,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Criteria:** WEC-02 (`in`, and `contains` in a list), WEC-03 (the operators with a search), WEC-06 (these operators), WEC-08 (the time of a search), WEC-09 (these operators, for example `matches`). **Status:** done
 
 ## Task 5: feat(execution): calculate the functions for types and JSON
-- **Criteria:** WEC-04 (`number`, `text`, `boolean`, `type`, `parseJson`, `toJson`), WEC-06 (these functions), WEC-08 (the levels and the digits of a JSON text), WEC-09 (these functions, the text of a value)
-- **Read:** plan: Modules and packages, Interfaces and contracts (the text of a value, the meter, a value with the secret mark, the JSON value and the JSON text), Risks, decision 4; architecture: 3.3, decisions 64, 69, 71; execution-engine-arch: section 6; the workflows-expressions spec (the functions)
-- **Function:** These 6 functions give their result. The operation for the text of a value is complete, with the secret mark, for the feature workflows-request. The kept values of a run and the functions use the same JSON reader and the same JSON writer.
-- **Tests:** CalculationTypeFunctionTest, CalculationJsonFunctionTest, ValueTextTest, CalculationErrorTest, CalculationLimitsTest, CalculationSecretTest, CalculationExampleTest (unit, `execution.ocel`); RunJsonTest, PathValueTest (unit, `execution.path`)
-- **Hand test:** 1. Run the example test with `text([1.50, 'a'])` and `toJson(1e3)`; expect the texts `[1.50,"a"]` and `1000`. 2. Calculate `type(null)` and `boolean('0')`; expect the text `null` and the value `false`. 3. Calculate `number('abc')` and `parseJson('{')`; expect `incorrect-value` for the 2 expressions. 4. Calculate `toJson(parseJson('{"a":1,"a":2}'))`; expect the text `{"a":2}`. 5. Calculate `number({#global.token})` with the secret `5` and with the secret `x`; expect the same `secret-not-permitted`.
-- **Size:** approximately 350 lines
-- **Depends on:** task 4
-- **Status:** in work
+- **Criteria:** WEC-04 (`number`, `text`, `boolean`, `type`, `parseJson`, `toJson`), WEC-06 (these functions), WEC-08 (the levels and the digits of a JSON text), WEC-09 (these functions, the text of a value). **Status:** done
 
 ## Task 6: feat(execution): calculate the functions for texts and lists
 - **Criteria:** WEC-04 (each other function, a text `{token}` in a value), WEC-06 (these functions), WEC-08 (the memory of a result, the digits of a sum), WEC-09 (`concat` and `base64`)

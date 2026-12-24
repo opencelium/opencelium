@@ -5,7 +5,6 @@ import java.math.BigInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import io.opencelium.execution.ocel.ReadingPlace.OperatorSide;
 import io.opencelium.execution.ocel.TextNumber.ExponentTooLarge;
 import io.opencelium.execution.ocel.TextNumber.Found;
 import io.opencelium.execution.ocel.TextNumber.NoNumber;
@@ -34,24 +33,24 @@ final class NumberReader {
 	}
 
 	/**
-	 * Reads a value for an operator that compares 2 numbers.
+	 * Reads a value for an operator or a function that reads a number.
 	 *
 	 * @param value the JSON value, as {@link ValueAnswer.Value} describes it
-	 * @param side  the side of the operator with the value
+	 * @param place the place that reads the value
 	 * @param meter counts the characters that the read of a text reads
 	 * @throws FailedCalculationException when the value is no number and no text with a number, or when its text has too
 	 *                                    many digits
 	 */
-	static BigDecimal numberOf(Object value, OperatorSide side, CalculationMeter meter) {
+	static BigDecimal numberOf(Object value, ReadingPlace place, CalculationMeter meter) {
 		return switch (value) {
 			case Number number -> exactOf(number);
-			case String text -> switch (read(text, side, meter)) {
+			case String text -> switch (read(text, place, meter)) {
 				case Found(BigDecimal number) -> number;
-				case NoNumber _ -> throw FailedCalculationException.textWithoutNumber(side);
-				case ExponentTooLarge _ -> throw FailedCalculationException.exponentTooLarge(side);
-				case TooManyDigits _ -> throw FailedCalculationException.tooManyDigits(side);
+				case NoNumber _ -> throw FailedCalculationException.textWithoutNumber(place);
+				case ExponentTooLarge _ -> throw FailedCalculationException.exponentTooLarge(place);
+				case TooManyDigits _ -> throw FailedCalculationException.tooManyDigits(place);
 			};
-			case null, default -> throw FailedCalculationException.noNumber(side, ValueType.of(value));
+			case null, default -> throw FailedCalculationException.noNumber(place, ValueType.of(value));
 		};
 	}
 

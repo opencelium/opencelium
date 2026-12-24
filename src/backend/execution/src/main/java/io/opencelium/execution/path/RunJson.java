@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.function.LongConsumer;
 import java.util.function.UnaryOperator;
 
 import com.fasterxml.jackson.core.JsonFactory;
@@ -24,6 +23,9 @@ import com.fasterxml.jackson.core.exc.StreamConstraintsException;
  * The JSON library with the settings of a run. {@link #BODIES} reads the body of a response. {@link #textOf} writes a
  * JSON value as its compact JSON text, and {@link #valueOf} reads that text again: a run keeps a value in this form. The
  * value keeps its JSON type and each digit, and each value that a body can have has such a text.
+ * <p>
+ * {@link #read} and {@link #write} do the same for a caller with its own limits, for example for a calculation. The text
+ * that {@link #read} gets has the rules of a body.
  * <p>
  * No exception of the library is kept, because its message can hold a part of a value.
  */
@@ -72,6 +74,9 @@ public final class RunJson {
 		.streamWriteConstraints(StreamWriteConstraints.builder().maxNestingDepth(MAX_VALUE_DEPTH).build())
 		.build();
 
+	/** The most characters of 1 text. A longer Java text is not always possible: 1 character can need 2 bytes. */
+	public static final int MAX_CHARACTERS = 1_000_000_000;
+
 	private static final char EXPONENT = 'E';
 
 	private RunJson() {
@@ -99,7 +104,7 @@ public final class RunJson {
 	 */
 	public static Optional<String> textOf(Object value, UnaryOperator<String> texts) {
 		StringWriter text = new StringWriter();
-		return isWritten(value, texts, text) ? Optional.of(text.toString()) : Optional.empty();
+		return isWritten(value, text, texts, RunJson::keptTextOf) ? Optional.of(text.toString()) : Optional.empty();
 	}
 
 	/**
@@ -125,7 +130,8 @@ public final class RunJson {
 	 */
 	static Optional<String> textOf(Object value, long maxCharacters, EvaluationGuard guard) {
 		GuardedText text = new GuardedText(maxCharacters, guard);
-		return isWritten(value, UnaryOperator.identity(), text) ? Optional.of(text.complete()) : Optional.empty();
+		return isWritten(value, text, UnaryOperator.identity(), RunJson::keptTextOf) ? Optional.of(text.complete())
+				: Optional.empty();
 	}
 
 	/**
@@ -138,13 +144,19 @@ public final class RunJson {
 	 * @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete
 	 */
 	public static boolean write(Object value, Writer text, Function<Number, String> numbers) {
-		throw new UnsupportedOperationException();
+		return isWritten(value, text, UnaryOperator.identity(), numbers);
 	}
 
-	/** @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete */
-	private static boolean isWritten(Object value, UnaryOperator<String> texts, Writer text) {
+	/**
+	 * @param text    gets the JSON text in its parts
+	 * @param texts   gives the text that goes into the JSON text for each text of the value
+	 * @param numbers gives the text of each number
+	 * @return {@code false} when the value has more than {@value #MAX_VALUE_DEPTH} levels; the text is then incomplete
+	 */
+	private static boolean isWritten(Object value, Writer text, UnaryOperator<String> texts,
+			Function<Number, String> numbers) {
 		try (JsonGenerator generator = VALUES.createGenerator(text)) {
-			write(value, texts, generator);
+			write(value, generator, texts, numbers);
 		}
 		catch (StreamConstraintsException tooDeep) {
 			// The writer has no other limit than the one of the levels.
@@ -154,6 +166,24 @@ public final class RunJson {
 			throw new IllegalStateException("The JSON text of a value was not written.");
 		}
 		return true;
+	}
+
+	/**
+	 * Reads a JSON text by the rules of a body, for a caller that has its own limits: the levels and the digits of a body
+	 * have a limit, and the last member with a name counts.
+	 *
+	 * @param text  gives the text in its parts, each with some thousand characters or less. So the caller can check its
+	 *              time before each part. An exception of the caller ends the read, and it passes.
+	 * @param check checks the memory of the value
+	 * @return the value, or why the text gives none
+	 */
+	public static JsonReadResult read(Reader text, JsonReadCheck check) {
+		try (JsonParser parser = BODIES.createParser(text)) {
+			return ResponseDocuments.read(parser, JsonObject::new, JsonArray::new, check);
+		}
+		catch (IOException | NumberFormatException unreadable) {
+			return new JsonReadResult.NoJson();
+		}
 	}
 
 	/**
@@ -177,12 +207,12 @@ public final class RunJson {
 	 * @throws PathMemoryLimitException when the memory limit ends before the end of the text
 	 */
 	static Object valueOf(String text, EvaluationGuard guard) {
-		return valueOf(new ResponseDocuments.GuardedReader(text, guard), guard::checkBefore);
+		return valueOf(new ResponseDocuments.GuardedReader(text, guard), ResponseDocuments.checkOf(guard));
 	}
 
-	private static Object valueOf(Reader text, LongConsumer checkBefore) {
+	private static Object valueOf(Reader text, JsonReadCheck check) {
 		try (JsonParser parser = VALUES.createParser(text)) {
-			return ResponseDocuments.valueAt(parser.nextToken(), parser, JsonObject::new, JsonArray::new, checkBefore);
+			return ResponseDocuments.valueAt(parser.nextToken(), parser, JsonObject::new, JsonArray::new, check);
 		}
 		catch (IOException | NumberFormatException failure) {
 			throw new IllegalStateException("The JSON text of a value was not read.");
@@ -190,40 +220,41 @@ public final class RunJson {
 	}
 
 	/** The method calls itself for each level, and the writer stops it at the limit of the levels. */
-	private static void write(Object value, UnaryOperator<String> texts, JsonGenerator text) throws IOException {
+	private static void write(Object value, JsonGenerator text, UnaryOperator<String> texts,
+			Function<Number, String> numbers) throws IOException {
 		switch (value) {
 			case null -> text.writeNull();
 			case Map<?, ?> object -> {
 				text.writeStartObject();
 				for (Map.Entry<?, ?> member : object.entrySet()) {
 					text.writeFieldName((String) member.getKey());
-					write(member.getValue(), texts, text);
+					write(member.getValue(), text, texts, numbers);
 				}
 				text.writeEndObject();
 			}
 			case List<?> array -> {
 				text.writeStartArray();
 				for (Object element : array) {
-					write(element, texts, text);
+					write(element, text, texts, numbers);
 				}
 				text.writeEndArray();
 			}
 			case String string -> text.writeString(texts.apply(string));
 			case Boolean truth -> text.writeBoolean(truth);
-			case BigDecimal number -> text.writeNumber(textOf(number));
-			case Number number -> text.writeNumber(number.toString());
+			case Number number -> text.writeNumber(numbers.apply(number));
 			default -> throw new IllegalStateException("The path gave a value that is no JSON value.");
 		}
 	}
 
 	/**
-	 * The text form of Java puts a point after the first digit of a number with an exponent. The exponent is then larger
-	 * than the one in the body, and can be too large for each reader. Here, the exponent stays the one of the last digit.
+	 * Gives the text of a number in a kept value. The text form of Java puts a point after the first digit of a number with
+	 * an exponent. The exponent is then larger than the one in the body, and can be too large for each reader. Here, the
+	 * exponent stays the one of the last digit.
 	 */
-	private static String textOf(BigDecimal number) {
+	private static String keptTextOf(Number number) {
 		String text = number.toString();
-		return text.indexOf(EXPONENT) < 0 ? text
-				: number.unscaledValue().toString() + EXPONENT + -(long) number.scale();
+		return number instanceof BigDecimal decimal && text.indexOf(EXPONENT) >= 0
+				? decimal.unscaledValue().toString() + EXPONENT + -(long) decimal.scale() : text;
 	}
 
 	/**
@@ -231,9 +262,6 @@ public final class RunJson {
 	 * part that it gets. A part has some thousand characters.
 	 */
 	private static final class GuardedText extends Writer {
-
-		/** A Java text with more characters is not always possible: 1 character can need 2 bytes. */
-		private static final int MAX_CHARACTERS = 1_000_000_000;
 
 		private final GuardedBuilder text;
 
