@@ -127,7 +127,7 @@ An incorrect part breaks a rule of its term.
   3. A page with an error status or an error condition stops paging. The operation gives that error and no page array.
   4. The result is 1 response: the body of the first page, with the array elements of all pages at the `items` path. It has the status and the headers of the last page.
   5. When the test operation has `pagination`, the connector test sends only the first request. Its response decides the result of the connector test.
-- The number of pages that a workflow node gets. The workflows spec decides it.
+- The number of pages that a workflow node gets. The workflows-request spec decides it.
 - A size limit for the result of paging.
 - A header value that the engine calculates for each request, for example the current time.
 - The conversion of an old invoker file.
