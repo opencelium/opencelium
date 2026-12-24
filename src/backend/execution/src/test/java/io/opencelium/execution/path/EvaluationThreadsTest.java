@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -39,8 +41,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <ul>
  * <li>A wait in the queue counts against the time limit: when the time limit ends first, the caller gets
  * {@link PathTimeLimitException}. A path that runs past the time limit ends too, and its thread is free again.</li>
- * <li>A caller that is interrupted while it waits gets {@link PathTimeLimitException}, and its interrupt flag stays
- * set.</li>
+ * <li>A caller that is interrupted while it waits, or after its evaluation has ended, gets
+ * {@link PathTimeLimitException}, and its interrupt flag stays set. For the value of a run, an interrupt after the
+ * evaluation gives a {@link CancellationException}.</li>
  * <li>A caller whose task waits when the threads close, and a caller after the close, get
  * {@link PathTimeLimitException}.</li>
  * <li>A task that fails gives an {@link IllegalStateException} without the text of the failure and without a
@@ -90,6 +93,37 @@ class EvaluationThreadsTest {
 		long deadline = System.nanoTime() + BOUNDED_WAIT.toNanos();
 
 		Thread.currentThread().interrupt();
+		try {
+			assertThrows(PathTimeLimitException.class,
+					() -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), deadline));
+			assertTrue(Thread.currentThread().isInterrupted());
+		}
+		finally {
+			Thread.interrupted();
+		}
+	}
+
+	/** The evaluation has ended when the interrupt comes, so the caller has nothing to wait for. */
+	@Test
+	void valueThrowsCancellationExceptionAndKeepsTheInterruptFlagWhenTheInterruptComesAfterTheEvaluation() {
+		threads = new EvaluationThreads(executorThatInterruptsItsCallerAfterTheTask(), () -> 0L);
+
+		try {
+			assertThrows(CancellationException.class, () -> threads.value(InvokerPath.parse("body.$.error"),
+					lockedResponse(), new PathLimits(20, 5, 1000)));
+			assertTrue(Thread.currentThread().isInterrupted());
+		}
+		finally {
+			Thread.interrupted();
+		}
+	}
+
+	/** The evaluation has ended when the interrupt comes, so the caller has nothing to wait for. */
+	@Test
+	void errorConditionAppliesThrowsPathTimeLimitExceptionAndKeepsTheInterruptFlagWhenTheInterruptComesAfterTheEvaluation() {
+		threads = new EvaluationThreads(executorThatInterruptsItsCallerAfterTheTask(), () -> 0L);
+		long deadline = System.nanoTime() + BOUNDED_WAIT.toNanos();
+
 		try {
 			assertThrows(PathTimeLimitException.class,
 					() -> threads.errorConditionApplies(responses(ERROR_EXISTS), lockedResponse(), deadline));
@@ -239,6 +273,19 @@ class EvaluationThreadsTest {
 		ExecutorService busy = singleThread();
 		busy.execute(this::waitForTheRelease);
 		return busy;
+	}
+
+	/** 1 platform thread. The caller of {@code execute} waits for the end of its task and is interrupted then. */
+	private static ExecutorService executorThatInterruptsItsCallerAfterTheTask() {
+		return new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, new LinkedBlockingQueue<>()) {
+
+			@Override
+			public void execute(Runnable evaluation) {
+				CompletableFuture.runAsync(evaluation, super::execute).join();
+				Thread.currentThread().interrupt();
+			}
+
+		};
 	}
 
 	private void waitForTheRelease() {
