@@ -21,7 +21,10 @@ public enum CalculationError {
 	/** A reference reads a part of a request that got the value of a secret global variable. */
 	SECRET_IN_REQUEST,
 
-	/** The evaluation of the path of a reference goes above a limit, or a number in a text has too many digits. */
+	/**
+	 * The calculation goes above the limit of its memory or of its time, the evaluation of the path of a reference goes
+	 * above a limit, or a number in a text has too many digits.
+	 */
 	ABOVE_LIMIT
 
 }

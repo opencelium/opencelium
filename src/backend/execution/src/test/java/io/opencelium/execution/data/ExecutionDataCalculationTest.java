@@ -28,6 +28,7 @@ import io.opencelium.execution.testsupport.fixture.RunFixture;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertCalculated;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertFailed;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMissing;
+import static io.opencelium.execution.testsupport.fixture.CalculationFixture.DEFAULT_LIMITS;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.prepared;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.json;
@@ -113,7 +114,8 @@ class ExecutionDataCalculationTest {
 		PreparedExpression condition = prepared("{#loop_1.item.$.active} orElse false");
 		RunFixture run = aRun(Map.of("loop_1", items, "updateUser_1", condition));
 
-		CalculationResult<List<?>> elements = calculation.items(items, run.data().viewOf("loop_1", List.of()));
+		CalculationResult<List<?>> elements = calculation.items(items, run.data().viewOf("loop_1", List.of()),
+				DEFAULT_LIMITS);
 
 		assertCalculated("[" + USER.replace(" ", "") + ",null,null]", elements);
 		run.loopStarts("loop_1", List.of(), "[{\"active\": true}, null, {\"active\": false}]");
@@ -129,18 +131,18 @@ class ExecutionDataCalculationTest {
 		PreparedExpression other = prepared("{#getUser_1.rs.body.$.email} orElse 'none'");
 
 		assertThrowsExactly(IllegalStateException.class,
-				() -> calculation.value(other, run.data().viewOf(READER, List.of())));
+				() -> calculation.value(other, run.data().viewOf(READER, List.of()), DEFAULT_LIMITS));
 	}
 
 	/** @return the result of the expression in the last node */
 	private CalculationResult<Object> valueInARun(String text) {
 		PreparedExpression expression = prepared(text);
 		RunFixture run = aRun(Map.of(READER, expression));
-		return calculation.value(expression, run.data().viewOf(READER, List.of()));
+		return calculation.value(expression, run.data().viewOf(READER, List.of()), DEFAULT_LIMITS);
 	}
 
 	private CalculationResult<Boolean> conditionInRound(int round, PreparedExpression condition, RunFixture run) {
-		return calculation.condition(condition, run.data().viewOf("updateUser_1", List.of(round)));
+		return calculation.condition(condition, run.data().viewOf("updateUser_1", List.of(round)), DEFAULT_LIMITS);
 	}
 
 	/** The nodes before {@code loop_1} have ended. */

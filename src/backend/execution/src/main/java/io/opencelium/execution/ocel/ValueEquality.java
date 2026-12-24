@@ -25,19 +25,24 @@ final class ValueEquality {
 
 	private final ReadingPlace right;
 
+	private final CalculationMeter meter;
+
 	/**
 	 * @param left  the place that reads the left value, for an error of a text in this value
 	 * @param right the place that reads the right value
+	 * @param meter counts each element, each field and each character of a number that the comparison reads
 	 */
-	ValueEquality(ReadingPlace left, ReadingPlace right) {
+	ValueEquality(ReadingPlace left, ReadingPlace right, CalculationMeter meter) {
 		this.left = left;
 		this.right = right;
+		this.meter = meter;
 	}
 
 	/**
 	 * Compares 2 values as {@link ValueAnswer.Value} describes them. It stops at the first difference.
 	 *
-	 * @throws FailedCalculationException when it compares a number with a text that is a number with too many digits
+	 * @throws FailedCalculationException when it compares a number with a text that is a number with too many digits, or
+	 *                                    when the time of the calculation ends
 	 */
 	boolean areEqual(Object leftValue, Object rightValue) {
 		if (leftValue instanceof List<?> list) {
@@ -66,6 +71,7 @@ final class ValueEquality {
 		}
 		Iterator<?> others = other.iterator();
 		for (Object element : list) {
+			meter.step(left.position());
 			if (!areEqual(element, others.next())) {
 				return false;
 			}
@@ -79,6 +85,7 @@ final class ValueEquality {
 			return false;
 		}
 		for (Map.Entry<?, ?> field : object.entrySet()) {
+			meter.step(left.position());
 			if (!other.containsKey(field.getKey()) || !areEqual(field.getValue(), other.get(field.getKey()))) {
 				return false;
 			}
@@ -86,8 +93,8 @@ final class ValueEquality {
 		return true;
 	}
 
-	private static boolean isFormOf(Number number, String text, ReadingPlace placeOfTheText) {
-		return switch (NumberReader.read(text)) {
+	private boolean isFormOf(Number number, String text, ReadingPlace placeOfTheText) {
+		return switch (NumberReader.read(text, placeOfTheText, meter)) {
 			case Found(BigDecimal found) -> areEqualNumbers(found, number);
 			case NoNumber _, ExponentTooLarge _ -> false;
 			case TooManyDigits _ -> throw FailedCalculationException.tooManyDigits(placeOfTheText);

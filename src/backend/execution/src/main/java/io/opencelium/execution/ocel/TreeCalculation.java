@@ -33,7 +33,9 @@ import io.opencelium.execution.reference.WorkflowReference;
 /**
  * 1 calculation: it walks through the tree of a prepared expression with the values of 1 node. It reads the parts from
  * left to right, and it asks the run for a value only when the result needs that value. A
- * {@link FailedCalculationException} ends the walk at the first error.
+ * {@link FailedCalculationException} ends the walk at the first error. The {@link CalculationMeter} gives this exception
+ * above a limit: it gets each value directly after the answer of the run, so the calculation asks for no other value when
+ * the memory is full.
  * <p>
  * A part that reads a value examines the secret mark before the type and the content. So the error is the same for each
  * content of a secret.
@@ -55,9 +57,12 @@ final class TreeCalculation {
 
 	private final RunValues values;
 
-	TreeCalculation(PreparedExpression expression, RunValues values) {
+	private final CalculationMeter meter;
+
+	TreeCalculation(PreparedExpression expression, RunValues values, CalculationMeter meter) {
 		this.expression = expression;
 		this.values = values;
+		this.meter = meter;
 	}
 
 	/** @return the value of the expression as the condition of an IF */
@@ -105,8 +110,11 @@ final class TreeCalculation {
 	/** @param start the start of a reference or of a placeholder */
 	private PartValue answerAt(int start) {
 		ValueQuestion question = expression.questionAt(start);
-		return switch (values.answer(question)) {
-			case ValueAnswer.Value(Object value, boolean secret) -> new Present(value, secret);
+		return switch (meter.withoutTime(() -> values.answer(question))) {
+			case ValueAnswer.Value(Object value, boolean secret) -> {
+				meter.addValue(value, start);
+				yield new Present(value, secret);
+			}
 			case ValueAnswer.Missing(MissingReason reason) ->
 				acceptsAMissingValue(question) ? plain(null) : new Missing(reason, start);
 			case ValueAnswer.SecretInRequest _ -> throw FailedCalculationException.secretInRequest(start);
@@ -125,6 +133,7 @@ final class TreeCalculation {
 	/** @return the elements in a list that does not change and can hold {@code null} */
 	private List<Object> listOf(int start, List<Expression> elements) {
 		ReadingPlace place = new ListElement(start);
+		meter.addBytes(MemoryEstimate.ofList(elements.size()), start);
 		List<Object> list = new ArrayList<>(elements.size());
 		for (Expression element : elements) {
 			list.add(valueOf(element, place));
@@ -174,7 +183,7 @@ final class TreeCalculation {
 		OperatorSide right = sideOf(comparison, Side.RIGHT);
 		Object leftValue = valueOf(comparison.left(), left);
 		Object rightValue = valueOf(comparison.right(), right);
-		return new ValueEquality(left, right).areEqual(leftValue, rightValue);
+		return new ValueEquality(left, right, meter).areEqual(leftValue, rightValue);
 	}
 
 	/**
@@ -189,7 +198,7 @@ final class TreeCalculation {
 	}
 
 	private BigDecimal numberOf(Expression part, OperatorSide side) {
-		return NumberReader.numberOf(valueOf(part, side), side);
+		return NumberReader.numberOf(valueOf(part, side), side, meter);
 	}
 
 	private static OperatorSide sideOf(Comparison comparison, Side side) {

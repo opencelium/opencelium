@@ -68,7 +68,7 @@ The calculation lets the exception for an error of the engine pass (decision 69)
 **The meter** is internal. It has 3 duties:
 
 - It counts the memory before the calculation makes the next part of a value. Thus `replace` or `join` stops before the memory is full.
-- It looks at the clock at a fixed number of steps. Its clock stops during each question to the contract. After each millisecond of work, it parks its thread for 1 nanosecond. A yield does not let the other runs continue (engine document, section 13).
+- It looks at the clock at a fixed number of steps. Its clock stops during each question to the contract and during each pause. After each millisecond of work, it parks its thread for 1 nanosecond and then yields (engine document, section 13).
 - It ends the calculation, and its wait for memory, at an interrupt of the thread, as the contract does. The stop procedure needs this (decision 72): the wait has no time limit.
 
 **A value with the secret mark.** The calculation examines the mark before the type and the content. So the error `secret-not-permitted` is the same for each content.

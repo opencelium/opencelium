@@ -130,6 +130,18 @@ final class FailedCalculationException extends RuntimeException {
 				"The reference goes above the limit for " + name + ".");
 	}
 
+	/** @param position the start of the part whose value goes above the limit together with the values before it */
+	static FailedCalculationException aboveMemory(int position) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, position,
+				"The values of the calculation go above the limit for the memory of a calculation.");
+	}
+
+	/** @param position the start of the part that works at the end of the time */
+	static FailedCalculationException aboveTime(int position) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, position,
+				"The calculation goes above the limit for the time of a calculation.");
+	}
+
 	<T> CalculationResult.Failed<T> result() {
 		return new CalculationResult.Failed<>(error, position, Optional.ofNullable(reason), getMessage());
 	}

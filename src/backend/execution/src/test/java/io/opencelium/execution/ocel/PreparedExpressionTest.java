@@ -18,6 +18,7 @@ import io.opencelium.execution.testsupport.fixture.RunFixture;
 
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertCalculated;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMissing;
+import static io.opencelium.execution.testsupport.fixture.CalculationFixture.DEFAULT_LIMITS;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.prepared;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -140,12 +141,16 @@ class PreparedExpressionTest {
 		PreparedExpression expression = prepared("{#loop_1.item.$.name} orElse {#loop_1.item.$.email}");
 		Calculation calculation = new Calculation();
 
-		CalculationResult<Object> first = calculation.value(expression, round("Anna", "anna@example.com"));
-		CalculationResult<Object> second = calculation.value(expression, round(null, "ben@example.com"));
+		CalculationResult<Object> first = calculation.value(expression, round("Anna", "anna@example.com"),
+				DEFAULT_LIMITS);
+		CalculationResult<Object> second = calculation.value(expression, round(null, "ben@example.com"),
+				DEFAULT_LIMITS);
 		CalculationResult<Object> third = calculation.value(expression,
 				new FakeRunValues().withMissing("{#loop_1.item.$.name}", MissingReason.NO_PLACE)
-					.withMissing("{#loop_1.item.$.email}", MissingReason.NO_PLACE));
-		CalculationResult<Object> fourth = calculation.value(expression, round("Anna", "anna@example.com"));
+					.withMissing("{#loop_1.item.$.email}", MissingReason.NO_PLACE),
+				DEFAULT_LIMITS);
+		CalculationResult<Object> fourth = calculation.value(expression, round("Anna", "anna@example.com"),
+				DEFAULT_LIMITS);
 
 		assertCalculated("\"Anna\"", first);
 		assertCalculated("\"ben@example.com\"", second);

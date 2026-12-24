@@ -26,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Some expressions to try by hand. The test calculates each expression of {@link #CONDITIONS}, {@link #ITEMS} and
  * {@link #VALUES}. It prints the result and the questions that the calculation asked the run: a value as JSON, an error
  * with its position, its reason and its message, or the refusal of an expression without a calculation. To see another
- * result, change the expressions and run
+ * result, change the expressions or the limits and run
  * {@code ./gradlew :execution:test --tests "*CalculationExampleTest" --info}.
  * <p>
  * The run has these values:
@@ -39,6 +39,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Another reference is an error of the test: add its value to {@link #aRun()}.
  */
 class CalculationExampleTest {
+
+	private static final int MEMORY_LIMIT_MB = 500;
+
+	private static final int TIME_LIMIT_SECONDS = 5;
+
+	private static final CalculationLimits LIMITS = new CalculationLimits(MEMORY_LIMIT_MB, TIME_LIMIT_SECONDS);
+
+	private static final String LARGE_COMPARISON = "{#large_1.rs.body.$} == 1";
 
 	private static final List<String> CONDITIONS = List.of(
 			"false && {#getUser_1.rs.body.$.email}",
@@ -63,6 +71,7 @@ class CalculationExampleTest {
 			"null < 5",
 			"'abc' < 5",
 			"{#global.token} == 'a'",
+			LARGE_COMPARISON,
 			"lower('A')");
 
 	private static final String USER = "{\"name\": \"Anna\", \"tags\": null}";
@@ -73,9 +82,12 @@ class CalculationExampleTest {
 
 	@Test
 	void eachCalculationGivesItsResultWhenTheRunHasTheValuesOfTheExample() {
-		Map<String, String> conditions = print("condition", CONDITIONS, CalculationFixture::condition);
-		Map<String, String> items = print("items", ITEMS, CalculationFixture::items);
-		Map<String, String> values = print("value", VALUES, CalculationFixture::value);
+		Map<String, String> conditions = print("condition", CONDITIONS,
+				(expression, run) -> CalculationFixture.condition(expression, run, LIMITS));
+		Map<String, String> items = print("items", ITEMS,
+				(expression, run) -> CalculationFixture.items(expression, run, LIMITS));
+		Map<String, String> values = print("value", VALUES,
+				(expression, run) -> CalculationFixture.value(expression, run, LIMITS));
 
 		assertAll(
 				() -> assertEquals("false, questions: []", conditions.get("false && {#getUser_1.rs.body.$.email}")),
@@ -106,6 +118,18 @@ class CalculationExampleTest {
 				() -> assertStart("refused:", values.get("lower('A')")),
 				() -> assertTrue(values.get("lower('A')").contains("lower"), "the refusal does not name the function"),
 				() -> assertFalse((conditions.toString() + items + values).contains(TOKEN), "a line has the secret"));
+	}
+
+	/** The limits are those of the hand test, so a change of {@link #MEMORY_LIMIT_MB} does not change this test. */
+	@Test
+	void theLargeComparisonGivesAboveLimitOnlyWhenTheMemoryLimitIsTooSmallForTheText() {
+		Map<String, String> tooSmall = print("value with 10 MB", List.of(LARGE_COMPARISON),
+				(expression, run) -> CalculationFixture.value(expression, run, new CalculationLimits(10, 5)));
+		Map<String, String> sufficient = print("value with 500 MB", List.of(LARGE_COMPARISON),
+				(expression, run) -> CalculationFixture.value(expression, run, new CalculationLimits(500, 5)));
+
+		assertStart("above-limit, position 0:", tooSmall.get(LARGE_COMPARISON));
+		assertEquals("false, questions: [{#large_1.rs.body.$}]", sufficient.get(LARGE_COMPARISON));
 	}
 
 	/** @return the printed text of each expression; each expression gets a run of its own */
