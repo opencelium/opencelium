@@ -42,10 +42,7 @@ final class BodyTexts {
 		return text.toString();
 	}
 
-	/**
-	 * The method calls itself for each level. The function {@code append()} can put a body into itself, and then only the
-	 * check ends the text.
-	 */
+	/** The method calls itself for each level, and the parser limits the levels of a body. */
 	private void write(Object value, StringBuilder text) {
 		guard.check();
 		switch (value) {

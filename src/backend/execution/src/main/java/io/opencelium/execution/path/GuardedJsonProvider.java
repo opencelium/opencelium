@@ -149,11 +149,18 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 	}
 
 	/**
-	 * Jayway puts the result of a function into a list for each place, and it can make a long text at each of them. The
-	 * text can be much longer than the body, because {@code append()} can put 1 value into an array many times.
+	 * Jayway puts the result of a function into a list for each place, and it can make a long text at each of them.
+	 * <p>
+	 * Only the function {@code append()} writes into an array of the body. All paths of a response read the same body, so
+	 * the write would change the values of the next paths, and a few such paths could use all the memory of the JVM.
+	 *
+	 * @throws UnsupportedOperationException when a function writes into the body; the path then gives no result
 	 */
 	@Override
 	public void setArrayIndex(Object array, int index, Object newValue) {
+		if (!(array instanceof FoundPlaces)) {
+			throw new UnsupportedOperationException("A path cannot change the response.");
+		}
 		if (isLongText(newValue)) {
 			guard.checkNow();
 		}
