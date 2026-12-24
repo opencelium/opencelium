@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * {@code ==} compares 2 values, and {@code !=} gives the opposite. The sides can change their places without another
- * result.
+ * result. Only an error of a text with too many digits can depend on the side, because the comparison stops at the first
+ * difference.
  * <p>
  * Numbers are exact. A number and a text are equal when the text is a JSON form of the number, but 2 texts are equal only
  * with the same characters. Lists are equal with equal elements in the same order, and objects with the same fields and

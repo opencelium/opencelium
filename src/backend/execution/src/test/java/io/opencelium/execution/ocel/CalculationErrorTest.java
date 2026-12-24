@@ -259,6 +259,20 @@ class CalculationErrorTest {
 				() -> assertFailed(CalculationError.INCORRECT_VALUE, 19, value("{#global.noNumber} < 5", texts)));
 	}
 
+	/** The comparison stops at the first difference, and the left object gives the order of the fields. */
+	@Test
+	void valueGivesNoErrorOfTheDigitsWhenADifferenceComesBeforeTheNumberWithTooManyDigits() {
+		FakeRunValues objects = longNumbers()
+			.withValue("{#global.idFirst}", JsonFixture.valueOf("{\"id\": 1, \"code\": \"" + "1".repeat(1001) + "\"}"))
+			.withValue("{#global.codeFirst}", JsonFixture.valueOf("{\"code\": 5, \"id\": 2}"));
+
+		assertAll(() -> assertCalculated("false", value("[1, {#global.above}] == [2, 5]", objects)),
+				() -> assertCalculated("false", value("{#global.idFirst} == {#global.codeFirst}", objects)),
+				() -> assertCalculated("true", value("{#global.idFirst} != {#global.codeFirst}", objects)),
+				() -> assertFailed(CalculationError.ABOVE_LIMIT, 20,
+						value("{#global.codeFirst} == {#global.idFirst}", objects)));
+	}
+
 	/** To read a number with this many digits needs hours, and nothing can stop it. */
 	@Test
 	void valueGivesTheErrorOfTheLimitInAShortTimeWhenATextHasMillionsOfDigits() {

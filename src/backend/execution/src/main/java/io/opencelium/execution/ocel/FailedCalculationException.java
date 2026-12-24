@@ -3,6 +3,7 @@ package io.opencelium.execution.ocel;
 import java.util.Optional;
 
 import io.opencelium.execution.ocel.ReadingPlace.Field;
+import io.opencelium.execution.ocel.ReadingPlace.OperatorSide;
 import io.opencelium.execution.path.ExceededLimit;
 
 /**
@@ -61,6 +62,45 @@ final class FailedCalculationException extends RuntimeException {
 		CalculationError error = place instanceof Field ? CalculationError.WRONG_RESULT : CalculationError.WRONG_TYPE;
 		return new FailedCalculationException(error, place.position(), place.subject() + " accepts only " + accepted
 				+ ", but its " + place.valueName() + " is " + type.description() + ".");
+	}
+
+	/**
+	 * The value is no number and no text.
+	 *
+	 * @param side the side of an operator that compares 2 numbers
+	 * @param type the type of the value
+	 */
+	static FailedCalculationException noNumber(OperatorSide side, ValueType type) {
+		return comparesNumbers(CalculationError.WRONG_TYPE, side,
+				"its " + side.valueName() + " is " + type.description());
+	}
+
+	/** @param side the side of an operator that compares 2 numbers, with a text that has no JSON form of a number */
+	static FailedCalculationException textWithoutNumber(OperatorSide side) {
+		return comparesNumbers(CalculationError.INCORRECT_VALUE, side,
+				"its " + side.valueName() + " is a text that is no number");
+	}
+
+	/** @param side the side of an operator that compares 2 numbers, with a number in a text */
+	static FailedCalculationException exponentTooLarge(OperatorSide side) {
+		return comparesNumbers(CalculationError.INCORRECT_VALUE, side,
+				"the exponent of its " + side.valueName() + " is too large or too small");
+	}
+
+	private static FailedCalculationException comparesNumbers(CalculationError error, OperatorSide side, String cause) {
+		return new FailedCalculationException(error, side.position(),
+				side.subject() + " compares 2 numbers, but " + cause + ".");
+	}
+
+	/**
+	 * The limit has a fixed text, because the language of the computer can change the form of a number.
+	 *
+	 * @param place the place that reads the number, which can also be in a list or in an object
+	 */
+	static FailedCalculationException tooManyDigits(ReadingPlace place) {
+		return new FailedCalculationException(CalculationError.ABOVE_LIMIT, place.position(),
+				place.subject() + " reads only numbers with 1,000 digits or less, but its " + place.valueName()
+						+ " has a number with more digits.");
 	}
 
 	/** @param place the place that reads a value with the secret mark and does not copy it */
