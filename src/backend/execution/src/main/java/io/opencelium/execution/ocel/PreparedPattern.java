@@ -55,6 +55,16 @@ public final class PreparedPattern {
 	}
 
 	/**
+	 * Compares a text that is not a {@link String}, for example one that counts the reads of its characters.
+	 *
+	 * @param text the text; when the read of a character throws an exception, the comparison ends with this exception
+	 * @return {@code true} when the full text agrees with the pattern
+	 */
+	boolean isFullMatch(CharSequence text) {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Looks at the text of the pattern and compares nothing with it.
 	 *
 	 * @param characters some characters in sequence

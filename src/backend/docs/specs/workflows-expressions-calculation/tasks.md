@@ -34,7 +34,7 @@ Until task 6 is done, some operators and functions have no calculation. The prep
 - **Hand test:** 1. Run the example test with `{#getUser_1.rs.body.$.tags} contains 'vip'`; expect `false`. With `!contains`, expect `true`. 2. Calculate `4711 startsWith '47'` and `'straße' like 'STRASSE'`; expect `true` and `false`. 3. Calculate `5 in ['5', 6]` and `[null] contains null`; expect `true` for the 2 expressions. 4. Calculate `'abc' matches 'a.*'` and `'abc' matches 'b'`; expect `true` and `false`. 5. Calculate `{#large_1.rs.body.$} matches '[ab]*a[ab]{200}'` with a time limit of 1 second; expect `above-limit`.
 - **Size:** approximately 380 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(execution): calculate the functions for types and JSON
 - **Criteria:** WEC-04 (`number`, `text`, `boolean`, `type`, `parseJson`, `toJson`), WEC-06 (these functions), WEC-08 (the levels and the digits of a JSON text), WEC-09 (these functions, the text of a value)
