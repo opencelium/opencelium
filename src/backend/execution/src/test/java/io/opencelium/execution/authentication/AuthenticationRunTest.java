@@ -24,10 +24,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.connector.KeptValues;
+import io.opencelium.common.invoker.Body;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Header;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Request;
@@ -990,6 +993,58 @@ class AuthenticationRunTest {
 
 		assertEquals(List.of(new Listed("login", true, null, null), new Listed(null, false, Reason.STATUS_CODE, 401),
 				new Listed("login", false, null, 200), new Listed(null, false, null, 200)), listOf(outcome));
+	}
+
+	/** Each value has 6,000,000 characters, so the values of 1 step are in the limit and those of 2 steps are not. */
+	@Test
+	void runEndsAtTheStepWithNoValueAndKeepsNoValueOfItWhenTheValuesOfTheStepsAreAboveTheLimitTogether() {
+		String part = "\"" + "x".repeat(1_000_000) + "\"";
+		answerJson(TOKEN_PATH, 200, "{\"part\": " + part + "}");
+		answerJson(LOGIN_PATH, 200, "{\"part\": " + part + "}");
+		String joined = ".body.$.concat($.part,$.part,$.part,$.part,$.part,$.part)}";
+		List<ConfigItem> config = List.of(item("url", "public"), item("clientSecret", "protected"),
+				stepItem("accessToken", "{#login" + joined),
+				new ConfigItem("sessionId", "private", null, null, 3600, "{#session" + joined));
+		FakeKeptValues kept = new FakeKeptValues(Map.of());
+
+		RunOutcome outcome = run.run(
+				getStatusWithHeaders(new Header("X-Token", null, "{accessToken}"),
+						new Header("X-Session", null, "{sessionId}")),
+				List.of(login(), session()), config, connector(), kept);
+
+		assertAll(
+				() -> assertEquals(
+						List.of(new Requested("login", null, 200), new Requested("session", Reason.NO_VALUE, 200)),
+						sentRequestsOf(outcome)),
+				() -> assertEquals(List.of("POST " + TOKEN_PATH, "POST " + LOGIN_PATH), requestsAtTheExternalSystem()),
+				() -> assertEquals(Map.of(), kept.given));
+	}
+
+	/**
+	 * The kept value and the new value have 10,485,760 characters together, or 1 more. The URL of the operation has no
+	 * placeholder, because its value would count for the limit of 1 request, which is the same number.
+	 */
+	@ParameterizedTest(name = "a new value of {0} characters")
+	@ValueSource(ints = { 5, 6 })
+	void runCountsAKeptValueForTheLimitOf10485760Characters(int length) {
+		answerJson(LOGIN_PATH, 200, "{\"session\": \"" + "s".repeat(length) + "\"}");
+		externalSystem.stubFor(post(urlPathEqualTo(STATUS_PATH)).willReturn(aResponse().withStatus(200)));
+		List<Operation> steps = List.of(login(), session());
+		Operation operation = new Operation("getStatus", null, null,
+				new Request("POST", externalSystemUrl() + STATUS_PATH, List.of(),
+						List.of(new Header("X-Session", null, "{sessionId}")),
+						new Body("application/json", "object", null,
+								List.of(new Field("token", null, "string", null, false, null, null, null, "{accessToken}")), null)),
+				null, OK);
+
+		RunOutcome outcome = run.run(operation, steps, configWithLifetime(steps, 3600), connector(),
+				new FakeKeptValues(Map.of("accessToken", "k".repeat(10_485_755))));
+
+		assertEquals(length == 5
+				? List.of(new Listed("login", true, null, null), new Listed("session", false, null, 200),
+						new Listed(null, false, null, 200))
+				: List.of(new Listed("login", true, null, null), new Listed("session", false, Reason.NO_VALUE, 200)),
+				listOf(outcome));
 	}
 
 	/** The run of the operation and the steps, with the config of {@link #configOf(List)}. */
