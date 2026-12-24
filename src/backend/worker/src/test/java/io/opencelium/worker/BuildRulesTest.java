@@ -1,5 +1,7 @@
 package io.opencelium.worker;
 
+import java.net.URL;
+import java.net.URLConnection;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -23,9 +25,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The build rules of this module: no {@code @Value}, and no key material, because only the package core.secrets of
- * core holds key material. Each rule passes on the classes of the module and fails on a sample class that breaks it;
- * the report of a failure names the rule and the class.
+ * The build rules of this module: no {@code @Value}; no key material, because only the package core.secrets of core
+ * holds key material; and no HTTP client, because only the request client of the execution module makes one. Each rule
+ * passes on the classes of the module and fails on a sample class that breaks it; the report of a failure names the rule
+ * and the class.
  */
 class BuildRulesTest {
 
@@ -58,6 +61,19 @@ class BuildRulesTest {
 		.dependOnClassesThat(KEY_MATERIAL)
 		.as("Cryptography with key material only in core.secrets");
 
+	private static final DescribedPredicate<JavaClass> HTTP_CLIENT = resideInAnyPackage("java.net.http..",
+			"org.apache.hc.client5..", "org.springframework.http.client..", "org.springframework.web.client..",
+			"org.springframework.web.service..")
+		.or(equivalentTo(URL.class))
+		.or(assignableTo(URLConnection.class))
+		.as("an HTTP client of the JDK, of Apache or of Spring, or a URL that opens a connection");
+
+	static final ArchRule ONE_HTTP_CLIENT = noClasses().should()
+		.dependOnClassesThat(HTTP_CLIENT)
+		.as("Only execution.request makes an HTTP client")
+		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
+				+ " use the request client of execution.request");
+
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfTheModuleIsImported() {
 		NO_VALUE_ANNOTATION.check(MODULE);
@@ -76,6 +92,16 @@ class BuildRulesTest {
 	@Test
 	void cryptographyOnlyInSecretsFailsWhenAClassUsesACipher() {
 		assertFails(CRYPTOGRAPHY_ONLY_IN_SECRETS, "io.opencelium.buildrules.CipherSample");
+	}
+
+	@Test
+	void oneHttpClientPassesWhenTheCodeOfTheModuleIsImported() {
+		ONE_HTTP_CLIENT.check(MODULE);
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassMakesAClientOfSpring() {
+		assertFails(ONE_HTTP_CLIENT, "io.opencelium.buildrules.SpringClientSample");
 	}
 
 	/** The rule fails on the sample, and the report names the rule and the class. */

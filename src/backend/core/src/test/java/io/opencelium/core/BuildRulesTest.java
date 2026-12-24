@@ -1,5 +1,7 @@
 package io.opencelium.core;
 
+import java.net.URL;
+import java.net.URLConnection;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyPair;
@@ -56,10 +58,15 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.RepositoryDefinition;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
+import io.opencelium.core.auth.UserPrincipal;
+import io.opencelium.core.authz.StoredSender;
 import io.opencelium.core.secrets.keys.DekAccess;
 import io.opencelium.core.secrets.keys.DekWrapper;
 import io.opencelium.core.secrets.keys.RootKey;
@@ -68,6 +75,7 @@ import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
 import static com.tngtech.archunit.lang.conditions.ArchConditions.haveNameMatching;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.all;
@@ -76,7 +84,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The 6 build rules of core: each rule passes on the classes of core, and fails on a sample class that breaks it; the
+ * The build rules of core: each rule passes on the classes of core, and fails on a sample class that breaks it; the
  * report of a failure names the rule and the class. The samples are in the test package {@code io.opencelium.buildrules}
  * and not in the package of the code that they break: in {@code io.opencelium.core}, the repository scan of Spring
  * Boot would make a bean of the sample repository interface in each full-application test.
@@ -317,6 +325,74 @@ class BuildRulesTest {
 	 */
 	static final ArchRule EACH_HEADER_BY_ITS_NAME = noMethods().should(takeAllHeadersOrACredential())
 		.as("Each request header by its name");
+
+	/** The annotations that hold a role check. A permission rule of core.authz has one, an endpoint has the rule. */
+	private static final DescribedPredicate<JavaClass> ROLE_CHECK_ANNOTATIONS = resideInAnyPackage(
+			"org.springframework.security.access.prepost..", "org.springframework.security.access.annotation..",
+			"jakarta.annotation.security..");
+
+	/** The methods that give the authorities of a login or examine a role, for a login or for a path. */
+	private static final Set<String> ROLE_METHODS = Set.of("getAuthorities", "getAuthority", "isUserInRole", "hasRole",
+			"hasAnyRole", "hasAllRoles", "hasAuthority", "hasAnyAuthority", "hasAllAuthorities");
+
+	private static final DescribedPredicate<JavaClass> LOGIN_TYPES = resideInAnyPackage(
+			"org.springframework.security..", "jakarta.servlet..")
+		.or(assignableTo(Authentication.class))
+		.or(assignableTo(UserDetails.class))
+		.or(assignableTo(GrantedAuthority.class));
+
+	private static final DescribedPredicate<JavaAccess<?>> ROLE_ACCESS = describe(
+			"a method that gives the authorities of a login or examines a role",
+			access -> ROLE_METHODS.contains(access.getName()) && LOGIN_TYPES.test(access.getTargetOwner()));
+
+	private static final DescribedPredicate<JavaClass> AUTHENTICATION = resideInAPackage("io.opencelium.core.auth..");
+
+	/**
+	 * A read of the roles of the sender of a request. The authentication is outside this part: it writes the roles into
+	 * the session JWT and shows them to their own OpenCelium user, and it decides nothing with them.
+	 */
+	private static final DescribedPredicate<JavaAccess<?>> ROLES_OF_THE_SENDER = describe(
+			"the roles of the sender of a request",
+			access -> "roles".equals(access.getName())
+					&& (access.getTargetOwner().isEquivalentTo(UserPrincipal.class)
+							|| access.getTargetOwner().isEquivalentTo(StoredSender.class))
+					&& !AUTHENTICATION.test(access.getOriginOwner()));
+
+	/**
+	 * Rule 7: the access control is the only place that examines a role. An endpoint names a permission rule of
+	 * core.authz, and no security filter chain has a role check for a path.
+	 */
+	static final ArchRule ROLES_ONLY_IN_AUTHZ = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.core.authz..")
+		.should()
+		.dependOnClassesThat(ROLE_CHECK_ANNOTATIONS)
+		.orShould()
+		.accessTargetWhere(ROLE_ACCESS)
+		.orShould()
+		.accessTargetWhere(ROLES_OF_THE_SENDER)
+		.as("Only core.authz examines a role")
+		.because("a role check in another place does not follow a change of the permission rules; put a rule annotation"
+				+ " of core.authz on the endpoint, for example @MemberOnly");
+
+	private static final DescribedPredicate<JavaClass> HTTP_CLIENT = resideInAnyPackage("java.net.http..",
+			"org.apache.hc.client5..", "org.springframework.http.client..", "org.springframework.web.client..",
+			"org.springframework.web.service..")
+		.or(equivalentTo(URL.class))
+		.or(assignableTo(URLConnection.class))
+		.as("an HTTP client of the JDK, of Apache or of Spring, or a URL that opens a connection");
+
+	/**
+	 * Rule 8: core sends a request to the system of a connector only through the request client of the execution
+	 * module. The OIDC client is outside the rule: it calls the identity provider of a setting, not the system of a
+	 * connector.
+	 */
+	static final ArchRule ONE_HTTP_CLIENT = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.core.auth.oidc..")
+		.should()
+		.dependOnClassesThat(HTTP_CLIENT)
+		.as("Only execution.request and core.auth.oidc make an HTTP client")
+		.because("another client sends a request without the check of the accepted addresses, the proxy and the limits;"
+				+ " use the request client of execution.request");
 
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfCoreIsImported() {
@@ -603,6 +679,61 @@ class BuildRulesTest {
 	@Test
 	void eachHeaderByItsNamePassesWhenAnEndpointNamesItsHeaders() {
 		EACH_HEADER_BY_ITS_NAME.check(sample(SAMPLES + "NamedHeaderSample"));
+	}
+
+	@Test
+	void rolesOnlyInAuthzPassesWhenTheCodeOfCoreIsImported() {
+		ROLES_ONLY_IN_AUTHZ.check(CORE);
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAClassOutsideReadsTheRolesOfThePrincipal() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "PrincipalRolesSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAClassOutsideReadsTheRolesOfTheStoredSender() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "StoredSenderRolesSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAClassOutsideReadsTheAuthoritiesOfALogin() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "AuthoritiesSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAnEndpointHasARoleCheck() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "RoleAnnotationSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzFailsWhenAFilterChainHasARoleCheckForAPath() {
+		assertFails(ROLES_ONLY_IN_AUTHZ, SAMPLES + "PathRoleSample");
+	}
+
+	@Test
+	void rolesOnlyInAuthzPassesWhenAnEndpointNamesAPermissionRule() {
+		ROLES_ONLY_IN_AUTHZ.check(sample(SAMPLES + "PermissionRuleSample"));
+	}
+
+	@Test
+	void oneHttpClientPassesWhenTheCodeOfCoreIsImported() {
+		ONE_HTTP_CLIENT.check(CORE);
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassMakesAClientOfTheJdk() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "JdkClientSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassMakesAClientOfSpring() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "SpringClientSample");
+	}
+
+	@Test
+	void oneHttpClientFailsWhenAClassOpensAUrl() {
+		assertFails(ONE_HTTP_CLIENT, SAMPLES + "UrlStreamSample");
 	}
 
 	/**
