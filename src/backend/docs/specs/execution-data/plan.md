@@ -83,7 +83,7 @@ Each part of a request is content, or the mark that it got a secret. The type pe
 
 **The view of a reader.** The engine asks for a view with the alias of a node and the numbers of its current rounds. The view implements the contract.
 
-**The evaluation of a path** (`execution.path`). 1 more operation gives the JSON value of a path. It tells apart: a value, `null`, no place, a function without a result, a body that is a text, and each limit. A definite path in a JSON value that the budget keeps needs no second thread. The request client keeps its operations and its limits, and it takes the memory from the same budget. Its 2 rules stay: the number of processors, and 1 evaluation at a time on an application with less than 256 MB (connectors-test spec). A cancelled node stops its wait.
+**The evaluation of a path** (`execution.path`). 1 more operation gives the JSON value of a path. It tells apart: a value, `null`, no place, a body that is a text, and each limit. A definite path in a JSON value that the budget keeps needs no second thread. The request client keeps its operations and its limits, and it takes the memory from the same budget. Its 2 rules stay: the number of processors, and 1 evaluation at a time on an application with less than 256 MB (connectors-test spec). A cancelled node stops its wait.
 
 **The settings** (EXD-07). The 3 questions of section 6.4 give 1 result. Core can reach the database without the value, and the value gives no access. Thus each limit is a runtime setting, and its owner is the installation (decision 20).
 
@@ -112,7 +112,6 @@ A new fixture of `testsupport` in `execution` takes the role of the engine. It w
 | 2 large bodies do not fit together, so each question parses again. | Each answer stays correct, and only the time increases. A test measures 1,000 questions to a body of 20 MB. |
 | 2 evaluations wait for each other. | An evaluation takes the memory of its full limit in 1 step, and it holds nothing during the wait. |
 | Many large evaluations of 1 run stop the other runs. | The small part of the budget is only for small evaluations. The large ones get the memory in the order of their questions. |
-| 5 functions of a path calculate with 64-bit floating-point numbers. | The spec gives the digits, and a test fixes them. `sum(list)` of OCEL is for exact numbers. |
 | The parse of a body has no limit of its own. | The parse reads the text through the guard of the evaluation. Its memory has its own measure, so the first question and the next one get the same answer. |
 | The text of an exception holds a part of a body or of a path. | The packages keep only the kind of a failure, as `execution.path` does. No exception is a cause. |
 | The JVM cannot measure the memory of a thread. | The spec gives the answer, and the application writes 1 warning to the log. |

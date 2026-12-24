@@ -27,7 +27,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 
 - A reference without a path gives the full value.
 - A definite path gives the value at its place.
-- Each other path, for example with a wildcard, gives a list. A function gives its result. `min()`, `max()`, `sum()`, `avg()` and `stddev()` keep 15 digits.
+- Each other path, for example with a wildcard, gives a list. For a list of names, each element is 1 object with these names (assumption).
 - An index in a path, for example `[{#loop_2.index}]`, is the number of the current round.
 - A path reads a body with a JSON media type and correct JSON. Each other body is a text.
 - The header rules of the invoker-format spec apply to each `header` part. A header with 2 values gives 1 text, with `, ` between them.
@@ -49,7 +49,7 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 | `no-variable` | The run has no global variable with that name (case-sensitive). |
 | `no-item` | The node has no connector, or the placeholder names no public item with a value. |
 | `not-readable` | A path other than `$` reads a body that is a text. |
-| `no-place` | The path or its function gives no result, also in a text or a number. |
+| `no-place` | The path gives no result, also in a text or a number. |
 
 **An error.** `?` and `orElse` do not hide an error. 2 cases give an error:
 
@@ -64,7 +64,8 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 | `runs.max-path-seconds` | Time of the evaluations of 1 answer | `5` | 1 to 60 (assumption) |
 | `runs.max-path-memory-mb` | Memory for the evaluation of 1 path | `1000` | 128 to 10000 (assumption) |
 
-- A body has 1,000 levels or less, a fixed value (assumption).
+- A body has 1,000 levels or less, and each number in it has 1,000 digits or less (assumption).
+- The limits of a filter in the connectors-test spec apply.
 - All evaluations at the same time, also of connector tests, use half of the application memory or less. An evaluation of a run waits for free memory, and the wait does not count as its time. Above that half, or without a memory measure, it gives `above-limit`.
 
 **The connector items.** Only an `operation` node can read the config of a connector, and only of its own connector. Each other node type gets `no-item`. An item that is not public, an unknown item and a value in the secret storage give the same answer.
@@ -128,15 +129,13 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 - The failure of a node with a too large response, and the limits of paging and of all data of 1 run.
 
 ## Decisions that apply
-Decisions 3, 8, 9, 11, 12, 13, 20, 22, 24, 37, 38, 39, 44, 46, 48, 51, 61, 62, 63, 64, 65 and 68.
+Decisions 3, 8, 9, 11, 12, 13, 20, 22, 24, 37, 38, 39, 44, 46, 48, 51, 61, 62, 63, 64, 65, 68 and 69.
 
 The feature closes a part of 3 open decisions:
 
 - "The source of the values of an expression at a run": the building block that implements the contract.
 - "Credential safety of the raw request node": the read of a request with a secret.
 - "The size limit of a response body at an execution": the limit is a runtime setting.
-
-A new decision is necessary for the place of the execution data. The architect agent drafts it.
 
 ## Open questions
 1. Must a path read an XML response in the first version of OpenCelium? Yes, with its own feature (assumption).
