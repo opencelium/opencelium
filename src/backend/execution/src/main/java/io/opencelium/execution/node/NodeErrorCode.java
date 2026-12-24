@@ -19,6 +19,18 @@ public enum NodeErrorCode {
 	TIMEOUT,
 
 	/** The response body is larger than the size limit of the run. */
-	TOO_LARGE
+	TOO_LARGE,
+
+	/** The field does not accept the JSON type of its value. */
+	WRONG_TYPE,
+
+	/** The field accepts the JSON type, but not the value. */
+	INCORRECT_VALUE,
+
+	/** The engine cannot write the format of the body. */
+	UNKNOWN_FORMAT,
+
+	/** The URL has no address. */
+	NO_ADDRESS
 
 }

@@ -10,6 +10,7 @@ Tasks 1 to 6 do not need the calculation of an expression. Task 7 waits for a ta
 The feature has no endpoint for a node, so an example test helps with the hand tests. It starts a small external system on the loopback address and executes the nodes of a small workflow. It prints each request that the external system gets, and each result. The command `./gradlew :execution:test --tests "*NodeRequestExampleTest" --info` shows what it prints. The external system gives these answers:
 
 - `POST /tickets` gives the status code 201 and a JSON body with an `id`.
+- `GET /tickets/<id>` gives the status code 200 and a JSON body.
 - `GET /missing` gives the status code 404 and a JSON body.
 - `POST /login` gives a token. `GET /private` accepts only the last token.
 - `GET /items` gives 5 array elements in pages of 2, and the total number 5.
@@ -27,7 +28,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Hand test:** 1. Run the example test with a form body with a list; expect 1 field for each element. 2. Send the path parameter `a/b`; expect `a%2Fb` in the URL. 3. Set an empty path parameter and a header with a line break; expect 2 errors and no request. 4. Set the media type `application/xml`; expect `unknown-format`.
 - **Size:** approximately 350 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(execution): send the request of an operation node
 - **Criteria:** WRQ-03 (a placeholder), WRQ-05 (a fixed URL), WRQ-06 (the steps before the request), WRQ-09 (the error condition, no credential in a message or log line)
