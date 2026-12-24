@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -17,12 +18,14 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
-import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
+import io.opencelium.execution.testsupport.fixture.JsonFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -35,6 +38,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.aConnector;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.exists;
+import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.response;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,12 +54,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the external system gets no request. To see another result, change the nodes, and run
  * {@code ./gradlew :execution:test --tests "*NodeRequestExampleTest" --info}.
  * <p>
- * In a URL, {@code SYSTEM} is the external system, and {@code CLOSED} is a port without a server. The external system
- * gives these answers:
+ * In a URL, {@code SYSTEM} is the external system, {@code OTHER} is the same server with another host name, and
+ * {@code CLOSED} is a port without a server. The node of an operation has the connector of
+ * {@link io.opencelium.execution.testsupport.fixture.NodeConnectorFixture}, whose authentication step {@code login} gives
+ * the item {@code token}. It names an operation of {@link #OPERATIONS}. The password and the token are random values of
+ * the test. The external system gives these answers:
  * <ul>
  * <li>{@code POST /tickets}: the status code 201 and a JSON body with an {@code id}</li>
  * <li>{@code GET /missing}: the status code 404 and a JSON body</li>
  * <li>{@code GET /tickets/<id>}: the status code 200 and a JSON body with an {@code id}</li>
+ * <li>{@code POST /login}: the status code 200 and a JSON body with the {@code token}</li>
+ * <li>{@code GET /private}: the status code 200 and a JSON body for this token, and else the status code 401</li>
  * </ul>
  */
 class NodeRequestExampleTest {
@@ -98,7 +110,33 @@ class NodeRequestExampleTest {
 				  "type": "request", "method": "POST", "url": "SYSTEM/tickets", "contentType": "application/xml",
 				  "request": { "body": { "subject": "Router 7" } }
 				}""");
+		NODES.put("getPrivate_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getPrivate",
+				  "method": "GET", "url": "{url}/private",
+				  "request": { "header": { "Authorization": "Bearer {token}" } }
+				}""");
+		NODES.put("getPrivateFromAnotherHost_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getPrivate",
+				  "method": "GET", "url": "OTHER/private",
+				  "request": { "header": { "Authorization": "Bearer {token}" } }
+				}""");
+		NODES.put("getPrivateWithAnErrorCondition_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getPrivateWithoutAWarning",
+				  "method": "GET", "url": "{url}/private",
+				  "request": { "header": { "Authorization": "Bearer {token}" } }
+				}""");
 	}
+
+	/** The error conditions for the status code 200 of each operation of the invoker, by the name of the operation. */
+	private static final Map<String, ErrorCondition[]> OPERATIONS = Map.of("getPrivate", new ErrorCondition[0],
+			"getPrivateWithoutAWarning", new ErrorCondition[] { exists("body.$.warning") });
+
+	private static final String PASSWORD = "Password-" + UUID.randomUUID();
+
+	private static final String TOKEN = "Token-" + UUID.randomUUID();
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -106,7 +144,7 @@ class NodeRequestExampleTest {
 
 	private static String closedSystem;
 
-	private final NodeAction action = new NodeAction(new RequestClient(EVALUATION_THREADS));
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
 
 	@BeforeAll
 	static void startTheExternalSystem() throws IOException {
@@ -121,6 +159,14 @@ class NodeRequestExampleTest {
 		externalSystem.stubFor(get(urlPathMatching("/tickets/.+")).willReturn(aResponse().withStatus(200)
 			.withHeader("Content-Type", "application/json")
 			.withBody("{ \"id\": 4711 }")));
+		externalSystem.stubFor(post("/login").willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody("{ \"token\": \"" + TOKEN + "\" }")));
+		externalSystem.stubFor(get("/private").willReturn(aResponse().withStatus(401)));
+		externalSystem.stubFor(get("/private").withHeader("Authorization", equalTo("Bearer " + TOKEN))
+			.willReturn(aResponse().withStatus(200)
+				.withHeader("Content-Type", "application/json")
+				.withBody("{ \"id\": 4711, \"warning\": \"old version\" }")));
 		try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }))) {
 			closedSystem = "http://127.0.0.1:" + socket.getLocalPort();
 		}
@@ -198,18 +244,64 @@ class NodeRequestExampleTest {
 				() -> externalSystem.verify(0, anyRequestedFor(anyUrl())));
 	}
 
+	@Test
+	void sendGivesTheExternalSystemTheLoginAndThenTheTokenWhenTheConnectorHasAnAuthenticationStep() {
+		String result = execute("getPrivate_1", Optional.empty());
+
+		assertEquals("done 200 { \"id\": 4711, \"warning\": \"old version\" }", result);
+		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void prepareGivesNewAddressAndNoRequestWhenAnOperationNodeHasAnotherHost() {
+		List<String> lines = execute("getPrivateFromAnotherHost_1", Optional.empty()).lines().map(String::strip).toList();
+
+		assertAll(() -> assertEquals(2, lines.size(), "the first line and 1 line for the error"),
+				() -> assertTrue(
+						lines.get(1).startsWith("/draft/nodes/getPrivateFromAnotherHost_1/url new-address: ")),
+				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
+	}
+
+	@Test
+	void sendGivesErrorConditionAndTheResponseWhenAnErrorConditionOfTheOperationApplies() {
+		String result = execute("getPrivateWithAnErrorCondition_1", Optional.empty());
+
+		assertTrue(result.startsWith("error-condition 200 { \"id\": 4711, \"warning\": \"old version\" }: "), result);
+		assertEquals(List.of("POST /login", "GET /private"), requestsAtTheExternalSystem());
+	}
+
 	/** Executes the node 1 time, and prints the requests of this execution and the result. */
 	private String execute(String alias, Optional<RequestProxy> proxy) {
 		externalSystem.resetRequests();
-		String json = NODES.get(alias).replace("SYSTEM", systemUrl()).replace("CLOSED", closedSystem);
-		String result = textOf(switch (action.prepare(node(alias, json))) {
-			case PreparedNode prepared -> action.send(prepared, List.of(), () -> proxy);
+		String json = NODES.get(alias)
+			.replace("SYSTEM", systemUrl())
+			.replace("OTHER", "http://localhost:" + externalSystem.port())
+			.replace("CLOSED", closedSystem);
+		FakeNodeSecrets secrets = new FakeNodeSecrets(Map.of("password", PASSWORD), () -> proxy);
+		String result = textOf(switch (action.prepare(inputOf(alias, json))) {
+			case PreparedNode prepared -> action.send(prepared, List.of(), secrets);
 			case IncorrectNode incorrect -> incorrect;
 		});
 		System.out.println(alias);
 		externalSystem.findAll(anyRequestedFor(anyUrl())).forEach(NodeRequestExampleTest::print);
 		System.out.println("  the result: " + result);
 		return result;
+	}
+
+	/** @return the node, with its connector when it names an operation */
+	private static NodeInput inputOf(String alias, String json) {
+		Object operation = ((Map<?, ?>) JsonFixture.valueOf(json)).get("operation");
+		return operation == null ? node(alias, json)
+				: node(alias, json,
+						aConnector(systemUrl()).withResponses(response("200", OPERATIONS.get(operation))).build());
+	}
+
+	/** @return the method and the path of each request of the last execution, in the order of arrival */
+	private static List<String> requestsAtTheExternalSystem() {
+		return externalSystem.findAll(anyRequestedFor(anyUrl()))
+			.stream()
+			.map(request -> request.getMethod() + " " + request.getUrl())
+			.toList();
 	}
 
 	private static void print(LoggedRequest request) {

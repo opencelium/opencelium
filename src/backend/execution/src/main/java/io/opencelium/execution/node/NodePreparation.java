@@ -70,7 +70,7 @@ final class NodePreparation {
 		format.ifPresent(found -> headers.putIfAbsent(NodeHeaders.CONTENT_TYPE, found.mediaType()));
 		PreparedRequest request = new PreparedRequest(method.orElseThrow(), url.orElseThrow().with(path, query), headers,
 				body.orElse(null));
-		return new PreparedNode(input.alias(), input.path(), request,
+		return new PreparedRequestNode(input.alias(), input.path(), request,
 				new RequestLimits(TIME_LIMIT, true, input.limits().maxResponseBytes()));
 	}
 

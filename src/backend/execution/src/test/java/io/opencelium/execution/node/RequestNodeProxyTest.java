@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.request.ProxyAddress;
-import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestProxy;
+import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 
@@ -26,6 +26,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.created;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -52,7 +53,7 @@ class RequestNodeProxyTest {
 
 	private static TestProxy proxy;
 
-	private final NodeAction action = new NodeAction(new RequestClient(EVALUATION_THREADS));
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
 
 	/** A new random proxy password for each test, fixed nowhere in the code. */
 	private final String password = "Proxy-" + UUID.randomUUID();
@@ -100,15 +101,16 @@ class RequestNodeProxyTest {
 	@Test
 	void sendGivesTheProxyItsPasswordEachTimeWhenAPreparedNodeExecutesTwoTimes() {
 		proxy.requireCredentials(USERNAME, password);
-		PreparedNode prepared = prepared(action, aPostTo(httpUrl()));
-		Supplier<Optional<RequestProxy>> globalProxy = () -> Optional.of(new RequestProxy(address(), USERNAME,
-				password.getBytes(StandardCharsets.UTF_8), List.of()));
+		PreparedRequestNode prepared = prepared(action, aPostTo(httpUrl()));
+		FakeNodeSecrets secrets = FakeNodeSecrets.withProxy(() -> Optional.of(new RequestProxy(address(), USERNAME,
+				password.getBytes(StandardCharsets.UTF_8), List.of())));
 
-		NodeResult first = action.send(prepared, List.of(0), globalProxy);
-		NodeResult second = action.send(prepared, List.of(1), globalProxy);
+		NodeResult first = action.send(prepared, List.of(0), secrets);
+		NodeResult second = action.send(prepared, List.of(1), secrets);
 
 		assertInstanceOf(NodeResult.Done.class, first, "the first execution");
 		assertInstanceOf(NodeResult.Done.class, second, "the second execution");
+		assertEquals(0, secrets.protectedReads(), "the reads of the protected values");
 		externalSystem.verify(2, postRequestedFor(urlEqualTo("/tickets")));
 	}
 
@@ -151,7 +153,7 @@ class RequestNodeProxyTest {
 	}
 
 	private NodeResult send(String url, Supplier<Optional<RequestProxy>> globalProxy) {
-		return action.send(prepared(action, aPostTo(url)), List.of(), globalProxy);
+		return action.send(prepared(action, aPostTo(url)), List.of(), FakeNodeSecrets.withProxy(globalProxy));
 	}
 
 	private static NodeInput aPostTo(String url) {

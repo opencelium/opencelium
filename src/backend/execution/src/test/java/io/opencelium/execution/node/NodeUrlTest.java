@@ -10,10 +10,10 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.path.EvaluationThreads;
-import io.opencelium.execution.request.RequestClient;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
@@ -36,7 +36,7 @@ class NodeUrlTest {
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
-	private final NodeAction action = new NodeAction(new RequestClient(EVALUATION_THREADS));
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
 
 	@AfterAll
 	static void stopTheThreads() {

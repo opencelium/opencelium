@@ -3,6 +3,7 @@ package io.opencelium.execution.node;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.time.Duration;
+import java.util.List;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
@@ -10,17 +11,25 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.common.invoker.Pagination;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
-import io.opencelium.execution.request.RequestClient;
 import io.opencelium.execution.request.RequestLimits;
+import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 
+import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.HIDDEN;
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -33,14 +42,22 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * cannot find the fields, so that no incorrect request goes out. A refusal comes before each error of the node. The
  * message of the refusal names the field of the part in the node. It shows no value, because a value can be a
  * credential.
+ * <p>
+ * An {@code operation} node has the same rules, and its connector accepts only the address of {@value #TICKETS}. The
+ * preparation examines its address and each field without a placeholder of an item. The errors of a field with a
+ * placeholder come at the send.
  */
 class NodePreparationTest {
 
 	private static final String ALIAS = "createTicket_1";
 
+	private static final String NODE = "/draft/nodes/createTicket_1";
+
+	private static final String TICKETS = "https://tickets.example.com:443";
+
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
-	private final NodeAction action = new NodeAction(new RequestClient(EVALUATION_THREADS));
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
 
 	@AfterAll
 	static void stopTheThreads() {
@@ -50,7 +67,7 @@ class NodePreparationTest {
 	/** 5 MB are 5,242,880 bytes. */
 	@Test
 	void prepareGives30SecondsTheTlsCertificateCheckAndTheSizeLimitOfTheRunWhenTheNodeIsARequestNode() {
-		PreparedNode prepared = prepared(action, node(ALIAS, """
+		PreparedRequestNode prepared = prepared(action, node(ALIAS, """
 				{ "type": "request", "method": "GET", "url": "https://tickets.example.com/tickets" }""",
 				new PathLimits(5, 5, 1000)));
 
@@ -67,7 +84,9 @@ class NodePreparationTest {
 	/** Each argument: the part, its field in the node, and the node. Each node has only 1 such part. */
 	static Stream<Arguments> partsWithoutAnImplementation() {
 		return Stream.of(
-				arguments("an operation node", "type", """
+				arguments("a node type that sends no request", "type", """
+						{ "type": "loop", "list": "hidden4711" }"""),
+				arguments("an operation node without its connector", "connector", """
 						{ "type": "operation", "connector": "hidden4711", "operation": "createTicket", "method": "POST",
 						  "url": "https://hidden4711.example.com/tickets" }"""),
 				arguments("a reference in the URL", "url",
@@ -151,10 +170,114 @@ class NodePreparationTest {
 						"header": { "Content-Type": "application/xml" }, "body": { "id": "{#global.hidden4711}" }""")));
 	}
 
-	/** Asserts that the preparation refuses the node with the field, and that the exception shows no value. */
+	/** Each node also has the method {@code TRACE}, and a placeholder of an item next to the part. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("partsOfAnOperationNode")
+	void prepareThrowsIllegalArgumentExceptionWithTheFieldAndNoValueWhenAnOperationNodeHasAPartThatNeedsTheRun(
+			String part, String field, String url, String fields) {
+		assertRefusal(field, node(ALIAS, operationOf("TRACE", url, fields), aConnector().build()));
+	}
+
+	/** Each argument: the part, its field in the node, the URL, and the other fields of the node. */
+	static Stream<Arguments> partsOfAnOperationNode() {
+		return Stream.of(
+				arguments("a reference in the URL", "url", "{url}/{#createCI_1.rs.body.$.hidden4711}",
+						"\"request\": {}"),
+				arguments("an escaped reference in the URL", "url", "{url}/{##hidden4711}", "\"request\": {}"),
+				arguments("a reference in contentType", "contentType", "{url}/tickets", """
+						"contentType": "{team}/{#global.hidden4711}", "request": { "body": 1 }"""),
+				arguments("a path parameter without a value", "request.path", "{url}/:hidden4711",
+						"\"request\": {}"),
+				arguments("a path parameter that is only in a placeholder", "request.path", "{url}/{tenant:id}", """
+						"request": { "path": { "id": "hidden4711" } }"""),
+				arguments("a reference in a path parameter", "request.path", "{url}/:id", """
+						"request": { "path": { "id": "{team} {#global.hidden4711}" } }"""),
+				arguments("an expression in a query parameter", "request.query", "{url}/tickets", """
+						"request": { "query": { "state": [ "{team}", { "$oc_expr": "'hidden4711'" } ] } }"""),
+				arguments("a secret global variable in a header", "request.header", "{url}/tickets", """
+						"request": { "header": { "X-Key": "{team} {#global.hidden4711}" } }"""),
+				arguments("an escaped reference in the body", "request.body", "{url}/tickets", """
+						"request": { "body": { "notes": [ "{team} {##hidden4711}" ] } }"""),
+				arguments("an unknown marker in the body", "request.body", "{url}/tickets", """
+						"request": { "body": { "team": "{team}", "note": { "$oc_other": "hidden4711" } } }"""));
+	}
+
+	/** Without this refusal, the node would give only the first page of the list. */
+	@Test
+	void prepareThrowsIllegalArgumentExceptionWithTheFieldOperationWhenTheOperationOfTheInvokerHasAPagination() {
+		Pagination pages = new Pagination("page", "page", null, null, null, "body.$.items", null, null);
+
+		assertRefusal("operation",
+				node(ALIAS, operationOf("{url}/hidden4711"), aConnector().withPagination(pages).build()));
+	}
+
+	@Test
+	void prepareGivesTheAliasAndThePathOfTheNodeWhenTheNodeIsAnOperationNode() {
+		PreparedNode prepared = preparedOperation(action,
+				node(ALIAS, operationOf("{url}/tickets"), aConnector().build()));
+
+		assertAll(() -> assertEquals("createTicket_1", prepared.alias()),
+				() -> assertEquals("/draft/nodes/createTicket_1", prepared.path()));
+	}
+
+	/** Each field of the node is fixed, and each one is incorrect. */
+	@Test
+	void prepareGivesTheErrorsInTheOrderOfTheRequestWhenEachFieldOfAnOperationNodeIsIncorrect() {
+		NodePreparationResult result = action.prepare(node(ALIAS, operationOf("TRACE",
+				"https://ada@tickets.example.com/tickets/:id", """
+						"contentType": "application/x-www-form-urlencoded; note=\\"€\\"",
+						"request": { "path": { "id": ".." }, "query": { "filter": {} }, "header": { "X-Team": [] },
+						             "body": { "tags": [ [ "blue" ] ] } }"""),
+				aConnector().build()));
+
+		assertEquals(List.of(NODE + "/method INCORRECT_VALUE", NODE + "/url INCORRECT_VALUE",
+				NODE + "/contentType INCORRECT_VALUE", NODE + "/request/path/id INCORRECT_VALUE",
+				NODE + "/request/query/filter WRONG_TYPE", NODE + "/request/header/X-Team WRONG_TYPE",
+				NODE + "/request/body/tags WRONG_TYPE"), placesOf(result));
+	}
+
+	/** The item {@code room} has no value, so the path parameter {@code room} is empty at the send. */
+	@Test
+	void prepareGivesOnlyTheErrorOfTheFixedFieldWhenAFieldWithAPlaceholderIsIncorrectToo() {
+		NodePreparationResult result = action.prepare(node(ALIAS, operationOf("GET", "{url}/:room/:id", """
+				"request": { "path": { "room": "{room}", "id": "" } }"""), aConnector().build()));
+
+		assertOnlyError(NODE + "/request/path/id", NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/** Such a brace is a part of the text, so the field is fixed. */
+	@ParameterizedTest(name = "[{0}]")
+	@ValueSource(strings = { "{hidden4711}\r\nX-Admin: 1", "{team hidden4711}\r\n", "{team\r\n", "\\{hidden4711}\r\n" })
+	void prepareGivesTheErrorOfTheHeaderWhenTheBracesOfItsValueNameNoItem(String value) {
+		NodePreparationResult result = action.prepare(node(ALIAS, operationOf("GET", "{url}/tickets",
+				"\"request\": { \"header\": { \"X-Team\": " + jsonOf(value) + " } }"), aConnector().build()));
+
+		assertOnlyError(NODE + "/request/header/X-Team", NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/** Placeholders are only in the values, so the braces are a part of the method, of the names and of the texts. */
+	@Test
+	void prepareGivesTheErrorsOfTheMethodAndOfTheHeaderNameWhenTheyHaveAPlaceholder() {
+		NodePreparationResult result = action.prepare(node(ALIAS, operationOf("{team}", "{url}/tickets", """
+				"request": { "header": { "X-{team}": "new" } }"""), aConnector().build()));
+
+		assertEquals(List.of(NODE + "/method INCORRECT_VALUE", NODE + "/request/header/X-{team} INCORRECT_VALUE"),
+				placesOf(result));
+	}
+
+	/** The connector of {@link NodeConnectorFixture} for a system that no test reaches: the preparation sends nothing. */
+	private static NodeConnectorFixture aConnector() {
+		return NodeConnectorFixture.aConnector(TICKETS);
+	}
+
+	/** Asserts that the preparation refuses the {@code request} node with the field. */
 	private void assertRefusal(String field, String json) {
-		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
-				() -> action.prepare(node(ALIAS, json)));
+		assertRefusal(field, node(ALIAS, json));
+	}
+
+	/** Asserts that the preparation refuses the node with the field, and that the exception shows no value. */
+	private void assertRefusal(String field, NodeInput node) {
+		IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class, () -> action.prepare(node));
 
 		assertAll(
 				() -> assertEquals("The engine cannot send the field " + field + " of the node createTicket_1.",
@@ -188,6 +311,19 @@ class NodePreparationTest {
 		assertAll(() -> assertFalse(text.contains("hidden-path"), "the URL in " + text),
 				() -> assertFalse(text.contains("hidden-header"), "the header in " + text),
 				() -> assertFalse(text.contains("hidden-body"), "the body in " + text));
+	}
+
+	/** A log line can show the connector, and a public value can also be confidential, for example an internal URL. */
+	@Test
+	void nodeConnectorToStringShowsNoValueOfAnItem() {
+		String text = aConnector().withPublicItem("team", "hidden-team")
+			.withPrivateItem("greeting", "hidden-greeting")
+			.build()
+			.toString();
+
+		assertAll(() -> assertFalse(text.contains("hidden-team"), "a public value in " + text),
+				() -> assertFalse(text.contains("tickets.example.com"), "the public URL in " + text),
+				() -> assertFalse(text.contains("hidden-greeting"), "the text of a computed item in " + text));
 	}
 
 	/** The class and the message of the exception and of each of its causes, as a log shows them. */

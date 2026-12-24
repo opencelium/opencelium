@@ -14,12 +14,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.execution.path.EvaluationThreads;
-import io.opencelium.execution.request.RequestClient;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -43,7 +43,7 @@ class NodeErrorTest {
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
-	private final NodeAction action = new NodeAction(new RequestClient(EVALUATION_THREADS));
+	private final NodeAction action = actionWith(EVALUATION_THREADS);
 
 	@AfterAll
 	static void stopTheThreads() {

@@ -31,7 +31,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Hand test:** 1. Run the example test with `GET /private`; expect the login first, and then the request with its token. 2. Change the URL to another host; expect `new-address` and no request. 3. Add an error condition for the status code 200; expect `error-condition`. 4. Test a connector with authentication steps in the application; expect the same result as before.
 - **Size:** approximately 400 lines
 - **Depends on:** task 2
-- **Status:** open
+- **Status:** in work
 
 ## Task 4: feat(execution): keep the authentication values for a run
 - **Criteria:** WRQ-06 (the kept value, the status code 401)
