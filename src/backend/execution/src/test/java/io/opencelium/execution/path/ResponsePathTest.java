@@ -572,7 +572,11 @@ class ResponsePathTest {
 				arguments("body.$..error.concat()", nested, "{message=not found, n=[1, null, 2.50]}"),
 				arguments("body.$.concat($.a[*])", "{\"a\": [[1, []], {\"b\": {}, \"c\": true}]}",
 						"[1, []]{b={}, c=true}"),
-				arguments("body.$.concat($.error, $.items[?(@.id == 1)].name)", items, "{message=not found}Router"));
+				arguments("body.$.concat($.error, $.items[?(@.id == 1)].name)", items, "{message=not found}Router"),
+				arguments("body.$..items[0]['id','name'].concat()", items, "{id=1, name=Router}"),
+				arguments("body.$.concat($.items[*].keys(), $.items[*].id)", items, "[id, name]1"),
+				arguments("body.$.items[?(@.tags.concat() == 'xy')].id",
+						"{\"items\": [{\"id\": 1, \"tags\": [\"x\", 7, \"y\"]}, {\"id\": 2, \"tags\": [\"y\", \"x\"]}]}", "1"));
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -613,7 +617,7 @@ class ResponsePathTest {
 		assertFalse(texts.orElseThrow().containsKey(join));
 	}
 
-	/** The path names 1 object 8,192 times or 1 text 256 times, and the reader of the path copies it each time. */
+	/** The path names 1 value many times, and the reader of the path writes it as a text or joins it each time. */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("copiesOfOnePlaceThatThePathNamesManyTimes")
 	@Timeout(20)
@@ -631,13 +635,32 @@ class ResponsePathTest {
 	}
 
 	static Stream<Arguments> copiesOfOnePlaceThatThePathNamesManyTimes() {
-		String object = "[".repeat(13) + "{\"text\": \"" + "x".repeat(LONG_TEXT_LENGTH) + "\"}" + "]".repeat(13);
-		String text = "[".repeat(8) + "\"" + "x".repeat(LONG_TEXT_LENGTH) + "\"" + "]".repeat(8);
-		return Stream.of(arguments("body.$..a" + "[0,0]".repeat(13) + ".concat()", "{\"a\": " + object + "}"),
-				arguments("body.$..a" + "[0,0]".repeat(8) + ".concat()", "{\"a\": " + text + "}"),
-				arguments("body.$.x[?($..a" + "[0,0]".repeat(8) + ".concat() == 'q')]",
-						"{\"x\": [1], \"a\": " + text + "}"),
-				arguments("body.$.x[?('q' in $.a" + "[0,0]".repeat(8) + ")]", "{\"x\": [1], \"a\": " + text + "}"));
+		String text = "\"" + "x".repeat(LONG_TEXT_LENGTH) + "\"";
+		String object = "{\"text\": " + text + ", \"id\": 1}";
+		String longName = "{\"" + "n".repeat(49_000) + "\": 1}";
+		String argument = "$..a[0,0][0,0][0,0]";
+		return Stream.of(arguments("body.$..a" + times(13) + ".concat()", inArrays(object, 13)),
+				arguments("body.$..a" + times(8) + ".concat()", inArrays(text, 8)),
+				arguments("body.$.x[?($..a" + times(8) + ".concat() == 'q')]", inArrays(text, 8)),
+				arguments("body.$.x[?($.a" + times(8) + ".concat() == 'q')]", inArrays(text, 9)),
+				arguments("body.$.x[?('q' in $.a" + times(8) + ")]", inArrays(text, 8)),
+				arguments("body.$.x[?($..a" + times(14) + ".concat() == 'q')]", inArrays("7".repeat(1000), 14)),
+				arguments("body.$.x[?($..a" + times(14) + ".concat() == 'q')]", inArrays("0." + "7".repeat(999), 14)),
+				arguments("body.$..a" + times(8) + ".concat()", inArrays("\"" + "\u0416".repeat(100_000) + "\"", 8)),
+				arguments("body.$..a" + times(8) + "['text','id'].concat()", inArrays(object, 8)),
+				arguments("body.$.concat($.a" + times(12) + ".keys())", inArrays(longName, 12)),
+				arguments("body.$.concat(" + String.join(",", Collections.nCopies(12, argument)) + ")",
+						inArrays(text, 3)));
+	}
+
+	/** @return a part of a path that names 1 place many times: 2 times for the first array, and then 2 times more */
+	private static String times(int arrays) {
+		return "[0,0]".repeat(arrays);
+	}
+
+	/** @return a body with the value at {@code a} in arrays with 1 element, 1 in the other */
+	private static String inArrays(String value, int arrays) {
+		return "{\"x\": [1], \"a\": " + "[".repeat(arrays) + value + "]".repeat(arrays) + "}";
 	}
 
 	/** The reader of the path writes the object into the message of a failure, 1 time for each part of the filter. */

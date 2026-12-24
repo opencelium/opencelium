@@ -279,8 +279,10 @@ class WorkflowReferenceTest {
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "{#createCI_1.rs.body.", "{#createCI_1.rs.header.", "{#createCI_1[*].rq.body.",
 			"{#loop_1.item.", "{#webhook.body.", "{#global.teams." })
-	void readTextGivesIncorrectWhenAStepOfThePathIsAFunction(String start) {
-		assertAll(Stream.of("$.items.length()}", "$.items.length()?}", "$..id.sum()}", "$.items.first().id}")
+	void readTextGivesIncorrectWhenThePathHasAFunctionOtherThanLengthInAFilter(String start) {
+		assertAll(Stream
+			.of("$.items.length()}", "$.items.length()?}", "$..id.sum()}", "$.items.first().id}",
+					"$.items[?(@.prices.sum() > 100)].id}")
 			.map(path -> () -> assertEquals(List.of(new Incorrect()), partsOf(start + path), path)));
 	}
 

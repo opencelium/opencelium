@@ -58,7 +58,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * that text.</li>
  * <li>Each comparison of a large value reads the measure of the memory.</li>
  * <li>A path can name 1 place thousands of times. The comparison of 2 lists or of 2 objects has a check for each value in
- * them, and the copy of a long text and the join of the texts of a list have a check before them.</li>
+ * them, and the copy of a long text has a check before it.</li>
  * <li>An object or an array of the body has a text form without a part of the body, because the library writes it into
  * the message of a failure and into a text for each argument of a function.</li>
  * <li>A caller does not wait for an evaluation that fails, is cancelled or never starts: it gets an exception.</li>
@@ -328,11 +328,10 @@ class PathValueProtectionTest {
 	}
 
 	/** The path names 1 text of 4 MB 256 times. Its copies need more than 1 GB. */
-	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "$.x[?('q' in $.a[0,0][0,0][0,0][0,0][0,0][0,0][0,0][0,0])]",
-			"$.x[?($..a[0,0][0,0][0,0][0,0][0,0][0,0][0,0][0,0].concat() == 'q')]" })
+	@Test
 	@Timeout(20)
-	void valueGivesTheMemoryLimitWhenAFilterCopiesOneLongTextManyTimes(String path) {
+	void valueGivesTheMemoryLimitWhenAFilterCopiesOneLongTextManyTimes() {
+		String path = "$.x[?('q' in $.a" + "[0,0]".repeat(8) + ")]";
 		EvaluationThreads threads = new EvaluationThreads(executor, EvaluationThreads.memoryOfCurrentThread());
 		String body = "{\"x\": [1], \"a\": " + inArrays("\"" + "x".repeat(4 * MB) + "\"", 8) + "}";
 
@@ -340,45 +339,10 @@ class PathValueProtectionTest {
 				threads.value(InvokerPath.parse("body." + path), json(body), new PathLimits(20, 5, 128)));
 	}
 
-	/**
-	 * The path names a text of 100,000 characters 256 times, or a number of 1,000 digits 16,384 times. Together the texts
-	 * and the joined text need more memory than the limit. The evaluation must end before the function makes them, because
-	 * it has no check.
-	 */
-	@ParameterizedTest(name = "{0}")
-	@MethodSource("valuesThatAFunctionJoinsManyTimes")
-	@Timeout(20)
-	void valueEndsBelowTheMemoryLimitWhenAFunctionJoinsOneValueManyTimes(String kind, String value, int arrays) {
-		String path = "$.x[?($..a" + "[0,0]".repeat(arrays) + ".concat() == 'q')]";
-
-		long allocated = allocatedUntilTheMemoryLimit(path, "{\"x\": [1], \"a\": " + inArrays(value, arrays) + "}");
-
-		assertTrue(allocated < 128L * MB, () -> "allocated: " + allocated);
-	}
-
-	static Stream<Arguments> valuesThatAFunctionJoinsManyTimes() {
-		return Stream.of(arguments("integer", "7".repeat(1000), 14), arguments("decimal", "0." + "7".repeat(999), 14),
-				arguments("text with 2 bytes for each character", "\"" + "\u0416".repeat(100_000) + "\"", 8));
-	}
-
-	/**
-	 * Without {@code ..}, the function reads the array of the body at each of the 256 places, and each time it joins its
-	 * text of 4 MB again. The evaluation can use the memory of only 1 join above the limit.
-	 */
-	@Test
-	@Timeout(20)
-	void valueReadsTheMemoryAfterEachLongTextThatAFunctionMakes() {
-		String body = "{\"x\": [1], \"a\": " + inArrays("\"" + "x".repeat(4 * MB) + "\"", 9) + "}";
-
-		long allocated = allocatedUntilTheMemoryLimit("$.x[?($.a" + "[0,0]".repeat(8) + ".concat() == 'q')]", body);
-
-		assertTrue(allocated < (128L + 40) * MB, () -> "allocated: " + allocated);
-	}
-
 	/** The texts of the list have 10 MB. No function joins them, so they do not count as memory of the evaluation. */
 	@ParameterizedTest(name = "{0}")
 	@CsvSource(delimiter = '|', quoteCharacter = '`', value = { "$..name | []", "$.texts[?(@ == 'x')] | []",
-			"$..[?(@.codes.sum() == 3)].id | [7]" })
+			"$..[?(@.codes.length() == 2)].id | [7]" })
 	@Timeout(20)
 	void valueGivesTheElementsWhenThePathWalksThroughAListWithMuchText(String path, String elements) {
 		EvaluationThreads threads = new EvaluationThreads(executor, EvaluationThreads.memoryOfCurrentThread());
@@ -388,13 +352,6 @@ class PathValueProtectionTest {
 		PathValue value = threads.value(InvokerPath.parse("body." + path), json(body), new PathLimits(20, 5, 32));
 
 		assertEquals(elements, jsonOf(assertInstanceOf(Found.class, value).value()));
-	}
-
-	@Test
-	void valueGivesTheElementsWhenAFilterJoinsTheTextsOfAList() {
-		String body = "[{\"id\": 1, \"tags\": [\"x\", 7, \"y\"]}, {\"id\": 2, \"tags\": [\"y\", \"x\"]}]";
-
-		assertEquals("[1]", jsonOf(found("$[?(@.tags.concat() == 'xy')].id", json(body))));
 	}
 
 	/** The library asks for an index of an object, and it writes the object into the message of the failure. */
@@ -407,12 +364,14 @@ class PathValueProtectionTest {
 	}
 
 	@ParameterizedTest(name = "{0}")
-	@ValueSource(strings = { "$", "$.object", "$.array", "$.object.inner", "$.array[1]", "$..array[*]" })
+	@ValueSource(strings = { "$", "$.object", "$.array", "$.object.inner", "$.array[1]", "$..array[*]",
+			"$.object['inner','id']" })
 	@Timeout(10)
 	void valueGivesAnObjectOrAListWithoutAPartOfTheBodyInItsTextForm(String path) {
 		String marker = "Marker-" + UUID.randomUUID();
 		String value = "{\"" + marker + "\": \"" + marker + "\"}";
-		String body = "{\"object\": {\"inner\": " + value + "}, \"array\": [\"" + marker + "\", " + value + "]}";
+		String body = "{\"object\": {\"inner\": " + value + ", \"id\": \"" + marker + "\"}, \"array\": [\"" + marker + "\", "
+				+ value + "]}";
 
 		assertFalse(found(path, json(body)).toString().contains(marker));
 	}
@@ -424,11 +383,11 @@ class PathValueProtectionTest {
 	@Test
 	@Timeout(10)
 	void valueGivesTheElementWhenAFilterInAFilterHasAFunctionThatReadsEachElement() {
-		String body = "{\"total\": 2, \"items\": [{\"id\": 1, \"n\": [{\"m\": 5}]}, {\"id\": 2, \"n\": [{\"m\": 7}]}]}";
+		String body = "{\"total\": 2, \"items\": [{\"id\": 1, \"n\": [{\"m\": [5]}]}, {\"id\": 2, \"n\": [{\"m\": [7, 8]}]}]}";
 
-		assertAll(Stream.of("5 | [1]", "7 | [2]").map(row -> row.split(" \\| "))
+		assertAll(Stream.of("1 | [1]", "2 | [2]").map(row -> row.split(" \\| "))
 			.map(row -> () -> assertEquals(row[1],
-					jsonOf(found("$.items[?(@..n[?(@..m.sum() == " + row[0] + ")].length() == 1)].id", json(body))))));
+					jsonOf(found("$.items[?(@..n[?(@..m.length() == " + row[0] + ")].length() == 1)].id", json(body))))));
 	}
 
 	/** The library reads the 2 values 1 time and compares them for each element, without another access to the body. */
@@ -482,7 +441,7 @@ class PathValueProtectionTest {
 	@CsvSource(delimiter = '|', value = { "$.items[?(@.id == 3)].id | [3]", "$.items[?(@.tags contains 'x')].id | [3]",
 			"$.items[?(@.tags anyof ['x'])].id | [3]", "$.items[?(@.long size 4)].id | [3]",
 			"$.items[?(@.long)].id | [3]", "$.items[?(@.name == 'Router')].tags[0] | [\"x\"]",
-			"$.items[?(@.tags.first() == 'x')].id | [3]" })
+			"$.items[?(@.tags.length() == 1)].id | [3,4]" })
 	@Timeout(10)
 	void valueGivesTheElementsWhenNoFilterComparesTheLongValues(String path, String elements) {
 		String number = "1234567890".repeat(100);
@@ -643,22 +602,6 @@ class PathValueProtectionTest {
 	/** @return a JSON list with 1 list, whose elements are the texts */
 	private static String listOf(String... texts) {
 		return Stream.of(texts).map(text -> "\"" + text + "\"").collect(Collectors.joining(",", "[[", "]]"));
-	}
-
-	/** Evaluates a path that ends at a memory limit of 128 MB, and gives the bytes that it allocated until then. */
-	private long allocatedUntilTheMemoryLimit(String path, String body) {
-		AtomicLong first = new AtomicLong();
-		AtomicLong last = new AtomicLong();
-		LongSupplier memory = EvaluationThreads.memoryOfCurrentThread();
-		EvaluationThreads threads = new EvaluationThreads(executor, () -> {
-			last.set(memory.getAsLong());
-			first.compareAndSet(0, last.get());
-			return last.get();
-		});
-
-		assertEquals(new AboveLimit(ExceededLimit.MEMORY),
-				threads.value(InvokerPath.parse("body." + path), json(body), new PathLimits(20, 5, 128)));
-		return last.get() - first.get();
 	}
 
 	/** @return a JSON object with 1 value at {@code b}, and the other one at {@code a} in 10 arrays */

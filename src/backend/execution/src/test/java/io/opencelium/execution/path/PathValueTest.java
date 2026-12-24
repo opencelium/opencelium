@@ -220,6 +220,27 @@ class PathValueTest {
 		assertEquals(new NoResult(), value("body." + path, json(body)));
 	}
 
+	/** Core refuses such a path at a save. The run gives no result for it too, and calls no function. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$.items[?(@.names.concat() == 'ab')].id", "$.items[?(@.names.first() == 'a')].id",
+			"$.items[?(@.names.size() == 2)].id", "$.items[?($..id.sum() == 1)].id",
+			"$.items[?($.w.concat($.names,$.w'[')'].v'.concat()==1)]" })
+	void valueGivesNoResultWhenAFilterHasAFunctionOtherThanLength(String path) {
+		String body = "{\"items\": [{\"id\": 1, \"names\": [\"a\", \"b\"]}], \"names\": [\"a\"], \"w\": {}}";
+
+		assertEquals(new NoResult(), value("body." + path, json(body)));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', value = { "$.items[?(@.names.length() == 2)].id | [1]",
+			"$.items[?(@.names.length() > 0)].id | [1,2]", "$.items[?(@.text == 'sum(x)')].id | [2]" })
+	void valueGivesTheElementsWhenAFilterHasTheFunctionLengthOrATextThatLooksLikeAFunction(String path, String elements) {
+		String body = "{\"items\": [{\"id\": 1, \"names\": [\"a\", \"b\"]},"
+				+ " {\"id\": 2, \"names\": [\"a\"], \"text\": \"sum(x)\"}]}";
+
+		assertEquals(elements, jsonOf(found("body." + path, json(body))));
+	}
+
 	@ParameterizedTest(name = "{0} in {1}")
 	@CsvSource(delimiter = '|', value = { "$.unknown | {\"id\": 1}", "$.items[9] | {\"items\": [1]}",
 			"$.title.id | {\"title\": \"Router\"}", "$.title[0] | {\"title\": \"Router\"}", "$.id.x | {\"id\": 4711}",
