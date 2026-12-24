@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
@@ -84,9 +83,6 @@ class ResponsePathTest {
 
 	/** More memory than the parse of a body of 1 MB and the last copy before the limit need together: 32 MB. */
 	private static final long MEMORY_OF_THE_PARSE = 32L * 1024 * 1024;
-
-	/** A join of 25 texts of 900,000 characters: the evaluation can use the memory of only 1 join above the limit. */
-	private static final long MEMORY_OF_ONE_JOIN = 100L * 1024 * 1024;
 
 	/** The longest time of 1 evaluation on a body with a long text at each level. */
 	private static final Duration BOUNDED_EVALUATION = Duration.ofSeconds(10);
@@ -607,20 +603,6 @@ class ResponsePathTest {
 				ResponsePath.values(InvokerPath.parse("body.$.concat($.a)"), json(body)));
 	}
 
-	/** The first path adds the body to a list of the body, so the text of the list has no end. */
-	@Test
-	@Timeout(20)
-	void valueTextsGivesNoTextForThePathWhenAFunctionHasPutTheBodyIntoItself() {
-		InvokerPath append = InvokerPath.parse("body.$.list.append($)");
-		InvokerPath join = InvokerPath.parse("body.$.concat($.list)");
-		EvaluationGuard guard = new EvaluationGuard(TimeLimit.none(), EvaluationThreads.memoryOfCurrentThread());
-
-		Optional<Map<InvokerPath, String>> texts = ResponsePath.valueTexts(List.of(), List.of(append, join),
-				json("{\"list\": [\"" + "x".repeat(500_000) + "\"]}"), guard);
-
-		assertFalse(texts.orElseThrow().containsKey(join));
-	}
-
 	/** The path names 1 value many times, and the reader of the path writes it as a text or joins it each time. */
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("copiesOfOnePlaceThatThePathNamesManyTimes")
@@ -662,38 +644,22 @@ class ResponsePathTest {
 	}
 
 	/**
-	 * The function {@code append()} changes the body, which all paths of 1 response share. So a path can read a list with
-	 * much more text than the response has.
+	 * All paths of 1 response share the body. With {@code append()}, a few paths could make a body of 1 MB so large that
+	 * the memory of the JVM ends.
 	 */
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("pathsAfterPathsThatMakeTheBodyLarger")
-	@Timeout(20)
-	void existenceIsUnknownInTheMemoryLimitWhenEarlierPathsMakeTheBodyLarger(String path, List<String> earlier) {
-		LongSupplier allocatedBytes = EvaluationThreads.memoryOfCurrentThread();
-		ReadableResponse response = new ReadableResponse(
-				json("{\"w\": [[]], \"a\": [], \"b\": [], \"t\": \"" + "x".repeat(LONG_TEXT_LENGTH) + "\"}"),
-				new EvaluationGuard(TimeLimit.none(), allocatedBytes));
-		earlier.forEach(append -> assertEquals(Existence.FOUND, response.existence(InvokerPath.parse(append)), append));
-		long before = allocatedBytes.getAsLong();
+	@ValueSource(strings = { "$.list.append($.text)", "$.list.append($)", "$.list.append(7)",
+			"$.list.append($.text).length()", "$.items[*].list.append($.text, $.text)",
+			"$.items[?(@.list'.append($.text,$[\")'\"].concat() == \"q\")]" })
+	void existenceIsUnknownAndTheBodyStaysTheSameWhenAFunctionOfThePathWritesIntoTheBody(String path) {
+		String body = "{\"list\":[1],\"items\":[{\"list\":[2],\"list'\":[3]}],\"text\":\"x\"}";
+		ReadableResponse response = new ReadableResponse(json(body),
+				new EvaluationGuard(TimeLimit.none(), EvaluationThreads.memoryOfCurrentThread()));
 
-		Existence existence = response.existence(InvokerPath.parse(path));
+		Existence existence = response.existence(InvokerPath.parse("body." + path));
 
-		long allocated = allocatedBytes.getAsLong() - before;
 		assertAll(() -> assertEquals(Existence.UNKNOWN, existence),
-				() -> assertTrue(allocated < EvaluationGuard.MAX_ALLOCATED_BYTES + MEMORY_OF_ONE_JOIN,
-						allocated + " bytes"));
-	}
-
-	static Stream<Arguments> pathsAfterPathsThatMakeTheBodyLarger() {
-		return Stream.of(
-				arguments("body.$.w[" + String.join(",", Collections.nCopies(30, "0")) + "].concat()",
-						List.of(append("$.w[0]", "$.t", 25))),
-				arguments("body.$.a.append($.b)", List.of(append("$.a", "$.b", 20), append("$.b", "$.t", 20))));
-	}
-
-	/** @return a path that appends 1 value to a list many times */
-	private static String append(String list, String value, int times) {
-		return "body." + list + ".append(" + String.join(",", Collections.nCopies(times, value)) + ")";
+				() -> assertEquals(List.of(body), response.values(InvokerPath.parse("body.$"))));
 	}
 
 	/** @return a part of a path that names 1 place many times: 2 times for the first array, and then 2 times more */
