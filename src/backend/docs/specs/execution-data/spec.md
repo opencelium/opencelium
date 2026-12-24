@@ -124,14 +124,14 @@ With paging, the response is the 1 response of the invokers-pagination spec.
 ## Out of scope
 - The calculation of an expression, and the text that a request gets from a value.
 - The JSON form of an XML body.
-- The run log, the files of a run, and a run that continues from a checkpoint (decision 12).
+- The run log, the files of a run, and a run that continues after a restart (decision 74).
 - The checks of the access rights, the workflow limit, the place and the addresses at a run.
 - The content of the start data, for example a credential of a webhook.
 - The change of a global variable by a workflow, scripts, and a binary body.
 - The failure of a node with a too large response, and the limits of paging and of all data of 1 run.
 
 ## Decisions that apply
-Decisions 3, 8, 9, 11, 12, 13, 20, 22, 24, 37, 38, 39, 44, 46, 48, 51, 61, 62, 63, 64, 65, 68 and 69.
+Decisions 3, 9, 11, 13, 20, 22, 24, 37, 38, 39, 44, 46, 48, 51, 61 to 65, 68, 69 and 72 to 74.
 
 The feature closes a part of 3 open decisions:
 

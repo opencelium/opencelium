@@ -46,7 +46,7 @@ The 2 deployment shapes use the same package.
    - (b) The execution data holds the ciphertext and decrypts it.
    - (c) The execution data uses the secret provider SPI.
 
-   Recommended: (a). The execution data then needs no key material, and the open decision on the key distribution stays open. Candidate for section 7, in record 69. Option (b) breaks build rule 2 of section 6.9, because only `core.secrets` decrypts. Option (c) gives a run a write and a delete of secrets, and a worker has no secret storage (decision 9).
+   Recommended: (a). The execution data then needs no key material: the engine opens the secrets of a run (decision 73). Candidate for section 7, in record 69. Option (b) breaks build rule 2 of section 6.9, because only `core.secrets` decrypts. Option (c) gives a run a write and a delete of secrets, and a worker has no secret storage (decision 9).
 
 5. **The time of the settings.** A change of the 3 settings has no effect until core can start a run. When does core declare them? Options:
    - (a) In this feature.

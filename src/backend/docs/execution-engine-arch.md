@@ -1,0 +1,737 @@
+# The architecture of the execution engine
+
+This document tells how the execution engine executes 1 run of a workflow, from the start signal to the run log. It gives the target design. It does not tell the state of the code. The [architecture document](architecture.md) gives the design of the full backend, the decisions and the glossary. The spec of each feature gives the exact rules, the names and the values.
+
+## Contents
+
+- [1. The path of a run](#1-the-path-of-a-run)
+- [2. The job message](#2-the-job-message)
+- [3. The run intake and the preparation](#3-the-run-intake-and-the-preparation)
+- [4. The flow](#4-the-flow)
+- [5. The action of a node](#5-the-action-of-a-node)
+- [6. The execution data](#6-the-execution-data)
+- [7. The IF node and OCEL](#7-the-if-node-and-ocel)
+- [8. The LOOP node](#8-the-loop-node)
+- [9. The errors](#9-the-errors)
+- [10. The reports and the run log](#10-the-reports-and-the-run-log)
+- [11. The live view and the debugger](#11-the-live-view-and-the-debugger)
+- [12. The scripts](#12-the-scripts)
+- [13. The threads, the limits and the memory](#13-the-threads-the-limits-and-the-memory)
+- [14. The working files, a restart and a crash](#14-the-working-files-a-restart-and-a-crash)
+- [15. The global variables in a run](#15-the-global-variables-in-a-run)
+- [16. The tenants and the secrets](#16-the-tenants-and-the-secrets)
+- [17. Open decisions](#17-open-decisions)
+
+## 1. The path of a run
+
+```mermaid
+flowchart LR
+    S["Start signal<br/>scheduler, webhook,<br/>OpenCelium user"] --> C1
+    subgraph CORE["core"]
+        C1["1. Examine the access levels<br/>2. Gather the data of the run<br/>3. Make the job message<br/>4. Write the run record"]
+        LC["Log collector<br/>the run record and the run log<br/>in the database of the tenant"]
+    end
+    subgraph ENGINE["engine, in core or in a worker"]
+        E1["5. Run intake<br/>6. Preparation"]
+        E2["7. Flow<br/>operation, raw request, IF,<br/>LOOP, Parallel, script"]
+        E3["8. After each step:<br/>a masked report<br/>and a journal line"]
+        E1 --> E2 --> E3
+    end
+    C1 -- "job message, 1 time" --> E1
+    E3 -- "masked reports" --> LC
+    LC --> B["Browser<br/>run history, live view,<br/>debugger"]
+```
+
+3 rules apply to each part of the engine:
+
+1. During a run, the engine asks core for nothing, and it does not use the database of core (decision 73).
+2. The monolith and a worker execute the same engine code (decision 3).
+3. A report leaves the engine only after the masking (decision 75).
+
+**The parts of the engine.** Each part knows only what it must know of the other parts.
+
+| Part | Responsibility | It does not know |
+|---|---|---|
+| Run intake | It accepts a job message, prepares the workflow and starts the run. | The transport |
+| Flow | It walks through the order of the workflow: IF, LOOP, Parallel and the stop procedure. | HTTP |
+| Action of a node | It executes 1 node: fill the values, send, read. | The order |
+| Values | The execution data, OCEL and the script runner give each value. | The node that asks |
+| Requests | The Request Builder, the authentication steps, the request client and the paging | The workflow |
+| Reports | They tell what occurred in each step. | The reader of a report |
+
+**The terms of this document.**
+
+| Term | Meaning |
+|---|---|
+| Run | 1 execution of a workflow |
+| Engine | The module `execution`. Core and each worker contain the same engine code. |
+| Job message | The data that core gives the engine for 1 run |
+| Round | 1 pass of a LOOP, for 1 element of its list |
+| Reference | `{#createCI_1.rs.body.$.id}`: a value of the run |
+| Placeholder | `{token}`: a value of the connector of the node |
+| Report | What the engine tells about 1 step of a run |
+| Journal | The working file of a run in the engine. A restart reads it. |
+| Run log | The reports of 1 run. An OpenCelium user reads it. |
+| Application log | The log of the Java process. It holds no value of a run. |
+
+**The example of this document.** The names and the JSON fields in the examples are not a contract. The spec of each feature gives them.
+
+```
+getTickets_1                     GET   the new tickets
+loop_1                           1 round for each ticket
+  if_1                           is the ticket open?
+    then: createCI_1             POST  a new CI
+          parallel_1
+            branch 1: updateTicket_1   POST  the CI number to the ticket
+            branch 2: chat_1           POST  a chat message (a raw request node)
+report_1                         POST  the list of the new CI numbers
+```
+
+## 2. The job message
+
+Core makes 1 job message with all data of a run and gives it to the engine 1 time. After that, core only gets the reports (decision 73).
+
+**Before a run**, core does these steps:
+
+1. It gets the start signal from the scheduler, from a webhook or from an OpenCelium user.
+2. It examines the access levels of the owner of the workflow (decision 70) and the workflow limit of each secret global variable (decision 64).
+3. It gathers the data of the run and selects the version of the workflow.
+4. It makes a new key for the run and encrypts the secrets of the run with it.
+5. It writes the run record and gives the job message to the transport.
+
+If a step is not successful, core writes the run record with the state `failed` and each reason. The engine gets nothing.
+
+The engine has the data of a run from its start. Thus a later change of an ACL entry, of a connector or of a credential reaches no open run by itself.
+
+**The content of the job message:**
+
+| Part | Source |
+|---|---|
+| The nodes and the order of the workflow | A test run uses the last saved version. A run from the scheduler or from a webhook uses the released version. |
+| For each connector of the workflow: the URL, the time limit, the TLS certificate check, the effective proxy, the accepted addresses, the public items, the authentication steps and the secrets | The connector and its invoker |
+| For each `operation` node: the pagination and the error conditions | The invoker operation that the node names (decisions 39, 62) |
+| For the `request` nodes: the global proxy and the hosts without a proxy | The proxy settings |
+| The global variables that the workflow reads, each with its value at the start. A secret global variable also has its addresses. | The global variables of the tenant (decisions 64, 65) |
+| The start data | The request of the webhook: its query, its headers and its body |
+| The limits of the run | The installation settings |
+| The settings of the workflow | For example the time zone, the full log and the masking rules |
+| The format number, the latest start time, the key of the run and the signature of core | Core |
+
+```json
+{
+  "format": 1,
+  "run": "r-81f2",
+  "tenant": "acme",
+  "startedBy": "scheduler",
+  "startBefore": "2030-01-02T03:00:00Z",
+  "workflow": { "nodes": {}, "order": [] },
+  "connectors": {
+    "6f1c2a": { "url": "https://tickets.example.com", "timeoutSeconds": 30, "secrets": { "token": "<ciphertext>" } }
+  },
+  "operations": { "getTickets_1": { "pagination": {}, "errorConditions": [] } },
+  "globals": { "defaultTeam": "Support" },
+  "startData": { "body": { "id": 4711 } },
+  "limits": { "max-duration-hours": 24, "max-response-size-mb": 20 },
+  "maskingRules": [],
+  "runKey": "<ciphertext, for the engine>"
+}
+```
+
+**The 2 transports** (decision 4):
+
+| | Monolith | With workers |
+|---|---|---|
+| Transport | `local`: a call in the same process | `amqp`: a message through the broker |
+| The engine that takes the job message | The engine in core | The first worker with a free place. Core selects no worker. |
+| A broker that is not reachable | Not applicable | The run record shows `failed` with this reason. Core does not change to `local`. |
+| The key that opens the key of the run | Core makes the key pair of its engine itself. | The operator copies 1 worker key file to each worker. |
+
+**The rules of the job message:**
+
+- **The same bytes in the 2 shapes.** The `local` transport makes the bytes that the broker gets, and it gives these bytes to the engine. Thus a field that cannot go through the broker also fails in the monolith. Core and the engine share no object.
+- **Compressed and encrypted.** Core compresses and encrypts the full job message, because the start data and the texts of a workflow are data of a customer. The secrets stay encrypted a second time, with the key of the run. The engine decrypts a secret only at the moment of a request.
+- **A size limit.** An installation setting limits the size of a job message, below the largest message of the broker. Above the limit, the run record shows `failed` with a clear reason. The limit also applies in the monolith, so a workflow runs in the 2 shapes or in none.
+- **A format number.** A worker that does not know the format number refuses the job message, and the run record shows `failed` with the reason. The workers get an upgrade before core.
+- **A run that waits.** A run that waits for a free place has the state `waiting`. In the monolith, it waits in the engine, and the engine keeps the job message in its folder. With workers, it waits in the queue of the broker. A worker takes a job message only when it has a free place.
+- **The latest start time.** The job message holds the latest time of its start. After that time, core shows the run as `failed`, and no engine starts it.
+- **A second delivery.** A transport can deliver a message a second time, and it marks such a delivery. A `custom` transport must give the same mark. A job message with the mark does not start. The worker tells core. If core has the report "run accepted" for that run, core ignores this message. If not, the run record shows `failed`. Core does not send the job message of a run a second time.
+- **A stop.** Core sends "stop this run". With workers, the report "run accepted" names the worker, and the stop goes to that worker through the broker.
+- **The messages of core.** Core sends an engine 3 kinds of messages: the job message, the stop of a run, and the heartbeat of core. The engine asks for no data.
+
+## 3. The run intake and the preparation
+
+1 building block of the engine, the **run intake**, accepts a job message. The `local` transport calls it in the monolith. The listener of the queue calls it in a worker. After this point, the 2 shapes use the same code.
+
+| Step | What occurs |
+|---|---|
+| 1 | The run intake examines the signature of core and decrypts the job message. |
+| 2 | It examines the format number and the latest start time. |
+| 3 | It writes the job message to the folder of the run. The secrets stay encrypted. |
+| 4 | In a worker, it confirms the message to the broker. Then it writes the line "accepted" to the journal and reports "run accepted". |
+| 5 | It prepares the workflow. |
+| 6 | It makes the execution data, with the list of all readers and the values from the start. |
+| 7 | It waits for a free place. Then it starts 1 virtual thread for the run and reports "run started". |
+
+A crash between step 3 and step 4 leaves a folder without the line "accepted". After a restart, the engine removes such a folder and does not continue that run. Core then shows the run as `failed`: after the second delivery of its job message, or at its latest start time.
+
+**The preparation.** The engine reads each text of each node 1 time and divides it into its parts. Example, the node `updateTicket_1`:
+
+| Field | Parts |
+|---|---|
+| `url`: `{url}/tickets/:ticketId/close` | The placeholder `url`, the text `/tickets/`, the path parameter `ticketId`, the text `/close` |
+| `path.ticketId`: `{#loop_1.item.$.id}` | 1 reference: the element of the round, the path `$.id` |
+| `header.Authorization`: `{token}` | The placeholder `token` |
+| `body.CI`: `{#createCI_1.rs.body.$.id}` | 1 reference: the node `createCI_1`, the response body, the path `$.id` |
+
+The condition of an IF node and each other expression become a tree (decision 68). A LOOP with 10,000 rounds uses the same parts and the same tree 10,000 times.
+
+From all nodes together, the engine makes the **list of readers**. This list is the base of the execution data: the engine keeps only these values.
+
+| Value | Readers |
+|---|---|
+| `getTickets_1`, response body, `$.result[*]` | `loop_1` |
+| The element of `loop_1`, `$.state` | `if_1` |
+| The element of `loop_1`, `$.id` | `createCI_1`, `updateTicket_1` |
+| `createCI_1`, response body, `$.id` | `updateTicket_1`, `chat_1`, and `report_1` for all rounds |
+
+**The mistakes that need no value of the run.** The preparation examines the full workflow before the first request. A run with such a mistake fails before a system gets data. Examples:
+
+- a function or a form that this version of the engine does not accept
+- a body format that the engine cannot send
+- a secret global variable at a place that is not permitted
+- a node whose connector is not in the job message
+
+## 4. The flow
+
+The flow walks through the order of the workflow, entry after entry (decision 72). An entry has 1 of 4 forms:
+
+| Entry | What the flow does |
+|---|---|
+| A step: an `operation` node, a `request` node or a script node | It calls the action of the node and waits for its result. |
+| An IF node | It calculates the condition and walks through 1 of the 2 branches. |
+| A Parallel node | It starts 1 virtual thread for each branch and waits for all branches. |
+| A LOOP node | It calculates the list and walks through the body 1 time for each element ([section 8](#8-the-loop-node)). |
+
+The flow makes no graph. A save refuses a reference to a node that is not earlier in the order (decision 61). Thus each value that a node reads is there when the node starts, and no node waits for a value.
+
+**The states of a run:**
+
+| State | Meaning |
+|---|---|
+| `waiting` | The run waits for a free place. |
+| `running` | The flow walks through the order. |
+| `completed` | The flow came to the end of the order. The run record also holds the number of failed nodes and failed rounds. |
+| `failed` | The run stopped because of an error or a limit. The run record holds the reason. |
+| `stopped` | An OpenCelium user stopped the run. |
+
+**The stop procedure.** 1 procedure applies to each reason: a failed node, an internal error, a stop by an OpenCelium user, and a limit of the run.
+
+1. No new node and no new round starts.
+2. The engine does not send a request that waits for a free place.
+3. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it.
+4. The run gets the state `failed` or `stopped`.
+
+A stop of the application is not the end of a run ([section 14](#14-the-working-files-a-restart-and-a-crash)).
+
+## 5. The action of a node
+
+The action of a node does 8 steps. It sends nothing before all values are correct. The [spec of the request of a node](specs/workflows-request/spec.md) gives the exact rules.
+
+Example: `updateTicket_1` in round 3. The ticket of round 3 has the `id` 4711, and `createCI_1` got `{"id": 9001}` in round 3.
+
+```json
+"updateTicket_1": {
+  "type": "operation", "connector": "6f1c2a", "operation": "updateTicket", "method": "POST",
+  "url": "{url}/tickets/:ticketId/close",
+  "request": {
+    "path":   { "ticketId": "{#loop_1.item.$.id}" },
+    "header": { "Authorization": "{token}" },
+    "body":   { "CI": "{#createCI_1.rs.body.$.id}" }
+  }
+}
+```
+
+| Step | What occurs | In the example |
+|---|---|---|
+| 1. Fill the values | Each reference, each expression and each script gives its value. The node reports all incorrect fields together. | `ticketId` = `4711`, `CI` = `9001` |
+| 2. Examine the address | The address of the filled URL must be an accepted address of the connector (decision 50). | `tickets.example.com` is accepted. |
+| 3. Wait for a free place | First the place of the connector, then the place of the run ([section 13](#13-the-threads-the-limits-and-the-memory)) | |
+| 4. Send the authentication steps | Only if a kept value is missing, and 1 time for 2 nodes at the same time (decision 53) | |
+| 5. Put in the secrets and send | A placeholder becomes its value only here. | `POST https://tickets.example.com/tickets/4711/close` |
+| 6. Read the other pages | Only for an operation with pagination. The result is 1 response (decision 39). | |
+| 7. Read the response | The status code, then the error conditions of the invoker operation | `200`, and no error condition applies |
+| 8. Give the result | The execution data keeps the values that later nodes read. The engine makes a report. | |
+
+**A reference and a placeholder are different:**
+
+- `{#...}` is a reference: a value of the run. Step 1 fills it.
+- `{...}` is a placeholder: a value of the connector. Step 5 fills it.
+
+The engine divides a field into its parts only in the preparation. A value that comes in is only data, and the engine does not read it as a field again. If a ticket has the title `{token}`, the engine sends the text `{token}` and not the value of the placeholder.
+
+**The 3 results of a node:**
+
+| Result | Example |
+|---|---|
+| Done | A response with a success status, and no error condition applies |
+| Failed request | The status code `404`, a timeout, no HTTP connection, or an error condition that applies |
+| Incorrect node | A value is missing. The engine sends nothing and names each incorrect field. |
+
+**The HTTP client.** The engine sends each request through the request client (decision 52). An HTTP client that the engine keeps for a run is an [open decision](#17-open-decisions).
+
+## 6. The execution data
+
+The execution data keeps the values of 1 run in memory, in a map. It keeps only the values that a later node reads, and it deletes a value when no node can read it again (decision 69). The [execution-data spec](specs/execution-data/spec.md) gives the exact rules.
+
+**3 places hold data of a run.** Each place has its own purpose:
+
+| Place | Purpose | Content | Until |
+|---|---|---|---|
+| Execution data, in memory | Later nodes read it. | Only the values that a later node reads | The last reader is done |
+| Journal, on the disk | The run continues after a restart. | The same values, encrypted, and the steps | The end of the run |
+| Run log | People read it. | The steps, with the masked requests and responses | The rules of [section 10](#10-the-reports-and-the-run-log) |
+
+**The map.** The key of an entry is the node, the round, the part and the path. Example: `createCI_1` ends in round 3 with a response of 2 MB, and later nodes read only `$.id`.
+
+| Key of the entry | Value | Readers that are not done |
+|---|---|---|
+| `createCI_1`, round 3, response body, `$.id` | `9001` | `updateTicket_1`, `chat_1`, `report_1` |
+
+The engine keeps this 1 entry and no other part of the 2 MB.
+
+- The engine finds the value 1 time, when the node with the data ends. A later read is only a look into the map.
+- An entry does not change after its write. Thus parallel rounds and parallel branches read it safely.
+- The execution data keeps a value as a small JSON text, so a number keeps each digit.
+- It keeps the status code, a header and a part of the request in the same way, only for a reader.
+- A full body stays only for a reference to it, or for a path with the number of a round.
+- A path above a limit, or a path that finds nothing, does not stop the run at that moment. The entry holds that result, and it has an effect only when a node reads it.
+
+**A node reads through its view.** The view knows the node and its current rounds. `updateTicket_1` in round 3 asks its view for `{#createCI_1.rs.body.$.id}` and gets the entry of round 3. An answer has 1 of 4 forms:
+
+| Answer | Example | Effect |
+|---|---|---|
+| A value | `9001` | The node uses it. |
+| `null` | `"id": null` in the body | The spec of the request of a node gives the effect for each place. |
+| A missing value, with a reason | The path finds nothing, or the node did not execute | An error, if the reference has no `?` and no `orElse` |
+| An error | The evaluation is above a limit | An error in each case. No operator hides it. |
+
+A path only finds a value. It does not calculate: a function goes into an expression, for example `length({#getTickets_1.rs.body.$.result})`.
+
+**When the engine deletes a value.** Each entry knows its readers from the start. These events end a read:
+
+| Event | The reads that end |
+|---|---|
+| A node ends | The reads of this node |
+| An IF node calculated its condition | The reads of the IF node, and the reads of each node in the branch that does not execute |
+| A round ends | The reads of each node of the LOOP, for this round |
+| A LOOP ends | The reads of the LOOP |
+
+When the last reader of an entry is done, the execution data deletes the entry. A value from before a LOOP that a node of the LOOP reads stays until the LOOP ends. At the end of the run, the execution data deletes everything.
+
+**The secrets.**
+
+- A secret of a connector is not in the map. The kept part of a request holds the placeholder and not its value.
+- The value of a secret global variable has the secret mark, and the execution data keeps no plaintext of it (decision 64).
+- A reference to a part of a request that got a secret gives an error (decision 69).
+
+## 7. The IF node and OCEL
+
+OCEL makes a tree from the condition 1 time, in the preparation. The IF node calculates the tree with the values of its round. OCEL asks for a value only when it needs it, through the view of the node (decision 68).
+
+```
+{#loop_1.item.$.state} == 'open' && {#loop_1.item.$.priority} > 3
+
+            &&
+         /      \
+       ==         >
+      /  \       /  \
+  state 'open' prio   3
+```
+
+| Ticket | Calculation | Result |
+|---|---|---|
+| `{"state":"open","priority":5}` | `true && true` | The branch `then` |
+| `{"state":"closed"}` | `false`. OCEL does not read the right side. | The branch `else`. The missing `priority` is no error. |
+| `{"state":"open"}` | `priority` is missing | An error with its position. The run stops. |
+
+OCEL does not know HTTP, nodes or rounds. It knows 1 question: "give me the value of this reference". Thus the same OCEL code calculates the condition of an IF node, the items of a LOOP node and the value of a field.
+
+After the condition:
+
+1. The result must be `true` or `false`. Each other value is an error.
+2. The flow walks through the branch `then` or the branch `else`.
+3. The reads of the nodes of the other branch end ([section 6](#6-the-execution-data)).
+4. The report shows the values that the IF node read, and the branch.
+
+2 installation settings limit the time and the memory of 1 calculation. A calculation runs on the thread of its node ([section 13](#13-the-threads-the-limits-and-the-memory)). A secret global variable is not permitted in a condition, because the branch then shows a part of the secret.
+
+## 8. The LOOP node
+
+The engine calculates the list of a LOOP 1 time. Each element gets 1 round, and the key of each value holds the number of its round. A node in the LOOP reads the values of its own round. A node after the LOOP reads 1 round or all rounds.
+
+1. The engine calculates `items` and gets a list. `null` or an empty list gives 0 rounds. A missing value is an error of the run.
+2. It starts as many rounds as `concurrency` permits. Without a value, the default of the installation applies.
+3. In 1 round, the nodes run in their order.
+4. When a round ends, the next round starts immediately. The LOOP has no fixed groups, because 1 slow round then stops a full group.
+5. The entry after the LOOP starts after the last round.
+
+```
+concurrency = 3
+thread 1:  round 0 ─────► round 3 ──► round 5 ...
+thread 2:  round 1 ──► round 4 ─────────►
+thread 3:  round 2 ───────────────► round 6 ...
+```
+
+**Example: `op_1` executes 10 times in `loop_1`.**
+
+```
+loop_1     items = {#getTickets_1.rs.body.$.result[*]}      10 tickets
+  op_1     POST /ci             the response is {"id": 501} ... {"id": 510}
+  op_2     POST /tickets/:id    body { "ci": "{#op_1.rs.body.$.id}" }
+report_1   POST /report         body { "all":  "{#op_1[*].rs.body.$.id}",
+                                       "last": "{#op_1[-1].rs.body.$.id}" }
+```
+
+| Data | Where | Until |
+|---|---|---|
+| The list of the 10 tickets | In memory, 1 small JSON text for each ticket | Each ticket: the end of its round |
+| The `id` of `op_1` for `op_2` | The map. The key holds the round. | The end of that round |
+| The `id` of `op_1` for `report_1` | 1 list with 10 places, 1 for each round | `report_1` is done |
+
+| Reader | Reference | Result |
+|---|---|---|
+| `op_2` in the LOOP, round 4 | `{#op_1.rs.body.$.id}` | `505`, from its own round |
+| `report_1` after the LOOP | `{#op_1[*].rs.body.$.id}` | `[501, 502, ..., 510]`, in the order of the tickets |
+| `report_1` after the LOOP | `{#op_1[0].rs.body.$.id}` | `501` |
+| `report_1` after the LOOP | `{#op_1[-1].rs.body.$.id}` | `510` |
+| `report_1` after the LOOP | `{#op_1[12].rs.body.$.id}` | A missing value, with the reason `no-round` |
+| `report_1` after the LOOP | `{#op_1.rs.body.$.id}` | A save refuses it, because the round is not clear. |
+
+**What stays in memory depends on the reader:**
+
+| The reader of `$.id` of `op_1` | In memory |
+|---|---|
+| No node | Nothing |
+| Only `op_2` in the same LOOP | 1 value for each open round |
+| `report_1` after the LOOP, with `[*]` | 10 values, until `report_1` is done |
+| `report_1` after the LOOP, with `[-1]` | Only the value of the last round |
+
+**More rules:**
+
+- **The order.** With `concurrency` 3, the rounds end in another order. The list for `[*]` keeps the order of the elements.
+- **A round without the node.** If an IF node skips `op_1` in round 4, `[*]` gives `null` at place 4. Thus the places of 2 lists agree.
+- **A LOOP in a LOOP.** The key holds 2 numbers, for example "`op_1`, round `[3, 1]`". A reader outside the 2 LOOPs gets a list of lists.
+- **The list.** The engine keeps the list as 1 small JSON text for each element. It makes the JSON value of an element only when its round starts.
+- **A restart.** The journal names each node with its round. The engine does not calculate `items` again, and it skips the rounds that are done.
+
+**A failed round.** A LOOP has its own `onError`, with the values `stop` and `continue`. The default is `stop`.
+
+| | `stop` | `continue` |
+|---|---|---|
+| A round fails | The LOOP fails, and the stop procedure applies. | The round ends as failed. Its other nodes do not execute. The next rounds run. |
+| `[*]` after the LOOP | | `null` for each node that did not execute in that round |
+| The end of the run | `failed` | `completed`, with the number of failed rounds. The reports name each failed round and its error. |
+
+- With `continue`, a mistake in the workflow also fails only its round, for example a missing value of 1 element. No node continues with an incorrect value. An internal error stops the run in each case.
+- A LOOP with `continue` stops when too many rounds fail one after the other. The number is a field of the LOOP, with a default. Thus a system that is down does not get 10,000 requests.
+- With parallel rounds, the engine counts the failed rounds in the order in which they end. A round that ends as done sets the count to 0.
+
+## 9. The errors
+
+There are 3 kinds of errors:
+
+| Kind | Examples | What occurs |
+|---|---|---|
+| A failed request | The status code `404` or `500`, a timeout, no HTTP connection, a response that is too large, an error condition | `onError` of the node decides: `stop` or `continue`. |
+| A mistake in the workflow | A missing value without `?`, a comparison of a truth value with a number, an error in a script | The run stops. In a LOOP with `continue`, only the round fails. |
+| An internal error | A defect of the engine, or not sufficient memory | The run stops. The OpenCelium user sees an error ID, and the application log has the details. |
+
+**The form of an error.** An OpenCelium user and a developer of the frontend must see where the error is and why. A message holds no value of the run and no secret.
+
+```json
+{
+  "alias": "updateTicket_1", "round": [3],
+  "path": "/draft/nodes/updateTicket_1/request/body/CI",
+  "code": "missing-value", "reason": "no-place",
+  "message": "The field 'CI' has no value. The response of 'createCI_1' has nothing at '$.id'."
+}
+```
+
+**A node that continues.** With `onError: continue`, a failed request does not stop the run. A later node can read 2 values of the failed node:
+
+| Reference | Value |
+|---|---|
+| `{#getUser_1.failed}` | `true` or `false`. It has a value in each case, also after a timeout without a response. |
+| `{#getUser_1.error.code}` | The error code, for example `timeout`. `null` if the node did not fail. |
+
+**The repeat of a request.** The engine repeats no request by itself during a run. A repeat is a choice of the OpenCelium user on the node. 2 repeats are automatic: 1 repeat after the status code `401` with a kept value (decision 53), and a `GET` request after a crash.
+
+**An error in a Parallel node or in a LOOP node.** With `stop`, the other branches and the other rounds start nothing new, and the run fails. With `continue` on the node, only this node counts as failed, and its branch or its round continues.
+
+## 10. The reports and the run log
+
+The engine makes 1 report for each step. A report is 1 line of JSON, and the reports of a run are its run log. The engine masks each report and writes it during the run. Core stores the run log in the database of the tenant (decision 75).
+
+**The reports:**
+
+| Report | Content |
+|---|---|
+| Run accepted, run started | The workflow, its version, the start signal |
+| Node started | The node and its round. A LOOP gives its number of rounds. |
+| Node progress | For example "waits for a free place" or "page 57 loaded" |
+| Node ended | Done or failed, the duration, the request, the response, the error. An IF node gives the values that it read, and its branch. |
+| Run stops | The reason |
+| Run ended | The state and the duration |
+
+```json
+{"no":1,"type":"run-started","workflow":"Sync tickets","by":"scheduler"}
+{"no":2,"type":"node-started","node":"getTickets_1"}
+{"no":3,"type":"node-ended","node":"getTickets_1","state":"done","ms":412,"rq":{"method":"GET","url":"https://tickets.example.com/tickets?state=new","header":{"Authorization":"{token}"}},"rs":{"status":200,"body":{"result":[]}}}
+{"no":5,"type":"node-ended","node":"if_1","round":[0],"values":{"state":"open"},"branch":"then"}
+{"no":57,"type":"node-ended","node":"createCI_1","round":[3],"state":"done","ms":84,"rq":{"body":{"Title":"Ticket 4711","Email":"***"}},"rs":{"status":201,"body":{"id":9001}}}
+{"no":214,"type":"run-ended","state":"completed","ms":9120}
+```
+
+- Each report holds the run, a number that starts at 1 in each run, the time, the node and the round.
+- A skipped node gives no report, because the IF node names its branch.
+- A reader of the reports does not stop a run and does not make it slower.
+
+**The 2 parts of a run log:**
+
+| Part | Content | When |
+|---|---|---|
+| The facts | The steps, with the state, the time, the status code and the error code | For each run |
+| The full log | The requests and the responses, and for each field its text, the values that it read and its result | For each test run. For a run from the scheduler or from a webhook, only when the workflow turns it on. A failed node keeps its request and its response in each case. |
+
+**The masking.**
+
+1. The run log shows no secret, without a rule. It shows the placeholder, for example `{token}`.
+2. An OpenCelium user adds masking rules to a workflow: 1 node and a path, all nodes and a path, or a regular expression. A regular expression uses the pattern library of OCEL, so a pattern cannot hold a thread for a long time (decision 68).
+3. If the engine cannot apply a masking rule, the report shows no body.
+4. A value from a masked place keeps a mark. A later report shows the mask text at each place that got such a value.
+5. For the result of an expression or of a script that read such a value, the report shows the mask text for the full result. The same applies to the lines and to the error text of that script.
+6. A value that another system sends back has no mark. A masking rule for all nodes hides it.
+
+**The engine writes the run log during the run.**
+
+```
+node ends ─► report ─► mask ─► buffer file of the run, in the engine
+                                   │  1 block each second, or when the block is full
+                                   ▼
+                        monolith: a call          worker: events through the broker
+                                   └──────────────┬──────────────┘
+                                                  ▼
+                                    log collector in core ─► database of the tenant
+```
+
+- After the loss of a worker, the run log holds each step until that moment.
+- A long run shows its steps immediately, not at its end.
+- The buffer file lets the run continue when the broker or core is slow. The blocks go out later.
+- The engine encrypts the buffer file with the key of the run, because a report holds data of a customer.
+- Core finds the run record of a block and takes the tenant from that record, not from the block. It refuses a block without a run record.
+- After a restart, a report can come 2 times. The log collector reads its number and ignores the second one.
+
+**The storage.** Core stores a run log as a list of small compressed blocks, as tenant documents. To open 1 step, core reads only the block with that step.
+
+- The facts and the full log are 2 kinds of blocks, because they have different lives. Core deletes the blocks of a full log and changes no other block.
+- The facts hold the reports of each step without the bodies: its start, its progress and its end. The engine limits the number of the reports "node progress" of 1 step.
+- Each block records its compression method.
+- Installation settings and settings of a workflow give the life of the facts and the number of full logs that core keeps. Test runs count apart from the other runs.
+- In the full log of a test run, a body keeps its full size. In each other full log, the engine cuts a large body and adds a note.
+- An OpenCelium user can download a run log as 1 file with 1 JSON line for each report.
+- The storage is behind 1 contract in core. Thus another storage, or an external log tool, stays possible.
+
+**The access.** View and Execute on the workflow give the facts. Edit and higher also give the full log, the live data of a test run and the debugger. A test run needs Edit.
+
+## 11. The live view and the debugger
+
+The debugger **replays** a run. It does not stop it. The run goes at its usual speed and sends real requests. The frontend shows the reports with pause, next step, next round and speed. A live run and a stored run use the same reports with the same numbers.
+
+**The browser pulls the data.** The run log is in the database during the run, a short time after the engine. Thus the live view has no path of its own for the data.
+
+```
+The state of a run, with 1 count for each node:
+  {"run":"r-81f2","state":"running","lastNo":1250,"nodes":{"loop_1":{"rounds":10000,"done":4120,"failed":2}}}
+
+The browser then asks for the part that it shows:
+  GET /api/runs/r-81f2/reports?after=1200&limit=200         the facts of 200 reports
+  GET /api/runs/r-81f2/reports?node=createCI_1&round=3      1 step, with its request and its response
+  GET /api/runs/r-81f2/reports?state=failed&limit=50        the failed steps
+  GET /api/runs/r-81f2/reports/57/body?part=rs              1 large body
+```
+
+- The size of the state depends on the number of nodes, not on the number of rounds.
+- The browser asks at a fixed interval. A small signal from core can replace the interval. The signal carries no data of a run.
+- A LOOP with 10,000 rounds makes approximately 60,000 reports. The browser gets the counts and loads only the lines that it shows.
+- A slow browser asks less frequently. Core does nothing for it.
+- A browser that comes back sends the same requests. It needs no second path for the lost reports.
+- Each core instance reads the same database, so the live view needs no route to 1 core instance.
+
+**The life of the data:**
+
+| Place | Life |
+|---|---|
+| The buffer file in the engine | Until the transport confirms the block |
+| The memory of core | Only the counts of the runs that a browser shows |
+| The browser | The lines that it loaded |
+| The run log in the database | The rules of [section 10](#10-the-reports-and-the-run-log). The debugger can open it later. |
+
+A test run goes the same path as each other run, also to a worker. Thus it tests the network and the proxy of the real run.
+
+## 12. The scripts
+
+A script is JavaScript text in the workflow, with a list of its inputs. The engine gives the inputs to a sandbox. The sandbox runs the code with limits and gives the result.
+
+```json
+"script_1": {
+  "type": "script",
+  "inputs": { "tickets": "{#getTickets_1.rs.body.$.result}" },
+  "code": "const open = tickets.filter(t => t.state === 'open'); return { open: open.length, all: tickets.length };"
+}
+```
+
+Another node reads the result with `{#script_1.result.$.open}`. The list of inputs is necessary, because the engine must know which values it keeps, and it cannot read JavaScript code for that.
+
+**A script in a field** has the same form and the same sandbox:
+
+```json
+"Phone": {
+  "$oc_script": {
+    "inputs": { "raw": "{#loop_1.item.$.phone}" },
+    "code": "return raw.replace(/[^0-9+]/g, '');"
+  }
+}
+```
+
+| | Script node | `$oc_script` |
+|---|---|---|
+| The result | For many later nodes, through the execution data | Only for this 1 field |
+| It runs | 1 time, at its place in the order | When its node fills its values |
+| In the debugger | Its own step | In the step of its node: the inputs, the code and the result |
+| An error | The node is incorrect. | The field is incorrect, and the node reports it with its other incorrect fields. |
+
+**The rules of the sandbox:**
+
+- A script has no files, no network, no Java classes, no secrets and no other nodes.
+- Only JSON goes in and out.
+- Each call has a hard time limit and a hard memory limit. A script that uses all the memory must not stop the runs of other tenants.
+- Each call starts clean. No call sees data of another call, of another run or of another tenant.
+- The engine prepares the code of a script 1 time for a run.
+- The text that a script throws is data. Only Edit sees it, with the masking rules.
+- The lines of `console.log` are data too. They go to the full log, with a size limit and with the masking rules.
+- The only script language is JavaScript, because each language needs its own sandbox.
+- A setting of the tenant turns the scripts on. An OpenCelium user must have a permission to write a script.
+
+The decision record of the scripts and the selection of the sandbox are [open decisions](#17-open-decisions).
+
+## 13. The threads, the limits and the memory
+
+**The threads.** A run mostly waits for other systems, and a virtual thread that waits costs almost nothing.
+
+| Work | Thread |
+|---|---|
+| 1 run | 1 virtual thread that walks through the order |
+| Each branch of a Parallel node | 1 virtual thread |
+| The rounds of a LOOP | As many virtual threads as `concurrency`. Each one takes the next round until no round remains. |
+| The request of a node, an IF node, an expression | The thread of its branch or its round |
+| The evaluation of a path in a large body, a script, the masking of a large report | A small pool of platform threads |
+
+- Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond.
+- Work that only calculates for a long time goes to the pool of platform threads.
+- The engine starts the branches, waits for all of them, and gives them 1 shared stop sign. Each branch reads the sign before it starts a node. The engine does not interrupt an open request ([section 4](#4-the-flow)).
+
+**The limits.** A limit of the load is a setting or a field of the workflow. The limits of the form of a value are fixed, for example the levels of a body (decision 69).
+
+| Limit | Set by | Effect at the limit |
+|---|---|---|
+| The rounds of 1 LOOP at the same time (`concurrency`) | The OpenCelium user, in the LOOP | The next round waits. |
+| The requests to 1 external system at the same time | The OpenCelium user, in the connector | The node waits. |
+| The requests of 1 run at the same time | The installation admin | The node waits. |
+| The runs of 1 process at the same time | The installation admin, for core and for each worker | The run has the state `waiting`. |
+| The time limit of a request | The OpenCelium user, in the connector. A `request` node has its own time limit. | The request fails. |
+| The size of a response and the number of pages | The installation admin | The request fails. |
+| The time and the memory of 1 path evaluation and of 1 calculation | The installation admin | The node gets an error. |
+| The duration of a run, and all data that 1 run keeps | The installation admin | The run fails. |
+
+- A node first waits for the place of the connector and then for the place of the run. In the other order, the requests to 1 slow system hold the places of the run.
+- The time limit of a request starts when the engine sends it, not in the queue. The report shows the time in the queue.
+- A changed limit applies to a new run only.
+- Each process counts only its own requests. With 3 workers, a connector limit of 5 permits 15 requests.
+
+**The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69). The limit of the sum is an [open decision](#17-open-decisions).
+
+## 14. The working files, a restart and a crash
+
+The engine keeps the working files of its open runs in its data directory, 1 folder for each run (decision 74). The run log is not a working file.
+
+```
+data/engine/acme/runs/r-81f2/
+  job              the job message, encrypted
+  journal.jsonl    1 line for each event, with the kept values
+```
+
+```json
+{"no":57,"type":"node-ended","node":"createCI_1","round":[3],"state":"done","status":201,"ms":84,"kept":"<ciphertext: rs.body $.id = 9001>"}
+{"no":58,"type":"node-ended","node":"updateTicket_1","round":[3],"state":"done","status":200,"ms":61}
+```
+
+- **1 write for the end of a node and its values.** The journal line of a node holds its kept values. Thus the disk does not hold the end of a node without its values.
+- **Encrypted.** The engine encrypts the kept values with the key of the run. The other fields of a line are readable, and they hold no body and no secret.
+- **Only for the process.** The engine limits the access to the folder of a run to its own process.
+- **A large value** goes to its own file, and the journal line names that file. Examples are a full body and the list of a LOOP.
+- **Speed.** The run does not wait for the disk after each node. The engine forces the data to the disk at a short fixed interval.
+- **The end.** The engine deletes the folder when the run ends and the transport confirmed its last report. It keeps the folder of a failed run for a short time.
+
+**A restart.** The engine reads the journal from the first line to the last. It puts each kept value into the map, and it removes a value when the lines show that all its readers are done. Then the flow walks through the order again and skips each node and each round that the journal names as done. A run continues in the process that has its folder, and only if its journal has the line "accepted".
+
+**After a crash:**
+
+| Open request | What the engine does |
+|---|---|
+| `GET` | It sends the request again. |
+| Each other method | The run fails: nobody knows if the other system received the request. |
+| A power failure of the host | The run fails, because the data of the last interval can be missing. |
+
+A planned stop of the application waits for the open requests and writes the journal. After the start, each run continues.
+
+**A worker that does not answer.** Each worker sends a heartbeat to core. After a short time without a heartbeat, the run record shows that the worker is not reachable. After a longer time, core shows the run as `failed`. Core also sends its own heartbeat to the workers. The worker uses the same time: after that time without the heartbeat of core, it stops its runs and does not continue them later. Thus no run is `failed` in core and active in a worker.
+
+## 15. The global variables in a run
+
+- The job message holds the value of each global variable that the workflow reads, at the start of the run. A later change of a global variable changes no answer of that run (decision 69).
+- Core keeps each global variable. The engine has no storage for global variables, so the design is the same with 1 worker and with many workers.
+- A change of a global variable by a run travels as an event, and core writes it to the database ([architecture](architecture.md), section 6.2). The form of the change is an [open decision](#17-open-decisions).
+
+## 16. The tenants and the secrets
+
+- The tenant ID comes only from the job message. The engine uses it as a label for its folders and its reports (decision 74).
+- The key of the run encrypts the secrets, the kept values and the buffer file of 1 run. The engine keeps its plaintext in memory only. The `job` file holds it in encrypted form until the end of the run.
+- 1 building block of the engine does all cryptography with key material (decision 73). It opens a job message, decrypts a secret for a request and encrypts the working files.
+- Core takes the tenant of an event from the run record, not from the event.
+- The keys of a tenant do not leave core (decision 14).
+- In the cloud mode, core limits the runs of each tenant at the same time. Thus 1 tenant cannot take each free place of the workers.
+- A run uses the access levels of the owner of the workflow on its connectors and its global variables (decision 70). Core examines them before the run. The engine examines the place and the address of each secret before a request (decision 64).
+
+## 17. Open decisions
+
+These decisions are open on purpose. The first feature that needs one closes it.
+
+- **The scripts.** No decision record gives the script node and the key `$oc_script`. The record changes the clauses of decision 61 on the node types and on the keys that start with `$oc_`. The sandbox is also open. 2 candidates run in the process of the engine, without another program on the host: QuickJS in WebAssembly, and GraalJS with an isolate. A prototype must show the hard time limit and the hard memory limit. It must also show the speed of small calls, the isolation of 2 scripts and the behaviour of the scripts of OpenCelium 5.
+- **The addresses that a request can reach.** In the cloud mode, a request must not reach the network of the installation. Examples are a loopback address, a private IP address and the metadata address of a cloud. The rule must apply to each request of the engine and of a connector test, not only to a raw request node. It must examine the IP address at the moment of the HTTP connection, and the proxy URL. A self-host installation sends requests to its own network on purpose.
+- **The start of a run by a webhook:** the access levels, the secret of a webhook, and the storage of the start data of a run that waits.
+- **A kept value of an authentication step for more than 1 run.** Some external systems limit the number of tokens.
+- **The facts of a run as values,** for example its start time and the start time of the last successful run. Their reference must start with a word that no node can have as its alias.
+- **Dates in an expression and in a script,** with the time zone of the workflow.
+- **The continuation of a failed run** from its failed node, with the same workflow.
+- **A whole number with more than 15 digits in a script.**
+- **A workflow that moved to a new owner:** must the new owner confirm it before its first run?
+- **The signal of the live view** with more than 1 core instance.
+- **The keys between core and a worker.** No decision gives the key of the signature of a job message, or the place of the private key of an engine. The generation and the change of the worker key file are also open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
+- **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key.
+- **The HTTP client of a run.** The request client makes 1 HTTP client for each request (decision 52). A LOOP with 10,000 rounds then opens 10,000 HTTP connections. A candidate is 1 HTTP client for each connector of a run, with as many HTTP connections as the limits permit. It must not use an HTTP connection again after some seconds without use. It must not keep the proxy password in plaintext (decisions 13, 52).
+- **A change of a global variable by a run.** A candidate is an event with an operation, for example "add 1 to `counter`", that core applies in the database in 1 step. The decision must say if a later node of the same run reads the new value, because that changes a clause of decision 69. It must also say how core applies an operation only 1 time, and how the engine protects the value in the event.
+- **A change of an access level during a run.** No decision says if a removed ACL entry, a locked owner or a deleted connector stops a run that waits or an open run.
+- **The read of the invoker at the start of a run.** Core reads the invoker of each connector of a run for the job message. No decision says if the owner of the workflow must have an access level on that invoker (decisions 44, 48).
+- **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts.
+- **The configuration of a worker.** A worker reads the broker address from the environment or from the yml file. No decision says where it reads its data directory, its worker key file and its limit of runs.
+- **The run log:** the access level that permits the stop of a run, and the run log of a deleted workflow.
