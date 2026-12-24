@@ -15,6 +15,17 @@ public final class PreparedPattern {
 	/** The largest number of characters of a pattern. A character is 1 UTF-16 unit, as in a JavaScript text. */
 	public static final int MAX_CHARACTERS = 1_000;
 
+	/**
+	 * The library writes a pattern as a list of instructions, and a search can be at each of them at the same time. For 1
+	 * instruction, it uses 24 bytes in its 2 queues, 24 bytes for the object of the place, 24 bytes for the start and the end
+	 * of the full match, and up to 8 bytes in its list of free objects. The numbers are for a JVM with a heap of less than 32
+	 * GB, as those of {@link MemoryEstimate}.
+	 */
+	private static final long BYTES_OF_AN_INSTRUCTION = 80;
+
+	/** Each object of a place also has the start and the end of each group, although a comparison does not use them. */
+	private static final long BYTES_OF_A_GROUP = 8;
+
 	private final Pattern pattern;
 
 	private PreparedPattern(Pattern pattern) {
@@ -49,19 +60,37 @@ public final class PreparedPattern {
 		}
 	}
 
-	/** @return {@code true} when the full text agrees with the pattern */
-	public boolean isFullMatch(String text) {
-		return pattern.matches(text);
+	/**
+	 * Estimates the memory of 1 comparison. A short pattern with many groups and a large repetition can need more than 100
+	 * MB for each comparison, so the caller counts this memory before it starts one.
+	 *
+	 * @return the approximate bytes that the library uses when the comparison is at each place of the pattern, without the
+	 *         text
+	 */
+	long bytesOfAComparison() {
+		return pattern.programSize() * (BYTES_OF_AN_INSTRUCTION + BYTES_OF_A_GROUP * pattern.groupCount());
 	}
 
 	/**
-	 * Compares a text that is not a {@link String}, for example one that counts the reads of its characters.
+	 * Compares a text with the pattern. Several threads can do this at the same time.
+	 * <p>
+	 * The library keeps the memory of a comparison in the pattern for the next one, and it keeps as many of them as there
+	 * were comparisons at the same time. All rounds of a LOOP use 1 pattern until the end of the run, so each comparison
+	 * frees this memory at its end. The other threads continue: the library takes the memory out of the pattern for the time
+	 * of a comparison, so only memory that no comparison uses is there.
 	 *
 	 * @param text the text; when the read of a character throws an exception, the comparison ends with this exception
 	 * @return {@code true} when the full text agrees with the pattern
+	 * @throws StackOverflowError when the pattern has too many repetitions in sequence or in each other for the stack of the
+	 *                            thread. A later comparison on a thread with a larger stack gives its result.
 	 */
 	boolean isFullMatch(CharSequence text) {
-		throw new UnsupportedOperationException();
+		try {
+			return pattern.matcher(text).matches();
+		}
+		finally {
+			pattern.reset();
+		}
 	}
 
 	/**

@@ -7,8 +7,9 @@ import java.time.Duration;
  * limits that it got at its start. The settings give the defaults and the valid values, and this type has no copy of
  * them. 1 MB is 1,048,576 bytes.
  *
- * @param maxExpressionMemoryMb the approximate memory of all values that 1 calculation reads and makes, in MB. It is an
- *                              estimate from the form of a value, so the same values always give the same result.
+ * @param maxExpressionMemoryMb the approximate memory of all values that 1 calculation reads and makes, and of its
+ *                              comparisons with a pattern, in MB. It is an estimate from the form of a value and of a
+ *                              pattern, so the same values always give the same result.
  * @param maxExpressionSeconds  the longest time of the work of 1 calculation, in seconds. The time of the answers of
  *                              {@link RunValues} and the time that the calculation gives to other runs do not count.
  */

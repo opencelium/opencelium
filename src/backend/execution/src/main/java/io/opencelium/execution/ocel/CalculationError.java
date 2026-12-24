@@ -23,7 +23,8 @@ public enum CalculationError {
 
 	/**
 	 * The calculation goes above the limit of its memory or of its time, the evaluation of the path of a reference goes
-	 * above a limit, or a number in a text has too many digits.
+	 * above a limit, or a number in a text or the text of a number has too many digits. Or the search with a pattern needs
+	 * more of the stack than the thread has.
 	 */
 	ABOVE_LIMIT
 

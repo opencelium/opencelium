@@ -45,6 +45,8 @@ The calculation goes from left to right and stops at the first error. It asks fo
 
 Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `null`, and `!contains` gives `true`. For `like`, only a text or a number in a list can be a match.
 
+The operator examines its left value first. Thus `null contains true` is `false`, but `true contains null` gives `wrong-type` (assumption).
+
 **The functions.** Only `type` and `toJson` accept `null` as an argument (assumption). A list can hold `null`, but not for `join` and `sum`.
 
 | Function | Rule |
@@ -97,6 +99,8 @@ Thus `{#getUser_1.rs.body.$.tags} contains 'vip'` is `false` when `tags` is `nul
 - A calculation without free memory waits.
 - A value that the expression reads 2 times counts 2 times (assumption).
 - A number in a sum or in a text has 1,000 digits or less (assumption). When the calculation reads a number in a text, the digits of its exponent count too (assumption).
+- `matches` counts the largest memory that its pattern can need, also for a short text (assumption).
+- A large pattern of `matches` can need more stack than the thread has. The message then names the pattern (assumption).
 - A changed setting applies only to a new run.
 
 **The secret mark.** A result from a value with the secret mark has the mark too (decision 68). Only `orElse`, `concat` and `base64` accept such a value. Each other operator, function or list gives `secret-not-permitted`, and `condition` and `items` give it too. Thus no result and no error shows a part of the secret. No application log line holds a value of a calculation.

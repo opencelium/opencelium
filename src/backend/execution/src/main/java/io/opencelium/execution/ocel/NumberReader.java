@@ -19,9 +19,9 @@ final class NumberReader {
 
 	/**
 	 * The most digits of a number in a text: before the point, after it and in the exponent together. The time to read a
-	 * longer one grows much faster than its digits, and nothing can stop the read.
+	 * longer one grows much faster than its digits, and nothing can stop the read. The text of a number has this limit too.
 	 */
-	private static final int MAX_DIGITS = 1_000;
+	static final int MAX_DIGITS = 1_000;
 
 	/**
 	 * The JSON form of a number, with a group for the digits before the point, for the digits after it and for the digits

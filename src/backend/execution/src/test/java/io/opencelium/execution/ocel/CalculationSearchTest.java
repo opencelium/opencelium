@@ -233,7 +233,8 @@ class CalculationSearchTest {
 
 	/**
 	 * Only {@code *} has a meaning, and only on the right side. The signs of a regular expression are characters. The Greek
-	 * word ends with a letter that has 2 small forms, 1 of them only for the end of a word.
+	 * word ends with a letter that has 2 small forms, 1 of them only for the end of a word. The Deseret letter after it has
+	 * 2 UTF-16 units, and only its second unit is different in the small form.
 	 */
 	@ParameterizedTest(name = "{0} and {1}")
 	@CsvSource(delimiter = ';', quoteCharacter = '`', textBlock = """
@@ -244,6 +245,7 @@ class CalculationSearchTest {
 			'stra\u00DFe'                  ; 'STRA\u00DFE'
 			'\u039F\u0394\u039F\u03A3'     ; '\u03BF\u03B4\u03BF\u03C2'
 			'\u039F\u0394\u039F\u03A3'     ; '\u03BF\u03B4\u03BF\u03C3'
+			'\uD801\uDC00'                 ; '\uD801\uDC28'
 			'abc'                          ; '*'
 			''                             ; '*'
 			''                             ; ''

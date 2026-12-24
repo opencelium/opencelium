@@ -1,10 +1,12 @@
 package io.opencelium.execution.ocel;
 
+import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
+import com.sun.management.ThreadMXBean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -96,6 +98,24 @@ class ExpressionPatternTest {
 
 		assertSame(ended, assertThrowsExactly(EndedTextException.class,
 				() -> pattern.isFullMatch(new TextWithAnEnd(1_000_000, 1_000, ended))));
+	}
+
+	/**
+	 * All rounds of a LOOP use 1 pattern, and each comparison at the same time as others can leave its memory there. The
+	 * library uses the memory in the pattern again, so a second comparison that needs new memory shows that the first one
+	 * left none. The 2 queues of this pattern need approximately 0.5 MB, and all other objects some KB.
+	 */
+	@Test
+	void isFullMatchKeepsNoMemoryInThePatternWhenItEnds() {
+		ThreadMXBean jvm = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		PreparedPattern pattern = matchesOf("'a' matches '[ab]*a([ab]{100}){200}'").pattern();
+		pattern.isFullMatch("a");
+
+		long before = jvm.getCurrentThreadAllocatedBytes();
+		pattern.isFullMatch("a");
+		long allocated = jvm.getCurrentThreadAllocatedBytes() - before;
+
+		assertTrue(allocated > 400_000, () -> "the second comparison needed only " + allocated + " bytes");
 	}
 
 	/**

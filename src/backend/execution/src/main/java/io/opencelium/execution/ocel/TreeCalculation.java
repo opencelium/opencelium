@@ -51,8 +51,6 @@ final class TreeCalculation {
 
 	private static final String NOT = "!";
 
-	private static final String REFUSED = "The preparation of an expression refuses this part.";
-
 	private final PreparedExpression expression;
 
 	private final RunValues values;
@@ -103,7 +101,10 @@ final class TreeCalculation {
 			case And(List<Integer> starts, List<Expression> sides) -> plain(!hasSide(false, Operator.AND, starts, sides));
 			case Or(List<Integer> starts, List<Expression> sides) -> plain(hasSide(true, Operator.OR, starts, sides));
 			case Comparison comparison -> plain(isTrue(comparison));
-			case Matches _, FunctionCall _ -> throw new IllegalStateException(REFUSED);
+			case Matches(int start, Expression value, PreparedPattern pattern) ->
+				plain(agreesWith(pattern, value, new OperatorSide(Operator.MATCHES.text(), Side.ONLY, start)));
+			case FunctionCall _ ->
+				throw new IllegalStateException("The preparation of an expression refuses each function.");
 		};
 	}
 
@@ -174,7 +175,11 @@ final class TreeCalculation {
 			case LESS_OR_EQUAL -> orderOfTheSides(comparison) <= 0;
 			case GREATER -> orderOfTheSides(comparison) > 0;
 			case GREATER_OR_EQUAL -> orderOfTheSides(comparison) >= 0;
-			case CONTAINS, STARTS_WITH, ENDS_WITH, LIKE, IN -> throw new IllegalStateException(REFUSED);
+			case CONTAINS -> searchOf(comparison).contains();
+			case STARTS_WITH -> searchOf(comparison).startsWith();
+			case ENDS_WITH -> searchOf(comparison).endsWith();
+			case LIKE -> searchOf(comparison).isLike();
+			case IN -> searchOf(comparison).isIn();
 		};
 	}
 
@@ -201,8 +206,34 @@ final class TreeCalculation {
 		return NumberReader.numberOf(valueOf(part, side), side, meter);
 	}
 
+	/** Reads the left side. The search itself reads the right side, because an error of the left value comes first. */
+	private ValueSearch searchOf(Comparison comparison) {
+		OperatorSide left = sideOf(comparison, Side.LEFT);
+		OperatorSide right = sideOf(comparison, Side.RIGHT);
+		return new ValueSearch(valueOf(comparison.left(), left), left, () -> valueOf(comparison.right(), right), right,
+				meter);
+	}
+
 	private static OperatorSide sideOf(Comparison comparison, Side side) {
 		return new OperatorSide(Operator.textOf(comparison.operator()), side, comparison.start());
+	}
+
+	/** Compares the text of a value with a pattern; {@code null} agrees with no pattern. */
+	private boolean agreesWith(PreparedPattern pattern, Expression part, OperatorSide side) {
+		Object value = valueOf(part, side);
+		if (value == null) {
+			return false;
+		}
+		CharSequence text = meter.withSteps(ValueText.of(value, side), side.position());
+		meter.addBytes(pattern.bytesOfAComparison(), side.position());
+		try {
+			return pattern.isFullMatch(text);
+		}
+		catch (StackOverflowError tooDeep) {
+			// The library calls itself for each repetition that can be empty. The stack is free again here, and only this
+			// comparison has ended.
+			throw FailedCalculationException.patternTooLarge(side);
+		}
 	}
 
 	private boolean truthValueOf(Expression part, ReadingPlace place) {
