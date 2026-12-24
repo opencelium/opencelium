@@ -44,13 +44,15 @@ import io.opencelium.common.invoker.Response;
  * </ul>
  * The caller of a request operation gives a deadline. It waits for the result until then, and the wait in the queue
  * counts. When the time ends, the caller gets {@link PathTimeLimitException}, and its task leaves the queue or, if it
- * runs, the guard in the thread of the task sees the same time limit and stops the work. When the waiting thread is
- * interrupted, it keeps the interrupt flag set and gets {@link PathTimeLimitException} too: its evaluation does not end.
- * The same is true when {@link #close()} takes the evaluation out of the queue or comes before it.
+ * runs, the guard in the thread of the task sees the same time limit and stops the work. When the caller is
+ * interrupted, it keeps the interrupt flag set and gets {@link PathTimeLimitException} too, also when its evaluation
+ * already has a result. It gets the same exception when {@link #close()} takes the evaluation out of the queue or comes
+ * before it.
  * <p>
  * The caller of a run operation gives the limits of its run. It waits without a deadline, because the time limit starts
- * with the evaluation, and the guard ends the evaluation at that limit. An interrupt of the waiting thread gives a
- * {@link CancellationException}, and its task leaves the queue or stops.
+ * with the evaluation, and the guard ends the evaluation at that limit. An interrupt of the caller gives a
+ * {@link CancellationException}, also when the evaluation already has a result. A task that has not ended leaves the
+ * queue or stops.
  * <p>
  * For each operation, a task that fails with another exception gives an {@link IllegalStateException} with the name of
  * the class of the failure and no cause, so that no part of the response is in it. An {@link Error} goes to the caller
@@ -325,7 +327,7 @@ public final class EvaluationThreads implements AutoCloseable {
 		FutureTask<T> task = new FutureTask<>(() -> evaluateOnThisThread(limits, evaluation));
 		start(task);
 		try {
-			return task.get();
+			return unlessInterrupted(task.get());
 		}
 		catch (InterruptedException interrupted) {
 			Thread.currentThread().interrupt();
@@ -374,7 +376,7 @@ public final class EvaluationThreads implements AutoCloseable {
 		FutureTask<T> task = new FutureTask<>(() -> evaluation.apply(new EvaluationGuard(timeLimit, allocatedBytes)));
 		start(task);
 		try {
-			return task.get(timeLimit.remainingNanos(), TimeUnit.NANOSECONDS);
+			return unlessInterrupted(task.get(timeLimit.remainingNanos(), TimeUnit.NANOSECONDS));
 		}
 		catch (TimeoutException timeEnded) {
 			abandon(task);
@@ -402,6 +404,17 @@ public final class EvaluationThreads implements AutoCloseable {
 		catch (RejectedExecutionException closed) {
 			task.cancel(false);
 		}
+	}
+
+	/**
+	 * A task that has ended gives its result also to an interrupted thread: {@link FutureTask#get()} looks at the interrupt
+	 * only while it waits. Without this check, a cancelled caller goes on when its evaluation is fast.
+	 */
+	private static <T> T unlessInterrupted(T result) throws InterruptedException {
+		if (Thread.interrupted()) {
+			throw new InterruptedException();
+		}
+		return result;
 	}
 
 	/** Takes the task out of the queue, or interrupts it when it runs; its guard then ends the evaluation. */
