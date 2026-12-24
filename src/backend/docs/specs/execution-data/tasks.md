@@ -13,14 +13,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Criteria:** EXD-07 (the settings). **Status:** done
 
 ## Task 2: feat(execution): give the values of a response
-- **Criteria:** EXD-01, EXD-06 (nodes outside a LOOP), EXD-07 (the limits of 1 evaluation)
-- **Read:** plan: Modules and packages, Interfaces and contracts, Risks, decision 1; architecture: 3.3, decisions 3, 37, 61, 68, 69
-- **Function:** A reference to the status code, a header or the body of a response gives its value, a reason or an error. The task makes the contract, the execution data and the view of a reader. Task 6 adds the limit for all evaluations together.
-- **Tests:** PathValueTest, EvaluationGuardTest (unit, `execution.path`); ExecutionDataResponseTest, ExecutionDataLimitsTest, ExecutionDataExampleTest (unit, `execution.data`)
-- **Hand test:** 1. Run the example test; expect `4711` for `{#createCI_1.rs.body.$.id}`. 2. Add the question `{#createCI_1.rs.body.$..name}`; expect a list. 3. Ask for `$.unknown`; expect `no-place`. 4. Ask for the node `skipped_1`; expect `not-executed`. 5. Set the size limit to 1 and ask for `large_1`; expect `above-limit`.
-- **Size:** approximately 480 lines. It is above the target, because the contract, its first implementation and the evaluation of a path must be in 1 PR.
-- **Depends on:** task 1 of workflows-expressions
-- **Status:** open
+- **Criteria:** EXD-01, EXD-06 (nodes outside a LOOP), EXD-07 (the limits of 1 evaluation). **Status:** done
 
 ## Task 3: feat(execution): give the values of the rounds of a loop
 - **Criteria:** EXD-04, EXD-05, EXD-06 (`no-round`)

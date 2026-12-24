@@ -1,12 +1,14 @@
 package io.opencelium.execution.reference;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,10 +16,52 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
+ * A path with a function as a step is no path of a reference, because a reference names a value of its data. A filter
+ * can have only the function {@code length()}: the others can use much more memory than the body has. A name in quotes is
+ * a name, whatever characters it has.
+ * <p>
  * The order of the paths: first the text, and then the aliases of the indexes. It is consistent with {@code equals}, so
  * that a hash table with many paths of 1 hash code can use it.
  */
 class ReferencePathTest {
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$.items.length()", "$.length()", "$..id.sum()", "$.items[*].id.max()", "$.items.index(0)",
+			"$.concat($.a, $.b)", "$['items']length()", "$.items.first().id", "$..items.first().id",
+			"$.result[{#loop_1.index}].keys()" })
+	void readGivesNoPathWhenAStepIsAFunction(String text) {
+		assertEquals(Optional.empty(), ReferencePath.read(text));
+	}
+
+	@ParameterizedTest(name = "{0}()")
+	@ValueSource(strings = { "avg", "stddev", "sum", "min", "max", "concat", "size", "append", "keys", "first", "last",
+			"index" })
+	void readGivesNoPathWhenAFilterHasAFunctionOtherThanLength(String function) {
+		assertAll(Stream
+			.of("$.items[?(@.a.%s() == 1)].id", "$.items[?(@['a']%s() == 1)]", "$.items[?(@.a[0]%s() == 1)]",
+					"$.items[?(@.*%s() == 1)]", "$.items[?(@.a.length()%s() == 1)]", "$.items[?($..a.%s($.b) == 1)]",
+					"$.items[?(@.a[?(@.b.%s() == 1)].length() == 1)]", "$.items[?(@.a.length(@.b.%s()) == 1)]")
+			.map(path -> path.formatted(function))
+			.map(path -> () -> assertEquals(Optional.empty(), ReferencePath.read(path), path)));
+	}
+
+	/** The reader of the path takes the quotes after a name as a part of the name, so they hide the arguments from it. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$.x[?($.w.concat($.a,$.a,$.w'[')'].v'.concat()==1)]",
+			"$.x[?($.k'.append($.t,$.t,$[\")'\"].concat().concat() == \"q\")]",
+			"$.x[?($.w.length($.a,$.w'[')'].v'.length()==1)]" })
+	void readGivesNoPathWhenQuotesHideTheArgumentsOfAFunction(String text) {
+		assertEquals(Optional.empty(), ReferencePath.read(text));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$['length()']", "$.items['first()'].id", "$.length", "$.items[?(@.tags.length() == 2)].id",
+			"$.items[?(@.name == 'length()')]", "$.items[?(@.name == 'sum(x)')]", "$.items[?(@.name == 'eth0 (uplink)')]",
+			"$.items[?(@.first == 1 && (@.index > 2))].sum", "$.items[?(@['concat()'] == 'Umax(V)')]",
+			"$['Price.max(EUR)']", "$.items[0]['a.sum(x)'].id" })
+	void readGivesThePathWhenAFilterHasTheFunctionLengthOrANameLooksLikeAFunction(String text) {
+		assertEquals(Optional.of(path(text)), ReferencePath.read(text));
+	}
 
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("pathsInTheirOrder")

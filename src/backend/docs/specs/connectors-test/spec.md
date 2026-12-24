@@ -53,7 +53,18 @@ When the response gives a status code, the result holds it, also with the reason
 
 The error conditions come from the response of the test operation for the status code: the same status code, else its range, else `default`. A `body.$` path reads only a JSON body. That body has a JSON media type in the header `Content-Type` and correct JSON. It has 1 MB or less and 1000 levels or less (assumption). For another body, no condition with a `body.$` path applies, also not `exists="false"`. A JSON `null` is no value. A function gives its result as the value. A `contains` without a path examines the full body of each kind.
 
-1 evaluation of 1 path uses 128 MB of memory or less (assumption). Core evaluates the conditions of tests at the same time only up to the number of processors. When core has 256 MB of memory or more, these evaluations together use half of it or less. When the JVM cannot measure the memory of an evaluation, no condition with a path applies, and core writes 1 warning to the log (assumption). A path whose evaluation fails or reaches the memory limit gives no result, for example `max()` of an empty array. Then no condition on it applies, also not `exists="false"`.
+1 evaluation of 1 path uses 128 MB of memory or less (assumption). Core evaluates the conditions of tests at the same time only up to the number of processors. When core has 256 MB of memory or more, these evaluations together use half of it or less. When the JVM cannot measure the memory of an evaluation, no condition with a path applies, and core writes 1 warning to the log (assumption). A path whose evaluation fails or reaches the memory limit gives no result, for example `max()` of an empty array. The same applies to a filter that compares a value above its limits, and to a path that changes the response with `append()`. Then no condition on it applies, also not `exists="false"`.
+
+**The limits of a filter.** A filter in a path compares only values in these fixed limits (assumption):
+
+| Value | Limit |
+|---|---|
+| A number, also at the start of a text | 100 digits |
+| A list whose elements the filter compares | 10,000 elements |
+| A text in such a list that starts with `[` or `{` | 10,000 characters |
+| A text in such a list that starts with `$` or `@` | 500 characters |
+| A text that `contains` compares | 1,000,000 characters |
+| A text that `contains` compares, with a path on the right side | 10,000 characters |
 
 No response to a test and no application log line holds a value of a `protected` item, a header or a body.
 

@@ -5,10 +5,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -16,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Response;
+import io.opencelium.execution.path.ReadableResponse.Existence;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -55,7 +58,8 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * its result as the value, and not its inputs. 1 evaluation of 1 path uses 128 MB of memory or less: at that limit it
  * stops, the path gives no result, and no condition on it applies, also not with {@code exists="false"}, as for a path
  * whose evaluation fails. With a deadline, an evaluation that does not end before it throws
- * {@link PathTimeLimitException}.
+ * {@link PathTimeLimitException}. The function {@code concat()} joins an object or an array with the text form of the
+ * JVM, for example <code>{message=not found}</code>.
  */
 class ResponsePathTest {
 
@@ -76,6 +80,9 @@ class ResponsePathTest {
 
 	/** The largest JSON body that a path reads, in bytes: 1 MB. */
 	private static final int MAX_JSON_BYTES = 1024 * 1024;
+
+	/** More memory than the parse of a body of 1 MB and the last copy before the limit need together: 32 MB. */
+	private static final long MEMORY_OF_THE_PARSE = 32L * 1024 * 1024;
 
 	/** The longest time of 1 evaluation on a body with a long text at each level. */
 	private static final Duration BOUNDED_EVALUATION = Duration.ofSeconds(10);
@@ -535,6 +542,145 @@ class ResponsePathTest {
 		assertAll(() -> assertEquals(List.of("12.0"), ResponsePath.values(sum, response)),
 				() -> assertFalse(ResponsePath.errorConditionApplies(
 						responses("200", new ErrorCondition("body.$..count.sum()", null, "5", null)), response)));
+	}
+
+	/** The result has 104 digits, and no filter compares it: the filter compares only the types. */
+	@Test
+	@Timeout(10)
+	void valuesGivesTheResultOfTheFunctionWhenItsArgumentHasAFilterAndTheResultHasMoreThan100Digits() {
+		String item = "{\"type\": \"a\", \"ean\": \"4006381333931\"}";
+		ReceivedResponse response = json("{\"items\": [" + String.join(",", Collections.nCopies(8, item)) + "]}");
+
+		assertEquals(List.of("4006381333931".repeat(8)),
+				ResponsePath.values(InvokerPath.parse("body.$.concat($.items[?(@.type == 'a')].ean)"), response));
+	}
+
+	@ParameterizedTest(name = "{0} in {1}")
+	@MethodSource("joinedObjectsAndArrays")
+	@Timeout(10)
+	void valuesGivesTheTextOfTheObjectOrOfTheArrayWhenAFunctionJoinsIt(String path, String body, String expected) {
+		assertEquals(List.of(expected), ResponsePath.values(InvokerPath.parse(path), json(body)));
+	}
+
+	static Stream<Arguments> joinedObjectsAndArrays() {
+		String error = "{\"error\": {\"message\": \"not found\"}}";
+		String nested = "{\"error\": {\"message\": \"not found\", \"n\": [1, null, 2.50]}}";
+		String items = "{\"error\": {\"message\": \"not found\"}, \"items\": [{\"id\": 1, \"name\": \"Router\"}]}";
+		return Stream.of(arguments("body.$.concat($.error)", error, "{message=not found}"),
+				arguments("body.$..error.concat()", error, "{message=not found}"),
+				arguments("body.$.concat($.error)", nested, "{message=not found, n=[1, null, 2.50]}"),
+				arguments("body.$..error.concat()", nested, "{message=not found, n=[1, null, 2.50]}"),
+				arguments("body.$.concat($.a[*])", "{\"a\": [[1, []], {\"b\": {}, \"c\": true}]}",
+						"[1, []]{b={}, c=true}"),
+				arguments("body.$.concat($.error, $.items[?(@.id == 1)].name)", items, "{message=not found}Router"),
+				arguments("body.$..items[0]['id','name'].concat()", items, "{id=1, name=Router}"),
+				arguments("body.$.concat($.items[*].keys(), $.items[*].id)", items, "[id, name]1"),
+				arguments("body.$.items[?(@.tags.concat() == 'xy')].id",
+						"{\"items\": [{\"id\": 1, \"tags\": [\"x\", 7, \"y\"]}, {\"id\": 2, \"tags\": [\"y\", \"x\"]}]}", "1"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "body.$.concat($.error)", "body.$..error.concat()" })
+	@Timeout(10)
+	void errorConditionAppliesGivesTrueWhenTheTextOfAJoinedObjectHoldsTheTextOfAContains(String path) {
+		ReceivedResponse response = json("{\"error\": {\"message\": \"not found\"}}");
+
+		assertAll(
+				() -> assertTrue(ResponsePath.errorConditionApplies(
+						responses("200", new ErrorCondition(path, null, null, "not found")), response)),
+				() -> assertFalse(ResponsePath.errorConditionApplies(
+						responses("200", new ErrorCondition(path, null, null, "not allowed")), response)));
+	}
+
+	/** A copy of the text for each level would need more than 1 GB, so the path would give no value. */
+	@Test
+	@Timeout(5)
+	void valuesGivesTheTextOfTheObjectInAShortTimeWhenItHasManyLevelsAboveALongText() {
+		String text = "x".repeat(LONG_TEXT_LENGTH);
+		String body = "{\"a\":".repeat(990) + "\"" + text + "\"" + "}".repeat(990);
+
+		assertEquals(List.of("{a=".repeat(989) + text + "}".repeat(989)),
+				ResponsePath.values(InvokerPath.parse("body.$.concat($.a)"), json(body)));
+	}
+
+	/** The path names 1 value many times, and the reader of the path writes it as a text or joins it each time. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("copiesOfOnePlaceThatThePathNamesManyTimes")
+	@Timeout(20)
+	void valuesGivesNoValueInTheMemoryLimitWhenThePathCopiesOnePlaceManyTimes(String path, String body) {
+		LongSupplier allocatedBytes = EvaluationThreads.memoryOfCurrentThread();
+		ReceivedResponse response = json(body);
+		long before = allocatedBytes.getAsLong();
+
+		List<String> values = ResponsePath.values(InvokerPath.parse(path), response);
+
+		long allocated = allocatedBytes.getAsLong() - before;
+		assertAll(() -> assertEquals(List.of(), values),
+				() -> assertTrue(allocated < EvaluationGuard.MAX_ALLOCATED_BYTES + MEMORY_OF_THE_PARSE,
+						allocated + " bytes"));
+	}
+
+	static Stream<Arguments> copiesOfOnePlaceThatThePathNamesManyTimes() {
+		String text = "\"" + "x".repeat(LONG_TEXT_LENGTH) + "\"";
+		String object = "{\"text\": " + text + ", \"id\": 1}";
+		String longName = "{\"" + "n".repeat(49_000) + "\": 1}";
+		String argument = "$..a[0,0][0,0][0,0]";
+		return Stream.of(arguments("body.$..a" + times(13) + ".concat()", inArrays(object, 13)),
+				arguments("body.$..a" + times(8) + ".concat()", inArrays(text, 8)),
+				arguments("body.$.x[?($..a" + times(8) + ".concat() == 'q')]", inArrays(text, 8)),
+				arguments("body.$.x[?($.a" + times(8) + ".concat() == 'q')]",
+						inArrays("\"" + "\u0416".repeat(LONG_TEXT_LENGTH / 2) + "\"", 9)),
+				arguments("body.$.x[?('q' in $.a" + times(8) + ")]", inArrays(text, 8)),
+				arguments("body.$.x[?($..a" + times(14) + ".concat() == 'q')]", inArrays("7".repeat(1000), 14)),
+				arguments("body.$.x[?($..a" + times(16) + ".concat() == 'q')]", inArrays("0." + "7".repeat(999), 16)),
+				arguments("body.$..a" + times(8) + ".concat()", inArrays("\"" + "\u0416".repeat(100_000) + "\"", 8)),
+				arguments("body.$..a" + times(8) + "['text','id'].concat()", inArrays(object, 8)),
+				arguments("body.$.a" + times(8) + ".concat()", inArrays(
+						"[\"\u0416\"" + (",\"" + "x".repeat(LONG_TEXT_LENGTH / 9) + "\"").repeat(9) + "]", 8)),
+				arguments("body.$.concat($.a" + times(9) + ".keys())", inArrays(longName, 9)),
+				arguments("body.$.concat($.a" + times(12) + ".keys())", inArrays(longName, 12)),
+				arguments("body.$.concat(" + String.join(",", Collections.nCopies(12, argument)) + ")",
+						inArrays(text, 3)));
+	}
+
+	/**
+	 * All paths of 1 response share the body. With {@code append()}, a few paths could make a body of 1 MB so large that
+	 * the memory of the JVM ends.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "$.list.append($.text)", "$.list.append($)", "$.list.append(7)",
+			"$.list.append($.text).length()", "$.items[*].list.append($.text, $.text)",
+			"$.items[?(@.list'.append($.text,$[\")'\"].concat() == \"q\")]" })
+	void existenceIsUnknownAndTheBodyStaysTheSameWhenAFunctionOfThePathWritesIntoTheBody(String path) {
+		String body = "{\"list\":[1],\"items\":[{\"list\":[2],\"list'\":[3]}],\"text\":\"x\"}";
+		ReadableResponse response = new ReadableResponse(json(body),
+				new EvaluationGuard(TimeLimit.none(), EvaluationThreads.memoryOfCurrentThread()));
+
+		Existence existence = response.existence(InvokerPath.parse("body." + path));
+
+		assertAll(() -> assertEquals(Existence.UNKNOWN, existence),
+				() -> assertEquals(List.of(body), response.values(InvokerPath.parse("body.$"))));
+	}
+
+	/** @return a part of a path that names 1 place many times: 2 times for the first array, and then 2 times more */
+	private static String times(int arrays) {
+		return "[0,0]".repeat(arrays);
+	}
+
+	/** @return a body with the value at {@code a} in arrays with 1 element, 1 in the other */
+	private static String inArrays(String value, int arrays) {
+		return "{\"x\": [1], \"a\": " + "[".repeat(arrays) + value + "]".repeat(arrays) + "}";
+	}
+
+	/** The reader of the path writes the object into the message of a failure, 1 time for each part of the filter. */
+	@Test
+	@Timeout(5)
+	void valuesGivesNoValueInAShortTimeWhenAFilterAsksForAnIndexOfAnObjectWithManyLevelsAboveALongText() {
+		String object = "{\"a\":".repeat(990) + "\"" + "x".repeat(LONG_TEXT_LENGTH) + "\"" + "}".repeat(990);
+		String filter = String.join(" || ", Collections.nCopies(20, "@.o[0]"));
+
+		assertEquals(List.of(), ResponsePath.values(InvokerPath.parse("body.$.items[?(" + filter + ")]"),
+				json("{\"items\": [{\"o\": " + object + "}]}")));
 	}
 
 	/**
