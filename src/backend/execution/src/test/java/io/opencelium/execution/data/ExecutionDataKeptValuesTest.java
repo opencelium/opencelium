@@ -2,6 +2,7 @@ package io.opencelium.execution.data;
 
 import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -21,6 +22,7 @@ import io.opencelium.execution.ocel.ValueAnswer.Missing;
 import io.opencelium.execution.ocel.ValueAnswer.Value;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
+import io.opencelium.execution.testsupport.fixture.RequestFixture;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 
@@ -38,19 +40,24 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The run knows the references of each node from its start. When a node ends, the run keeps only the values of its
- * response that later nodes read:
+ * request and of its response that later nodes read:
  * <ul>
  * <li>A kept value has its JSON type and each digit, and a path with a wildcard keeps a list, also with 0 values.</li>
  * <li>The run writes a kept value as a JSON text and reads it again. So it can keep each value that a body can have,
  * also one that the JSON library refuses in its default settings.</li>
- * <li>The full body stays only for a reference to the full body. The run holds no other part of the response.</li>
- * <li>A value that the response does not have gives no error at the end of the node. The node that asks gets the
- * reason.</li>
+ * <li>The full body stays only for a reference to the full body. The run holds no other part of the request or of the
+ * response.</li>
+ * <li>A value that the request or the response does not have gives no error at the end of the node. The node that asks
+ * gets the reason.</li>
  * <li>A question with a reference that the start did not name for the node is an error of the engine. It is never a
  * missing value, which a {@code ?} would hide.</li>
  * </ul>
  */
 class ExecutionDataKeptValuesTest {
+
+	private static final NodeRequest REQUEST = RequestFixture.request("""
+			{"path": {"group": "network"}, "query": {"state": "new", "limit": 50},
+			 "header": {"Accept": "application/json", "X-Trace": "4712"}, "body": {"Title": "Router 7", "Room": "A 7"}}""");
 
 	private static final EvaluationThreads THREADS = new EvaluationThreads();
 
@@ -196,6 +203,90 @@ class ExecutionDataKeptValuesTest {
 		return Stream.of(arguments(MissingReason.NO_PLACE, json("{\"title\": \"Router\"}")),
 				arguments(MissingReason.NO_PART, ResponseFixture.withoutBody()),
 				arguments(MissingReason.NOT_READABLE, ResponseFixture.ofType("application/xml", "<id>4711</id>")));
+	}
+
+	/** No node reads the other values of the 4 parts of the request. */
+	@Test
+	void nodeEndedKeepsOnlyTheValuesOfTheReferencesWhenTheRequestHasMoreValues() {
+		RunFixture run = RunFixture
+			.start(THREADS, DEFAULT_LIMITS,
+					Map.of("updateCI_1", List.of("{#createCI_1.rq.body.$.Title}", "{#createCI_1.rs.body.$.id}"),
+							"reader_1", List.of("{#createCI_1.rq.query.$.state}", "{#createCI_1.rq.header.$.Accept}")))
+			.nodeEnds("createCI_1", REQUEST, json("{\"id\": 4711, \"title\": \"Router\"}"));
+
+		assertEquals(Set.of("\"Router 7\"", "4711", "\"new\"", "\"application/json\""), run.data().keptValues());
+	}
+
+	@Test
+	void nodeEndedKeepsNoValueOfTheRequestWhenNoNodeReadsIt() {
+		RunFixture run = run("{#createCI_1.rs.body.$.id}", "{#getCI_2.rq.body.$.Title}").nodeEnds("createCI_1",
+				REQUEST, json("{\"id\": 4711}"));
+
+		assertEquals(Set.of("4711"), run.data().keptValues());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|',
+			value = { "{#createCI_1.rq.body.$} | {\"Title\":\"Router 7\",\"Room\":\"A 7\"}",
+					"{#createCI_1.rq.query.$} | {\"state\":\"new\",\"limit\":50}" })
+	void nodeEndedKeepsTheFullPartWhenAReferenceReadsTheFullPartOfTheRequest(String reference, String expected) {
+		RunFixture run = run(reference).nodeEnds("createCI_1", REQUEST, ResponseFixture.withoutBody());
+
+		assertEquals(Set.of(expected), run.data().keptValues());
+	}
+
+	@Test
+	void nodeEndedWithoutResponseKeepsOnlyTheValueOfTheReferenceWhenTheRequestHasMoreValues() {
+		RunFixture run = run("{#createCI_1.rq.body.$.Title}", "{#createCI_1.rs.status}")
+			.nodeEndsWithoutResponse("createCI_1", REQUEST);
+
+		assertEquals(Set.of("\"Router 7\""), run.data().keptValues());
+	}
+
+	@Test
+	void keptValuesHasTheValueOfTheRequestUntilTheLastReaderEndsWhenTwoNodesReadIt() {
+		List<String> title = List.of("{#createCI_1.rq.body.$.Title}");
+		RunFixture run = RunFixture
+			.start(THREADS, DEFAULT_LIMITS, Map.of("branch_1", title, "branch_2", title))
+			.nodeEnds("createCI_1", REQUEST, ResponseFixture.withoutBody());
+
+		run.nodeEnds("branch_1", REQUEST, ResponseFixture.withoutBody());
+		Set<String> afterTheFirstReader = run.data().keptValues();
+		run.nodeEndsWithoutResponse("branch_2", REQUEST);
+
+		assertAll(() -> assertEquals(Set.of("\"Router 7\""), afterTheFirstReader),
+				() -> assertEquals(Set.of(), run.data().keptValues()));
+	}
+
+	@Test
+	void nodeEndedHoldsNoBodyOfTheRequestWhenALaterNodeReadsOneValueOfIt() {
+		RunFixture run = run("{#createCI_1.rq.body.$.id}");
+		WeakReference<Map<String, Object>> body = bodyOfTheRequestOfTheEndedNode(run);
+
+		for (int i = 0; i < 20 && !body.refersTo(null); i++) {
+			System.gc();
+		}
+
+		assertTrue(body.refersTo(null), "the run holds no body");
+		assertSameDigits("4711", assertInstanceOf(Value.class, run.ask("{#createCI_1.rq.body.$.id}")).value());
+	}
+
+	/** A method of its own, so that no variable of the test holds the request. */
+	private static WeakReference<Map<String, Object>> bodyOfTheRequestOfTheEndedNode(RunFixture run) {
+		Map<String, Object> body = new HashMap<>(Map.of("id", 4711, "text", "x".repeat(MB)));
+		run.nodeEnds("createCI_1", RequestFixture.withBody(body), ResponseFixture.withoutBody());
+		return new WeakReference<>(body);
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@CsvSource(delimiter = '|',
+			value = { "NO_PLACE | {\"body\": {\"Room\": \"A 7\"}}", "NO_PART | {\"query\": {\"Title\": \"Router 7\"}}" })
+	void nodeEndedGivesNoErrorWhenTheRequestDoesNotHaveTheValue(MissingReason reason, String request) {
+		RunFixture run = run("{#createCI_1.rq.body.$.Title}").nodeEnds("createCI_1",
+				RequestFixture.request(request), ResponseFixture.withoutBody());
+
+		assertAll(() -> assertEquals(Set.of(), run.data().keptValues()),
+				() -> assertEquals(new Missing(reason), run.ask("{#createCI_1.rq.body.$.Title}")));
 	}
 
 	/** The run has a value for the first 2 references, and none for the others. */

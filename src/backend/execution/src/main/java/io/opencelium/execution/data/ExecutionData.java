@@ -97,6 +97,14 @@ public final class ExecutionData {
 	}
 
 	/**
+	 * @param evaluations evaluates the path of each reference
+	 * @param start       all data of the run from its start
+	 */
+	public ExecutionData(EvaluationThreads evaluations, RunStart start) {
+		throw new UnsupportedOperationException("The start data, the global variables and the items of a run");
+	}
+
+	/**
 	 * Starts a LOOP with its list, before its first round. It also ends the reads of the LOOP node, which reads the list.
 	 * The run keeps each element as a JSON text, and not the list of the caller. An element above a limit has no effect
 	 * until a node asks for it.
@@ -170,6 +178,27 @@ public final class ExecutionData {
 	}
 
 	/**
+	 * Ends the reads of a node that got a response in its current rounds, and keeps the values of its request and of the
+	 * response that other nodes can still read.
+	 *
+	 * @param alias    the alias of the node
+	 * @param rounds   the number of the current round of each LOOP around the node, from the outer LOOP to the inner
+	 *                 LOOP; empty when no LOOP is around it
+	 * @param request  the request that the node sent
+	 * @param response the response that the node got
+	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
+	 *                                                    ended. The first result stays.
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
+	 *                                                    evaluates a path, because the node is cancelled. The thread
+	 *                                                    keeps its interrupt flag, the exception shows no value, and the
+	 *                                                    run keeps nothing of the request and of the response. The reads
+	 *                                                    of the node have ended.
+	 */
+	public void nodeEnded(String alias, List<Integer> rounds, NodeRequest request, ReceivedResponse response) {
+		throw new UnsupportedOperationException("The values of the request of a node");
+	}
+
+	/**
 	 * Ends the reads of a node that sent its request in its current rounds and got no response, for example at a time
 	 * limit.
 	 *
@@ -181,6 +210,26 @@ public final class ExecutionData {
 	 */
 	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds) {
 		values.endReads(alias, rounds);
+	}
+
+	/**
+	 * Ends the reads of a node that sent its request in its current rounds and got no response, for example at a time
+	 * limit, and keeps the values of the request that other nodes can still read.
+	 *
+	 * @param alias   the alias of the node
+	 * @param rounds  the number of the current round of each LOOP around the node, from the outer LOOP to the inner LOOP;
+	 *                empty when no LOOP is around it
+	 * @param request the request that the node sent
+	 * @throws IllegalStateException                      when the node has ended in these rounds, or when the round has
+	 *                                                    ended. The first result stays.
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted while the run
+	 *                                                    evaluates a path, because the node is cancelled. The thread
+	 *                                                    keeps its interrupt flag, the exception shows no value, and the
+	 *                                                    run keeps nothing of the request. The reads of the node have
+	 *                                                    ended.
+	 */
+	public void nodeEndedWithoutResponse(String alias, List<Integer> rounds, NodeRequest request) {
+		throw new UnsupportedOperationException("The values of the request of a node");
 	}
 
 	/**

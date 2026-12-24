@@ -5,17 +5,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.common.workflow.OrderEntry.If;
 import io.opencelium.common.workflow.OrderEntry.Loop;
 import io.opencelium.common.workflow.OrderEntry.Parallel;
 import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.data.ExecutionData;
+import io.opencelium.execution.data.NodeRequest;
+import io.opencelium.execution.data.RunStart;
 import io.opencelium.execution.ocel.ValueAnswer;
+import io.opencelium.execution.ocel.ValueQuestion.ItemValue;
 import io.opencelium.execution.ocel.ValueQuestion.ReferenceValue;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
@@ -25,7 +24,8 @@ import io.opencelium.execution.reference.WorkflowReference.Found;
 
 /**
  * 1 run of a workflow, in which this class has the role of the engine: it makes the execution data at the start with
- * the references of each node, it writes the result of each node that ends, and it asks for the value of a reference.
+ * the references of each node, it writes the result of each node that ends, and it asks for the value of a reference or
+ * of an item. {@link RunStartFixture} starts a run that also has start data, global variables or items of a connector.
  * <p>
  * For a node in a LOOP, the engine gives the numbers of its current rounds, from the outer LOOP to the inner LOOP. For
  * example, {@code [1, 0]} is the first round of the inner LOOP in the second round of the outer LOOP. A method without
@@ -46,7 +46,7 @@ public final class RunFixture {
 	 * reader_2, reader_1
 	 * </pre>
 	 */
-	private static final List<OrderEntry> ORDER_WITHOUT_A_LOOP = List.of(new Step("login_1"), new Step("createCI_1"),
+	static final List<OrderEntry> ORDER_WITHOUT_A_LOOP = List.of(new Step("login_1"), new Step("createCI_1"),
 			new Step("getCI_1"), new Step("getCI_2"), new Step("getCIs_1"), new Step("updateCI_1"),
 			new Step("deleteCI_1"), new Step("large_1"), new Step("deep_1"),
 			new If("if_1", List.of(new Step("skipped_1")), List.of()),
@@ -78,13 +78,8 @@ public final class RunFixture {
 			new If("if_2", List.of(new Loop("loop_3", List.of(new Step("report_1")))), List.of()),
 			new Step("reader_1"));
 
-	/** Gives the elements of a list as the value of an answer has them: a number keeps each digit. */
-	private static final JsonMapper JSON = JsonMapper.builder()
-		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
-		.build();
-
 	/** The last node of the workflow, which reads the results of the other nodes. */
-	private static final String READER = "reader_1";
+	static final String READER = "reader_1";
 
 	private final ExecutionData data;
 
@@ -119,6 +114,11 @@ public final class RunFixture {
 		return new RunFixture(new ExecutionData(evaluations, limits, order, read(references)));
 	}
 
+	/** @return a run that starts with the data; no node has a result, and no LOOP has a round */
+	public static RunFixture start(EvaluationThreads evaluations, RunStart start) {
+		return new RunFixture(new ExecutionData(evaluations, start));
+	}
+
 	/** The node ends with a response. */
 	public RunFixture nodeEnds(String alias, ReceivedResponse response) {
 		return nodeEnds(alias, List.of(), response);
@@ -130,6 +130,17 @@ public final class RunFixture {
 		return this;
 	}
 
+	/** The node ends with a response to its request. */
+	public RunFixture nodeEnds(String alias, NodeRequest request, ReceivedResponse response) {
+		return nodeEnds(alias, List.of(), request, response);
+	}
+
+	/** The node ends with a response to its request in its current rounds. */
+	public RunFixture nodeEnds(String alias, List<Integer> rounds, NodeRequest request, ReceivedResponse response) {
+		data.nodeEnded(alias, rounds, request, response);
+		return this;
+	}
+
 	/** The node ends, and it got no response to its request. */
 	public RunFixture nodeEndsWithoutResponse(String alias) {
 		return nodeEndsWithoutResponse(alias, List.of());
@@ -138,6 +149,12 @@ public final class RunFixture {
 	/** The node ends in its current rounds, and it got no response to its request. */
 	public RunFixture nodeEndsWithoutResponse(String alias, List<Integer> rounds) {
 		data.nodeEndedWithoutResponse(alias, rounds);
+		return this;
+	}
+
+	/** The node ends, and it got no response to this request. */
+	public RunFixture nodeEndsWithoutResponse(String alias, NodeRequest request) {
+		data.nodeEndedWithoutResponse(alias, List.of(), request);
 		return this;
 	}
 
@@ -159,7 +176,7 @@ public final class RunFixture {
 	 * @param items  the JSON text of the list, with 1 element for each round
 	 */
 	public RunFixture loopStarts(String loop, List<Integer> rounds, String items) {
-		return loopStarts(loop, rounds, elementsOf(items));
+		return loopStarts(loop, rounds, (List<?>) JsonFixture.valueOf(items));
 	}
 
 	/**
@@ -220,21 +237,31 @@ public final class RunFixture {
 		return data.viewOf(reader, rounds).answer(new ReferenceValue(read(reference)));
 	}
 
+	/**
+	 * @param reader the alias of the node that asks
+	 * @param item   the name in a placeholder of an expression, for example {@code url}
+	 * @return the answer that the node gets
+	 */
+	public ValueAnswer askItem(String reader, String item) {
+		return askItem(reader, List.of(), item);
+	}
+
+	/**
+	 * @param reader the alias of the node that asks
+	 * @param rounds the current rounds of the node
+	 * @param item   the name in a placeholder of an expression
+	 * @return the answer that the node gets
+	 */
+	public ValueAnswer askItem(String reader, List<Integer> rounds, String item) {
+		return data.viewOf(reader, rounds).answer(new ItemValue(item));
+	}
+
 	/** @return the execution data of the run, for a test that asks it in another way */
 	public ExecutionData data() {
 		return data;
 	}
 
-	private static List<?> elementsOf(String json) {
-		try {
-			return JSON.readValue(json, List.class);
-		}
-		catch (JsonProcessingException notAList) {
-			throw new IllegalArgumentException("This text is not a JSON list: " + json, notAList);
-		}
-	}
-
-	private static Map<String, List<WorkflowReference>> read(Map<String, List<String>> references) {
+	static Map<String, List<WorkflowReference>> read(Map<String, List<String>> references) {
 		Map<String, List<WorkflowReference>> read = new HashMap<>();
 		references.forEach((reader, texts) -> read.put(reader, texts.stream().map(RunFixture::read).toList()));
 		return read;

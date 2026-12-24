@@ -29,7 +29,7 @@ The feature has no endpoint for a value, so 2 test classes help with the hand te
 - **Hand test:** 1. Run the example test; expect the title for `{#createCI_1.rq.body.$.Title}`. 2. Ask for `{#webhook.body.$.id}` and `{#global.limit}`; expect their values. 3. Ask for `{url}` in `createCI_1`; expect the URL. 4. Ask for `{url}` in `raw_1`; expect `no-item`. 5. Ask for `{password}` in `createCI_1`; expect `no-item`.
 - **Size:** approximately 250 lines
 - **Depends on:** task 3
-- **Status:** open
+- **Status:** in work
 
 ## Task 5: feat(execution): protect the secret values of a run
 - **Criteria:** EXD-09
