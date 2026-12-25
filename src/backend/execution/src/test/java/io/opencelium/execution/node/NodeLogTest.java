@@ -10,14 +10,17 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fake.RecordedLog;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
 
@@ -29,6 +32,8 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -36,8 +41,8 @@ import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * No log line, no result and no exception of an {@code operation} node shows a value: not the value of a public item, of
- * a protected item or of a step item, not a fixed text of the node, and not a part of a response. This is true for a
+ * No log line, no result and no exception of a node shows a value: not the value of a public item, of a protected item or
+ * of a step item, not a fixed text of the node, not a value of the run, and not a part of a response. This is true for a
  * success and for each kind of failure.
  * <p>
  * Each logger writes each level here. Apache HttpClient writes each header and each byte of a request to its loggers
@@ -48,14 +53,24 @@ class NodeLogTest {
 
 	private static final String HTTP_CLIENT = " org.apache.hc.client5.http.";
 
-	/** The first check shows that the backend gets the lines of a library with the value. */
 	@Test
 	void theLogHasNoValueOfTheConnectorAndOfTheNodeWhenEachLoggerWritesEachLevel(@TempDir Path backend)
+			throws Exception {
+		assertNoValueInTheLogOf(NodeRuns.class, backend);
+	}
+
+	@Test
+	void theLogHasNoValueOfTheRunWhenAFilledNodeHasEachKindOfResult(@TempDir Path backend) throws Exception {
+		assertNoValueInTheLogOf(FilledNodeRuns.class, backend);
+	}
+
+	/** The first check shows that the backend gets the lines of a library with the value. */
+	private static void assertNoValueInTheLogOf(Class<? extends Function<String, List<String>>> run, Path backend)
 			throws Exception {
 		String secret = "Credential-" + UUID.randomUUID();
 		String encoded = Base64.getEncoder().encodeToString((secret + ":7").getBytes(StandardCharsets.UTF_8));
 
-		List<String> lines = RecordedLog.linesOf(NodeRuns.class, secret, backend);
+		List<String> lines = RecordedLog.linesOf(run, secret, backend);
 
 		String examined = String.join("\n", lines.stream().filter(line -> !isOffInBothApplications(line)).toList());
 		assertAll(
@@ -74,11 +89,31 @@ class NodeLogTest {
 
 		@Override
 		public List<String> apply(String secret) {
+			return ExternalSystem.linesOf(secret, SecretNodes::execute);
+		}
+
+	}
+
+	/** Executes a node with values of the run and with each kind of result. The test makes this class by its name too. */
+	public static final class FilledNodeRuns implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String secret) {
+			return ExternalSystem.linesOf(secret, SecretNodes::executeWithValuesOfTheRun);
+		}
+
+	}
+
+	/** The external system of 1 run. */
+	private static final class ExternalSystem {
+
+		/** Executes the nodes with the external system, and gives each line of the log. */
+		static List<String> linesOf(String secret, Consumer<SecretNodes> nodes) {
 			try (EvaluationThreads evaluations = new EvaluationThreads()) {
-				HttpServer system = startTheExternalSystem(secret);
+				HttpServer system = start(secret);
 				try {
-					new SecretNodes(actionWith(evaluations), "http://127.0.0.1:" + system.getAddress().getPort(), secret)
-						.execute();
+					nodes.accept(new SecretNodes(actionWith(evaluations),
+							"http://127.0.0.1:" + system.getAddress().getPort(), secret));
 				}
 				finally {
 					system.stop(0);
@@ -95,7 +130,7 @@ class NodeLogTest {
 		 * has the secret. The status code is 404 for the path {@code /missing} and else 200, and the body has 1,001 levels
 		 * for the path {@code /deep}.
 		 */
-		private static HttpServer startTheExternalSystem(String secret) throws IOException {
+		private static HttpServer start(String secret) throws IOException {
 			HttpServer system = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 			system.createContext("/", exchange -> {
 				try (exchange) {
@@ -118,7 +153,7 @@ class NodeLogTest {
 
 	/**
 	 * The nodes of the run. The secret is the value of the public item {@code team}, of the protected item
-	 * {@code password} and of the step item {@code token}, and it is a fixed text of some nodes.
+	 * {@code password} and of the step item {@code token}, and it is a fixed text and a value of the run of some nodes.
 	 *
 	 * @param system the external system as {@code scheme://host:port}
 	 */
@@ -129,7 +164,7 @@ class NodeLogTest {
 				"request": { "query": { "key": "{password}" },
 				             "header": { "Authorization": "{bearer}", "X-Key": "{credentials} {encodedTeam}" } }""";
 
-		void execute() throws IOException {
+		void execute() {
 			NodeConnectorFixture withACondition = aConnector().withResponses(response("200", exists("body.$.key")));
 			String closedSystem = "http://127.0.0.1:" + aClosedPort();
 
@@ -161,14 +196,87 @@ class NodeLogTest {
 			assertARefusalShowsNoValue();
 		}
 
-		/** The engine refuses a node with a reference, and its exception can come into a log. */
+		/** Each value of the run has the secret, and so has a fixed text of the node. */
+		void executeWithValuesOfTheRun() {
+			assertCodes("a success", List.of(), filledResult(operationOf("POST", "{url}/{#getTicket_1.rs.body.$.value}", """
+					"request": { "query": { "key": "{#getTicket_1.rs.body.$.values}" },
+					             "header": { "Authorization": "{bearer}", "X-Key": "%1$s {#getTicket_1.rs.body.$.value}" },
+					             "body": { "value": "{#getTicket_1.rs.body.$.value}", "note": "%1$s",
+					                       "text": { "$oc_expr": "lower({#getTicket_1.rs.body.$.value})" } } }"""
+				.formatted(secret))));
+			assertCodes("a success of a request node", List.of(), result(node("createTicket_1", """
+					{ "type": "request", "method": "POST", "url": "%s/{#getTicket_1.rs.body.$.value}",
+					  "request": { "header": { "X-Key": "{#getTicket_1.rs.body.$.value}" },
+					               "body": "{#getTicket_1.rs.body.$.values}" } }""".formatted(system))));
+			assertCodes("the status code 404", List.of(NodeErrorCode.STATUS_CODE),
+					filledResult(operationOf("GET", "{url}/missing", """
+							"request": { "query": { "key": "{#getTicket_1.rs.body.$.value}" } }""")));
+			assertCodes("a missing value next to a value", List.of(NodeErrorCode.MISSING_VALUE),
+					filledResult(withHeader("{#getTicket_1.rs.body.$.value} {#getTicket_1.rs.body.$.none}")));
+			assertCodes("a value with a wrong type", List.of(NodeErrorCode.WRONG_TYPE),
+					filledResult(withHeader("{#getTicket_1.rs.body.$.values}")));
+			assertCodes("a value with a line break", List.of(NodeErrorCode.INCORRECT_VALUE),
+					filledResult(withHeader("{#getTicket_1.rs.body.$.line}")));
+			assertCodes("an error in an expression", List.of(NodeErrorCode.INCORRECT_VALUE),
+					filledResult(operationOf("GET", "{url}/private", """
+							"request": { "query": { "key": { "$oc_expr": "number({#getTicket_1.rs.body.$.value})" } } }""")));
+			assertCodes("an unknown format", List.of(NodeErrorCode.UNKNOWN_FORMAT),
+					filledResult(operationOf("POST", "{url}/private", """
+							"contentType": "{#getTicket_1.rs.body.$.type}", "request": { "body": 7 }""")));
+			assertCodes("a new address", List.of(NodeErrorCode.NEW_ADDRESS),
+					filledResult(operationOf("https://{#getTicket_1.rs.body.$.value}/private")));
+			assertCodes("a username in the URL", List.of(NodeErrorCode.INCORRECT_VALUE),
+					filledResult(operationOf(system.replace("://", "://{#getTicket_1.rs.body.$.value}@") + "/private")));
+			assertASecretMarkShowsNoValue();
+		}
+
+		/** A value with the secret mark is an error of the engine, and its exception can come into a log. */
+		private void assertASecretMarkShowsNoValue() {
+			PreparedNode prepared = preparedOperation(action,
+					node("getPrivate_1", withHeader("Bearer {#global.token}"), aConnector().build()));
+
+			assertShowsNoValue(assertThrowsExactly(IllegalStateException.class,
+					() -> action.fill(prepared, List.of(), valuesOfTheRun())));
+		}
+
+		private FakeRunValues valuesOfTheRun() {
+			return new FakeRunValues().withValue("{#getTicket_1.rs.body.$.value}", secret)
+				.withValue("{#getTicket_1.rs.body.$.values}", List.of(secret))
+				.withValue("{#getTicket_1.rs.body.$.line}", secret + "\r\n")
+				.withValue("{#getTicket_1.rs.body.$.type}", "application/xml; note=" + secret)
+				.withMissing("{#getTicket_1.rs.body.$.none}", MissingReason.NO_PLACE)
+				.withSecret("{#global.token}", secret);
+		}
+
+		private NodeResult filledResult(String json) {
+			return result(node("getPrivate_1", json, aConnector().build()));
+		}
+
+		/** Prepares, fills and sends the node. The assertion fails when the text of a node shows a value. */
+		private NodeResult result(NodeInput node) {
+			PreparedNode prepared = preparedOperation(action, node);
+			assertFalse(prepared.toString().contains(secret), "the value in the text of the prepared node");
+			return switch (action.fill(prepared, List.of(37), valuesOfTheRun())) {
+				case FilledNode filled -> {
+					assertFalse(filled.toString().contains(secret), "the value in the text of the filled node");
+					yield action.send(filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret));
+				}
+				case IncorrectNode incorrect -> incorrect;
+			};
+		}
+
+		/** The engine refuses a node with a marker that it does not know, and its exception can come into a log. */
 		private void assertARefusalShowsNoValue() {
-			NodeInput withAReference = node("getPrivate_1", withHeader("{#global." + secret + "}"), aConnector().build());
+			NodeInput withAMarker = node("getPrivate_1", operationOf("GET", "{url}/private",
+					"\"request\": { \"header\": { \"X-Key\": { \"$oc_other\": " + jsonOf(secret) + " } } }"),
+					aConnector().build());
 
-			IllegalArgumentException refusal = assertThrowsExactly(IllegalArgumentException.class,
-					() -> action.prepare(withAReference));
+			assertShowsNoValue(
+					assertThrowsExactly(IllegalArgumentException.class, () -> action.prepare(withAMarker)));
+		}
 
-			for (Throwable cause = refusal; cause != null; cause = cause.getCause()) {
+		private void assertShowsNoValue(Throwable failure) {
+			for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
 				assertFalse(cause.toString().contains(secret), "the value in an exception");
 			}
 		}
@@ -178,7 +286,7 @@ class NodeLogTest {
 			return switch (action.prepare(node("getPrivate_1", json, connector.build()))) {
 				case PreparedNode prepared -> {
 					assertFalse(prepared.toString().contains(secret), "the value in the text of the prepared node");
-					yield action.send(prepared, List.of(), aRun(),
+					yield send(action, prepared, List.of(), aRun(),
 							FakeNodeSecrets.withProtectedValue("password", password));
 				}
 				case IncorrectNode incorrect -> incorrect;
@@ -208,9 +316,12 @@ class NodeLogTest {
 		}
 
 		/** A port of the loopback address on which no server listens: a free port, closed again at once. */
-		private static int aClosedPort() throws IOException {
+		private static int aClosedPort() {
 			try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }))) {
 				return socket.getLocalPort();
+			}
+			catch (IOException noPort) {
+				throw new UncheckedIOException(noPort);
 			}
 		}
 

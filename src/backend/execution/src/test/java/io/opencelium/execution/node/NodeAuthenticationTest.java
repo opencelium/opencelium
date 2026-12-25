@@ -43,6 +43,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.getOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -379,7 +380,7 @@ class NodeAuthenticationTest {
 						"request": { "path": { "id": "{room}" }, "header": { "Authorization": "Bearer {token}" } }"""),
 						aConnector().build()));
 
-		NodeResult result = action.send(prepared, List.of(), kept, secrets());
+		NodeResult result = send(action, prepared, List.of(), kept, secrets());
 
 		assertEquals(List.of("/draft/nodes/getPrivate_2/request/path/id INCORRECT_VALUE"),
 				placesOf(assertInstanceOf(IncorrectNode.class, result)));
@@ -404,7 +405,7 @@ class NodeAuthenticationTest {
 		externalSystem.stubFor(get("/public").willReturn(json(200, PRIVATE_BODY)));
 		PreparedNode prepared = preparedOperation(action, node("getPublic_1", getOf(systemUrl() + "/public")));
 
-		assertDone(action.send(prepared, List.of(), null, FakeNodeSecrets.none()));
+		assertDone(send(action, prepared, List.of(), null, FakeNodeSecrets.none()));
 
 		assertEquals(List.of("GET /public"), requestsAtTheExternalSystem());
 	}
@@ -423,7 +424,7 @@ class NodeAuthenticationTest {
 		PreparedNode prepared = preparedOperation(action,
 				node(alias, operationOf("GET", systemUrl() + "/private", """
 						"request": { "header": { "Authorization": "Bearer {token}" } }"""), connector.build()));
-		return action.send(prepared, List.of(), keptValues, secrets);
+		return send(action, prepared, List.of(), keptValues, secrets);
 	}
 
 	/** Executes the node on its own thread, and returns when it stops directly before its first request. */

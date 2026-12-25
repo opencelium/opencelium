@@ -35,6 +35,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -91,7 +92,7 @@ class NodeErrorConditionTest {
 		NodeConnectorFixture connector = aConnector().withResponses(response("200", exists("body.$.error")));
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-				action.send(preparedOperation(action, node(ALIAS, operationOf("GET", systemUrl() + "/private", """
+				send(action, preparedOperation(action, node(ALIAS, operationOf("GET", systemUrl() + "/private", """
 						"request": { "header": { "X-Value": "{credentials}" } }"""), connector.build())), List.of(37, 2),
 						aRun(), FakeNodeSecrets.withProtectedValue("password", "Password-" + UUID.randomUUID())));
 
@@ -280,7 +281,7 @@ class NodeErrorConditionTest {
 	}
 
 	private static NodeResult execute(NodeAction action, NodeConnectorFixture connector) {
-		return action.send(
+		return send(action,
 				preparedOperation(action,
 						node(ALIAS, operationOf(systemUrl() + "/private"), LIMITS, connector.build())),
 				List.of(), aRun(), FakeNodeSecrets.none());

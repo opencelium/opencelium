@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -26,8 +27,13 @@ import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.invoker.ErrorCondition;
 import io.opencelium.common.invoker.Pagination;
+import io.opencelium.common.workflow.OrderEntry;
+import io.opencelium.common.workflow.OrderEntry.Step;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.data.ExecutionData;
+import io.opencelium.execution.data.RunStart;
 import io.opencelium.execution.path.EvaluationThreads;
+import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
@@ -35,6 +41,7 @@ import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
+import io.opencelium.execution.testsupport.fixture.RequestFixture;
 import io.opencelium.execution.testsupport.fixture.RunFixture;
 import io.opencelium.execution.testsupport.fixture.RunningCall;
 
@@ -42,6 +49,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
@@ -57,6 +65,8 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.DEFAULT_MA
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.aRun;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -72,10 +82,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code CLOSED} is a port without a server. The node of an operation has the connector of
  * {@link io.opencelium.execution.testsupport.fixture.NodeConnectorFixture}, whose authentication step {@code login} gives
  * the item {@code token}. It names an operation of {@link #OPERATIONS}. The password and the tokens are random values of
- * the test. The nodes of 1 run share the token for the lifetime of the item. The external system gives these answers:
+ * the test. The nodes of 1 run share the token for the lifetime of the item.
+ * <p>
+ * A node with a reference, for example <code>{#createTicket_1.rs.body.$.id}</code>, needs the result of an earlier node.
+ * Its test executes the 2 nodes in 1 run, and the second node gets the values from the execution data of this run. The
+ * external system gives these answers:
  * <ul>
  * <li>{@code POST /tickets}: the status code 201 and a JSON body with an {@code id}</li>
  * <li>{@code GET /missing}: the status code 404 and a JSON body</li>
+ * <li>{@code GET /texts}: the status code 200 and a JSON body with an empty text, a text with the form of a placeholder,
+ * and the {@code host} with the other host name and the port of the external system</li>
  * <li>{@code GET /tickets/<id>}: the status code 200 and a JSON body with an {@code id}</li>
  * <li>{@code POST /login}: the status code 200 and a JSON body with a new {@code token}</li>
  * <li>{@code GET /private}: the status code 200 and a JSON body for the last token, and else the status code 401</li>
@@ -192,6 +208,43 @@ class NodeRequestExampleTest {
 				  "type": "operation", "connector": "tickets", "operation": "getItemsByCursor",
 				  "method": "GET", "url": "{url}/open-items"
 				}""");
+		NODES.put("getTexts_1", """
+				{ "type": "request", "method": "GET", "url": "SYSTEM/texts" }""");
+		NODES.put("copyTicket_1", """
+				{
+				  "type": "request", "method": "POST", "url": "SYSTEM/tickets",
+				  "request": {
+				    "header": { "X-Original": "Ticket {#createTicket_1.rs.body.$.id}" },
+				    "body": {
+				      "original": "{#createTicket_1.rs.body.$.id}",
+				      "subject": "Copy of {#createTicket_1.rq.body.$.subject}",
+				      "urgent": { "$oc_expr": "{#createTicket_1.rq.body.$.priority} < 3" }
+				    }
+				  }
+				}""");
+		NODES.put("updateTicketWithoutValues_1", """
+				{
+				  "type": "request", "method": "PUT", "url": "SYSTEM/tickets/:ticketId",
+				  "request": {
+				    "path": { "ticketId": "{#getTexts_1.rs.body.$.empty}" },
+				    "body": { "CI": "{#getTexts_1.rs.body.$.id}" }
+				  }
+				}""");
+		NODES.put("createTicketWithAPlaceholderText_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getPrivate",
+				  "method": "POST", "url": "{url}/tickets",
+				  "request": {
+				    "header": { "Authorization": "Bearer {token}" },
+				    "body": { "text": "{#getTexts_1.rs.body.$.placeholder}" }
+				  }
+				}""");
+		NODES.put("getPrivateFromTheHostOfAResponse_1", """
+				{
+				  "type": "operation", "connector": "tickets", "operation": "getPrivate",
+				  "method": "GET", "url": "http://{#getTexts_1.rs.body.$.host}/private",
+				  "request": { "header": { "Authorization": "Bearer {token}" } }
+				}""");
 	}
 
 	/** The error conditions for the status code 200 of each operation of the invoker, by the name of the operation. */
@@ -265,6 +318,9 @@ class NodeRequestExampleTest {
 		externalSystem.stubFor(get("/missing").willReturn(aResponse().withStatus(404)
 			.withHeader("Content-Type", "application/json")
 			.withBody("{ \"error\": \"no such page\" }")));
+		externalSystem.stubFor(get("/texts").willReturn(aResponse().withStatus(200)
+			.withHeader("Content-Type", "application/json")
+			.withBody("{ \"empty\": \"\", \"placeholder\": \"{token}\", \"host\": \"" + otherHost() + "\" }")));
 		externalSystem.stubFor(get(urlPathMatching("/tickets/.+")).willReturn(aResponse().withStatus(200)
 			.withHeader("Content-Type", "application/json")
 			.withBody("{ \"id\": 4711 }")));
@@ -532,6 +588,60 @@ class NodeRequestExampleTest {
 				"GET /open-items?cursor=c4"), requestsAtTheExternalSystem());
 	}
 
+	/** The first response has the {@code id} as a number. The second node also reads the request of the first one. */
+	@Test
+	void sendGivesTheExternalSystemANumberWhenABodyValueIsTheIdOfTheFirstResponse() {
+		List<String> results = executeRun("createTicket_1", "copyTicket_1");
+
+		assertEquals(List.of("done 201 { \"id\": 4711 }", "done 201 { \"id\": 4711 }"), results);
+		LoggedRequest copy = externalSystem.findAll(postRequestedFor(urlEqualTo("/tickets"))).getLast();
+		assertAll(() -> assertEquals(JsonFixture.valueOf("""
+				{ "original": 4711, "subject": "Copy of Router 7 in A 7", "urgent": false }"""),
+				JsonFixture.valueOf(new String(copy.getBody(), StandardCharsets.UTF_8))),
+				() -> assertEquals("Ticket 4711", copy.getHeader("X-Original")));
+	}
+
+	@Test
+	void fillGives2ErrorsAndNoRequestWhenAValueIsMissingAndAPathParameterIsEmpty() {
+		List<String> lines = executeRun("getTexts_1", "updateTicketWithoutValues_1").getLast()
+			.lines()
+			.map(String::strip)
+			.toList();
+
+		assertAll(() -> assertEquals(3, lines.size(), "the first line and 1 line for each error"),
+				() -> assertEquals("incorrect", lines.getFirst()),
+				() -> assertTrue(lines.get(1).startsWith(
+						"/draft/nodes/updateTicketWithoutValues_1/request/path/ticketId incorrect-value: ")),
+				() -> assertTrue(lines.get(2).startsWith(
+						"/draft/nodes/updateTicketWithoutValues_1/request/body/CI missing-value no-place: ")),
+				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
+	}
+
+	/** The connector has an item {@code token}, which gives its value only to the header of the node. */
+	@Test
+	void sendGivesTheExternalSystemTheSameTextWhenAValueHasTheFormOfAPlaceholder() {
+		String result = executeRun("getTexts_1", "createTicketWithAPlaceholderText_1").getLast();
+
+		assertEquals("done 201 { \"id\": 4711 }", result);
+		assertEquals(List.of("POST /login", "POST /tickets"), requestsAtTheExternalSystem());
+		externalSystem.verify(1, postRequestedFor(urlEqualTo("/tickets")).withRequestBody(equalToJson("""
+				{ "text": "{token}" }"""))
+			.withHeader("Authorization", equalTo("Bearer " + TOKENS.getFirst())));
+	}
+
+	/** The host is the other name of the external system, so a request would arrive there. */
+	@Test
+	void fillGivesNewAddressAndNoRequestWhenAResponseGivesTheHostOfTheUrl() {
+		String result = executeRun("getTexts_1", "getPrivateFromTheHostOfAResponse_1").getLast();
+		List<String> lines = result.lines().map(String::strip).toList();
+
+		assertAll(() -> assertEquals(2, lines.size(), "the first line and 1 line for the error"),
+				() -> assertTrue(
+						lines.get(1).startsWith("/draft/nodes/getPrivateFromTheHostOfAResponse_1/url new-address: ")),
+				() -> assertFalse(result.contains(otherHost()), "the value in the message"),
+				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
+	}
+
 	/** @param start the start of the result: the kind and the status code */
 	private static void assertIdsOf5Items(String start, String result) {
 		assertTrue(result.startsWith(start), result);
@@ -548,6 +658,43 @@ class NodeRequestExampleTest {
 				JsonFixture.valueOf(result.substring(done.length())));
 	}
 
+	/**
+	 * Executes the nodes in 1 run, in their order. The run gets the references of the prepared nodes, and the result of each
+	 * node. It prints the requests of each node and its result.
+	 *
+	 * @return the result of each node
+	 */
+	private List<String> executeRun(String... aliases) {
+		Map<String, PreparedNode> nodes = new LinkedHashMap<>();
+		for (String alias : aliases) {
+			nodes.put(alias, preparedOperation(action, inputOf(alias, DEFAULT_MAX_PAGES)));
+		}
+		RunStart start = new RunStart(RunFixture.DEFAULT_LIMITS,
+				nodes.keySet().stream().map(alias -> (OrderEntry) new Step(alias)).toList(),
+				nodes.entrySet()
+					.stream()
+					.collect(Collectors.toMap(Map.Entry::getKey, node -> node.getValue().references())),
+				Optional.empty(), Map.of(), Map.of(), Map.of());
+		List<String> results = new ArrayList<>();
+		RunKeptValues kept = aRun();
+		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS, start)) {
+			nodes.forEach((alias, prepared) -> {
+				externalSystem.resetRequests();
+				NodeResult result = switch (action.fill(prepared, List.of(), data.viewOf(alias, List.of()))) {
+					case FilledNode filled ->
+						action.send(filled, kept, FakeNodeSecrets.withProtectedValue("password", PASSWORD));
+					case IncorrectNode incorrect -> incorrect;
+				};
+				if (result instanceof NodeResult.Done(ReceivedResponse response, FilledRequest request)) {
+					data.nodeEnded(alias, List.of(), RequestFixture.request(request.parts()), response);
+				}
+				results.add(textOf(result));
+				print(alias, results.getLast());
+			});
+		}
+		return results;
+	}
+
 	/** The connector with the operation {@code getPrivate}. A run keeps the value of its item {@code token}. */
 	private static NodeConnectorFixture withALifetime() {
 		return aConnector(systemUrl()).withLifetime("token", LIFETIME);
@@ -562,7 +709,7 @@ class NodeRequestExampleTest {
 	}
 
 	private String resultOf(String alias, NodeConnectorFixture connector, RunKeptValues run) {
-		return resultOf(node(alias, jsonOf(alias), connector.build()), prepared -> action.send(prepared, List.of(), run,
+		return resultOf(node(alias, jsonOf(alias), connector.build()), prepared -> send(action, prepared, List.of(), run,
 				FakeNodeSecrets.withProtectedValue("password", PASSWORD)));
 	}
 
@@ -574,7 +721,7 @@ class NodeRequestExampleTest {
 	private String execute(NodeInput node, Optional<RequestProxy> proxy) {
 		externalSystem.resetRequests();
 		FakeNodeSecrets secrets = new FakeNodeSecrets(Map.of("password", PASSWORD), () -> proxy);
-		String result = resultOf(node, prepared -> action.send(prepared, List.of(), aRun(), secrets));
+		String result = resultOf(node, prepared -> send(action, prepared, List.of(), aRun(), secrets));
 		print(node.alias(), result);
 		return result;
 	}
@@ -590,7 +737,7 @@ class NodeRequestExampleTest {
 	private static String jsonOf(String alias) {
 		return NODES.get(alias)
 			.replace("SYSTEM", systemUrl())
-			.replace("OTHER", "http://localhost:" + externalSystem.port())
+			.replace("OTHER", "http://" + otherHost())
 			.replace("CLOSED", closedSystem);
 	}
 
@@ -632,7 +779,10 @@ class NodeRequestExampleTest {
 		System.out.println("    " + new String(request.getBody(), StandardCharsets.UTF_8));
 	}
 
-	/** For example {@code status-code 404}, then the response body and the message. Each error of a node has a line. */
+	/**
+	 * For example {@code status-code 404}, then the response body and the message. Each error of a node has a line, and a
+	 * missing value also has its reason.
+	 */
 	private static String textOf(NodeResult result) {
 		return switch (result) {
 			case NodeResult.Done done -> "done " + done.response().statusCode() + " " + done.response().body();
@@ -640,7 +790,8 @@ class NodeRequestExampleTest {
 					+ (failed.response() == null ? "without a response" : failed.response().body()) + ": "
 					+ failed.message();
 			case IncorrectNode incorrect -> "incorrect" + incorrect.errors().stream()
-				.map(error -> "\n    " + error.path() + " " + nameOf(error.code()) + ": " + error.message())
+				.map(error -> "\n    " + error.path() + " " + nameOf(error.code())
+						+ (error.reason() == null ? "" : " " + nameOf(error.reason())) + ": " + error.message())
 				.collect(Collectors.joining());
 		};
 	}
@@ -648,6 +799,11 @@ class NodeRequestExampleTest {
 	/** For example {@code status-code}. */
 	private static String nameOf(Enum<?> constant) {
 		return constant.name().toLowerCase(Locale.ROOT).replace('_', '-');
+	}
+
+	/** Another host name of the external system, with its port. */
+	private static String otherHost() {
+		return "localhost:" + externalSystem.port();
 	}
 
 	private static String systemUrl() {

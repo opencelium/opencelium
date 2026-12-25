@@ -2,9 +2,11 @@ package io.opencelium.execution.node;
 
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import io.opencelium.execution.path.PathLimits;
+import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.RequestAddress;
 
 /**
@@ -27,6 +29,11 @@ record PreparedOperationNode(String alias, String path, FixedFields fields, Set<
 	/** Copies the names in their order, so that the node does not change after its constructor. */
 	PreparedOperationNode {
 		itemNames = Collections.unmodifiableSet(new LinkedHashSet<>(itemNames));
+	}
+
+	@Override
+	public List<WorkflowReference> references() {
+		throw new UnsupportedOperationException("The references of a prepared node have no implementation yet.");
 	}
 
 	/** Only the alias and the path: a field of the node can hold a credential, and a log line shows a record. */

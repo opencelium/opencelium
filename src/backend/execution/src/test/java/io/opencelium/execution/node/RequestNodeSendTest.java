@@ -35,6 +35,7 @@ import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
+import io.opencelium.execution.testsupport.fixture.NodeFixture;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -387,7 +388,7 @@ class RequestNodeSendTest {
 			.withHeader("X-Request-Id", "r-17")
 			.withBody("{ \"error\": \"no such queue\" }"));
 
-		NodeResult result = action.send(prepared(action, node(ALIAS, aPost())), List.of(37, 2), null,
+		NodeResult result = NodeFixture.send(action, prepared(action, node(ALIAS, aPost())), List.of(37, 2), null,
 				FakeNodeSecrets.none());
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class, result);
@@ -439,7 +440,7 @@ class RequestNodeSendTest {
 				new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB));
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-				action.send(with2Seconds, List.of(), null, FakeNodeSecrets.none()));
+				NodeFixture.send(action, with2Seconds, List.of(), null, FakeNodeSecrets.none()));
 
 		assertAll(() -> assertEquals(NodeErrorCode.TIMEOUT, failed.code()),
 				() -> assertNull(failed.statusCode(), "the status code"),
@@ -496,7 +497,7 @@ class RequestNodeSendTest {
 				  "request": { "header": { "X-Api-Key": "%2$s" }, "body": { "password": "%2$s" } } }"""
 			.formatted(systemUrl(), hidden)));
 
-		NodeResult result = action.send(prepared, List.of(), null, FakeNodeSecrets.none());
+		NodeResult result = NodeFixture.send(action, prepared, List.of(), null, FakeNodeSecrets.none());
 
 		String message = switch (result) {
 			case NodeResult.Done _ -> "";
@@ -511,12 +512,12 @@ class RequestNodeSendTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult send(String json) {
-		return action.send(prepared(action, node(ALIAS, json)), List.of(), null, FakeNodeSecrets.none());
+		return NodeFixture.send(action, prepared(action, node(ALIAS, json)), List.of(), null, FakeNodeSecrets.none());
 	}
 
 	private NodeResult sendWithALimitOf1Mb() {
-		return action.send(prepared(action, node(ALIAS, aPost(), new PathLimits(1, 5, 1000))), List.of(), null,
-				FakeNodeSecrets.none());
+		return NodeFixture.send(action, prepared(action, node(ALIAS, aPost(), new PathLimits(1, 5, 1000))), List.of(),
+				null, FakeNodeSecrets.none());
 	}
 
 	private static String aPost() {
@@ -578,8 +579,8 @@ class RequestNodeSendTest {
 		server.start();
 		try {
 			String url = "http://127.0.0.1:" + server.getAddress().getPort();
-			NodeResult result = action.send(prepared(action, node(ALIAS, json.replace("SYSTEM", url))), List.of(), null,
-					FakeNodeSecrets.withProxy(() -> proxy));
+			NodeResult result = NodeFixture.send(action, prepared(action, node(ALIAS, json.replace("SYSTEM", url))),
+					List.of(), null, FakeNodeSecrets.withProxy(() -> proxy));
 
 			assertInstanceOf(NodeResult.Done.class, result);
 			assertEquals(1, requests.size(), "the number of requests to the external system");

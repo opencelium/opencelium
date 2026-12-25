@@ -14,6 +14,8 @@ import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunEnd;
 import io.opencelium.execution.authentication.RunKeptValues;
 import io.opencelium.execution.authentication.SentRequest;
+import io.opencelium.execution.ocel.Calculation;
+import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.request.FullOutcome;
@@ -32,15 +34,20 @@ public final class NodeAction {
 
 	private final EvaluationThreads evaluations;
 
+	private final Calculation calculation;
+
 	/**
 	 * @param run         sends the authentication steps that an {@code operation} node needs
 	 * @param client      sends the request of a node
 	 * @param evaluations evaluate the error conditions and the pagination of an operation of an invoker
+	 * @param calculation calculates the expressions of a node, and gives the text of a value of the run
 	 */
-	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations) {
+	public NodeAction(AuthenticationRun run, RequestClient client, EvaluationThreads evaluations,
+			Calculation calculation) {
 		this.run = run;
 		this.client = client;
 		this.evaluations = evaluations;
+		this.calculation = calculation;
 	}
 
 	/**
@@ -115,6 +122,40 @@ public final class NodeAction {
 	 */
 	public NodePreparationResult prepare(NodeInput input) {
 		return NodePreparation.of(input);
+	}
+
+	/**
+	 * Fills the references and the expressions of a prepared node with the values of 1 execution, and examines each field
+	 * that has one. It also examines the address of the URL. It sends nothing, and it asks for no secret. A value is only
+	 * data, so the action reads no reference, no placeholder and no {@code :name} in it.
+	 *
+	 * @param node   the prepared node, which does not change
+	 * @param round  the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
+	 *               node outside a LOOP
+	 * @param values the values that the node reads in these rounds
+	 * @return the node for its send, or the errors of all its fields together, 1 for each field and 100 or less, each with
+	 *         the round
+	 * @throws CancellationException when the thread of the node is interrupted, because the node is cancelled
+	 * @throws IllegalStateException when a value has the secret mark, which is an error of the engine; the message shows no
+	 *                               value
+	 */
+	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values) {
+		throw new UnsupportedOperationException("The fill of a node has no implementation yet.");
+	}
+
+	/**
+	 * Sends the request of a filled node as {@link #send(PreparedNode, List, RunKeptValues, NodeSecrets)} describes it.
+	 *
+	 * @param node    the node with the values of this execution
+	 * @param kept    the kept values of the run for the connector of the node; {@code null} for a {@code request} node,
+	 *                which has no connector
+	 * @param secrets gives the protected values of the connector of an {@code operation} node, and the proxy of each
+	 *                request
+	 * @return the response or the reason of the failed request, each with the filled request of the node, or the errors
+	 *         that the action found before the first request
+	 */
+	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets) {
+		throw new UnsupportedOperationException("The send of a filled node has no implementation yet.");
 	}
 
 	/**

@@ -3,6 +3,7 @@ package io.opencelium.execution.node;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
@@ -23,15 +24,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.opencelium.common.invoker.Header;
+import io.opencelium.common.invoker.Pagination;
 import io.opencelium.execution.authentication.RunKeptValues;
+import io.opencelium.execution.ocel.MissingReason;
+import io.opencelium.execution.ocel.RunValues;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fake.TestProxy.ProxyRequest;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
@@ -46,6 +52,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.assertOnlyError;
+import static io.opencelium.execution.testsupport.assertion.NodeAssertions.errorsOf;
 import static io.opencelium.execution.testsupport.assertion.NodeAssertions.placesOf;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.login;
 import static io.opencelium.execution.testsupport.fixture.NodeConnectorFixture.step;
@@ -54,6 +61,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -72,6 +80,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The value of an item goes into the request as a text, and no part of it is read again. An incorrect filled field gives an
  * incorrect node before the first request, and a failed request after an authentication step.
  * <p>
+ * A node with a reference or an expression gets the values of its execution before the send. They go out as they are, next
+ * to the values of the items. An incorrect filled field ends the execution before the send, so nothing goes out and nobody
+ * reads a protected value. The result has the filled request, in which a placeholder is still its text.
+ * <p>
  * The external system is a WireMock server on the loopback address, which records each request in the order of arrival. It
  * answers {@code POST /login} with the random token of the test, and each other request with the status code 200. The
  * connector and its items are the ones of {@link NodeConnectorFixture}.
@@ -85,6 +97,16 @@ class OperationNodeSendTest {
 	private static final String PRIVATE_BODY = "{ \"id\": 4711 }";
 
 	private static final String PROXY_USERNAME = "oc-proxy";
+
+	private static final Pagination BY_OFFSET = new Pagination("offset", "startAt", null, null, null, "body.$.items",
+			"body.$.total", null);
+
+	/** The filled request of a node whose {@code request} is empty. */
+	private static final FilledRequest WITHOUT_VALUES = new FilledRequest(Map.of());
+
+	/** A node whose list starts at a value of the run. */
+	private static final String LIST_FROM_THE_VALUE = operationOf("GET", "{url}/private", """
+			"request": { "query": { "startAt": "{#getTicket_1.rs.body.$.start}" } }""");
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -214,8 +236,8 @@ class OperationNodeSendTest {
 				node(ALIAS, withHeader("{token}"), aConnector().build()));
 
 		RunKeptValues run = aRun();
-		NodeResult first = action.send(prepared, List.of(0), run, secrets);
-		NodeResult second = action.send(prepared, List.of(1), run, secrets);
+		NodeResult first = send(action, prepared, List.of(0), run, secrets);
+		NodeResult second = send(action, prepared, List.of(1), run, secrets);
 
 		assertInstanceOf(NodeResult.Done.class, first, "the first execution");
 		assertInstanceOf(NodeResult.Done.class, second, "the second execution");
@@ -231,12 +253,10 @@ class OperationNodeSendTest {
 		answerTheLogin(answer);
 		NodeConnectorFixture connector = aConnector().withLimits(new RequestLimits(Duration.ofSeconds(10), true, 100));
 
-		NodeResult result = action.send(
-				preparedOperation(action, node(ALIAS, withHeader("{token}"), connector.build())), List.of(37, 2),
-				aRun(), secrets);
+		NodeResult result = execute(withHeader("{token}"), connector, List.of(37, 2), new FakeRunValues());
 
-		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(37, 2), NODE, "login", statusCode, code, message, null),
-				result);
+		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(37, 2), NODE, "login", statusCode, code, message, null,
+				withTheHeader("X-Value", "{token}")), result);
 		assertEquals(List.of("POST /login"), requestsAtTheExternalSystem());
 	}
 
@@ -265,12 +285,13 @@ class OperationNodeSendTest {
 		answerTheLogin(json(200, "{}").withFixedDelay(5_000));
 
 		NodeResult result = execute(withHeader("{token}"),
-				aConnector().withLimits(new RequestLimits(Duration.ofSeconds(1), true, ResponseFixture.MB)));
+				aConnector().withLimits(new RequestLimits(Duration.ofSeconds(1), true, ResponseFixture.MB)), List.of(),
+				new FakeRunValues());
 
 		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, "login", null, NodeErrorCode.TIMEOUT,
 				"The request login got no full response from the host 127.0.0.1 in 1 seconds. Examine the host and the time"
 						+ " limit of the connector.",
-				null), result);
+				null, withTheHeader("X-Value", "{token}")), result);
 	}
 
 	/**
@@ -286,7 +307,7 @@ class OperationNodeSendTest {
 		PreparedNode prepared = preparedOperation(action, node(ALIAS, operationOf("GET", systemUrl() + "/private/:id", """
 				"request": { "path": { "id": "{room}" }, "header": { "X-Value": "{token}" } }"""), connector.build()));
 
-		IncorrectNode result = assertInstanceOf(IncorrectNode.class, action.send(prepared, List.of(), aRun(),
+		IncorrectNode result = assertInstanceOf(IncorrectNode.class, send(action, prepared, List.of(), aRun(),
 				FakeNodeSecrets.withProtectedValue("password", password + afterThePassword)));
 
 		assertOnlyError(NODE + "/connector", NodeErrorCode.INCORRECT_VALUE, result);
@@ -508,7 +529,7 @@ class OperationNodeSendTest {
 				aConnector().build()));
 
 		IncorrectNode result = assertInstanceOf(IncorrectNode.class,
-				action.send(prepared, List.of(), aRun(), withALineBreak));
+				send(action, prepared, List.of(), aRun(), withALineBreak));
 
 		assertEquals(List.of(NODE + "/request/path/id INCORRECT_VALUE",
 				NODE + "/request/header/X-Password INCORRECT_VALUE"), placesOf(result));
@@ -521,16 +542,17 @@ class OperationNodeSendTest {
 	@Test
 	void sendGivesAFailedRequestWithTheFirstErrorWhen2FilledFieldsAreIncorrectAfterAnAuthenticationStep() {
 		answerTheLogin(json(200, "{ \"token\": \"a\\nb\" }"));
-		PreparedNode prepared = preparedOperation(action, node(ALIAS, operationOf("GET", systemUrl() + "/private/:id", """
-				"request": { "path": { "id": "{room}" }, "header": { "Authorization": "{token}" } }"""),
-				aConnector().build()));
 
-		NodeResult result = action.send(prepared, List.of(37, 2), aRun(), secrets);
+		NodeResult result = execute(operationOf("GET", systemUrl() + "/private/:id", """
+				"request": { "path": { "id": "{room}" }, "header": { "Authorization": "{token}" } }"""), List.of(37, 2),
+				new FakeRunValues());
 
 		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(37, 2), NODE, null, null, NodeErrorCode.INCORRECT_VALUE,
 				"The path parameter id of the node getPrivate_1 cannot be empty, \".\" or \"..\". Set another value in the"
 						+ " workflow.",
-				null), result);
+				null,
+				new FilledRequest(
+						Map.of("path", Map.of("id", "{room}"), "header", Map.of("Authorization", "{token}")))), result);
 		assertEquals(List.of("POST /login"), requestsAtTheExternalSystem());
 	}
 
@@ -615,10 +637,12 @@ class OperationNodeSendTest {
 	void sendGivesNoConnectionWithoutTheHostInTheMessageWhenNoServerListensOnThePort() throws IOException {
 		String closedSystem = "http://127.0.0.1:" + aClosedPort();
 
-		NodeResult result = execute(operationOf(closedSystem + "/private"), NodeConnectorFixture.aConnector(closedSystem));
+		NodeResult result = execute(operationOf(closedSystem + "/private"), NodeConnectorFixture.aConnector(closedSystem),
+				List.of(), new FakeRunValues());
 
-		assertFailedWithoutAResponse(NodeErrorCode.NO_CONNECTION, "The request of the node getPrivate_1 cannot connect to"
-				+ " its host. Examine the host name and the network.", null, result);
+		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, null, null, NodeErrorCode.NO_CONNECTION,
+				"The request of the node getPrivate_1 cannot connect to its host. Examine the host name and the network.",
+				null, WITHOUT_VALUES), result);
 	}
 
 	@Test
@@ -626,20 +650,25 @@ class OperationNodeSendTest {
 		answer(json(200, PRIVATE_BODY).withFixedDelay(5_000));
 
 		NodeResult result = execute(operationOf(systemUrl() + "/private"),
-				aConnector().withLimits(new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB)));
+				aConnector().withLimits(new RequestLimits(Duration.ofSeconds(2), true, ResponseFixture.MB)), List.of(),
+				new FakeRunValues());
 
-		assertFailedWithoutAResponse(NodeErrorCode.TIMEOUT, "The request of the node getPrivate_1 got no full response from"
-				+ " its host in 2 seconds. Examine the host and the time limit of the connector.", null, result);
+		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, null, null, NodeErrorCode.TIMEOUT,
+				"The request of the node getPrivate_1 got no full response from its host in 2 seconds. Examine the host and"
+						+ " the time limit of the connector.",
+				null, WITHOUT_VALUES), result);
 	}
 
 	/** The TLS certificate of the external system is self-signed, so the trust store refuses it. */
 	@Test
 	void sendGivesTlsWhenTheConnectorHasTheTlsCertificateCheckAndTheTrustStoreRefusesTheCertificate() {
-		NodeResult result = execute(operationOf(httpsUrl() + "/private"), NodeConnectorFixture.aConnector(httpsUrl()));
+		NodeResult result = execute(operationOf(httpsUrl() + "/private"), NodeConnectorFixture.aConnector(httpsUrl()),
+				List.of(), new FakeRunValues());
 
-		assertFailedWithoutAResponse(NodeErrorCode.TLS, "The TLS connection of the request of the node getPrivate_1 to its"
-				+ " host failed. Examine the TLS certificate of the host and the TLS certificate check of the connector.",
-				null, result);
+		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, null, null, NodeErrorCode.TLS,
+				"The TLS connection of the request of the node getPrivate_1 to its host failed. Examine the TLS certificate"
+						+ " of the host and the TLS certificate check of the connector.",
+				null, WITHOUT_VALUES), result);
 		assertEquals(List.of(), requestsAtTheExternalSystem());
 	}
 
@@ -670,11 +699,13 @@ class OperationNodeSendTest {
 		NodeConnectorFixture connector = aConnector()
 			.withLimits(new RequestLimits(Duration.ofSeconds(10), true, 10L * ResponseFixture.MB));
 
-		NodeResult result = action.send(preparedOperation(action, node(ALIAS, operationOf(systemUrl() + "/private"),
-				new PathLimits(1, 5, 1000), connector.build())), List.of(), aRun(), secrets);
+		NodeResult result = send(action, preparedOperation(action, node(ALIAS, operationOf(systemUrl() + "/private"),
+				new PathLimits(1, 5, 1000), connector.build())), List.of(), new FakeRunValues(), aRun(), secrets);
 
-		assertFailedWithoutAResponse(NodeErrorCode.TOO_LARGE, "The response body of the request of the node getPrivate_1 is"
-				+ " larger than the size limit. Examine the request in the workflow.", 200, result);
+		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, null, 200, NodeErrorCode.TOO_LARGE,
+				"The response body of the request of the node getPrivate_1 is larger than the size limit. Examine the"
+						+ " request in the workflow.",
+				null, WITHOUT_VALUES), result);
 	}
 
 	/** The request client zeroes the proxy password after each send, so each request needs a new one. */
@@ -686,7 +717,7 @@ class OperationNodeSendTest {
 			FakeNodeSecrets withAProxy = new FakeNodeSecrets(Map.of("password", password),
 					() -> Optional.of(proxyOf(proxy, proxyPassword)));
 
-			NodeResult result = action.send(
+			NodeResult result = send(action,
 					preparedOperation(action, node(ALIAS, withHeader("{token}"), aConnector().build())), List.of(), aRun(),
 					withAProxy);
 
@@ -707,12 +738,12 @@ class OperationNodeSendTest {
 			FakeNodeSecrets withAnIncorrectPassword = new FakeNodeSecrets(Map.of("password", password),
 					() -> Optional.of(proxyOf(proxy, "Other-" + UUID.randomUUID())));
 
-			NodeResult result = action.send(
-					preparedOperation(action, node(ALIAS, withHeader(value), aConnector().build())), List.of(), aRun(),
-					withAnIncorrectPassword);
+			NodeResult result = send(action,
+					preparedOperation(action, node(ALIAS, withHeader(value), aConnector().build())), List.of(),
+					new FakeRunValues(), aRun(), withAnIncorrectPassword);
 
 			assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, step, null, NodeErrorCode.PROXY, message,
-					null), result);
+					null, withTheHeader("X-Value", value)), result);
 			assertEquals(List.of(), requestsAtTheExternalSystem());
 		}
 	}
@@ -726,9 +757,217 @@ class OperationNodeSendTest {
 						+ " connector."));
 	}
 
+	@Test
+	void sendGivesTheExternalSystemTheValuesOfTheRunWithTheirJsonTypeWhenTheNodeHasReferences() {
+		FakeRunValues values = new FakeRunValues().withValue("{#getTicket_1.rs.body.$.id}", 4711)
+			.withValue("{#getTicket_1.rs.body.$.tags}", List.of("blue", 7))
+			.withMissing("{#getTicket_1.rs.body.$.room?}", MissingReason.NO_PLACE)
+			.withValue("{team}", "blue");
+
+		NodeResult result = execute(operationOf("POST", "{url}/private/:id", """
+				"request": { "path": { "id": "{#getTicket_1.rs.body.$.id}" },
+				             "query": { "room": "{#getTicket_1.rs.body.$.room?}", "tag": "{#getTicket_1.rs.body.$.tags}" },
+				             "header": { "X-Note": "{team}: {#getTicket_1.rs.body.$.tags}" },
+				             "body": { "CI": "{#getTicket_1.rs.body.$.id}", "tags": "{#getTicket_1.rs.body.$.tags}",
+				                       "name": { "$oc_expr": "concat({team}, '-', {#getTicket_1.rs.body.$.id})" } } }"""),
+				List.of(), values);
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		LoggedRequest received = onlyRequest();
+		assertAll(() -> assertEquals("/private/4711?tag=blue&tag=7", received.getUrl()),
+				() -> assertEquals("blue: [\"blue\",7]", received.getHeader("X-Note")),
+				() -> assertEquals(JsonFixture.valueOf("""
+						{ "CI": 4711, "tags": [ "blue", 7 ], "name": "blue-4711" }"""),
+						JsonFixture.valueOf(bodyOf(received))));
+	}
+
+	/** The items {@code token}, {@code team} and {@code password} have a value, and the node names only {@code token}. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "{token}", "\\{token}", "{team} {password}", "{#login.body.$.token}", "{##global} :id" })
+	void sendKeepsTheTextOfTheValueAndFillsThePlaceholderOfTheNodeWhenTheValueHasTheFormOfAPlaceholder(String value) {
+		execute(operationOf("POST", "{url}/private/:id", """
+				"request": { "path": { "id": "{#getTicket_1.rs.body.$.text}" },
+				             "query": { "key": "{token}", "text": "{#getTicket_1.rs.body.$.text}" },
+				             "header": { "X-Value": "{#getTicket_1.rs.body.$.text}|{token}" },
+				             "body": { "text": "{#getTicket_1.rs.body.$.text}",
+				                       "note": "{token}|{#getTicket_1.rs.body.$.text}" } }"""),
+				List.of(), new FakeRunValues().withValue("{#getTicket_1.rs.body.$.text}", value));
+
+		assertEquals(2, requests().size(), "the number of requests to the external system");
+		LoggedRequest received = requests().getLast();
+		assertAll(
+				() -> assertEquals("/private/" + value, URI.create(received.getAbsoluteUrl()).getPath(),
+						"the path after its decoding"),
+				() -> assertEquals(List.of(token), received.queryParameter("key").values()),
+				() -> assertEquals(List.of(value), received.queryParameter("text").values()),
+				() -> assertEquals(value + "|" + token, received.getHeader("X-Value")),
+				() -> assertEquals(Map.of("text", value, "note", token + "|" + value),
+						JsonFixture.valueOf(bodyOf(received))));
+	}
+
+	/**
+	 * The item {@code token} has a value, and the node has the path parameter {@code id}. No login goes out, because only
+	 * a value of the run has the text of the placeholder.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("urlTextsOfValues")
+	void sendKeepsTheTextOfTheValueInTheUrlWhenItHasTheFormOfAPlaceholderOrOfAPathParameter(String value,
+			String expected) {
+		execute(operationOf("GET", "{url}/private/{#getTicket_1.rs.body.$.text}/:id", """
+				"request": { "path": { "id": 7 } }"""), List.of(),
+				new FakeRunValues().withValue("{#getTicket_1.rs.body.$.text}", value));
+
+		assertEquals(expected, onlyRequest().getUrl());
+	}
+
+	/** Each argument: the text of the value, and the received URL. */
+	static Stream<Arguments> urlTextsOfValues() {
+		return Stream.of(arguments("{token}", "/private/%7Btoken%7D/7"), arguments(":id", "/private/:id/7"),
+				arguments("{#global.limit}", "/private/%7B%23global.limit%7D/7"));
+	}
+
+	/** A quoted text of an expression is no placeholder, and the action reads none in the result. */
+	@Test
+	void sendSendsOnlyTheRequestOfTheNodeWhenOnlyAQuotedTextOfAnExpressionNamesTheStepItem() {
+		execute(operationOf("GET", "{url}/private", """
+				"request": { "header": { "X-Value": { "$oc_expr": "concat('{token}', 'a')" } } }"""), List.of(),
+				new FakeRunValues());
+
+		assertEquals("{token}a", onlyRequest().getHeader("X-Value"));
+	}
+
+	/** The item {@code team} has the value {@code blue}. */
+	@Test
+	void sendGivesTheExternalSystemAFormWithItsMediaTypeWhenTheFilledContentTypeIsAForm() {
+		FakeRunValues values = new FakeRunValues()
+			.withValue("{#getTicket_1.rs.header.$.Location}", "application/x-www-form-urlencoded")
+			.withValue("{#getTicket_1.rs.body.$.tags}", List.of("new", 7));
+
+		execute(operationOf("POST", "{url}/private", """
+				"contentType": "{#getTicket_1.rs.header.$.Location}",
+				"request": { "body": { "team": "{team}", "tag": "{#getTicket_1.rs.body.$.tags}" } }"""), List.of(), values);
+
+		LoggedRequest received = onlyRequest();
+		assertAll(() -> assertEquals("team=blue&tag=new&tag=7", bodyOf(received)),
+				() -> assertEquals("application/x-www-form-urlencoded", received.getHeader("Content-Type")));
+	}
+
+	/** The external system also answers for the host name {@code localhost}, so a request would arrive there. */
+	@Test
+	void fillGivesNewAddressAndTheExternalSystemGetsNoRequestWhenAValueGivesTheUrlAnotherHost() {
+		NodeResult result = execute(operationOf("GET", "http://{#getTicket_1.rs.body.$.host}/private", """
+				"request": { "header": { "Authorization": "{bearer}", "X-Password": "{password}" } }"""), List.of(37),
+				new FakeRunValues().withValue("{#getTicket_1.rs.body.$.host}", "localhost:" + externalSystem.port()));
+
+		assertOnlyError(NODE + "/url", NodeErrorCode.NEW_ADDRESS, result);
+		assertAll(() -> assertEquals(List.of(), requestsAtTheExternalSystem()),
+				() -> assertEquals(0, secrets.protectedReads(), "the reads of the protected values"),
+				() -> assertEquals(0, secrets.proxyReads(), "the reads of the proxy"));
+	}
+
+	@Test
+	void fillGivesThe2ErrorsAndTheExternalSystemGetsNoRequestWhen2FieldsAreIncorrect() {
+		NodeResult result = execute(operationOf("POST", "{url}/private/:id", """
+				"request": { "path": { "id": "{#getTicket_1.rs.body.$.id}" }, "header": { "Authorization": "{bearer}" },
+				             "body": { "CI": "{#createCI_1.rs.body.$.id}" } }"""), List.of(37),
+				new FakeRunValues().withValue("{#getTicket_1.rs.body.$.id}", "")
+					.withMissing("{#createCI_1.rs.body.$.id}", MissingReason.NO_PLACE));
+
+		assertEquals(List.of(NODE + "/request/path/id INCORRECT_VALUE", NODE + "/request/body/CI MISSING_VALUE"),
+				placesOf(result));
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** The item {@code room} has no value, so only the send finds that the path parameter is empty. */
+	@Test
+	void sendGivesTheRoundInTheErrorWhenAFieldWithAPlaceholderIsIncorrect() {
+		NodeResult result = execute(operationOf("GET", "{url}/private/:id", """
+				"request": { "path": { "id": "{room}" }, "header": { "X-Id": "{#getTicket_1.rs.body.$.id}" } }"""),
+				List.of(37, 2), new FakeRunValues().withValue("{#getTicket_1.rs.body.$.id}", 4711));
+
+		assertOnlyError(NODE + "/request/path/id", NodeErrorCode.INCORRECT_VALUE, result);
+		assertEquals(List.of(37, 2), errorsOf(result).getFirst().round());
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** A later node reads the filled request, so it has no value of an item. A header is a text there. */
+	@ParameterizedTest(name = "the status code {0}")
+	@ValueSource(ints = { 200, 404 })
+	void sendGivesTheFilledRequestWithTheValuesAndThePlaceholdersWhenTheExternalSystemAnswers(int statusCode) {
+		answer(json(statusCode, PRIVATE_BODY));
+
+		NodeResult result = execute(operationOf("GET", "{url}/private/:id", """
+				"request": { "path": { "id": "{#getTicket_1.rs.body.$.id}" }, "query": { "team": "{team}" },
+				             "header": { "Authorization": "Bearer {token}", "X-Id": "{#getTicket_1.rs.body.$.id}" } }"""),
+				List.of(37), new FakeRunValues().withValue("{#getTicket_1.rs.body.$.id}", 4711));
+
+		FilledRequest filledRequest = switch (result) {
+			case NodeResult.Done done -> done.filledRequest();
+			case NodeResult.FailedRequest failed -> failed.filledRequest();
+			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
+		};
+		assertEquals(JsonFixture.valueOf("""
+				{ "path": { "id": 4711 }, "query": { "team": "{team}" },
+				  "header": { "Authorization": "Bearer {token}", "X-Id": "4711" } }"""), filledRequest.parts());
+		assertEquals("Bearer " + token, requests().getLast().getHeader("Authorization"));
+	}
+
+	@Test
+	void sendGivesAFailedRequestWithTheRoundAndTheResponseWhenAFilledNodeGetsTheStatusCode404() {
+		answer(json(404, "{ \"error\": \"no such page\" }"));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(operationOf("{url}/{#getTicket_1.rs.body.$.id}"), List.of(37, 2),
+						new FakeRunValues().withValue("{#getTicket_1.rs.body.$.id}", 4711)));
+
+		assertAll(() -> assertEquals(ALIAS, failed.alias()), () -> assertEquals(List.of(37, 2), failed.round()),
+				() -> assertEquals(NODE, failed.path()), () -> assertEquals(NodeErrorCode.STATUS_CODE, failed.code()),
+				() -> assertEquals(404, failed.statusCode()),
+				() -> assertEquals("{ \"error\": \"no such page\" }", failed.response().body()));
+	}
+
+	/** The list has 3 array elements, and the page from the number 2 has the last one. */
+	@Test
+	void sendStartsTheListAtTheValueOfTheRunWhenTheStartValueIsAReference() {
+		answer(json(200, "{ \"items\": [ { \"id\": 3 } ], \"total\": 3 }"));
+
+		NodeResult result = execute(LIST_FROM_THE_VALUE, aConnector().withPagination(BY_OFFSET), List.of(),
+				new FakeRunValues().withValue("{#getTicket_1.rs.body.$.start}", 2));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(List.of("GET /private?startAt=2"), requestsAtTheExternalSystem());
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incorrectStartValues")
+	void fillGivesTheErrorOfTheStartValueWhenTheValueOfTheRunIsNoWholeNumberOf0OrMore(Object value,
+			NodeErrorCode code) {
+		NodeResult result = execute(LIST_FROM_THE_VALUE, aConnector().withPagination(BY_OFFSET), List.of(),
+				new FakeRunValues().withValue("{#getTicket_1.rs.body.$.start}", value));
+
+		assertOnlyError(NODE + "/request/query/startAt", code, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Each argument: the value of the run, and the code. */
+	static Stream<Arguments> incorrectStartValues() {
+		return Stream.of(arguments(-1, NodeErrorCode.INCORRECT_VALUE),
+				arguments("hidden4711", NodeErrorCode.INCORRECT_VALUE), arguments(true, NodeErrorCode.WRONG_TYPE));
+	}
+
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult execute(String json, NodeConnectorFixture connector) {
-		return action.send(preparedOperation(action, node(ALIAS, json, connector.build())), List.of(), aRun(), secrets);
+		return send(action, preparedOperation(action, node(ALIAS, json, connector.build())), List.of(), aRun(), secrets);
+	}
+
+	/** Fills the node with the values of the run, and sends it when the fill finds no error. */
+	private NodeResult execute(String json, List<Integer> round, RunValues values) {
+		return execute(json, aConnector(), round, values);
+	}
+
+	private NodeResult execute(String json, NodeConnectorFixture connector, List<Integer> round, RunValues values) {
+		return send(action, preparedOperation(action, node(ALIAS, json, connector.build())), round, values, aRun(),
+				secrets);
 	}
 
 	/** @return a node {@code GET /private} with the text as the header {@code X-Value} */
@@ -737,9 +976,9 @@ class OperationNodeSendTest {
 				"\"request\": { \"header\": { \"X-Value\": " + jsonOf(value) + " } }");
 	}
 
-	private static void assertFailedWithoutAResponse(NodeErrorCode code, String message, Integer statusCode,
-			NodeResult result) {
-		assertEquals(new NodeResult.FailedRequest(ALIAS, List.of(), NODE, null, statusCode, code, message, null), result);
+	/** @return the filled request of a node that has only this header */
+	private static FilledRequest withTheHeader(String name, String value) {
+		return new FilledRequest(Map.of("header", Map.of(name, value)));
 	}
 
 	private static NodeConnectorFixture aConnector() {

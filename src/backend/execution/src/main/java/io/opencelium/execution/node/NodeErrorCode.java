@@ -44,6 +44,12 @@ public enum NodeErrorCode {
 	/** The error conditions or the pagination cannot read the response, because it is above a limit of the run. */
 	ABOVE_LIMIT,
 
+	/** The run has no value for a reference of the field, or for a part of its expression. */
+	MISSING_VALUE,
+
+	/** A reference of the field reads a part of a request that got the value of a secret global variable. */
+	SECRET_IN_REQUEST,
+
 	/** The field does not accept the JSON type of its value. */
 	WRONG_TYPE,
 

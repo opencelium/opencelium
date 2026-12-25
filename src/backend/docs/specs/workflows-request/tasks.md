@@ -43,7 +43,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Hand test:** 1. Run the example test with the `id` of the first response in the body; expect a number, not a text. 2. Use a missing value and an empty path parameter; expect 2 errors and no request. 3. Give the text `{token}` as a value; expect the same text at the external system. 4. Fill the host of the URL from a response; expect `new-address`. 5. Search the messages and the log for a value; expect nothing.
 - **Size:** approximately 400 lines
 - **Depends on:** tasks 2, 3, and task 5 of the feature workflows-expressions-calculation, which gives the text of a value
-- **Status:** open
+- **Status:** in work
 
 ## Task 8: feat(execution): send a secret global variable in a header
 - **Criteria:** WRQ-05 (a `request` node with a secret global variable), WRQ-09 (no credential in a message or log line)

@@ -18,6 +18,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
 import io.opencelium.execution.testsupport.fixture.NodeConnectorFixture;
+import io.opencelium.execution.testsupport.fixture.NodeFixture;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.any;
@@ -260,7 +261,7 @@ class OperationNodeAddressTest {
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */
 	private NodeResult send(String json, NodeConnectorFixture connector, String protectedValue) {
-		return action.send(preparedOperation(action, node(ALIAS, json, connector.build())), List.of(), aRun(),
+		return NodeFixture.send(action, preparedOperation(action, node(ALIAS, json, connector.build())), List.of(), aRun(),
 				FakeNodeSecrets.withProtectedValue("password", protectedValue));
 	}
 

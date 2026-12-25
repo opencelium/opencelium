@@ -1,5 +1,8 @@
 package io.opencelium.execution.node;
 
+import java.util.List;
+
+import io.opencelium.execution.reference.WorkflowReference;
 import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestLimits;
 
@@ -13,5 +16,10 @@ import io.opencelium.execution.request.RequestLimits;
  */
 public record PreparedRequestNode(String alias, String path, PreparedRequest request, RequestLimits limits)
 		implements PreparedNode {
+
+	@Override
+	public List<WorkflowReference> references() {
+		throw new UnsupportedOperationException("The references of a prepared node have no implementation yet.");
+	}
 
 }
