@@ -38,4 +38,4 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Hand test:** 1. Set `runs.max-job-message-size-mb` to 1 and start a workflow with 2 MB of random text; expect `job-message-too-large`. 2. Set it to 15 and `runs.max-waiting-size-mb` to 10. 3. Start a workflow with 4 MB of random text 5 times; expect `too-many-waiting` for the last run. 4. Set `broker.host`; expect `transport-not-available`. 5. Remove it and restart core; expect `waiting`.
 - **Size:** approximately 250 lines
 - **Depends on:** task 4
-- **Status:** open
+- **Status:** in work
