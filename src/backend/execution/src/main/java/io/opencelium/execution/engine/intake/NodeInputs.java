@@ -25,7 +25,7 @@ final class NodeInputs {
 	}
 
 	/**
-	 * The job message has no global variable yet, so none of them is secret here.
+	 * The engine does not use the global variables of the run yet, so none of them is secret here.
 	 *
 	 * @param node a {@code request} node
 	 */

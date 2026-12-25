@@ -7,6 +7,7 @@
  * go through from its mode and its own proxy. The form of a proxy URL and of a no-proxy host is the reader
  * {@code ProxyAddress} of the module {@code execution}, which the rules of this feature and of the connector use. A run
  * gets the same proxy as {@link io.opencelium.core.proxy.ProxyForRun}, with the secret reference of the proxy password.
+ * The name {@code proxy::runs} opens only this record.
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */

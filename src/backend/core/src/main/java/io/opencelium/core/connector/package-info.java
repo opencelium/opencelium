@@ -71,10 +71,11 @@
  * needs a value. The part decrypts no secret. It gets the access and the invokers of the connectors through
  * {@code store} without a value, then the parts of the invoker without an access level on it through the name
  * {@code invoker::connectors}, for 1 invoker at a time, and the connectors through {@code store}, 1 at a time. The
- * feature {@code proxy} gives the effective proxy, with 1 read of the global proxy for each start. The data has a
- * limit, which the caller gives. A reason holds no value and no name of a connector, and only as many names of items as
- * the caller permits. The name {@code connector::runs} opens only its types, to the feature that starts the runs
- * only.</li>
+ * feature {@code proxy} gives the effective proxy, with 1 read of the global proxy for each start. The part also gives
+ * the caller the global proxy of this read, for the nodes without a connector. The data has a limit, which the caller
+ * gives, and the part tells the caller how much of it is still free. A reason holds no value and no name of a
+ * connector, and only as many names of items as the caller permits. The name {@code connector::runs} opens only its
+ * types, to the feature that starts the runs only.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
  * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, and
  * which applies to the owner only for a connector with the move mark, the values and the missing items of a read, from
@@ -91,7 +92,7 @@
  * <p>
  * The annotation names each other feature that this one can use; the build fails on a use of any other.
  */
-@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "proxy", "share", "share::move",
+@ApplicationModule(allowedDependencies = { "auth", "authz", "config", "proxy", "proxy::runs", "share", "share::move",
 		"tenant", "user::owned-resources", "user::username-lookup", "invoker::connectors", "invoker::in-use" })
 package io.opencelium.core.connector;
 

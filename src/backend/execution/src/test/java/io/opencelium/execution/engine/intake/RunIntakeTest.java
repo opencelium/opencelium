@@ -51,8 +51,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * The start of an accepted job message gives the run its own thread, on which the engine examines the workflow. A workflow
  * with a mistake gives 1 report: the run is failed, with all errors and with the alias of each node. A run without a
  * mistake that needs something that the engine does not support yet gives no report, so it waits and no node starts, also
- * no node before the part that needs it: an IF or a Parallel, a connector, a global variable, or a script node. Such a run
- * fails too when its workflow has a mistake.
+ * no node before the part that needs it: an IF or a Parallel, a connector, a global variable, a script node, or the global
+ * proxy of the tenant. Such a run fails too when its workflow has a mistake.
  */
 class RunIntakeTest {
 
@@ -179,9 +179,9 @@ class RunIntakeTest {
 	}
 
 	/**
-	 * The engine does not use the data of a connector yet, it does not get the global variables, and it executes no script.
-	 * Only the node {@code prepare_1} in the middle needs this, and the workflow has no block. So an engine that does not
-	 * look for it starts the first node.
+	 * The engine does not use the data of a connector, a global variable or the global proxy yet, and it executes no script.
+	 * Each node needs the global proxy. In the other cases, only the node {@code prepare_1} in the middle needs more. The
+	 * workflow has no block, so an engine that does not look for it starts the first node.
 	 */
 	static Stream<Named<WorkflowFixture>> workflowsThatNeedMore() {
 		return Stream.of(
@@ -189,7 +189,8 @@ class RunIntakeTest {
 					.withNode("prepare_1", NodeFixture.operationOf("{url}/tickets"))),
 				Named.of("a global variable", aSequenceWith(new Step("prepare_1"))
 					.withRequestBody("prepare_1", "\"{#global.limit}\"")),
-				Named.of("a script node", aSequenceWith(new Script("prepare_1"))));
+				Named.of("a script node", aSequenceWith(new Script("prepare_1"))),
+				Named.of("a global proxy", aSequenceWith(new Step("prepare_1")).withAGlobalProxy()));
 	}
 
 	/** The entry between 2 correct {@code request} nodes. No server listens at the address of the first node. */

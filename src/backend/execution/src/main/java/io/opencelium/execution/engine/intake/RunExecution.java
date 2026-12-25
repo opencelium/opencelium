@@ -46,8 +46,9 @@ public final class RunExecution {
 	 * end of each node, and the end of the run. The execution data of the run ends before the report of the end, also after
 	 * an error.
 	 * <p>
-	 * This version of the engine executes only {@code request} nodes, and it has no global variable. A run that needs more,
-	 * at any place of its workflow, sends nothing and gets no report, so it waits until its latest start time.
+	 * This version of the engine executes only {@code request} nodes, and it uses no global variable and no global proxy. A
+	 * run that needs more, at any place of its workflow, sends nothing and gets no report, so it waits until its latest start
+	 * time. Without the rule for the global proxy, a request would go past the proxy that the tenant admin set.
 	 * <p>
 	 * The latest start time is examined directly before the start of the flow, because the work before it needs time in a
 	 * large workflow. At this time or later, the run sends nothing and gets no report: core knows the time itself, and it
@@ -66,7 +67,7 @@ public final class RunExecution {
 		FlowEnd end;
 		try {
 			List<WorkflowNode> workflow = WorkflowNode.allIn(message);
-			if (workflow.stream().anyMatch(node -> node.type() != NodeType.REQUEST)) {
+			if (message.globalProxy() != null || workflow.stream().anyMatch(node -> node.type() != NodeType.REQUEST)) {
 				return;
 			}
 			NodeInputs inputs = new NodeInputs(message.limits());

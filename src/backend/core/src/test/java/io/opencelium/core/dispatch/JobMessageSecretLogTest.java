@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.json.JSONException;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -25,10 +26,12 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.common.secret.SecretProvider;
 import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.Bytes;
 import io.opencelium.core.testsupport.ConnectorRequests;
+import io.opencelium.core.testsupport.GlobalVariableRequests;
 import io.opencelium.core.testsupport.InvokerChanges;
 import io.opencelium.core.testsupport.InvokerRequests;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -37,7 +40,9 @@ import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 import io.opencelium.core.testsupport.MongoIntegrationTest;
 import io.opencelium.core.testsupport.OpenedSecrets;
 import io.opencelium.core.testsupport.RunRequests;
+import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.StoredConnectors;
+import io.opencelium.core.testsupport.StoredGlobalVariables;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
@@ -51,9 +56,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * An operator can set the root logger to TRACE. A start then uses each kind of secret of a connector: a value of the secret
- * storage, a value that core keeps as a text from before the invoker protected its item, and a proxy password. No log line
- * and no response of the start and of the read of the run record holds one, also when the start fails because of a
- * damaged secret. The test sets only the root logger, so each logger with a level in the configuration of core keeps it.
+ * storage, a value that core keeps as a text from before the invoker protected its item, and a proxy password. For a raw
+ * request node, it uses a secret global variable, a global variable that is not secret, and the password of the global
+ * proxy. No log line and no response of the start and of the read of the run record holds one of these values, also when
+ * the start fails because of a damaged secret. The tests set only the root logger, so each logger with a level in the
+ * configuration of core keeps it.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -88,10 +95,18 @@ class JobMessageSecretLogTest {
 	@Autowired
 	EngineKeys engineKeys;
 
+	@Autowired
+	SecretProvider secrets;
+
 	private final LoggingSystem logging = LoggingSystem.get(getClass().getClassLoader());
 
 	private final LogLevel configuredLevel = logging.getLoggerConfiguration(LoggingSystem.ROOT_LOGGER_NAME)
 		.getEffectiveLevel();
+
+	@BeforeEach
+	void resetTheTransport() {
+		jobMessages.reset();
+	}
 
 	/** The log level belongs to the JVM, so it must not stay for the next test class. */
 	@AfterEach
@@ -120,16 +135,8 @@ class JobMessageSecretLogTest {
 		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(), workflow);
 		MvcTestResult readOfTheFailed = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(failed));
 
-		assertThat(output.getAll().lines()).as("the log lines at the level TRACE")
-			.anyMatch(line -> line.contains(" TRACE "));
-		for (String secret : List.of(apiKey, keptAsText, proxyPassword)) {
-			for (MvcTestResult response : List.of(waiting, readOfTheWaiting, failed, readOfTheFailed)) {
-				assertThat(LoginRequests.bodyOf(response)).as("the response").doesNotContain(secret);
-			}
-			assertThat(output.getAll()).as("the log").doesNotContain(secret)
-				.doesNotContainIgnoringCase(Bytes.asHexadecimalNumbers(secret))
-				.doesNotContain(Bytes.asDecimalNumbers(secret));
-		}
+		assertShowNone(List.of(apiKey, keptAsText, proxyPassword), output,
+				List.of(waiting, readOfTheWaiting, failed, readOfTheFailed));
 		RunAssertions.assertWaiting(waiting);
 		assertThat(OpenedSecrets.ofItems(opened, connector)).as("the secrets that the first start used")
 			.isEqualTo(Map.of("apiKey", apiKey, "team", keptAsText));
@@ -143,6 +150,73 @@ class JobMessageSecretLogTest {
 			.singleElement()
 			.asString()
 			.contains(connector);
+	}
+
+	@Test
+	void startAndReadShowNoValueOfAGlobalVariableWhenTheRootLoggerIsAtTrace(CapturedOutput output)
+			throws JSONException {
+		String token = "Token-" + UUID.randomUUID();
+		String team = "Team-" + UUID.randomUUID();
+		String proxyPassword = "Pw-" + UUID.randomUUID();
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String tokenName = GlobalVariableRequests.aName();
+		String teamName = GlobalVariableRequests.aName();
+		String variable = makeAVariable(owner,
+				GlobalVariableRequests.secretBody(tokenName, token, "https://chat.example.com"));
+		makeAVariable(owner, GlobalVariableRequests.body(teamName, "\"" + team + "\""));
+		SettingsRequests.set(mvc, "proxy.servers", """
+				[ { "id": "main", "url": "http://proxy.acme.com:3128", "username": "oc-proxy", "password": "%s" } ]
+				""".formatted(proxyPassword));
+		String workflow = WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
+				WorkflowFixture.withNode("request_1", """
+						{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
+						  "request": { "header": { "Authorization": "Bearer {#global.%s}" }, "body": "{#global.%s}" } }
+						""".formatted(tokenName, teamName)).toString()));
+		logging.setLogLevel(LoggingSystem.ROOT_LOGGER_NAME, LogLevel.TRACE);
+
+		MvcTestResult waiting = RunRequests.start(mvc, owner.sessionJwt(), workflow);
+		MvcTestResult readOfTheWaiting = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(waiting));
+		OpenedJobMessage opened = new JobMessageOpen(engineKeys).open(jobMessages.single()).orElseThrow();
+		StoredConnectors.damageSecret(mongo,
+				new StoredGlobalVariables(mongo, tenantRunner, secrets).secretIdOf(variable));
+		MvcTestResult failed = RunRequests.start(mvc, owner.sessionJwt(), workflow);
+		MvcTestResult readOfTheFailed = RunRequests.read(mvc, owner.sessionJwt(), RunRequests.runOf(failed));
+
+		assertShowNone(List.of(token, team, proxyPassword), output,
+				List.of(waiting, readOfTheWaiting, failed, readOfTheFailed));
+		RunAssertions.assertWaiting(waiting);
+		assertThat(OpenedSecrets.ofGlobalVariable(opened, tokenName)).as("the secret that the first start used")
+			.isEqualTo(token);
+		assertThat(opened.message().globalVariables().get(teamName).value()).as("the value that the first start used")
+			.isEqualTo(team);
+		assertThat(OpenedSecrets.ofTheGlobalProxy(opened)).as("the proxy password that the first start used")
+			.isEqualTo(proxyPassword);
+		RunAssertions.assertFailed(failed, """
+				[ { "code": "data-not-readable" } ]
+				""");
+		assertThat(output.getAll().lines()).as("the warnings with the name of the damaged secret, for the operator")
+			.filteredOn(line -> line.contains(" WARN ") && line.contains(RunRequests.runOf(failed)))
+			.singleElement()
+			.asString()
+			.contains(tokenName);
+	}
+
+	/** Neither a response nor a log line has 1 of the values. The log must have lines at the level TRACE. */
+	private static void assertShowNone(List<String> values, CapturedOutput output, List<MvcTestResult> responses) {
+		assertThat(output.getAll().lines()).as("the log lines at the level TRACE")
+			.anyMatch(line -> line.contains(" TRACE "));
+		for (String value : values) {
+			for (MvcTestResult response : responses) {
+				assertThat(LoginRequests.bodyOf(response)).as("the response").doesNotContain(value);
+			}
+			assertThat(output.getAll()).as("the log").doesNotContain(value)
+				.doesNotContainIgnoringCase(Bytes.asHexadecimalNumbers(value))
+				.doesNotContain(Bytes.asDecimalNumbers(value));
+		}
+	}
+
+	private String makeAVariable(LoggedInUser owner, ObjectNode body) {
+		return GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(), body.toString()));
 	}
 
 	/** The invoker protects the item {@code team} after the make of the connector, so core keeps its value as a text. */

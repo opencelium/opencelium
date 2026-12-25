@@ -14,8 +14,9 @@ import io.opencelium.execution.secrets.RunSecretCipher;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Decrypts the secrets of a connector in an opened job message, as the engine does it for a request: with the key of the
- * run, for the run ID of the job message, and each ciphertext at its own place.
+ * Decrypts the secrets in an opened job message, as the engine does it for a request: with the key of the run, for the run
+ * ID of the job message, and each ciphertext at its own place. The secrets are those of a connector, those of the global
+ * variables, and the password of the global proxy.
  */
 public final class OpenedSecrets {
 
@@ -37,6 +38,22 @@ public final class OpenedSecrets {
 		assertThat(proxy).as("the proxy of the connector").isNotNull();
 		assertThat(proxy.password()).as("the ciphertext of the proxy password").isNotNull();
 		return decrypt(opened, CiphertextPlace.ofProxyPassword(connector), proxy.password());
+	}
+
+	/** The value of the secret global variable, which must have a ciphertext. */
+	public static String ofGlobalVariable(OpenedJobMessage opened, String name) {
+		assertThat(opened.message().globalVariables()).as("the global variables of the job message").containsKey(name);
+		String ciphertext = opened.message().globalVariables().get(name).secret();
+		assertThat(ciphertext).as("the ciphertext of the global variable %s", name).isNotNull();
+		return decrypt(opened, CiphertextPlace.ofGlobalVariable(name), ciphertext);
+	}
+
+	/** The password of the global proxy for the raw request nodes, which must have a ciphertext. */
+	public static String ofTheGlobalProxy(OpenedJobMessage opened) {
+		ProxyData proxy = opened.message().globalProxy();
+		assertThat(proxy).as("the global proxy of the job message").isNotNull();
+		assertThat(proxy.password()).as("the ciphertext of the password of the global proxy").isNotNull();
+		return decrypt(opened, CiphertextPlace.ofGlobalProxyPassword(), proxy.password());
 	}
 
 	private static ConnectorData dataOf(OpenedJobMessage opened, String connector) {

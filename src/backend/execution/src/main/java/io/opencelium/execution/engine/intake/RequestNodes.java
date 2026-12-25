@@ -90,8 +90,9 @@ final class RequestNodes implements NodeExecution {
 	}
 
 	/**
-	 * The secrets of a node without a connector. The job message has no global proxy, so this class cannot give one. No
-	 * request goes past a global proxy: core gives a run with such a node to no engine when its tenant has a global proxy.
+	 * The secrets of a node without a connector. This class gives no global proxy yet. No request goes past a global proxy:
+	 * {@link RunExecution} executes no run whose job message has one. That check can go away only together with a real answer
+	 * of {@link #proxy()} here.
 	 */
 	private static final class WithoutSecrets implements NodeSecrets {
 

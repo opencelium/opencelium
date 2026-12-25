@@ -138,7 +138,7 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 	 * @param missing    the names of required items without a value; not in the JSON form when there is no name
 	 */
 	@Schema(name = "RunError", description = "A reason why a run failed. It never holds a value of the workflow, of the"
-			+ " run or of a connector.")
+			+ " run, of a connector or of a global variable.")
 	record Reason(@Schema(description = "The code of the reason. For the full run: owner-locked (the owner of the workflow"
 			+ " is locked or does not exist), start-too-late (the run did not start before its latest start time),"
 			+ " job-message-too-large (the data of the run is above its limit), data-not-readable (core cannot read or"
@@ -146,8 +146,10 @@ public record RunResponse(@Schema(description = "The run ID.") String run,
 			+ " internal-error (the engine has a defect, or its memory is not sufficient; this code can also be for 1 node)."
 			+ " For 1 node: connector-not-usable"
 			+ " (no connector has the connector key of the node, or the owner of the workflow does not have the access"
-			+ " level execute on the connector) or values-missing (a required item of the"
-			+ " connector has no value). For 1 node, from the examination of the engine before the first request:"
+			+ " level execute on the connector), values-missing (a required item of the"
+			+ " connector has no value) or global-variable-not-usable (no global variable has a name that the node uses, the"
+			+ " owner of the workflow does not have the access level execute on it, or its workflow limit does not have the"
+			+ " workflow; the message has the name). For 1 node, from the examination of the engine before the first request:"
 			+ " loop-not-supported (the engine cannot execute a loop); incorrect-value, wrong-type, no-address or"
 			+ " unknown-format (a field of the request is incorrect); or the code that the check of a workflow gives for"
 			+ " an incorrect expression or reference: invalid-expression, expression-function, expression-pattern,"

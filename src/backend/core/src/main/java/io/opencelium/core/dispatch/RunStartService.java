@@ -5,23 +5,18 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import org.apache.commons.logging.Log;
-import org.apache.commons.logging.LogFactory;
 import org.springframework.stereotype.Service;
 
 import io.opencelium.common.acl.AccessLevel;
 import io.opencelium.common.transport.JobMessageTransport;
-import io.opencelium.common.workflow.NodeType;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.monitoring.RunService;
 import io.opencelium.core.monitoring.RunView;
 import io.opencelium.core.monitoring.StartedBy;
-import io.opencelium.core.proxy.EffectiveProxyService;
 import io.opencelium.core.secrets.run.JobMessageTooLargeException;
 import io.opencelium.core.secrets.run.SecretNotReadableException;
 import io.opencelium.core.settings.SettingReader;
@@ -40,19 +35,14 @@ import io.opencelium.core.workflow.WorkflowLookup;
  * Without an error, the start makes the job message first, then the run record, and then it gives the job message to the
  * transport. So a job message that core cannot make leaves no waiting run behind, and the engine never reports on a run
  * that core does not know. A run is failed when its data is too large for a job message, and when core cannot read or
- * decrypt a secret of the run. A run that must use the global proxy for a {@code request} node waits, and the transport
- * gets nothing.
+ * decrypt a secret of the run.
  */
 @Service
 public class RunStartService {
 
-	private static final Log log = LogFactory.getLog(RunStartService.class);
-
-	private static final String NODE_TYPE = "type";
-
 	/**
-	 * It names no connector, because each OpenCelium user who can read the run record sees it. For the operator, the log has
-	 * a warning with the run ID and the connector key.
+	 * It names no connector and no global variable, because each OpenCelium user who can read the run record sees it. For
+	 * the operator, the log has a warning with the run ID and the connector key or the name of the global variable.
 	 */
 	private static final RunError DATA_NOT_READABLE = new RunError("data-not-readable",
 			"Core cannot read or decrypt a secret of the run.");
@@ -67,8 +57,6 @@ public class RunStartService {
 
 	private final RunJobMessages jobMessages;
 
-	private final EffectiveProxyService proxies;
-
 	private final RunService runs;
 
 	private final JobMessageTransport transport;
@@ -76,14 +64,12 @@ public class RunStartService {
 	private final Clock clock;
 
 	RunStartService(WorkflowLookup workflows, RunChecks checks, UsernameLookup users, SettingReader settings,
-			RunJobMessages jobMessages, EffectiveProxyService proxies, RunService runs, JobMessageTransport transport,
-			Clock clock) {
+			RunJobMessages jobMessages, RunService runs, JobMessageTransport transport, Clock clock) {
 		this.workflows = workflows;
 		this.checks = checks;
 		this.users = users;
 		this.settings = settings;
 		this.jobMessages = jobMessages;
-		this.proxies = proxies;
 		this.runs = runs;
 		this.transport = transport;
 		this.clock = clock;
@@ -112,10 +98,10 @@ public class RunStartService {
 	 * @throws org.springframework.security.core.AuthenticationException when the sender has a sufficient access level and
 	 *                                                                   was deleted after its login
 	 * @throws IllegalStateException                                     when a stored value of the workflow, a stored ACL
-	 *                                                                   entry of the workflow or of a connector, the stored
-	 *                                                                   proxy of a connector, an item of an invoker or the
-	 *                                                                   value of a setting is unreadable, also the one with
-	 *                                                                   the global proxy
+	 *                                                                   entry of the workflow, of a connector or of a
+	 *                                                                   global variable, the stored proxy of a connector, an
+	 *                                                                   item of an invoker, the stored value of a global
+	 *                                                                   variable or the value of a setting is unreadable
 	 */
 	public Optional<RunView> start(UserPrincipal sender, String key) {
 		// The precision of a stored run record, so that the job message has the same latest start time.
@@ -138,7 +124,7 @@ public class RunStartService {
 		}
 		byte[] jobMessage;
 		try {
-			jobMessage = jobMessages.make(run, workflow, checked.connectors(), startedBy, startBefore);
+			jobMessage = jobMessages.make(run, workflow, checked, startedBy, startBefore);
 		}
 		catch (JobMessageTooLargeException tooLarge) {
 			return runs.keepFailed(run, workflow.workflow(), startedBy, requestedAt, startBefore,
@@ -148,34 +134,9 @@ public class RunStartService {
 			return runs.keepFailed(run, workflow.workflow(), startedBy, requestedAt, startBefore,
 					List.of(DATA_NOT_READABLE));
 		}
-		boolean needsTheGlobalProxy = needsTheGlobalProxy(workflow);
 		RunView waiting = runs.keepWaiting(run, workflow.workflow(), startedBy, requestedAt, startBefore);
-		if (needsTheGlobalProxy) {
-			log.info("The run " + run + " waits until its latest start time and sends nothing: its workflow has a request"
-					+ " node, the tenant has a global proxy, and the engine cannot use this proxy for such a node yet.");
-			return waiting;
-		}
 		transport.send(jobMessage);
 		return waiting;
-	}
-
-	/**
-	 * Tells if a {@code request} node of the workflow must use the global proxy of the current tenant. The job message has
-	 * no global proxy, so the engine would send this node directly to its host, past the proxy that the tenant admin set.
-	 * Core gives such a run to no engine. This check goes away when the engine sends a {@code request} node through the
-	 * global proxy.
-	 * <p>
-	 * The no-proxy hosts make no difference: the host of a node can be a value of the run, so core does not know it before
-	 * the run. The check reads no proxy password.
-	 */
-	private boolean needsTheGlobalProxy(WorkflowForStart workflow) {
-		return workflow.nodes().values().stream().anyMatch(RunStartService::isRequestNode)
-				&& proxies.readGlobalProxy().isPresent();
-	}
-
-	private static boolean isRequestNode(Object node) {
-		return node instanceof Map<?, ?> fields && fields.get(NODE_TYPE) instanceof String type
-				&& NodeType.of(type).filter(NodeType.REQUEST::equals).isPresent();
 	}
 
 }
