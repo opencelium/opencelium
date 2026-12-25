@@ -15,7 +15,7 @@ import io.opencelium.execution.ocel.ReadingPlace.FunctionArgument;
  * Calculates the value of an expression with the values of 1 node, in the limits of its run. It goes from left to right,
  * stops at the first error, and asks for a value only when it must have that value. It has 1 operation for each kind of a
  * field, so each caller gets only a value that its field permits. One more operation gives the text of a value, for a node
- * that writes the value into a text.
+ * that writes the value into a text. It has 2 forms: 1 for an expression, and 1 for a small value that the caller has.
  * <p>
  * A calculation runs on the thread of its caller, which is the virtual thread of the node. During a long calculation, the
  * threads of the other runs get the processor again and again.
@@ -120,8 +120,11 @@ public final class Calculation {
 	 * the same, and each other value gives its compact JSON text, with each digit of a number and without an exponent. The
 	 * text of a value with the secret mark has the mark too.
 	 * <p>
-	 * The caller has the value before the call. So the value stays in memory also while this operation waits for its own
-	 * memory, and the share of the calculations does not count it during the wait.
+	 * This form is for a small value, for example a number that is an element of a list. The caller has the value before the
+	 * call. So the value, and also the list of an element, stays in memory while this operation waits, and the share of the
+	 * calculations does not count it during the wait. A small value can wait too. So
+	 * {@link #text(PreparedExpression, RunValues, CalculationLimits)} is the form for a value that can be large, and for a
+	 * value with the secret mark, which is then in memory only when the calculation uses it.
 	 *
 	 * @param value  the value, which can come from an answer of the run or from a calculation
 	 * @param limits the limits, which are the ones of a calculation
@@ -134,6 +137,28 @@ public final class Calculation {
 		return steps.resultOf(limits, meter -> {
 			meter.addValue(value.value(), VALUE_IN_A_TEXT.position());
 			return new Calculated<>(ValueText.ofEachType(value.value(), VALUE_IN_A_TEXT, meter), value.secret());
+		});
+	}
+
+	/**
+	 * Calculates an expression and gives the text of its value, for a node that writes the value into a text. The text is
+	 * the one of {@link #text(ValueAnswer.Value, CalculationLimits)}. The value and its text are 1 calculation with 1 memory
+	 * limit. When the calculation waits for its memory, it holds no value: it asks for the value again after the wait. So
+	 * many nodes can wait at the same time, also for large values.
+	 *
+	 * @param expression the expression, for example only 1 reference
+	 * @param values     the values of the node with the text
+	 * @param limits     the limits of the calculation
+	 * @return the text, or an error of the expression or of the text. The value {@code null} has no text and is no error
+	 *         here: the result is {@code null}, and the caller decides what it writes.
+	 * @throws java.util.concurrent.CancellationException when the thread of the node is interrupted, because the node is
+	 *                                                    cancelled. The thread keeps its interrupt flag.
+	 */
+	public CalculationResult<String> text(PreparedExpression expression, RunValues values, CalculationLimits limits) {
+		return steps.resultOf(limits, meter -> {
+			Present present = new TreeCalculation(expression, values, meter).value();
+			String text = present.value() == null ? null : ValueText.ofEachType(present.value(), VALUE_IN_A_TEXT, meter);
+			return new Calculated<>(text, present.secret());
 		});
 	}
 

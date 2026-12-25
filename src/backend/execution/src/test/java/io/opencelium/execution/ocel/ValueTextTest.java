@@ -17,16 +17,20 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import io.opencelium.execution.ocel.CalculationResult.Calculated;
 import io.opencelium.execution.ocel.CalculationResult.Failed;
+import io.opencelium.execution.path.ExceededLimit;
 import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertFailed;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMessageHas;
+import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertMissing;
 import static io.opencelium.execution.testsupport.assertion.CalculationAssertions.assertText;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.DEFAULT_LIMITS;
+import static io.opencelium.execution.testsupport.fixture.CalculationFixture.prepared;
 import static io.opencelium.execution.testsupport.fixture.CalculationFixture.value;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.listsInEachOther;
 import static io.opencelium.execution.testsupport.fixture.JsonFixture.textOfListsInEachOther;
+import static io.opencelium.execution.testsupport.fixture.LargeCalculation.valueOfMb;
 import static io.opencelium.execution.testsupport.fixture.ResponseFixture.MB;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -44,6 +48,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The function {@code text} refuses a value with the secret mark. This operation accepts it, and the text has the mark
  * too. The limits are those of a calculation. No part of an expression reads the value, so the position of an error is
  * 0.
+ * <p>
+ * The operation has 2 forms. The first one gets the value. The second one gets an expression and calculates the value
+ * itself, so it also gives the errors of the expression. There, the text of {@code null} is {@code null} and no error,
+ * because the node decides what it writes then.
  */
 class ValueTextTest {
 
@@ -53,7 +61,53 @@ class ValueTextTest {
 	@MethodSource("valuesWithTheirTexts")
 	void textGivesTheSameTextAsTheFunctionWhenAValueHasAText(String description, Object value, String text) {
 		assertText(text, textOf(value));
-		assertText(text, value("text({#global.value})", new FakeRunValues().withValue("{#global.value}", value)));
+		FakeRunValues values = new FakeRunValues().withValue("{#global.value}", value);
+		assertText(text, value("text({#global.value})", values));
+		assertText(text, textOf("{#global.value}", values));
+	}
+
+	/** The result is not the text of 4 characters, so the node sees that there is no value. */
+	@Test
+	void textOfAnExpressionIsNullWhenItsValueIsNull() {
+		FakeRunValues values = new FakeRunValues().withValue("{#global.value}", null)
+			.withMissing("{#global.missing?}", MissingReason.NO_PLACE);
+
+		assertAll(() -> assertText(null, textOf("{#global.value}", values)),
+				() -> assertText(null, textOf("{#global.missing?}", values)));
+	}
+
+	@Test
+	void textOfAnExpressionGivesTheErrorOfTheExpressionWhenItHasNoValue() {
+		FakeRunValues values = new FakeRunValues().withMissing("{#global.missing}", MissingReason.NO_PLACE)
+			.withAnswer("{#global.request}", new ValueAnswer.SecretInRequest())
+			.withAnswer("{#global.slow}", new ValueAnswer.AboveLimit(ExceededLimit.TIME));
+
+		assertAll(() -> assertMissing(MissingReason.NO_PLACE, 0, textOf("{#global.missing}", values)),
+				() -> assertMissing(MissingReason.NO_PLACE, 13, textOf("concat('a',  {#global.missing})", values)),
+				() -> assertFailed(CalculationError.SECRET_IN_REQUEST, 0, textOf("{#global.request}", values)),
+				() -> assertFailed(CalculationError.ABOVE_LIMIT, 0, textOf("{#global.slow}", values)));
+	}
+
+	@Test
+	void textOfAnExpressionHasTheSecretMarkWhenItsValueHasIt() {
+		String token = UUID.randomUUID().toString();
+		FakeRunValues values = new FakeRunValues().withSecret("{#global.token}", token);
+
+		Calculated<?> alone = assertInstanceOf(Calculated.class, textOf("{#global.token}", values));
+		Calculated<?> joined = assertInstanceOf(Calculated.class,
+				textOf("concat('Bearer ', {#global.token})", values));
+
+		assertAll(() -> assertEquals(token, alone.value()), () -> assertTrue(alone.secret(), "the secret mark"),
+				() -> assertEquals("Bearer " + token, joined.value()),
+				() -> assertTrue(joined.secret(), "the secret mark"));
+	}
+
+	/** The value itself is in the limits, and only its text is above them. */
+	@Test
+	void textOfAnExpressionNamesTheLimitWhenANumberHasMoreThan1000Digits() {
+		FakeRunValues values = new FakeRunValues().withValue("{#global.value}", new BigDecimal("1e1000"));
+
+		assertAboveLimit("digit", textOf("{#global.value}", values));
 	}
 
 	static Stream<Arguments> valuesWithTheirTexts() {
@@ -161,6 +215,23 @@ class ValueTextTest {
 				() -> assertFalse(secret.toString().contains(marker), "the text form shows the secret"),
 				() -> assertFalse(error.toString().contains(marker), "the error shows the text"),
 				() -> assertFalse(error.toString().contains("8412750936"), "the error shows the number"));
+	}
+
+	/** The value needs 40 MB, and its text needs 40 MB too. Each of them alone is in the limit of 60 MB. */
+	@Test
+	void textOfAnExpressionNamesTheLimitOnlyWhenTheValueAndItsTextTogetherNeedMoreMemoryThanTheLimit() {
+		FakeRunValues values = new FakeRunValues().withValue("{#global.value}", valueOfMb(40));
+
+		assertAboveLimit("memory", textOf("{#global.value}", values, new CalculationLimits(60, 60)));
+		assertInstanceOf(Calculated.class, textOf("{#global.value}", values, new CalculationLimits(100, 60)));
+	}
+
+	private CalculationResult<String> textOf(String expression, RunValues values) {
+		return textOf(expression, values, DEFAULT_LIMITS);
+	}
+
+	private CalculationResult<String> textOf(String expression, RunValues values, CalculationLimits limits) {
+		return calculation.text(prepared(expression), values, limits);
 	}
 
 	private CalculationResult<String> textOf(Object value) {

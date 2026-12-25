@@ -188,7 +188,9 @@ class CalculationLimitsTest {
 				() -> assertAboveTheMemoryOfTheProcess(0,
 						inAProcessOf400Mb().items(prepared("{#global.large}"), values, limits)),
 				() -> assertAboveTheMemoryOfTheProcess(0,
-						inAProcessOf400Mb().text(new ValueAnswer.Value(valueOfMb(110), false), limits)));
+						inAProcessOf400Mb().text(new ValueAnswer.Value(valueOfMb(110), false), limits)),
+				() -> assertAboveTheMemoryOfTheProcess(0,
+						inAProcessOf400Mb().text(prepared("{#global.large}"), values, limits)));
 	}
 
 	/** A higher setting helps only when the setting is the cause of the error, so the 2 messages are different. */
