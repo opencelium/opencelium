@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -32,6 +33,7 @@ import io.opencelium.common.tenant.TenantId;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
+import io.opencelium.core.authz.RunOwner;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.config.TerminalText;
 import io.opencelium.core.connector.shared.ConnectorFields;
@@ -147,6 +149,14 @@ import io.opencelium.core.user.UsernameLookup;
  * number that the test read. It keeps the revision number, and a change that the connector got in the meantime makes it
  * match nothing, so that core keeps no result of that test.
  * <p>
+ * The start of a run uses the access levels of the owner of the workflow, and never those of the sender of the request,
+ * so its 2 reads carry no access condition, which is for the sender. The first read decides which connectors the run
+ * can use: it gives those on which the owner has the access level {@code execute}, each only with its invoker key. The
+ * second read gives the values of these connectors, 1 connector at a time, because the values of 1 connector can have
+ * some megabytes and a workflow can have very many connectors. So the access level and the values come from 2 reads
+ * that are some milliseconds apart. A change of the access between them has no effect on this start, the same as a
+ * change after the start, which does not stop a run. The 2 reads decrypt no secret and give no secret ID.
+ * <p>
  * The connector session is the field {@code session} of the connector: the revision number of the invoker when core kept
  * the values, and for each kept value of a step item the item name, the ID of its secret and the end of its lifetime.
  * Each kept value is 1 secret of the tenant, and the document holds no value. The read shows the status {@code active}
@@ -181,9 +191,10 @@ import io.opencelium.core.user.UsernameLookup;
  * The operations {@link #readForChange}, {@link #changeFields}, {@link #changeValues}, {@link #delete},
  * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them, and so are
  * {@link #readForTest} and {@link #keepTestResult}, because the part {@code test} uses them, and
- * {@link #keysWithExecute} and {@link #invokerKeysWithExecute}, because the part {@code nodes} uses them. The
- * operations of {@link SharedResource} are public, because the part {@code access} gives this service to the share
- * service. The other operations are for the endpoints of this part.
+ * {@link #keysWithExecute} and {@link #invokerKeysWithExecute}, because the part {@code nodes} uses them, and
+ * {@link #invokerKeysForRun} and {@link #forEachValuesForRun}, because the part {@code runs} uses them. The operations
+ * of {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
+ * other operations are for the endpoints of this part.
  */
 @Service
 public final class ConnectorService implements SharedResource {
@@ -389,7 +400,7 @@ public final class ConnectorService implements SharedResource {
 		boolean tlsTurnedOff = stored.tlsCertificateCheck() && !tlsCertificateCheck;
 		boolean otherProxy = proxy != null
 				&& ConnectorProxyRules.sendsThroughAnotherProxy(ConnectorDocument.proxyOf(stored.proxy()), proxy);
-		return switch (values.change(invoker.get(), storedValuesOf(stored), stored.addresses(), body, controls,
+		return switch (values.change(invoker.get(), storedValuesOf(stored.values()), stored.addresses(), body, controls,
 				tlsTurnedOff || otherProxy, acceptAddresses)) {
 			case ValueChange.Refused refused -> new ValuesChangeResult.Invalid(refused.errors());
 			case ValueChange.Accepted accepted -> writeChange(sender, stored, invoker.get(), accepted,
@@ -558,6 +569,35 @@ public final class ConnectorService implements SharedResource {
 		return connectors.findInvokerKeysWithExecuteIn(sender.userId(), keys);
 	}
 
+	/**
+	 * Finds the connectors that a run can use, with their invokers, in 1 query that reads no value. As for
+	 * {@link #keysWithExecute}, the result says nothing about another key of the list. The owner can have no access level
+	 * on the invokers.
+	 *
+	 * @param owner the owner of the workflow, whose access levels the run uses
+	 * @param keys  the connector keys of the nodes; no key makes no query
+	 * @return the invoker key of each connector of the current tenant among the keys on which the owner has the access
+	 *         level {@link AccessLevel#EXECUTE} or a higher one, by connector key; empty when there is none
+	 * @throws IllegalStateException when a stored ACL entry of one of the connectors is unreadable
+	 */
+	public Map<String, String> invokerKeysForRun(RunOwner owner, Collection<String> keys) {
+		return connectors.findInvokerKeysByAccess(keys,
+				rule -> owner.levelOf(rule).filter(level -> level.contains(AccessLevel.EXECUTE)).isPresent());
+	}
+
+	/**
+	 * Gives the values of connectors for a run to the action, 1 connector at a time and in no order. It examines no access
+	 * level, so only the keys that {@link #invokerKeysForRun} gave for the same start are permitted. The action must keep
+	 * only what it needs, because the values of all connectors together can be too large for the memory.
+	 *
+	 * @param keys   the connector keys; no key makes no query
+	 * @param action gets the connector key and the values of each connector among the keys. It gets nothing for a connector
+	 *               that was deleted after the read of the access levels.
+	 */
+	public void forEachValuesForRun(Collection<String> keys, BiConsumer<String, StoredValues> action) {
+		connectors.forEachValues(keys, (key, stored) -> action.accept(key, storedValuesOf(stored)));
+	}
+
 	/** @return the secret ID of each kept value of the stored connector session; empty for a connector without one */
 	private static List<String> sessionSecretIdsOf(ConnectorDocument stored) {
 		return stored.session() == null ? List.of() : stored.session().secretIds();
@@ -719,7 +759,7 @@ public final class ConnectorService implements SharedResource {
 	 */
 	private ConnectorView viewOf(ConnectorDocument stored) {
 		String username = users.usernamesOf(Set.of(stored.owner())).get(stored.owner());
-		StoredValues storedValues = storedValuesOf(stored);
+		StoredValues storedValues = storedValuesOf(stored.values());
 		ShownValues shown = values.show(invokerItems.itemsForConnectorRead(stored.invoker()), storedValues.texts(),
 				storedValues.secretItems());
 		Long invokerRevision = currentInvokerRevisionOf(stored);
@@ -729,11 +769,11 @@ public final class ConnectorService implements SharedResource {
 				sessionOf(stored, invokerRevision), stored.revision());
 	}
 
-	/** The stored values of the connector: the text of each public value and the item of each secret. */
-	private static StoredValues storedValuesOf(ConnectorDocument stored) {
+	/** The stored values of a connector: the text of each public value and the item of each secret. */
+	private static StoredValues storedValuesOf(List<StoredValue> stored) {
 		Map<String, String> texts = new LinkedHashMap<>();
 		Set<String> secretItems = new LinkedHashSet<>();
-		for (StoredValue value : stored.values()) {
+		for (StoredValue value : stored) {
 			if (value.secretId() != null) {
 				secretItems.add(value.item());
 			}
@@ -752,7 +792,7 @@ public final class ConnectorService implements SharedResource {
 		Map<String, String> secretIdsByItem = secretIdsByItem(stored);
 		String proxyPasswordId = storedProxySecretId(stored);
 		return new ConnectorForTest(stored.id(), stored.invoker(), stored.timeoutSeconds(),
-				stored.tlsCertificateCheck(), storedValuesOf(stored), Set.copyOf(stored.addresses()),
+				stored.tlsCertificateCheck(), storedValuesOf(stored.values()), Set.copyOf(stored.addresses()),
 				stored.revision(), () -> SecretReads.texts(secrets, tenant, secretIdsByItem),
 				ConnectorDocument.proxyOf(stored.proxy()),
 				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));

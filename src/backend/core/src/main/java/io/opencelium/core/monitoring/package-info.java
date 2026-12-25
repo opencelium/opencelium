@@ -2,9 +2,10 @@
  * The run records of the workflows. A run record names the workflow, the sender and the times of 1 run, and it shows the
  * state of the run with the reasons of a failure.
  * <p>
- * <b>API for other features:</b> {@code RunService} keeps the run record of a new run. {@code RunView} is a run record
- * with the state of the moment, with its values {@code StartedBy}, {@code RunState} and {@code RunError}.
- * {@code RunResponse} is its JSON form, for each endpoint that answers with a run record.
+ * <b>API for other features:</b> {@code RunService} keeps the run record of a new run, which waits for its start or
+ * which failed at the checks before the run. {@code RunView} is a run record with the state of the moment, with its
+ * values {@code StartedBy}, {@code RunState} and {@code RunError}. {@code RunResponse} is its JSON form, for each
+ * endpoint that answers with a run record.
  * <p>
  * <b>Endpoint:</b> {@code RunController}: the read of 1 run record. It needs the access level view on the workflow of the
  * run, which the workflow feature examines: a run record has no ACL entries of its own.

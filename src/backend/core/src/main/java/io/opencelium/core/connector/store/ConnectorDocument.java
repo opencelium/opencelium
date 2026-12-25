@@ -367,6 +367,23 @@ record ConnectorDocument(@Id String id, String tenantId, String owner, String na
 	 */
 	record StoredValue(String item, String text, String secretId) {
 
+		private static final String ITEM = "item";
+
+		private static final String TEXT = "text";
+
+		private static final String SECRET_ID = "secretId";
+
+		/**
+		 * @param fields a document with the field {@code values} of a connector, as a read of a few fields gives it back
+		 * @return the entry of each value, in their stored order; empty for a connector without a value
+		 */
+		static List<StoredValue> listOf(org.bson.Document fields) {
+			return fields.getList(ConnectorDocument.VALUES, org.bson.Document.class, List.of())
+				.stream()
+				.map(value -> new StoredValue(value.getString(ITEM), value.getString(TEXT), value.getString(SECRET_ID)))
+				.toList();
+		}
+
 		/** Without the text: a log line can show the text of a record. */
 		@Override
 		public String toString() {

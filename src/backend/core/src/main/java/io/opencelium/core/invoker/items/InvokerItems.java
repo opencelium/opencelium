@@ -25,13 +25,13 @@ import io.opencelium.core.invoker.store.InvokerTestSource;
  * the items for a user with the access level {@code view} on the invoker, with the default values. The make and the
  * change of the values get them together with the URL of each request, from 1 read of the invoker. The read of a
  * connector gets the items without an access level on the invoker, and without default values. The check of the
- * placeholders of a workflow gets the items of a list of invokers in the same way, for 1 invoker at a time. A connector
- * test gets the test operation, the authentication steps, the items with the encode, the lifetime and the text of each
- * private item, and the revision number of the invoker, also without an access level on the invoker. The read and the
- * list of connectors get the revision numbers of a list of invokers, also without an access level on the invoker, to
- * show the result of a test only while its invoker has not changed. The name {@code invoker::connectors} opens only
- * this class, {@link InvokerItem}, {@link InvokerParts}, {@link InvokerTestParts} and {@link ItemAccess} to the
- * connector feature.
+ * placeholders of a workflow and the start of a run get the items of a list of invokers in the same way, for 1 invoker
+ * at a time. A connector test gets the test operation, the authentication steps, the items with the encode, the
+ * lifetime and the text of each private item, and the revision number of the invoker, also without an access level on
+ * the invoker. The read and the list of connectors get the revision numbers of a list of invokers, also without an
+ * access level on the invoker, to show the result of a test only while its invoker has not changed. The name
+ * {@code invoker::connectors} opens only this class, {@link InvokerItem}, {@link InvokerParts},
+ * {@link InvokerTestParts} and {@link ItemAccess} to the connector feature.
  */
 @NamedInterface(name = "connectors", propagate = false)
 @Service
@@ -87,11 +87,12 @@ public final class InvokerItems {
 
 	/**
 	 * The items of the invokers with these invoker keys, without an access level on the invoker: the sender of a workflow
-	 * has the access level {@code execute} on a connector and can have none on its invoker. Each item gives only its name,
-	 * its access and its required flag, and no default value, so the result holds no value and no other part of an
-	 * invoker. Only the check of the placeholders in the expressions of a workflow may use it. The read is 1 query for all
-	 * keys. The action gets 1 invoker at a time, because the items of all invokers together can be too large for the
-	 * memory, so it must keep only what it needs of them.
+	 * and the owner of a workflow at a run have the access level {@code execute} on a connector and can have none on its
+	 * invoker. Each item gives only its name, its access and its required flag, and no default value, so the result holds
+	 * no value and no other part of an invoker. Only the check of the placeholders in the expressions of a workflow, and
+	 * the check of the required items before a run, may use it. The read is 1 query for all keys. The action gets 1
+	 * invoker at a time, because the items of all invokers together can be too large for the memory, so it must keep only
+	 * what it needs of them.
 	 *
 	 * @param invokerKeys the invoker keys of the connectors
 	 * @param action      gets the invoker key and the items of each invoker among the keys, the items in the order of the

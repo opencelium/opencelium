@@ -1,5 +1,8 @@
 package io.opencelium.core.monitoring;
 
+import java.util.Arrays;
+import java.util.Optional;
+
 /** The state of a run. */
 public enum RunState {
 
@@ -21,6 +24,14 @@ public enum RunState {
 	 */
 	public String text() {
 		return text;
+	}
+
+	/**
+	 * @param text the text of a state, as a stored run record gives it; the comparison is exact
+	 * @return the state with the text; empty when no state has it
+	 */
+	static Optional<RunState> of(String text) {
+		return Arrays.stream(values()).filter(state -> state.text.equals(text)).findFirst();
 	}
 
 }

@@ -6,9 +6,12 @@
  * the read and the change of the ACL entries of a connector, and the test of a connector with the result of its last
  * test and the values of step items that the connector keeps between its requests. It also gives the workflows the
  * connectors that an OpenCelium user can use in a node, and the public items that an expression of the node can name.
+ * For a run, it examines the connectors of the nodes for the owner of the workflow.
  * <p>
  * <b>API for other features:</b> {@code UsableConnectors} of the part {@code nodes}, through the name
- * {@code connector::workflows}. Each other type is in a sub-package, which other features cannot use.
+ * {@code connector::workflows}, and {@code RunConnectors} with its result {@code RunConnector} of the part
+ * {@code runs}, through the name {@code connector::runs}. Each other type is in a sub-package, which other features
+ * cannot use.
  * <p>
  * <b>Parts</b>:
  * <ul>
@@ -62,6 +65,13 @@
  * of the invoker. It reads the items without an access level on the invoker, through the name
  * {@code invoker::connectors}, for 1 invoker at a time, and keeps only the given names. The name
  * {@code connector::workflows} opens only this class, to the workflow feature only.</li>
+ * <li>{@code runs}, {@code RunConnectors}: for each connector key of the nodes of a workflow, whether a run can use the
+ * connector. The owner of the workflow needs the access level {@code execute} on it, whoever starts the run, and each
+ * required item of the invoker needs a value. It gets the access and the invokers of the connectors through
+ * {@code store} without a value, then the items without an access level on the invoker through the name
+ * {@code invoker::connectors}, for 1 invoker at a time, and the values through {@code store}, for 1 connector at a
+ * time. A reason holds no value and no name of a connector, and only as many names of items as the caller permits. The
+ * name {@code connector::runs} opens only its types, to the feature that starts the runs only.</li>
  * <li>{@code values}, {@code ConnectorValues}: the value rules of a make, the merge and the value rules of a change
  * with the rule of a kept credential, which also applies when a change sends the requests through another proxy, and
  * which applies to the owner only for a connector with the move mark, the values and the missing items of a read, from

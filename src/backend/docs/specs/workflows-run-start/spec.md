@@ -35,7 +35,7 @@ The response has the status code 201 and the run record, also for a run that can
 
 The names are assumptions (assumption). `state` is `waiting` or `failed`. The spec of the engine gives more states. For a waiting run, `endedAt` is `null` and `errors` is empty.
 
-**The checks before the run.** A run uses the access levels of the owner of the workflow (workflows-access spec). Core does all checks and gives all errors together, 100 or less. 1 error fails the run, also at a node that the run possibly does not reach.
+**The checks before the run.** A run uses the access levels of the owner of the workflow (workflows-access spec). Core does all checks and gives all errors together, 100 or less. The item names in all these errors together have 10,000 characters or less (assumption). After this limit, an error has fewer names in `missing`, or it does not have the field `missing`. Thus a run record always has space in the database. 1 error fails the run, also at a node that the run possibly does not reach.
 
 | Code | Case | Fields |
 |---|---|---|
@@ -45,6 +45,7 @@ The names are assumptions (assumption). `state` is `waiting` or `failed`. The sp
 | `global-variable-not-usable` | A global variable is unknown, the owner has no `execute` on it, or its workflow limit does not contain the workflow. | `alias`, `path` |
 
 - `execute` on a connector is sufficient, without an access level on its invoker, as for a connector test.
+- A connector that is not usable gives only `connector-not-usable` for its node, not `values-missing` (assumption). Thus the run record does not show the items of a connector that the owner cannot use.
 - The sender needs no access level on these resources.
 - An owner with the stored role `ADMIN` has `execute` on each connector and each global variable of the tenant. Thus a save and a run follow the same rule.
 - In the cloud mode, no owner passes the rule "tenant admin" (decision 41), and core does not know a lock (assumption).

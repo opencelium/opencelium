@@ -140,6 +140,20 @@ public final class WorkflowFixture {
 	}
 
 	/**
+	 * The workflow of {@link #withEachNodeType()} with 2 connectors that exist. The node {@code getTickets_1} at the top
+	 * level and the node {@code updateTicket_1} in a branch of the Parallel have the first one, and the node
+	 * {@code createCI_1} in {@code then} of the IF has the second one.
+	 *
+	 * @param ticketConnectorKey the key of a connector that the sender of the workflow can use
+	 * @param objectConnectorKey the key of another connector that the sender of the workflow can use
+	 */
+	public static ObjectNode withEachNodeType(String ticketConnectorKey, String objectConnectorKey) {
+		ObjectNode workflow = withEachNodeType(ticketConnectorKey);
+		((ObjectNode) workflow.at("/draft/nodes/createCI_1")).put("connector", objectConnectorKey);
+		return workflow;
+	}
+
+	/**
 	 * A correct workflow with a raw request at each place of an order: {@code getTickets_1} before the LOOP
 	 * {@code loop_1}, {@code createCI_1} in {@code then} and {@code skipTicket_1} in {@code else} of an IF in the LOOP,
 	 * {@code notify_1} and {@code closeTicket_1} in the 2 branches of a Parallel in the LOOP, and {@code sendReport_1}
