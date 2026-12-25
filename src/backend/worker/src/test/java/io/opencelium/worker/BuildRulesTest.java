@@ -29,10 +29,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The build rules of this module: no {@code @Value}; no key material, because only the package core.secrets of core
- * holds key material; and no HTTP client, because only the request client of the execution module makes one. Each rule
- * passes on the classes of the module and fails on a sample class that breaks it; the report of a failure names the rule
- * and the class.
+ * The build rules of this module: no {@code @Value}; no key material, because only the packages core.secrets of core and
+ * execution.secrets of the execution module hold key material; and no HTTP client, because only the request client of the
+ * execution module makes one. Each rule passes on the classes of the module and fails on a sample class that breaks it;
+ * the report of a failure names the rule and the class.
  */
 class BuildRulesTest {
 
@@ -63,7 +63,7 @@ class BuildRulesTest {
 
 	static final ArchRule CRYPTOGRAPHY_ONLY_IN_SECRETS = noClasses().should()
 		.dependOnClassesThat(KEY_MATERIAL)
-		.as("Cryptography with key material only in core.secrets");
+		.as("Cryptography with key material only in core.secrets and execution.secrets");
 
 	private static final DescribedPredicate<JavaClass> HTTP_CLIENT = resideInAnyPackage("java.net.http..",
 			"org.apache.hc.client5..", "org.springframework.http.client..", "org.springframework.web.client..",

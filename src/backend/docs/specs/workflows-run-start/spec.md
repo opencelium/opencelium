@@ -35,6 +35,8 @@ The response has the status code 201 and the run record, also for a run that can
 
 The names are assumptions (assumption). `state` is `waiting` or `failed`. The spec of the engine gives more states. For a waiting run, `endedAt` is `null` and `errors` is empty.
 
+The response shows the run record from before the engine gets the job message. If the engine refuses the job message, only a read of the run record shows it (assumption). The reason: a worker refuses a job message after the end of the request.
+
 **The checks before the run.** A run uses the access levels of the owner of the workflow (workflows-access spec). Core does all checks and gives all errors together, 100 or less. The item names in all these errors together have 10,000 characters or less (assumption). After this limit, an error has fewer names in `missing`, or it does not have the field `missing`. Thus a run record always has space in the database. 1 error fails the run, also at a node that the run possibly does not reach.
 
 | Code | Case | Fields |

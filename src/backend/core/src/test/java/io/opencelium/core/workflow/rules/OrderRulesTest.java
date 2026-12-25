@@ -2,6 +2,7 @@ package io.opencelium.core.workflow.rules;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -9,11 +10,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.json.JsonMapper;
 
+import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * The rules of the order of a workflow. The order names each node 1 time, in 20 levels or less, and the type of a node
@@ -26,8 +30,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Each test gives an order and the aliases of the nodes. The text before {@code _} in an alias is the type of its
  * node, and each node is correct, so that the workflow has exactly the errors and the warnings of its order.
+ * <p>
+ * The start of a run reads a stored order. It gets each entry, or an exception when the stored order is not complete. The
+ * nodes of these tests have only a type.
  */
 class OrderRulesTest {
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	private static final String REQUEST_1 = "{ \"alias\": \"request_1\" }";
 
@@ -386,6 +395,34 @@ class OrderRulesTest {
 
 		assertThat(result.errors()).hasSize(25);
 		assertThat(result.warnings()).isEmpty();
+	}
+
+	/** A stored workflow whose nodes and order do not belong together, for example after a manual change of the database. */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			an unknown node type            | webhook   | [ { "alias": "first" }, { "alias": "second" } ]
+			an unknown type with a list     | webhook   | [ { "alias": "first", "body": [ { "alias": "second" } ] } ]
+			a node that is not in the order | request   | [ { "alias": "first" } ]
+			a node 2 times in the order     | request   | [ { "alias": "first" }, { "alias": "second" }, { "alias": "first" } ]
+			an entry of an unknown node     | request   | [ { "alias": "first" }, { "alias": "second" }, { "alias": "third" } ]
+			""")
+	void orderOfRefusesTheStoredWorkflowWhenTheOrderDoesNotNameEachNode1Time(String form, String typeOfFirst,
+			String order) {
+		Map<String, Object> nodes = Map.of("first", Map.of("type", typeOfFirst), "second", Map.of("type", "request"));
+		List<?> stored = JSON.readValue(order, List.class);
+
+		assertThatExceptionOfType(IllegalStateException.class).isThrownBy(() -> WorkflowRules.orderOf(nodes, stored));
+	}
+
+	@Test
+	void orderOfGivesEachEntryWhenTheOrderNamesEachNode1Time() {
+		Map<String, Object> nodes = Map.of("loop_1", Map.of("type", "loop"), "request_1", Map.of("type", "request"));
+
+		List<OrderEntry> order = WorkflowRules.orderOf(nodes,
+				List.of(Map.of("alias", "loop_1", "body", List.of(Map.of("alias", "request_1")))));
+
+		assertThat(order)
+			.containsExactly(new OrderEntry.Loop("loop_1", List.of(new OrderEntry.Step("request_1"))));
 	}
 
 	/**

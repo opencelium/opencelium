@@ -23,9 +23,9 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The build rules of this module: no {@code @Value}, and no key material, because only the package core.secrets of
- * core holds key material. Each rule passes on the classes of the module and fails on a sample class that breaks it;
- * the report of a failure names the rule and the class.
+ * The build rules of this module: no {@code @Value}, and no key material, because only the packages core.secrets of core
+ * and execution.secrets of the execution module hold key material. Each rule passes on the classes of the module and
+ * fails on a sample class that breaks it; the report of a failure names the rule and the class.
  * The module has no Spring, so the compiler already refuses {@code @Value}; the rule test examines the code only.
  */
 class BuildRulesTest {
@@ -57,7 +57,7 @@ class BuildRulesTest {
 
 	static final ArchRule CRYPTOGRAPHY_ONLY_IN_SECRETS = noClasses().should()
 		.dependOnClassesThat(KEY_MATERIAL)
-		.as("Cryptography with key material only in core.secrets");
+		.as("Cryptography with key material only in core.secrets and execution.secrets");
 
 	@Test
 	void noValueAnnotationPassesWhenTheCodeOfTheModuleIsImported() {

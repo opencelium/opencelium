@@ -25,8 +25,8 @@ import io.opencelium.core.workflow.WorkflowRevision;
  * during the wait does not change it. The database keeps the state {@code waiting}, so a query for waiting runs needs the
  * latest start time as a condition too.
  * <p>
- * A run that failed at its start has the state {@code failed} in the database, with its end and its errors. The clock
- * does not change it, and core does not start it again.
+ * A run that failed at its start, or whose job message the engine refused, has the state {@code failed} in the database,
+ * with its end and its errors. The clock does not change it, and core does not start it again.
  */
 @Service
 public class RunService {
@@ -62,19 +62,32 @@ public class RunService {
 	}
 
 	/**
+	 * Makes the run ID of a new run, for a caller that needs it before the run has a run record: the job message of a run
+	 * holds it too.
+	 *
+	 * @return a random run ID that no other run has
+	 */
+	public String newRunId() {
+		byte[] bytes = new byte[ID_BYTES];
+		RANDOM.nextBytes(bytes);
+		return ID_FORM.formatHex(bytes);
+	}
+
+	/**
 	 * Keeps the run record of a new run that waits for its start. The caller examined the access of the sender. The run
 	 * record holds the 2 times in milliseconds, the precision of the database, so a later read gives the same times as this
 	 * result.
 	 *
+	 * @param run         a run ID of {@link #newRunId}, which no run record has yet
 	 * @param workflow    the version of the workflow that the run uses
 	 * @param startedBy   who starts the run
 	 * @param requestedAt the time of the request
 	 * @param startBefore the latest start time, after the time of the request
-	 * @return the new run record, with a new run ID
+	 * @return the new run record
 	 */
-	public RunView keepWaiting(WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
+	public RunView keepWaiting(String run, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
 			Instant startBefore) {
-		return keep(workflow, startedBy, requestedAt, startBefore, RunState.WAITING, null, List.of());
+		return keep(run, workflow, startedBy, requestedAt, startBefore, RunState.WAITING, null, List.of());
 	}
 
 	/**
@@ -95,13 +108,13 @@ public class RunService {
 		if (errors.isEmpty()) {
 			throw new IllegalArgumentException("A failed run has at least 1 error.");
 		}
-		return keep(workflow, startedBy, requestedAt, startBefore, RunState.FAILED,
+		return keep(newRunId(), workflow, startedBy, requestedAt, startBefore, RunState.FAILED,
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), errors);
 	}
 
-	private RunView keep(WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt, Instant startBefore,
-			RunState state, Instant endedAt, List<RunError> errors) {
-		RunDocument run = new RunDocument(newId(), currentTenant.get().value(), workflow.key(), workflow.name(),
+	private RunView keep(String id, WorkflowRevision workflow, StartedBy startedBy, Instant requestedAt,
+			Instant startBefore, RunState state, Instant endedAt, List<RunError> errors) {
+		RunDocument run = new RunDocument(id, currentTenant.get().value(), workflow.key(), workflow.name(),
 				workflow.revision(), startedBy.kind(), startedBy.username(), state.text(),
 				requestedAt.truncatedTo(ChronoUnit.MILLIS), startBefore.truncatedTo(ChronoUnit.MILLIS), endedAt,
 				errors.stream().map(StoredError::of).toList());
@@ -148,12 +161,6 @@ public class RunService {
 				new WorkflowRevision(stored.workflowKey(), stored.workflowName(), stored.workflowRevision()),
 				new StartedBy(stored.startedByKind(), stored.startedByUsername()), stored.requestedAt(),
 				stored.startBefore(), state, endedAt, errors);
-	}
-
-	private static String newId() {
-		byte[] bytes = new byte[ID_BYTES];
-		RANDOM.nextBytes(bytes);
-		return ID_FORM.formatHex(bytes);
 	}
 
 }

@@ -518,6 +518,7 @@ Spring Modulith examines the boundaries of the feature packages of `core` (decis
 - The features make a dependency cycle.
 - A feature uses a type of a sub-package of another feature, and the type is not a published type.
 - A feature uses a feature that its feature declaration does not name.
+- A feature declaration names a group of types of `core.secrets` that is for another feature. The token signature is only for `core.auth`. The root-key operations are only for `core.setup`. The seal of a job message is only for `core.dispatch`.
 
 ## 7. Architecture decisions
 

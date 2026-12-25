@@ -7,6 +7,9 @@
  * values {@code StartedBy}, {@code RunState} and {@code RunError}. {@code RunResponse} is its JSON form, for each
  * endpoint that answers with a run record.
  * <p>
+ * <b>Contract for the engine:</b> {@code EngineReports} implements the reports of the module {@code common}. The engine
+ * reports a refused job message with it, and the run is then failed.
+ * <p>
  * <b>Endpoint:</b> {@code RunController}: the read of 1 run record. It needs the access level view on the workflow of the
  * run, which the workflow feature examines: a run record has no ACL entries of its own.
  * <p>

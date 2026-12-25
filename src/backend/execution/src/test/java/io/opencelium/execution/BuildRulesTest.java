@@ -34,11 +34,10 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The build rules of this module: no {@code @Value}; no key material, because only the package core.secrets of core
- * holds key material; 1 HTTP client; 1 user of Jayway JsonPath; and no regular expression of the JDK from a text of a
- * workflow or of an invoker. Each rule passes on the classes of the module and fails on a sample class that breaks it;
- * the report of a failure names the rule and the class. The module has no class of its own yet,
- * so a rule accepts an empty import of its code.
+ * The build rules of this module: no {@code @Value}; key material only in the package execution.secrets, the second place
+ * for it after core.secrets of core; 1 HTTP client; 1 user of Jayway JsonPath; and no regular expression of the JDK from
+ * a text of a workflow or of an invoker. Each rule passes on the classes of the module and fails on a sample class that
+ * breaks it; the report of a failure names the rule and the class.
  */
 class BuildRulesTest {
 
@@ -68,10 +67,13 @@ class BuildRulesTest {
 		.as("key material: javax.crypto, the JOSE keys, signers, verifiers, encrypters, decrypters and processors, the"
 				+ " encryptors of Spring Security, or a key type or the key pair of java.security");
 
-	static final ArchRule CRYPTOGRAPHY_ONLY_IN_SECRETS = noClasses().should()
+	static final ArchRule CRYPTOGRAPHY_ONLY_IN_SECRETS = noClasses().that()
+		.resideOutsideOfPackage("io.opencelium.execution.secrets..")
+		.should()
 		.dependOnClassesThat(KEY_MATERIAL)
-		.as("Cryptography with key material only in core.secrets")
-		.allowEmptyShould(true);
+		.as("Cryptography with key material only in core.secrets and execution.secrets")
+		.because("1 building block of the engine opens a job message and decrypts its secrets; ask execution.secrets for the"
+				+ " operation");
 
 	private static final DescribedPredicate<JavaClass> HTTP_CLIENT = resideInAnyPackage("java.net.http..",
 			"org.apache.hc.client5..", "org.springframework.http.client..", "org.springframework.web.client..",
@@ -142,7 +144,7 @@ class BuildRulesTest {
 	}
 
 	@Test
-	void cryptographyOnlyInSecretsFailsWhenAClassUsesACipher() {
+	void cryptographyOnlyInSecretsFailsWhenAClassOutsideUsesACipher() {
 		assertFails(CRYPTOGRAPHY_ONLY_IN_SECRETS, "io.opencelium.buildrules.CipherSample");
 	}
 

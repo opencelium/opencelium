@@ -11,6 +11,7 @@ import io.opencelium.core.config.DataDirectory;
 import io.opencelium.core.config.OpenCeliumProperties;
 import io.opencelium.core.tenant.CurrentTenant;
 import io.opencelium.core.tenant.TenantDocuments;
+import io.opencelium.execution.secrets.EngineKeys;
 
 /**
  * The root key and its startup checks, the signing key of the installation, the signature of the tokens of core with
@@ -65,6 +66,16 @@ public final class RootKeyConfig {
 	JobMessageKeysLoader jobMessageKeysLoader(MongoTemplate mongo, SigningKeyLoader signingKeyLoader,
 			DekAccess dekAccess, Clock clock) {
 		return new JobMessageKeysLoader(mongo, new JobMessageKeyCipher(), signingKeyLoader, dekAccess, clock);
+	}
+
+	@Bean
+	EngineKeys engineKeys(JobMessageKeysLoader loader) {
+		return new LoadedEngineKeys(loader);
+	}
+
+	@Bean
+	SealKeys sealKeys(JobMessageKeysLoader loader) {
+		return new SealKeys(loader);
 	}
 
 	@Bean

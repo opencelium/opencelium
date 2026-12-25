@@ -23,7 +23,9 @@ import io.opencelium.core.tenant.TenantDocument;
  *                          start time: the time gives the state then, and not a write.
  * @param requestedAt       the time of the request that started the run
  * @param startBefore       the latest start time of the run
- * @param endedAt           the end of a run with the state {@code failed}; {@code null} for a run that waits
+ * @param endedAt           the end of a run with the state {@code failed}: the time of the request for a run that failed at
+ *                          the checks, and the time of the refusal for a run whose job message the engine refused;
+ *                          {@code null} for a run that waits
  * @param errors            the reasons of a run with the state {@code failed}; empty for a run that waits, and for a
  *                          stored run record without this field
  */
@@ -35,6 +37,14 @@ record RunDocument(@Id String id, String tenantId, String workflowKey, String wo
 	static final String COLLECTION = "runs";
 
 	static final String ID = "_id";
+
+	static final String STATE = "state";
+
+	static final String START_BEFORE = "startBefore";
+
+	static final String ENDED_AT = "endedAt";
+
+	static final String ERRORS = "errors";
 
 	RunDocument {
 		errors = errors == null ? List.of() : List.copyOf(errors);

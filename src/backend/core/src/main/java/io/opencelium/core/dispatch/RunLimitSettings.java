@@ -13,14 +13,32 @@ import io.opencelium.core.settings.SettingType;
  * of each installation has another size, so an installation admin can change each limit through the settings API. The
  * definitions are the only place of the defaults and of the bounds. 1 MB is 1,048,576 bytes.
  * <p>
- * The limit of the wait applies to each new run. The limits of the execution data, of the calculation and of the pages
- * have no effect yet, because no engine executes a run.
+ * The limit of the wait applies to each new run. The job message of each new run holds the limits of the execution data,
+ * of the calculation and of the pages. They have no effect yet, because no engine executes a run.
  */
 @Configuration(proxyBeanMethods = false)
 class RunLimitSettings {
 
 	/** The setting key of the longest wait of a run for its start. */
 	static final String MAX_WAIT_MINUTES = "runs.max-wait-minutes";
+
+	/** The setting key of the largest body that a path reads. */
+	static final String MAX_RESPONSE_SIZE_MB = "runs.max-response-size-mb";
+
+	/** The setting key of the longest time of the path evaluations. */
+	static final String MAX_PATH_SECONDS = "runs.max-path-seconds";
+
+	/** The setting key of the most memory of the path evaluations. */
+	static final String MAX_PATH_MEMORY_MB = "runs.max-path-memory-mb";
+
+	/** The setting key of the memory of a calculation. */
+	static final String MAX_EXPRESSION_MEMORY_MB = "runs.max-expression-memory-mb";
+
+	/** The setting key of the longest time of a calculation. */
+	static final String MAX_EXPRESSION_SECONDS = "runs.max-expression-seconds";
+
+	/** The setting key of the most pages of a list. */
+	static final String MAX_PAGES = "runs.max-pages";
 
 	/** The longest time between the request of a start and the latest start time of the run, in minutes. */
 	@Bean
@@ -31,37 +49,37 @@ class RunLimitSettings {
 	/** The largest size of a body that a path reads, in MB. */
 	@Bean
 	SettingDefinition runMaxResponseSizeSetting() {
-		return new SettingDefinition("runs.max-response-size-mb", SettingType.INTEGER, 20, 1, 100);
+		return new SettingDefinition(MAX_RESPONSE_SIZE_MB, SettingType.INTEGER, 20, 1, 100);
 	}
 
 	/** The longest time of all path evaluations of 1 answer together, in seconds. */
 	@Bean
 	SettingDefinition runMaxPathSecondsSetting() {
-		return new SettingDefinition("runs.max-path-seconds", SettingType.INTEGER, 5, 1, 60);
+		return new SettingDefinition(MAX_PATH_SECONDS, SettingType.INTEGER, 5, 1, 60);
 	}
 
 	/** The most memory that all path evaluations of 1 answer or of 1 kept value can use together, in MB. */
 	@Bean
 	SettingDefinition runMaxPathMemorySetting() {
-		return new SettingDefinition("runs.max-path-memory-mb", SettingType.INTEGER, 1000, 128, 10_000);
+		return new SettingDefinition(MAX_PATH_MEMORY_MB, SettingType.INTEGER, 1000, 128, 10_000);
 	}
 
 	/** The approximate memory of all values that 1 calculation of an expression reads and makes, in MB. */
 	@Bean
 	SettingDefinition runMaxExpressionMemorySetting() {
-		return new SettingDefinition("runs.max-expression-memory-mb", SettingType.INTEGER, 500, 10, 10_000);
+		return new SettingDefinition(MAX_EXPRESSION_MEMORY_MB, SettingType.INTEGER, 500, 10, 10_000);
 	}
 
 	/** The longest time of 1 calculation of an expression, in seconds. */
 	@Bean
 	SettingDefinition runMaxExpressionSecondsSetting() {
-		return new SettingDefinition("runs.max-expression-seconds", SettingType.INTEGER, 5, 1, 60);
+		return new SettingDefinition(MAX_EXPRESSION_SECONDS, SettingType.INTEGER, 5, 1, 60);
 	}
 
 	/** The most pages of a list that 1 node reads in 1 execution. The repeat of a page does not count. */
 	@Bean
 	SettingDefinition runMaxPagesSetting() {
-		return new SettingDefinition("runs.max-pages", SettingType.INTEGER, 10_000, 1, 100_000);
+		return new SettingDefinition(MAX_PAGES, SettingType.INTEGER, 10_000, 1, 100_000);
 	}
 
 }

@@ -19,14 +19,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-08, WRS-09 (the 2 key pairs). **Status:** done
 
 ## Task 4: feat(execution): give the engine a signed job message
-- **Criteria:** WRS-08 (the key of a run), WRS-09
-- **Read:** plan: Approach, Modules and packages, Interfaces and contracts (the bytes of a job message, the transport SPI, the keys, the build rules), Risks, decisions 4, 5, 8; architecture: 3.2, 3.3, 5.1, 6.2, 6.9, decisions 3, 4, 21, 73, 75, 77, 78, 79; execution-engine-arch: sections 2, 3
-- **Function:** Each start gives the engine 1 compressed, encrypted and signed job message. It holds the workflow, its applied settings and the limits of the run. The run record of a refused job message shows `failed`. The worker starts without a run intake.
-- **Tests:** JobMessageFormTest (unit, `common.transport`); JobMessageOpenTest (unit, `execution.secrets`); RunIntakeTest (unit, `execution.engine`); JobMessageSealTest (unit, `core.secrets.run`); JobMessageRefusalIntegrationTest, JobMessageExampleTest (full application, `core.dispatch`); BuildRulesTest (unit, `execution`); WorkerApplicationTest (`worker`)
-- **Hand test:** 1. Run the example test; expect a readable format number and run ID, and unreadable data. 2. Read the opened data; expect each node, the settings and the limits. 3. Run it again; expect another key and other bytes. 4. Change 1 byte before the open; expect `job-message-refused` in the run record.
-- **Size:** approximately 550 lines, above the target: the seal and the open need each other for a hand test.
-- **Depends on:** tasks 1, 3
-- **Status:** open
+- **Criteria:** WRS-08 (the key of a run), WRS-09. **Status:** done
 
 ## Task 5: feat(core): add the connectors to the job message
 - **Criteria:** WRS-08 (the `protected` items, the proxy password)
