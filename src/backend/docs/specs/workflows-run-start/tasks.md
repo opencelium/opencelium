@@ -35,7 +35,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Hand test:** 1. Use a global variable without `execute` for the owner; expect `global-variable-not-usable`. 2. Give it a workflow limit without this workflow; expect the same code. 3. Run the example test with a global variable of 34 digits; expect the same number. 4. Use a secret global variable; expect a ciphertext and its addresses. 5. Set a global proxy; expect it in the opened data.
 - **Size:** approximately 350 lines
 - **Depends on:** task 5a
-- **Status:** open
+- **Status:** in work
 
 ## Task 7: feat(core): limit the job messages of the waiting runs
 - **Criteria:** WRS-07 (the settings, the transport)

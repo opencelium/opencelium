@@ -1,6 +1,7 @@
 package io.opencelium.common.transport;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -44,14 +45,29 @@ class CiphertextPlaceTest {
 		assertNotEquals(CiphertextPlace.ofProxyPassword(CONNECTOR), CiphertextPlace.ofProxyPassword("a2"));
 	}
 
-	/** Each item with this place whose connector key and item name are parts of the text of the place. */
-	private static Set<Item> itemsAt(CiphertextPlace place) {
-		Set<String> parts = new HashSet<>();
-		for (int from = 0; from < place.text().length(); from++) {
-			for (int to = from + 1; to <= place.text().length(); to++) {
-				parts.add(place.text().substring(from, to));
+	@Test
+	void ofGlobalVariableGivesAnotherPlaceWhenTheNameIsAnotherOne() {
+		assertNotEquals(CiphertextPlace.ofGlobalVariable("chatToken"), CiphertextPlace.ofGlobalVariable("mailToken"));
+	}
+
+	/** The name of a global variable can be equal to a connector key, and the global proxy belongs to no connector. */
+	@Test
+	void ofGlobalVariableAndOfGlobalProxyPasswordGivePlacesThatNoConnectorHasWhenTheNameIsAConnectorKey() {
+		CiphertextPlace variable = CiphertextPlace.ofGlobalVariable(CONNECTOR);
+		CiphertextPlace globalProxy = CiphertextPlace.ofGlobalProxyPassword();
+
+		assertNotEquals(variable, globalProxy);
+		for (CiphertextPlace place : List.of(variable, globalProxy)) {
+			assertEquals(Set.of(), itemsAt(place));
+			for (String connector : partsOf(place)) {
+				assertNotEquals(CiphertextPlace.ofProxyPassword(connector), place);
 			}
 		}
+	}
+
+	/** Each item with this place whose connector key and item name are parts of the text of the place. */
+	private static Set<Item> itemsAt(CiphertextPlace place) {
+		Set<String> parts = partsOf(place);
 		Set<Item> items = new HashSet<>();
 		parts.stream().filter(CONNECTOR_KEY.asMatchPredicate()).forEach(connector -> {
 			for (String name : parts) {
@@ -61,6 +77,16 @@ class CiphertextPlaceTest {
 			}
 		});
 		return items;
+	}
+
+	private static Set<String> partsOf(CiphertextPlace place) {
+		Set<String> parts = new HashSet<>();
+		for (int from = 0; from < place.text().length(); from++) {
+			for (int to = from + 1; to <= place.text().length(); to++) {
+				parts.add(place.text().substring(from, to));
+			}
+		}
+		return parts;
 	}
 
 	private record Item(String connector, String name) {

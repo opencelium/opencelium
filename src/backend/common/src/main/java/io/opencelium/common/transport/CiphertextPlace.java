@@ -29,4 +29,17 @@ public record CiphertextPlace(String text) {
 		return new CiphertextPlace("proxy-password:" + connector);
 	}
 
+	/**
+	 * @param name the name of the global variable
+	 * @return the place of the value of a secret global variable
+	 */
+	public static CiphertextPlace ofGlobalVariable(String name) {
+		throw new UnsupportedOperationException();
+	}
+
+	/** @return the place of the password of the global proxy, which the raw request nodes use without a connector */
+	public static CiphertextPlace ofGlobalProxyPassword() {
+		throw new UnsupportedOperationException();
+	}
+
 }

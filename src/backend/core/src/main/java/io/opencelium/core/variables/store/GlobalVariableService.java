@@ -3,12 +3,14 @@ package io.opencelium.core.variables.store;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.bson.Document;
@@ -21,6 +23,7 @@ import io.opencelium.common.acl.AccessRule;
 import io.opencelium.core.auth.UserPrincipal;
 import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.ResourceAccessDeniedException;
+import io.opencelium.core.authz.RunOwner;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.share.SharedResource;
 import io.opencelium.core.share.StoredAcl;
@@ -78,8 +81,9 @@ import io.opencelium.core.variables.use.WorkflowKeyAccess;
  * gives a value and the addresses of a secret only to an OpenCelium user with the access level {@code execute}.
  * <p>
  * The class, {@link #readForChange}, {@link #update} and {@link #delete} are public because the part {@code edit} uses
- * them, and {@link #findForCheck} is public because the part {@code facts} uses it. The operations of
- * {@link SharedResource} are public, because the part {@code access} gives this service to the share service.
+ * them, {@link #findForCheck} is public because the part {@code facts} uses it, and {@link #forEachForRun} is public
+ * because the part {@code runs} uses it. The operations of {@link SharedResource} are public, because the part
+ * {@code access} gives this service to the share service.
  */
 @Service
 public class GlobalVariableService implements SharedResource {
@@ -319,6 +323,25 @@ public class GlobalVariableService implements SharedResource {
 			.stream()
 			.map(stored -> forCheck(stored, workflowKey, canUse(user, stored.rule())))
 			.toList();
+	}
+
+	/**
+	 * Gives the global variables that a run can use to the action, 1 at a time and in no order. It decrypts no secret. A
+	 * name is case-sensitive. The values of all global variables together can be too large for the memory, so the action
+	 * must limit what it keeps.
+	 *
+	 * @param owner       the owner of the workflow, whose access levels the run uses
+	 * @param workflowKey the key of the workflow, for the workflow limits
+	 * @param names       the names in the workflow; no name makes no query
+	 * @param action      gets each global variable of the current tenant among the names on which the owner has the access
+	 *                    level {@link AccessLevel#EXECUTE} or a higher one and whose workflow limit permits the workflow. It
+	 *                    gets nothing for each other name.
+	 * @throws IllegalStateException when a stored ACL entry or a stored value of 1 of these global variables is
+	 *                               unreadable
+	 */
+	public void forEachForRun(RunOwner owner, String workflowKey, Collection<String> names,
+			Consumer<GlobalVariableForRun> action) {
+		throw new UnsupportedOperationException();
 	}
 
 	/**

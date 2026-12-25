@@ -17,6 +17,7 @@ import io.opencelium.core.connector.runs.RunConnectors;
 import io.opencelium.core.connector.runs.RunGathering;
 import io.opencelium.core.monitoring.RunError;
 import io.opencelium.core.secrets.run.JobMessageSeal;
+import io.opencelium.core.variables.runs.RunGlobalVariables;
 import io.opencelium.core.workflow.ConnectorUse;
 import io.opencelium.core.workflow.WorkflowForStart;
 
@@ -74,9 +75,12 @@ class RunChecks {
 
 	private final RunConnectors connectors;
 
-	RunChecks(ResourceAccess access, RunConnectors connectors) {
+	private final RunGlobalVariables globalVariables;
+
+	RunChecks(ResourceAccess access, RunConnectors connectors, RunGlobalVariables globalVariables) {
 		this.access = access;
 		this.connectors = connectors;
+		this.globalVariables = globalVariables;
 	}
 
 	/**

@@ -77,6 +77,16 @@ public final class RunGathering {
 	}
 
 	/**
+	 * The rest of the limit of this start. The connectors and the other data of the run have 1 limit together, so the caller
+	 * gives this rest to the part that gathers the other data.
+	 *
+	 * @return the number of bytes that are still free; below 0 after a connector went above the limit
+	 */
+	public long freeBytes() {
+		throw new UnsupportedOperationException();
+	}
+
+	/**
 	 * Core decrypts a secret only after all checks, so a secret of the secret storage counts with the shortest ciphertext.
 	 * The encryption counts the real ones.
 	 */
