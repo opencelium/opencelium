@@ -15,7 +15,6 @@ import java.util.stream.Collectors;
 import io.opencelium.common.invoker.ConfigItem;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.workflow.NodeType;
-import io.opencelium.execution.paging.PagedResponse;
 import io.opencelium.execution.request.NodeUrlText;
 
 /**
@@ -25,7 +24,7 @@ import io.opencelium.execution.request.NodeUrlText;
  * of the part and the alias, because a value of the node can be a credential.
  * <p>
  * The fields of an {@code operation} node are a copy, because each execution of the node reads them. The object does not
- * change: a method gives the fields of the next page of a list as a new object.
+ * change: a method gives the fields of a page of a list as a new object.
  */
 final class FixedFields {
 
@@ -59,7 +58,7 @@ final class FixedFields {
 	private final Placeholders placeholders;
 
 	/** {@code null} for an operation without a pagination, and for a {@code request} node. */
-	private final PageTarget pageTarget;
+	private final NodePagination pagination;
 
 	private final Map<String, ?> node;
 
@@ -80,7 +79,7 @@ final class FixedFields {
 		operation = isAnOperation(input.node().get(TYPE));
 		Set<String> items = operation ? itemsOf(input.connector()) : Set.of();
 		placeholders = new Placeholders(items);
-		pageTarget = operation ? pageTargetOf(input.connector().operation()) : null;
+		pagination = operation ? paginationOf(input.connector().operation()) : null;
 		node = operation ? JsonCopy.of(input.node()) : input.node();
 		refuseUnlessFixed(node.get(URL), URL);
 		refuseUnlessFixed(node.get(CONTENT_TYPE), CONTENT_TYPE);
@@ -100,15 +99,16 @@ final class FixedFields {
 		refuseUnlessFixed(request.get(BODY), "request.body");
 	}
 
-	/** The same fields with another query, other headers or another body. */
-	private FixedFields(FixedFields other, Map<String, ?> query, NodeHeaders headers, Map<String, ?> request) {
+	/** The same fields with other parameters, other headers or another body. */
+	private FixedFields(FixedFields other, Map<String, ?> path, Map<String, ?> query, NodeHeaders headers,
+			Map<String, ?> request) {
 		alias = other.alias;
 		operation = other.operation;
 		placeholders = other.placeholders;
-		pageTarget = other.pageTarget;
+		pagination = other.pagination;
 		node = other.node;
 		urlText = other.urlText;
-		path = other.path;
+		this.path = path;
 		this.query = query;
 		this.headers = headers;
 		this.request = request;
@@ -131,14 +131,9 @@ final class FixedFields {
 		return connector.config().stream().map(ConfigItem::name).collect(Collectors.toUnmodifiableSet());
 	}
 
-	private PageTarget pageTargetOf(Operation ofTheInvoker) {
-		if (ofTheInvoker == null || ofTheInvoker.pagination() == null) {
-			return null;
-		}
-		if (!PagedResponse.isPossibleFor(ofTheInvoker.pagination())) {
-			throw refusal(OPERATION);
-		}
-		return PageTarget.of(ofTheInvoker).orElseThrow(() -> refusal(OPERATION));
+	private NodePagination paginationOf(Operation ofTheInvoker) {
+		return ofTheInvoker == null || ofTheInvoker.pagination() == null ? null
+				: NodePagination.of(ofTheInvoker).orElseThrow(() -> refusal(OPERATION));
 	}
 
 	/** @return {@code true} for an {@code operation} node, {@code false} for a {@code request} node */
@@ -146,25 +141,35 @@ final class FixedFields {
 		return operation;
 	}
 
-	/** @return the place that gets the value of each page; empty for a node whose request gives 1 response */
+	/** @return the pagination of the operation; empty for a node whose request gives 1 response */
+	Optional<NodePagination> pagination() {
+		return Optional.ofNullable(pagination);
+	}
+
+	/** @return the place that gets the value of each page; empty for a node without such a place */
 	Optional<PageTarget> pageTarget() {
-		return Optional.ofNullable(pageTarget);
+		return pagination().flatMap(NodePagination::target);
+	}
+
+	/** @return the fields for a request whose URL already has its path and its query */
+	FixedFields withoutUrlParameters() {
+		return new FixedFields(this, Map.of(), Map.of(), headers, request);
 	}
 
 	/** @param changed the value of each query parameter by name */
 	FixedFields withQuery(Map<String, ?> changed) {
-		return new FixedFields(this, changed, headers, request);
+		return new FixedFields(this, path, changed, headers, request);
 	}
 
 	FixedFields withHeaders(NodeHeaders changed) {
-		return new FixedFields(this, query, changed, request);
+		return new FixedFields(this, path, query, changed, request);
 	}
 
 	/** @param changed the JSON value of the body */
 	FixedFields withBody(Object changed) {
 		Map<String, Object> withTheBody = new LinkedHashMap<>(request);
 		withTheBody.put(BODY, changed);
-		return new FixedFields(this, query, headers, withTheBody);
+		return new FixedFields(this, path, query, headers, withTheBody);
 	}
 
 	/** @return the placeholders that the values of the node can have */

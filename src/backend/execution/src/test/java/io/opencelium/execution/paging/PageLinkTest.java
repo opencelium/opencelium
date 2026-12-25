@@ -21,6 +21,7 @@ import io.opencelium.execution.paging.PageResult.AnotherAddress;
 import io.opencelium.execution.paging.PageResult.Last;
 import io.opencelium.execution.paging.PageResult.NextUrl;
 import io.opencelium.execution.paging.PageResult.RepeatedPage;
+import io.opencelium.execution.paging.PageResult.TooLongValue;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
@@ -217,7 +218,10 @@ class PageLinkTest {
 				List.of("https://api.example.com/v1/items/list?limit=2"), List.of("?page=2", "?limit=2"));
 	}
 
-	/** The names of these headers and the relation types are not case-sensitive. */
+	/**
+	 * The names of these headers and the relation types are not case-sensitive. A link with an anchor belongs to another
+	 * resource.
+	 */
 	@ParameterizedTest(name = "{0}: {1}")
 	@MethodSource("linkHeaders")
 	void addGivesTheUrlOfTheLinkWithTheRelationTypeNextWhenThePathReadsTheLinkHeaders(String name,
@@ -240,13 +244,15 @@ class PageLinkTest {
 						+ "</items?page=2>; title=\"c; d\"; rel=\"next\""), page2),
 				arguments("Link", List.of("</items?page=9>; rel=\"last\"; rel=\"next\", </items?page=2>; rel=\"next\""),
 						page2),
+				arguments("Link", List.of("</other?page=2>; rel=\"next\"; anchor=\"/other\", </items?page=2>; rel=\"next\""),
+						page2),
 				arguments("Link", List.of("</items?ids=1,2;3>; rel=\"next\""),
 						"https://api.example.com/items?ids=1,2;3"));
 	}
 
 	@ParameterizedTest(name = "{0}")
 	@ValueSource(strings = { "</items?page=1>; rel=\"prev\", </items?page=1>; rel=\"first\"", "</items?page=2>",
-			"</items?page=2>; rel=\"next-archive\"" })
+			"</items?page=2>; rel=\"next-archive\"", "</other?page=2>; Anchor=\"/other\"; rel=\"next\"" })
 	void addGivesTheLastPageWhenNoLinkHasTheRelationTypeNext(String links) {
 		PagedResponse pages = pagesOf(IN_THE_LINK_HEADER);
 		assertInstanceOf(NextUrl.class, pages.add(pageWithLinks("Link", List.of("</items?page=2>; rel=\"next\""))));
@@ -254,6 +260,21 @@ class PageLinkTest {
 		Last last = assertInstanceOf(Last.class, pages.add(pageWithLinks("Link", List.of(links))));
 
 		assertEquals(valueOf("[ 1, 2, 1, 2 ]"), valueOf(last.response().body()));
+	}
+
+	/**
+	 * The encoded path and query have 65,536 characters or less, and the euro sign has 9 encoded characters. A long URL
+	 * with a relative one after it would else give a large request for each small page.
+	 */
+	@Test
+	void addGivesTheTooLongValueOnlyWhenTheEncodedPathAndQueryAreAboveTheLimit() {
+		String atTheLimit = "/items?after=" + "\u20ac".repeat(7_280) + "aaa";
+		PagedResponse pages = pagesOf(IN_THE_BODY);
+
+		assertInstanceOf(NextUrl.class, pages.add(pageWithNext(atTheLimit)));
+		assertEquals(new TooLongValue(), pages.add(pageWithNext(atTheLimit + "a")));
+		assertEquals(new AnotherAddress(),
+				pagesOf(IN_THE_BODY).add(pageWithNext("https://other.example.com" + atTheLimit + "a")));
 	}
 
 	/** The other members of the body are the ones of the first page, also the first next URL. */

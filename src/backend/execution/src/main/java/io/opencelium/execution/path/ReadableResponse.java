@@ -15,8 +15,8 @@ import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 
-import io.opencelium.execution.path.ResponseDocuments.Cookies;
 import io.opencelium.execution.path.ResponseDocuments.Document;
+import io.opencelium.execution.path.ResponseDocuments.TextAndParts;
 
 /**
  * Gives the texts of the values that a path finds in 1 received response, for an operation of a request, for example the
@@ -157,16 +157,16 @@ final class ReadableResponse {
 	/**
 	 * @param path a path of the invoker format
 	 * @return the text of the first value that the path finds that is a text, a number, {@code true} or {@code false},
-	 *         or the cookies of {@code header.$.cookies}, in the order that the path finds the values; a value that is
-	 *         null, an object or an array is skipped, and its text is never written. Empty when the path finds no such
-	 *         value, also when it gives no result.
+	 *         or the text of {@code header.$.cookies} or {@code header.$.link}, in the order that the path finds the
+	 *         values; a value that is null, an object or an array is skipped, and its text is never written. Empty when
+	 *         the path finds no such value, also when it gives no result.
 	 * @throws PathTimeLimitException when the time limit ends during the evaluation
 	 */
 	Optional<String> firstScalarText(InvokerPath path) {
 		List<String> found = new ArrayList<>(1);
 		examineValues(path, value -> {
 			if (value instanceof String || value instanceof Number || value instanceof Boolean
-					|| value instanceof Cookies) {
+					|| value instanceof TextAndParts) {
 				found.add(textOf(value));
 				return true;
 			}
@@ -239,8 +239,8 @@ final class ReadableResponse {
 	}
 
 	/**
-	 * The text of a value: a text as it is, the cookies as the text of the header, a number or a boolean as its JSON
-	 * text, and an object or an array as compact JSON.
+	 * The text of a value: a text as it is, the cookies and the links as the text of the header, a number or a boolean as
+	 * its JSON text, and an object or an array as compact JSON.
 	 *
 	 * @throws PathMemoryLimitException when the memory limit ends while the text is written
 	 * @throws PathTimeLimitException   when the time limit ends while the text is written
@@ -249,8 +249,8 @@ final class ReadableResponse {
 		if (value instanceof String text) {
 			return text;
 		}
-		if (value instanceof Cookies cookies) {
-			return cookies.headerText();
+		if (value instanceof TextAndParts header) {
+			return header.headerText();
 		}
 		if (!(value instanceof Map || value instanceof Collection)) {
 			return String.valueOf(value);

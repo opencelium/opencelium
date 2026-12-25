@@ -47,27 +47,22 @@ sealed interface PageTarget {
 
 	/**
 	 * @return the fields with the start value of the invoker when the node has none, and with each missing object around
-	 *         the target; the fields themselves when a value around the target is no object
+	 *         the target; the fields themselves when the invoker has none too, and when a value around the target is no
+	 *         object
 	 */
 	default FixedFields completed(FixedFields fields) {
-		return closedParentIn(fields).isPresent() || valueIn(fields) != null ? fields : with(fields, defaultValue());
+		return defaultValue() == null || valueIn(fields) != null || closedParentIn(fields).isPresent() ? fields
+				: with(fields, defaultValue());
 	}
 
 	/**
-	 * Reads the start value of the list.
-	 *
-	 * @param fields the fields that {@link #completed} gave
-	 * @param texts  gives the text with the values of its placeholders
-	 * @param errors gets 1 error, of the target or of a value around it
-	 * @return the value of the first page; empty with an error, and when only a send can give the value
+	 * @param errors gets the error of the value around the target that is no object
+	 * @return {@code true} when the fields can have a value at the target
 	 */
-	default Optional<PageNumber> startIn(FixedFields fields, NodeTexts texts, NodeErrors errors) {
+	default boolean isPossibleIn(FixedFields fields, NodeErrors errors) {
 		Optional<NodeField> closed = closedParentIn(fields);
-		if (closed.isPresent()) {
-			errors.noObjectForThePagination(closed.get());
-			return Optional.empty();
-		}
-		return PageNumber.ofStart(valueIn(fields), fieldIn(fields), texts, errors);
+		closed.ifPresent(errors::noObjectForThePagination);
+		return closed.isEmpty();
 	}
 
 	/** @return the target of the pagination of the operation; empty when the pagination names none */
@@ -130,6 +125,12 @@ sealed interface PageTarget {
 			return url.hasQueryParameter(name);
 		}
 
+		/** Only the name: the default value can be a cursor, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "OfQuery[name=" + name + "]";
+		}
+
 	}
 
 	/** A header, whose name is not case-sensitive. */
@@ -148,6 +149,12 @@ sealed interface PageTarget {
 		@Override
 		public FixedFields with(FixedFields fields, Object value) {
 			return fields.withHeaders(fields.headers().with(name, value));
+		}
+
+		/** Only the name: the default value can be a cursor, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "OfHeader[name=" + name + "]";
 		}
 
 	}
@@ -206,6 +213,12 @@ sealed interface PageTarget {
 				object.forEach((name, part) -> copy.put((String) name, part));
 			}
 			return copy;
+		}
+
+		/** Only the names: the default value can be a cursor, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "OfBody[names=" + names + "]";
 		}
 
 	}

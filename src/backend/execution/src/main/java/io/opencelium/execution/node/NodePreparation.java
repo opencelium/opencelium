@@ -58,15 +58,20 @@ final class NodePreparation {
 
 	private NodePreparationResult operationNode() {
 		NodeConnector connector = input.connector();
-		Set<String> itemNames = fields.itemNames();
+		Optional<FixedFields> later = fields.pagination().flatMap(pagination -> pagination.ofALaterRequest(fields));
+		// The later request has each value of the first one, so it names each item that a request of the node needs.
+		Set<String> itemNames = later.orElse(fields).itemNames();
 		StepAddresses
 			.firstRefused(itemNames, connector.authentication(), connector.config(), connector.publicValues(),
 					connector.acceptedAddresses())
 			.ifPresent(step -> errors.stepThatCannotGoOut(step.stepId(), step.reason()));
 		Optional<String> method = NodeRequestWriter.method(fields, errors);
 		Optional<RequestAddress> address = NodeUrl.addressOf(fields, connector, errors);
-		// There is no request before a send, so the next 2 calls only find the errors of the other fields.
-		fields.pageTarget().ifPresent(target -> target.startIn(fields, texts, errors));
+		// There is no request before a send, so the next calls only find the errors of the other fields.
+		fields.pagination().ifPresent(pagination -> pagination.startIn(fields, texts, errors));
+		// The later request comes first. The first one can add only an error of the body, which is the last field.
+		later.ifPresent(ofALaterPage -> new NodeRequestWriter(ofALaterPage, texts, errors).request(method,
+				Optional.empty()));
 		new NodeRequestWriter(fields, texts, errors).request(method, Optional.empty());
 		if (address.isEmpty() || !errors.isEmpty()) {
 			return new IncorrectNode(errors.list());

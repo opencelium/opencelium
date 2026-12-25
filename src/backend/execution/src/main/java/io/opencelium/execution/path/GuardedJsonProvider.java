@@ -180,7 +180,7 @@ final class GuardedJsonProvider extends JsonSmartJsonProvider {
 		else {
 			guard.check();
 		}
-		return compared.examined(super.unwrap(obj));
+		return compared.examined(obj instanceof ResponseDocuments.Links links ? links.headerText() : super.unwrap(obj));
 	}
 
 	private static boolean isLongText(Object value) {

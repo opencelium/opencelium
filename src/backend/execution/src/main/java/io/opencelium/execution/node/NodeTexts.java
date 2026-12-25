@@ -101,6 +101,23 @@ final class NodeTexts {
 		}
 	}
 
+	/**
+	 * Fills a value that stays a JSON value, before a writer gives it a text.
+	 *
+	 * @param value the JSON value of a field that is not open
+	 * @param field the field, which gets the error of an item above a limit
+	 * @return a copy of the value, in which each text has the values of its placeholders; {@code null} with an error
+	 */
+	Object filledIn(Object value, NodeField field) {
+		try {
+			return JsonCopy.of(value, this::filled);
+		}
+		catch (ItemLimitException limit) {
+			errors.aboveAnItemLimit(field, limit.limit());
+			return null;
+		}
+	}
+
 	private String filled(String text) {
 		return valueOf == null ? text : placeholders.fill(text, valueOf);
 	}

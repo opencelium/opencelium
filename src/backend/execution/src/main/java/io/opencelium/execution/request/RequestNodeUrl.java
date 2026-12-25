@@ -11,7 +11,8 @@ import io.opencelium.common.invoker.PlaceholderText;
 
 /**
  * The URL of a node that has an address and the values of its placeholders, and the request URL that it gives with its
- * parameters. {@link NodeUrlText} makes it from the URL in the workflow.
+ * parameters. {@link NodeUrlText} makes it from the URL in the workflow, and {@link PageUrl} from the URL that a page of a
+ * list gives.
  * <p>
  * The scheme, the user information, the host and the port go into the request URL as they are, because
  * {@link RequestNodeAddress} accepts only characters that a URL permits there. After them, the class encodes each
@@ -73,6 +74,14 @@ public final class RequestNodeUrl {
 					RequestLimits.MAX_CHARACTERS - pathAndQuery.length());
 			return new RequestNodeUrl(address, start.substring(0, endOfHost), startOfThePath + pathAndQuery);
 		});
+	}
+
+	/**
+	 * @param url the URL of a request that {@link PageUrl} gave. It is encoded, and it has no path parameter, so it stays
+	 *            as it is.
+	 */
+	public static RequestNodeUrl ofAPage(URI url) {
+		return of(url.toString(), "").orElseThrow();
 	}
 
 	/**

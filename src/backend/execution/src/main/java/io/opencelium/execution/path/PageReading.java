@@ -14,8 +14,11 @@ public sealed interface PageReading {
 	 *                 a page without an element
 	 * @param total    the JSON value at the path of the number of all elements; {@code null} when the path finds none
 	 * @param more     the JSON value at the path that tells if a next page exists; {@code null} when the path finds none
+	 * @param next     the JSON value at the path of the cursor or of the URL of the next page; {@code null} when the path
+	 *                 finds none
 	 */
-	record Read(int count, String elements, Around around, Object total, Object more) implements PageReading {
+	record Read(int count, String elements, Around around, Object total, Object more, Object next)
+			implements PageReading {
 
 		/** Only the number of the elements: the other parts are values of the page, and a log line shows a record. */
 		@Override

@@ -47,7 +47,10 @@ public enum NodeErrorCode {
 	/** The field does not accept the JSON type of its value. */
 	WRONG_TYPE,
 
-	/** The field accepts the JSON type, but not the value. Also: the engine cannot make an authentication step. */
+	/**
+	 * The field accepts the JSON type, but not the value. Also: the engine cannot make an authentication step, or the next
+	 * cursor or the next URL of a list is too long.
+	 */
 	INCORRECT_VALUE,
 
 	/** The engine cannot write the format of the body. Also: a page of a list is no JSON. */

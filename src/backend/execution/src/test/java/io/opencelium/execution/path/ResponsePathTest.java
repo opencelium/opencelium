@@ -275,6 +275,16 @@ class ResponsePathTest {
 						EVALUATION_THREADS.value(InvokerPath.parse("header.$"), response, limits)));
 	}
 
+	/** An error condition can compare the JSON text of all headers, and a filter compares the text of 1 header. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "header.$", "header.$[?(@.link == '</items?page=2>; rel=next')]" })
+	void valuesGivesTheLinkHeaderAsATextWhenThePathReadsAllHeaders(String path) {
+		ReceivedResponse response = withLinks("Link", "</items?page=2>; rel=next");
+
+		assertEquals(List.of("{\"Link\":\"</items?page=2>; rel=next\"}"),
+				ResponsePath.values(InvokerPath.parse(path), response));
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("links")
 	void valuesGivesTheUrlOfTheLinkWhenThePathIsHeaderLinkAndARelationType(String path, List<String> expected) {

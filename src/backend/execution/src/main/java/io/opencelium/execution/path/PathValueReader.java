@@ -1,6 +1,5 @@
 package io.opencelium.execution.path;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,7 +10,6 @@ import java.util.function.Supplier;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.execution.path.KeptBody.ParsedBody;
 import io.opencelium.execution.path.MemoryBudget.Portion;
-import io.opencelium.execution.path.ResponseDocuments.Cookies;
 import io.opencelium.execution.path.ResponseDocuments.Document;
 
 /**
@@ -173,7 +171,7 @@ final class PathValueReader {
 			case ConditionsResult.AboveLimit _ -> new PageReading.AboveLimit();
 			// No body has no format, so the media type of the page is not important.
 			case ConditionsResult.DoesNotApply _ when page.body().isEmpty() ->
-				new PageReading.Read(0, "", null, null, null);
+				new PageReading.Read(0, "", null, null, null, null);
 			case ConditionsResult.DoesNotApply _ -> inTheLimits(
 					() -> measured(() -> new PageReader(paths, readable.documents(), guard).read(withTheOtherParts)),
 					_ -> new PageReading.AboveLimit());
@@ -379,7 +377,7 @@ final class PathValueReader {
 		}
 		Object result = ResponseDocuments.find(path, root, JsonObject::new, guard);
 		// Each other result has only the values of the body, which are JSON values.
-		return path.source() == PathSource.HEADER ? withCookiesAsText(result) : result;
+		return path.source() == PathSource.HEADER ? ResponseDocuments.withTexts(result) : result;
 	}
 
 	/** For a list of names at the end of the path, Jayway gives 1 object, or {@code null} when it finds none. */
@@ -388,24 +386,6 @@ final class PathValueReader {
 			return List.of();
 		}
 		return result instanceof List<?> list ? list : List.of(result);
-	}
-
-	/** Copies a value of the headers. The cookies are the text of their header, also as a part of the value. */
-	private static Object withCookiesAsText(Object value) {
-		return switch (value) {
-			case Cookies cookies -> cookies.headerText();
-			case Map<?, ?> object -> {
-				Map<Object, Object> copy = new LinkedHashMap<>();
-				object.forEach((name, part) -> copy.put(name, withCookiesAsText(part)));
-				yield copy;
-			}
-			case List<?> array -> {
-				List<Object> copy = new ArrayList<>(array.size());
-				array.forEach(part -> copy.add(withCookiesAsText(part)));
-				yield copy;
-			}
-			case null, default -> value;
-		};
 	}
 
 }

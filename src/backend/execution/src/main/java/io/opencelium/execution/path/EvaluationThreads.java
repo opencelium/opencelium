@@ -208,8 +208,9 @@ public final class EvaluationThreads implements AutoCloseable {
 	/**
 	 * Gives the JSON value that a path finds in a response, in the limits of a run, and waits for it. A path of the
 	 * headers follows the header rules of the invoker format: the names are not case-sensitive, the values of 1 header
-	 * are 1 text with {@code ", "} between them, and {@code header.$.cookies} gives the cookies. A path of the body reads
-	 * a body with a JSON media type and correct JSON, and each other body is a text, which only the path {@code $} gives.
+	 * are 1 text with {@code ", "} between them, {@code header.$.cookies} gives the cookies, and {@code header.$.link.next}
+	 * gives the URL of the link with the relation type {@code next}. A path of the body reads a body with a JSON media type
+	 * and correct JSON, and each other body is a text, which only the path {@code $} gives.
 	 * <p>
 	 * The time limit starts when a thread of the pool starts the evaluation. The wait for a free thread and for memory does
 	 * not count.

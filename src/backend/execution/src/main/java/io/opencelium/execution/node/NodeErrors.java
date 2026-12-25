@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.opencelium.execution.authentication.Refusal;
+import io.opencelium.execution.authentication.RequestMessages;
 import io.opencelium.execution.authentication.RunOutcome;
 import io.opencelium.execution.request.ItemLimitException;
 import io.opencelium.execution.request.ItemValues;
@@ -13,6 +14,9 @@ import io.opencelium.execution.request.RequestLimits;
  * Collects the errors of 1 node, in the order in which the caller finds them, and writes their messages. A message names
  * the field and the alias, and it tells the cause and the repair. No operation takes a value of the node, because a value
  * can be a credential.
+ * <p>
+ * A field that has the cursor of a page is an exception: its value is not in the workflow, so its message names the list
+ * and the pagination.
  */
 final class NodeErrors {
 
@@ -24,6 +28,9 @@ final class NodeErrors {
 
 	private final String path;
 
+	/** {@code null} when no field has the cursor of a page. */
+	private final NodeField cursor;
+
 	private final List<NodeError> errors = new ArrayList<>();
 
 	private boolean endedByTheSize;
@@ -33,8 +40,18 @@ final class NodeErrors {
 	 * @param path  the JSON Pointer of the node in the workflow
 	 */
 	NodeErrors(String alias, String path) {
+		this(alias, path, null);
+	}
+
+	/**
+	 * @param alias  the alias of the node
+	 * @param path   the JSON Pointer of the node in the workflow
+	 * @param cursor the field that has the cursor of a page in this request; {@code null} for none
+	 */
+	NodeErrors(String alias, String path, NodeField cursor) {
 		this.alias = alias;
 		this.path = path;
+		this.cursor = cursor;
 	}
 
 	boolean isEmpty() {
@@ -156,18 +173,21 @@ final class NodeErrors {
 	 *              above this limit too
 	 */
 	void aboveAnItemLimit(NodeField field, ItemLimitException.Limit limit) {
+		// A cursor names no item, so the cause is always another part of the field.
 		switch (limit) {
 			case CHARACTERS -> {
 				add(field, NodeErrorCode.INCORRECT_VALUE,
-						"makes the request too large. The values of all placeholders can have "
-								+ RequestLimits.MAX_CHARACTERS + " characters together.",
-						"Use fewer placeholders in the workflow or shorter values in the connector.");
+						message(field,
+								"makes the request too large. The values of all placeholders can have "
+										+ RequestLimits.MAX_CHARACTERS + " characters together.",
+								"Use fewer placeholders in the workflow or shorter values in the connector."));
 				endedByTheSize = true;
 			}
 			case SEQUENCE -> add(field, NodeErrorCode.INCORRECT_VALUE,
-					"has a placeholder of an item that needs more than " + ItemValues.MAX_SEQUENCE_LENGTH
-							+ " computed items in a sequence.",
-					"Use fewer computed items in the invoker.");
+					message(field,
+							"has a placeholder of an item that needs more than " + ItemValues.MAX_SEQUENCE_LENGTH
+									+ " computed items in a sequence.",
+							"Use fewer computed items in the invoker."));
 		}
 	}
 
@@ -222,7 +242,20 @@ final class NodeErrors {
 
 	/** @param cause the end of the sentence that starts with the field and the node */
 	private void add(NodeField field, NodeErrorCode code, String cause, String repair) {
-		add(field, code, "The " + field.name() + " of the node " + alias + " " + cause + " " + repair);
+		add(field, code, hasTheCursor(field) ? RequestMessages.ofAnIncorrectNextValue(alias)
+				: message(field, cause, repair));
+	}
+
+	private String message(NodeField field, String cause, String repair) {
+		return "The " + field.name() + " of the node " + alias + " " + cause + " " + repair;
+	}
+
+	/**
+	 * @return {@code true} for the field of the cursor and for each field around it. These fields were correct in the
+	 *         request of the page before, so only the cursor can make them incorrect.
+	 */
+	private boolean hasTheCursor(NodeField field) {
+		return cursor != null && (cursor.pointer() + "/").startsWith(field.pointer() + "/");
 	}
 
 	/** A field gets only its first error, because 2 examinations can find the same cause in it. */

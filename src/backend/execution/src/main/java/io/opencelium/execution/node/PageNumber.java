@@ -53,11 +53,6 @@ record PageNumber(long number, boolean text) {
 		return Optional.of(new PageNumber(found.getAsLong(), text));
 	}
 
-	/** @return the value of the next page, in the JSON type of this one */
-	PageNumber next(long nextNumber) {
-		return new PageNumber(nextNumber, text);
-	}
-
 	/** @return the value as the request has it: digits only, as a number or as a text */
 	Object json() {
 		return text ? Long.toString(number) : (Object) number;

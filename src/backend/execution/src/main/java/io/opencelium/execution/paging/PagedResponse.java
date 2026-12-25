@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.StringJoiner;
 
@@ -19,25 +20,19 @@ import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.path.ReceivedResponse;
 
 /**
- * Makes 1 response from the pages of a list, for 1 execution of an operation with a pagination. It reads each page, and
- * it tells the value for the request of the next page. It sends nothing.
+ * Makes 1 response from the pages of a list, for 1 execution of an operation with a pagination. It reads each page and
+ * finds the last one, and a {@link PageSequence} tells what the request of the next page has. It sends nothing.
  * <p>
  * The object keeps no page and no JSON value: it keeps the JSON text of the body of the first page without its page array,
  * and the JSON text of the array elements of each page. The last page joins these texts 1 time.
  */
 public final class PagedResponse {
 
-	/** The paging kind whose target is the number of the array elements before the page. */
-	private static final String OFFSET = "offset";
-
-	/** The paging kind whose target is the number of the page. */
-	private static final String PAGE = "page";
-
 	private static final String CONTENT_TYPE = "Content-Type";
 
 	private static final String FALSE = "false";
 
-	private final boolean countsElements;
+	private final PageSequence sequence;
 
 	private final List<Response> responses;
 
@@ -47,10 +42,7 @@ public final class PagedResponse {
 
 	private final EvaluationThreads evaluations;
 
-	/** The value of the target in the request of the next page. */
-	private long number;
-
-	/** The number of the array elements of all pages until now. */
+	/** The number of the array elements of the list until now, also of the ones before the first page. */
 	private long elements;
 
 	/** The body with the array elements of all pages until now; {@code null} before the first page. */
@@ -60,25 +52,30 @@ public final class PagedResponse {
 	private Map<String, List<String>> contentType;
 
 	/**
+	 * Makes the object for a paging kind whose next value is a number.
+	 *
 	 * @param operation   the operation of the invoker, with a pagination of the paging kind {@code offset} or
 	 *                    {@code page}, and with the error conditions of its responses
 	 * @param start       the value of the target in the request of the first page
 	 * @param limits      the limits of the run
 	 * @param evaluations evaluate the paths of the operation in each page
-	 * @throws IllegalArgumentException when {@link #isPossibleFor} gives {@code false}, and when a path of the pagination is
-	 *                                  not correct, which the check of an invoker refuses; the message holds no path
+	 * @throws IllegalArgumentException for another paging kind, and when a path of the pagination is not correct, which the
+	 *                                  check of an invoker refuses; the message holds no path
 	 */
 	public PagedResponse(Operation operation, long start, PathLimits limits, EvaluationThreads evaluations) {
+		this(operation, numbersFrom(start, operation.pagination()), limits, evaluations);
+	}
+
+	private PagedResponse(Operation operation, PageSequence sequence, PathLimits limits,
+			EvaluationThreads evaluations) {
 		Pagination pagination = operation.pagination();
-		if (!isPossibleFor(pagination)) {
-			throw new IllegalArgumentException("The paging kind counts no pages.");
-		}
-		this.countsElements = OFFSET.equals(pagination.kind());
+		this.sequence = sequence;
 		this.responses = operation.responses();
-		this.paths = new PagePaths(pathOf(pagination.items()), pathOf(pagination.total()), pathOf(pagination.more()));
+		this.paths = new PagePaths(pathOf(pagination.items()), pathOf(pagination.total()), pathOf(pagination.more()),
+				pathOf(pagination.next()));
 		this.limits = limits;
 		this.evaluations = evaluations;
-		this.number = start;
+		this.elements = sequence.elementsBeforeTheFirstPage();
 	}
 
 	/**
@@ -90,10 +87,12 @@ public final class PagedResponse {
 	 *                    no value there
 	 * @param limits      the limits of the run
 	 * @param evaluations evaluate the paths of the operation in each page
+	 * @throws IllegalArgumentException when a path of the pagination is not correct, which the check of an invoker refuses;
+	 *                                  the message holds no path
 	 */
 	public static PagedResponse ofCursor(Operation operation, Object start, PathLimits limits,
 			EvaluationThreads evaluations) {
-		throw new UnsupportedOperationException("The paging kind cursor has no implementation.");
+		return new PagedResponse(operation, new PageSequence.ByCursor(start), limits, evaluations);
 	}
 
 	/**
@@ -104,15 +103,20 @@ public final class PagedResponse {
 	 * @param first       the URL of the request of the first page, with its query
 	 * @param limits      the limits of the run
 	 * @param evaluations evaluate the paths of the operation in each page
+	 * @throws IllegalArgumentException as {@link #ofCursor} describes it
 	 */
 	public static PagedResponse ofLink(Operation operation, URI first, PathLimits limits,
 			EvaluationThreads evaluations) {
-		throw new UnsupportedOperationException("The paging kind link has no implementation.");
+		return new PagedResponse(operation, new PageSequence.ByUrl(first), limits, evaluations);
 	}
 
-	/** @return {@code true} for a paging kind whose next value is a number that this class can calculate */
-	public static boolean isPossibleFor(Pagination pagination) {
-		return OFFSET.equals(pagination.kind()) || PAGE.equals(pagination.kind());
+	private static PageSequence numbersFrom(long start, Pagination pagination) {
+		return switch (PagingKind.of(pagination).orElse(null)) {
+			case OFFSET -> new PageSequence.ByOffset(start);
+			case PAGE -> new PageSequence.ByPageNumber(start);
+			case CURSOR, LINK -> throw new IllegalArgumentException("The next value of the paging kind is no number.");
+			case null -> throw new IllegalArgumentException("The pagination has no paging kind.");
+		};
 	}
 
 	private static InvokerPath pathOf(String text) {
@@ -122,7 +126,8 @@ public final class PagedResponse {
 	/**
 	 * @param page the full response of the next page, with a status code {@code 2XX}; the caller gives the pages in
 	 *             their order
-	 * @return what the page gives; after another result than {@link PageResult.Next}, the caller gives no page
+	 * @return what the page gives; the caller gives another page only after {@link PageResult.Next},
+	 *         {@link PageResult.NextCursor} and {@link PageResult.NextUrl}
 	 */
 	public PageResult add(ReceivedResponse page) {
 		return switch (evaluations.page(responses, paths, page, body == null, limits)) {
@@ -146,8 +151,9 @@ public final class PagedResponse {
 			body.add(read.elements());
 		}
 		elements += read.count();
-		number += countsElements ? read.count() : 1;
-		return isLast(read) ? new PageResult.Last(joinedResponse(page)) : new PageResult.Next(number);
+		// The next value of the last page has no effect, so an incorrect one is no error.
+		Optional<PageResult> next = isLast(read) ? Optional.empty() : sequence.after(read);
+		return next.orElseGet(() -> new PageResult.Last(joinedResponse(page)));
 	}
 
 	private boolean isLast(PageReading.Read read) {
@@ -156,7 +162,7 @@ public final class PagedResponse {
 		}
 		// Another value, for example -1 for an unknown number, ends no list, because the list could lose elements.
 		OptionalLong total = WholeNumber.of(read.total());
-		return total.isPresent() && total.getAsLong() <= (countsElements ? number : elements);
+		return total.isPresent() && total.getAsLong() <= elements;
 	}
 
 	/** The body comes from the first page, so the header with its format does too. */

@@ -219,6 +219,28 @@ class NodePreparationTest {
 				arguments("link", new Pagination("link", null, null, null, "body.$.next", "body.$.items", null, null)));
 	}
 
+	/** With such a pagination, the list would end after its first page, and the node would give no error. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incompletePaginations")
+	void prepareThrowsIllegalArgumentExceptionWithTheFieldOperationWhenThePaginationIsIncomplete(String description,
+			Pagination pagination) {
+		assertRefusal("operation",
+				node(ALIAS, operationOf("{url}/hidden4711"), aConnector().withPagination(pagination).build()));
+	}
+
+	/** Each argument: a description and the pagination. */
+	static Stream<Arguments> incompletePaginations() {
+		return Stream.of(
+				arguments("a cursor without the path of the next value",
+						new Pagination("cursor", "after", null, null, null, "body.$.items", null, null)),
+				arguments("a cursor without a target",
+						new Pagination("cursor", null, null, null, "body.$.next", "body.$.items", null, null)),
+				arguments("a link without the path of the next value",
+						new Pagination("link", null, null, null, null, "body.$.items", null, null)),
+				arguments("an unknown paging kind",
+						new Pagination("hidden4711", "after", null, null, "body.$.next", "body.$.items", null, null)));
+	}
+
 	@Test
 	void prepareGivesTheAliasAndThePathOfTheNodeWhenTheNodeIsAnOperationNode() {
 		PreparedNode prepared = preparedOperation(action,

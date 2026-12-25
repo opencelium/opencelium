@@ -56,9 +56,12 @@ public final class NodeAction {
 	 * {@code contentType} or a header {@code Content-Type} with a placeholder of an item gives the format only at the send,
 	 * so {@link #send} examines the format and the body then, also a body without a placeholder.
 	 * <p>
-	 * The pagination of the operation of the invoker sets 1 parameter, header or body field for each page of a list. The
-	 * node gives the start value there, or else the invoker. The preparation adds the body and each object around a body
-	 * field when the node does not have them, or has {@code null} there.
+	 * The pagination of the operation of the invoker sets 1 parameter, header or body field for each page of a list: a
+	 * number, or the cursor that the page before gives. The node gives the start value there, or else the invoker. For a
+	 * start value of the invoker, the preparation adds the body and each object around a body field when the node does not
+	 * have them, or has {@code null} there. A list needs no start value for a cursor, and its first request then stays as
+	 * the node gives it. The preparation also examines the fields with a cursor then, because the second request can have a
+	 * body when the first one has none. A pagination in which each page gives the URL of the next page sets no field.
 	 * <p>
 	 * An incorrect field gives 1 error, and the result has the errors of all fields together, 100 or less:
 	 * <ul>
@@ -71,7 +74,7 @@ public final class NodeAction {
 	 * private item in the scheme, the host or the port gives no address. A URL whose encoded path and query have more than
 	 * {@value io.opencelium.execution.request.RequestLimits#MAX_CHARACTERS} characters is an error too, and the action
 	 * examines no field after it. The query of the URL cannot have the parameter that the pagination sets.</li>
-	 * <li>The start value of the pagination: each value that is no whole number of 0 or more with
+	 * <li>The start value of a pagination that sets a number: each value that is no whole number of 0 or more with
 	 * {@value PageNumber#MAX_DIGITS} digits or less, also as a text with digits only. A value around a body field that the
 	 * pagination sets: each value that is no object.</li>
 	 * <li>{@code contentType}: a character that a header cannot have, when the field goes out as a header.</li>
@@ -97,18 +100,18 @@ public final class NodeAction {
 	 * @return the node for each of its executions, or its errors
 	 * @throws IllegalArgumentException when the node has a part that the action cannot examine, also when another field
 	 *                                  is incorrect. Such a part is another node type, an {@code operation} node without
-	 *                                  a connector, an operation of the invoker with a pagination that does not count the
-	 *                                  pages by a number, a reference, an escaped reference, an expression, another key
-	 *                                  that starts with {@code $oc_}, a {@code request}, {@code path}, {@code query} or
-	 *                                  {@code header} that is no object, and a {@code :name} part of the URL that does not
-	 *                                  agree with {@code request.path}. In an {@code operation} node, the form of a
-	 *                                  placeholder hides a {@code :name} in it, also without an item of this name. An
-	 *                                  escaped placeholder is a text, so it hides none. The message is "The engine cannot
-	 *                                  send the field request.path of the node createCI_1." with the field of the part:
-	 *                                  {@code type}, {@code connector}, {@code operation}, {@code url},
-	 *                                  {@code contentType}, {@code request}, {@code request.path}, {@code request.query},
-	 *                                  {@code request.header} or {@code request.body}. The message shows no value of the
-	 *                                  node, and the exception has no cause.
+	 *                                  a connector, an operation of the invoker with an incomplete pagination, a reference,
+	 *                                  an escaped reference, an expression, another key that starts with {@code $oc_}, a
+	 *                                  {@code request}, {@code path}, {@code query} or {@code header} that is no object,
+	 *                                  and a {@code :name} part of the URL that does not agree with {@code request.path}.
+	 *                                  In an {@code operation} node, the form of a placeholder hides a {@code :name} in it,
+	 *                                  also without an item of this name. An escaped placeholder is a text, so it hides
+	 *                                  none. The message is "The engine cannot send the field request.path of the node
+	 *                                  createCI_1." with the field of the part: {@code type}, {@code connector},
+	 *                                  {@code operation}, {@code url}, {@code contentType}, {@code request},
+	 *                                  {@code request.path}, {@code request.query}, {@code request.header} or
+	 *                                  {@code request.body}. The message shows no value of the node, and the exception has
+	 *                                  no cause.
 	 */
 	public NodePreparationResult prepare(NodeInput input) {
 		return NodePreparation.of(input);
@@ -125,6 +128,13 @@ public final class NodeAction {
 	 * does not count as a page. A page that fails ends the list, and the result has the response of this page. A list with
 	 * more pages than the limit of the run gives a failed request with the response of the last page that the action read,
 	 * and the action sends no request for the next page.
+	 * <p>
+	 * A cursor and the URL of the next page are values of the external system, so the action reads no placeholder in them.
+	 * A cursor goes into its field as a full value of this field. The URL of the next page replaces the URL and the query
+	 * parameters of the node, and the method, the headers and the body stay. A value that a request of the list already
+	 * used, and a URL that does not have the address of the first request, give a failed request with the response of the
+	 * page that gave the value. A cursor that its field does not accept, and a cursor or a URL that is too long, give a
+	 * failed request without a response. In each of these cases, the action sends no request for the next page.
 	 * <p>
 	 * For an {@code operation} node, the action first sends the authentication steps that the node needs: the ones whose
 	 * step items its placeholders name, directly or through a computed item. Then it replaces each placeholder by the value

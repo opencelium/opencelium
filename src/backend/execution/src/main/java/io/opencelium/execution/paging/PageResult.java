@@ -25,6 +25,12 @@ public sealed interface PageResult {
 	 */
 	record NextCursor(Object value) implements PageResult {
 
+		/** No value: a cursor can hold data of the external system, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "NextCursor[]";
+		}
+
 	}
 
 	/**
@@ -34,6 +40,12 @@ public sealed interface PageResult {
 	 *            sequence for each character that a URL does not permit, for example for a brace.
 	 */
 	record NextUrl(URI url) implements PageResult {
+
+		/** No URL: it can hold a credential, and a log line shows a record. */
+		@Override
+		public String toString() {
+			return "NextUrl[]";
+		}
 
 	}
 
@@ -47,6 +59,14 @@ public sealed interface PageResult {
 	 * password, or it gives a next value that is no text.
 	 */
 	record AnotherAddress() implements PageResult {
+
+	}
+
+	/**
+	 * The page gives a cursor whose JSON text has more than {@value PageSequence#MAX_CHARACTERS} characters, or a URL with
+	 * the address of the first request whose encoded path and query have more.
+	 */
+	record TooLongValue() implements PageResult {
 
 	}
 

@@ -18,6 +18,7 @@ import io.opencelium.common.invoker.Request;
 import io.opencelium.execution.paging.PageResult.Last;
 import io.opencelium.execution.paging.PageResult.NextCursor;
 import io.opencelium.execution.paging.PageResult.RepeatedPage;
+import io.opencelium.execution.paging.PageResult.TooLongValue;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.ReceivedResponse;
 import io.opencelium.execution.testsupport.fixture.ResponseFixture;
@@ -220,6 +221,34 @@ class PageCursorTest {
 
 		assertEquals(new NextCursor("abC"), pages.add(pageWithNext("\"abC\"")));
 		assertEquals(new NextCursor("abc "), pages.add(pageWithNext("\"abc \"")));
+	}
+
+	/** The JSON text of a cursor has 65,536 characters or less. A list of empty objects needs much memory for its text. */
+	@Test
+	void addGivesTheTooLongValueOnlyWhenTheJsonTextOfTheCursorIsAboveTheLimit() {
+		String listAtTheLimit = "[" + "{},".repeat(21_844) + "{}]";
+		String listAboveTheLimit = "[" + "{},".repeat(21_845) + "{}]";
+
+		assertAll(
+				() -> assertEquals(new NextCursor("a".repeat(65_534)),
+						pagesOf(IN_THE_BODY).add(pageWithNext("\"" + "a".repeat(65_534) + "\""))),
+				() -> assertEquals(new TooLongValue(),
+						pagesOf(IN_THE_BODY).add(pageWithNext("\"" + "a".repeat(65_535) + "\""))),
+				() -> assertInstanceOf(NextCursor.class, pagesOf(IN_THE_BODY).add(pageWithNext(listAtTheLimit))),
+				() -> assertEquals(new TooLongValue(), pagesOf(IN_THE_BODY).add(pageWithNext(listAboveTheLimit))));
+	}
+
+	/** 2 cursors are compared with 1 text for all forms of a number, but the limit is for the text of the number itself. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "7", "1000", "1.50", "2E5" })
+	void addCountsTheCharactersOfTheNumberItselfWhenTheCursorIsAListOfNumbers(String number) {
+		String list = "[" + (number + ",").repeat(9_999) + number;
+		String listAtTheLimit = list + ",\"" + "a".repeat(65_536 - list.length() - 4) + "\"]";
+		String listAboveTheLimit = list + ",\"" + "a".repeat(65_536 - list.length() - 3) + "\"]";
+
+		assertAll(() -> assertEquals(65_536, listAtTheLimit.length()),
+				() -> assertInstanceOf(NextCursor.class, pagesOf(IN_THE_BODY).add(pageWithNext(listAtTheLimit))),
+				() -> assertEquals(new TooLongValue(), pagesOf(IN_THE_BODY).add(pageWithNext(listAboveTheLimit))));
 	}
 
 	/** The other members of the body are the ones of the first page, also the first next value. */

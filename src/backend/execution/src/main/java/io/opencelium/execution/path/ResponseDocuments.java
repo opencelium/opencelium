@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 
+import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonToken;
@@ -26,8 +27,9 @@ import io.opencelium.common.invoker.BodyKind;
  * the JSON reader of the caller can read it. The headers are 1 object with the header names as keys, which are not
  * case-sensitive, and the values of 1 header joined with {@code ", "}. 2 names that differ only in the case are 1 header.
  * The key {@code cookies} is an object with the {@code name=value} part of each header {@code Set-Cookie}, and as a text
- * it is these parts with {@code "; "} between them. The caller gives the types of the objects and of the arrays of the
- * body, because their text form is different for a run and for an operation of a request.
+ * it is these parts with {@code "; "} between them. The header {@code Link} is a text as each other header, and also an
+ * object with the URL of each link by its relation type. The caller gives the types of the objects and of the arrays of
+ * the body, because their text form is different for a run and for an operation of a request.
  * <p>
  * The parse of the body, the object of the headers and the walk of a path check the limits of {@link EvaluationGuard}. The class builds each
  * document at most once, when a path first needs it. It is for 1 thread, which must be the thread of the guard. No
@@ -50,6 +52,8 @@ final class ResponseDocuments {
 	private static final String SET_COOKIE = "Set-Cookie";
 
 	private static final String COOKIES = "cookies";
+
+	private static final String LINK = "Link";
 
 	private final ReceivedResponse response;
 
@@ -316,12 +320,19 @@ final class ResponseDocuments {
 		Map<String, Object> document = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 		valuesByName.forEach((name, values) -> {
 			guard.check();
-			document.put(name, String.join(", ", values));
+			String text = String.join(", ", values);
+			document.put(name, LINK.equalsIgnoreCase(name) ? linksOf(values, text) : text);
 		});
 		if (!cookiePairs.isEmpty()) {
 			document.put(COOKIES, new Cookies(cookiesByName, String.join("; ", cookiePairs)));
 		}
 		return document;
+	}
+
+	private Links linksOf(List<String> values, String headerText) {
+		Links links = new Links(headerText);
+		values.forEach(value -> LinkHeaderReader.read(value, links, guard));
+		return links;
 	}
 
 	/** The part of a {@code Set-Cookie} value before its first {@code ;} is the pair; a pair without a name is none. */
@@ -380,10 +391,41 @@ final class ResponseDocuments {
 	}
 
 	/**
+	 * Copies a value of the headers.
+	 *
+	 * @param value a value that a path found in the headers
+	 * @return the value with a text in place of each {@link TextAndParts}, also as a part of the value
+	 */
+	static Object withTexts(Object value) {
+		return switch (value) {
+			case TextAndParts header -> header.headerText();
+			case Map<?, ?> object -> {
+				Map<Object, Object> copy = new LinkedHashMap<>();
+				object.forEach((name, part) -> copy.put(name, withTexts(part)));
+				yield copy;
+			}
+			case List<?> array -> {
+				List<Object> copy = new ArrayList<>(array.size());
+				array.forEach(part -> copy.add(withTexts(part)));
+				yield copy;
+			}
+			case null, default -> value;
+		};
+	}
+
+	/** A value of the headers that is a text, and whose parts a path reads by name as the keys of an object. */
+	sealed interface TextAndParts {
+
+		/** @return the text that a path gives when it names no part */
+		String headerText();
+
+	}
+
+	/**
 	 * The cookies of the headers {@code Set-Cookie}: a path reads them by name as the keys of an object, and as the
 	 * text of the header {@code cookies}.
 	 */
-	static final class Cookies extends LinkedHashMap<String, Object> {
+	static final class Cookies extends LinkedHashMap<String, Object> implements TextAndParts {
 
 		private static final long serialVersionUID = 1L;
 
@@ -395,7 +437,8 @@ final class ResponseDocuments {
 		}
 
 		/** @return the {@code name=value} part of each cookie, with {@code "; "} between them */
-		String headerText() {
+		@Override
+		public String headerText() {
 			return headerText;
 		}
 
@@ -403,6 +446,37 @@ final class ResponseDocuments {
 		@Override
 		public String toString() {
 			return "Cookies[count=" + size() + "]";
+		}
+
+	}
+
+	/**
+	 * The headers {@code Link}: a path reads the URL of each link by its relation type, which is not case-sensitive, as the
+	 * keys of an object, and the headers as 1 text. The JSON text of all headers and the comparison of a filter have the
+	 * text, as they have the one of each other header.
+	 */
+	static final class Links extends TreeMap<String, Object> implements TextAndParts {
+
+		private static final long serialVersionUID = 1L;
+
+		private final String headerText;
+
+		Links(String headerText) {
+			super(String.CASE_INSENSITIVE_ORDER);
+			this.headerText = headerText;
+		}
+
+		/** @return the values of all headers {@code Link}, with {@code ", "} between them */
+		@Override
+		@JsonValue
+		public String headerText() {
+			return headerText;
+		}
+
+		/** Only the number of the relation types: a URL can hold a credential, and a log line shows a map. */
+		@Override
+		public String toString() {
+			return "Links[count=" + size() + "]";
 		}
 
 	}

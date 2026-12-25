@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -1450,17 +1451,34 @@ class NodePagingTest {
 				arguments("a list in a header", header, "[ \"hidden4711\" ]", NodeErrorCode.WRONG_TYPE));
 	}
 
-	/**
-	 * The text has 1,165,113 characters, and the euro sign has 9 encoded characters. The encoded path and query have
-	 * 10,485,761 characters, 1 more than a URL can have.
-	 */
+	/** The cursor is correct. A line break of the new token ends the header, so the message names the header. */
 	@Test
-	void sendGivesIncorrectValueAndSendsNoOtherRequestWhenTheEncodedNextUrlIs1CharacterAboveTheLimit() {
-		String next = "/items?after=hidden4711" + "\u20ac".repeat(1_165_081) + "a".repeat(9);
+	void sendGivesTheMessageOfTheHeaderWhenTheNewTokenMakesTheHeaderOfAPageWithACursorIncorrect() {
+		answerTheLoginsWith(token, "hidden4711\r\nX-Admin: 1");
+		answerInOrder(json(200, page("1, 2", "c2")), json(401, REFUSED_BODY));
+
+		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
+				execute(WITH_THE_TOKEN, aConnector().withPagination(BY_CURSOR)));
+
+		assertEquals(List.of(LOGIN, "GET /items", "GET /items?cursor=c2", LOGIN), requestsAtTheExternalSystem());
+		assertAll(() -> assertEquals(NodeErrorCode.INCORRECT_VALUE, failed.code()),
+				() -> assertEquals("The header Authorization of the node getItems_1 has a character that a header cannot"
+						+ " have, for example a line break. Remove the character in the workflow.", failed.message()));
+	}
+
+	/**
+	 * A next value has 65,536 characters or less, and each of these values has 1 more. The euro sign has 9 encoded
+	 * characters in a URL, so the text of the next URL is much shorter. A JSON body accepts each cursor, so only this limit
+	 * refuses the one here.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("nextValuesAboveTheLimit")
+	void sendGivesIncorrectValueAndSendsNoOtherRequestWhenTheNextValueIs1CharacterAboveTheLimit(String description,
+			Pagination pagination, String next) {
 		answerInOrder(page("1, 2", next), page("3", null));
 
 		NodeResult.FailedRequest failed = assertInstanceOf(NodeResult.FailedRequest.class,
-				execute(WITHOUT_VALUES, aConnector().withPagination(BY_LINK)));
+				execute(WITHOUT_VALUES, aConnector().withPagination(pagination)));
 
 		assertEquals(List.of("GET /items"), requestsAtTheExternalSystem());
 		assertAll(() -> assertEquals(NodeErrorCode.INCORRECT_VALUE, failed.code()),
@@ -1468,6 +1486,45 @@ class NodePagingTest {
 				() -> assertNull(failed.statusCode(), "the status code"),
 				() -> assertNull(failed.response(), "the response"),
 				() -> assertEquals(NOT_ACCEPTED, failed.message()));
+	}
+
+	/** Each argument: a description, the pagination, and the text of the next value. */
+	static Stream<Arguments> nextValuesAboveTheLimit() {
+		return Stream.of(
+				arguments("the encoded path and query of a next URL", BY_LINK,
+						"/items?after=hidden4711" + "\u20ac".repeat(7_279) + "aaa"),
+				arguments("the JSON text of a cursor, with its quotes", cursorIn(null, null, "variables.after"),
+						"hidden4711" + "a".repeat(65_525)));
+	}
+
+	/**
+	 * The first request has no cursor and no body, but the second one would have a body for its cursor. So the format is an
+	 * error of the node before the first request.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@CsvSource({ "application/xml, /contentType, UNKNOWN_FORMAT", "text/plain, /request/body, WRONG_TYPE" })
+	void prepareGivesTheErrorOfTheFormatWhenOnlyTheCursorOfALaterPageNeedsTheBody(String contentType, String field,
+			NodeErrorCode code) {
+		NodePreparationResult result = prepare("{url}/items",
+				"\"contentType\": \"" + contentType + "\", " + WITHOUT_VALUES,
+				aConnector().withPagination(cursorIn(null, null, "variables.after")));
+
+		assertOnlyError(NODE + field, code, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Without the token, the second request would have an incorrect media type and give no error. */
+	@Test
+	void sendPutsTheStepItemIntoTheMediaTypeWhenOnlyTheCursorOfALaterPageNeedsTheBody() {
+		answerTheLoginsWith(token);
+		answerInOrder(page("1, 2", "c2"), page("3", null));
+
+		NodeResult result = execute("\"contentType\": \"application/{token}+json\", " + WITHOUT_VALUES,
+				aConnector().withPagination(cursorIn(null, null, "variables.after")));
+
+		assertEquals(List.of(1, 2, 3), itemsOf(result));
+		assertEquals(List.of(NO_TARGET, "application/" + token + "+json"),
+				requestsForPages().stream().map(request -> valuesOf(request.header("Content-Type"))).toList());
 	}
 
 	/**

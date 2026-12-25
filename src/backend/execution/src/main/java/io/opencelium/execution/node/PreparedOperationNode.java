@@ -14,7 +14,8 @@ import io.opencelium.execution.request.RequestAddress;
  * @param alias     the alias of the node
  * @param path      the JSON Pointer of the node in the workflow
  * @param fields    the fields of the node
- * @param itemNames the name of each item that the request of the node names, in the order of the fields
+ * @param itemNames the name of each item that a request of the node names, in the order of the fields. The request for a
+ *                  later page of a list can name an item that the first request does not name.
  * @param address   the accepted address of the URL, which each request of the node must have
  * @param connector the connector of the node
  * @param limits    the limits of the run
