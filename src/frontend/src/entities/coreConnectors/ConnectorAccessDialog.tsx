@@ -6,6 +6,11 @@ import { Failure } from './Feedback'
 import { problem } from './helpers'
 import type { AccessChange, AccessEntry, AccessLevel, AccessView } from './types'
 export function ConnectorAccessDialog({ connectorKey, onClose }: { connectorKey: string; onClose: () => void }) {
+    return <ResourceAccessDialog resourceKey={connectorKey} api={connectorsApi} onClose={onClose} />
+}
+
+type AccessApi = Pick<typeof connectorsApi, 'access' | 'share'>
+export function ResourceAccessDialog({ resourceKey, api, onClose }: { resourceKey: string; api: AccessApi; onClose: () => void }) {
     const { t } = useTranslation('auth')
     const [value, setValue] = useState<AccessView>()
     const [error, setError] = useState<unknown>()
@@ -15,12 +20,12 @@ export function ConnectorAccessDialog({ connectorKey, onClose }: { connectorKey:
     const [level, setLevel] = useState<AccessLevel | 'none'>('view')
     useEffect(() => {
         let active = true
-        void connectorsApi.access(connectorKey).then(result => { if (active) setValue(result) }).catch(cause => { if (active) setError(cause) })
+        void api.access(resourceKey).then(result => { if (active) setValue(result) }).catch(cause => { if (active) setError(cause) })
         return () => { active = false }
-    }, [connectorKey])
+    }, [api, resourceKey])
     const change = async (body: AccessChange) => {
         setBusy(true); setError(undefined)
-        try { setValue(await connectorsApi.share(connectorKey, body)) } catch (cause) { setError(cause) } finally { setBusy(false) }
+        try { setValue(await api.share(resourceKey, body)) } catch (cause) { setError(cause) } finally { setBusy(false) }
     }
     const subjectError = ['unknown-user', 'ambiguous-user', 'owner-access-entry'].includes(problem(error).code) ? t(`connectors.errors.${problem(error).code}`) : undefined
     const levels = (everyone: boolean) => ['view', 'execute', 'edit', 'delete', ...(everyone ? [] : ['admin']), 'none'].map(item => ({ value: item, label: t(`connectors.levels.${item}`) }))

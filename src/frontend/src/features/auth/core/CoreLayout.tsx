@@ -15,6 +15,7 @@ export default function CoreLayout() {
         <Space style={{ padding: 24, justifyContent: 'space-between', width: '100%' }}>
             <Typography.Title level={4}>OpenCelium</Typography.Title>
             <Link data-testid="core-connectors-link" to="/connectors">{t('connectors.title')}</Link>
+            <Link data-testid="core-variables-link" to="/global-variables">{t('variables.title')}</Link>
             <Link data-testid="core-invokers-link" to="/invokers">{t('invokers.title')}</Link>
             {normalizedUser?.roles.includes('ADMIN') && <><Link data-testid="core-settings-link" to="/settings">{t('settings.title')}</Link><CommandPalette /></>}
             <Space>
