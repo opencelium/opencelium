@@ -74,6 +74,7 @@ A script can also be the full URL or a condition:
 | `code` | Necessary. The body of 1 JavaScript function. `return` gives the result. |
 | `inputs` | Optional. An object with 1 field for each input. The code reads an input as a variable with this name. |
 
+- The code uses the strict mode of JavaScript. Thus each variable must have a declaration, and some old forms are syntax errors, for example `with`. The reason: core can then examine the code without a run.
 - A script node has no field in `order`, and it can have a `name`.
 - A `$oc_script` object has only the key `$oc_script`. It is 1 of these values:
   - 1 path parameter, query parameter or header
@@ -90,7 +91,7 @@ A script can also be the full URL or a condition:
 
 **The inputs.**
 
-- An input name is an ID of the invoker-format spec, but without `-`. It is not a reserved word of JavaScript, for example `class`.
+- An input name is an ID of the invoker-format spec, but without `-`. It is not a reserved word of the strict mode of JavaScript, for example `class` or `let`, and it is not `eval` or `arguments`.
 - The value of an input is a JSON value. A text in it can hold references. A `$oc_expr` object in it is an expression.
 - A script gets no secret. Thus a reference to a secret global variable in an input is error 3 of the global-variables spec, also in a header.
 - In an input, a placeholder is only text. An expression gives the value of a public item, for example `{ "$oc_expr": "{url}" }`.
@@ -123,15 +124,18 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 | Inputs of 1 script | 50 |
 | Time of the check of 1 script | 1 second |
 | Memory of the check of 1 script | 32 MB |
+| Wait of 1 request for a free place, for all its scripts together | 5 seconds |
 
 - For each script, core gives the first error of its code.
 - Core examines the code only in a new or changed node (workflows spec). Thus a new script engine does not stop the save of a stored script.
 - After the first check above the time or the memory limit, core examines the code of no more scripts.
-- Error 2 also has the fields `line` and `column` in the code, from 1.
+- Core examines only a few scripts at the same time. A request that waits longer than the limit gets the status code 503, and core keeps nothing. The reason: saves that wait must not hold each thread of core.
+- Error 2 also has the field `line`, the number of the line in the code, from 1. An error in a regular expression can have no `line`, because the script engine gives none.
 - Core uses the script engine that also runs the script. Thus each installation has 1 JavaScript for the check and for the run.
 - The `message` of error 2 gives the cause as the script engine gives it. It can hold a word of the code, because only the sender reads it.
+- This `message` has 200 characters or less (assumption). When core cannot read the cause, the `message` is fixed, and the error has no `line`.
 - Core examines the code together with its input names. Thus `const tickets` with an input `tickets` is a syntax error.
-- The check does not run the code. An unknown variable or a missing `return` gives no error at a save.
+- The check does not run the code. An unknown variable, a variable without a declaration or a missing `return` gives no error at a save.
 
 **The warnings.** Core keeps the workflow with a warning in these cases:
 
@@ -155,11 +159,12 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
   2. An unknown field gives an error.
   3. A cloud mode without a script service gives an error.
 - **WSC-02** Given a syntax error in `code`, when the owner saves the workflow, then core must refuse it.
-  1. The error gives the `line` and the `column`.
+  1. The error gives the `line`.
   2. The check endpoint gives the same error.
   3. Code that closes its function gives an error, and no script engine runs it.
 - **WSC-03** Given a script above a limit, when the owner saves the workflow, then core must refuse it.
   1. Core does not examine the code of a node without a change.
+  2. A request with a wait above its limit gets 503.
 - **WSC-04** Given a `$oc_script` object in the header `Authorization`, when the owner saves, then core must refuse the workflow.
   1. The full `header` as a script gives an error.
   2. A script in an input gives an error.
@@ -193,7 +198,7 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 - The code editor of the frontend.
 
 ## Decisions that apply
-Decisions 3, 13, 19, 23, 55, 61, 62, 64, 65, 68, 69, 70, 72, 73, 74, 76 and 80.
+Decisions 3, 13, 19, 23, 55, 61, 62, 64, 65, 68, 69, 70, 72, 73, 74, 76, 80 and 81.
 
 A new record is necessary for the script engine: QuickJS by default, and a script service in the cloud mode (decision 80). These features must follow it: this spec, the run of a script, the script service and the change of old scripts. Rejected: GraalJS with an isolate, because it has native code for each platform, and Nashorn, because it cannot stop a script without an end. It closes the open decision "The scripts" of the engine document.
 

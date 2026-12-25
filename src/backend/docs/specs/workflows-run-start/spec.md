@@ -65,6 +65,7 @@ The names are assumptions (assumption). `state` is `waiting` or `failed`. The sp
 | `transport-not-available` | The settings hold a broker connection, and core cannot give the job message to the broker. Core does not use its own engine then. |
 | `job-message-refused` | The engine cannot open the job message, its signature is incorrect, or its format number is unknown. |
 | `data-not-readable` | Core cannot read or decrypt a part of the data. |
+| `script-not-supported` | The workflow has a script, and the engine cannot run it (workflows-scripts spec). |
 
 Core does not start a failed run again.
 
