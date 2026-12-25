@@ -66,4 +66,17 @@ public interface SettingReader {
 	 */
 	Optional<String> text(String key);
 
+	/**
+	 * The value of a setting with a host name or an IP address, read from the database at each call as {@link #integer}
+	 * does.
+	 *
+	 * @param key the setting key of a setting of the type {@link SettingType#HOST}
+	 * @return the value of the database, or the default when the database has none; nothing when the setting has no
+	 *         default either
+	 * @throws IllegalArgumentException when no setting has the setting key, or the setting has another type
+	 * @throws IllegalStateException    when the value of the database is not a text; the message names the setting key and
+	 *                                  not the value
+	 */
+	Optional<String> host(String key);
+
 }

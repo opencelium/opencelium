@@ -228,8 +228,8 @@ class JobMessageLimitIntegrationTest {
 	}
 
 	/**
-	 * The engine cannot send a request with the method {@code TRACE}, and it reports this a moment after the start. Core
-	 * can give back the space a moment after the read shows the failed run, so the last start can need more than 1 try.
+	 * The engine cannot send a request with the method {@code TRACE}, and it reports this a moment after the start. The
+	 * space is free before a read shows the failed run.
 	 */
 	@Test
 	void startGivesAWaitingRunWhenTheEngineFoundAMistakeInTheEarlierWorkflows() {
@@ -250,7 +250,7 @@ class JobMessageLimitIntegrationTest {
 					.containsEntry("state", "failed"));
 		}
 
-		await().atMost(LONGEST_EXAMINATION).untilAsserted(() -> RunAssertions.assertWaiting(start(large)));
+		RunAssertions.assertWaiting(start(large));
 	}
 
 	/** The first start makes the collection of the run records, which must exist for the refusal. */

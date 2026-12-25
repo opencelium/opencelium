@@ -25,10 +25,15 @@ class EngineConfig {
 		return new JobMessageOpen(keys);
 	}
 
-	/** Each run has a virtual thread of its own, so the start of a workflow does not wait for the examination of it. */
+	/**
+	 * Each run has a virtual thread of its own, so the start of a workflow does not wait for the examination of it. The
+	 * reports go to the run records through {@link WaitingRunReports}, so that a run gives back its space at its end.
+	 */
 	@Bean
-	RunIntake runIntake(JobMessageOpen jobMessages, RunReports reports, Clock clock, RunPreparation preparation) {
-		return new RunIntake(jobMessages, reports, clock, preparation, Thread.ofVirtual().name("run-", 0).factory());
+	RunIntake runIntake(JobMessageOpen jobMessages, RunReports runRecords, WaitingRuns waitingRuns, Clock clock,
+			RunPreparation preparation) {
+		return new RunIntake(jobMessages, new WaitingRunReports(waitingRuns, runRecords), clock, preparation,
+				Thread.ofVirtual().name("run-", 0).factory());
 	}
 
 	@Bean

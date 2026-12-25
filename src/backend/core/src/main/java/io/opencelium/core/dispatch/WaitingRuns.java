@@ -2,6 +2,8 @@ package io.opencelium.core.dispatch;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
@@ -13,6 +15,9 @@ import org.springframework.stereotype.Component;
 final class WaitingRuns {
 
 	private final Clock clock;
+
+	/** By the run ID. Each access holds the lock of this object, because the sum and the new run must be 1 step. */
+	private final Map<String, WaitingRun> runs = new HashMap<>();
 
 	WaitingRuns(Clock clock) {
 		this.clock = clock;
@@ -29,8 +34,15 @@ final class WaitingRuns {
 	 * @return {@code true} when the job message counts now; {@code false} when all job messages together would be above
 	 *         the limit, and nothing changed
 	 */
-	boolean add(String run, long bytes, Instant startBefore, long maxBytes) {
-		throw new UnsupportedOperationException();
+	synchronized boolean add(String run, long bytes, Instant startBefore, long maxBytes) {
+		Instant now = clock.instant();
+		runs.values().removeIf(other -> !now.isBefore(other.startBefore()));
+		long waiting = runs.values().stream().mapToLong(WaitingRun::bytes).sum();
+		if (waiting + bytes > maxBytes) {
+			return false;
+		}
+		runs.put(run, new WaitingRun(bytes, startBefore));
+		return true;
 	}
 
 	/**
@@ -39,8 +51,16 @@ final class WaitingRuns {
 	 *
 	 * @param run the run ID
 	 */
-	void remove(String run) {
-		throw new UnsupportedOperationException();
+	synchronized void remove(String run) {
+		runs.remove(run);
+	}
+
+	/**
+	 * @param bytes       the size of the job message
+	 * @param startBefore the latest start time
+	 */
+	private record WaitingRun(long bytes, Instant startBefore) {
+
 	}
 
 }

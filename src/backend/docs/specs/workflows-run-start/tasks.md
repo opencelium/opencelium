@@ -31,11 +31,4 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-03 (a global variable), WRS-08 (a secret global variable, the global proxy). **Status:** done
 
 ## Task 7: feat(core): limit the job messages of the waiting runs
-- **Criteria:** WRS-07 (the settings, the transport)
-- **Read:** plan: Interfaces and contracts (the transport SPI, the settings), Risks, decision 3; architecture: 5.3, 6.4, decisions 4, 13, 20, 24, 73
-- **Function:** A start above a size limit fails with the setting key and the limit. A broker connection in the settings gives `transport-not-available`, and core does not use its own engine.
-- **Tests:** WaitingRunsTest (unit, `core.dispatch`); JobMessageLimitIntegrationTest, RunTransportIntegrationTest, RunLimitSettingsIntegrationTest (full application, `core.dispatch`)
-- **Hand test:** 1. Set `runs.max-job-message-size-mb` to 1 and start a workflow with 2 MB of random text; expect `job-message-too-large`. 2. Set it to 15 and `runs.max-waiting-size-mb` to 10. 3. Start a workflow with 4 MB of random text 5 times; expect `too-many-waiting` for the last run. 4. Set `broker.host`; expect `transport-not-available`. 5. Remove it and restart core; expect `waiting`.
-- **Size:** approximately 250 lines
-- **Depends on:** task 4
-- **Status:** in work
+- **Criteria:** WRS-07 (the settings, the transport). **Status:** done

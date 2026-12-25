@@ -46,8 +46,8 @@ import io.opencelium.core.tenant.CurrentTenant;
  * reference in the secret field of each item, and a read shows {@value #MASK} there.
  * <p>
  * A feature outside the package reads a list setting, an integer setting, a setting that is {@code true} or
- * {@code false}, or a text setting through {@link SettingReader}, which this class implements and which has no method
- * that changes a setting. A tenant setting gives the value of the current tenant there too.
+ * {@code false}, a text setting or a host setting through {@link SettingReader}, which this class implements and which
+ * has no method that changes a setting. A tenant setting gives the value of the current tenant there too.
  */
 final class SettingsService implements SettingReader {
 
@@ -191,6 +191,12 @@ final class SettingsService implements SettingReader {
 	@Override
 	public Optional<String> text(String key) {
 		return valueFor(key, SettingType.TEXT, String.class);
+	}
+
+	/** The host of a setting for a feature: the database value, or the default when the database has none. */
+	@Override
+	public Optional<String> host(String key) {
+		return valueFor(key, SettingType.HOST, String.class);
 	}
 
 	/**
