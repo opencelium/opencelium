@@ -233,9 +233,9 @@ The flow makes no graph. A save refuses a reference to a node that is not earlie
 **The stop procedure.** 1 procedure applies to each reason: a failed node, an internal error, a stop by an OpenCelium user, and a limit of the run.
 
 1. No new node and no new round starts.
-2. The engine does not send a request that waits for a free place.
+2. The engine sends no new request. A request that waits for a free place does not go out. The same applies to the next page of a list and to the request after an authentication step.
 3. An open request can end. If the engine stops a `POST` request, nobody knows if the other system received it.
-4. The run gets the state `failed` or `stopped`.
+4. The run gets the state `failed` or `stopped`. When the procedure prevents nothing, the run keeps the state of its usual end.
 
 A stop of the application is not the end of a run ([section 14](#14-the-working-files-a-restart-and-a-crash)).
 
@@ -751,7 +751,7 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **Dates in an expression and in a script,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
 - **A whole number with more than 15 digits in a script.**
-- **A workflow that moved to a new owner:** must the new owner confirm it before its first run?
+- **A workflow that moved to a new owner:** the new owner must confirm it before its first run after the move. The form of the confirmation is open.
 - **The signal of the live view** with more than 1 core instance.
 - **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). The 2 keys use X25519 and Ed25519 (decision 79). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
 - **The events of a worker.** No decision gives their encryption on the broker, or the proof that an event comes from the worker of its run. A candidate is the key of the run: the engine encrypts each block with it, and core opens the block with its copy of that key. The report of a refused job message has no key of the run, so this candidate does not protect it.
@@ -760,4 +760,4 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The memory limit of the sum.** No decision gives the limit of the sum of the bodies, the path evaluations, the calculations and the scripts in QuickJS.
 - **The evaluation of a simple path in a large body.** The engine reads the full body into memory as a JSON value to evaluate a path. A body of 20 MB then takes up to 249 MB for a short time. A candidate for a simple path, with only names, numbers and `[*]`, reads the text 1 time and copies only the necessary values. A path with a filter or with `..` stays with the JSONPath library. The 2 ways must give the same answer for each body and each path. A load test of a run must show if the candidate is necessary.
 - **The configuration of a worker.** A worker reads the broker address from the environment or from the yml file. No decision says where it reads its data directory, its worker key file and its limit of runs.
-- **The run log:** the access level that permits the stop of a run, and the run log of a deleted workflow.
+- **The run log:** the run log of a deleted workflow.
