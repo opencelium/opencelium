@@ -34,6 +34,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.operationOf;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,8 +43,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * No log line, no result and no exception of a node shows a value: not the value of a public item, of a protected item or
- * of a step item, not a fixed text of the node, not a value of the run, and not a part of a response. This is true for a
- * success and for each kind of failure.
+ * of a step item, not a fixed text of the node, not a value of the run, not a secret global variable, and not a part of a
+ * response. This is true for a success and for each kind of failure.
  * <p>
  * Each logger writes each level here. Apache HttpClient writes each header and each byte of a request to its loggers
  * below {@code org.apache.hc.client5.http} at the levels below INFO. The configuration of both applications keeps those
@@ -64,10 +65,19 @@ class NodeLogTest {
 		assertNoValueInTheLogOf(FilledNodeRuns.class, backend);
 	}
 
-	/** The first check shows that the backend gets the lines of a library with the value. */
+	@Test
+	void theLogHasNoPartOfASecretGlobalVariableWhenItsNodeHasEachKindOfResult(@TempDir Path backend) throws Exception {
+		assertNoValueInTheLogOf(SecretVariableRuns.class, backend);
+	}
+
+	/**
+	 * The first check shows that the backend gets the lines of a library with the value. The end of the value has 12 random
+	 * characters, so a line with it shows a part of the value.
+	 */
 	private static void assertNoValueInTheLogOf(Class<? extends Function<String, List<String>>> run, Path backend)
 			throws Exception {
 		String secret = "Credential-" + UUID.randomUUID();
+		String end = secret.substring(secret.length() - 12);
 		String encoded = Base64.getEncoder().encodeToString((secret + ":7").getBytes(StandardCharsets.UTF_8));
 
 		List<String> lines = RecordedLog.linesOf(run, secret, backend);
@@ -77,6 +87,7 @@ class NodeLogTest {
 				() -> assertTrue(lines.stream().anyMatch(line -> isOffInBothApplications(line) && line.contains(secret)),
 						"a line of the HTTP client with the value"),
 				() -> assertFalse(examined.contains(secret), "the value in a log line"),
+				() -> assertFalse(examined.contains(end), "the end of the value in a log line"),
 				() -> assertFalse(examined.contains(encoded), "the Base64 form of the value in a log line"));
 	}
 
@@ -100,6 +111,16 @@ class NodeLogTest {
 		@Override
 		public List<String> apply(String secret) {
 			return ExternalSystem.linesOf(secret, SecretNodes::executeWithValuesOfTheRun);
+		}
+
+	}
+
+	/** Executes a node with a secret global variable and with each kind of result. The test makes it by its name too. */
+	public static final class SecretVariableRuns implements Function<String, List<String>> {
+
+		@Override
+		public List<String> apply(String secret) {
+			return ExternalSystem.linesOf(secret, SecretNodes::executeWithASecretGlobalVariable);
 		}
 
 	}
@@ -163,6 +184,9 @@ class NodeLogTest {
 		private static final String EACH_ITEM = """
 				"request": { "query": { "key": "{password}" },
 				             "header": { "Authorization": "{bearer}", "X-Key": "{credentials} {encodedTeam}" } }""";
+
+		/** An address where no server listens. */
+		private static final String CLOSED = "http://127.0.0.1:1";
 
 		void execute() {
 			NodeConnectorFixture withACondition = aConnector().withResponses(response("200", exists("body.$.key")));
@@ -230,7 +254,56 @@ class NodeLogTest {
 			assertASecretMarkShowsNoValue();
 		}
 
-		/** A value with the secret mark is an error of the engine, and its exception can come into a log. */
+		/** The success has the secret in each form that a header permits, also in its Base64 form. */
+		void executeWithASecretGlobalVariable() {
+			String bearer = "\"header\": { \"Authorization\": \"Bearer {#global.token}\" }";
+
+			assertCodes("a success", List.of(), secretResult(system + "/private", secret, """
+					"header": { "X-Key": "{#global.token}", "Authorization": "Bearer {#global.token}",
+					            "X-Text": { "$oc_expr": "concat('Bearer ', {#global.token})" },
+					            "X-Basic": { "$oc_expr": "base64(concat({#global.token}, ':7'))" } }"""));
+			assertCodes("the status code 404", List.of(NodeErrorCode.STATUS_CODE),
+					secretResult(system + "/missing", secret, bearer));
+			assertCodes("no server at the port", List.of(NodeErrorCode.NO_CONNECTION),
+					secretResult(CLOSED + "/private", secret, bearer));
+			assertCodes("a new address", List.of(NodeErrorCode.NEW_ADDRESS),
+					secretResult("https://localhost/private", secret, bearer));
+			assertCodes("a new address from the run", List.of(NodeErrorCode.NEW_ADDRESS),
+					secretResult("https://{#getTicket_1.rs.body.$.value}/private", secret, bearer));
+			assertCodes("the secret in another place", List.of(NodeErrorCode.SECRET_PLACE),
+					secretResult(system + "/private", secret, "\"body\": { \"key\": \"{#global.token}\" }"));
+			assertCodes("a secret with a line break", List.of(NodeErrorCode.INCORRECT_VALUE),
+					secretResult(system + "/private", secret + "\r\n", bearer));
+			assertCodes("a function that does not copy the secret", List.of(NodeErrorCode.SECRET_NOT_PERMITTED),
+					secretResult(system + "/private", secret, """
+							"header": { "X-Key": { "$oc_expr": "lower({#global.token})" } }"""));
+			assertCodes("the secret as the media type", List.of(NodeErrorCode.UNKNOWN_FORMAT),
+					secretResult(system + "/private", "application/xml; key=" + secret, """
+							"header": { "Content-Type": "{#global.token}" }, "body": 7"""));
+		}
+
+		/**
+		 * Prepares, fills and sends a {@code request} node in a run whose secret global variable {@code token} has the
+		 * addresses of the external system and of the closed port.
+		 *
+		 * @param token  the value of the global variable
+		 * @param fields the parts of the field {@code request}, as JSON
+		 */
+		private NodeResult secretResult(String url, String token, String fields) {
+			NodeInput node = withSecretVariable(node("sendMessage_1", """
+					{ "type": "request", "method": "POST", "url": "%s", "request": { %s } }""".formatted(url, fields)),
+					"token", system, CLOSED);
+			return switch (action.prepare(node)) {
+				case PreparedNode prepared ->
+					result(prepared, valuesOfTheRun().withSecret("{#global.token}", token));
+				case IncorrectNode incorrect -> incorrect;
+			};
+		}
+
+		/**
+		 * The preparation knows no secret global variable here. So a value with the secret mark is an error of the engine,
+		 * and its exception can come into a log.
+		 */
 		private void assertASecretMarkShowsNoValue() {
 			PreparedNode prepared = preparedOperation(action,
 					node("getPrivate_1", withHeader("Bearer {#global.token}"), aConnector().build()));
@@ -254,9 +327,12 @@ class NodeLogTest {
 
 		/** Prepares, fills and sends the node. The assertion fails when the text of a node shows a value. */
 		private NodeResult result(NodeInput node) {
-			PreparedNode prepared = preparedOperation(action, node);
+			return result(preparedOperation(action, node), valuesOfTheRun());
+		}
+
+		private NodeResult result(PreparedNode prepared, FakeRunValues values) {
 			assertFalse(prepared.toString().contains(secret), "the value in the text of the prepared node");
-			return switch (action.fill(prepared, List.of(37), valuesOfTheRun())) {
+			return switch (action.fill(prepared, List.of(37), values)) {
 				case FilledNode filled -> {
 					assertFalse(filled.toString().contains(secret), "the value in the text of the filled node");
 					yield action.send(filled, aRun(), FakeNodeSecrets.withProtectedValue("password", secret));
@@ -293,7 +369,7 @@ class NodeLogTest {
 			};
 		}
 
-		/** Asserts the codes of the result, and that the text of the result, which has its messages, shows no value. */
+		/** Asserts the codes of the result, and that the text of the result and each of its messages show no value. */
 		private void assertCodes(String description, List<NodeErrorCode> codes, NodeResult result) {
 			assertEquals(codes, switch (result) {
 				case NodeResult.Done _ -> List.of();
@@ -301,6 +377,8 @@ class NodeLogTest {
 				case IncorrectNode incorrect -> incorrect.errors().stream().map(NodeError::code).toList();
 			}, description);
 			assertFalse(result.toString().contains(secret), "the value in the result for " + description);
+			assertFalse(result instanceof NodeResult.FailedRequest failed && failed.message().contains(secret),
+					"the value in the message for " + description);
 		}
 
 		private NodeConnectorFixture aConnector() {

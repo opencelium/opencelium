@@ -34,9 +34,24 @@ final class NodeUrl {
 		return values.map(found -> fields.withUrl(url.get().withValues(found))).orElse(fields);
 	}
 
-	/** @return the URL of a {@code request} node; its request goes out only when the URL has no error */
+	/**
+	 * Examines the URL of a {@code request} node. With a secret global variable in a header, the URL must have an address
+	 * that this global variable accepts.
+	 *
+	 * @return the URL; its request goes out only when the URL has no error
+	 */
 	static Optional<RequestNodeUrl> ofRequestNode(NodeFields fields, NodeErrors errors) {
-		return textOf(fields, errors).flatMap(url -> withoutAPlaceholder(url, fields, errors));
+		Optional<RequestNodeUrl> url = textOf(fields, errors)
+			.flatMap(text -> withoutAPlaceholder(text, fields, errors));
+		if (url.filter(found -> isNewForASecret(found.address(), fields)).isPresent()) {
+			errors.urlWithANewAddressForASecret();
+			return Optional.empty();
+		}
+		return url;
+	}
+
+	private static boolean isNewForASecret(RequestAddress address, NodeFields fields) {
+		return fields.secretVariables().values().stream().anyMatch(accepted -> !accepted.contains(address.text()));
 	}
 
 	/**

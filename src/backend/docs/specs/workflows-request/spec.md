@@ -68,7 +68,7 @@ Each other format is an error. The body uses UTF-8 (assumption).
 - The engine keeps the value of a step item with a `lifetime` only for the run. 2 nodes at the same time send the authentication step 1 time. All kept values of 1 connector in a run have 10,485,760 characters or less together (assumption). The engine uses a value above this limit, but it does not keep it.
 - The engine follows no redirect.
 - The methods `CONNECT` and `TRACE` are errors (assumption). `CONNECT` opens a tunnel, and an answer to `TRACE` can repeat the credentials of the proxy.
-- A header that the HTTP client writes itself, for example `Host`, has no effect.
+- A header that the HTTP client writes itself, for example `Host`, has no effect. A secret global variable there gives no error, also in an `operation` node, because the engine does not get its value (assumption).
 - The setting `runs.max-response-size-mb` (execution-data spec) limits the response body, for all pages together. A larger body gives `too-large`, but `status-code` comes first, as in a connector test: it tells more about the cause. An authentication step has the limit of a connector test (assumption).
 
 **The paging.** The invokers-pagination spec gives the paging kinds, the last page and the 1 response. An empty body gives the last page. The node gives the start value, or else the invoker (assumption). The installation setting `runs.max-pages` limits the pages of 1 node: `10000` by default, 1 to 100000.

@@ -1,7 +1,7 @@
 package io.opencelium.execution.node;
 
-import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,9 +21,10 @@ import io.opencelium.execution.request.NodeUrlText;
 /**
  * The fields of 1 {@code request} node or {@code operation} node. After the preparation, a field has the JSON value of
  * the workflow, with an {@link OpenValue} in place of each value that only a run can give. After a fill, it has the
- * value of the run there, as a part of its own. The class refuses a node with a part that the engine cannot read, so
- * that no incorrect request goes out. It does not examine if a value is correct. A refusal names only the field of the
- * part and the alias, because a value of the node can be a credential.
+ * value of the run there, as a part of its own. Only a header with a secret global variable is still open then. The class
+ * refuses a node with a part that the engine cannot read, so that no incorrect request goes out. It does not examine if a
+ * value is correct. A refusal names only the field of the part and the alias, because a value of the node can be a
+ * credential.
  * <p>
  * The fields are a copy, because each execution of the node reads them. The object does not change: a method gives other
  * fields as a new object.
@@ -99,8 +100,8 @@ final class NodeFields {
 	NodeFields(NodeInput input) {
 		alias = input.alias();
 		Map<String, ?> node = input.node();
-		OpenValueReader reader = new OpenValueReader(input.secretVariables().keySet());
 		operation = isAnOperation(node.get(TYPE));
+		OpenValueReader reader = new OpenValueReader(input.secretVariables(), !operation);
 		Set<String> items = operation ? itemsOf(input.connector()) : Set.of();
 		placeholders = new Placeholders(items);
 		pagination = operation ? paginationOf(input.connector().operation()) : null;
@@ -229,7 +230,8 @@ final class NodeFields {
 
 	/**
 	 * @param texts gives the values of the run, in which the examination found no error
-	 * @return the fields with these values, except the URL, which {@link NodeUrl#filled} fills
+	 * @return the fields with these values, except the URL, which {@link NodeUrl#filled} fills. A header with a secret
+	 *         global variable stays open.
 	 */
 	NodeFields filledWith(NodeTexts texts) {
 		UnaryOperator<Object> filled = texts::givenAtEachDepth;
@@ -240,7 +242,8 @@ final class NodeFields {
 
 	/**
 	 * @param texts gives the text of each header
-	 * @return the field {@code request} of these filled fields, with each part that the workflow has
+	 * @return the field {@code request} of these filled fields, with each part that the workflow has. When a header names a
+	 *         secret global variable, the header part is only a mark.
 	 */
 	FilledRequest filledRequest(NodeTexts texts) {
 		Map<String, Object> parts = new LinkedHashMap<>();
@@ -251,7 +254,8 @@ final class NodeFields {
 			parts.put(QUERY, jsonOf(query));
 		}
 		if (partsOfTheWorkflow.contains(HEADER)) {
-			parts.put(HEADER, headers.withPlaceholders(texts));
+			parts.put(HEADER, secretVariables().isEmpty() ? headers.withPlaceholders(texts)
+					: new FilledRequest.SecretPart());
 		}
 		if (partsOfTheWorkflow.contains(BODY)) {
 			parts.put(BODY, jsonOf(body));
@@ -301,13 +305,21 @@ final class NodeFields {
 
 	/** @return each reference in the fields, in their order. A header without an effect has none. */
 	List<WorkflowReference> references() {
-		List<WorkflowReference> references = new ArrayList<>();
-		for (Object value : JsonLeaves.of(valuesOfTheFields())) {
-			if (value instanceof OpenValue open) {
-				references.addAll(open.references());
+		return OpenValue.allIn(valuesOfTheFields()).stream().flatMap(open -> open.references().stream()).toList();
+	}
+
+	/**
+	 * @return the accepted addresses of each secret global variable that a header of a {@code request} node names, by its
+	 *         name; empty when no header names one
+	 */
+	Map<String, Set<String>> secretVariables() {
+		Map<String, Set<String>> variables = new HashMap<>();
+		for (OpenValue open : OpenValue.allIn(List.copyOf(headers.values()))) {
+			if (open.secretUse() instanceof SecretUse.InAHeader(Map<String, Set<String>> addresses)) {
+				variables.putAll(addresses);
 			}
 		}
-		return List.copyOf(references);
+		return variables;
 	}
 
 	private List<Object> valuesOfTheFields() {

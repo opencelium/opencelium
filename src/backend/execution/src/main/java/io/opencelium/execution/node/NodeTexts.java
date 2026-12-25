@@ -12,8 +12,9 @@ import io.opencelium.execution.request.RequestLimits;
 /**
  * Gives the values and the texts of the fields of 1 node to the writers of its request. In the preparation of a node, a
  * field with a value of the run or with a placeholder has no text yet, so a writer leaves it out. The fill gives the
- * values of the run, and the send gives each placeholder the value of its item. Thus a filled value takes the same way
- * through the writers and their checks as a value of the workflow.
+ * values of the run, and the send gives each placeholder the value of its item. A header with a secret global variable
+ * also gets its value only at the send. Thus a filled value takes the same way through the writers and their checks as a
+ * value of the workflow.
  */
 final class NodeTexts {
 
@@ -21,7 +22,7 @@ final class NodeTexts {
 
 	private final NodeErrors errors;
 
-	/** Gives the values of the run; {@code null} outside a fill. */
+	/** Gives the values of the run; {@code null} in a preparation and at the send of an {@code operation} node. */
 	private final RunFill run;
 
 	/** Gives the value of an item by its name; {@code null} before the send of a node. */
@@ -39,7 +40,11 @@ final class NodeTexts {
 		return new NodeTexts(placeholders, null, null, errors);
 	}
 
-	/** @param run gives the values of this execution. The placeholders have no value yet. */
+	/**
+	 * The texts in a fill, and at the send of a {@code request} node, which has no placeholder.
+	 *
+	 * @param run gives the values of this execution. The placeholders have no value yet.
+	 */
 	static NodeTexts ofAFill(Placeholders placeholders, RunFill run, NodeErrors errors) {
 		return new NodeTexts(placeholders, run, null, errors);
 	}
@@ -61,14 +66,15 @@ final class NodeTexts {
 	 * Gives a value of the run to a field that is no part of a JSON body.
 	 *
 	 * @param value the value of a field, or an element of its list
-	 * @param field the field, which gets the error when the run has no value for it
-	 * @return the value of the run in place of an {@link OpenValue}. The {@link OpenValue} itself stays with an error and
-	 *         outside a fill, and each other value stays as it is.
+	 * @param field the field, which gets the error when the run has no value for it, and when it names a secret global
+	 *              variable at a place that does not permit one
+	 * @return the value of the run in place of an {@link OpenValue}. The {@link OpenValue} itself stays with an error, in a
+	 *         preparation, and in a fill for a header with a secret. Each other value stays as it is.
 	 */
 	Object given(Object value, NodeField field) {
 		// The request has a size limit for all its parts except a body that is no form.
 		long maxCharacters = field.equals(NodeField.BODY) ? Long.MAX_VALUE : RequestLimits.MAX_CHARACTERS;
-		return value instanceof OpenValue open && run != null ? given(open, maxCharacters, false, () -> field) : value;
+		return value instanceof OpenValue open ? given(open, maxCharacters, false, () -> field) : value;
 	}
 
 	/**
@@ -79,7 +85,7 @@ final class NodeTexts {
 	 *         {@code null} of a reference that does not permit it is {@link RunValue#NULL_OF_A_REFERENCE}.
 	 */
 	Object givenInTheBody(Object value) {
-		if (!(value instanceof OpenValue open) || run == null) {
+		if (!(value instanceof OpenValue open)) {
 			return value;
 		}
 		Object given = given(open, Long.MAX_VALUE, true, () -> NodeField.bodyField(open.place().names()));
@@ -92,12 +98,22 @@ final class NodeTexts {
 	 *         the node, the other values stay open.
 	 */
 	Object givenAtEachDepth(Object value) {
-		return run == null ? value
+		// At the send of an operation node, no value is open.
+		return valueOf != null ? value
 				: JsonCopy.of(value, part -> errors.areComplete() ? part : givenInTheBody(part));
 	}
 
 	/** @param field gives the field, whose name can be long, only for an error */
 	private Object given(OpenValue open, long maxCharacters, boolean acceptsNull, Supplier<NodeField> field) {
+		if (open.secretUse() instanceof SecretUse.AtAnotherPlace(Integer position)) {
+			errors.secretAtAnotherPlace(
+					open instanceof OpenValue.OfExpression ? textOfTheExpression(open) : field.get(), position);
+			return open;
+		}
+		if (run == null || open.secretUse() instanceof SecretUse.InAHeader header
+				&& !run.canGive(header.addresses().keySet())) {
+			return open;
+		}
 		switch (run.outcomeOf(open, maxCharacters)) {
 			case RunFill.Outcome.Given(Object value) when value != null || acceptsNull || open.canBeNull() -> {
 				return value;
@@ -106,11 +122,16 @@ final class NodeTexts {
 				errors.nullOfAReference(field.get(), canPermitNull(open, acceptsNull, field.get()));
 			case RunFill.Outcome.TooManyCharacters _ -> errors.tooManyCharactersOfTheRun(field.get());
 			case RunFill.Outcome.Failed failure when open instanceof OpenValue.OfExpression ->
-				errors.incorrectExpression(open.place().field().expressionAt(open.place().names()), failure);
+				errors.incorrectExpression(textOfTheExpression(open), failure);
 			case RunFill.Outcome.Failed failure ->
 				errors.noValueOfTheRun(field.get(), failure, canPermitNull(open, acceptsNull, field.get()));
 		}
 		return open;
+	}
+
+	/** @return the field of the text of an expression, because the position of an error counts in this text */
+	private static NodeField textOfTheExpression(OpenValue expression) {
+		return expression.place().field().expressionAt(expression.place().names());
 	}
 
 	/** @return {@code true} when a reference that permits a missing value would give the field a correct value */
@@ -118,9 +139,10 @@ final class NodeTexts {
 		return acceptsNull || field.acceptsNull() || open instanceof OpenValue.OfText;
 	}
 
-	/** @return {@code true} when the run could not give this value of {@link #given(Object, NodeField)}, and not only yet */
+	/** @return {@code true} when this value of {@link #given(Object, NodeField)} has an error, and is not only open yet */
 	boolean haveNoValueFor(Object given) {
-		return run != null && given instanceof OpenValue;
+		return given instanceof OpenValue open
+				&& (run != null || open.secretUse() instanceof SecretUse.AtAnotherPlace);
 	}
 
 	/**
@@ -145,9 +167,9 @@ final class NodeTexts {
 				? text.textsOfTheRun().stream().mapToLong(String::length).sum() : 0;
 	}
 
-	/** @return {@code true} when only a fill can give the values of these fields, so that the node has no request yet */
+	/** @return {@code true} when only a fill or a send can give a value of these fields, so the node has no request yet */
 	boolean areOpenIn(NodeFields fields) {
-		return run == null && fields.areOpen();
+		return run == null ? fields.areOpen() : !run.canGive(fields.secretVariables().keySet());
 	}
 
 	/**

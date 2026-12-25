@@ -113,6 +113,19 @@ final class NodeErrors {
 	}
 
 	/**
+	 * A value names a secret global variable, and it is not in a header of a {@code request} node.
+	 *
+	 * @param field    the field of the value, or the text of its expression
+	 * @param position the index of the reference in the text of the expression; {@code null} outside an expression
+	 */
+	void secretAtAnotherPlace(NodeField field, Integer position) {
+		add(field, NodeErrorCode.SECRET_PLACE, null, position,
+				message(field,
+						"has a reference to a secret global variable. Only a header of a request node can have one.",
+						"Use another reference in the workflow, or move this one to such a header."));
+	}
+
+	/**
 	 * The field does not accept {@code null} from a reference without a question mark.
 	 *
 	 * @param canPermitNull {@code true} when the field also accepts a reference that permits a missing value
@@ -164,6 +177,13 @@ final class NodeErrors {
 	void urlWithANewAddress() {
 		add(NodeField.URL, NodeErrorCode.NEW_ADDRESS, "has an address that its connector does not accept.",
 				"Use an address of the connector in the workflow.");
+	}
+
+	/** The URL of a {@code request} node, which has no connector. Its headers name 1 or more secret global variables. */
+	void urlWithANewAddressForASecret() {
+		add(NodeField.URL, NodeErrorCode.NEW_ADDRESS,
+				"has an address that a secret global variable in a header does not accept.",
+				"Use an address of this global variable in the workflow, or add the address to the global variable.");
 	}
 
 	void urlWithACredential() {

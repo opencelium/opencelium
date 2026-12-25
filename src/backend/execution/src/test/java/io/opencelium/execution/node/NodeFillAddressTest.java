@@ -31,7 +31,7 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * A value of the run can change the scheme, the host and the port of a URL. An {@code operation} node sends the values of
  * its connector, so its filled URL must have an address that the connector accepts. The fill examines the address, so the
  * send, which gets the protected values, does not start for another address. A {@code request} node has no connector, so
- * it accepts each address.
+ * it accepts each address when it has no secret global variable.
  * <p>
  * The connector of {@link NodeConnectorFixture} accepts only {@value #TICKETS}, which is also the value of its item
  * {@code url}. In each URL, the run has 1 value at {@value #VALUE}.

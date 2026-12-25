@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -67,6 +68,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.send;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -85,8 +87,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the test. The nodes of 1 run share the token for the lifetime of the item.
  * <p>
  * A node with a reference, for example <code>{#createTicket_1.rs.body.$.id}</code>, needs the result of an earlier node.
- * Its test executes the 2 nodes in 1 run, and the second node gets the values from the execution data of this run. The
- * external system gives these answers:
+ * Its test executes the 2 nodes in 1 run, and the second node gets the values from the execution data of this run.
+ * <p>
+ * The run has the secret global variable {@code token}, whose only address is {@code SYSTEM}. Its value is a random value
+ * of the test. The test prints it only as a part of a request that the external system gets. An error or a result with
+ * this value is a mistake of the engine.
+ * <p>
+ * The external system gives these answers:
  * <ul>
  * <li>{@code POST /tickets}: the status code 201 and a JSON body with an {@code id}</li>
  * <li>{@code GET /missing}: the status code 404 and a JSON body</li>
@@ -245,6 +252,35 @@ class NodeRequestExampleTest {
 				  "method": "GET", "url": "http://{#getTexts_1.rs.body.$.host}/private",
 				  "request": { "header": { "Authorization": "Bearer {token}" } }
 				}""");
+		NODES.put("createTicketWithASecret_1", """
+				{
+				  "type": "request", "method": "POST", "url": "SYSTEM/tickets",
+				  "request": {
+				    "header": { "Authorization": { "$oc_expr": "concat('Bearer ', {#global.token})" } },
+				    "body": { "subject": "Router 7" }
+				  }
+				}""");
+		NODES.put("createTicketWithASecretInTheBody_1", """
+				{
+				  "type": "request", "method": "POST", "url": "SYSTEM/tickets",
+				  "request": { "body": { "subject": "Router 7", "key": "{#global.token}" } }
+				}""");
+		NODES.put("createTicketWithASecretAtTheHostOfAResponse_1", """
+				{
+				  "type": "request", "method": "POST", "url": "http://{#getTexts_1.rs.body.$.host}/tickets",
+				  "request": {
+				    "header": { "Authorization": { "$oc_expr": "concat('Bearer ', {#global.token})" } },
+				    "body": { "subject": "Router 7" }
+				  }
+				}""");
+		NODES.put("copyTheHeaders_1", """
+				{
+				  "type": "request", "method": "POST", "url": "SYSTEM/tickets",
+				  "request": {
+				    "header": { "X-Copy": "{#createTicketWithASecret_1.rq.header.$.Authorization}" },
+				    "body": { "subject": "{#createTicketWithASecret_1.rq.body.$.subject}" }
+				  }
+				}""");
 	}
 
 	/** The error conditions for the status code 200 of each operation of the invoker, by the name of the operation. */
@@ -290,6 +326,12 @@ class NodeRequestExampleTest {
 
 	private static final String PASSWORD = "Password-" + UUID.randomUUID();
 
+	/** The name of the secret global variable of each run. */
+	private static final String SECRET_VARIABLE = "token";
+
+	/** The value of the secret global variable. */
+	private static final String SECRET = "Secret-" + UUID.randomUUID();
+
 	/** The tokens that the external system gives in 1 test, in the order of the logins. */
 	private static final List<String> TOKENS = List.of("Token1-" + UUID.randomUUID(), "Token2-" + UUID.randomUUID(),
 			"Token3-" + UUID.randomUUID());
@@ -307,6 +349,9 @@ class NodeRequestExampleTest {
 	private static String closedSystem;
 
 	private final NodeAction action = actionWith(EVALUATION_THREADS);
+
+	/** The number of times that the run of {@link #executeRun} gave the value of the secret global variable. */
+	private final AtomicInteger secretReads = new AtomicInteger();
 
 	@BeforeAll
 	static void startTheExternalSystem() throws IOException {
@@ -642,6 +687,68 @@ class NodeRequestExampleTest {
 				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
 	}
 
+	@Test
+	void sendGivesTheExternalSystemTheSecretWhenAnExpressionOfAHeaderHasASecretGlobalVariable() {
+		String result = executeRun("createTicketWithASecret_1").getFirst();
+
+		assertEquals("done 201 { \"id\": 4711 }", result);
+		externalSystem.verify(1, postRequestedFor(urlEqualTo("/tickets"))
+			.withHeader("Authorization", equalTo("Bearer " + SECRET)));
+	}
+
+	/** The preparation knows only the addresses of the secret and not its value. */
+	@Test
+	void prepareGivesNewAddressAndNoRequestWhenTheSecretGlobalVariableHasNoAddress() {
+		NodeInput node = withSecretVariable(inputOf("createTicketWithASecret_1", DEFAULT_MAX_PAGES), SECRET_VARIABLE);
+
+		List<String> lines = execute(node, Optional.empty()).lines().map(String::strip).toList();
+
+		assertAll(() -> assertEquals(2, lines.size(), "the first line and 1 line for the error"),
+				() -> assertTrue(
+						lines.get(1).startsWith("/draft/nodes/createTicketWithASecret_1/url new-address: ")),
+				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
+	}
+
+	/** The host is the other name of the external system, so the secret would arrive there. */
+	@Test
+	void fillGivesNewAddressAndTheRunReadsNoSecretWhenAResponseGivesTheHostOfTheUrl() {
+		String result = executeRun("getTexts_1", "createTicketWithASecretAtTheHostOfAResponse_1").getLast();
+		List<String> lines = result.lines().map(String::strip).toList();
+
+		assertAll(() -> assertEquals(2, lines.size(), "the first line and 1 line for the error"),
+				() -> assertTrue(lines.get(1).startsWith(
+						"/draft/nodes/createTicketWithASecretAtTheHostOfAResponse_1/url new-address: ")),
+				() -> assertEquals(0, secretReads.get(), "the reads of the secret"),
+				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
+	}
+
+	@Test
+	void prepareGivesSecretPlaceWithoutARoundAndNoRequestWhenTheBodyHasTheSecret() {
+		List<String> lines = execute("createTicketWithASecretInTheBody_1", Optional.empty()).lines()
+			.map(String::strip)
+			.toList();
+
+		assertAll(() -> assertEquals(2, lines.size(), "the first line and 1 line for the error"),
+				() -> assertTrue(lines.get(1).startsWith(
+						"/draft/nodes/createTicketWithASecretInTheBody_1/request/body/key secret-place: ")),
+				() -> assertTrue(lines.get(1).endsWith(" (round [])"), lines.get(1)),
+				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
+	}
+
+	/** The body of the first request got no secret, so the second node can read it and has only 1 error. */
+	@Test
+	void fillGivesSecretInRequestAndNoRequestWhenALaterNodeReadsTheHeaderWithTheSecret() {
+		List<String> results = executeRun("createTicketWithASecret_1", "copyTheHeaders_1");
+		List<String> lines = results.getLast().lines().map(String::strip).toList();
+
+		assertAll(() -> assertEquals("done 201 { \"id\": 4711 }", results.getFirst()),
+				() -> assertEquals(2, lines.size(), "the first line and 1 line for the error"),
+				() -> assertTrue(
+						lines.get(1).startsWith("/draft/nodes/copyTheHeaders_1/request/header/X-Copy secret-in-request: ")),
+				() -> assertFalse(results.toString().contains(SECRET), "the secret in a result"),
+				() -> assertEquals(List.of(), requestsAtTheExternalSystem()));
+	}
+
 	/** @param start the start of the result: the kind and the status code */
 	private static void assertIdsOf5Items(String start, String result) {
 		assertTrue(result.startsWith(start), result);
@@ -674,7 +781,10 @@ class NodeRequestExampleTest {
 				nodes.entrySet()
 					.stream()
 					.collect(Collectors.toMap(Map.Entry::getKey, node -> node.getValue().references())),
-				Optional.empty(), Map.of(), Map.of(), Map.of());
+				Optional.empty(), Map.of(), Map.of(SECRET_VARIABLE, () -> {
+					secretReads.incrementAndGet();
+					return SECRET;
+				}), Map.of());
 		List<String> results = new ArrayList<>();
 		RunKeptValues kept = aRun();
 		try (ExecutionData data = new ExecutionData(EVALUATION_THREADS, start)) {
@@ -750,13 +860,13 @@ class NodeRequestExampleTest {
 
 	/**
 	 * @param maxPages the limit of the run for the pages of 1 list
-	 * @return the node, with its connector when it names an operation
+	 * @return the node, with its connector when it names an operation, and else in a run with the secret global variable
 	 */
 	private static NodeInput inputOf(String alias, int maxPages) {
 		String json = jsonOf(alias);
 		Object operation = ((Map<?, ?>) JsonFixture.valueOf(json)).get("operation");
 		if (operation == null) {
-			return node(alias, json);
+			return withSecretVariable(node(alias, json), SECRET_VARIABLE, systemUrl());
 		}
 		NodeConnector connector = aConnector(systemUrl()).withResponses(response("200", OPERATIONS.get(operation)))
 			.withPagination(PAGINATIONS.get(operation))
@@ -780,8 +890,8 @@ class NodeRequestExampleTest {
 	}
 
 	/**
-	 * For example {@code status-code 404}, then the response body and the message. Each error of a node has a line, and a
-	 * missing value also has its reason.
+	 * For example {@code status-code 404}, then the response body and the message. Each error of a node has a line, which
+	 * ends with its round. A missing value also has its reason.
 	 */
 	private static String textOf(NodeResult result) {
 		return switch (result) {
@@ -791,7 +901,8 @@ class NodeRequestExampleTest {
 					+ failed.message();
 			case IncorrectNode incorrect -> "incorrect" + incorrect.errors().stream()
 				.map(error -> "\n    " + error.path() + " " + nameOf(error.code())
-						+ (error.reason() == null ? "" : " " + nameOf(error.reason())) + ": " + error.message())
+						+ (error.reason() == null ? "" : " " + nameOf(error.reason())) + ": " + error.message()
+						+ " (round " + error.round() + ")")
 				.collect(Collectors.joining());
 		};
 	}

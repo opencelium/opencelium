@@ -145,7 +145,7 @@ final class NodeHeaders {
 			NodeField field = NodeField.header(name);
 			Object value = texts.given(header.getValue(), field);
 			if (value == null || value instanceof OpenValue open && open.canBeNull()) {
-				// The header does not go out, or only a fill knows if it goes out.
+				// The header does not go out, or only a fill or a send knows if it goes out.
 				continue;
 			}
 			boolean repeated = !names.add(name);

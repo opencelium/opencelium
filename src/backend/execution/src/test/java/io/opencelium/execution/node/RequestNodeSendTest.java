@@ -7,6 +7,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -27,12 +28,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.opencelium.execution.ocel.MissingReason;
 import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.ProxyAddress;
 import io.opencelium.execution.request.RequestLimits;
 import io.opencelium.execution.request.RequestProxy;
 import io.opencelium.execution.testsupport.fake.FakeNodeSecrets;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
 import io.opencelium.execution.testsupport.fake.TestProxy;
 import io.opencelium.execution.testsupport.fixture.JsonFixture;
 import io.opencelium.execution.testsupport.fixture.NodeFixture;
@@ -48,11 +51,14 @@ import static io.opencelium.execution.testsupport.assertion.NodeAssertions.place
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.actionWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.node;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.prepared;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
+import static io.opencelium.execution.testsupport.fixture.NodeFixture.withSecretVariable;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -60,6 +66,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * a JSON, form or text body. An incorrect node sends no request. The result has the full response. A status code outside
  * {@code 2XX}, a response above a limit and a missing connection give a failed request with its code and its message. A
  * failed request also has the response, if it came in full. The status code gives the code before the 2 limits.
+ * <p>
+ * A header can have a secret global variable of the run. The node asks for the secret only at the send. The external system
+ * gets it, and the filled request for the later nodes has only a mark in place of all headers.
  * <p>
  * The external system is a WireMock server on the loopback address with a free port, which records each request.
  * WireMock gives each method in upper case, and it reads no request with an unknown charset. So a test about them has a
@@ -71,6 +80,10 @@ class RequestNodeSendTest {
 	private static final String ALIAS = "createTicket_1";
 
 	private static final String JSON = "application/json";
+
+	private static final String TOKEN = "{#global.token}";
+
+	private static final String SECRET = "Secret-" + UUID.randomUUID();
 
 	private static final EvaluationThreads EVALUATION_THREADS = new EvaluationThreads();
 
@@ -508,6 +521,142 @@ class RequestNodeSendTest {
 				() -> assertFalse(prepared.toString().contains(hidden), "a value in " + prepared),
 				() -> assertFalse(result.toString().contains(hidden), "a value in " + result),
 				() -> assertFalse(message.contains(hidden), "a value in " + message));
+	}
+
+	/** Each secret is only data, so its text can have the form of a placeholder or of a reference. */
+	@ParameterizedTest(name = "[{index}] {0}")
+	@MethodSource("headersWithASecret")
+	void sendGivesTheExternalSystemTheSecretWhenAHeaderHasASecretGlobalVariable(String header, String secret,
+			String expected) {
+		NodeResult result = sendWithASecret(postOf("\"request\": { \"header\": { \"Authorization\": " + header + " } }"),
+				new FakeRunValues().withSecret(TOKEN, secret).withValue("{#global.team}", "blue"));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertEquals(List.of(expected), onlyRequest().header("Authorization").values());
+	}
+
+	/** Each argument: the JSON value of the header, the secret, and the received header. */
+	static Stream<Arguments> headersWithASecret() {
+		return Stream.of(arguments("\"{#global.token}\"", SECRET, SECRET),
+				arguments("\"Bearer {#global.token}\"", SECRET, "Bearer " + SECRET),
+				arguments("\"Key {#global.team}/{#global.token}; v=1\"", SECRET, "Key blue/" + SECRET + "; v=1"),
+				arguments("{ \"$oc_expr\": \"concat('Bearer ', {#global.token})\" }", SECRET, "Bearer " + SECRET),
+				arguments("{ \"$oc_expr\": \"concat('Basic ', base64(concat('user:', {#global.token})))\" }", "\u00E4",
+						"Basic dXNlcjrDpA=="),
+				arguments("\"Bearer {#global.token}\"", "{token} {#global.team}", "Bearer {token} {#global.team}"));
+	}
+
+	@Test
+	void sendGivesTheExternalSystemEachValueInItsPlaceWhen2HeadersHaveASecret() {
+		NodeInput node = withSecretVariable(node(ALIAS, """
+				{ "type": "request", "method": "PUT", "url": "SYSTEM/tickets/{#global.team}/:ticketId",
+				  "request": { "path": { "ticketId": "{#global.team}" }, "query": { "state": "{#global.team}" },
+				               "header": { "Authorization": "Bearer {#global.token}", "X-Team": "{#global.team}",
+				                           "X-Key": "{#global.key}" },
+				               "body": { "subject": "Router {#global.team}" } } }""".replace("SYSTEM", systemUrl())), "key",
+				systemUrl(), "https://tickets.example.com:443");
+		FakeRunValues values = new FakeRunValues().withSecret(TOKEN, SECRET)
+			.withSecret("{#global.key}", "Key-" + SECRET)
+			.withValue("{#global.team}", "blue");
+
+		assertInstanceOf(NodeResult.Done.class, sendWithASecret(node, values));
+
+		LoggedRequest received = onlyRequest();
+		assertAll(() -> assertEquals("PUT", received.getMethod().getName()),
+				() -> assertEquals("/tickets/blue/blue?state=blue", received.getUrl()),
+				() -> assertEquals(List.of("Bearer " + SECRET), valuesOf("Authorization", received)),
+				() -> assertEquals(List.of("Key-" + SECRET), valuesOf("X-Key", received)),
+				() -> assertEquals(List.of("blue"), valuesOf("X-Team", received)),
+				() -> assertEquals(List.of(JSON), valuesOf("Content-Type", received)),
+				() -> assertEquals(JsonFixture.valueOf("{ \"subject\": \"Router blue\" }"),
+						JsonFixture.valueOf(bodyOf(received))));
+	}
+
+	/** Between the 2 operations, the engine waits for a free place, and no plaintext waits with the node. */
+	@Test
+	void theNodeAsksForTheSecretOnlyAtTheSendWhenAHeaderHasASecretGlobalVariable() {
+		FakeRunValues values = new FakeRunValues().withSecret(TOKEN, SECRET).withValue("{#global.system}", systemUrl());
+		PreparedNode prepared = preparedOperation(action, withSecretVariable(node(ALIAS, """
+				{ "type": "request", "method": "GET", "url": "{#global.system}/tickets",
+				  "request": { "header": { "Authorization": "Bearer {#global.token}" } } }"""), "token", systemUrl()));
+
+		FilledNode filled = assertInstanceOf(FilledNode.class, action.fill(prepared, List.of(37), values));
+		List<String> questionsOfTheFill = values.questions();
+		NodeResult result = action.send(filled, null, FakeNodeSecrets.none());
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		assertAll(() -> assertFalse(questionsOfTheFill.contains(TOKEN), "a question for the secret in the fill"),
+				() -> assertTrue(values.questions().contains(TOKEN), "a question for the secret in the send"),
+				() -> assertEquals(List.of("Bearer " + SECRET), valuesOf("Authorization", onlyRequest())));
+	}
+
+	/** The mark also replaces the header without a secret. */
+	@ParameterizedTest(name = "status code {0}")
+	@ValueSource(ints = { 201, 404 })
+	void sendGivesTheMarkInPlaceOfTheHeadersInTheFilledRequestWhenAHeaderHasASecret(int statusCode) {
+		answer(aResponse().withStatus(statusCode));
+
+		NodeResult result = sendWithASecret(postOf("""
+				"request": { "query": { "state": "new" },
+				             "header": { "X-Team": "blue", "Authorization": "Bearer {#global.token}" },
+				             "body": { "subject": "Router" } }"""), new FakeRunValues().withSecret(TOKEN, SECRET));
+
+		FilledRequest filledRequest = switch (result) {
+			case NodeResult.Done done -> done.filledRequest();
+			case NodeResult.FailedRequest failed -> failed.filledRequest();
+			case IncorrectNode incorrect -> throw new AssertionError("The node has errors: " + incorrect.errors());
+		};
+		assertEquals(Map.of("query", Map.of("state", "new"), "header", new FilledRequest.SecretPart(), "body",
+				Map.of("subject", "Router")), filledRequest.parts());
+	}
+
+	/** The question mark permits the missing value, so the value of the header is {@code null}. */
+	@Test
+	void sendSendsTheRequestWithoutTheHeaderWhenThePathFindsNoPlaceInTheSecret() {
+		NodeResult result = sendWithASecret(
+				postOf("\"request\": { \"header\": { \"X-Key\": \"{#global.token.$.id?}\", \"X-Team\": \"blue\" } }"),
+				new FakeRunValues().withMissing("{#global.token.$.id?}", MissingReason.NO_PLACE));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		LoggedRequest received = onlyRequest();
+		assertAll(() -> assertFalse(received.containsHeader("X-Key"), "a header with the value null"),
+				() -> assertEquals(List.of("blue"), valuesOf("X-Team", received)));
+	}
+
+	/** As JSON, the body would have quotes. */
+	@Test
+	void sendGivesTheExternalSystemATextBodyWhenTheSecretIsTheMediaTypeOfAText() {
+		NodeResult result = sendWithASecret(postOf("""
+				"request": { "header": { "Content-Type": "{#global.token}" }, "body": "Router 7" }"""),
+				new FakeRunValues().withSecret(TOKEN, "text/plain"));
+
+		assertInstanceOf(NodeResult.Done.class, result);
+		LoggedRequest received = onlyRequest();
+		assertAll(() -> assertEquals("Router 7", bodyOf(received)),
+				() -> assertEquals(List.of("text/plain"), valuesOf("Content-Type", received)));
+	}
+
+	/** The part after the line break would be a header of its own. */
+	@Test
+	void sendGivesTheErrorOfTheHeaderAndTheExternalSystemGetsNoRequestWhenTheSecretHasALineBreak() {
+		NodeResult result = sendWithASecret(postOf("""
+				"request": { "header": { "Authorization": "Bearer {#global.token}" }, "body": { "id": 7 } }"""),
+				new FakeRunValues().withSecret(TOKEN, SECRET + "\r\nX-Admin: 1"));
+
+		assertEquals(List.of("/draft/nodes/createTicket_1/request/header/Authorization INCORRECT_VALUE"),
+				placesOf(result));
+		assertFalse(result.toString().contains(SECRET), "the secret in the result");
+		externalSystem.verify(0, anyRequestedFor(anyUrl()));
+	}
+
+	/** Executes the node 1 time, outside a LOOP, in a run whose secret {@code token} has the address of the system. */
+	private NodeResult sendWithASecret(String json, FakeRunValues values) {
+		return sendWithASecret(node(ALIAS, json), values);
+	}
+
+	private NodeResult sendWithASecret(NodeInput node, FakeRunValues values) {
+		return NodeFixture.send(action, preparedOperation(action, withSecretVariable(node, "token", systemUrl())),
+				List.of(), values, null, FakeNodeSecrets.none());
 	}
 
 	/** Executes the node 1 time, outside a LOOP and without a proxy. */

@@ -1,5 +1,6 @@
 package io.opencelium.execution.node;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import io.opencelium.execution.ocel.PreparedExpression;
@@ -18,6 +19,9 @@ sealed interface OpenValue {
 	/** @return each reference of the value, in the order of its text */
 	List<WorkflowReference> references();
 
+	/** @return what the value does with the secret global variables of the run */
+	SecretUse secretUse();
+
 	/** @return {@code true} when a field that accepts {@code null} can get it from this value */
 	boolean canBeNull();
 
@@ -31,8 +35,19 @@ sealed interface OpenValue {
 		return false;
 	}
 
+	/** @return each open value at any depth of the value of a field, in the order of the JSON text */
+	static List<OpenValue> allIn(Object value) {
+		List<OpenValue> found = new ArrayList<>();
+		for (Object leaf : JsonLeaves.of(value)) {
+			if (leaf instanceof OpenValue open) {
+				found.add(open);
+			}
+		}
+		return found;
+	}
+
 	/** A text that is only 1 reference. The field gets the value with its JSON type. */
-	record OfReference(Reference reference, JsonPlace place) implements OpenValue {
+	record OfReference(Reference reference, SecretUse secretUse, JsonPlace place) implements OpenValue {
 
 		@Override
 		public List<WorkflowReference> references() {
@@ -47,7 +62,7 @@ sealed interface OpenValue {
 	}
 
 	/** An object that is an expression. The field gets the result with its JSON type. */
-	record OfExpression(PreparedExpression expression, JsonPlace place) implements OpenValue {
+	record OfExpression(PreparedExpression expression, SecretUse secretUse, JsonPlace place) implements OpenValue {
 
 		@Override
 		public List<WorkflowReference> references() {
@@ -66,7 +81,7 @@ sealed interface OpenValue {
 	 *
 	 * @param parts the parts of the text in their order
 	 */
-	record OfText(List<Part> parts, JsonPlace place) implements OpenValue {
+	record OfText(List<Part> parts, SecretUse secretUse, JsonPlace place) implements OpenValue {
 
 		@Override
 		public List<WorkflowReference> references() {
