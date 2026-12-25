@@ -3,8 +3,10 @@
  * invokers, and the owner and the ACL entries of an invoker.
  * <p>
  * <b>API for other features:</b> the items of the config of an invoker for the connectors: {@code items.InvokerItems},
- * {@code items.InvokerItem}, {@code items.InvokerParts}, {@code items.InvokerTestParts} and {@code items.ItemAccess}.
- * The name {@code connectors} opens these 5 types to the connector feature only. A feature whose resources name an
+ * {@code items.InvokerItem}, {@code items.InvokerParts}, {@code items.InvokerRunParts}, {@code items.InvokerTestParts}
+ * and {@code items.ItemAccess}.
+ * <p>
+ * The name {@code connectors} opens these 6 types to the connector feature only. A feature whose resources name an
  * invoker key implements the contract {@code use.InvokerUse}, so that the delete of an invoker can refuse an invoker
  * in use. The name {@code in-use} opens it to the connector feature only. This package has no type. Each other type
  * is in a sub-package, which other features cannot use.
@@ -41,9 +43,10 @@
  * invoker, without an access level on the invoker. A fifth operation gives the revision numbers of a list of
  * invokers, without an access level on the invoker, for the read and the list of connectors. A sixth operation gives the
  * access and the required flag of each item of a list of invokers, without a default value and without an access level on
- * the invoker, for the placeholders in the expressions of a workflow and for the required items before a run. It gives
- * them to an action for 1 invoker at a time, because the items of all invokers together can be too large for the
- * memory. The part uses {@code InvokerService} and, without an access level, reads no other part of the invoker than
+ * the invoker, for the placeholders in the expressions of a workflow. It gives them to an action for 1 invoker at a
+ * time, because the items of all invokers together can be too large for the memory. A seventh operation gives a run the
+ * items, the authentication steps and the operations that a workflow names, without an access level on the invoker. The
+ * part uses {@code InvokerService} and, without an access level, reads no other part of the invoker than
  * these.</li>
  * <li>{@code use}, {@code InvokerUse}: the contract that gives the invoker keys in use by the resources of another
  * feature. The other feature implements it, and {@code store} calls each implementation.</li>

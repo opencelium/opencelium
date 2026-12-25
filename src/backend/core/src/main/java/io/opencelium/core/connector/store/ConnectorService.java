@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -153,8 +153,8 @@ import io.opencelium.core.user.UsernameLookup;
  * The start of a run uses the access levels of the owner of the workflow, and never those of the sender of the request,
  * so its 2 reads carry no access condition, which is for the sender. The first read decides which connectors the run
  * can use: it gives those on which the owner has the access level {@code execute}, each only with its invoker key. The
- * second read gives the values of these connectors, 1 connector at a time, because the values of 1 connector can have
- * some megabytes and a workflow can have very many connectors. So the access level and the values come from 2 reads
+ * second read gives the data of these connectors, 1 connector at a time, because the values of 1 connector can have
+ * some megabytes and a workflow can have very many connectors. So the access level and the data come from 2 reads
  * that are some milliseconds apart. A change of the access between them has no effect on this start, the same as a
  * change after the start, which does not stop a run. The 2 reads decrypt no secret and give no secret ID.
  * <p>
@@ -193,7 +193,7 @@ import io.opencelium.core.user.UsernameLookup;
  * {@link #deleteMany} and {@link #invokerOpenTo} are public, because the part {@code edit} uses them, and so are
  * {@link #readForTest} and {@link #keepTestResult}, because the part {@code test} uses them, and
  * {@link #keysWithExecute} and {@link #invokerKeysWithExecute}, because the part {@code nodes} uses them, and
- * {@link #invokerKeysForRun} and {@link #forEachValuesForRun}, because the part {@code runs} uses them. The operations
+ * {@link #invokerKeysForRun} and {@link #forEachForRun}, because the part {@code runs} uses them. The operations
  * of {@link SharedResource} are public, because the part {@code access} gives this service to the share service. The
  * other operations are for the endpoints of this part.
  */
@@ -587,16 +587,17 @@ public final class ConnectorService implements SharedResource {
 	}
 
 	/**
-	 * Gives the values of connectors for a run to the action, 1 connector at a time and in no order. It examines no access
-	 * level, so only the keys that {@link #invokerKeysForRun} gave for the same start are permitted. The action must keep
-	 * only what it needs, because the values of all connectors together can be too large for the memory.
+	 * Gives connectors for a run to the action, 1 connector at a time and in no order. It examines no access level, so only
+	 * the keys that {@link #invokerKeysForRun} gave for the same start are permitted. The values of all connectors together
+	 * can be too large for the memory, so the action must limit what it keeps.
 	 *
 	 * @param keys   the connector keys; no key makes no query
-	 * @param action gets the connector key and the values of each connector among the keys. It gets nothing for a connector
-	 *               that was deleted after the read of the access levels.
+	 * @param action gets each connector among the keys. It gets nothing for a connector that was deleted after the read of
+	 *               the access levels.
+	 * @throws IllegalStateException when the stored proxy of a connector has an unknown mode
 	 */
-	public void forEachValuesForRun(Collection<String> keys, BiConsumer<String, StoredValues> action) {
-		connectors.forEachValues(keys, (key, stored) -> action.accept(key, storedValuesOf(stored)));
+	public void forEachForRun(Collection<String> keys, Consumer<ConnectorForRun> action) {
+		connectors.forEachRunFields(keys, fields -> action.accept(forRun(fields)));
 	}
 
 	/** @return the secret ID of each kept value of the stored connector session; empty for a connector without one */
@@ -798,6 +799,15 @@ public final class ConnectorService implements SharedResource {
 				stored.tlsCertificateCheck(), storedValuesOf(stored.values()), addresses, stored.revision(),
 				() -> SecretReads.texts(secrets, tenant, secretIdsByItem), ConnectorDocument.proxyOf(stored.proxy()),
 				() -> proxyPasswordId == null ? null : secrets.read(new SecretReference(tenant, proxyPasswordId)));
+	}
+
+	/** A connector from before the accepted addresses or before the proxy does not have the field. */
+	private static ConnectorForRun forRun(Document fields) {
+		return new ConnectorForRun(fields.getString(ConnectorDocument.ID),
+				fields.getInteger(ConnectorDocument.TIMEOUT_SECONDS),
+				fields.getBoolean(ConnectorDocument.TLS_CERTIFICATE_CHECK), storedValuesOf(StoredValue.listOf(fields)),
+				fields.getList(ConnectorDocument.ADDRESSES, String.class, List.of()),
+				ConnectorDocument.proxyOf(StoredProxy.of(fields)));
 	}
 
 	/** The secret ID of each value in the secret storage, by item name. */

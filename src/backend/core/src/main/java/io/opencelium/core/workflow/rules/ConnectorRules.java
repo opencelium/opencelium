@@ -41,12 +41,14 @@ final class ConnectorRules {
 
 	/**
 	 * @param draft the draft of a stored workflow
-	 * @return the connector key, the alias and the place of each node with a connector, in the order of the nodes
+	 * @return the connector key, the alias, the place and the operation of each node with a connector, in the order of the
+	 *         nodes
 	 */
 	static List<ConnectorUse> usesOf(JsonPart draft) {
 		return connectorsOf(draft).stream()
 			.map(connector -> new ConnectorUse((String) connector.value(),
-					(String) Findings.nodeOf(connector).step(), Findings.pointer(connector.steps())))
+					(String) Findings.nodeOf(connector).step(), Findings.pointer(connector.steps()),
+					(String) connector.parent().at(NodeRules.OPERATION).value()))
 			.toList();
 	}
 

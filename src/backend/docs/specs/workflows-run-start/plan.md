@@ -106,7 +106,7 @@ A start is 1 operation of the Execution Dispatcher. It asks the workflow feature
 **The data of a run.** Each published operation gets the access levels of the owner and the keys or names that the nodes use:
 
 - The workflow feature gives the nodes, the order, the applied settings and the uses of connectors and global variables. Each use has its alias and its path.
-- The connector feature gives the values, the authentication steps, and the pagination and the error conditions of each named operation. It follows the connector test for a stored value whose item changed its access.
+- The connector feature gives the values, the authentication steps, and the pagination with its start value and the error conditions of each named operation. It follows the connector test for a stored value whose item changed its access.
 - The variables feature gives the values, the addresses and the workflow limit.
 - The proxy feature gives the global proxy and the effective proxy of a connector, with a secret reference as the proxy password.
 
@@ -134,7 +134,7 @@ For the hand tests, a test prints a job message before and after the open.
 
 | Risk | How the plan handles it |
 |---|---|
-| Similar texts compress well, so a small job message can open to much data. | Core compresses its parts 1 by 1. The memory of the engine stays an open decision (engine document, section 17). |
+| Similar texts compress well, so a small job message can open to much data. | Core counts the data and stops at the limit (WRS-07). The engine memory stays an open decision. |
 | A number changes in the JSON form, for example a value with 34 digits. | The reader keeps each number. A test compares each number type. |
 | Core stops between the run record and the transport. | It shows `start-too-late` after its wait. |
 | A person with write access to the broker changes the readable run ID. | The report changes only a waiting run. |

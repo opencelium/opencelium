@@ -1,10 +1,12 @@
 package io.opencelium.core.invoker.items;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
@@ -25,13 +27,16 @@ import io.opencelium.core.invoker.store.InvokerTestSource;
  * the items for a user with the access level {@code view} on the invoker, with the default values. The make and the
  * change of the values get them together with the URL of each request, from 1 read of the invoker. The read of a
  * connector gets the items without an access level on the invoker, and without default values. The check of the
- * placeholders of a workflow and the start of a run get the items of a list of invokers in the same way, for 1 invoker
+ * placeholders of a workflow gets the items of a list of invokers in the same way, for 1 invoker
  * at a time. A connector test gets the test operation, the authentication steps, the items with the encode, the
  * lifetime and the text of each private item, and the revision number of the invoker, also without an access level on
  * the invoker. The read and the list of connectors get the revision numbers of a list of invokers, also without an
  * access level on the invoker, to show the result of a test only while its invoker has not changed. The name
  * {@code invoker::connectors} opens only this class, {@link InvokerItem}, {@link InvokerParts},
- * {@link InvokerTestParts} and {@link ItemAccess} to the connector feature.
+ * {@link InvokerRunParts}, {@link InvokerTestParts} and {@link ItemAccess} to the connector feature.
+ * <p>
+ * The start of a run gets the items, the authentication steps and the operations that the nodes name, from 1 read of an
+ * invoker and without an access level on it.
  */
 @NamedInterface(name = "connectors", propagate = false)
 @Service
@@ -87,12 +92,11 @@ public final class InvokerItems {
 
 	/**
 	 * The items of the invokers with these invoker keys, without an access level on the invoker: the sender of a workflow
-	 * and the owner of a workflow at a run have the access level {@code execute} on a connector and can have none on its
-	 * invoker. Each item gives only its name, its access and its required flag, and no default value, so the result holds
-	 * no value and no other part of an invoker. Only the check of the placeholders in the expressions of a workflow, and
-	 * the check of the required items before a run, may use it. The read is 1 query for all keys. The action gets 1
-	 * invoker at a time, because the items of all invokers together can be too large for the memory, so it must keep only
-	 * what it needs of them.
+	 * has the access level {@code execute} on a connector and can have none on its invoker. Each item gives only its name,
+	 * its access and its required flag, and no default value, so the result holds no value and no other part of an
+	 * invoker. Only the check of the placeholders in the expressions of a workflow may use it. The read is 1 query for all
+	 * keys. The action gets 1 invoker at a time, because the items of all invokers together can be too large for the
+	 * memory, so it must keep only what it needs of them.
 	 *
 	 * @param invokerKeys the invoker keys of the connectors
 	 * @param action      gets the invoker key and the items of each invoker among the keys, the items in the order of the
@@ -123,6 +127,31 @@ public final class InvokerItems {
 	}
 
 	/**
+	 * The parts of the invoker of a connector for a run, without an access level on the invoker: the owner of the workflow
+	 * has the access level {@code execute} on the connector and can have none on its invoker. Only the start of a run may
+	 * use it.
+	 *
+	 * @param invokerKey   the invoker key of the connector
+	 * @param operationIds the IDs of the operations that the nodes of the connectors of this invoker name
+	 * @return the parts of the invoker, from 1 read; without an item, a step and an operation when no invoker of the
+	 *         current tenant has the key
+	 * @throws IllegalStateException when the stored access of an item is none of the 3 that the invoker format has
+	 */
+	public InvokerRunParts runPartsWithoutAccessLevel(String invokerKey, Set<String> operationIds) {
+		Optional<Invoker> invoker = invokers.readForRunWithoutAccessLevel(invokerKey);
+		List<ConfigItem> config = invoker.map(Invoker::config).orElse(List.of());
+		Map<String, Operation> named = new HashMap<>();
+		invoker.map(Invoker::operations)
+			.orElse(List.of())
+			.stream()
+			.filter(operation -> operationIds.contains(operation.id()))
+			.flatMap(operation -> RunOperation.of(operation).stream())
+			.forEach(operation -> named.put(operation.id(), operation));
+		return new InvokerRunParts(withoutDefaults(config), config.stream().map(InvokerItems::forRequest).toList(),
+				invoker.map(Invoker::authentication).orElse(List.of()), named);
+	}
+
+	/**
 	 * The revision numbers of the invokers with these invoker keys, without an access level on the invoker: the reader
 	 * of a connector has an access level on the connector and can have none on its invoker. Each change of the content
 	 * of an invoker adds 1 to its revision number, and a change of an ACL entry does not. The result holds the revision
@@ -139,7 +168,7 @@ public final class InvokerItems {
 
 	private static InvokerTestParts testPartsOf(InvokerTestSource source) {
 		return new InvokerTestParts(withoutDefaults(source.config()),
-				source.config().stream().map(InvokerItems::forTestRequest).toList(), source.authentication(),
+				source.config().stream().map(InvokerItems::forRequest).toList(), source.authentication(),
 				source.test(), source.revision());
 	}
 
@@ -150,7 +179,7 @@ public final class InvokerItems {
 	 *
 	 * @throws IllegalStateException when the stored access is none of the 3 that the invoker format has
 	 */
-	private static ConfigItem forTestRequest(ConfigItem item) {
+	private static ConfigItem forRequest(ConfigItem item) {
 		if (ItemAccess.of(item.access()) == ItemAccess.PRIVATE) {
 			return new ConfigItem(item.name(), item.access(), null, item.encode(), item.lifetime(), item.value());
 		}

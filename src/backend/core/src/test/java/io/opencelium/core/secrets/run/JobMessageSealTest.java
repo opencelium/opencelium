@@ -1,5 +1,7 @@
 package io.opencelium.core.secrets.run;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.JobMessageForm;
 import io.opencelium.common.transport.RunLimits;
 import io.opencelium.common.transport.RunSettings;
 import io.opencelium.common.workflow.OrderEntry;
@@ -25,6 +28,7 @@ import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * Core makes the bytes of a job message for 1 engine: only the engine with the private key opens them, and only when it
@@ -112,10 +116,25 @@ class JobMessageSealTest {
 		assertThat(jobMessages.open(jobMessage)).map(OpenedJobMessage::message).contains(message);
 	}
 
+	/** The data is the JSON text before the compression, so equal characters count too. */
+	@Test
+	void sealThrowsJobMessageTooLargeExceptionWhenTheDataHasOneByteMoreThanTheLimit() throws IOException {
+		JobMessage message = aJobMessage(RUN, URL + "?text=" + "x".repeat(1_000_000));
+		ByteArrayOutputStream data = new ByteArrayOutputStream();
+		JobMessageForm.write(message, data);
+
+		byte[] atTheLimit = new JobMessageSeal(engine::getPublic, core::getPrivate, data.size()).seal(message);
+
+		assertThat(jobMessages.open(atTheLimit)).map(OpenedJobMessage::message).contains(message);
+		assertThatExceptionOfType(JobMessageTooLargeException.class)
+			.isThrownBy(() -> new JobMessageSeal(engine::getPublic, core::getPrivate, data.size() - 1).seal(message));
+	}
+
 	private static JobMessage aJobMessage(String run, String url) {
 		return new JobMessage(run, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"),
 				Map.of("request_1", Map.of("type", "request", "method", "GET", "url", url)),
-				List.of(new OrderEntry.Step("request_1")), new RunSettings("Europe/Berlin", 86_400, false),
+				List.of(new OrderEntry.Step("request_1")), Map.of(), Map.of(),
+				new RunSettings("Europe/Berlin", 86_400, false),
 				new RunLimits(20, 5, 1000, 500, 5, 10_000));
 	}
 

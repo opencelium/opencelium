@@ -30,7 +30,12 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
+import io.opencelium.common.invoker.ConfigItem;
+import io.opencelium.common.invoker.ErrorCondition;
+import io.opencelium.common.invoker.Field;
+import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.tenant.TenantId;
+import io.opencelium.common.transport.ConnectorData;
 import io.opencelium.common.transport.JobMessage;
 import io.opencelium.common.transport.RunLimits;
 import io.opencelium.common.transport.RunSettings;
@@ -39,6 +44,7 @@ import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.Bytes;
 import io.opencelium.core.testsupport.ConnectorRequests;
+import io.opencelium.core.testsupport.InvokerChanges;
 import io.opencelium.core.testsupport.JobMessageChanges;
 import io.opencelium.core.testsupport.LocalMongo;
 import io.opencelium.core.testsupport.LoginRequests;
@@ -49,12 +55,14 @@ import io.opencelium.core.testsupport.SettingsRequests;
 import io.opencelium.core.testsupport.WorkflowRequests;
 import io.opencelium.core.testsupport.assertion.RunAssertions;
 import io.opencelium.core.testsupport.fake.RecordedJobMessages;
+import io.opencelium.core.testsupport.fixture.InvokerFiles;
 import io.opencelium.core.testsupport.fixture.WorkflowFixture;
 import io.opencelium.execution.secrets.EngineKeys;
 import io.opencelium.execution.secrets.JobMessageOpen;
 import io.opencelium.execution.secrets.OpenedJobMessage;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Shows the job message of a start, because a person cannot read an encrypted one. A test starts a workflow and prints the
@@ -64,8 +72,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * Each start gives the transport 1 job message. Before the open, only the format number and the run ID are readable. After
  * it, the job message has each node and the order of the last saved workflow, the applied settings, and the limits of the
- * run, which are the installation settings at the time of the start. A start that fails at the checks gives the transport
- * nothing.
+ * run, which are the installation settings at the time of the start. It also has the data of each connector without its
+ * secrets, and the invoker operation that a node names. A start that fails at the checks gives the transport nothing.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -136,6 +144,52 @@ class JobMessageExampleTest {
 							List.of()))));
 		assertThat(message.settings()).as("the settings").isEqualTo(new RunSettings("Europe/Berlin", 600, true));
 		assertThat(message.limits()).as("the limits").isEqualTo(DEFAULT_LIMITS);
+	}
+
+	/** The invoker has 2 authentication steps, and each value of the connector is a new one. */
+	@Test
+	void startGivesTheEngineTheConnectorWithoutItsSecretsWhenANodeUsesIt() {
+		LoggedInUser owner = aMember();
+		String username = "User-" + UUID.randomUUID();
+		String password = "Pw-" + UUID.randomUUID();
+		String proxyPassword = "Pw-" + UUID.randomUUID();
+		ObjectNode body = ConnectorRequests.body("Users",
+				InvokerChanges.upload(mvc, owner, "token-desk.xml", InvokerFiles.authenticationExample()),
+				Map.of("url", "https://users.example.org", "username", username, "password", password));
+		body.put("timeoutSeconds", 45).put("tlsCertificateCheck", false);
+		body.set("proxy", ConnectorRequests.proxy("own", "http://proxy.acme.com:3128", "oc-proxy", proxyPassword));
+		String key = ConnectorRequests.keyOf(ConnectorRequests.make(mvc, owner.sessionJwt(), body.toString()));
+
+		start(owner, make(owner, WorkflowFixture.withNode("getUsers_1", """
+				{ "type": "operation", "connector": "%s", "operation": "getUsers", "method": "GET", "url": "{url}/users" }
+				""".formatted(key))));
+
+		OpenedJobMessage opened = openAndPrint(jobMessages.single());
+		assertThat(opened.message().connectors()).as("the connectors").containsOnlyKeys(key);
+		ConnectorData connector = opened.message().connectors().get(key);
+		assertThat(connector.publicValues()).as("the values").isEqualTo(Map.of("url", "https://users.example.org"));
+		assertThat(connector.acceptedAddresses()).as("the addresses").containsExactly("https://users.example.org:443");
+		assertThat(connector.timeoutSeconds()).as("the time limit").isEqualTo(45);
+		assertThat(connector.tlsCertificateCheck()).as("the TLS certificate check").isFalse();
+		assertThat(connector.config())
+			.extracting(ConfigItem::name, ConfigItem::access, ConfigItem::lifetime, ConfigItem::value)
+			.containsExactly(tuple("url", "public", null, null), tuple("username", "protected", null, null),
+					tuple("password", "protected", null, null),
+					tuple("sessionID", "private", null, "{#method-A.body.$.sessionID}"),
+					tuple("group", "private", null, "{#method-A.body.$.admin}"),
+					tuple("token", "private", 3600, "{#method-B.header.$.Authorization}"));
+		assertThat(connector.authentication()).extracting(Operation::id).containsExactly("method-A", "method-B");
+		Operation first = connector.authentication().getFirst();
+		assertThat(first.request().url()).isEqualTo("{url}/oauth2/token");
+		assertThat(first.request().schema().fields()).extracting(Field::name, Field::value)
+			.containsExactly(tuple("username", "{username}"), tuple("password", "{password}"));
+		assertThat(connector.authentication().getLast().responses().getFirst().errorIfs())
+			.containsExactly(new ErrorCondition("body.$.error", true, null, null));
+		assertThat(connector.proxy().url()).as("the proxy URL").isEqualTo("http://proxy.acme.com:3128");
+		assertThat(connector.proxy().username()).as("the proxy username").isEqualTo("oc-proxy");
+		assertThat(connector.proxy().noProxyHosts()).as("the hosts without the proxy").isEmpty();
+		assertThat(JSON.writeValueAsString(opened.message())).as("the opened data")
+			.doesNotContain(username, password, proxyPassword);
 	}
 
 	@Test
@@ -263,6 +317,8 @@ class JobMessageExampleTest {
 				+ "\n  startBefore: " + message.startBefore()
 				+ "\n  nodes: " + JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.nodes())
 				+ "\n  order: " + message.order()
+				+ "\n  connectors: " + JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.connectors())
+				+ "\n  operations: " + JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.operations())
 				+ "\n  settings: " + message.settings()
 				+ "\n  limits: " + message.limits()
 				+ "\n  SHA-256 of the key of the run: " + hashOf(keyOf(opened)) + "\n");

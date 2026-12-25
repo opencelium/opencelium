@@ -5,20 +5,34 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.DateTimeException;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.StreamReadConstraints;
 import com.fasterxml.jackson.core.StreamReadFeature;
+import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.MapperFeature;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.type.LogicalType;
 
+import io.opencelium.common.invoker.Field;
+import io.opencelium.common.invoker.Operation;
+import io.opencelium.common.invoker.Parameter;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.common.workflow.OrderEntry;
@@ -30,19 +44,11 @@ import io.opencelium.common.workflow.OrderEntry;
  * Each object of the form has exactly its fields. A change of the form needs a new format number when a released engine
  * knows the old one, because the reader refuses a field that it does not know. An entry of the order has no field with its
  * type: its lists tell the type. The entry of a script and the entry of a node that sends a request have only the alias, so
- * the type of the node with that alias tells which of the 2 it is.
+ * the type of the node with that alias tells which of the 2 it is. A connector and an operation have the names of the
+ * components of their records, also in the records inside them, so another name of a component changes the form. A
+ * component without a value is {@code null}.
  */
 public final class JobMessageForm {
-
-	private static final String RUN = "run";
-
-	private static final String TENANT = "tenant";
-
-	private static final String STARTED_BY = "startedBy";
-
-	private static final String START_BEFORE = "startBefore";
-
-	private static final String WORKFLOW = "workflow";
 
 	private static final String NODES = "nodes";
 
@@ -60,15 +66,11 @@ public final class JobMessageForm {
 
 	private static final String BRANCHES = "branches";
 
-	private static final String SETTINGS = "settings";
-
 	private static final String TIME_ZONE = "timeZone";
 
 	private static final String MAX_DURATION_SECONDS = "maxDurationSeconds";
 
 	private static final String FULL_LOG = "fullLog";
-
-	private static final String LIMITS = "limits";
 
 	private static final String MAX_RESPONSE_SIZE_MB = "max-response-size-mb";
 
@@ -83,21 +85,33 @@ public final class JobMessageForm {
 	private static final String MAX_PAGES = "max-pages";
 
 	/**
-	 * Core examined each name and each text at the save, so the reader has no limit for their length: a second limit could
-	 * refuse a workflow that core accepted. The names of a job message do not stay in a table of the reader after the read,
-	 * because the next job message can belong to another tenant.
+	 * Core examined each name, each text and each number at the save, so the reader has no limit for their length: a second
+	 * limit could refuse a workflow that core accepted. The names of a job message do not stay in a table of the reader
+	 * after the read, because the next job message can belong to another tenant. A record gets each of its components, and
+	 * only values of their types: the reader makes no text from a number.
 	 */
 	private static final JsonMapper JSON = JsonMapper
 		.builder(JsonFactory.builder()
 			.streamReadConstraints(StreamReadConstraints.builder()
 				.maxNameLength(Integer.MAX_VALUE)
 				.maxStringLength(Integer.MAX_VALUE)
+				.maxNumberLength(Integer.MAX_VALUE)
 				.build())
 			.disable(JsonFactory.Feature.CANONICALIZE_FIELD_NAMES)
 			.build())
 		.enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
 		.enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
 		.enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+		.enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
+		.enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+		.disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
+		.disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+		.withCoercionConfig(LogicalType.Textual, text -> text.setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+			.setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+			.setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail))
+		.defaultSetterInfo(JsonSetter.Value.forContentNulls(Nulls.FAIL))
+		.addMixIn(Field.class, WithDefaultValue.class)
+		.addMixIn(Parameter.class, WithDefaultValue.class)
 		.disable(JsonGenerator.Feature.AUTO_CLOSE_TARGET)
 		.build();
 
@@ -110,14 +124,23 @@ public final class JobMessageForm {
 	 * @throws IOException when the stream refuses the bytes
 	 */
 	public static void write(JobMessage message, OutputStream json) throws IOException {
-		JSON.writeValue(json, Map.of(
-				RUN, message.run(),
-				TENANT, message.tenant().value(),
-				STARTED_BY, message.startedBy(),
-				START_BEFORE, message.startBefore().toString(),
-				WORKFLOW, Map.of(NODES, message.nodes(), ORDER, fieldsOfEach(message.order())),
-				SETTINGS, fieldsOf(message.settings()),
-				LIMITS, fieldsOf(message.limits())));
+		JSON.writeValue(json, new Parts(message.run(), message.tenant().value(), message.startedBy(),
+				message.startBefore().toString(),
+				Map.of(NODES, message.nodes(), ORDER, fieldsOfEach(message.order())), message.connectors(),
+				message.operations(), fieldsOf(message.settings()), fieldsOf(message.limits())));
+	}
+
+	/** Counts the bytes that {@link #write} needs for a connector and for operations, without their keys. It keeps no text. */
+	public static long sizeOf(ConnectorData connector, Collection<Operation> operations) {
+		var count = new LimitedOutputStream(OutputStream.nullOutputStream(), Long.MAX_VALUE);
+		try {
+			JSON.writeValue(count, List.of(connector, operations));
+		}
+		catch (IOException failure) {
+			// No cause: the text of the exception can hold a value of the connector.
+			throw new IllegalStateException("The data of a connector cannot be written as JSON.");
+		}
+		return count.size();
 	}
 
 	/**
@@ -130,7 +153,7 @@ public final class JobMessageForm {
 	 */
 	public static Optional<JobMessage> read(InputStream json) throws IOException {
 		try {
-			return Optional.of(messageOf(JSON.readValue(json, Object.class)));
+			return Optional.ofNullable(JSON.readValue(json, Parts.class)).map(JobMessageForm::messageOf);
 		}
 		catch (JsonProcessingException | IllegalArgumentException | DateTimeException anotherForm) {
 			return Optional.empty();
@@ -169,14 +192,12 @@ public final class JobMessageForm {
 				MAX_PAGES, limits.maxPages());
 	}
 
-	private static JobMessage messageOf(Object value) {
-		Map<?, ?> fields = object(value,
-				Set.of(RUN, TENANT, STARTED_BY, START_BEFORE, WORKFLOW, SETTINGS, LIMITS));
-		Map<?, ?> workflow = object(fields.get(WORKFLOW), Set.of(NODES, ORDER));
+	private static JobMessage messageOf(Parts parts) {
+		Map<?, ?> workflow = object(parts.workflow(), Set.of(NODES, ORDER));
 		Map<String, Object> nodes = nodesOf(valueOf(workflow, NODES, Map.class));
-		return new JobMessage(text(fields, RUN), TenantId.of(text(fields, TENANT)), text(fields, STARTED_BY),
-				Instant.parse(text(fields, START_BEFORE)), nodes, entriesOf(workflow.get(ORDER), nodes),
-				settingsOf(fields.get(SETTINGS)), limitsOf(fields.get(LIMITS)));
+		return new JobMessage(parts.run(), TenantId.of(parts.tenant()), parts.startedBy(),
+				Instant.parse(parts.startBefore()), nodes, entriesOf(workflow.get(ORDER), nodes), parts.connectors(),
+				parts.operations(), settingsOf(parts.settings()), limitsOf(parts.limits()));
 	}
 
 	private static Map<String, Object> nodesOf(Map<?, ?> nodes) {
@@ -274,6 +295,49 @@ public final class JobMessageForm {
 	/** Without the value, because it is data of a customer. */
 	private static IllegalArgumentException anotherForm() {
 		return new IllegalArgumentException("The JSON text does not have the form of a job message.");
+	}
+
+	/**
+	 * The fields of the JSON text. The reader makes the records of a connector and of an operation from the stream, because
+	 * a map for each of their many small objects needs approximately 9 times the memory of the text.
+	 */
+	private record Parts(String run, String tenant, String startedBy, String startBefore, Object workflow,
+			Map<String, ConnectorData> connectors, Map<String, Operation> operations, Object settings, Object limits) {
+
+		/** Refuses a part that is {@code null}. */
+		private Parts {
+			List.of(run, tenant, startedBy, startBefore, workflow, connectors, operations, settings, limits);
+		}
+
+		/** Without a value: a value of a node can be a credential. */
+		@Override
+		public String toString() {
+			return "Parts[]";
+		}
+
+	}
+
+	/** Selects the reader for the default value of a field and of a parameter, whose type is only {@link Object}. */
+	private interface WithDefaultValue {
+
+		@JsonDeserialize(using = DefaultValueReader.class)
+		Object value();
+
+	}
+
+	/** Reads each number as a decimal, also a whole one, because the invoker model has no other type of a number there. */
+	private static final class DefaultValueReader extends JsonDeserializer<Object> {
+
+		@Override
+		public Object deserialize(JsonParser parser, DeserializationContext context) throws IOException {
+			return switch (parser.currentToken()) {
+				case VALUE_NUMBER_INT, VALUE_NUMBER_FLOAT -> parser.getDecimalValue();
+				case VALUE_TRUE, VALUE_FALSE -> parser.getBooleanValue();
+				case VALUE_STRING -> parser.getText();
+				default -> context.handleUnexpectedToken(Object.class, parser);
+			};
+		}
+
 	}
 
 }

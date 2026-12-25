@@ -61,13 +61,15 @@ The response shows the run record from before the engine gets the job message. I
 
 | Code | Case |
 |---|---|
-| `job-message-too-large` | The job message is above its size limit. |
+| `job-message-too-large` | The job message is above its size limit, or its data has more than 100 MB before the compression (assumption). |
 | `too-many-waiting` | The job messages of all waiting runs together are above their limit. |
 | `start-too-late` | The run did not start before its latest start time. |
 | `transport-not-available` | The settings hold a broker connection, and core cannot give the job message to the broker. Core does not use its own engine then. |
 | `job-message-refused` | The engine cannot open the job message, its signature is incorrect, or its format number is unknown. |
 | `data-not-readable` | Core cannot read or decrypt a part of the data. |
 | `script-not-supported` | The workflow has a script, and the engine cannot run it (workflows-scripts spec). |
+
+Similar texts compress well. Thus a small job message can open to more data than core has memory, and the limit of 100 MB is a fixed value. An accepted address and a public value count 100 bytes more, because they need more memory than their text.
 
 Core does not start a failed run again.
 
@@ -142,7 +144,8 @@ The third limit keeps many starts from using all memory of core. Thus each core 
 - **WRS-07** Given a job message above its size limit, when a run starts, then the run must fail with `job-message-too-large`.
   1. The `message` has the setting key and the limit.
   2. Waiting runs at `runs.max-waiting-size-mb` give `too-many-waiting`.
-  3. A broker connection in the settings gives `transport-not-available`.
+  3. A broker connection gives `transport-not-available`.
+  4. Too much uncompressed data gives `job-message-too-large`.
 
 ### The protection
 

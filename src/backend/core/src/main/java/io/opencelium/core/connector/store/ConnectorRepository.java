@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -22,7 +22,6 @@ import io.opencelium.core.authz.ResourceAccess;
 import io.opencelium.core.authz.StoredAclForm;
 import io.opencelium.core.authz.StoredAclMapping;
 import io.opencelium.core.connector.shared.ConnectorFields;
-import io.opencelium.core.connector.store.ConnectorDocument.StoredValue;
 import io.opencelium.core.share.StoredAcl;
 import io.opencelium.core.share.move.MovableResources;
 import io.opencelium.core.share.move.NameRevision;
@@ -59,7 +58,7 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
  * the invoker keys of these connectors has the same condition, and it gives the connector key and the invoker key. The
  * 2 reads for a run have no access condition, because the condition is for the sender of the request, and a run uses
  * the access levels of the owner of the workflow. The first one gives the invoker keys of the connectors whose access
- * rule passes the condition of the service, and the second one gives only the values, 1 connector at a time. The read
+ * rule passes the condition of the service, and the second one gives the data of a run, 1 connector at a time. The read
  * of the ACL entries has no access condition, and it gives only the owner and the ACL entries, because the service
  * examines the access level first. The write of the ACL entries replaces the whole list with the access condition for
  * the access level {@code admin}, only when the stored list is still the list that the caller read, and it never
@@ -324,20 +323,21 @@ class ConnectorRepository implements MovableResources {
 	}
 
 	/**
-	 * Gives the values of the connectors with these keys to the action, 1 connector at a time and in no order, because the
-	 * values of 1 connector can have some megabytes. The read has no condition of the access control and gives no owner
-	 * and no ACL entry, so the caller must have examined the access to each connector before.
+	 * Gives the fields that a run needs of the connectors with these keys to the action, 1 connector at a time and in no
+	 * order, because the values of 1 connector can have some megabytes. The read has no condition of the access control and
+	 * gives no owner and no ACL entry, so the caller must have examined the access to each connector before.
 	 *
 	 * @param keys   the connector keys; no key makes no query
-	 * @param action gets the connector key and the stored values of each connector of the current tenant among the keys
+	 * @param action gets the key, the values, the accepted addresses, the time limit, the TLS certificate check and the
+	 *               proxy of each connector of the current tenant among the keys, as the database gives them back
 	 */
-	void forEachValues(Collection<String> keys, BiConsumer<String, List<StoredValue>> action) {
+	void forEachRunFields(Collection<String> keys, Consumer<Document> action) {
 		if (keys.isEmpty()) {
 			return;
 		}
-		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys),
-				found -> action.accept(found.getString(ConnectorDocument.ID), StoredValue.listOf(found)),
-				ConnectorDocument.VALUES);
+		documents.forEachFields(ConnectorDocument.class, where(ConnectorDocument.ID).in(keys), action,
+				ConnectorDocument.VALUES, ConnectorDocument.ADDRESSES, ConnectorDocument.TIMEOUT_SECONDS,
+				ConnectorDocument.TLS_CERTIFICATE_CHECK, ConnectorDocument.PROXY);
 	}
 
 	/**
