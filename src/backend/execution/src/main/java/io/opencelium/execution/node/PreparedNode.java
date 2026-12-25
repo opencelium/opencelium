@@ -6,7 +6,7 @@ import io.opencelium.execution.reference.WorkflowReference;
 
 /** A node after its preparation, for each of its executions in a run. Each node type has its own form. */
 public sealed interface PreparedNode extends NodePreparationResult
-		permits PreparedRequestNode, PreparedOperationNode {
+		permits PreparedRequestNode, OpenRequestNode, PreparedOperationNode {
 
 	/** @return the alias of the node */
 	String alias();

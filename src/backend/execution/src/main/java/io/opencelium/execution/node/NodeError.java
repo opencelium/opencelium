@@ -21,6 +21,11 @@ import io.opencelium.execution.ocel.MissingReason;
 public record NodeError(String alias, List<Integer> round, String path, NodeErrorCode code, MissingReason reason,
 		Integer position, String message) {
 
+	/** Copies the rounds, so that the error does not change after its constructor. */
+	public NodeError {
+		round = List.copyOf(round);
+	}
+
 	/** An error without a round, a reason and a position. The parameters are the ones of the record. */
 	public NodeError(String alias, String path, NodeErrorCode code, String message) {
 		this(alias, List.of(), path, code, null, null, message);

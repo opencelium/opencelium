@@ -335,6 +335,27 @@ class NodePreparationTest {
 				placesOf(result));
 	}
 
+	/** The value of the placeholder cannot make the JSON type correct, so the error comes before the first request. */
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("incorrectValuesWithAPlaceholder")
+	void prepareGivesWrongTypeWhenAnIncorrectValueHasAPlaceholderInItOrNextToIt(String path, String value) {
+		NodePreparationResult result = action.prepare(node(ALIAS, operationOf("GET", "{url}/tickets/:ticketId", """
+				"request": { "path": { "ticketId": PATH }, "query": { "tag": QUERY }, "header": { "X-Team": HEADER } }"""
+			.replace("PATH", path.startsWith("path") ? value : "7")
+			.replace("QUERY", path.startsWith("query") ? value : "7")
+			.replace("HEADER", path.startsWith("header") ? value : "7")), aConnector().build()));
+
+		assertOnlyError(NODE + "/request/" + path, NodeErrorCode.WRONG_TYPE, result);
+	}
+
+	/** Each argument: the path of the field in the request, and its JSON value. */
+	static Stream<Arguments> incorrectValuesWithAPlaceholder() {
+		return Stream.of(arguments("path/ticketId", "[ \"{team}\" ]"),
+				arguments("path/ticketId", "{ \"id\": \"{team}\" }"), arguments("header/X-Team", "[ \"{team}\" ]"),
+				arguments("header/X-Team", "{ \"id\": \"{team}\" }"), arguments("query/tag", "{ \"id\": \"{team}\" }"),
+				arguments("query/tag", "[ [ \"{team}\" ] ]"), arguments("query/tag", "[ \"{team}\", {} ]"));
+	}
+
 	/** The connector of {@link NodeConnectorFixture} for a system that no test reaches: the preparation sends nothing. */
 	private static NodeConnectorFixture aConnector() {
 		return NodeConnectorFixture.aConnector(TICKETS);

@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 
 import io.opencelium.execution.request.RequestHeaders;
 
@@ -19,10 +20,10 @@ final class NodeHeaders {
 
 	static final String CONTENT_TYPE = "Content-Type";
 
-	/** The JSON value of each header that the node sends, by the name as the node has it. */
+	/** The value of each header that the node sends, by the name as the node has it. */
 	private final Map<String, Object> values = new LinkedHashMap<>();
 
-	/** @param header the JSON value of each header of the node, by name */
+	/** @param header the value of each header of the node, by name */
 	NodeHeaders(Map<String, ?> header) {
 		header.forEach((name, value) -> {
 			if (value != null && !RequestHeaders.isWrittenByTheHttpClient(name)) {
@@ -33,7 +34,7 @@ final class NodeHeaders {
 
 	/**
 	 * @param name  the name of a header, in each case
-	 * @param value the JSON value of the header
+	 * @param value the value of the header; {@code null} for no header
 	 * @return the same headers with this value. A header that the node has keeps its name and its place.
 	 */
 	NodeHeaders with(String name, Object value) {
@@ -42,7 +43,36 @@ final class NodeHeaders {
 		return new NodeHeaders(changed);
 	}
 
-	/** @return the JSON value of the header with this name in each case; {@code null} when the node does not send it */
+	/**
+	 * @param values gives the new value of a header from its name and its value; {@code null} for no header
+	 * @return the same headers with these values
+	 */
+	NodeHeaders withEach(BiFunction<String, Object, Object> values) {
+		Map<String, Object> changed = new LinkedHashMap<>();
+		this.values.forEach((name, value) -> changed.put(name, values.apply(name, value)));
+		return new NodeHeaders(changed);
+	}
+
+	/**
+	 * Reads the media type before the headers have their turn, because it gives the format of the body.
+	 *
+	 * @param texts gives the value of the run
+	 * @return the same headers with the media type of the run. A header {@code Content-Type} with the value {@code null}
+	 *         does not go out, so another one can give the media type.
+	 */
+	NodeHeaders withTheMediaTypeOfTheRun(NodeTexts texts) {
+		if (!(value(CONTENT_TYPE) instanceof OpenValue open)) {
+			return this;
+		}
+		Object given = texts.withoutErrors().given(open, NodeField.header(CONTENT_TYPE));
+		if (given == open) {
+			return this;
+		}
+		NodeHeaders changed = with(CONTENT_TYPE, given);
+		return given == null ? changed.withTheMediaTypeOfTheRun(texts) : changed;
+	}
+
+	/** @return the value of the header with this name in each case; {@code null} when the node does not send it */
 	Object value(String name) {
 		return nameLike(name).map(values::get).orElse(null);
 	}
@@ -57,7 +87,7 @@ final class NodeHeaders {
 		return mediaTypeName().isPresent();
 	}
 
-	/** @return {@code true} when only a send can give the value of the header {@code Content-Type} */
+	/** @return {@code true} when only a fill or a send can give the value of the header {@code Content-Type} */
 	boolean haveAnOpenMediaType(NodeTexts texts) {
 		return mediaTypeName().map(values::get).filter(texts::areOpen).isPresent();
 	}
@@ -68,11 +98,25 @@ final class NodeHeaders {
 	 *         because it is no media type, and for an item above a limit
 	 */
 	String mediaType(NodeTexts texts) {
-		return mediaTypeName().map(values::get).orElse(null) instanceof String text
-				? texts.ofTheReader(text).orElse(null) : null;
+		return switch (value(CONTENT_TYPE)) {
+			case String _, RunText _, RunValue(String _) ->
+				texts.withoutErrors().of(value(CONTENT_TYPE), NodeField.header(CONTENT_TYPE)).orElse(null);
+			case null, default -> null;
+		};
 	}
 
-	/** @return the JSON value of each header that the node sends */
+	/**
+	 * @param texts gives the text of each header of a filled node, in which the examination found no error
+	 * @return the text of each header by its name as the node has it; each placeholder is still its text
+	 */
+	Map<String, Object> withPlaceholders(NodeTexts texts) {
+		Map<String, Object> headers = new LinkedHashMap<>();
+		values.forEach((name, value) -> texts.withPlaceholders(value, NodeField.header(name))
+			.ifPresent(text -> headers.put(name, text)));
+		return headers;
+	}
+
+	/** @return the value of each header that the node sends */
 	Collection<Object> values() {
 		return values.values();
 	}
@@ -85,7 +129,7 @@ final class NodeHeaders {
 	 * @param unknownFormat {@code true} when the header {@code Content-Type} gives a format that a node cannot send
 	 * @param texts         gives the text of each header; of an open one, only the name counts
 	 * @param errors        gets 1 error for each incorrect header; for 2 headers with 1 name, the second one is incorrect
-	 * @param size          counts the name and the text of each correct header
+	 * @param size          counts the name and the text of each correct header, and of an open one the values of the run
 	 * @return the text of each correct header by name; a look-up of a name is not case-sensitive. The map is complete only
 	 *         without an error.
 	 */
@@ -99,15 +143,18 @@ final class NodeHeaders {
 			}
 			String name = header.getKey();
 			NodeField field = NodeField.header(name);
+			Object value = texts.given(header.getValue(), field);
+			if (value == null || value instanceof OpenValue open && open.canBeNull()) {
+				// The header does not go out, or only a fill knows if it goes out.
+				continue;
+			}
 			boolean repeated = !names.add(name);
 			if (incorrectMediaType.filter(name::equals).isPresent()) {
 				errors.unknownFormat(field);
 				continue;
 			}
-			if (texts.areOpen(header.getValue())) {
-				continue;
-			}
-			texts.of(header.getValue(), field)
+			size.add(field, texts.charactersOfTheRunIn(value));
+			texts.of(value, field)
 				.filter(text -> isCorrect(field, name, text, repeated, errors))
 				.filter(text -> size.add(field, (long) name.length() + text.length()))
 				.ifPresent(text -> headers.put(name, text));

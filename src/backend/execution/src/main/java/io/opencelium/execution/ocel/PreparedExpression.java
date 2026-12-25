@@ -46,6 +46,14 @@ public final class PreparedExpression {
 		};
 	}
 
+	/**
+	 * Gives the expression that is only this reference, for a caller that already has the reference from another text of a
+	 * node. So nobody reads the text of the reference again.
+	 */
+	public static PreparedExpression ofReference(WorkflowReference reference) {
+		return new PreparedExpression(new Reference(0, 0), Map.of(0, new ReferenceValue(reference)));
+	}
+
 	private static PreparationResult prepare(String text, Expression tree) {
 		Map<Integer, ValueQuestion> questions = new LinkedHashMap<>();
 		for (Expression part : tree.parts()) {

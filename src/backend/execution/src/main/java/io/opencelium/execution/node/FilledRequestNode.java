@@ -19,4 +19,15 @@ import io.opencelium.execution.request.RequestLimits;
 record FilledRequestNode(String alias, String path, List<Integer> round, PreparedRequest request,
 		FilledRequest filledRequest, RequestLimits limits) implements FilledNode {
 
+	/** Copies the rounds, so that the node does not change after its constructor. */
+	FilledRequestNode {
+		round = List.copyOf(round);
+	}
+
+	/** Without the request and the values of the run: they can hold a credential, and a log line shows a record. */
+	@Override
+	public String toString() {
+		return "FilledRequestNode[alias=" + alias + ", path=" + path + ", round=" + round + "]";
+	}
+
 }

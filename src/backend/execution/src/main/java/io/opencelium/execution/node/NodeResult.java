@@ -11,15 +11,9 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 	 * The external system accepted the request.
 	 *
 	 * @param response      the full response
-	 * @param filledRequest the field {@code request} of the node with its values, for the execution data; {@code null}
-	 *                      for a node that the engine sent without a fill
+	 * @param filledRequest the field {@code request} of the node with its values, for the execution data
 	 */
 	record Done(ReceivedResponse response, FilledRequest filledRequest) implements NodeResult {
-
-		/** The result of a node that the engine sent without a fill. */
-		public Done(ReceivedResponse response) {
-			this(response, null);
-		}
 
 	}
 
@@ -40,8 +34,7 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 	 * @param message       the cause and the repair, for the OpenCelium user
 	 * @param response      the full response; {@code null} when no full response came, and for an authentication step,
 	 *                      whose response can hold a credential
-	 * @param filledRequest the field {@code request} of the node with its values, for the execution data; {@code null}
-	 *                      for a node that the engine sent without a fill
+	 * @param filledRequest the field {@code request} of the node with its values, for the execution data
 	 */
 	record FailedRequest(String alias, List<Integer> round, String path, String step, Integer statusCode,
 			NodeErrorCode code, String message, ReceivedResponse response,
@@ -50,12 +43,6 @@ public sealed interface NodeResult permits NodeResult.Done, NodeResult.FailedReq
 		/** Copies the rounds, so that the result does not change after its constructor. */
 		public FailedRequest {
 			round = List.copyOf(round);
-		}
-
-		/** The result of a node that the engine sent without a fill. */
-		public FailedRequest(String alias, List<Integer> round, String path, String step, Integer statusCode,
-				NodeErrorCode code, String message, ReceivedResponse response) {
-			this(alias, round, path, step, statusCode, code, message, response, null);
 		}
 
 		/** Without the message and the response: a log line shows a record, and the message can name a value of a filter. */

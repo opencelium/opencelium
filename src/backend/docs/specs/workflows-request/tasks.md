@@ -15,7 +15,7 @@ The feature has no endpoint for a node, so an example test helps with the hand t
 - `POST /login` gives a token. `GET /private` accepts only the last token.
 - `GET /items` gives 5 array elements in pages of 2, and the total number 5.
 
-Until task 8 is done, the preparation refuses each part of a node that has no implementation, for example a parameter, a paging kind or a reference. The exception names the part. Thus the engine sends no incorrect request. Tasks 2, 3 and 5 to 8 remove their parts from this refusal. The refusal of a secret global variable stays until task 8.
+Until task 8 is done, the preparation refuses each reference to a secret global variable, also in an expression. The exception names the field. Thus the engine sends no incorrect request.
 
 ## Task 1: feat(execution): send the request of a raw request node
 - **Criteria:** WRQ-04 (JSON), WRQ-07, WRQ-09 (the status code 404, the response). **Status:** done
@@ -36,14 +36,7 @@ Until task 8 is done, the preparation refuses each part of a node that has no im
 - **Criteria:** WRQ-03 (a text `{token}` in a cursor or a next URL), WRQ-08 (the paging kinds `cursor` and `link`, a next URL with another address). **Status:** done
 
 ## Task 7: feat(execution): fill the values of a run in a request
-- **Criteria:** WRQ-01, WRQ-02 (the values of a run), WRQ-03 (a text `{token}` in a value), WRQ-04 (the media type of a filled `contentType`), WRQ-05 (an `operation` node), WRQ-09 (no value in a message or log line)
-- **Read:** plan: Approach, Interfaces and contracts (the input, the results, the secrets, the text of a value), Risks; architecture: 3.3, decisions 50, 61, 64, 68, 69, 71, 72, 76; execution-engine-arch: sections 3, 5, 9; the workflows-expressions-calculation spec; the Javadoc of `Calculation` and `RunValues`
-- **Function:** A node sends the values of its references and its expressions, and its result has the filled request. All incorrect fields come together with their path and their round, and the external system gets no request.
-- **Tests:** NodeValueTest, NodeFillErrorTest, NodeFillAddressTest, NodeReferencesTest, NodeLogTest, NodeRequestExampleTest (unit, `execution.node`); OperationNodeSendTest (unit with real HTTP, `execution.node`)
-- **Hand test:** 1. Run the example test with the `id` of the first response in the body; expect a number, not a text. 2. Use a missing value and an empty path parameter; expect 2 errors and no request. 3. Give the text `{token}` as a value; expect the same text at the external system. 4. Fill the host of the URL from a response; expect `new-address`. 5. Search the messages and the log for a value; expect nothing.
-- **Size:** approximately 400 lines
-- **Depends on:** tasks 2, 3, and task 5 of the feature workflows-expressions-calculation, which gives the text of a value
-- **Status:** in work
+- **Criteria:** WRQ-01, WRQ-02 (the values of a run), WRQ-03 (a text `{token}` in a value), WRQ-04 (the media type of a filled `contentType`), WRQ-05 (an `operation` node), WRQ-09 (no value in a message or log line). **Status:** done
 
 ## Task 8: feat(execution): send a secret global variable in a header
 - **Criteria:** WRQ-05 (a `request` node with a secret global variable), WRQ-09 (no credential in a message or log line)

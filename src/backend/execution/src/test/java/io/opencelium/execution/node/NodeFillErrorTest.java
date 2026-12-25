@@ -3,6 +3,7 @@ package io.opencelium.execution.node;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -37,6 +38,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.postWith;
 import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOperation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -482,6 +484,137 @@ class NodeFillErrorTest {
 				new FakeRunValues().withValue(VALUE, "a".repeat(10_485_760)));
 
 		assertOnlyError(NODE + "/url", NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/**
+	 * The names in a body of the run come from an external system, so they are values. The error names only the body, which
+	 * is the field of the workflow.
+	 */
+	@ParameterizedTest(name = "{0} with {1}")
+	@MethodSource("formsOfTheRunWithAnIncorrectField")
+	void fillGivesTheErrorAtTheBodyWithoutTheNameWhenAFieldOfTheFormOfTheRunIsIncorrect(String body, String value,
+			NodeErrorCode code) {
+		NodeFillResult result = fill(action, node(ALIAS, withContentType(FORM, body)), List.of(), aValue(value));
+
+		assertOnlyError(NODE + "/request/body", code, result);
+	}
+
+	/** Each argument: the body of the node, the value of the run as JSON, and the code. */
+	static Stream<Arguments> formsOfTheRunWithAnIncorrectField() {
+		return Stream.of(jsonOf(VALUE), EXPRESSION)
+			.flatMap(body -> Stream.of(arguments(body, "{ \"hidden4711\": { \"id\": 7 } }", NodeErrorCode.WRONG_TYPE),
+					arguments(body, "{ \"id\": 7, \"hidden4711\": [ [ 7 ] ] }", NodeErrorCode.WRONG_TYPE),
+					arguments(body, "{ \"hidden4711\": {}, \"id\": {} }", NodeErrorCode.WRONG_TYPE),
+					arguments(body, "{ \"hidden4711\": 1E1000 }", NodeErrorCode.INCORRECT_VALUE)));
+	}
+
+	@Test
+	void fillGivesTheErrorAtTheBodyWithoutTheNameWhenAFieldOfTheFormOfTheRunIsTooLarge() {
+		NodeFillResult result = fill(action, node(ALIAS, withContentType(FORM, jsonOf(VALUE))), List.of(),
+				new FakeRunValues().withValue(VALUE, Map.of("hidden4711", "a".repeat(10_485_760))));
+
+		assertOnlyError(NODE + "/request/body", NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/** Each value has 6,000,000 characters, so only the 2 values of the text together are above the limit. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("textsWith2LargeValues")
+	void fillGivesIncorrectValueWhen2ValuesOf1TextAreTooLargeTogether(String path, String json) {
+		NodeFillResult result = fill(action, node(ALIAS, json), List.of(),
+				new FakeRunValues().withValue(VALUE, "a".repeat(6_000_000)));
+
+		assertOnlyError(NODE + path, NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/** Each argument: the path of the field, and the node. */
+	static Stream<Arguments> textsWith2LargeValues() {
+		return Stream.of(arguments("/request/header/X-Value", withHeader(VALUE + VALUE)),
+				arguments("/url", getOf("https://tickets.example.com/" + VALUE + VALUE)));
+	}
+
+	/** The media type goes out as a header, so it counts for the size of the request. */
+	@Test
+	void fillGivesIncorrectValueAtTheMediaTypeWhenItsValueIsTooLargeForAHeader() {
+		NodeFillResult result = fill(action, node(ALIAS, withContentType(VALUE, "7")), List.of(),
+				new FakeRunValues().withValue(VALUE, "text/plain; note=" + "a".repeat(10_485_760)));
+
+		assertOnlyError(NODE + "/contentType", NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/** Such a path parameter does not go out, but the fill keeps its text. Many of them could fill the memory. */
+	@Test
+	void fillGivesIncorrectValueWhenThePathParametersOfTheFragmentAreTooLargeTogether() {
+		NodeFillResult result = fill(action, node(ALIAS, """
+				{ "type": "request", "method": "GET", "url": "https://tickets.example.com/tickets#:a:b",
+				  "request": { "path": { "a": "1{#getTicket_1.rs.body.$.value}",
+				                         "b": "2{#getTicket_1.rs.body.$.value}" } } }"""), List.of(),
+				new FakeRunValues().withValue(VALUE, "a".repeat(6_000_000)));
+
+		assertOnlyError(NODE + "/request/path/b", NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/**
+	 * Only the send knows the value of the item {@code team}, but the fill keeps the text of the run. Many such fields
+	 * could fill the memory, so the 2 values of 6,000,000 characters are above the limit before the send.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "path", "query", "header" })
+	void fillGivesIncorrectValueWhenTheValuesOfTheRunNextToPlaceholdersAreTooLargeTogether(String part) {
+		String url = "{url}/tickets" + (part.equals("path") ? "/:a/:b" : "");
+		NodeInput node = node(ALIAS, operationOf("GET", url, """
+				"request": { "PART": { "a": "{team} {#getTicket_1.rs.body.$.value}",
+				                       "b": "{team} {#getTicket_1.rs.body.$.value}" } }""".replace("PART", part)),
+				NodeConnectorFixture.aConnector("https://tickets.example.com:443").build());
+
+		NodeFillResult result = fill(action, node, List.of(),
+				new FakeRunValues().withValue(VALUE, "a".repeat(6_000_000)));
+
+		assertOnlyError(NODE + "/request/" + part + "/b", NodeErrorCode.INCORRECT_VALUE, result);
+	}
+
+	/** The media type goes out as a header only when the node has no header {@code Content-Type}. */
+	@Test
+	void fillCountsTheValueOfTheRunNextToAPlaceholderInTheMediaTypeOnlyWhenItGoesOut() {
+		String fields = """
+				"contentType": "text/{team}; note={#getTicket_1.rs.body.$.value}",
+				"request": { "header": { HEADER "X-Value": "{#getTicket_1.rs.body.$.value}" }, "body": 7 }""";
+		FakeRunValues values = new FakeRunValues().withValue(VALUE, "a".repeat(6_000_000));
+
+		NodeFillResult goesOut = fill(action, operationWith(fields.replace("HEADER", "")), List.of(), values);
+		NodeFillResult isReplaced = fill(action,
+				operationWith(fields.replace("HEADER", "\"Content-Type\": \"text/plain\",")), List.of(), values);
+
+		assertOnlyError(NODE + "/request/header/X-Value", NodeErrorCode.INCORRECT_VALUE, goesOut);
+		assertInstanceOf(FilledNode.class, isReplaced);
+	}
+
+	private static NodeInput operationWith(String fields) {
+		return node(ALIAS, operationOf("POST", "{url}/tickets", fields),
+				NodeConnectorFixture.aConnector("https://tickets.example.com:443").build());
+	}
+
+	/** A question mark gives {@code null}, which is an error too in a field that needs a value. */
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("fieldsWithARepair")
+	void fillNamesTheQuestionMarkAsARepairOnlyWhenTheFieldAcceptsAMissingValue(String json, boolean isARepair) {
+		NodeFillResult missing = fill(action, node(ALIAS, json), List.of(),
+				new FakeRunValues().withMissing(VALUE, MissingReason.NO_PLACE));
+		NodeFillResult nullOfTheRun = fill(action, node(ALIAS, json), List.of(), aValue("null"));
+
+		for (NodeFillResult result : List.of(missing, nullOfTheRun)) {
+			String message = errorsOf(result).getFirst().message();
+			assertEquals(isARepair, message.contains("question mark"), message);
+		}
+	}
+
+	/** Each argument: the node, and if a question mark is a repair. */
+	static Stream<Arguments> fieldsWithARepair() {
+		return Stream.of(arguments(getOf(VALUE), false), arguments(withContentType(VALUE, "7"), false),
+				arguments(withPath(VALUE), false), arguments(withContentType("text/plain", jsonOf(VALUE)), false),
+				arguments(withContentType(FORM, jsonOf(VALUE)), false), arguments(withPath("T" + VALUE), true),
+				arguments(getOf("https://tickets.example.com/" + VALUE), true), arguments(withHeader(VALUE), true),
+				arguments(postWith("\"request\": { \"query\": { \"state\": \"" + VALUE + "\" } }"), true),
+				arguments(withContentType(FORM, "{ \"tag\": \"" + VALUE + "\" }"), true));
 	}
 
 	/** The fields with a reference would be incorrect too: the run has no value for them. */

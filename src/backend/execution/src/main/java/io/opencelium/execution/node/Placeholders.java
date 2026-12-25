@@ -1,12 +1,6 @@
 package io.opencelium.execution.node;
 
-import java.util.ArrayDeque;
-import java.util.Collections;
-import java.util.Deque;
-import java.util.Iterator;
 import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -36,27 +30,21 @@ final class Placeholders {
 	}
 
 	/**
-	 * Reads each text of the value, at each depth. The names of an object have no placeholder. The method does not call
-	 * itself, because a value can have very many levels.
+	 * Reads each text of the node in the value, at each depth. The names of an object have no placeholder, and a value of
+	 * the run has none: it is only data.
 	 *
-	 * @param value a JSON value
+	 * @param value the value of a field of a node
 	 * @return the name of each item that a placeholder names, each name 1 time, in the order of the texts
 	 */
 	Set<String> namesIn(Object value) {
 		Set<String> names = new LinkedHashSet<>();
-		Deque<Iterator<?>> open = new ArrayDeque<>();
-		open.push(Collections.singletonList(value).iterator());
-		while (!open.isEmpty()) {
-			if (!open.peek().hasNext()) {
-				open.pop();
-				continue;
-			}
-			switch (open.peek().next()) {
+		for (Object leaf : JsonLeaves.of(value)) {
+			switch (leaf) {
 				case String text -> addNames(text, names);
-				case Map<?, ?> object -> open.push(object.values().iterator());
-				case List<?> list -> open.push(list.iterator());
+				case RunText text -> text.textsOfTheNode().forEach(part -> addNames(part, names));
+				case OpenValue.OfText text -> text.textsOfTheNode().forEach(part -> addNames(part, names));
 				case null, default -> {
-					// Another value has no text.
+					// Another value has no text of the node.
 				}
 			}
 		}
@@ -89,27 +77,12 @@ final class Placeholders {
 	}
 
 	/**
-	 * Protects a value that goes into a field of the node and is no text of the workflow, for example a cursor. The external
-	 * system decides a cursor, so no text in it may name an item.
-	 *
-	 * @param value a JSON value
-	 * @return a copy of the value with a backslash before each placeholder of an item. So {@link #fill} gives each text of
-	 *         the value as it was.
+	 * @param text a text of the node
+	 * @return the text for a reader that must not get the value of an item: a placeholder is still its text, and an escaped
+	 *         one has no backslash, as in the request
 	 */
-	Object escapedIn(Object value) {
-		return JsonCopy.of(value, this::escaped);
-	}
-
-	private String escaped(String text) {
-		StringBuilder escaped = new StringBuilder(text.length());
-		int copied = 0;
-		Optional<Placeholder> next = nextIn(text, copied);
-		while (next.isPresent()) {
-			escaped.append(text, copied, next.get().start()).append(ESCAPE);
-			copied = next.get().start();
-			next = nextIn(text, next.get().end());
-		}
-		return escaped.append(text, copied, text.length()).toString();
+	String withoutEscapes(String text) {
+		return fill(text, name -> OPEN + name + CLOSE);
 	}
 
 	private void addNames(String text, Set<String> names) {

@@ -32,9 +32,7 @@ import io.opencelium.execution.request.StepItemValues;
  */
 final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
-	private final PreparedOperationNode node;
-
-	private final List<Integer> round;
+	private final FilledOperationNode node;
 
 	private final ConnectorParts connector;
 
@@ -58,16 +56,14 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	private long remainingBodyBytes;
 
 	/**
-	 * @param node        the prepared node
-	 * @param round       the current rounds of the LOOPs around the node
+	 * @param node        the filled node
 	 * @param connector   the values, the limits and the proxy of the connector in this execution
 	 * @param client      sends the request
 	 * @param evaluations evaluate the error conditions and the paths of the pagination
 	 */
-	OperationNodeRequest(PreparedOperationNode node, List<Integer> round, ConnectorParts connector,
-			RequestClient client, EvaluationThreads evaluations) {
+	OperationNodeRequest(FilledOperationNode node, ConnectorParts connector, RequestClient client,
+			EvaluationThreads evaluations) {
 		this.node = node;
-		this.round = round;
 		this.connector = connector;
 		this.client = client;
 		this.evaluations = evaluations;
@@ -86,7 +82,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	@Override
 	public Result<RequestEnd> send(StepItemValues stepValues) {
-		NodeErrors errors = new NodeErrors(node.alias(), node.path(), cursorField);
+		NodeErrors errors = new NodeErrors(node.alias(), node.path(), node.round(), cursorField);
 		Optional<PreparedRequest> request = requestWith(stepValues, errors);
 		if (request.isEmpty()) {
 			return new Result<>(new RequestEnd.Ended(new IncorrectNode(errors.list())), Answer.NOT_SENT);
@@ -107,7 +103,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	private Optional<PreparedRequest> requestWith(StepItemValues stepValues, NodeErrors errors) {
 		ItemValues values = new ItemValues(node.connector().config(), connector.publicValues(),
 				connector.protectedValues().get(), stepValues.values());
-		FixedFields fields = node.fields();
+		NodeFields fields = node.fields();
 		NodeTexts texts = NodeTexts.ofASend(fields.placeholders(), values, errors);
 		Optional<String> method = NodeRequestWriter.method(fields, errors);
 		Optional<RequestNodeUrl> url = pageUrl == null ? NodeUrl.ofASend(fields, node.address(), values, errors)
@@ -116,8 +112,8 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 	}
 
 	/** @return the fields of the node, with the value of the page or without the parts that the URL of the page replaces */
-	private FixedFields fieldsOfThePage(NodeTexts texts, NodeErrors errors) {
-		FixedFields fields = node.fields();
+	private NodeFields fieldsOfThePage(NodeTexts texts, NodeErrors errors) {
+		NodeFields fields = node.fields();
 		if (pageUrl != null) {
 			return fields.withoutUrlParameters();
 		}
@@ -126,7 +122,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 			pageValue = fields.pagination().map(pagination -> pagination.startIn(fields, texts, errors)).orElse(null);
 		}
 		return pageValue == null ? fields
-				: fields.pageTarget().orElseThrow().with(fields, fields.placeholders().escapedIn(pageValue));
+				: fields.pageTarget().orElseThrow().with(fields, RunValue.of(pageValue));
 	}
 
 	private RequestEnd endOf(FullOutcome outcome, URI url) {
@@ -134,7 +130,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 			return failed(outcome.reason(), List.of(), outcome.statusCode(), outcome.response());
 		}
 		if (node.connector().operation() == null) {
-			return new RequestEnd.Ended(new NodeResult.Done(outcome.response()));
+			return done(outcome.response());
 		}
 		return node.fields()
 			.pagination()
@@ -144,7 +140,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 
 	private RequestEnd endOf(ReceivedResponse response) {
 		return switch (evaluations.conditions(node.connector().operation().responses(), response, node.limits())) {
-			case ConditionsResult.DoesNotApply _ -> new RequestEnd.Ended(new NodeResult.Done(response));
+			case ConditionsResult.DoesNotApply _ -> done(response);
 			case ConditionsResult.Applies applies -> failed(applies, response);
 			case ConditionsResult.AboveLimit _ -> endedBy(response, NodeErrorCode.ABOVE_LIMIT,
 					RequestMessages.ofUnreadableResponse(node.alias()));
@@ -172,7 +168,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 				pageUrl = next;
 				yield new RequestEnd.NextPage(page);
 			}
-			case PageResult.Last(ReceivedResponse all) -> new RequestEnd.Ended(new NodeResult.Done(all));
+			case PageResult.Last(ReceivedResponse all) -> done(all);
 			case PageResult.ConditionApplies(ConditionsResult.Applies applies) -> failed(applies, page);
 			case PageResult.AboveLimit _ ->
 				endedBy(page, NodeErrorCode.ABOVE_LIMIT, RequestMessages.ofPageAboveALimit(alias));
@@ -183,15 +179,23 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 			case PageResult.AnotherAddress _ ->
 				endedBy(page, NodeErrorCode.NEXT_ADDRESS, RequestMessages.ofAnotherNextAddress(alias));
 			// The request for the next page did not go out, as with a cursor that its target does not accept.
-			case PageResult.TooLongValue _ -> new RequestEnd.Ended(new NodeResult.FailedRequest(alias, round, node.path(),
-					null, null, NodeErrorCode.INCORRECT_VALUE, RequestMessages.ofAnIncorrectNextValue(alias), null));
+			case PageResult.TooLongValue _ ->
+				ended(null, NodeErrorCode.INCORRECT_VALUE, RequestMessages.ofAnIncorrectNextValue(alias), null);
 		};
+	}
+
+	private RequestEnd done(ReceivedResponse response) {
+		return new RequestEnd.Ended(new NodeResult.Done(response, node.filledRequest()));
 	}
 
 	/** @param response a {@code 2XX} response that ends the execution without a result */
 	private RequestEnd endedBy(ReceivedResponse response, NodeErrorCode code, String message) {
-		return new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), round, node.path(), null,
-				response.statusCode(), code, message, response));
+		return ended(response.statusCode(), code, message, response);
+	}
+
+	private RequestEnd ended(Integer statusCode, NodeErrorCode code, String message, ReceivedResponse response) {
+		return new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), node.round(), node.path(), null, statusCode,
+				code, message, response, node.filledRequest()));
 	}
 
 	private RequestEnd failed(ConditionsResult.Applies conditions, ReceivedResponse response) {
@@ -204,8 +208,7 @@ final class OperationNodeRequest implements LastRequest<RequestEnd> {
 		List<String> items = RequestFactsReader.itemsOf(node.itemNames(), node.connector().config());
 		String message = RequestMessages.ofOperationNode(node.alias(), reason, statusCode, items, paths,
 				(int) connector.limits().timeout().toSeconds());
-		return new RequestEnd.Ended(new NodeResult.FailedRequest(node.alias(), round, node.path(), null, statusCode,
-				NodeErrorCode.of(reason), message, response));
+		return ended(statusCode, NodeErrorCode.of(reason), message, response);
 	}
 
 }

@@ -836,6 +836,50 @@ class OperationNodeSendTest {
 		assertEquals("{token}a", onlyRequest().getHeader("X-Value"));
 	}
 
+	/** Only the send knows the media type. A field of a form does not accept the value, but a JSON body accepts it. */
+	@Test
+	void sendGivesWrongTypeWhenAFieldOfAFormGetsNullAndAnItemGivesTheMediaType() {
+		NodeResult result = execute(withTheMediaTypeOfAnItem(),
+				aConnector().withPublicItem("mediaType", "application/x-www-form-urlencoded"), List.of(37),
+				new FakeRunValues().withValue("{#getTicket_1.rs.body.$.tag}", null));
+
+		assertOnlyError(NODE + "/request/body/tag", NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(37), errorsOf(result).getFirst().round());
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	@Test
+	void sendSendsNullWhenAFieldOfAJsonBodyGetsNullAndAnItemGivesTheMediaType() {
+		NodeResult result = execute(withTheMediaTypeOfAnItem(),
+				aConnector().withPublicItem("mediaType", "application/json"), List.of(),
+				new FakeRunValues().withValue("{#getTicket_1.rs.body.$.tag}", null));
+
+		Object expected = JsonFixture.valueOf("{ \"id\": 7, \"tag\": null }");
+		assertEquals(expected, JsonFixture.valueOf(bodyOf(onlyRequest())));
+		assertEquals(expected, assertInstanceOf(NodeResult.Done.class, result).filledRequest().parts().get("body"));
+	}
+
+	private static String withTheMediaTypeOfAnItem() {
+		return operationOf("POST", "{url}/private", """
+				"contentType": "{mediaType}", "request": { "body": { "id": 7, "tag": "{#getTicket_1.rs.body.$.tag}" } }""");
+	}
+
+	/** A later node reads the text that the external system got, so the backslash of the escape is not in it. */
+	@Test
+	void sendGivesTheTextOfTheEscapeInTheFilledRequestWhenTheNodeEscapesAPlaceholder() {
+		NodeResult result = execute(operationOf("POST", "{url}/private", """
+				"request": { "query": { "note": "Use \\\\{token}" }, "header": { "X-Note": "Use \\\\{token}" },
+				             "body": { "note": "Use \\\\{token} for {team}" } }"""), List.of(), new FakeRunValues());
+
+		LoggedRequest received = onlyRequest();
+		assertEquals("Use {token}", received.getHeader("X-Note"));
+		assertEquals(Map.of("note", "Use {token} for blue"), JsonFixture.valueOf(bodyOf(received)));
+		assertEquals(
+				Map.of("query", Map.of("note", "Use {token}"), "header", Map.of("X-Note", "Use {token}"), "body",
+						Map.of("note", "Use {token} for {team}")),
+				assertInstanceOf(NodeResult.Done.class, result).filledRequest().parts());
+	}
+
 	/** The item {@code team} has the value {@code blue}. */
 	@Test
 	void sendGivesTheExternalSystemAFormWithItsMediaTypeWhenTheFilledContentTypeIsAForm() {
@@ -895,6 +939,7 @@ class OperationNodeSendTest {
 	@ValueSource(ints = { 200, 404 })
 	void sendGivesTheFilledRequestWithTheValuesAndThePlaceholdersWhenTheExternalSystemAnswers(int statusCode) {
 		answer(json(statusCode, PRIVATE_BODY));
+		answerTheLogin(json(200, "{ \"token\": \"" + token + "\" }"));
 
 		NodeResult result = execute(operationOf("GET", "{url}/private/:id", """
 				"request": { "path": { "id": "{#getTicket_1.rs.body.$.id}" }, "query": { "team": "{team}" },

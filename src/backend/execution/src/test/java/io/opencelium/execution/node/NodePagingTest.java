@@ -435,6 +435,59 @@ class NodePagingTest {
 					arguments(JSON_FIELD, answer, withStartAtInTheBody("integer", BigDecimal.ZERO))));
 	}
 
+	/**
+	 * A field of a form does not accept {@code null} from a reference without a question mark. Without this error, the list
+	 * would start at another place and nobody would know it. The item {@code mediaType} is a form, which only the send
+	 * knows.
+	 */
+	@ParameterizedTest(name = "{0} in {1}")
+	@MethodSource("startValuesOfAForm")
+	void sendGivesWrongTypeAndSendsNoRequestWhenTheStartValueInAFormIsNullOfTheRun(String name, String contentType,
+			Pagination pagination) {
+		Field startAt = new Field("startAt", null, "integer", null, null, null, null, null, BigDecimal.ZERO);
+
+		NodeResult result = execute("{url}/items", """
+				"contentType": "%s",
+				"request": { "body": { "state": "new", "%s": "{#getTicket_1.rs.body.$.value}" } }"""
+			.formatted(contentType, name),
+				aConnector().withPagination(pagination)
+					.withPublicItem("mediaType", "application/x-www-form-urlencoded")
+					.withRequest(new Request("POST", "{url}/items", List.of(), List.of(),
+							new Body("application/x-www-form-urlencoded", "object", null, List.of(startAt), null))),
+				aValue(null));
+
+		assertOnlyError(NODE + "/request/body/" + name, NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(37), errorsOf(result).getFirst().round());
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** Each argument: the field that is the target or has it inside, the media type of the node, and the pagination. */
+	static Stream<Arguments> startValuesOfAForm() {
+		return Stream.of("application/x-www-form-urlencoded", "{mediaType}")
+			.flatMap(contentType -> Stream.of(arguments("after", contentType, cursorIn(null, null, "after")),
+					arguments("paging", contentType, cursorIn(null, null, "paging.after")),
+					arguments("startAt", contentType, offsetIn(null, null, "startAt"))));
+	}
+
+	/** A value of a JSON body accepts each {@code null}, so the start value 0 comes from the invoker. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "application/json", "{mediaType}" })
+	void sendStartsAtTheValueOfTheInvokerWhenTheStartValueInAJsonBodyIsNullOfTheRun(String contentType) {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", """
+				"contentType": "%s",
+				"request": { "body": { "paging": { "startAt": "{#getTicket_1.rs.body.$.value}" } } }"""
+			.formatted(contentType),
+				aConnector().withPagination(IN_THE_BODY)
+					.withPublicItem("mediaType", "application/json")
+					.withRequest(withStartAtInTheBody("integer", BigDecimal.ZERO)),
+				aValue(null));
+
+		assertAllItems(result);
+		assertEquals(List.of(0, 2, 4), requests().stream().map(request -> fieldOf(request, "paging", "startAt")).toList());
+	}
+
 	/** The invoker gives no cursor too, and only the first page can give the next one. */
 	@Test
 	void sendSendsTheFirstRequestWithoutTheTargetWhenTheCursorOfTheRunIsNull() {
@@ -673,6 +726,32 @@ class NodePagingTest {
 							"{ \"id\": 7, \"paging\": { \"startAt\": START } }")));
 	}
 
+	/** The pagination opens the object of the run, but its names stay values of an external system. */
+	@Test
+	void fillGivesTheErrorAtTheBodyWithoutTheNameWhenAFieldNextToTheTargetIsIncorrect() {
+		NodeResult result = execute("{url}/items", """
+				"contentType": "application/x-www-form-urlencoded",
+				"request": { "body": "{#getTicket_1.rs.body.$.value}" }""",
+				aConnector().withPagination(offsetIn(null, null, "startAt")),
+				aValue(Map.of("startAt", 0, "hidden4711", Map.of("id", 7))));
+
+		assertOnlyError(NODE + "/request/body", NodeErrorCode.WRONG_TYPE, result);
+		assertEquals(List.of(), requestsAtTheExternalSystem());
+	}
+
+	/** A later node reads the request of the workflow, and the start value 0 comes from the invoker. */
+	@Test
+	void sendGivesTheFilledRequestWithoutTheStartValueWhenItComesFromTheInvoker() {
+		answerInOrder(PAGES.get("0"), PAGES.get("2"), PAGES.get("4"));
+
+		NodeResult result = execute("{url}/items", "\"request\": { \"query\": { \"state\": \"new\" } }",
+				aConnector().withRequest(withStartAtInTheQuery(BigDecimal.ZERO)));
+
+		assertAllItems(result);
+		assertEquals(Map.of("query", Map.of("state", "new")),
+				assertInstanceOf(NodeResult.Done.class, result).filledRequest().parts());
+	}
+
 	/** The body of the run is a value of the node, so its start value comes before the 0 of the invoker. */
 	@Test
 	void sendStartsAtTheValueOfTheRunWhenTheFullBodyOfTheRunHasTheStartValue() {
@@ -792,8 +871,8 @@ class NodePagingTest {
 	}
 
 	/**
-	 * The names and the values of the form have 10,485,760 characters in the first request, the most that a request can
-	 * have. The next offset 10 has 1 digit more than 8. No login goes out before the first page.
+	 * The header {@code Content-Type} and the form have 10,485,760 characters in the first request, the most that a request
+	 * can have. The next offset 10 has 1 digit more than 8. No login goes out before the first page.
 	 */
 	@Test
 	void sendGivesAFailedRequestWithIncorrectValueWhenOnlyTheNextValueMakesTheRequestTooLarge() {
@@ -801,7 +880,7 @@ class NodePagingTest {
 
 		NodeResult result = execute("{url}/items", """
 				"contentType": "application/x-www-form-urlencoded",
-				"request": { "body": { "startAt": 8, "text": "%s" } }""".formatted("a".repeat(10_485_748)),
+				"request": { "body": { "startAt": 8, "text": "%s" } }""".formatted("a".repeat(10_485_703)),
 				aConnector().withPagination(offsetIn(null, null, "startAt")));
 
 		assertEquals(List.of("POST /items"), requestsAtTheExternalSystem());

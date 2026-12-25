@@ -21,16 +21,23 @@ record NodeField(String pointer, String name) {
 
 	static final NodeField BODY = new NodeField("/request/body", "body");
 
+	/** A field of a form whose name only the run knows. The name can be a credential, so the field is the body. */
+	static final NodeField FORM_FIELD_OF_THE_RUN = new NodeField(BODY.pointer(), "form field in the body");
+
+	private static final String QUERY = "/request/query/";
+
+	private static final String HEADER = "/request/header/";
+
 	static NodeField pathParameter(String name) {
 		return new NodeField("/request/path/" + escaped(name), "path parameter " + name);
 	}
 
 	static NodeField queryParameter(String name) {
-		return new NodeField("/request/query/" + escaped(name), "query parameter " + name);
+		return new NodeField(QUERY + escaped(name), "query parameter " + name);
 	}
 
 	static NodeField header(String name) {
-		return new NodeField("/request/header/" + escaped(name), "header " + name);
+		return new NodeField(HEADER + escaped(name), "header " + name);
 	}
 
 	static NodeField formField(String name) {
@@ -42,8 +49,28 @@ record NodeField(String pointer, String name) {
 		if (names.isEmpty()) {
 			return BODY;
 		}
-		String pointer = names.stream().map(name -> "/" + escaped(name)).collect(Collectors.joining());
-		return new NodeField(BODY.pointer() + pointer, "body field " + String.join(".", names));
+		return new NodeField(BODY.pointer() + pointerOf(names), "body field " + String.join(".", names));
+	}
+
+	/**
+	 * @param names the names from this field down to an expression; an empty list when the full field is the expression
+	 * @return the text of the expression, because the position of an error counts in it
+	 */
+	NodeField expressionAt(List<String> names) {
+		String place = equals(BODY) ? bodyField(names).name() : name;
+		return new NodeField(pointer + pointerOf(names) + "/" + OpenValueReader.EXPRESSION, "expression in the " + place);
+	}
+
+	/**
+	 * @return {@code true} for a field that does not go out for {@code null}: a query parameter, a header and a field of a
+	 *         form. Each value in a JSON body accepts {@code null} too.
+	 */
+	boolean acceptsNull() {
+		return pointer.startsWith(QUERY) || pointer.startsWith(HEADER) || pointer.startsWith(BODY.pointer() + "/");
+	}
+
+	private static String pointerOf(List<String> names) {
+		return names.stream().map(name -> "/" + escaped(name)).collect(Collectors.joining());
 	}
 
 	/** In a JSON Pointer, a slash divides 2 names, and a tilde starts an escape sequence. The tilde must come first. */

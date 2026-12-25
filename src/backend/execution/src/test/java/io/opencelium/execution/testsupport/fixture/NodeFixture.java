@@ -23,6 +23,7 @@ import io.opencelium.execution.path.EvaluationThreads;
 import io.opencelium.execution.path.PathLimits;
 import io.opencelium.execution.request.RequestBuilder;
 import io.opencelium.execution.request.RequestClient;
+import io.opencelium.execution.testsupport.fake.FakeRunValues;
 
 import static io.opencelium.execution.testsupport.assertion.JsonAssertions.jsonOf;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -177,7 +178,7 @@ public final class NodeFixture {
 	 */
 	public static NodeResult send(NodeAction action, PreparedNode node, List<Integer> round, RunKeptValues kept,
 			NodeSecrets secrets) {
-		return action.send(node, round, kept, secrets);
+		return send(action, node, round, new FakeRunValues(), kept, secrets);
 	}
 
 	/**

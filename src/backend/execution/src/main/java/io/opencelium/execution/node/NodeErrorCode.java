@@ -41,7 +41,10 @@ public enum NodeErrorCode {
 	/** The response to an authentication step has no value for a step item. */
 	NO_VALUE,
 
-	/** The error conditions or the pagination cannot read the response, because it is above a limit of the run. */
+	/**
+	 * A value is above a limit of the run: the response that the error conditions or the pagination read, the value of a
+	 * reference, the calculation of an expression, or the text of a value in a text with other characters.
+	 */
 	ABOVE_LIMIT,
 
 	/** The run has no value for a reference of the field, or for a part of its expression. */
