@@ -62,6 +62,7 @@ class ReferenceRulesTest {
 			getTickets_1  | {#sendReport_1.rs.body.$.id}                              | reference-not-before
 			getTickets_1  | {#createCI_1[*].rs.body.$.id}                             | reference-not-before
 			getTickets_1  | {#createCI_1.rs.body.$.id}                                | reference-not-before
+			getTickets_1  | {#sendReport_1.rs.body}                                   | reference-not-before
 			createCI_1    | {#createCI_1.rq.body.$.id}                                | reference-not-before
 			skipTicket_1  | {#createCI_1.rs.body.$.id}                                | reference-not-before
 			closeTicket_1 | {#notify_1.rs.status}                                     | reference-not-before
@@ -73,9 +74,12 @@ class ReferenceRulesTest {
 			getTickets_1  | {#loop_1.index}                                           | reference-outside-loop
 			sendReport_1  | {#getTickets_1.rs.body.$.result[{#loop_1.index}].id}      | reference-outside-loop
 			sendReport_1  | {#createCI_1.rs.body.$.id}                                | round-selector-count
+			sendReport_1  | {#createCI_1.rs.body}                                     | round-selector-count
 			sendReport_1  | {#createCI_1[*][*].rs.body.$.id}                          | round-selector-count
 			closeTicket_1 | {#createCI_1[*].rs.body.$.id}                             | round-selector-count
 			createCI_1    | {#getTickets_1.body.$.id}                                 | invalid-reference
+			createCI_1    | {#getTickets_1.rs.body.id}                                | invalid-reference
+			createCI_1    | {#getTickets_1.rs.header}                                 | invalid-reference
 			createCI_1    | {#getTickets_1.rs.body.$.a b}                             | invalid-reference
 			createCI_1    | {#getTickets_1.rs.body.$.id                               | invalid-reference
 			createCI_1    | {#webhook.path.$.id}                                      | invalid-reference
@@ -87,6 +91,19 @@ class ReferenceRulesTest {
 
 		assertThat(errorsOf(workflow))
 			.containsExactly(new Found(reader, "/draft/nodes/" + reader + "/request/body", code));
+	}
+
+	/** The reader is after the LOOP of {@code createCI_1}. The last text is an expression. */
+	@Test
+	void examineGivesNoErrorWhenAReferenceToAFullBodyHasNoPath() {
+		ObjectNode workflow = WorkflowFixture.withEachBlock();
+		WorkflowFixture.setRequestBody(workflow, "sendReport_1", """
+				[ "{#getTickets_1.rs.body}", "Tickets: {#getTickets_1.rs.body?}", "{#getTickets_1.rq.body}",
+				  "{#createCI_1[*].rs.body}", "{#webhook.body}",
+				  { "$oc_expr": "{#getTickets_1.rs.body} exists && length({#webhook.body}) > 0" } ]
+				""");
+
+		assertThat(errorsOf(workflow)).isEmpty();
 	}
 
 	/** Each text of the list but the last one is correct for a node after the LOOP. */
