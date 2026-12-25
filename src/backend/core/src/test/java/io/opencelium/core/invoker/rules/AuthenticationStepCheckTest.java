@@ -85,6 +85,16 @@ class AuthenticationStepCheckTest {
 	}
 
 	@Test
+	void checkGivesTheErrorsOfTheHeaderWhenARequestOfAnAuthenticationStepHasAHeaderThatNoRequestCanHave() {
+		String file = changed(InvokerFiles.authenticationExample(), STEP_2_HEADER,
+				STEP_2_HEADER + "<header name=\"X Team\">\u0416</header>");
+
+		assertThat(errorsOf(file)).containsExactly(
+				new Found(23, STEP_2 + "/request/headers/header[2]/@name", "invalid-header-name"),
+				new Found(23, STEP_2 + "/request/headers/header[2]", "invalid-header-value"));
+	}
+
+	@Test
 	void checkGivesInvalidMediaTypeWhenTheBodyOfAnAuthenticationStepHasNoMediaType() {
 		String file = changed(InvokerFiles.authenticationExample(), "<body contentType=\"application/json\">",
 				"<body contentType=\"json\">");

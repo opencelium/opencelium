@@ -53,19 +53,24 @@ final class FieldRules implements RuleSet {
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
 		for (Operation operation : OperationsAndSteps.of(invoker)) {
-			examine(operation.request().schema(), errors);
+			Body sent = operation.request().schema();
+			if (sent != null) {
+				examine(sent, BodyRules.kindOfRequest(sent), errors);
+			}
 			for (Response response : operation.responses()) {
-				examine(response.schema(), errors);
+				Body received = response.schema();
+				if (received != null) {
+					examine(received, BodyKind.of(received.contentType()), errors);
+				}
 			}
 		}
 	}
 
-	/** @param body the body of a request or of a response; {@code null} when the file gives none */
-	private static void examine(Body body, RuleErrors errors) {
-		if (body == null) {
-			return;
-		}
-		Optional<BodyKind> kind = BodyKind.of(body.contentType());
+	/**
+	 * @param body the body of a request or of a response
+	 * @param kind the kind of the body; empty when its media type is not correct
+	 */
+	private static void examine(Body body, Optional<BodyKind> kind, RuleErrors errors) {
 		if (kind.isEmpty() || kind.get() == BodyKind.TEXT) {
 			return;
 		}

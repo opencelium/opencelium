@@ -11,6 +11,7 @@ import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.invoker.Response;
 import io.opencelium.common.invoker.ValueType;
 import io.opencelium.core.invoker.model.CheckErrorCode;
+import io.opencelium.execution.request.RequestHeaders;
 
 /**
  * The rules of the body of a request and of a response as a whole, in an operation and in an authentication step. The
@@ -19,7 +20,8 @@ import io.opencelium.core.invoker.model.CheckErrorCode;
  * <li>A media type that is no type and subtype, that has a wildcard, or that has a control character, also in a
  * parameter, is an error, and the body has no other error: without a kind, no rule of a kind and no rule of the fields
  * can examine it. The media type becomes the header {@code Content-Type} of a request, and a line break in it would
- * start another header.</li>
+ * start another header. So the media type of a request has only characters that a header can have, as
+ * {@link RequestHeaders} defines them.</li>
  * <li>A text or binary body has no type, no fields and no items: it has 1 error at the body, whichever of them it has.
  * The rules of the fields do not examine such a body.</li>
  * <li>Only a JSON body has the attribute {@code graphql}, with the value {@code true} or {@code false}. A GraphQL body
@@ -46,19 +48,32 @@ final class BodyRules implements RuleSet {
 	@Override
 	public void examine(Invoker invoker, RuleErrors errors) {
 		for (Operation operation : OperationsAndSteps.of(invoker)) {
-			examine(operation.request().schema(), errors);
+			Body sent = operation.request().schema();
+			if (sent != null) {
+				examine(sent, kindOfRequest(sent), errors);
+			}
 			for (Response response : operation.responses()) {
-				examine(response.schema(), errors);
+				Body received = response.schema();
+				if (received != null) {
+					examine(received, BodyKind.of(received.contentType()), errors);
+				}
 			}
 		}
 	}
 
-	/** @param body the body of a request or of a response; {@code null} when the file gives none */
-	private static void examine(Body body, RuleErrors errors) {
-		if (body == null) {
-			return;
-		}
-		Optional<BodyKind> found = BodyKind.of(body.contentType());
+	/**
+	 * @param body the body of a request
+	 * @return the kind of the body; empty when its media type is not correct or has a character that a header cannot have
+	 */
+	static Optional<BodyKind> kindOfRequest(Body body) {
+		return RequestHeaders.isValue(body.contentType()) ? BodyKind.of(body.contentType()) : Optional.empty();
+	}
+
+	/**
+	 * @param body  the body of a request or of a response
+	 * @param found the kind of the body; empty when its media type is not correct
+	 */
+	private static void examine(Body body, Optional<BodyKind> found, RuleErrors errors) {
 		if (found.isEmpty()) {
 			errors.add(body, CONTENT_TYPE, CheckErrorCode.INVALID_MEDIA_TYPE);
 			return;

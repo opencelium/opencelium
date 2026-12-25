@@ -353,6 +353,8 @@ class TestOperationRulesTest {
 		return Stream.of(
 				arguments("a text media type", "text/plain", new Found(30, BODY_2, "body-fields-not-allowed")),
 				arguments("an incorrect media type", "json",
+						new Found(30, BODY_2 + "/@contentType", "invalid-media-type")),
+				arguments("a media type with a character outside ISO-8859-1", "application/json; note=\u0416",
 						new Found(30, BODY_2 + "/@contentType", "invalid-media-type")));
 	}
 

@@ -199,6 +199,32 @@ class InvokerPartChangeIntegrationTest {
 		InvokerChanges.assertUnchanged(mvc, owner, key, read);
 	}
 
+	/**
+	 * An invoker that core stored before the check had a rule can break that rule. It stays readable. The next change
+	 * examines the full invoker, so it names the header, also when it changes another operation.
+	 */
+	@Test
+	void changeOperationGivesInvalidInvokerAndTheReadStaysWhenAnotherOperationOfTheStoredInvokerHasAnIncorrectHeader()
+			throws JSONException {
+		LoggedInUser owner = LoginRequests.logInANewUser(mvc, tenantRunner, documents);
+		String key = InvokerChanges.uploadExample(mvc, owner);
+		storeHeaderName(key, "X Team");
+		InvokerChanges.Read read = InvokerChanges.read(mvc, owner, key);
+		ObjectNode operation = operation(read.body(), 1);
+		operation.put("name", "Create a new ticket");
+
+		MvcTestResult change = InvokerRequests.changeOperation(mvc, owner.sessionJwt(), key, "createTicket",
+				read.etag(), operation.toString());
+
+		assertThat(JsonPath.<String>read(read.body(), "$.operations[0].request.headers[0].name"))
+			.as("the header name of the read").isEqualTo("X Team");
+		LoginRequests.assertProblem(change, HttpStatus.BAD_REQUEST, "invalid-invoker");
+		assertThat(JsonPath.<List<Map<String, Object>>>read(LoginRequests.bodyOf(change), "$.errors"))
+			.as("the errors")
+			.containsExactly(error("$.operations[0].request.headers[0].name", CheckErrorCode.INVALID_HEADER_NAME));
+		InvokerChanges.assertUnchanged(mvc, owner, key, read);
+	}
+
 	/** A body without an ID gives no other ID: the operation of the result has no ID, and the check names it. */
 	@Test
 	void changeOperationGivesInvalidInvokerWithTheJsonPathOfTheIdAndKeepsNothingWhenTheBodyHasNoId()
@@ -614,6 +640,16 @@ class InvokerPartChangeIntegrationTest {
 	private void removeDirectly(String key) {
 		long removed = mongo.getCollection(COLLECTION).deleteOne(new Document("_id", key)).getDeletedCount();
 		assertThat(removed).as("the removed invoker").isEqualTo(1L);
+	}
+
+	/** Changes the first header name of the first operation in the database, without the check of the endpoints. */
+	private void storeHeaderName(String key, String name) {
+		String place = "invoker.operations.0.request.headers.0.name";
+		long changed = mongo.getCollection(COLLECTION)
+			.updateOne(new Document("_id", key).append(place, new Document("$exists", true)),
+					new Document("$set", new Document(place, name)))
+			.getModifiedCount();
+		assertThat(changed).as("the changed invoker").isEqualTo(1L);
 	}
 
 	/** An error item of the error response {@code invalid-invoker}. */
