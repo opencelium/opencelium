@@ -3,10 +3,11 @@ package io.opencelium.execution.node;
 import java.util.List;
 
 /**
- * A node with the values of the run for 1 of its executions. Its placeholders have no value yet, because the send gives
- * them their values. Each node type has its own form.
+ * A node with the values of the run for 1 of its executions. Its placeholders and its headers with a secret global
+ * variable have no value yet, because the send gives them their values. So no plaintext of a secret waits with the node.
  */
-public sealed interface FilledNode extends NodeFillResult permits FilledRequestNode, FilledOperationNode {
+public sealed interface FilledNode extends NodeFillResult
+		permits FilledRequestNode, SecretRequestNode, FilledOperationNode {
 
 	/** @return the alias of the node */
 	String alias();

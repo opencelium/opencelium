@@ -71,7 +71,11 @@ public enum NodeErrorCode {
 	/** The URL has no address, or a value of the send moves its address. */
 	NO_ADDRESS,
 
-	/** The URL has an address that the connector does not accept. */
+	/**
+	 * The URL of an {@code operation} node, or an authentication step that the node needs, has an address that the
+	 * connector does not accept. Also: the URL of a {@code request} node has an address that a secret global variable in a
+	 * header does not accept.
+	 */
 	NEW_ADDRESS,
 
 	/** A reference to a secret global variable is at another place than a header of a {@code request} node. */

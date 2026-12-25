@@ -66,7 +66,11 @@ record NodeField(String pointer, String name) {
 	 *         form. Each value in a JSON body accepts {@code null} too.
 	 */
 	boolean acceptsNull() {
-		return pointer.startsWith(QUERY) || pointer.startsWith(HEADER) || pointer.startsWith(BODY.pointer() + "/");
+		return pointer.startsWith(QUERY) || isHeader() || pointer.startsWith(BODY.pointer() + "/");
+	}
+
+	boolean isHeader() {
+		return pointer.startsWith(HEADER);
 	}
 
 	private static String pointerOf(List<String> names) {

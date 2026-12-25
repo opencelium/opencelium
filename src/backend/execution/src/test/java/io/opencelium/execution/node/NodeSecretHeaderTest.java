@@ -351,6 +351,23 @@ class NodeSecretHeaderTest {
 		}
 	}
 
+	/**
+	 * The preparation does not know that {@code other} is secret, so it did not compare the address of the URL with the ones
+	 * of {@code other}. This is an error of the engine, and the value must not go out with the known secret.
+	 */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\"{#global.token} {#global.other}\"",
+			"{ \"$oc_expr\": \"concat({#global.token}, {#global.other})\" }" })
+	void sendThrowsIllegalStateExceptionWithoutTheSecretWhenTheHeaderHasASecretThatThePreparationDoesNotKnow(
+			String header) {
+		FakeRunValues values = withTheSecret().withSecret("{#global.other}", secret);
+
+		IllegalStateException failure = assertThrowsExactly(IllegalStateException.class,
+				() -> sendFilled("\"Authorization\": " + header, values));
+
+		assertFalse(withItsCauses(failure).contains(secret), "the secret in the exception");
+	}
+
 	/** Fills the node with these headers, which gives no error, and sends it in the round 37. */
 	private NodeResult sendFilled(String headers, FakeRunValues values) {
 		FilledNode filled = assertInstanceOf(FilledNode.class,

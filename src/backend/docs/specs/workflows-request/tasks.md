@@ -15,8 +15,6 @@ The feature has no endpoint for a node, so an example test helps with the hand t
 - `POST /login` gives a token. `GET /private` accepts only the last token.
 - `GET /items` gives 5 array elements in pages of 2, and the total number 5.
 
-Until task 8 is done, the preparation refuses each reference to a secret global variable, also in an expression. The exception names the field. Thus the engine sends no incorrect request.
-
 ## Task 1: feat(execution): send the request of a raw request node
 - **Criteria:** WRQ-04 (JSON), WRQ-07, WRQ-09 (the status code 404, the response). **Status:** done
 
@@ -39,11 +37,4 @@ Until task 8 is done, the preparation refuses each reference to a secret global 
 - **Criteria:** WRQ-01, WRQ-02 (the values of a run), WRQ-03 (a text `{token}` in a value), WRQ-04 (the media type of a filled `contentType`), WRQ-05 (an `operation` node), WRQ-09 (no value in a message or log line). **Status:** done
 
 ## Task 8: feat(execution): send a secret global variable in a header
-- **Criteria:** WRQ-05 (a `request` node with a secret global variable), WRQ-09 (no credential in a message or log line)
-- **Read:** plan: Interfaces and contracts (the input, the results, the secrets), Risks; architecture: 6.5, decisions 64, 68, 69, 71, 73, 76; execution-engine-arch: sections 5, 16
-- **Function:** A header of a `request` node gets the value of a secret global variable, only for an address of that global variable. The preparation refuses a secret global variable in each other place.
-- **Tests:** NodeSecretPlaceTest, NodeSecretHeaderTest, NodeLogTest, NodeRequestExampleTest (unit, `execution.node`); RequestNodeSendTest (unit with real HTTP, `execution.node`)
-- **Hand test:** 1. Run the example test with `concat('Bearer ', {#global.token})` in a header; expect the secret at the external system. 2. Remove the address from the global variable; expect `new-address` and no read of the secret. 3. Put the secret into the body; expect `secret-place` without a round. 4. Read that header from a later node; expect `secret-in-request`. 5. Search the output of the application for the secret; expect nothing.
-- **Size:** approximately 250 lines
-- **Depends on:** task 7, task 6 of the feature workflows-expressions-calculation, and task 5 of the feature execution-data, which gives `secret-in-request` for a later read of that header
-- **Status:** in work
+- **Criteria:** WRQ-05 (a `request` node with a secret global variable), WRQ-09 (no credential in a message or log line). **Status:** done

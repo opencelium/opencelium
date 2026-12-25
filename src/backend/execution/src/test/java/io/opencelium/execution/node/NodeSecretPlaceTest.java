@@ -170,6 +170,13 @@ class NodeSecretPlaceTest {
 						"request": { "body": { "notes": [ "CI {#global.token}" ] } }"""));
 	}
 
+	/** The 2 expressions have different paths, but the list is 1 field, so only its first incorrect element counts. */
+	@Test
+	void prepareGives1ErrorWhen2ExpressionsInTheListOfAQueryParameterHaveTheSecret() {
+		assertSecretPlace("/request/query/key/0/$oc_expr", 0, node(ALIAS, withQuery("""
+				[ { "$oc_expr": "{#global.token}" }, { "$oc_expr": "base64({#global.token})" } ]""")));
+	}
+
 	/** The secret in the header is correct, so it has no error. */
 	@Test
 	void prepareGivesSecretPlaceTogetherWithTheOtherErrorsWithoutARoundWhenMoreFieldsAreIncorrect() {

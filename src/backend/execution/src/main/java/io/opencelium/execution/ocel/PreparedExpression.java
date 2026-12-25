@@ -4,6 +4,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Predicate;
 
 import io.opencelium.execution.ocel.Expression.Placeholder;
 import io.opencelium.execution.ocel.Expression.Reference;
@@ -80,6 +82,21 @@ public final class PreparedExpression {
 			.filter(ReferenceValue.class::isInstance)
 			.map(question -> ((ReferenceValue) question).reference())
 			.toList();
+	}
+
+	/**
+	 * Finds the place of a reference for a caller that names it in an error.
+	 *
+	 * @param isWanted tells which reference the caller looks for
+	 * @return the index of the first character of the first such reference in the text of the expression; empty for none
+	 */
+	public Optional<Integer> positionOf(Predicate<WorkflowReference> isWanted) {
+		return questions.entrySet()
+			.stream()
+			.filter(question -> question.getValue() instanceof ReferenceValue(WorkflowReference reference)
+					&& isWanted.test(reference))
+			.map(Map.Entry::getKey)
+			.findFirst();
 	}
 
 	Expression tree() {

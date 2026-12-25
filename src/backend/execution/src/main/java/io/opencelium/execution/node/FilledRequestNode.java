@@ -6,7 +6,9 @@ import io.opencelium.execution.request.PreparedRequest;
 import io.opencelium.execution.request.RequestLimits;
 
 /**
- * A {@code request} node with the values of 1 execution. It has no connector, so its request is ready to send.
+ * A {@code request} node with all values of 1 execution. It has no connector, so its request is ready to send. The fill
+ * gives this form only to a node without a secret in its headers. For another node, the send makes it directly before the
+ * request.
  *
  * @param alias         the alias of the node
  * @param path          the JSON Pointer of the node in the workflow

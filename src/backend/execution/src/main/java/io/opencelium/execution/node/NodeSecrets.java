@@ -6,8 +6,9 @@ import java.util.Optional;
 import io.opencelium.execution.request.RequestProxy;
 
 /**
- * Gives the secrets of 1 execution of a node. The action calls it only for a send, and it keeps nothing of the answers
- * after the request that needs them.
+ * Gives the secrets of the connector and of the proxy for 1 execution of a node. The action calls it only for a send, and
+ * it keeps nothing of the answers after the request that needs them. A secret global variable is not one of them, because
+ * its value is a value of the run.
  */
 public interface NodeSecrets {
 

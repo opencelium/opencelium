@@ -62,6 +62,11 @@ public final class NodeAction {
 	 * {@link #fill} examines the other fields. When only {@link #fill} can give the format of the body, it examines the
 	 * format and the body, also a body with fixed values. <code>{##</code> gives the text <code>{#</code>.
 	 * <p>
+	 * Only a header of a {@code request} node can name a secret global variable, also in a text with other characters and in
+	 * an expression. The preparation finds each reference to one, also a reference that a calculation does not read. At each
+	 * other place, the value gives an error. A header that the HTTP client writes itself has no effect, so its value is not
+	 * examined and gives the node no reference.
+	 * <p>
 	 * An {@code operation} node can have placeholders: <code>{name}</code> with the name of an item of its connector, in
 	 * {@code url}, in {@code contentType} and in each text value of {@code path}, {@code query}, {@code header} and
 	 * {@code body}, at each depth. A name without an item is a part of the text, and so is a brace in another place, for
@@ -86,9 +91,13 @@ public final class NodeAction {
 	 * letters.</li>
 	 * <li>{@code url}: a URL without an address, and a URL with a username or a password. For an {@code operation} node,
 	 * also an address that the connector does not accept. The public values alone give this address, so a protected or a
-	 * private item in the scheme, the host or the port gives no address. A URL whose encoded path and query have more than
+	 * private item in the scheme, the host or the port gives no address. For a {@code request} node, also an address that a
+	 * secret global variable in a header does not accept. A URL whose encoded path and query have more than
 	 * {@value io.opencelium.execution.request.RequestLimits#MAX_CHARACTERS} characters is an error too, and the action
 	 * examines no field after it. The query of the URL cannot have the parameter that the pagination sets.</li>
+	 * <li>{@code url}, {@code contentType}, a path parameter, a query parameter and a value at each depth of the body, and
+	 * each header of an {@code operation} node: a reference to a secret global variable. An error in an expression has the
+	 * path of the text of the expression and the position of the first such reference in this text.</li>
 	 * <li>The start value of a pagination that sets a number: each value that is no whole number of 0 or more with
 	 * {@value PageNumber#MAX_DIGITS} digits or less, also as a text with digits only. A value around a body field that the
 	 * pagination sets: each value that is no object.</li>
@@ -117,11 +126,10 @@ public final class NodeAction {
 	 * @throws IllegalArgumentException when the node has a part that the action cannot examine, also when another field
 	 *                                  is incorrect. Such a part is another node type, an {@code operation} node without
 	 *                                  a connector, an operation of the invoker with an incomplete pagination, a reference
-	 *                                  or an expression with an incorrect form, a reference to a secret global variable,
-	 *                                  an expression as {@code url} or {@code contentType}, another key that starts with
-	 *                                  {@code $oc_}, a {@code request}, {@code path}, {@code query} or {@code header} that
-	 *                                  is no object, and a {@code :name} part of the URL that does not agree with
-	 *                                  {@code request.path}.
+	 *                                  or an expression with an incorrect form, an expression as {@code url} or
+	 *                                  {@code contentType}, another key that starts with {@code $oc_}, a {@code request},
+	 *                                  {@code path}, {@code query} or {@code header} that is no object, and a
+	 *                                  {@code :name} part of the URL that does not agree with {@code request.path}.
 	 *                                  In an {@code operation} node, the form of a placeholder hides a {@code :name} in it,
 	 *                                  also without an item of this name. An escaped placeholder is a text, so it hides
 	 *                                  none. The message is "The engine cannot send the field request.path of the node
@@ -137,8 +145,9 @@ public final class NodeAction {
 
 	/**
 	 * Fills the references and the expressions of a prepared node with the values of 1 execution, and examines each field
-	 * that has one. It also examines the address of the URL. It sends nothing, and it asks for no secret. A value is only
-	 * data, so the action reads no reference, no placeholder and no {@code :name} in it.
+	 * that has one. It also examines the address of the URL. It sends nothing, and it asks for no secret: a header with a
+	 * secret global variable stays open until {@link #send}, with all its references. A value is only data, so the action
+	 * reads no reference, no placeholder and no {@code :name} in it.
 	 * <p>
 	 * A value of a JSON body that is only 1 reference or 1 expression keeps its JSON type, also {@code null}. In each other
 	 * field, the value must be one that {@link #prepare} accepts there. A query parameter, a header or a field of a form
@@ -155,12 +164,13 @@ public final class NodeAction {
 	 * @param node   the prepared node, which does not change
 	 * @param round  the current rounds of the LOOPs around the node, from the outer LOOP to the inner LOOP; empty for a
 	 *               node outside a LOOP
-	 * @param values the values that the node reads in these rounds
+	 * @param values the values that the node reads in these rounds. The filled node keeps this object for a header with a
+	 *               secret global variable, so the reads of the node end only after {@link #send}.
 	 * @return the node for its send, or the errors of all its fields together, 1 for each field and 100 or less, each with
 	 *         the round
 	 * @throws CancellationException when the thread of the node is interrupted, because the node is cancelled
-	 * @throws IllegalStateException when a value has the secret mark, which is an error of the engine; the message shows no
-	 *                               value
+	 * @throws IllegalStateException when a value has the secret mark, but the preparation did not know its global variable as
+	 *                               a secret one. This is an error of the engine, and the message shows no value.
 	 */
 	public NodeFillResult fill(PreparedNode node, List<Integer> round, RunValues values) {
 		return NodeFill.of(node, round, values, calculation);
@@ -169,6 +179,11 @@ public final class NodeAction {
 	/**
 	 * Sends the request of the node and reads the full response. The request goes out 1 time, or 2 times when the external
 	 * system refuses a kept value.
+	 * <p>
+	 * A header with a secret global variable gets its value directly before the request, and the action keeps no plaintext
+	 * after the request. The header then has the errors that {@link #fill} describes, with the round of the node. When it is
+	 * the header {@code Content-Type}, it gives the format of the body, so the action also examines the body then. With an
+	 * error, the action sends no request. The filled request in the result has a mark in place of all headers of the node.
 	 * <p>
 	 * An operation of the invoker with a pagination gives a list in pages. The action then sends 1 request for each page, 1
 	 * after the other, and it gives 1 response with the array elements of all pages. All pages use the values of the same
@@ -221,9 +236,11 @@ public final class NodeAction {
 	 *                request
 	 * @return the response or the reason of the failed request, each with the filled request of the node, or the errors
 	 *         that the action found before the first request, each with the round of the node
-	 * @throws CancellationException    in 2 cases, which the caller cannot tell apart, so it must not treat the node as not
+	 * @throws CancellationException    in 3 cases, which the caller cannot tell apart, so it must not treat the node as not
 	 *                                  sent:
 	 *                                  <ul>
+	 *                                  <li>The thread is interrupted while a header with a secret global variable gets its
+	 *                                  value. The request of the node did not go out.</li>
 	 *                                  <li>The thread is interrupted, or the evaluations are closed, while the error
 	 *                                  conditions or the pagination of an {@code operation} node read the response. The
 	 *                                  request of the node already went out and can have an effect in the external
@@ -234,11 +251,17 @@ public final class NodeAction {
 	 *                                  </ul>
 	 * @throws IllegalArgumentException when an {@code operation} node gets no kept values. The action sends no request then.
 	 * @throws IllegalStateException    when the external system answers with a status code that is no status code of HTTP,
-	 *                                  for example {@code 000}; the message shows no value
+	 *                                  for example {@code 000}. Also when the run cannot read a secret global variable, and
+	 *                                  when the preparation did not know that a global variable of a header with a secret is
+	 *                                  secret too; the request did not go out then. The message shows no value.
 	 */
 	public NodeResult send(FilledNode node, RunKeptValues kept, NodeSecrets secrets) {
 		return switch (node) {
 			case FilledRequestNode requestNode -> sendRequestNode(requestNode, secrets);
+			case SecretRequestNode secretNode -> switch (NodeFill.withTheSecrets(secretNode, calculation)) {
+				case FilledNode complete -> send(complete, kept, secrets);
+				case IncorrectNode incorrect -> incorrect;
+			};
 			case FilledOperationNode operationNode -> sendOperationNode(operationNode, kept, secrets);
 		};
 	}
