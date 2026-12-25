@@ -68,7 +68,7 @@ The response names each such workflow that the sender can read, and counts the o
 1. The global variable is unknown, or the sender has no `execute` on it. These 2 cases look the same.
 2. The workflow limit does not contain the workflow. A make has no workflow key, so each workflow limit refuses it.
 3. A secret global variable is not in `request.header` of a `request` node, or it is in an input of a script (workflows-scripts spec).
-4. The address in the `url` of that node is not in `addresses`, or it holds a reference.
+4. The address in the `url` of that node is not in `addresses`, or it holds a reference, or `url` is a script.
 5. A reference with `rq` reads the `header` part of a node with a secret global variable. This is also an error for a node without a change.
 
 Core gives errors 2 to 4 and warnings 2 and 3 only with `execute`.

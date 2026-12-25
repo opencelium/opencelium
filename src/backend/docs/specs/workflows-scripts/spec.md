@@ -12,7 +12,7 @@ This spec gives the form of a script, and its check at each save and in the chec
 A **script** is JavaScript code with a list of its inputs. It has 2 forms:
 
 - A **script node** gives its result to later nodes.
-- A `$oc_script` object gives its result to 1 field.
+- A `$oc_script` object gives its result to 1 field, to the condition of an IF or to the list of a LOOP.
 
 The **script engine** is the program that reads and runs the code (decision 80). In the self-host mode, it is QuickJS by default. In the cloud mode, it is a separate script service.
 
@@ -38,14 +38,38 @@ The **script engine** is the program that reads and runs the code (decision 80).
 }
 ```
 
+A script can also make the full URL or decide an IF:
+
+```json
+"url": { "$oc_script": {
+  "inputs": { "base": { "$oc_expr": "{url}" }, "ticket": "{#getTicket_1.rs.body.$}" },
+  "code": "const kind = ticket.type === 'incident' ? 'incidents' : 'requests';\nreturn base + '/' + kind + '/' + encodeURIComponent(ticket.id);"
+} }
+
+"condition": { "$oc_script": {
+  "inputs": { "old": "{#getUser_1.rs.body.$.phone}", "current": "{#getContact_1.rs.body.$.phone}" },
+  "code": "const clean = p => p.replace(/[^0-9+]/g, '');\nreturn clean(old) !== clean(current);"
+} }
+```
+
 | Field | Value |
 |---|---|
 | `code` | Necessary. The body of 1 JavaScript function. `return` gives the result. |
 | `inputs` | Optional. An object with 1 field for each input. The code reads an input as a variable with this name. |
 
 - A script node has no field in `order`, and it can have a `name`.
-- A `$oc_script` object has only the key `$oc_script`. It is the value of 1 path parameter, query parameter or header, the full `body`, or a value in it.
-- `url`, `contentType`, `condition` and `items` accept no script. A script node before the IF or the LOOP gives its result to them.
+- A `$oc_script` object has only the key `$oc_script`. It is 1 of these values:
+  - 1 path parameter, query parameter or header
+  - the full `body`, or a value in it
+  - the full `url`, `condition` or `items`
+- `contentType` accepts no script, but it can hold a reference to the result of a script node.
+
+**A script as the `url`.** The script gives the full URL with its address.
+
+- Such a `url` has no `:name` part. Thus a path parameter is error 4 of the workflows spec.
+- Core cannot examine its address at a save. Thus a secret global variable in the same node is error 4 of the global-variables spec.
+- The engine refuses a username or a password in it at a run, because core cannot find them (workflows-request spec).
+- The code must encode the value of another system, for example with `encodeURIComponent`. A `/` in such a value changes the URL.
 
 **The inputs.**
 
@@ -109,8 +133,8 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 
 ### The form
 
-- **WSC-01** Given the 2 forms of a script, when the owner saves, then core must keep them without a change.
-  1. A script without `inputs` gives no error.
+- **WSC-01** Given the 2 forms of a script, when the owner saves, then core must keep them as sent.
+  1. A script without `inputs`, or as `url`, `condition` or `items`, gives no error.
   2. An unknown field gives an error.
   3. A cloud mode without a script service gives an error.
 - **WSC-02** Given a syntax error in `code`, when the owner saves the workflow, then core must refuse it.
@@ -122,6 +146,7 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 - **WSC-04** Given a `$oc_script` object in the header `Authorization`, when the owner saves, then core must refuse the workflow.
   1. The full `header` as a script gives an error.
   2. A script in an input gives an error.
+  3. A path parameter gives an error when `url` is a script.
 
 ### The references
 
@@ -132,6 +157,7 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
   1. An incorrect expression in an input gives an error.
 - **WSC-07** Given a secret global variable in an input, when the owner saves, then core must refuse the workflow.
   1. A script in a header of a `request` node gives the same error.
+  2. The variable in a header gives an error when `url` is a script.
 - **WSC-08** Given `{#` in `code`, when the owner saves the workflow, then the response must have a warning.
   1. A read gives the same warning.
   2. A placeholder in an input of an `operation` node gives a warning.
@@ -143,8 +169,7 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
   2. A connector without `execute` gives the error of the workflows-access spec.
 
 ## Out of scope
-- The run of a script: its result, its errors, its limits of time and memory, its lines in the run log, and dates.
-- The value of an input at a run, for example a missing value.
+- The run of a script: its inputs, its result, its errors, its limits, its log lines, and dates. An engine that cannot run a script refuses such a run before its first request.
 - The scripts of an earlier OpenCelium version.
 - An endpoint that runs a script, and other script languages.
 - The script service of the cloud mode, and a save when it does not answer.

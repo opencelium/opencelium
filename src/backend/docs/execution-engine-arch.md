@@ -343,7 +343,7 @@ When the last reader of an entry is done, the execution data deletes the entry. 
 
 ## 7. The IF node and OCEL
 
-OCEL makes a tree from the condition 1 time, in the preparation. The IF node calculates the tree with the values of its round. OCEL asks for a value only when it needs it, through the view of the node (decision 68).
+OCEL makes a tree from the condition 1 time, in the preparation. The IF node calculates the tree with the values of its round. A condition can also be a script ([section 12](#12-the-scripts)). OCEL asks for a value only when it needs it, through the view of the node (decision 68).
 
 ```
 {#loop_1.item.$.state} == 'open' && {#loop_1.item.$.priority} > 3
@@ -376,7 +376,7 @@ After the condition:
 
 The engine calculates the list of a LOOP 1 time. Each element gets 1 round, and the key of each value holds the number of its round. A node in the LOOP reads the values of its own round. A node after the LOOP reads 1 round or all rounds.
 
-1. The engine calculates `items` and gets a list. `null` or an empty list gives 0 rounds. A missing value is an error of the run.
+1. The engine calculates `items`, an expression or a script, and gets a list. `null` or an empty list gives 0 rounds. A missing value is an error of the run.
 2. It starts as many rounds as `concurrency` permits. Without a value, the default of the installation applies.
 3. In 1 round, the nodes run in their order.
 4. When a round ends, the next round starts immediately. The LOOP has no fixed groups, because 1 slow round then stops a full group.
@@ -612,12 +612,14 @@ Another node reads the result with `{#script_1.result.$.open}`. The list of inpu
 }
 ```
 
+A script can also be the full `url` of a node, the `condition` of an IF node or the `items` of a LOOP node. The rules for the value stay the same: a permitted address, `true` or `false`, and a list. The engine reads no reference and replaces no placeholder in the result of a script.
+
 | | Script node | `$oc_script` |
 |---|---|---|
-| The result | For many later nodes, through the execution data | Only for this 1 field |
-| It runs | 1 time, at its place in the order | When its node fills its values |
+| The result | For many later nodes, through the execution data | Only for this 1 field, condition or list |
+| It runs | 1 time, at its place in the order | When its node fills its values, or calculates the condition or the list |
 | In the debugger | Its own step | In the step of its node: the inputs, the code and the result |
-| An error | The node is incorrect. | The field is incorrect, and the node reports it with its other incorrect fields. |
+| An error | The node is incorrect. | The field, the condition or the list is incorrect. A node reports it with its other incorrect fields. |
 
 **The rules of the sandbox:**
 

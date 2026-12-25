@@ -80,7 +80,7 @@ A **save** is a make or a change. The make and `PUT` have this body:
 | `type` | Fields | Fields in `order` |
 |---|---|---|
 | `operation` | `connector` (its key), the fields of `request`, optional `operation` (the ID of an operation of the invoker) | None |
-| `request` | `method`, `url` (`http`, `https` or a reference at the start), optional `protocol` (only `http`), `contentType` and `request` | None |
+| `request` | `method`, `url` (`http`, `https` or a reference at the start, or a script), optional `protocol` (only `http`), `contentType` and `request` | None |
 | `if` | `condition` | `then`, `else` |
 | `loop` | `items`, optional `concurrency` (1 to 50, assumption) | `body` |
 | `parallel` | None | `branches`, 2 or more |
@@ -94,9 +94,9 @@ The engine sends a header `Content-Type` as typed. If a request with a body does
 
 A draft has 100 levels or less. A number has 34 digits or less, and an exponent that the database keeps without a change. A text and a key have no half of a surrogate pair. A key does not hold the character U+0000.
 
-An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. `condition` and `items` are always expressions. The workflows-expressions spec gives its errors and its warnings, and tells which references and placeholders in it count.
+An **expression** (OCEL) is an object with only the key `$oc_expr` and a text. A text in `condition` or `items` is always an expression. The workflows-expressions spec gives its errors and its warnings, and tells which references and placeholders in it count.
 
-A **script** is JavaScript code with its inputs, in a `script` node or in an object with only the key `$oc_script`. The workflows-scripts spec gives its errors and its warnings, and tells which references and placeholders in it count. Another `$oc_` key is an error.
+A **script** is JavaScript code with its inputs, in a `script` node or in an object with only the key `$oc_script`. Such an object can also be the full `url`, `condition` or `items`. The workflows-scripts spec gives its errors and its warnings, and tells which references and placeholders in it count. Another `$oc_` key is an error.
 
 **The references.** The **reader** is the node with the reference.
 
