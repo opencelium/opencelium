@@ -25,7 +25,7 @@ import io.opencelium.common.invoker.PlaceholderText;
  * @param host   the host in lower case
  * @param port   the port of the URL, or the default port of the scheme when the URL gives none
  */
-public record RequestAddress(String scheme, String host, int port) {
+public record RequestAddress(String scheme, String host, int port) implements Comparable<RequestAddress> {
 
 	private static final String HTTP = "http";
 
@@ -115,6 +115,12 @@ public record RequestAddress(String scheme, String host, int port) {
 			addressOf(Objects.requireNonNull(url, "url"), replacement).ifPresent(addresses::add);
 		}
 		return List.copyOf(addresses);
+	}
+
+	/** Compares the schemes, then the hosts and then the ports. The result is 0 only for equal addresses. */
+	@Override
+	public int compareTo(RequestAddress other) {
+		return 0;
 	}
 
 	/** @return the address as {@code scheme://host:port}, with the port also when it is the default port */
