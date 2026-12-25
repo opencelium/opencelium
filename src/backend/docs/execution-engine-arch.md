@@ -636,6 +636,13 @@ Another node reads the result with `{#script_1.result.$.open}`. The list of inpu
 - **QuickJS**, as WebAssembly inside the process of the engine, is the default. A self-host installation has no other program for the scripts.
 - **The script service** is a separate program of the cloud mode. It gets the code, the inputs and the limits, and no secret. Thus the code of a tenant does not run in a process with the secrets of the tenants. In the cloud mode, no process runs a script in QuickJS. Without a script service or its answer, the script gives an error.
 
+**The protocol of the script service is gRPC:**
+
+- 1 proto file is the contract of the 2 sides, so the script service can use a different programming language.
+- The inputs and the result are JSON text in a field of the message. The type `Struct` of Protobuf is not permitted, because it changes each number to a floating-point number.
+- Each call gives the time limit and the memory limit of the script, and the call has its own time limit.
+- The connection is encrypted. The script service accepts calls only from core and from the workers.
+
 The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of a script and its check at a save.
 
 ## 13. The threads, the limits and the memory
@@ -737,7 +744,7 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **The start of a run by a webhook:** the access levels, the secret of a webhook, and the storage of the start data of a run that waits.
 - **A kept value of an authentication step for more than 1 run.** Some external systems limit the number of tokens.
 - **The facts of a run as values,** for example its start time and the start time of the last successful run. Their reference must start with a word that no node can have as its alias.
-- **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, its protocol, and the protection of the inputs on the network. The setting with its address is also open, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, who can call the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
+- **The script service of the cloud mode** (decision 80): its program, for example Node.js or GraalVM, the setting with its address, and the isolation of 2 tenants in it. These points are open too: how a worker knows its script engine, how core and a worker prove their identity to the script service, and the place of its program outside the 4 modules. The build rules on an HTTP client and on key material ([6.9](architecture.md#69-build-checks)) apply to its client.
 - **Dates in an expression and in a script,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
 - **A whole number with more than 15 digits in a script.**
