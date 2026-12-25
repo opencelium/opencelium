@@ -41,6 +41,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * {@code header.$} reads the headers with names that are not case-sensitive, and the values of 1 header are 1 text with
  * {@code ", "} between them. {@code header.$.cookies} gives the {@code name=value} part of each header
  * {@code Set-Cookie} with {@code "; "} between them, and {@code header.$.cookies.NAME} gives the value of 1 cookie.
+ * {@code header.$.link.NAME} gives the URL of the link with the relation type {@code NAME} in the headers {@code Link},
+ * as the server sent it, and {@code header.$.link} gives the text of these headers. An incorrect part of the header is
+ * no link.
  * <p>
  * A JSON string gives its text, a number or a boolean its JSON text, and an object or an array its compact JSON text. A
  * JSON null is no value. A path that can name more than 1 place gives each value that it finds, without the nulls.
@@ -244,6 +247,93 @@ class ResponsePathTest {
 		return Stream.of(arguments("header.$.cookies.session", List.of("abc123")),
 				arguments("header.$.cookies.theme", List.of("dark")),
 				arguments("header.$.cookies.missing", List.of()));
+	}
+
+	/** The full header is a text, as each other header is, also for an error condition. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "Link", "link" })
+	void valuesGivesTheTextOfAllLinkHeadersWhenThePathIsHeaderLink(String headerName) {
+		ReceivedResponse response = withLinks(headerName, "</items?page=2>; rel=\"next\"", "</items?page=9>; rel=last");
+		String text = "</items?page=2>; rel=\"next\", </items?page=9>; rel=last";
+		ErrorCondition condition = new ErrorCondition("header.$.link", null, text, null);
+
+		assertEquals(List.of(text), ResponsePath.values(InvokerPath.parse("header.$.link"), response));
+		assertTrue(ResponsePath.errorConditionApplies(responses("200", condition), response));
+	}
+
+	/** A run keeps these values, and a later node reads them. */
+	@Test
+	void valueGivesTheLinkHeaderAsATextWhenARunReadsTheHeaders() {
+		ReceivedResponse response = withLinks("Link", "</items?page=2>; rel=\"next\"");
+		String text = "</items?page=2>; rel=\"next\"";
+		PathLimits limits = new PathLimits(20, 5, 1000);
+
+		assertAll(
+				() -> assertEquals(new PathValue.Found(text),
+						EVALUATION_THREADS.value(InvokerPath.parse("header.$.link"), response, limits)),
+				() -> assertEquals(new PathValue.Found(Map.of("Link", text)),
+						EVALUATION_THREADS.value(InvokerPath.parse("header.$"), response, limits)));
+	}
+
+	/** An error condition can compare the JSON text of all headers, and a filter compares the text of 1 header. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "header.$", "header.$[?(@.link == '</items?page=2>; rel=next')]" })
+	void valuesGivesTheLinkHeaderAsATextWhenThePathReadsAllHeaders(String path) {
+		ReceivedResponse response = withLinks("Link", "</items?page=2>; rel=next");
+
+		assertEquals(List.of("{\"Link\":\"</items?page=2>; rel=next\"}"),
+				ResponsePath.values(InvokerPath.parse(path), response));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("links")
+	void valuesGivesTheUrlOfTheLinkWhenThePathIsHeaderLinkAndARelationType(String path, List<String> expected) {
+		ReceivedResponse response = withLinks("Link",
+				"<https://api.example.com/items?page=1>; rel=\"prev\", </items?page=3>; rel=\"next\"",
+				"</items?page=9>; rel=last");
+
+		assertEquals(expected, ResponsePath.values(InvokerPath.parse(path), response));
+	}
+
+	static Stream<Arguments> links() {
+		return Stream.of(arguments("header.$.link.next", List.of("/items?page=3")),
+				arguments("header.$.link.prev", List.of("https://api.example.com/items?page=1")),
+				arguments("header.$.Link['last']", List.of("/items?page=9")),
+				arguments("header.$.link.first", List.of()));
+	}
+
+	/** A quoted text without its closing quote ends at the end of the header, so the link is a correct one. */
+	@Test
+	void valuesGivesTheUrlOfTheLinkWhenTheQuotedRelationTypeHasNoClosingQuote() {
+		ReceivedResponse response = withLinks("Link", "</items?page=1>; rel=\"prev\", </items?page=3>; rel=\"next");
+
+		assertEquals(List.of("/items?page=3"),
+				ResponsePath.values(InvokerPath.parse("header.$.link.next"), response));
+	}
+
+	/** The link before the incorrect part is correct. */
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "</items?page=3; rel=\"next\"", "/items?page=3; rel=\"next\"", "<",
+			"</items?page=3>; rel=", "</items?page=3>; rel=\"" })
+	void valuesGivesOnlyTheCorrectLinkWhenAnotherPartOfTheLinkHeaderIsIncorrect(String incorrect) {
+		ReceivedResponse response = withLinks("Link", "</items?page=1>; rel=\"prev\", " + incorrect);
+
+		assertAll(
+				() -> assertEquals(List.of("/items?page=1"),
+						ResponsePath.values(InvokerPath.parse("header.$.link.prev"), response)),
+				() -> assertEquals(List.of(),
+						ResponsePath.values(InvokerPath.parse("header.$.link.next"), response)));
+	}
+
+	@Test
+	void errorConditionAppliesFindsOnlyAnExistingLinkWhenThePathOfAnExistsConditionIsALink() {
+		List<Response> responses = responses("200", new ErrorCondition("header.$.link.next", true, null, null));
+
+		assertAll(
+				() -> assertTrue(ResponsePath.errorConditionApplies(responses,
+						withLinks("Link", "</items?page=2>; rel=\"next\""))),
+				() -> assertFalse(ResponsePath.errorConditionApplies(responses,
+						withLinks("Link", "</items?page=1>; rel=\"prev\""))));
 	}
 
 	@Test
@@ -850,6 +940,11 @@ class ResponsePathTest {
 	@AfterAll
 	static void closeTheThreadsOfTheEvaluations() {
 		EVALUATION_THREADS.close();
+	}
+
+	/** @param values the value of each {@code Link} header */
+	private static ReceivedResponse withLinks(String headerName, String... values) {
+		return new ReceivedResponse(200, Map.of(headerName, List.of(values)), "");
 	}
 
 	/** A response with the status code 200, the header {@code Content-Type: application/json} and the body. */

@@ -155,6 +155,41 @@ public final class RequestMessages {
 				+ ". Use larger pages in the workflow, or a higher value for the setting runs.max-pages.");
 	}
 
+	/**
+	 * The message for an {@code operation} node whose list gives a cursor or a next URL that a request of the list already
+	 * had.
+	 *
+	 * @param alias the alias of the node
+	 */
+	public static String ofARepeatedPage(String alias) {
+		return ofTheNextValue(alias, "gives a next value that a request already used, so its pages would repeat.");
+	}
+
+	/**
+	 * The message for an {@code operation} node whose list gives a next URL that does not go to the address of the first
+	 * request.
+	 *
+	 * @param alias the alias of the node
+	 */
+	public static String ofAnotherNextAddress(String alias) {
+		return ofTheNextValue(alias, "gives a next URL with another address than the first request.");
+	}
+
+	/**
+	 * The message for an {@code operation} node whose list gives a cursor that its place in the request does not accept, or
+	 * a cursor or a next URL that is too long.
+	 *
+	 * @param alias the alias of the node
+	 */
+	public static String ofAnIncorrectNextValue(String alias) {
+		return ofTheNextValue(alias, "gives a next value that a request cannot have.");
+	}
+
+	private static String ofTheNextValue(String alias, String cause) {
+		return cut("The list " + ofTheNode(alias) + " " + cause
+				+ " Examine the request in the workflow and the pagination in the invoker.");
+	}
+
 	private static String ofTheNode(String alias) {
 		return "of the node " + alias;
 	}

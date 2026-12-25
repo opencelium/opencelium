@@ -17,7 +17,8 @@ import io.opencelium.execution.path.ReadableResponse.Existence;
  * A path {@code body.$} reads the body only when the header {@code Content-Type} names a JSON media type, the body has
  * 1 MB or less in UTF-8, and it is JSON of a limited nesting depth; for each other body it finds no value, and no
  * condition on it applies. A path {@code header.$} reads the headers with names that are not case-sensitive, and
- * {@code header.$.cookies} reads the cookies of the headers {@code Set-Cookie}.
+ * {@code header.$.cookies} reads the cookies of the headers {@code Set-Cookie}. {@code header.$.link.next} reads the URL of
+ * the link with the relation type {@code next} in the headers {@code Link}, and {@code header.$.link} their text.
  * <p>
  * Each evaluation of 1 path has a memory limit of 128 MB. At that limit it stops, and the path gives no result. The
  * public way to evaluate the conditions is {@link EvaluationThreads#errorConditionApplies}, and the public way to read

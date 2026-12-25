@@ -88,6 +88,30 @@ final class Placeholders {
 		return filled.append(text, copied, text.length()).toString();
 	}
 
+	/**
+	 * Protects a value that goes into a field of the node and is no text of the workflow, for example a cursor. The external
+	 * system decides a cursor, so no text in it may name an item.
+	 *
+	 * @param value a JSON value
+	 * @return a copy of the value with a backslash before each placeholder of an item. So {@link #fill} gives each text of
+	 *         the value as it was.
+	 */
+	Object escapedIn(Object value) {
+		return JsonCopy.of(value, this::escaped);
+	}
+
+	private String escaped(String text) {
+		StringBuilder escaped = new StringBuilder(text.length());
+		int copied = 0;
+		Optional<Placeholder> next = nextIn(text, copied);
+		while (next.isPresent()) {
+			escaped.append(text, copied, next.get().start()).append(ESCAPE);
+			copied = next.get().start();
+			next = nextIn(text, next.get().end());
+		}
+		return escaped.append(text, copied, text.length()).toString();
+	}
+
 	private void addNames(String text, Set<String> names) {
 		Optional<Placeholder> next = nextIn(text, 0);
 		while (next.isPresent()) {

@@ -33,6 +33,7 @@ import static io.opencelium.execution.testsupport.fixture.NodeFixture.preparedOp
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
@@ -202,21 +203,42 @@ class NodePreparationTest {
 						"request": { "body": { "team": "{team}", "note": { "$oc_other": "hidden4711" } } }"""));
 	}
 
-	/** Without this refusal, the node would give only the first page of the list. */
+	/** The node gives no start value, and these paging kinds need none. */
 	@ParameterizedTest(name = "{0}")
-	@MethodSource("paginationsWithoutAnImplementation")
-	void prepareThrowsIllegalArgumentExceptionWithTheFieldOperationWhenTheActionDoesNotHaveThePagingKind(String kind,
+	@MethodSource("paginationsWithoutAStartValue")
+	void prepareGivesThePreparedNodeWhenThePagesGiveTheNextValue(String kind, Pagination pagination) {
+		assertInstanceOf(PreparedNode.class, action
+			.prepare(node(ALIAS, operationOf("{url}/tickets"), aConnector().withPagination(pagination).build())));
+	}
+
+	/** Each argument: the paging kind and the pagination. */
+	static Stream<Arguments> paginationsWithoutAStartValue() {
+		return Stream.of(
+				arguments("cursor",
+						new Pagination("cursor", "after", null, null, "body.$.next", "body.$.items", null, null)),
+				arguments("link", new Pagination("link", null, null, null, "body.$.next", "body.$.items", null, null)));
+	}
+
+	/** With such a pagination, the list would end after its first page, and the node would give no error. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("incompletePaginations")
+	void prepareThrowsIllegalArgumentExceptionWithTheFieldOperationWhenThePaginationIsIncomplete(String description,
 			Pagination pagination) {
 		assertRefusal("operation",
 				node(ALIAS, operationOf("{url}/hidden4711"), aConnector().withPagination(pagination).build()));
 	}
 
-	/** Each argument: the paging kind and the pagination. */
-	static Stream<Arguments> paginationsWithoutAnImplementation() {
+	/** Each argument: a description and the pagination. */
+	static Stream<Arguments> incompletePaginations() {
 		return Stream.of(
-				arguments("cursor",
-						new Pagination("cursor", "after", null, null, "body.$.next", "body.$.items", null, null)),
-				arguments("link", new Pagination("link", null, null, null, "body.$.next", "body.$.items", null, null)));
+				arguments("a cursor without the path of the next value",
+						new Pagination("cursor", "after", null, null, null, "body.$.items", null, null)),
+				arguments("a cursor without a target",
+						new Pagination("cursor", null, null, null, "body.$.next", "body.$.items", null, null)),
+				arguments("a link without the path of the next value",
+						new Pagination("link", null, null, null, null, "body.$.items", null, null)),
+				arguments("an unknown paging kind",
+						new Pagination("hidden4711", "after", null, null, "body.$.next", "body.$.items", null, null)));
 	}
 
 	@Test

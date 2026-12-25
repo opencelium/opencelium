@@ -78,6 +78,12 @@ Each other format is an error. The body uses UTF-8 (assumption).
 - Each request has the value of the target with digits only: `1.0` gives `1`, and `"007"` gives `"7"`. The value has the JSON type of the start value (assumption).
 - The engine adds the body and each parent field of the target that the node does not have, or that is `null` (assumption). Another value there that is not an object gives `wrong-type` at that place.
 - A target in the query of `url` gives `incorrect-value` for `url` (assumption). The external system can read that value for each page, and the list then repeats its elements.
+- A cursor goes into its target as a full value of that place. A JSON body keeps its JSON type. A cursor that the target does not accept gives a failed request (assumption).
+- Without a start value, the first request of `cursor` stays as the node gives it (assumption).
+- A next URL gets the encoding of `url`, and the engine removes its fragment. A next URL without an address, with a username or a password, or that is not a text gives `next-address` (assumption).
+- The JSON text of a cursor, and the encoded path and query of a next URL, have 65,536 characters or less (assumption). A larger value gives a failed request with `incorrect-value`. Without this limit, small responses can fill the memory or cause very large requests.
+- The engine reads the `Link` headers as RFC 8288 tells. An incorrect part of them is no link, and a link with the parameter `anchor` has no effect, because it belongs to another resource (assumption).
+- The start value of `cursor` and the URL of the first request count as next values for `repeated-page` (assumption). Paging compares the next URLs after it resolves them.
 - A `total` that is not a whole number of 0 or more has no effect (assumption). A text gives a number only when it has digits and no other character. Some external systems give `-1` for an unknown number, and the list must not lose its elements.
 - As an exception to the invokers-pagination spec, the 1 response has the header `Content-Type` of the first page (assumption). Its body comes from that page, and the last page can have no body and no such header.
 - A list without an array element gives the body of its page without a change (assumption).

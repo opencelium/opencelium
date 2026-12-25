@@ -68,21 +68,25 @@ final class PageReader {
 		// Each path reads the full body, so the page array stays in it until here.
 		Object total = valueAt(paths.total());
 		Object more = valueAt(paths.more());
+		Object next = valueAt(paths.next());
 		if (elements.isEmpty()) {
-			return new PageReading.Read(0, "", null, total, more);
+			return new PageReading.Read(0, "", null, total, more, next);
 		}
 		Optional<String> array = RunJson.textOf(elements, guard);
 		if (array.isEmpty()) {
 			return new PageReading.AboveLimit();
 		}
 		PageReading.Around around = withTheOtherParts ? around(body) : null;
-		return new PageReading.Read(elements.size(), withoutTheBrackets(array.get()), around, total, more);
+		return new PageReading.Read(elements.size(), withoutTheBrackets(array.get()), around, total, more, next);
 	}
 
 	/** @return the value at the place that the path names; {@code null} without a path and without a value */
 	private Object valueAt(InvokerPath path) {
-		return path != null && documents.of(path.source()) instanceof Document.Json(Object root) && root != null
-				? documents.find(path, root) : null;
+		if (path == null || !(documents.of(path.source()) instanceof Document.Json(Object root)) || root == null) {
+			return null;
+		}
+		Object value = documents.find(path, root);
+		return path.source() == PathSource.HEADER ? ResponseDocuments.withTexts(value) : value;
 	}
 
 	private String withoutTheBrackets(String array) {
