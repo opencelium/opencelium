@@ -630,7 +630,7 @@ A script can also be the full `url` of a node, the `condition` of an IF node or 
 - With QuickJS, the engine prepares the code of a script 1 time for a run.
 - The text that a script throws is data. Only Edit sees it, with the masking rules.
 - The lines of `console.log` are data too. They go to the full log, with a size limit and with the masking rules.
-- The only script language is JavaScript, because each language needs its own sandbox.
+- The only script language is JavaScript, because each language needs its own sandbox. A script uses the strict mode of JavaScript.
 - An OpenCelium user who can change a workflow can write a script in it. No setting turns the scripts off.
 
 **The script engine** is the sandbox that runs the code. The script runner calls it through 1 contract, so it is replaceable (decision 80):
@@ -657,7 +657,8 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 | Each branch of a Parallel node | 1 virtual thread |
 | The rounds of a LOOP | As many virtual threads as `concurrency`. Each one takes the next round until no round remains. |
 | The request of a node, an IF node, an expression | The thread of its branch or its round |
-| The evaluation of a path in a large body, a script in QuickJS, the masking of a large report | A small pool of platform threads |
+| The evaluation of a path in a large body, the masking of a large report | A small pool of platform threads |
+| A script in QuickJS, and its check at a save | A small pool of platform threads for scripts only |
 | The wait for the script service | The thread of the node |
 
 - Java does not take a virtual thread away from a calculation. Thus a calculation on a virtual thread gives the processor to the next thread, approximately each millisecond. It parks its thread for 1 nanosecond, and then it yields. A yield alone is not sufficient: when all processors are busy, the other threads continue to wait. A park alone is not sufficient: when there are more long calculations than processors, a new thread does not start.
@@ -683,7 +684,7 @@ The [workflows-scripts spec](specs/workflows-scripts/spec.md) gives the form of 
 - A changed limit applies to a new run only.
 - Each process counts only its own requests. With 3 workers, a connector limit of 5 permits 15 requests.
 
-**The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts in QuickJS. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69), and the calculations use their own part (decision 71). The limit of the sum is an [open decision](#17-open-decisions).
+**The memory.** 1 memory budget of the process gives memory to the 4 kinds of work that use much memory: the bodies that the engine receives, the path evaluations, the calculations and the scripts in QuickJS. Work that gets no memory waits, and the wait does not count as its time. Thus the sum stays below the memory of the process. In the monolith, the budget and the pool also protect the REST API of core. The path evaluations use half of the memory of the process or less (decision 69), and the calculations use their own part (decision 71). The scripts in QuickJS use an eighth or less, and they have their own threads (decision 81). The limit of the sum is an [open decision](#17-open-decisions).
 
 ## 14. The working files, a restart and a crash
 
