@@ -19,6 +19,7 @@ import static io.opencelium.core.config.DeploymentMode.SELF_HOST;
 import static io.opencelium.core.config.OpenCeliumProperties.DATA_DIR;
 import static io.opencelium.core.config.OpenCeliumProperties.DEPLOYMENT_MODE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 class OpenCeliumPropertiesTest {
@@ -95,6 +96,19 @@ class OpenCeliumPropertiesTest {
 	void masterKeyFileIsMadeAbsoluteButNotValidatedYet() {
 		runner().withPropertyValues("opencelium.master-key-file=" + tmp.resolve("missing.key"))
 				.run(context -> assertThat(properties(context).masterKeyFile()).contains(tmp.resolve("missing.key")));
+	}
+
+	@Test
+	void masterKeyFileThatIsNoValidPathIsNotShown() {
+		// The value can be the master key itself; the cause would quote it too.
+		var environment = new MockEnvironment().withProperty("opencelium.deployment-mode", "self-host")
+				.withProperty("opencelium.data-dir", tmp.toString())
+				.withProperty("opencelium.master-key-file", "WlpaAVpaWlpayFpa\u0000");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class)
+				.isThrownBy(() -> OpenCeliumProperties.from(environment))
+				.withMessageStartingWith("opencelium.master-key-file is not a valid path: ")
+				.withMessageNotContaining("WlpaAV").satisfies(failure -> assertThat(failure).hasNoCause());
 	}
 
 	@Test

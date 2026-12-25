@@ -246,6 +246,46 @@ class RootKeyResolverTest {
 	}
 
 	@Test
+	void missingFileWhoseNameLooksLikeAMasterKeyIsNotShown() {
+		// Made up: a whole key, one with "/" at the start and inside, one without its end, a cut one, 1 on 2 lines,
+		// and with the quotes that "docker run --env-file" keeps, the prefix of the setup file, or a Windows drive.
+		for (String key : new String[] { "WlpaAVpaWlpayFpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+				"/9paAVpaWl/ayFpaWlpaWlpaWl+aWlpaWlpaWlpaWlo=", "WlpaAVpaWlpayFpaWlpaWlpaWlpaWlpaWlpaWl",
+				"WlpaAVpaWlpayFpaWlpa", "WlpaAVpaWlpayFpaWlpaWl\npaWlpaWlpaWlpaWlpaWlo=\n",
+				"\"WlpaAVpaWlpayFpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=\"", "'/9paAVpaWl/ayFpaWlpaWlpaWl+aWlpaWlpaWlpaWlo='",
+				"file:WlpaAVpaWlpayFpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=",
+				"\"file:WlpaAVpaWlpayFpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=\"",
+				"C:\\9paAVpaWlpayFpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=" }) {
+			Path asTheStartReadsIt = Path.of(key).toAbsolutePath().normalize();
+
+			for (Path file : new Path[] { asTheStartReadsIt, Path.of(key) }) {
+				assertThat(RootKeyResolver.fileProblem(file)).as(key).hasValue("The master key file does not exist. The"
+						+ " value looks like a master key, not a path, so it is not shown.");
+			}
+		}
+	}
+
+	@Test
+	void resolveNamesBothRepairsWhenTheMasterKeyFileLooksLikeAMasterKey() {
+		var resolver = resolver(Map.of(), Optional.of(Path.of("WlpaAVpaWlpayFpaWlpaWlpaWlpaWlpaWlpaWlpaWlo=")));
+
+		// With only the first step, the next start stops because both are set.
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver.resolve(MUST_NOT_ASK))
+				.satisfies(ex -> assertThat(ex.action()).hasValueSatisfying(action -> assertThat(action)
+						.startsWith("Give a master key in OC_MASTER_KEY and remove opencelium.master-key-file, or point"
+								+ " opencelium.master-key-file at the master key file, then start again.")));
+	}
+
+	@Test
+	void missingFileWithTheNameOfAPathIsShown() {
+		for (String path : new String[] { "/etc/opencelium-test/masterkey", "/run/secrets/ocmasterkeytest",
+				"keys/master.key", "/Users/nobody/masterkeytest", "/opt/OpenCelium/masterkeytest" }) {
+			assertThat(RootKeyResolver.fileProblem(Path.of(path))).hasValue("Master key file " + path
+					+ " does not exist.");
+		}
+	}
+
+	@Test
 	void fileProblemSaysThatTheFileDoesNotExist() {
 		Path file = elsewhere.resolve("missing.key");
 

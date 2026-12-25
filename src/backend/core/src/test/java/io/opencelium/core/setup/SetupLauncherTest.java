@@ -205,6 +205,15 @@ class SetupLauncherTest {
 	}
 
 	@Test
+	void decideDoesNotShowTheValueWhenASpaceStandsInPlaceOfTheEqualsSignInASystemProperty() {
+		systemProperties.setProperty("spring.mongodb.password s3cret", "");
+
+		assertThatExceptionOfType(SetupFailedException.class).isThrownBy(() -> decide("setup"))
+				.withMessageStartingWith("Use SPRING_MONGODB_PASSWORD, not -Dspring.mongodb.password: ")
+				.withMessageNotContaining("s3cret").withMessageNotContaining("S3CRET");
+	}
+
+	@Test
 	void decideStopsWithUsageErrorWhenSetupTemplateGetsBootstrapArgument() {
 		assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> decide("setup", "--template", "--spring.mongodb.uri=mongodb://db.example/oc"))
@@ -213,6 +222,11 @@ class SetupLauncherTest {
 		assertThatExceptionOfType(SetupFailedException.class)
 				.isThrownBy(() -> decide("setup", "--template", "--OC_MONGO_URI=mongodb://db.example/oc"))
 				.withMessageStartingWith("Use OC_MONGO_URI, not --OC_MONGO_URI: ");
+		// The option and its value as 1 argument with a space, as an item of a list in a container file gives it.
+		assertThatExceptionOfType(SetupFailedException.class)
+				.isThrownBy(() -> decide("setup", "--spring.mongodb.uri mongodb://oc:s3cret@db.example/oc?w=1"))
+				.withMessageStartingWith("Use SPRING_MONGODB_URI, not --spring.mongodb.uri: ")
+				.withMessageNotContaining("s3cret").withMessageNotContaining("S3CRET");
 	}
 
 	@Test
@@ -275,6 +289,17 @@ class SetupLauncherTest {
 
 		assertBoot(decision, "no interactive terminal");
 		assertThat(decision.springArguments()).containsExactly(UNRELATED_ARGUMENT,
+				"--spring.config.additional-location=optional:file:" + file.getParent() + "/");
+	}
+
+	@Test
+	void decideGivesTheSystemDirectoryToBootWhenASpaceStandsInPlaceOfTheEqualsSign() throws IOException {
+		// For Boot the space is a part of the name, so it reads no location from this argument.
+		terminal = false;
+		Path file = touch("etc/opencelium/application.yml");
+		String argument = "--spring.config.location /srv/oc/application.yml";
+
+		assertThat(decide(argument).springArguments()).containsExactly(argument,
 				"--spring.config.additional-location=optional:file:" + file.getParent() + "/");
 	}
 
@@ -435,12 +460,13 @@ class SetupLauncherTest {
 	}
 
 	@Test
-	void launchShowsAControlCharacterOfAFailureAsAQuestionMark() {
+	void launchPrintsNoControlCharacterAndNoValueOfAnUnknownCommand() {
 		OptionalInt exitCode = launcher().launch(new String[] {"install\u001B[2J"}, args -> {
 		});
 
 		assertThat(exitCode).hasValue(2);
-		assertThat(err.toString()).contains("Unknown command 'install?[2J'").doesNotContain("\u001B");
+		assertThat(err.toString()).contains("Unknown command. The word is not shown").contains("Usage:")
+				.doesNotContain("\u001B").doesNotContain("[2J");
 	}
 
 	@Test

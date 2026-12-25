@@ -37,6 +37,42 @@ class LaunchArgumentsTest {
 	}
 
 	@Test
+	void parseNamesTheOptionAndNotTheWordWhenAValueStandsAfterASpace() {
+		for (String option : new String[] { "--spring.mongodb.password", "--spring.mongodb.password=",
+				"--spring.mongodb.password=my", "--spring.mongodb.password my" }) {
+			for (String word : new String[] { "s3cret", "secret", "mongodb://oc:s3cret@db.example/oc" }) {
+				assertThatExceptionOfType(SetupFailedException.class).as(option + " " + word)
+						.isThrownBy(() -> LaunchArguments.parse("--server.port=9091", option, word))
+						.withMessageStartingWith("Unknown command after --spring.mongodb.password. Write an option as"
+								+ " --spring.mongodb.password=<value>, with quotes when the value has a space.")
+						.withMessageNotContaining(word)
+						.satisfies(failure -> assertThat(failure.exitCode()).isEqualTo(2));
+			}
+		}
+	}
+
+	@Test
+	void parseDoesNotShowAWordThatDoesNotLookLikeACommand() {
+		for (String[] arguments : new String[][] { { "s3cret" }, { "setup", "mongodb://oc:s3cret@db.example/oc" },
+				{ "--file", "setup-values.yml", "s3cret" }, { "-pS3cret", "s3cret" },
+				// The rest of a value with a space, also after a word that is a command or a flag of the setup.
+				{ "-Dspring.mongodb.password=correct", "horse" },
+				{ "--spring.mongodb.password=correct", "help", "horse" } }) {
+			assertThatExceptionOfType(SetupFailedException.class).as(String.join(" ", arguments))
+					.isThrownBy(() -> LaunchArguments.parse(arguments))
+					.withMessageStartingWith("Unknown command. The word is not shown, because it can be a secret.")
+					.withMessageNotContainingAny("s3cret", "S3cret", "correct", "horse");
+		}
+	}
+
+	@Test
+	void parseNamesAnUnknownCommandAfterAFlagOfTheSetup() {
+		assertThatExceptionOfType(SetupFailedException.class)
+				.isThrownBy(() -> LaunchArguments.parse("--batch", "setpu"))
+				.withMessageContaining("Unknown command 'setpu'.");
+	}
+
+	@Test
 	void parseReadsFilePathInAllSpellings() {
 		assertThat(LaunchArguments.parse("setup", "--file", "setup-values.yml").setupFile())
 				.contains(Path.of("setup-values.yml"));
