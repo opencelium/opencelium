@@ -56,7 +56,8 @@ class MongoStartupFailureTest {
 	void invalidUriWithUnencodedPasswordNeverShowsIt(CapturedOutput output) {
 		assertThatThrownBy(() -> start(CoreStartup.mongoUri("mongodb://oc:p@ss%zz@db.example/opencelium")));
 
-		assertThat(output).contains("is not a valid MongoDB connection string").contains("URL-encode")
+		assertThat(output).contains("has a special character that is not URL-encoded")
+				.contains("URL-encode special characters")
 				.doesNotContain("p@ss").doesNotContain("ss%zz");
 	}
 

@@ -148,8 +148,10 @@ class StaticMongoConnectionResolverTest {
 		environment.setProperty(MONGODB_URI, "mongodb://oc:p@ss@db.example/opencelium");
 
 		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
-				.withMessageContaining("'mongodb://****@db.example/opencelium' is not a valid MongoDB connection string")
-				.withMessageContaining("URL-encode")
+				.withMessage("'mongodb://****@db.example/opencelium' has a special character that is not URL-encoded:"
+						+ " check the format mongodb://user:password@host:port/database?options and URL-encode special"
+						+ " characters (@ : / ? # [ ] % space) in the user name and password. Write an '@' in the"
+						+ " database name or in an option as %40.")
 				.withMessageNotContaining("p@ss").withMessageNotContaining("ss@")
 				.satisfies(failure -> assertThat(failure).hasNoCause());
 	}
@@ -175,8 +177,101 @@ class StaticMongoConnectionResolverTest {
 		environment.setProperty(MONGODB_URI, "mongodb://oc:1234/abc@db.example/opencelium");
 
 		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
-				.withMessageContaining("probably not URL-encoded")
+				.withMessageContaining("not URL-encoded")
 				.withMessageNotContaining("1234").withMessageNotContaining("abc");
+	}
+
+	@Test
+	void parseUriShowsNoPartOfAPasswordThatIsNotUrlEncoded() {
+		for (String uri : UnencodedPasswords.uris("mongodb")) {
+			String shown;
+			try {
+				shown = StaticMongoConnectionResolver.parseUri(uri).redacted();
+			}
+			catch (BootstrapPropertyException ex) {
+				assertThat(ex).as(uri).hasNoCause();
+				shown = ex.getMessage();
+			}
+			assertThat(shown).as(uri).doesNotContain(UnencodedPasswords.PARTS);
+		}
+	}
+
+	@Test
+	void parseUriRefusesAPasswordThatTheDriverWouldSplitWithoutADnsLookup() {
+		// The driver would look up the DNS of "dns-fails.opencelium.invalid", which is a part of the password here.
+		String uri = "mongodb+srv://oc:pa@" + FailingDnsClientProvider.FAILING_HOST + "/word@db.example/oc";
+
+		assertThatExceptionOfType(BootstrapPropertyException.class)
+				.isThrownBy(() -> StaticMongoConnectionResolver.parseUri(uri))
+				.withMessageStartingWith("'mongodb+srv://****@db.example/oc' has a special character")
+				.withMessageNotContaining(FailingDnsClientProvider.FAILING_HOST);
+	}
+
+	@Test
+	void parseUriTakesAnEncodedAtSignInTheDatabaseAndTheOptions() {
+		MongoConnection connection = StaticMongoConnectionResolver
+				.parseUri("mongodb://oc:p%40ss%2Fw@db.example/my%40db?appName=me%40home");
+
+		assertThat(connection.databaseName()).isEqualTo("my@db");
+		assertThat(connection.connectionString().getApplicationName()).isEqualTo("me@home");
+		assertThat(connection.connectionString().getPassword()).isEqualTo("p@ss/w".toCharArray());
+	}
+
+	@Test
+	void parseUriRefusesAPlainAtSignInAnOption() {
+		assertThatExceptionOfType(BootstrapPropertyException.class)
+				.isThrownBy(() -> StaticMongoConnectionResolver.parseUri("mongodb://db.example/oc?appName=me@home"))
+				.withMessageContaining("%40");
+	}
+
+	@Test
+	void hostPropertyWithALoginIsRejectedWithoutShowingIt() {
+		environment.setProperty(MONGODB_HOST, "oc:pa@ss/word@db.example");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+				.withMessage("spring.mongodb.host holds an '@', but it is only the address of the server. Set the login"
+						+ " with spring.mongodb.username and spring.mongodb.password.")
+				.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("spring.mongodb.host"))
+				.satisfies(failure -> assertThat(failure).hasNoCause());
+	}
+
+	@Test
+	void additionalHostWithALoginIsRejectedWithoutShowingIt() {
+		environment.setProperty(MONGODB_HOST, "db.example");
+		environment.setProperty("spring.mongodb.additional-hosts", "db2.example,oc:s3cret@db3.example");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+				.withMessageStartingWith("spring.mongodb.additional-hosts holds an '@'")
+				.withMessageNotContaining("s3cret").satisfies(failure -> assertThat(failure.propertyName())
+						.isEqualTo("spring.mongodb.additional-hosts"));
+	}
+
+	@Test
+	void controlCharacterInTheDriverMessageShowsAsAQuestionMark() {
+		// From a DNS server, and from an option that the driver quotes.
+		for (String uri : new String[] { "mongodb+srv://" + FailingDnsClientProvider.HOSTILE_HOST + "/oc",
+				"mongodb://db.example/oc?\u001B[2J" }) {
+			environment.setProperty(MONGODB_URI, uri);
+
+			assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+					.withMessageContaining("?[2").withMessageNotContaining("\u001B");
+		}
+	}
+
+	@Test
+	void controlCharacterInTheDriverMessageOfHostPropertiesShowsAsAQuestionMark() {
+		environment.setProperty(MONGODB_HOST, FailingDnsClientProvider.HOSTILE_HOST);
+		environment.setProperty("spring.mongodb.protocol", "mongodb+srv");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+				.withMessageContaining("?[2").withMessageNotContaining("\u001B");
+
+		environment.setProperty(MONGODB_HOST, "db.example");
+		environment.setProperty("spring.mongodb.protocol", "mongodb");
+		environment.setProperty("spring.mongodb.replica-set-name", "rs0&\u001B[2J");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+				.withMessageContaining("?[2").withMessageNotContaining("\u001B");
 	}
 
 	@Test
@@ -221,7 +316,8 @@ class StaticMongoConnectionResolverTest {
 	@Test
 	void placeholderInsideThePasswordNeverShowsThePassword() {
 		for (String uri : new String[] {"mongodb://oc:Ab${9xq@db.example:27017/opencelium",
-				"mongodb://oc:q7${Zk9}w2@db.example/opencelium"}) {
+				"mongodb://oc:q7${Zk9}w2@db.example/opencelium",
+				"mongodb://oc:${Zk9}@q7/w2@db.example/opencelium"}) {
 			environment.setProperty(MONGODB_URI, uri);
 
 			assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
@@ -315,6 +411,15 @@ class StaticMongoConnectionResolverTest {
 
 		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
 				.satisfies(failure -> assertThat(failure.propertyName()).isEqualTo("spring.mongodb.database"));
+	}
+
+	@Test
+	void controlCharacterInTheDatabaseNameShowsAsAQuestionMark() {
+		environment.setProperty(MONGODB_HOST, "db.example");
+		environment.setProperty(MONGODB_DATABASE, "bad name\u001B[2J");
+
+		assertThatExceptionOfType(BootstrapPropertyException.class).isThrownBy(() -> resolver(SELF_HOST))
+				.withMessageContaining("'bad name?[2J'").withMessageNotContaining("\u001B");
 	}
 
 	@Test

@@ -203,6 +203,18 @@ class MongoStepTest {
 	}
 
 	@Test
+	void runAsksAgainAndShowsNoPartOfAPasswordThatIsNotUrlEncoded() {
+		console.type("", "mongodb://oc:pa@ss/word@db.example/oc", "mongodb://db.example/opencelium");
+
+		step(noLocalServer, ANSWERS).run(context, prompter);
+
+		assertThat(console.output()).containsSubsequence("  ! 'mongodb://****@db.example/oc' has a special character",
+				"  MongoDB URI     [", "  OK MongoDB answers at mongodb://db.example/opencelium")
+				.doesNotContain("ss/word").doesNotContain("word@db");
+		assertThat(context.mongoUri()).contains("mongodb://db.example/opencelium");
+	}
+
+	@Test
 	void runKeepsTheWholeUriAndAsksNothingWhenTheTypedUriHasADatabasePassword() {
 		// The input ends after the URI: one more question would cancel the setup.
 		console.type("", "mongodb://oc:s3cr%40t@db.example/opencelium?authSource=admin");
