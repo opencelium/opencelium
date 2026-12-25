@@ -41,6 +41,11 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
  * The full {@code path}, {@code query} or {@code header} cannot be an expression. That part then has only the error
  * {@code expression-not-permitted}, because core knows none of its names and does not examine the expression.
  * <p>
+ * Core does not know the result of a script. So the full {@code path}, {@code query} or {@code header} cannot be a script,
+ * and no script gives a value of a header that carries a credential, also not a script that reads a reference. Both have
+ * the error {@code script-not-permitted}. A URL that is a script has no {@code :name} part, so each name of
+ * {@code request.path} has the error {@code url-parameter-mismatch} there.
+ * <p>
  * A test of correct requests has 1 more node with an error, so that it shows that the examination names only that node.
  */
 class RequestRulesTest {
@@ -58,6 +63,8 @@ class RequestRulesTest {
 	private static final String NOT_PERMITTED = "expression-not-permitted";
 
 	private static final String PLACEHOLDER_NOT_USABLE = "placeholder-not-usable";
+
+	private static final String SCRIPT_NOT_PERMITTED = "script-not-permitted";
 
 	/**
 	 * The last column has the place of each error, with a space between 2 places. The name of a path parameter has no
@@ -364,6 +371,85 @@ class RequestRulesTest {
 				new Found(INCORRECT, "/draft/nodes/" + INCORRECT + "/request/header", NOT_PERMITTED));
 	}
 
+	/** The rule of a clear-text credential does not apply to the script, so the header has only 1 error. */
+	@ParameterizedTest(name = "{0} {1}")
+	@CsvSource({ "request, Authorization", "request, Proxy-Authorization", "request, Cookie", "request, authorization",
+			"request, PROXY-AUTHORIZATION", "request, 'Cookie '", "operation, Authorization",
+			"operation, Proxy-Authorization", "operation, Cookie", "operation, cookie" })
+	void examineGivesOnlyScriptNotPermittedAtTheHeaderWhenAHeaderWithACredentialIsAScript(String type, String header) {
+		for (String inputs : List.of("{}", "{ \"token\": \"{#global.token}\" }",
+				"{ \"token\": { \"$oc_expr\": \"{#global.token} orElse 'none'\" } }", "{ \"token\": \"{token}\" }")) {
+			assertThat(errorsOfNode(nodeWithHeader(type, header, script(inputs, "return token;"))))
+				.as("the errors of a script with the inputs %s", inputs)
+				.containsExactly(new Found(ALIAS, NODE + "/request/header/" + header, SCRIPT_NOT_PERMITTED));
+		}
+	}
+
+	/** Each script has an input with a reference, which passes the rule of a clear-text credential for the full header. */
+	@ParameterizedTest(name = "{0} {1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			request   | [ "{#global.token}", SCRIPT ] | /1
+			request   | [ SCRIPT ]                    | /0
+			operation | [ "{token}", [ SCRIPT ] ]     | /1/0
+			request   | { "a": SCRIPT }               | /a
+			""")
+	void examineGivesOnlyScriptNotPermittedAtTheScriptWhenAListOrAnObjectInTheHeaderAuthorizationHoldsIt(String type,
+			String value, String path) {
+		String header = value.replace("SCRIPT", script("{ \"token\": \"{#global.token}\" }", "return token;"));
+
+		assertThat(errorsOfNode(nodeWithHeader(type, "Authorization", header)))
+			.containsExactly(new Found(ALIAS, NODE + "/request/header/Authorization" + path, SCRIPT_NOT_PERMITTED));
+	}
+
+	/** Core does not know the names that the script gives, so it compares none of them with the URL. */
+	@ParameterizedTest(name = "{0} {1}: {2}")
+	@CsvSource({ "request, https://api.example.com/tickets, path", "request, https://api.example.com/tickets/:id, path",
+			"request, https://api.example.com/tickets?state=new, query",
+			"request, https://api.example.com/tickets, header",
+			"operation, {url}/tickets, path", "operation, {url}/tickets, query", "operation, {url}/tickets, header" })
+	void examineGivesOnlyScriptNotPermittedAtThePartWhenTheFullPathQueryOrHeaderIsAScript(String type, String url,
+			String part) {
+		String request = "{ \"" + part + "\": " + script("{ \"id\": \"{#webhook.body.$.id}\" }", "return { id };") + " }";
+
+		assertThat(errorsOfNode(node(type, url, request)))
+			.containsExactly(new Found(ALIAS, NODE + "/request/" + part, SCRIPT_NOT_PERMITTED));
+	}
+
+	/** The last column has the place of each error, with a space between 2 places. The code of the script holds a name. */
+	@ParameterizedTest(name = "{0} with {1}")
+	@CsvSource(delimiter = '|', textBlock = """
+			request   | { "path": { "id": 1 } }                         | /request/path/id
+			request   | { "path": { "id": 1, "a/b": "{#global.id}" } }  | /request/path/id /request/path/a~1b
+			operation | { "path": { "id": "{#webhook.body.$.id}" } }    | /request/path/id
+			""")
+	void examineGivesUrlParameterMismatchAtEachPathParameterWhenTheUrlIsAScript(String type, String request,
+			String places) {
+		List<Found> expected = Stream.of(places.split(" "))
+			.map(place -> new Found(ALIAS, NODE + place, MISMATCH))
+			.toList();
+
+		assertThat(errorsOfNode(nodeWithAScriptAsTheUrl(type, request)))
+			.containsExactlyInAnyOrderElementsOf(expected);
+	}
+
+	/** The first 3 nodes have no error. The other ones show that a script as the URL hides no error of the request. */
+	@Test
+	void examineGivesOnlyTheErrorsOfTheIncorrectNodesWhenTheUrlOfEachNodeIsAScript() {
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("request_1", nodeWithAScriptAsTheUrl("request", "{}"));
+		nodes.put("request_2", nodeWithAScriptAsTheUrl("request",
+				"{ \"path\": {}, \"query\": { \"id\": 1 }, \"header\": { \"Cookie\": \"{#global.id}\" }, \"body\": 5 }"));
+		nodes.put("operation_1",
+				nodeWithAScriptAsTheUrl("operation", "{ \"header\": { \"Authorization\": \"{token}\" } }"));
+		nodes.put("credential_1",
+				nodeWithAScriptAsTheUrl("request", "{ \"header\": { \"Cookie\": \"" + randomText() + "\" } }"));
+		nodes.put("query_1", nodeWithAScriptAsTheUrl("request", "{ \"query\": { \"{#global.field}\": 1 } }"));
+
+		assertThat(errorsOf(WorkflowFixture.withNodes(nodes))).containsExactlyInAnyOrder(
+				new Found("credential_1", "/draft/nodes/credential_1/request/header/Cookie", CLEAR_TEXT),
+				new Found("query_1", "/draft/nodes/query_1/request/query/{#global.field}", "query-name-reference"));
+	}
+
 	@Test
 	void examineGivesEachErrorWhen1RequestBreaksEachRule() {
 		String node = node("request", "https://bob@api.example.com/tickets/:id?state=new", """
@@ -445,6 +531,17 @@ class RequestRulesTest {
 	private static String nodeWithHeader(String type, String header, String value) {
 		return node(type, "https://api.example.com/tickets",
 				"{ \"header\": { \"" + header + "\": " + value + " } }");
+	}
+
+	/** @param request the JSON text of the field {@code request} */
+	private static String nodeWithAScriptAsTheUrl(String type, String request) {
+		String script = script("{ \"base\": \"{#global.base}\" }", "return base + '/tickets/:id';");
+		return node(type, "URL", request).replace("\"URL\"", script);
+	}
+
+	/** The JSON text of a script in a field of a node. */
+	private static String script(String inputs, String code) {
+		return "{ \"$oc_script\": { \"inputs\": " + inputs + ", \"code\": \"" + code + "\" } }";
 	}
 
 	/** The JSON text of an expression in a request. */

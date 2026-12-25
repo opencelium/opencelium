@@ -33,8 +33,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
  * The rules of the expressions of a workflow. The condition of an IF, the items of a LOOP and the text of each
- * {@code $oc_expr} object in a request are expressions. An expression that does not follow the language gives the error
- * {@code invalid-expression}. An unknown function and a wrong number of arguments give {@code expression-function}, and
+ * {@code $oc_expr} object in a request and in an input of a script are expressions. A script can be the condition or the
+ * items, and then only such an object in it is an expression. An expression that does not follow the language gives the
+ * error {@code invalid-expression}. An unknown function and a wrong number of arguments give {@code expression-function}, and
  * a value after {@code matches} that is not a correct pattern gives {@code expression-pattern}. An expression with more
  * than 10,000 characters, or with more than 50 parentheses, lists and functions in each other, gives
  * {@code expression-outside-limits}, and also an expression with a pattern above a limit. The error has the JSON Pointer
@@ -107,7 +108,22 @@ class ExpressionRulesTest {
 				arguments("/request/body/limit/$oc_expr", "operation_1",
 						"{ \"type\": \"operation\", \"connector\": \"6f1c2a\", \"method\": \"POST\","
 								+ " \"url\": \"{url}/tickets\", \"request\": { \"body\": { \"limit\": " + expression
-								+ " } } }"));
+								+ " } } }"),
+				arguments("/url/$oc_script/inputs/limit/$oc_expr", "request_1",
+						"{ \"type\": \"request\", \"method\": \"GET\", \"url\": " + scriptWith(expression) + " }"),
+				arguments("/condition/$oc_script/inputs/limit/$oc_expr", "if_1",
+						"{ \"type\": \"if\", \"condition\": " + scriptWith(expression) + " }"),
+				arguments("/items/$oc_script/inputs/limit/1/a~1b/$oc_expr", "loop_1",
+						"{ \"type\": \"loop\", \"items\": " + scriptWith("[ 1, { \"a/b\": " + expression + " } ]") + " }"),
+				arguments("/request/header/X-Limit/$oc_script/inputs/limit/$oc_expr", "request_1",
+						request + "{ \"header\": { \"X-Limit\": " + scriptWith(expression) + " } } }"),
+				arguments("/request/body/limit/$oc_script/inputs/limit/$oc_expr", "request_1",
+						request + "{ \"body\": { \"limit\": " + scriptWith(expression) + " } } }"));
+	}
+
+	/** The JSON text of a script in a field, with the JSON text of the value of its input {@code limit}. */
+	private static String scriptWith(String input) {
+		return "{ \"$oc_script\": { \"inputs\": { \"limit\": " + input + " }, \"code\": \"return limit;\" } }";
 	}
 
 	/** The last 2 rows have a missing end, so the position is the length of the text. */
@@ -155,6 +171,19 @@ class ExpressionRulesTest {
 
 		assertThat(errorsOf(WorkflowFixture.withNodes(nodes)))
 			.containsExactly(new Found("if_2", "/draft/nodes/if_2/condition", INVALID_EXPRESSION, 24));
+	}
+
+	/** A text in place of the script would be an expression. The input and the code would each be an incorrect one. */
+	@Test
+	void examineAndWarningsOfGiveNothingWhenAScriptAsAConditionAndAsItemsHoldsTextsThatLookLikeExpressions() {
+		String script = "{ \"$oc_script\": { \"inputs\": { \"limit\": \"a = 5\", \"list\": [ \"'{#global.a}' = 'open\" ] },"
+				+ " \"code\": \"const a = 5;\" } }";
+		Map<String, String> nodes = new LinkedHashMap<>();
+		nodes.put("if_1", "{ \"type\": \"if\", \"condition\": " + script + " }");
+		nodes.put("loop_1", "{ \"type\": \"loop\", \"items\": " + script + " }");
+		WorkflowBody workflow = body(WorkflowFixture.withNodes(nodes));
+
+		assertThat(warningsOfTheSaveAndTheRead(workflow)).isEmpty();
 	}
 
 	/** The condition has 2 incorrect characters, and the reader stops at the first one. */

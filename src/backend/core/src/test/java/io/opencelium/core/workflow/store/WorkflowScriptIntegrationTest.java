@@ -26,6 +26,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import io.opencelium.core.tenant.TenantDocuments;
@@ -47,12 +48,16 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * A workflow with a script node: JavaScript code with a list of its inputs.
+ * A workflow with a script: JavaScript code with a list of its inputs. The script is a node, or an object with only the
+ * key {@code $oc_script} that gives the value of a field, of a URL, of a condition or of the items of a LOOP.
  * <ul>
- * <li>Core keeps the script as the owner sent it, and a later node can hold a reference to its result.</li>
- * <li>A make and the check endpoint give the same error for an incorrect script and for an incorrect reference, and core
- * keeps nothing. A secret global variable in an input is such an error.</li>
- * <li>Code with the characters <code>{#</code> gives a warning at the save and at each read.</li>
+ * <li>Core keeps the script as the owner sent it, and a later node can hold a reference to the result of a script
+ * node.</li>
+ * <li>A make and the check endpoint give the same error for an incorrect script, for a script at a place that permits none
+ * and for an incorrect reference, and core keeps nothing. A secret global variable in an input is such an error, and also
+ * one in a header of a node whose URL is a script.</li>
+ * <li>Code with the characters <code>{#</code> gives a warning at the save and at each read. In a connector operation, a
+ * placeholder in a text of an input also gives one.</li>
  * <li>The access level {@code edit} on the workflow is sufficient to add a script, also for an OpenCelium user without a
  * role. A script changes the nodes, so another sender than the owner also needs {@code execute} on each connector.</li>
  * <li>No log line holds a part of a script.</li>
@@ -87,6 +92,9 @@ class WorkflowScriptIntegrationTest {
 
 	/** A script without an input. */
 	private static final String SMALL_SCRIPT = "{ \"type\": \"script\", \"code\": \"return 5;\" }";
+
+	/** A script that gives the value of a field, without an input. */
+	private static final String SCRIPT_IN_A_FIELD = "{ \"$oc_script\": { \"code\": \"return 5;\" } }";
 
 	@TempDir
 	static Path dataDir;
@@ -144,6 +152,49 @@ class WorkflowScriptIntegrationTest {
 		assertKept(WorkflowRequests.read(mvc, owner.sessionJwt(), key), changed);
 	}
 
+	/**
+	 * The IF is in the LOOP and holds the node {@code openTicket_1}. Each script reads a node before it, the element of the
+	 * round or the start data.
+	 */
+	@Test
+	void makeAndReadKeepTheScriptsAsSentWhenAUrlAConditionTheItemsAndTheValuesOfARequestAreScripts() {
+		LoggedInUser owner = aMember();
+		String connector = ConnectorRequests.makeWithANewInvoker(mvc, owner);
+		ObjectNode workflow = nodes("getTicket_1", operation(connector, "GET", "\"query\": { \"state\": \"new\" }"),
+				"getUser_1", REQUEST, "getContact_1", REQUEST, "loop_1", """
+						{ "type": "loop", "items": { "$oc_script": {
+						  "inputs": { "tickets": "{#getTicket_1.rs.body.$.result}" },
+						  "code": "return tickets.filter(t => t.state === 'open');" } } }
+						""", "if_1", """
+						{ "type": "if", "condition": { "$oc_script": {
+						  "inputs": { "old": "{#getUser_1.rs.body.$.phone}", "current": "{#getContact_1.rs.body.$.phone}" },
+						  "code": "const clean = p => p.replace(/[^0-9+]/g, '');\\nreturn clean(old) !== clean(current);" } } }
+						""", "openTicket_1", """
+						{ "type": "operation", "connector": "KEY", "method": "GET", "url": { "$oc_script": {
+						  "inputs": { "base": { "$oc_expr": "{url}" }, "ticket": "{#loop_1.item.$}" },
+						  "code": "const kind = ticket.type === 'incident' ? 'incidents' : 'requests';\\nreturn base + '/' + kind + '/' + encodeURIComponent(ticket.id);" } } }
+						""".replace("KEY", connector), "createReport_1", """
+						{ "type": "request", "method": "POST", "url": "https://api.example.com/reports/:id", "request": {
+						  "path": { "id": { "$oc_script": { "code": "return 5;" } } },
+						  "query": { "at": { "$oc_script": { "inputs": {}, "code": "return 'now';" } } },
+						  "header": { "X-Team": { "$oc_script": {
+						    "inputs": { "team": "{#webhook.body.$.team}", "limit": 1.50, "list": [ null, { "a.b": true } ] },
+						    "code": "return `${team}`;" } } },
+						  "body": { "Phone": { "$oc_script": {
+						    "inputs": { "raw": "{#getUser_1.rs.body.$.phone}" }, "code": "return raw.replace(/[^0-9+]/g, '');" } } }
+						} }
+						""");
+		ArrayNode order = (ArrayNode) workflow.at("/draft/order");
+		((ArrayNode) order.at("/4/then")).add(order.remove(5));
+		((ArrayNode) order.at("/3/body")).add(order.remove(4));
+
+		MvcTestResult make = WorkflowRequests.make(mvc, owner.sessionJwt(), workflow.toString());
+
+		String key = WorkflowRequests.keyOf(make);
+		assertKept(make, workflow);
+		assertKept(WorkflowRequests.read(mvc, owner.sessionJwt(), key), workflow);
+	}
+
 	@ParameterizedTest(name = "{0}")
 	@MethodSource("incorrectWorkflows")
 	void checkAndMakeGiveTheErrorAndKeepNothingWhenAScriptOrAReferenceIsIncorrect(String form, Tuple error,
@@ -183,7 +234,21 @@ class WorkflowScriptIntegrationTest {
 				arguments("the result of a node that is no script",
 						error("createReport_1", "/request/body/Open", "invalid-reference"),
 						nodes("getTickets_1", REQUEST, "script_1", SCRIPT, "createReport_1",
-								requestWithBody("{#getTickets_1.result.$.open}"))));
+								requestWithBody("{#getTickets_1.result.$.open}"))),
+				arguments("an unknown field of a script in a body",
+						error("request_1", "/request/body/Phone/$oc_script/colour", "unknown-field"),
+						nodes("request_1", requestWith("\"body\": { \"Phone\": "
+								+ SCRIPT_IN_A_FIELD.replace("\"code\"", "\"colour\": \"red\", \"code\"") + " }"))),
+				arguments("a script in the header Authorization",
+						error("request_1", "/request/header/Authorization", "script-not-permitted"),
+						nodes("request_1", requestWith("\"header\": { \"Authorization\": " + SCRIPT_IN_A_FIELD + " }"))),
+				arguments("a script as the full header", error("request_1", "/request/header", "script-not-permitted"),
+						nodes("request_1", requestWith("\"header\": " + SCRIPT_IN_A_FIELD))),
+				arguments("a script in an input of a script", error("script_1", "/inputs/raw", "script-not-permitted"),
+						nodes("script_1", withInput("raw", SCRIPT_IN_A_FIELD))),
+				arguments("a path parameter of a node with a script as the URL",
+						error("request_1", "/request/path/id", "url-parameter-mismatch"),
+						nodes("request_1", withAScriptAsTheUrl(requestWith("\"path\": { \"id\": 5 }")))));
 	}
 
 	/** The owner can use the global variable, so only the place of the secret is incorrect. */
@@ -202,6 +267,55 @@ class WorkflowScriptIntegrationTest {
 		assertThat(findings(make, "errors")).containsExactly(error("script_1", "/inputs/token", "secret-not-in-header"));
 		assertThat(make).bodyText().doesNotContain(secret);
 		assertThat(workflowsOf(owner)).as("the workflows of the owner").isZero();
+	}
+
+	/** Without the 2 scripts, core keeps each of these headers: the address of each node is one of the secret. */
+	@Test
+	void makeGivesTheErrorOfThePlaceAndOfTheAddressWhenARequestNodeWithASecretGlobalVariableHasAScript() {
+		LoggedInUser owner = aMember();
+		String name = GlobalVariableRequests.aName();
+		String secret = "Secret" + UUID.randomUUID();
+		GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(),
+				GlobalVariableRequests.secretBody(name, secret, "https://api.example.com").toString()));
+		String reference = "\"{#global." + name + "}\"";
+		String withAScriptInTheHeader = requestWith("\"header\": { \"X-Token\": { \"$oc_script\": { \"inputs\": { \"token\": "
+				+ reference + " }, \"code\": \"return token;\" } } }");
+		String withTheSecret = requestWith("\"header\": { \"Authorization\": " + reference + " }");
+
+		MvcTestResult make = WorkflowRequests.make(mvc, owner.sessionJwt(), nodes("request_1", withTheSecret, "request_2",
+				withAScriptInTheHeader, "request_3", withAScriptAsTheUrl(withTheSecret)).toString());
+
+		LoginRequests.assertProblem(make, HttpStatus.BAD_REQUEST, INVALID_WORKFLOW);
+		assertThat(findings(make, "errors")).containsExactlyInAnyOrder(
+				error("request_2", "/request/header/X-Token/$oc_script/inputs/token", "secret-not-in-header"),
+				error("request_3", "/request/header/Authorization", "secret-address-refused"));
+		assertThat(make).bodyText().doesNotContain(secret);
+		assertThat(workflowsOf(owner)).as("the workflows of the owner").isZero();
+	}
+
+	/** The node is a connector operation, so its connector gives a placeholder outside a script its value. */
+	@Test
+	void eachResponseGivesTheWarningsWhenAScriptInAFieldHoldsAReferenceInItsCodeAndAPlaceholderInAnInput() {
+		LoggedInUser owner = aMember();
+		String connector = ConnectorRequests.makeWithANewInvoker(mvc, owner);
+		String workflow = nodes("createReport_1", operation(connector, "POST", """
+				"header": { "X-Token": "{apiKey}" }, "body": { "Phone": { "$oc_script": {
+				  "inputs": { "token": "Bearer {apiKey}", "base": { "$oc_expr": "{url}" } }, "code": "return '{#x}';" } } }
+				""")).toString();
+
+		MvcTestResult check = WorkflowRequests.check(mvc, owner.sessionJwt(), workflow);
+		MvcTestResult make = WorkflowRequests.make(mvc, owner.sessionJwt(), workflow);
+
+		String key = WorkflowRequests.keyOf(make);
+		MvcTestResult read = WorkflowRequests.read(mvc, owner.sessionJwt(), key);
+		assertThat(findings(check, "errors")).as("the errors of the check").isEmpty();
+		String script = "/request/body/Phone/$oc_script";
+		for (MvcTestResult response : List.of(check, make, read)) {
+			assertThat(response).hasStatus2xxSuccessful();
+			assertThat(findings(response, "warnings")).as("the warnings").containsExactlyInAnyOrder(
+					error("createReport_1", script + "/code", "reference-in-code"),
+					error("createReport_1", script + "/inputs/token", "placeholder-in-script-input"));
+		}
 	}
 
 	/** The change of the workflow name does not change the node, and the warning stays. */
@@ -401,6 +515,17 @@ class WorkflowScriptIntegrationTest {
 	private static String requestWithBody(String text) {
 		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://api.example.com/reports\","
 				+ " \"request\": { \"body\": { \"Open\": \"" + text + "\" } } }";
+	}
+
+	/** @param request the JSON text of the fields of the request */
+	private static String requestWith(String request) {
+		return "{ \"type\": \"request\", \"method\": \"POST\", \"url\": \"https://api.example.com/reports\","
+				+ " \"request\": { " + request + " } }";
+	}
+
+	/** The node of {@link #requestWith} with a script in place of its URL. */
+	private static String withAScriptAsTheUrl(String request) {
+		return request.replace("\"https://api.example.com/reports\"", SCRIPT_IN_A_FIELD);
 	}
 
 	/** @param value the JSON text of the value of the input */

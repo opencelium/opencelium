@@ -18,7 +18,7 @@ Until task 3 is done, core keeps a script without an examination of its code. No
 - **Hand test:** 1. Save the 2 examples of the spec with a script as `url` and as `condition`; expect no error. 2. Put a script into the header `Authorization`; expect `script-not-permitted`. 3. Add a path parameter to the node with the script as `url`; expect `url-parameter-mismatch`. 4. Put `{token}` into a text of an input; expect a warning. 5. Put a secret global variable into a header of a `request` node with a script as `url`; expect `secret-address-refused`.
 - **Size:** approximately 300 lines
 - **Depends on:** task 1
-- **Status:** open
+- **Status:** in work
 
 ## Task 3: feat(core): examine the code of a script at a save
 - **Criteria:** WSC-01 (the cloud mode), WSC-02, WSC-03
