@@ -78,7 +78,7 @@ The action calls the last 2 only after the check of the address, and it keeps no
 
 **The engine features.** The wait for a free place goes between the fill and the send. The loop of the pages is the 1 place for the stop and for a report. The action has no parameter for them.
 
-**The text of a value.** The feature of the calculation makes this operation in `execution.ocel`, with its limits and the secret mark. The fill uses it for each text.
+**The text of a value.** `execution.ocel` has the operation, with its limits and the secret mark. In a text with other characters, the operation gets the reference and holds no value during a wait. A full text value needs no operation. It gets only a number, `true` or `false` as a value.
 
 **The work without the calculation.** Only the fill and a header with a secret need the calculation. Each other part can come before it: the setting, the preparation, the body writers, the full response, the authentication steps and the paging.
 
