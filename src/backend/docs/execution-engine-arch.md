@@ -159,7 +159,7 @@ The example shows the data of a job message before the encryption. The bytes sta
 - **A run that waits.** A run that waits for a free place has the state `waiting`. In the monolith, it waits in the engine, and the engine keeps the job message in its folder. With workers, it waits in the queue of the broker. A worker takes a job message only when it has a free place.
 - **The latest start time.** The job message holds the latest time of its start. After that time, core shows the run as `failed`, and no engine starts it.
 - **A second delivery.** A transport can deliver a message a second time, and it marks such a delivery. A `custom` transport must give the same mark. A job message with the mark does not start. The worker tells core. If core has the report "run accepted" for that run, core ignores this message. If not, the run record shows `failed`. Core does not send the job message of a run a second time.
-- **A stop.** Core sends "stop this run". With workers, the report "run accepted" names the worker, and the stop goes to that worker through the broker.
+- **A stop.** Core sends "stop this run". In the monolith, a stop gets to the core instance with the run through the run record in the database. That core instance gives it to its engine through the `local` transport. The engine does not start a waiting run that has a stop. With workers, the report "run accepted" names the worker, and the stop goes to that worker through the broker.
 - **The messages of core.** Core sends an engine 3 kinds of messages: the job message, the stop of a run, and the heartbeat of core. The engine asks for no data.
 
 ## 3. The run intake and the preparation
@@ -751,6 +751,7 @@ These decisions are open on purpose. The first feature that needs one closes it.
 - **Dates in an expression and in a script,** with the time zone of the workflow.
 - **The continuation of a failed run** from its failed node, with the same workflow.
 - **A whole number with more than 15 digits in a script.**
+- **The stop of a waiting run with workers.** A run in the queue of the broker has no worker, so a stop has no address.
 - **A workflow that moved to a new owner:** the new owner must confirm it before its first run after the move. The form of the confirmation is open.
 - **The signal of the live view** with more than 1 core instance.
 - **The worker key file.** The worker key file holds the private key of the workers and the public key of core (decision 77). The 2 keys use X25519 and Ed25519 (decision 79). Its generation and its change are open. A worker with open runs must encrypt their keys again after a change of the file. 1 worker key file opens the job messages of each tenant.
