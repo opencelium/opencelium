@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import com.jayway.jsonpath.JsonPath;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -18,6 +19,8 @@ import tools.jackson.databind.cfg.JsonNodeFeature;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
+
+import io.opencelium.core.testsupport.LoginRequests.LoggedInUser;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -129,6 +132,18 @@ public final class GlobalVariableRequests {
 	public static MvcTestResult share(MockMvcTester mvc, String sessionJwt, String key, String body) {
 		return mvc.put().uri(PATH + "/{key}/access", key).header(HttpHeaders.AUTHORIZATION, "Bearer " + sessionJwt)
 			.contentType(MediaType.APPLICATION_JSON).content(body).exchange();
+	}
+
+	/**
+	 * Gives 1 OpenCelium user the access level on the global variable, as its owner. Core must accept the change.
+	 *
+	 * @param owner the OpenCelium user who owns the global variable
+	 * @param level the access level in lower case, or {@code none}, which removes the ACL entry
+	 */
+	public static void shareWith(MockMvcTester mvc, MongoTemplate mongo, LoggedInUser owner, LoggedInUser user,
+			String level, String key) {
+		String body = InvokerRequests.shareBody(LoginRequests.usernameOf(mongo, user), level);
+		assertThat(share(mvc, owner.sessionJwt(), key, body)).as("the share of the global variable").hasStatusOk();
 	}
 
 	/**

@@ -12,6 +12,7 @@ import io.opencelium.common.workflow.Alias;
 import io.opencelium.common.workflow.OrderEntry;
 import io.opencelium.core.variables.facts.VariableFacts;
 import io.opencelium.core.workflow.ConnectorUse;
+import io.opencelium.core.workflow.GlobalVariableReference;
 import io.opencelium.core.workflow.shared.AdminSettings;
 import io.opencelium.core.workflow.shared.WorkflowBody;
 import io.opencelium.core.workflow.shared.WorkflowSettings;
@@ -314,8 +315,29 @@ public final class WorkflowRules {
 	 *         the order of the nodes; a node of each other type gives nothing
 	 */
 	public static List<ConnectorUse> connectorUsesOf(Map<String, ?> storedNodes) {
-		return ConnectorRules
-			.usesOf(JsonPart.of(new WorkflowBody(Map.of(DRAFT, Map.of(NODES, storedNodes)))).at(DRAFT));
+		return ConnectorRules.usesOf(draftWith(storedNodes));
+	}
+
+	/**
+	 * Finds the references to global variables in a stored workflow for the start of a run, with the same readers as the
+	 * examination of a save. This method examines no rule: the caller examines the global variables for the owner of the
+	 * workflow. The nodes hold also those in a block of an IF, a LOOP or a Parallel, so the result has these too.
+	 *
+	 * @param storedNodes the nodes of the stored workflow by alias, each as a JSON value
+	 * @return each name of a global variable in each text of a node, 1 time for each text: first the texts outside the
+	 *         scripts in the order of the nodes, then the inputs of the script nodes, and then those of the scripts in the
+	 *         fields. A reference in a quoted text of an expression is only a text, so it is not in the result.
+	 */
+	public static List<GlobalVariableReference> globalVariableReferencesOf(Map<String, ?> storedNodes) {
+		JsonPart draft = draftWith(storedNodes);
+		DraftScripts scripts = DraftScripts.of(draft);
+		CorrectExpressions expressions = ExpressionRules.examine(draft, scripts, Findings.ofAStoredWorkflow());
+		return GlobalVariableRules.referencesOf(ReferenceRules.globalVariableTexts(draft, scripts, expressions));
+	}
+
+	/** The draft of a stored workflow with only its nodes. */
+	private static JsonPart draftWith(Map<String, ?> storedNodes) {
+		return JsonPart.of(new WorkflowBody(Map.of(DRAFT, Map.of(NODES, storedNodes)))).at(DRAFT);
 	}
 
 	/**

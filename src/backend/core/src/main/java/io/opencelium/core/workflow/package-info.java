@@ -6,12 +6,12 @@
  * workflow key need edit, a delete needs delete, and the 2 endpoints of the access need admin. After the delete of its
  * owner, a workflow belongs to the new owner.
  * <p>
- * <b>API for other features:</b> {@code WorkflowLookup} and its results {@code WorkflowForStart}, {@code ConnectorUse}
- * and {@code WorkflowRevision}. A feature that starts a workflow or shows a run record finds the workflow with it, for
- * an OpenCelium user with the necessary access level. A start also needs a sender that the database confirms, and it
- * gets the owner of the workflow and the connector of each node, which the feature that starts the run examines for the
- * owner. It also gets the nodes, the order and the applied settings, which the engine needs. Each other type is in a
- * sub-package, which other features cannot use.
+ * <b>API for other features:</b> {@code WorkflowLookup} and its results {@code WorkflowForStart}, {@code ConnectorUse},
+ * {@code GlobalVariableReference} and {@code WorkflowRevision}. A feature that starts a workflow or shows a run record
+ * finds the workflow with it, for an OpenCelium user with the necessary access level. A start also needs a sender that
+ * the database confirms, and it gets the owner of the workflow, the connector of each node and the references to global
+ * variables, which the feature that starts the run examines for the owner. It also gets the nodes, the order and the
+ * applied settings, which the engine needs. Each other type is in a sub-package, which other features cannot use.
  * <p>
  * <b>Endpoints:</b>
  * <ul>

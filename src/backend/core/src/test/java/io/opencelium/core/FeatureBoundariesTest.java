@@ -70,11 +70,12 @@ class FeatureBoundariesTest {
 
 	/**
 	 * Each name that opens types of the global variables, and the 1 feature that can have that name in its list: the
-	 * operation that gives the facts of the global variables that a node of a workflow names, and the 2 contracts that
-	 * give the workflows that use a global variable and the access to a workflow.
+	 * operation that gives the facts of the global variables that a node of a workflow names, the 2 contracts that give
+	 * the workflows that use a global variable and the access to a workflow, and the operation that examines the global
+	 * variables of a run for the owner of the workflow.
 	 */
 	private static final Map<String, String> GLOBAL_VARIABLE_GROUPS = Map.of("workflows", WORKFLOWS, "in-use",
-			WORKFLOWS);
+			WORKFLOWS, "runs", DISPATCHER);
 
 	/** Each package is 1 slice: the package of the feature itself, and each package under it. */
 	private static final SliceAssignment EACH_PACKAGE = new SliceAssignment() {
@@ -162,11 +163,12 @@ class FeatureBoundariesTest {
 
 	/**
 	 * The global variables open the operation for the check of a workflow and the contracts for the facts of the workflows
-	 * to the workflows only. They have no other name, so no other name can open the same types to another feature, and
-	 * {@code variables::*} opens nothing more.
+	 * to the workflows only, and the operation for a run to the feature that starts the runs only. They have no other name,
+	 * so no other name can open the same types to another feature, and no feature has {@code variables::*} in its list,
+	 * because the 3 names belong to 2 features.
 	 */
 	@Test
-	void onlyTheWorkflowsNameEachGroupOfGlobalVariableTypes() {
+	void onlyTheFeatureOfAGroupNamesTheGlobalVariableTypesForAWorkflowAndForARun() {
 		assertOnlyTheFeatureOfAGroupNamesIt(GLOBAL_VARIABLES, GLOBAL_VARIABLE_GROUPS);
 	}
 

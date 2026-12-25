@@ -65,6 +65,8 @@ class JobMessageFormTest {
 
 	private static final String PROXY_CIPHERTEXT = "cHJveHktY2lwaGVydGV4dA==";
 
+	private static final String VARIABLE_CIPHERTEXT = "dmFyaWFibGUtY2lwaGVydGV4dA==";
+
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
 	/** Texts with each kind of character that JSON changes, and each JSON type at more than 1 depth. */
@@ -199,6 +201,13 @@ class JobMessageFormTest {
 	}
 
 	@Test
+	void readGivesTheSameGlobalVariablesAndTheSameGlobalProxyWhenWriteMadeTheText() throws IOException {
+		JobMessage message = aJobMessageWithGlobalVariables();
+
+		assertEquals(Optional.of(message), read(textOf(message)));
+	}
+
+	@Test
 	void writeGivesOnlyTheAliasWhenTheEntryIsTheOneOfAScript() throws IOException {
 		JsonNode json = JSON.readTree(textOf(aJobMessage(nodes(NODES_WITH_SCRIPTS), ORDER_WITH_SCRIPTS)));
 
@@ -270,7 +279,22 @@ class JobMessageFormTest {
 		assertEquals(new BigDecimal(number.toString()), new BigDecimal(body.getFirst().toString()));
 	}
 
-	/** The number types of a stored node: a decimal has 34 digits or less, and it can be a large whole number. */
+	@ParameterizedTest(name = "{0}")
+	@MethodSource("numbersOfEachType")
+	void readKeepsEachDigitWhenTheValueOfAGlobalVariableIsTheNumber(Number number) throws IOException {
+		JobMessage message = aJobMessageWith(Map.of("limit", aGlobalVariable(number)), null);
+
+		JobMessage read = read(textOf(message)).orElseThrow();
+
+		assertEquals(Set.of("limit"), read.globalVariables().keySet());
+		assertEquals(new BigDecimal(number.toString()),
+				new BigDecimal(read.globalVariables().get("limit").value().toString()));
+	}
+
+	/**
+	 * The number types of a stored node and of a global variable: a decimal has 34 digits or less, and it can be a large
+	 * whole number.
+	 */
 	static Stream<Number> numbersOfEachType() {
 		return Stream.of(0, -7, Integer.MAX_VALUE, Long.MIN_VALUE, new BigDecimal("0.10"), new BigDecimal("-0.5"),
 				new BigDecimal("1234567890123456789012345678.901234"),
@@ -326,10 +350,10 @@ class JobMessageFormTest {
 	/** The first read shows that only the missing field refuses the text. */
 	@ParameterizedTest(name = "without {0}")
 	@ValueSource(strings = { "/run", "/tenant", "/startedBy", "/startBefore", "/workflow", "/workflow/nodes",
-			"/workflow/order", "/workflow/order/0/alias", "/connectors", "/operations", "/settings", "/settings/timeZone",
-			"/settings/maxDurationSeconds", "/settings/fullLog", "/limits", "/limits/max-response-size-mb",
-			"/limits/max-path-seconds", "/limits/max-path-memory-mb", "/limits/max-expression-memory-mb",
-			"/limits/max-expression-seconds", "/limits/max-pages" })
+			"/workflow/order", "/workflow/order/0/alias", "/connectors", "/operations", "/globalVariables", "/globalProxy",
+			"/settings", "/settings/timeZone", "/settings/maxDurationSeconds", "/settings/fullLog", "/limits",
+			"/limits/max-response-size-mb", "/limits/max-path-seconds", "/limits/max-path-memory-mb",
+			"/limits/max-expression-memory-mb", "/limits/max-expression-seconds", "/limits/max-pages" })
 	void readGivesNothingWhenAFieldOfTheFormIsMissing(String field) throws IOException {
 		JobMessage message = aJobMessage(nodes(NODES));
 		JsonNode json = JSON.readTree(textOf(message));
@@ -397,16 +421,22 @@ class JobMessageFormTest {
 		assertEquals(Optional.of(message), read(JSON.writeValueAsBytes(json)));
 
 		for (JsonPointer object : objectsOfTheConnectorsAndTheOperations(json)) {
-			ObjectNode changed = json.deepCopy();
-			((ObjectNode) changed.at(object)).put("unknown", 1);
-			assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(changed)), object + " with an unknown field");
-			for (Map.Entry<String, JsonNode> field : json.at(object).properties()) {
-				changed = json.deepCopy();
-				((ObjectNode) changed.at(object)).remove(field.getKey());
-				assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(changed)),
-						object + " without " + field.getKey());
-			}
+			assertRefusedWithAnotherFieldOrOneFieldLess(json, object);
 		}
+	}
+
+	/** Without the refusal, the engine would send a request without a credential, or not through the proxy. */
+	@Test
+	void readGivesNothingWhenAGlobalVariableOrTheGlobalProxyHasAnotherFieldOrOneFieldLess() throws IOException {
+		JobMessage message = aJobMessageWithGlobalVariables();
+		ObjectNode json = (ObjectNode) JSON.readTree(textOf(message));
+		assertEquals(Optional.of(message), read(JSON.writeValueAsBytes(json)));
+
+		for (String object : List.of("/globalVariables/limits", "/globalVariables/chatToken", "/globalProxy")) {
+			assertRefusedWithAnotherFieldOrOneFieldLess(json, JsonPointer.compile(object));
+		}
+		json.putNull("globalVariables");
+		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(json)), "without the global variables");
 	}
 
 	@ParameterizedTest(name = "{0}")
@@ -443,6 +473,18 @@ class JobMessageFormTest {
 			assertFalse(text.contains("proxy.acme.com"), text);
 			assertFalse(text.contains("oc-proxy"), text);
 			assertFalse(text.contains(ITEM_CIPHERTEXT), text);
+			assertFalse(text.contains(PROXY_CIPHERTEXT), text);
+		}
+	}
+
+	@Test
+	void toStringShowsNoValueAndNoCiphertextOfAGlobalVariableWhenItHasOne() {
+		JobMessage message = aJobMessageWithGlobalVariables();
+
+		for (String text : List.of(message.toString(), message.globalVariables().get("limits").toString(),
+				message.globalVariables().get("chatToken").toString())) {
+			assertFalse(text.contains("Größe"), text);
+			assertFalse(text.contains(VARIABLE_CIPHERTEXT), text);
 			assertFalse(text.contains(PROXY_CIPHERTEXT), text);
 		}
 	}
@@ -500,9 +542,37 @@ class JobMessageFormTest {
 
 	private static JobMessage aJobMessage(Map<String, Object> nodes, List<OrderEntry> order,
 			Map<String, ConnectorData> connectors, Map<String, Operation> operations) {
+		return aJobMessage(nodes, order, connectors, operations, Map.of(), null);
+	}
+
+	private static JobMessage aJobMessageWith(Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy) {
+		return aJobMessage(nodes(NODES), ORDER, Map.of(), Map.of(), globalVariables, globalProxy);
+	}
+
+	private static JobMessage aJobMessage(Map<String, Object> nodes, List<OrderEntry> order,
+			Map<String, ConnectorData> connectors, Map<String, Operation> operations,
+			Map<String, GlobalVariableData> globalVariables, ProxyData globalProxy) {
 		return new JobMessage(RUN, TenantId.of("acme"), "user", Instant.parse("2030-01-02T03:00:00Z"), nodes, order,
-				connectors, operations, new RunSettings("Europe/Berlin", 86_400, false),
+				connectors, operations, globalVariables, globalProxy, new RunSettings("Europe/Berlin", 86_400, false),
 				new RunLimits(20, 5, 1000, 500, 6, 10_000));
+	}
+
+	/** A value of each JSON type, also at a lower level, a secret with 2 addresses, and a global proxy with its password. */
+	private static JobMessage aJobMessageWithGlobalVariables() {
+		Map<String, Object> limits = nodes("""
+				{ "z": 1, "a.b": [ null, true, {}, [ "Größe" ] ], "": "" }
+				""");
+		return aJobMessageWith(Map.of("limits", aGlobalVariable(limits), "team", aGlobalVariable("Größe 日本"), "count",
+				aGlobalVariable(5), "active", aGlobalVariable(false), "ids", aGlobalVariable(List.of(1, 2)), "nothing",
+				aGlobalVariable(null), "chatToken",
+				new GlobalVariableData(null, VARIABLE_CIPHERTEXT,
+						Set.of("https://chat.example.com:443", "http://localhost:8080"))),
+				new ProxyData("http://proxy.acme.com:3128", "oc-proxy", PROXY_CIPHERTEXT, List.of("localhost", "*.acme.com")));
+	}
+
+	/** A global variable that is not secret. */
+	private static GlobalVariableData aGlobalVariable(Object value) {
+		return new GlobalVariableData(value, null, Set.of());
 	}
 
 	private static JobMessage aJobMessageWithConnectors() {
@@ -532,6 +602,19 @@ class JobMessageFormTest {
 				List.of(LOGIN), Map.of("url", "https://tickets.example.com", "api.version", ""),
 				Set.of("https://tickets.example.com:443", "http://localhost:8080"), 45, false, proxy,
 				Map.of("apiKey", ITEM_CIPHERTEXT));
+	}
+
+	/** The object of the text has exactly its fields: the reader refuses 1 more field, and each field that is missing. */
+	private static void assertRefusedWithAnotherFieldOrOneFieldLess(ObjectNode json, JsonPointer object)
+			throws IOException {
+		ObjectNode changed = json.deepCopy();
+		((ObjectNode) changed.at(object)).put("unknown", 1);
+		assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(changed)), object + " with an unknown field");
+		for (Map.Entry<String, JsonNode> field : json.at(object).properties()) {
+			changed = json.deepCopy();
+			((ObjectNode) changed.at(object)).remove(field.getKey());
+			assertEquals(Optional.empty(), read(JSON.writeValueAsBytes(changed)), object + " without " + field.getKey());
+		}
 	}
 
 	/** The place of each object of the 2 parts that is not {@link #KEYED_BY_DATA}, also inside another one. */

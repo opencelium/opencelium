@@ -28,14 +28,7 @@ From task 4, an example test helps with the hand tests, because a person cannot 
 - **Criteria:** WRS-08 (the ciphertexts of the `protected` items and of the proxy password). **Status:** done
 
 ## Task 6: feat(core): add the global variables to the job message
-- **Criteria:** WRS-03 (a global variable), WRS-08 (a secret global variable, the global proxy)
-- **Read:** plan: Interfaces and contracts (the secrets, the data of a run), Risks, decision 7; architecture: 3.4, decisions 52, 63, 64, 65, 73, 76
-- **Function:** The run record names a global variable that the owner or the workflow cannot use. The job message holds the value of each global variable of the workflow, and the global proxy for the raw request nodes.
-- **Tests:** RunGlobalVariableIntegrationTest, JobMessageGlobalVariableIntegrationTest, JobMessageSecretLogTest, JobMessageExampleTest (full application, `core.dispatch`)
-- **Hand test:** 1. Use a global variable without `execute` for the owner; expect `global-variable-not-usable`. 2. Give it a workflow limit without this workflow; expect the same code. 3. Run the example test with a global variable of 34 digits; expect the same number. 4. Use a secret global variable; expect a ciphertext and its addresses. 5. Set a global proxy; expect it in the opened data.
-- **Size:** approximately 350 lines
-- **Depends on:** task 5a
-- **Status:** open
+- **Criteria:** WRS-03 (a global variable), WRS-08 (a secret global variable, the global proxy). **Status:** done
 
 ## Task 7: feat(core): limit the job messages of the waiting runs
 - **Criteria:** WRS-07 (the settings, the transport)

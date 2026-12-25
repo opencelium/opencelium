@@ -1,5 +1,6 @@
 package io.opencelium.core.dispatch;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
@@ -8,6 +9,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import org.bson.Document;
@@ -36,7 +38,9 @@ import io.opencelium.common.invoker.Field;
 import io.opencelium.common.invoker.Operation;
 import io.opencelium.common.tenant.TenantId;
 import io.opencelium.common.transport.ConnectorData;
+import io.opencelium.common.transport.GlobalVariableData;
 import io.opencelium.common.transport.JobMessage;
+import io.opencelium.common.transport.ProxyData;
 import io.opencelium.common.transport.RunLimits;
 import io.opencelium.common.transport.RunSettings;
 import io.opencelium.common.workflow.OrderEntry;
@@ -44,6 +48,7 @@ import io.opencelium.core.tenant.TenantDocuments;
 import io.opencelium.core.tenant.TenantRunner;
 import io.opencelium.core.testsupport.Bytes;
 import io.opencelium.core.testsupport.ConnectorRequests;
+import io.opencelium.core.testsupport.GlobalVariableRequests;
 import io.opencelium.core.testsupport.InvokerChanges;
 import io.opencelium.core.testsupport.JobMessageChanges;
 import io.opencelium.core.testsupport.LocalMongo;
@@ -74,9 +79,9 @@ import static org.assertj.core.api.Assertions.tuple;
  * Each start gives the transport 1 job message. Before the open, only the format number and the run ID are readable. After
  * it, the job message has each node and the order of the last saved workflow, the applied settings, and the limits of the
  * run, which are the installation settings at the time of the start. It also has the data of each connector, with each
- * secret as a ciphertext, and the invoker operation that a node names. A test prints the ciphertext of a password before and
- * after the decryption; the password is a new random value of the test. A start that fails at the checks gives the transport
- * nothing.
+ * secret as a ciphertext, and the invoker operation that a node names. It has the value of each global variable that a node
+ * names, and the global proxy for the raw request nodes. A test prints the ciphertext of a secret before and after the
+ * decryption; the secret is a new random value of the test. A start that fails at the checks gives the transport nothing.
  */
 @MongoIntegrationTest
 @AutoConfigureMockMvc
@@ -117,6 +122,7 @@ class JobMessageExampleTest {
 	@BeforeEach
 	void resetTheSettingsAndTheTransport() {
 		mongo.getCollection("settings").deleteMany(new Document());
+		SettingsRequests.set(mvc, "proxy.servers", "[]");
 		jobMessages.reset();
 	}
 
@@ -198,6 +204,45 @@ class JobMessageExampleTest {
 				+ "\nThe same password after the decryption: " + secrets.get("password") + "\n");
 		assertThat(secrets).as("the decrypted secrets").isEqualTo(Map.of("username", username, "password", password));
 		assertThat(OpenedSecrets.proxyPasswordOf(opened, key)).as("the decrypted proxy password").isEqualTo(proxyPassword);
+	}
+
+	/** The number has 34 digits, the most that core accepts for a value of a global variable. */
+	@Test
+	void startGivesTheEngineTheGlobalVariablesAndTheGlobalProxyWhenARawRequestUsesThem() {
+		LoggedInUser owner = aMember();
+		String limit = GlobalVariableRequests.aName();
+		makeVariable(owner, GlobalVariableRequests.body(limit, "1234567890123456789012345678.901234"));
+		String chatToken = GlobalVariableRequests.aName();
+		String token = "Token-" + UUID.randomUUID();
+		makeVariable(owner, GlobalVariableRequests.secretBody(chatToken, token, "https://chat.example.com"));
+		String proxyPassword = "Pw-" + UUID.randomUUID();
+		SettingsRequests.set(mvc, "proxy.servers", """
+				[ { "id": "main", "url": "http://proxy.acme.com:3128", "username": "oc-proxy", "password": "%s",
+				    "no-proxy-hosts": ["localhost"] } ]
+				""".formatted(proxyPassword));
+
+		start(owner, make(owner, WorkflowFixture.withNode("request_1", """
+				{ "type": "request", "method": "POST", "url": "https://chat.example.com/messages",
+				  "request": { "header": { "Authorization": "Bearer {#global.%s}" }, "body": { "limit": "{#global.%s}" } } }
+				""".formatted(chatToken, limit))));
+
+		OpenedJobMessage opened = openAndPrint(jobMessages.single());
+		Map<String, GlobalVariableData> variables = opened.message().globalVariables();
+		assertThat(variables).as("the global variables").containsOnlyKeys(limit, chatToken);
+		assertThat(variables.get(limit)).as("the global variable that is not secret").isEqualTo(
+				new GlobalVariableData(new BigDecimal("1234567890123456789012345678.901234"), null, Set.of()));
+		assertThat(variables.get(chatToken).value()).as("the value of the secret").isNull();
+		assertThat(variables.get(chatToken).addresses()).as("the addresses of the secret")
+			.containsExactly("https://chat.example.com:443");
+		assertThat(opened.message().globalProxy()).as("the global proxy").isNotNull()
+			.extracting(ProxyData::url, ProxyData::username, ProxyData::noProxyHosts)
+			.containsExactly("http://proxy.acme.com:3128", "oc-proxy", List.of("localhost"));
+		assertThat(JSON.writeValueAsString(opened.message())).as("the opened data").doesNotContain(token, proxyPassword);
+		String decrypted = OpenedSecrets.ofGlobalVariable(opened, chatToken);
+		System.out.println("The secret global variable in the job message: " + variables.get(chatToken).secret()
+				+ "\nThe same secret after the decryption: " + decrypted + "\n");
+		assertThat(decrypted).as("the decrypted secret").isEqualTo(token);
+		assertThat(OpenedSecrets.ofTheGlobalProxy(opened)).as("the decrypted proxy password").isEqualTo(proxyPassword);
 	}
 
 	@Test
@@ -327,6 +372,9 @@ class JobMessageExampleTest {
 				+ "\n  order: " + message.order()
 				+ "\n  connectors: " + JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.connectors())
 				+ "\n  operations: " + JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.operations())
+				+ "\n  globalVariables: "
+				+ JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.globalVariables())
+				+ "\n  globalProxy: " + JSON.writerWithDefaultPrettyPrinter().writeValueAsString(message.globalProxy())
 				+ "\n  settings: " + message.settings()
 				+ "\n  limits: " + message.limits()
 				+ "\n  SHA-256 of the key of the run: " + hashOf(keyOf(opened)) + "\n");
@@ -359,6 +407,10 @@ class JobMessageExampleTest {
 	private String make(LoggedInUser owner, ObjectNode workflow) {
 		return WorkflowRequests.keyOf(WorkflowRequests.make(mvc, owner.sessionJwt(),
 				workflow.put("name", "Sync " + UUID.randomUUID()).toString()));
+	}
+
+	private void makeVariable(LoggedInUser owner, ObjectNode body) {
+		GlobalVariableRequests.keyOf(GlobalVariableRequests.make(mvc, owner.sessionJwt(), body.toString()));
 	}
 
 	/** The fields of the run record of a start, which core must keep. */

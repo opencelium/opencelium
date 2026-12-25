@@ -1,5 +1,6 @@
 package io.opencelium.core.workflow.rules;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -13,6 +14,7 @@ import java.util.stream.Collectors;
 
 import io.opencelium.common.workflow.NodeType;
 import io.opencelium.core.variables.facts.VariableFacts;
+import io.opencelium.core.workflow.GlobalVariableReference;
 import io.opencelium.execution.reference.ReferencePath;
 import io.opencelium.execution.reference.WorkflowReference.GlobalParam;
 import io.opencelium.execution.request.RequestAddress;
@@ -50,8 +52,22 @@ import io.opencelium.execution.request.RequestNodeAddress;
  * A workflow can have megabytes in 1 text, in 1 URL or in 1 name of a header, and hundreds of thousands of references. So
  * these rules read each URL and each name of a header 1 time, they compare the address of a node 1 time with the addresses
  * of each secret in its headers, and they compare no reference with each node.
+ * <p>
+ * For the start of a run, they only give the references with their places, and the caller examines the global variables.
  */
 final class GlobalVariableRules {
+
+	/**
+	 * The most characters of the keys in the path of 1 reference. A run record repeats the path in each error, so with this
+	 * limit it always has space for all its errors.
+	 */
+	private static final int MAX_PATH_CHARACTERS = 5_000;
+
+	/**
+	 * The most characters of the paths of all references of a workflow together. The paths of a usual workflow have fewer
+	 * characters. But a few long keys can be around very many texts, and these paths would need gigabytes.
+	 */
+	private static final int MAX_CHARACTERS_OF_ALL_PATHS = 10_000_000;
 
 	private final Map<String, VariableFacts> factsByName;
 
@@ -110,6 +126,42 @@ final class GlobalVariableRules {
 		return pathsByName.keySet()
 			.stream()
 			.collect(Collectors.toMap(Function.identity(), _ -> new VariableFacts(true, true, false, Set.of())));
+	}
+
+	/**
+	 * Gives the names in the texts of a stored workflow with their places. The place of a text is its JSON Pointer. A text
+	 * gets the JSON Pointer of its node instead when the keys on the way to it have more than
+	 * {@value #MAX_PATH_CHARACTERS} characters together, and after {@value #MAX_CHARACTERS_OF_ALL_PATHS} characters in the
+	 * JSON Pointers of the earlier texts.
+	 *
+	 * @param texts the texts of the nodes that name a global variable
+	 * @return each name of each text, 1 time for each text, in the order of the texts
+	 */
+	static List<GlobalVariableReference> referencesOf(List<GlobalVariableText> texts) {
+		List<GlobalVariableReference> references = new ArrayList<>();
+		Map<String, String> pathsOfNodes = new HashMap<>();
+		int characters = 0;
+		for (GlobalVariableText text : texts) {
+			JsonPart node = Findings.nodeOf(text.text());
+			String alias = (String) node.step();
+			List<String> steps = text.text().steps();
+			String path;
+			// The length of the keys decides, so that no JSON Pointer with megabytes is made for each text.
+			if (steps.stream().mapToInt(String::length).sum() > MAX_PATH_CHARACTERS
+					|| characters > MAX_CHARACTERS_OF_ALL_PATHS) {
+				path = pathsOfNodes.computeIfAbsent(alias, _ -> Findings.pointer(node.steps()));
+			}
+			else {
+				path = Findings.pointer(steps);
+				characters += path.length();
+			}
+			text.references()
+				.stream()
+				.map(GlobalParam::name)
+				.distinct()
+				.forEach(name -> references.add(new GlobalVariableReference(name, alias, path)));
+		}
+		return references;
 	}
 
 	/** Examines the references of the text to global variables, and keeps the alias of a node with a secret. */

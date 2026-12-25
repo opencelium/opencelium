@@ -129,7 +129,8 @@ public final class WorkflowFixture {
 	public JobMessage jobMessage() {
 		JobMessage other = SealedJobMessages.aJobMessage();
 		return new JobMessage(other.run(), other.tenant(), other.startedBy(), other.startBefore(), nodes, order,
-				other.connectors(), other.operations(), other.settings(), other.limits());
+				other.connectors(), other.operations(), other.globalVariables(), other.globalProxy(), other.settings(),
+				other.limits());
 	}
 
 	private void addSmallNodes(List<OrderEntry> entries) {
