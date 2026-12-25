@@ -4,7 +4,7 @@
 As an OpenCelium user, I want to write JavaScript in a workflow, so that a node can use a value that an expression cannot calculate.
 
 ## Context
-An expression has no arithmetic, no loops and no dates (workflows-expressions spec). But a workflow often calculates a price or joins 2 lists. A script with a mistake cannot run, so core refuses it at the save. Sections 3.3, 3.4 and 6.1 of the architecture document apply, and section 12 of the [engine document](../../execution-engine-arch.md).
+An expression has no arithmetic, no loops and no dates (workflows-expressions spec). A workflow often calculates a price or joins 2 lists. A script with a mistake cannot run, so core refuses it at the save. Sections 3.3, 3.4 and 6.1 of the architecture document apply, and section 12 of the [engine document](../../execution-engine-arch.md).
 
 ## Scope
 This spec gives the form of a script, and its check at each save and in the check endpoint. The workflows spec gives a save, the form of an error and the form of a warning.
@@ -13,6 +13,8 @@ A **script** is JavaScript code with a list of its inputs. It has 2 forms:
 
 - A **script node** gives its result to later nodes.
 - A `$oc_script` object gives its result to 1 field.
+
+The **script engine** is the program that reads and runs the code (decision 80). In the self-host mode, it is QuickJS by default. In the cloud mode, it is a separate script service.
 
 ```json
 {
@@ -67,9 +69,10 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 
 1. A field of a script is unknown, missing or incorrect, or `code` has only white space.
 2. `code` has a syntax error. Code that closes its function has one too, because the code after it is outside the script.
-3. A script or its check is above a limit, or the code is too deep for QuickJS.
+3. A script or its check is above a limit, or the code is too deep for the script engine.
 4. A `$oc_script` object is in an input of a script, or it is the full `path`, `query` or `header`.
 5. A `$oc_script` object is the value of a header `Authorization`, `Proxy-Authorization` or `Cookie`. Core cannot examine the result of a script, so it cannot apply the rule of a clear-text credential there.
+6. In the cloud mode, a script is new or changed, and the installation has no script service (assumption). QuickJS never replaces it, because a tenant must not get a path to the secrets of another tenant.
 
 | Fixed limit (assumption) | Value |
 |---|---|
@@ -81,12 +84,13 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 | Memory of the check of 1 script | 32 MB |
 
 - For each script, core gives the first error of its code.
-- Core examines the code only in a new or changed node (workflows spec). Thus a busy core or a new version of QuickJS does not stop the save of a stored script.
+- Core examines the code only in a new or changed node (workflows spec). Thus a new script engine does not stop the save of a stored script.
 - After the first check above the time or the memory limit, core examines the code of no more scripts.
 - Error 2 also has the fields `line` and `column` in the code, from 1.
-- The `message` of error 2 gives the cause as QuickJS gives it. It can hold a word of the code, because only the sender reads it.
+- Core uses the script engine that also runs the script. Thus each installation has 1 JavaScript for the check and for the run.
+- The `message` of error 2 gives the cause as the script engine gives it. It can hold a word of the code, because only the sender reads it.
 - Core examines the code together with its input names. Thus `const tickets` with an input `tickets` is a syntax error.
-- Core does not run the code. An unknown variable or a missing `return` gives no error at a save.
+- The check does not run the code. An unknown variable or a missing `return` gives no error at a save.
 
 **The warnings.** Core keeps the workflow with a warning in these cases:
 
@@ -98,7 +102,8 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 **Accepted risks.**
 
 - Core does not find a credential that an OpenCelium user types into `code` or into an input. Each OpenCelium user with `view` on the workflow can read it. A reference to the result of a script node can also put it into the 3 headers of error 5.
-- No setting turns the scripts off, and core uses QuickJS at each save. If QuickJS has a vulnerability, an admin must install an update or stop OpenCelium.
+- No setting turns the scripts off. In the self-host mode, QuickJS runs in the process of core and of the engine. If it has a vulnerability, an admin must install an update or stop OpenCelium.
+- 2 script engines can accept different JavaScript and give a different message. Thus a self-host installation can refuse a script that the cloud mode accepts.
 
 ## Acceptance criteria
 
@@ -106,11 +111,12 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 
 - **WSC-01** Given the 2 forms of a script, when the owner saves, then core must keep them without a change.
   1. A script without `inputs` gives no error.
-  2. An unknown field in a script gives an error.
+  2. An unknown field gives an error.
+  3. A cloud mode without a script service gives an error.
 - **WSC-02** Given a syntax error in `code`, when the owner saves the workflow, then core must refuse it.
   1. The error gives the `line` and the `column`.
   2. The check endpoint gives the same error.
-  3. Code that closes its function gives an error, and core does not run it.
+  3. Code that closes its function gives an error, and no script engine runs it.
 - **WSC-03** Given a script above a limit, when the owner saves the workflow, then core must refuse it.
   1. Core does not examine the code of a node without a change.
 - **WSC-04** Given a `$oc_script` object in the header `Authorization`, when the owner saves, then core must refuse the workflow.
@@ -141,12 +147,15 @@ Each other rule for a reference of the workflows spec applies. Only a script nod
 - The value of an input at a run, for example a missing value.
 - The scripts of an earlier OpenCelium version.
 - An endpoint that runs a script, and other script languages.
+- The script service of the cloud mode, and a save when it does not answer.
 - The code editor of the frontend.
 
 ## Decisions that apply
 Decisions 3, 13, 19, 23, 55, 61, 62, 64, 65, 68, 69, 70, 72, 73, 74, 76 and 80.
 
-A new record is necessary for the sandbox of the scripts: QuickJS (decision 80). These features must follow it: the check of this spec, the run of a script and the change of old scripts. Rejected: GraalJS with an isolate, because it has native code for each platform. Also rejected: Nashorn, because it cannot stop a script without an end. It closes the open decision "The scripts" of the engine document. This feature changes 2 clauses of decision 61: the node types and the key `$oc_script`. It also changes the clause of decision 62 on the placeholders, and the clause of decision 64 on the place.
+A new record is necessary for the script engine: QuickJS by default, and a script service in the cloud mode (decision 80). These features must follow it: this spec, the run of a script, the script service and the change of old scripts. Rejected: GraalJS with an isolate, because it has native code for each platform, and Nashorn, because it cannot stop a script without an end. It closes the open decision "The scripts" of the engine document.
+
+This feature changes 2 clauses of decision 61: the node types and the key `$oc_script`. It also changes the clause of decision 62 on the placeholders, and the clause of decision 64 on the place.
 
 ## Open questions
 None.
